@@ -393,6 +393,17 @@ void main() {
       final action = testRegistries.cookingAction('Shrimp');
       expect(action.masteryActionTime, action.maxDuration.inSeconds * 0.85);
     });
+
+    test('farming divides growth interval by the category mastery divider', () {
+      final potatoes = testRegistries.farming.crops.firstWhere(
+        (crop) => crop.name == 'Potatoes',
+      );
+      final oak = testRegistries.farming.crops.firstWhere(
+        (crop) => crop.name == 'Oak_Logs',
+      );
+      expect(potatoes.masteryActionTime, 2400);
+      expect(oak.masteryActionTime, 2400);
+    });
   });
 
   group('maxMasteryPoolXpForSkill', () {
