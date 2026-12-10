@@ -33,5 +33,5 @@
   {"id": "cooking_lava_fish_pool_95", "skip": "#1088", "skill": "Cooking", "action": "melvorTotH:Lava_Fish", "masteryLevel": 99, "poolPercent": 95},
   {"id": "smithing_steel_bar_skills_ring_pets", "skill": "Smithing", "action": "melvorD:Steel_Bar", "masteryLevel": 55, "equipment": {"Ring": "melvorD:Ancient_Ring_Of_Skills"}, "pets": ["melvorD:Pyro", "melvorD:Ty"]},
   {"id": "thieving_chef_golden_wreath", "skill": "Thieving", "action": "melvorF:CHEF", "masteryLevel": 15, "equipment": {"Helmet": "melvorAoD:Golden_Wreath"}},
-  {"id": "fletching_bronze_arrows_cape", "skip": "#1032", "skill": "Fletching", "action": "melvorF:Bronze_Arrows", "masteryLevel": 20, "equipment": {"Cape": "melvorF:Fletching_Skillcape"}}
+  {"id": "fletching_bronze_arrows_cape", "skill": "Fletching", "action": "melvorF:Bronze_Arrows", "masteryLevel": 20, "equipment": {"Cape": "melvorF:Fletching_Skillcape"}}
 ]
