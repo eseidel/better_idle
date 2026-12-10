@@ -1466,8 +1466,7 @@ class GlobalState {
   ///
   /// The base is 10 per Hitpoints level, hidden levels included. A player
   /// dealing Abyssal or Eternal damage has 10 per level up to 99 plus 200
-  /// per abyssal Hitpoints level, all times 10. `maxHitpoints` (percentage)
-  /// and `flatMaxHitpoints` (flat bonus) apply on top.
+  /// per abyssal Hitpoints level, all times 10, then [applyMaxHpModifiers].
   int get maxPlayerHp {
     final mods = createCombatModifierProvider(
       conditionContext: ConditionContext.empty,
@@ -7796,22 +7795,21 @@ class GlobalState {
   }
 }
 
-/// Applies max-HP modifiers to a base value.
-///
-/// Applies `maxHitpoints` (percentage) first, then `flatMaxHitpoints` (flat),
-/// and clamps the result to [1, 999999].
+/// Applies max-HP modifiers to a base value (Character.modifyMaxHP):
+/// `flatMaxHitpoints` first, in displayed HP so times 10, then the
+/// `maxHitpoints` percentage plus [extraPercent], floored; never below 10
+/// (one displayed HP).
 int applyMaxHpModifiers(
   int baseHp,
   ModifierAccessors modifiers, {
   num extraPercent = 0,
 }) {
-  var hp = baseHp;
+  var hp = baseHp + 10 * modifiers.flatMaxHitpoints;
   final pct = modifiers.maxHitpoints + extraPercent;
   if (pct != 0) {
     hp = (hp * (1 + pct / 100)).floor();
   }
-  hp += modifiers.flatMaxHitpoints;
-  return hp.clamp(1, 999999);
+  return max(hp, 10);
 }
 
 /// An untrained skill's state for each pair of level caps, shared so looking

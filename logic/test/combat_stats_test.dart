@@ -2079,45 +2079,39 @@ void main() {
       expect(applyMaxHpModifiers(100, mods), equals(120));
     });
 
-    test('flatMaxHitpoints adds flat bonus to HP', () {
-      final mods = StubModifierProvider({'flatMaxHitpoints': 50});
-      expect(applyMaxHpModifiers(100, mods), equals(150));
-    });
+    // Character.modifyMaxHP (character.js): numberMultiplier x
+    // flatMaxHitpoints, then the maxHitpoints percent, at least 10.
+    test(
+      'flatMaxHitpoints is in displayed HP, so adds ten times its value',
+      () {
+        // Dragonfire Shield: +3, so +30 internal HP.
+        final mods = StubModifierProvider({'flatMaxHitpoints': 3});
+        expect(applyMaxHpModifiers(800, mods), equals(830));
+      },
+    );
 
-    test('both modifiers combine: percentage then flat', () {
+    test('the flat bonus applies before the percentage', () {
       final mods = StubModifierProvider({
         'maxHitpoints': 20,
-        'flatMaxHitpoints': 50,
+        'flatMaxHitpoints': 5,
       });
-      // 100 * 1.2 = 120, then + 50 = 170
-      expect(applyMaxHpModifiers(100, mods), equals(170));
+      // (100 + 50) * 1.2 = 180.
+      expect(applyMaxHpModifiers(100, mods), equals(180));
     });
 
-    test('result is clamped to minimum of 1', () {
+    test('never below one displayed HP', () {
       final mods = StubModifierProvider({
         'maxHitpoints': -100,
         'flatMaxHitpoints': -100,
       });
-      expect(applyMaxHpModifiers(100, mods), equals(1));
-    });
-  });
-
-  group('applyMaxHpModifiers', () {
-    test('applies percentage then flat bonus', () {
-      final mods = StubModifierProvider({
-        'maxHitpoints': 10,
-        'flatMaxHitpoints': 5,
-      });
-      expect(applyMaxHpModifiers(100, mods), 115);
-    });
-
-    test('returns base when no modifiers', () {
-      expect(applyMaxHpModifiers(100, StubModifierProvider({})), 100);
-    });
-
-    test('clamps to at least 1', () {
-      final mods = StubModifierProvider({'flatMaxHitpoints': -500});
-      expect(applyMaxHpModifiers(100, mods), 1);
+      expect(applyMaxHpModifiers(100, mods), equals(10));
+      expect(
+        applyMaxHpModifiers(
+          100,
+          StubModifierProvider({'flatMaxHitpoints': -500}),
+        ),
+        10,
+      );
     });
   });
 }
