@@ -205,7 +205,7 @@ void main() {
     test("apply to the player's stats while fighting", () {
       final monster = _monster();
       final calm = _fighting(monster, CombatEffectsState.none);
-      final debuffed = _fighting(
+      final weakened = _fighting(
         monster,
         _applied(CombatSide.player, [
           for (var i = 0; i < 3; i++) 'melvorD:DecreasedEvasionStacking',
@@ -215,16 +215,30 @@ void main() {
         calm,
         conditionContext: ConditionContext.empty,
       );
-      final debuffedStats = computePlayerStats(
-        debuffed,
+      final weakenedStats = computePlayerStats(
+        weakened,
         conditionContext: ConditionContext.empty,
       );
       expect(
-        debuffedStats.meleeEvasion,
+        weakenedStats.meleeEvasion,
         (calmStats.meleeEvasion * 0.7).floor(),
       );
+      // The global accuracyRating applies whatever the attack style.
+      final shadowBurst = _effects.effects.firstWhere(
+        (effect) => effect.id.localId == 'ShadowBurst0',
+      );
+      final blinded = computePlayerStats(
+        _fighting(
+          monster,
+          _applied(CombatSide.player, [
+            for (var i = 0; i < 10; i++) shadowBurst.id.toJson(),
+          ]),
+        ),
+        conditionContext: ConditionContext.empty,
+      );
+      expect(blinded.accuracy, (calmStats.accuracy * 0.9).floor());
       // The condition context sees the effect's groups.
-      final context = debuffed.buildCombatConditionContext(
+      final context = weakened.buildCombatConditionContext(
         enemyAction: monster,
         enemyCurrentHp: 1,
       );
@@ -284,10 +298,10 @@ void main() {
         ]).monster,
         _effects,
       );
-      final debuffed = MonsterCombatStats.withEffects(monster, effects);
-      expect(debuffed.meleeEvasion, (base.meleeEvasion * 0.9).floor());
+      final weakened = MonsterCombatStats.withEffects(monster, effects);
+      expect(weakened.meleeEvasion, (base.meleeEvasion * 0.9).floor());
       expect(
-        identical(debuffed, MonsterCombatStats.withEffects(monster, effects)),
+        identical(weakened, MonsterCombatStats.withEffects(monster, effects)),
         isTrue,
       );
       expect(
