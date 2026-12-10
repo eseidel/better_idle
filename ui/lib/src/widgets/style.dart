@@ -51,6 +51,9 @@ class Style {
   static Color errorColorLight = Colors.red.withValues(alpha: 0.1);
   static const Color warningColor = Colors.orange;
 
+  /// Trophy color for earned achievements.
+  static const Color achievementColor = Colors.amber;
+
   // Icon colors
   static const Color iconColorDefault = Colors.grey;
   static const Color iconColorSuccess = Colors.green;

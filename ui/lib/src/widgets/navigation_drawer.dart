@@ -316,6 +316,11 @@ class NavigationContent extends StatelessWidget {
             leading: Icon(Icons.menu_book),
             title: Text('Completion Log'),
           ),
+          const _NavTile(
+            routeName: 'achievements',
+            leading: Icon(Icons.emoji_events),
+            title: Text('Achievements'),
+          ),
           const Divider(),
           const _NavTile(
             routeName: 'debug',

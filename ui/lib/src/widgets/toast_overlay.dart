@@ -35,6 +35,10 @@ class _ToastOverlayState extends State<ToastOverlay>
   StreamSubscription<Counts<MelvorId>>? _deathSubscription;
   StreamSubscription<MelvorId>? _petSubscription;
   StreamSubscription<Skill>? _skillMilestoneSubscription;
+  StreamSubscription<Achievement>? _achievementSubscription;
+
+  /// Achievements earned while the toast is up, newest last.
+  final _achievements = <Achievement>[];
   bool _isDeathDialogShowing = false;
   bool _isPetDialogShowing = false;
   final _petQueue = <MelvorId>[];
@@ -59,6 +63,9 @@ class _ToastOverlayState extends State<ToastOverlay>
     _skillMilestoneSubscription = widget.service.skillMilestoneStream.listen(
       _showSkillMilestoneDialog,
     );
+    _achievementSubscription = widget.service.achievementStream.listen(
+      _showAchievement,
+    );
   }
 
   @override
@@ -68,6 +75,7 @@ class _ToastOverlayState extends State<ToastOverlay>
     _deathSubscription?.cancel();
     _petSubscription?.cancel();
     _skillMilestoneSubscription?.cancel();
+    _achievementSubscription?.cancel();
     _controller.dispose();
     _hideTimer?.cancel();
     super.dispose();
@@ -159,6 +167,11 @@ class _ToastOverlayState extends State<ToastOverlay>
     _resetHideTimer();
   }
 
+  void _showAchievement(Achievement achievement) {
+    setState(() => _achievements.add(achievement));
+    _resetHideTimer();
+  }
+
   void _showError(String message) {
     setState(() {
       _errorMessage = message;
@@ -175,6 +188,7 @@ class _ToastOverlayState extends State<ToastOverlay>
           setState(() {
             _currentData = null;
             _errorMessage = null;
+            _achievements.clear();
           });
         }
       });
@@ -188,11 +202,18 @@ class _ToastOverlayState extends State<ToastOverlay>
     final hasData = currentData != null && !currentData.isEmpty;
     final hasError = errorMessage != null;
 
-    if (!hasData && !hasError) {
+    if (!hasData && !hasError && _achievements.isEmpty) {
       return widget.child;
     }
 
-    final bubbles = <Widget>[];
+    final bubbles = <Widget>[
+      for (final achievement in _achievements.take(_maxAchievementBubbles))
+        _buildAchievementBubble(achievement.name),
+      if (_achievements.length > _maxAchievementBubbles)
+        _buildAchievementBubble(
+          '${_achievements.length - _maxAchievementBubbles} more',
+        ),
+    ];
 
     // Add inventory change bubbles
     if (currentData != null) {
@@ -237,6 +258,38 @@ class _ToastOverlayState extends State<ToastOverlay>
           ),
         ),
       ],
+    );
+  }
+
+  /// Achievements shown by name before the rest collapse into "N more".
+  static const _maxAchievementBubbles = 3;
+
+  Widget _buildAchievementBubble(String text) {
+    return Material(
+      color: Style.transparentColor,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(25),
+          color: Style.toastBackgroundDefault,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.emoji_events,
+              size: 20,
+              color: Style.achievementColor,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Achievement: $text',
+              style: const TextStyle(color: Style.textColorPrimary),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
