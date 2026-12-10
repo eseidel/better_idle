@@ -1776,9 +1776,20 @@ int _adjustedCombatCurrency(
           final baseDamage = pStats.rollDamage(random);
           // Apply combat triangle damage modifier, then the monster's
           // damage reduction.
-          final damage = mStats.applyDamageReduction(
+          var damage = mStats.applyDamageReduction(
             CombatTriangle.applyDamageModifier(baseDamage, triangleModifiers),
           );
+
+          // Apply damage dealt modifiers (damageDealt,
+          // damageDealtToAllMonsters, damageDealtToBosses,
+          // damageDealtToSlayerTasks).
+          final damageDealtPct = combatModifiers.totalDamageDealtModifier(
+            isBoss: action.isBoss,
+            isFightingSlayerTask: combatContext.isFightingSlayerTask,
+          );
+          if (damageDealtPct != 0) {
+            damage = (damage * (1 + damageDealtPct / 100).clamp(0, 10)).floor();
+          }
           monsterHp -= damage;
 
           // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
@@ -2085,10 +2096,12 @@ int _adjustedCombatCurrency(
       // Use type-specific damage reduction (includes flatResistanceAgainst*
       // and flatResistanceAgainstSlayerTasks modifiers).
       final effectiveDR = pStats.damageReductionAgainst(action.attackType);
-      final reducedDamage = CombatTriangle.applyDamageReduction(
-        damage,
-        effectiveDR,
-        triangleModifiers,
+      final reducedDamage = defenceModifiers.applyDamageTakenModifier(
+        CombatTriangle.applyDamageReduction(
+          damage,
+          effectiveDR,
+          triangleModifiers,
+        ),
       );
       health = health.takeDamage(reducedDamage);
       builder.setHealth(health);
