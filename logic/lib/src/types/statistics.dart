@@ -92,6 +92,10 @@ enum GeneralStat {
   /// Agility courses run from first obstacle to last
   /// (Melvor `AgilityStats.CoursesCompleted`).
   agilityCoursesCompleted,
+
+  /// Dig site map refinements bought
+  /// (Melvor `CartographyStats.RefinementsPurchased`).
+  mapRefinementsPurchased,
 }
 
 /// A lifetime Golbin Raid counter (Melvor `RaidStats`, statistics.js).

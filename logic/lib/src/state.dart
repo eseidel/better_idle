@@ -4383,19 +4383,23 @@ class GlobalState {
   // ---------------------------------------------------------------------------
 
   /// Checks if a task goal is satisfied.
-  bool isTaskGoalMet(MelvorId taskId, TaskGoal goal) {
-    switch (goal.type) {
-      case TaskGoalType.items:
-        // Check if player has the required items in inventory
-        final item = registries.items.byId(goal.id);
-        return inventory.countOfItem(item) >= goal.quantity;
-      case TaskGoalType.skillXP:
-      case TaskGoalType.monsters:
-      case TaskGoalType.monsterWithItems:
-        // Check progress tracked in township state
-        return township.getGoalProgress(taskId, goal) >= goal.quantity;
-    }
-  }
+  bool isTaskGoalMet(MelvorId taskId, TaskGoal goal) =>
+      taskGoalProgress(taskId, goal) >= goal.quantity;
+
+  /// How far the player is toward [goal] of [taskId]: items held, points
+  /// of interest found and refinements bought are read from the game;
+  /// XP and kills are tracked by the task.
+  int taskGoalProgress(MelvorId taskId, TaskGoal goal) => switch (goal.type) {
+    TaskGoalType.items => inventory.countOfItem(registries.items.byId(goal.id)),
+    TaskGoalType.pointsDiscovered =>
+      cartography.map(goal.id).discoveredPoints.length,
+    TaskGoalType.mapRefinements => statistics.generalStat(
+      GeneralStat.mapRefinementsPurchased,
+    ),
+    TaskGoalType.skillXP ||
+    TaskGoalType.monsters ||
+    TaskGoalType.monsterWithItems => township.getGoalProgress(taskId, goal),
+  };
 
   /// Checks if all goals for a task are met and it can be claimed: a main
   /// task must not already be claimed, a casual task must be assigned.

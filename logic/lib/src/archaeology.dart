@@ -9,6 +9,7 @@ import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
+import 'package:logic/src/types/statistics.dart';
 
 /// The most a map charge can be preserved, in percent
 /// (`getChanceToPreserveMapCharge`).
@@ -184,6 +185,10 @@ extension ArchaeologyActions on GlobalState {
       archaeology: archaeology.withDigSite(
         id,
         siteState.replacingMap(mapIndex, refined),
+      ),
+      statistics: statistics.addingGeneral(
+        GeneralStat.mapRefinementsPurchased,
+        1,
       ),
     );
   }

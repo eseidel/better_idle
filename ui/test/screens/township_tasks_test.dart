@@ -150,4 +150,55 @@ void main() {
       },
     );
   });
+
+  testWidgets('an Atlas of Discovery task shows its points of interest', (
+    tester,
+  ) async {
+    final aod = (await tester.runAsync(
+      () => loadCachedRegistries(
+        cacheDir: Directory('.cache'),
+        expansions: {Expansion.atlasOfDiscovery},
+      ),
+    ))!;
+    const melvorMap = MelvorId('melvorAoD:Melvor');
+    final points = aod.cartography.worldMapById(melvorMap)!.pointsOfInterest;
+    final state = GlobalState.test(
+      aod,
+      township: TownshipState(
+        registry: aod.township,
+        worshipId: aod.township.deities.first.id,
+      ),
+      cartography: CartographyState(
+        maps: {
+          melvorMap: WorldMapState(
+            discoveredPoints: {for (final poi in points.take(20)) poi.id},
+          ),
+        },
+      ),
+    );
+    final preferences = UiPreferences(persist: _FakePersist())
+      ..setEnum(TaskSortMode.preferenceKey, TaskSortMode.completion);
+    await runScoped(
+      () async {
+        await pumpTasksTab(tester, state);
+        // The finished 20-discovery goal sorts to the top of main tasks.
+        expect(
+          find.textContaining('Discover 20 / 20 ', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(
+            'points of interest in Melvor',
+            findRichText: true,
+          ),
+          findsWidgets,
+        );
+      },
+      values: {
+        uiPreferencesRef.overrideWith(() => preferences),
+        toastServiceRef,
+        loggerRef,
+      },
+    );
+  });
 }

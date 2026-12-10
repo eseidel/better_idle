@@ -84,7 +84,8 @@ void main() {
       statistics: const Statistics.empty().adding(
         StatisticsTally()
           ..addGeneral(GeneralStat.slayerCoinsEarned, 321)
-          ..addGeneral(GeneralStat.agilityCoursesCompleted, 4),
+          ..addGeneral(GeneralStat.agilityCoursesCompleted, 4)
+          ..addGeneral(GeneralStat.mapRefinementsPurchased, 2),
       ),
     );
     expect(
@@ -94,6 +95,10 @@ void main() {
     expect(
       statLinesFor(state, Skill.agility),
       contains(const StatLine('Courses completed', '4')),
+    );
+    expect(
+      statLinesFor(state, Skill.cartography),
+      contains(const StatLine('Map refinements bought', '2')),
     );
     expect(
       statLinesFor(state, Skill.woodcutting).map((l) => l.label),

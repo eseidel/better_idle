@@ -775,6 +775,15 @@ enum TaskGoalType {
 
   /// Kill specific monsters while specific items are equipped.
   monsterWithItems,
+
+  /// Discover points of interest on a world map (Atlas of Discovery's
+  /// `numPOIs`; townshipTasks.js `TownshipPoiDiscoveryGoal`). The goal's id is
+  /// the world map.
+  pointsDiscovered,
+
+  /// Buy dig site map refinements (Atlas of Discovery's `numRefinements`;
+  /// `TownshipMapRefinementGoal`). The goal's id is the Cartography skill.
+  mapRefinements,
 }
 
 /// A single goal within a Township task.
@@ -811,6 +820,13 @@ class TaskGoal {
             .toList(),
       );
     }
+    if (type == TaskGoalType.pointsDiscovered) {
+      return TaskGoal(
+        type: type,
+        id: parseId('worldMapID'),
+        quantity: json['quantity'] as int,
+      );
+    }
     return TaskGoal(
       type: type,
       id: parseId('id'),
@@ -828,7 +844,9 @@ class TaskGoal {
       'items': TaskGoalType.items,
       'monsters': TaskGoalType.monsters,
       'monsterWithItems': TaskGoalType.monsterWithItems,
+      'numPOIs': TaskGoalType.pointsDiscovered,
     };
+    final refinements = json['numRefinements'] as int?;
     return [
       for (final MapEntry(:key, value: type) in typesByKey.entries)
         for (final goal in json[key] as List<dynamic>? ?? const [])
@@ -837,6 +855,12 @@ class TaskGoal {
             type: type,
             namespace: namespace,
           ),
+      if (refinements != null)
+        TaskGoal(
+          type: TaskGoalType.mapRefinements,
+          id: Skill.cartography.id,
+          quantity: refinements,
+        ),
     ];
   }
 
@@ -858,13 +882,21 @@ class TaskGoal {
   /// For skill XP goals, returns the skill name + " XP".
   /// For item goals, returns the item name.
   /// For monster goals, returns the monster name.
-  String displayName(ItemRegistry items, CombatRegistry combat) =>
-      switch (type) {
-        TaskGoalType.skillXP => '${id.localId} XP',
-        TaskGoalType.items => items.byId(id).name,
-        TaskGoalType.monsters ||
-        TaskGoalType.monsterWithItems => combat.monsterById(id).name,
-      };
+  /// For points of interest, names the world map from [cartography].
+  String displayName(
+    ItemRegistry items,
+    CombatRegistry combat, {
+    CartographyRegistry? cartography,
+  }) => switch (type) {
+    TaskGoalType.skillXP => '${id.localId} XP',
+    TaskGoalType.items => items.byId(id).name,
+    TaskGoalType.monsters ||
+    TaskGoalType.monsterWithItems => combat.monsterById(id).name,
+    TaskGoalType.pointsDiscovered =>
+      'points of interest in '
+          '${cartography?.worldMapById(id)?.name ?? id.localId}',
+    TaskGoalType.mapRefinements => 'map refinements',
+  };
 
   /// Returns the asset path for this goal's icon.
   ///
@@ -876,6 +908,8 @@ class TaskGoal {
     TaskGoalType.items => items.byId(id).media!,
     TaskGoalType.monsters ||
     TaskGoalType.monsterWithItems => combat.monsterById(id).media!,
+    TaskGoalType.pointsDiscovered ||
+    TaskGoalType.mapRefinements => Skill.cartography.assetPath,
   };
 }
 
