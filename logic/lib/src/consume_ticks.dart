@@ -2281,9 +2281,8 @@ int _adjustedCombatCurrency(
     // If inventory is full, items fall back to the loot container.
     final hasAutoLooting = combatModifiers.autoLooting > 0;
 
-    // combatLootDoublingChance: percentage chance to double combat loot.
     final combatDoublingChance =
-        combatModifiers.combatLootDoublingChance / 100.0;
+        combatLootDoublingPercent(combatModifiers) / 100.0;
 
     // Helper to apply combat loot doubling to an item stack.
     ItemStack applyLootDoubling(ItemStack stack) {

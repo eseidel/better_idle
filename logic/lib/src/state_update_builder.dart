@@ -4,6 +4,12 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/passive_cooking.dart';
 
+/// Percent chance that a stack of combat loot doubles: the
+/// `globalItemDoublingChance` that skills also get plus
+/// `combatLootDoublingChance` (Melvor: `CombatManager.getLootDoublingChance`).
+int combatLootDoublingPercent(ModifierAccessors modifiers) =>
+    modifiers.globalItemDoublingChance + modifiers.combatLootDoublingChance;
+
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
 
@@ -939,7 +945,7 @@ class StateUpdateBuilder {
       conditionContext: ConditionContext.empty,
     );
     final lootMultiplier =
-        _rollPercent(modifiers.combatLootDoublingChance, random) ? 2 : 1;
+        _rollPercent(combatLootDoublingPercent(modifiers), random) ? 2 : 1;
     if (_rollPercent(tier.rewardChance, random)) {
       for (final reward in tier.rewardItems) {
         addInventory(
