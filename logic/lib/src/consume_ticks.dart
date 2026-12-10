@@ -490,8 +490,15 @@ void _applyBackgroundTicks(
     // Prayers like Rapid Heal are paid for on every regeneration
     // (Player.regen). Their regen bonus applies to the whole batch even if
     // the points run out partway through it.
-    for (var i = 0; i < result.heals && builder.state.prayer.hasActive; i++) {
-      builder.drainPrayer(PrayerTrigger.regen, random);
+    for (var i = 0; i < result.heals; i++) {
+      if (builder.state.prayer.hasActive) {
+        builder.drainPrayer(PrayerTrigger.regen, random);
+      }
+      // Player.regen fires PlayerHitpointRegeneration on each heal.
+      builder.consumeCombatPotionCharge(
+        ConsumesOnType.playerHitpointRegeneration,
+        random,
+      );
     }
   }
 
@@ -2239,12 +2246,18 @@ int _adjustedCombatCurrency(
 
     // Consume consumable if equipped with PlayerAttack trigger
     final playerCombatType = builder.state.attackStyle.combatType;
-    builder.consumeConsumable(
-      ConsumesOnType.playerAttack,
-      modifiers: combatModifiers,
-      random: random,
-      attackType: playerCombatType,
-    );
+    builder
+      ..consumeConsumable(
+        ConsumesOnType.playerAttack,
+        modifiers: combatModifiers,
+        random: random,
+        attackType: playerCombatType,
+      )
+      ..consumeCombatPotionCharge(
+        ConsumesOnType.playerAttack,
+        random,
+        modifiers: combatModifiers,
+      );
 
     // cantAttack modifier: skip the attack entirely (no hit roll, no damage)
     if (combatModifiers.cantAttack <= 0) {
@@ -2486,6 +2499,15 @@ int _adjustedCombatCurrency(
       if (lootTable != null) {
         var loot = lootTable.roll(builder.registries.items, random);
         if (loot != null) {
+          // CombatManager.dropEnemyLoot fires MonsterDrop, noting whether
+          // the drop was a herb seed.
+          builder.consumeCombatPotionCharge(
+            ConsumesOnType.monsterDrop,
+            random,
+            herbSeedDrop:
+                builder.registries.farming.herbForSeed(loot.item.id) != null,
+            modifiers: combatModifiers,
+          );
           loot = applySeedConversion(
             builder.registries,
             loot,
@@ -2685,12 +2707,18 @@ int _adjustedCombatCurrency(
 
     // Consume consumable if equipped with EnemyAttack trigger
     // Monster attack type is the same as its combat type
-    builder.consumeConsumable(
-      ConsumesOnType.enemyAttack,
-      modifiers: defenceModifiers,
-      random: random,
-      attackType: action.attackType.combatType,
-    );
+    builder
+      ..consumeConsumable(
+        ConsumesOnType.enemyAttack,
+        modifiers: defenceModifiers,
+        random: random,
+        attackType: action.attackType.combatType,
+      )
+      ..consumeCombatPotionCharge(
+        ConsumesOnType.enemyAttack,
+        random,
+        modifiers: defenceModifiers,
+      );
 
     // Get combat triangle modifiers for damage reduction calculation
     final playerCombatType = builder.state.attackStyle.combatType;

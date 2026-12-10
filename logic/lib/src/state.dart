@@ -6310,6 +6310,41 @@ class GlobalState {
           ),
     );
     if (!triggered) return (this, null);
+    return _spendPotionCharge(skillId, potion, random, modifiers);
+  }
+
+  /// Spends a charge of the Combat potion if its `consumesOn` matches
+  /// [event], a combat event such as PlayerAttack or FoodEaten
+  /// (Melvor: `PotionManager.consumeChargeForAction`); see
+  /// [spendPotionCharge]. [herbSeedDrop] says whether a MonsterDrop event
+  /// dropped a herb seed.
+  (GlobalState, MelvorId?) spendCombatPotionCharge(
+    ConsumesOnType event,
+    Random random, {
+    bool herbSeedDrop = false,
+    ModifierProvider? modifiers,
+  }) {
+    final skillId = Skill.combat.id;
+    final potionId = selectedPotions[skillId];
+    if (potionId == null) return (this, null);
+    final potion = registries.items.byId(potionId);
+    final triggered = potion.consumesOn.any(
+      (entry) => entry.matches(event, herbSeedDrop: herbSeedDrop),
+    );
+    if (!triggered) return (this, null);
+    return _spendPotionCharge(skillId, potion, random, modifiers);
+  }
+
+  /// Spends one charge of [potion], selected for [skillId], once its
+  /// event has fired: `potionChargePreservationChance`, capped at 80%, keeps
+  /// the charge, and the bottle's last charge drinks the next one.
+  (GlobalState, MelvorId?) _spendPotionCharge(
+    MelvorId skillId,
+    Item potion,
+    Random random,
+    ModifierProvider? modifiers,
+  ) {
+    final potionId = potion.id;
 
     modifiers ??= createGlobalModifierProvider(
       conditionContext: ConditionContext.empty,
