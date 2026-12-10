@@ -135,6 +135,37 @@ void main() {
       expect(store.state.currentActionId, action2.id);
     });
 
+    // Woodcutting.selectTree won't cut trees of two realms together, so with
+    // Multi-Tree a tap on a tree from the other realm switches to it alone.
+    test('a tree from another realm replaces the tree being cut', () async {
+      final abyss = await loadCachedRegistries(
+        expansions: {Expansion.intoTheAbyss},
+      );
+      final normal = abyss.woodcutting.actions.first;
+      final abyssal = abyss.woodcutting.actions.firstWhere(
+        (t) => t.placement.realm == Realm.abyssal,
+      );
+      final state = GlobalState.test(
+        abyss,
+        skillStates: {
+          Skill.woodcutting: SkillState(
+            xp: startXpForLevel(99),
+            masteryPoolXp: 0,
+            abyssalXp: startXpForAbyssalLevel(abyssal.placement.abyssalLevel),
+          ),
+        },
+        dungeonCompletions: {const MelvorId('melvorItA:Into_The_Abyss'): 1},
+        shop: const ShopState.empty().withPurchase(
+          MelvorId.fromJson('melvorD:Multi_Tree'),
+        ),
+      ).startAction(normal, random: Random(0));
+      final store = Store<GlobalState>(initialState: state)
+        ..dispatch(ToggleActionAction(action: abyssal));
+
+      expect(store.state.currentActionId, abyssal.id);
+      expect(store.state.secondaryWoodcuttingActionId, isNull);
+    });
+
     test('does nothing when stunned', () {
       final testAction = SkillAction(
         id: ActionId.test(Skill.woodcutting, 'Test Tree'),
