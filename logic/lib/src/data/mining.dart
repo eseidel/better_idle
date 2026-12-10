@@ -1,8 +1,11 @@
+import 'dart:math';
+
 import 'package:logic/src/activity/mining_persistent_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/tick.dart';
+import 'package:logic/src/types/modifier_names.dart';
 import 'package:meta/meta.dart';
 
 const _miningSwingDuration = Duration(seconds: 3);
@@ -94,9 +97,22 @@ class MiningAction extends SkillAction {
   /// Number of ticks for the rock to respawn.
   int get respawnTicks => ticksFromDuration(respawnTime);
 
-  /// Rock HP = 5 + Mastery Level + Boosts
-  /// For now, boosts are 0
-  int maxHpForMasteryLevel(int masteryLevel) => 5 + masteryLevel;
+  /// Rock HP before modifiers (Melvor: `Mining.baseRockHP`).
+  static const int baseHp = 5;
+
+  /// The Melvor mining category this rock belongs to, for category-scoped
+  /// modifiers such as `noMiningNodeDamageChance`.
+  @override
+  MelvorId get categoryId => switch (rockType) {
+    RockType.essence => const MelvorId('melvorD:Essence'),
+    RockType.ore => const MelvorId('melvorD:Ore'),
+  };
+
+  /// The most HP this rock can have: [baseHp] plus `flatMiningNodeHP`, which
+  /// carries the +1 per mastery level bonus, the Mining Skillcape, pets and
+  /// agility obstacles. Never below 1 (Melvor: `Mining.getRockMaxHP`).
+  int maxHp(ModifierAccessors modifiers) =>
+      max(1, baseHp + modifiers.flatMiningNodeHP(actionId: id.localId));
 
   /// Returns progress (0.0 to 1.0) toward respawn completion, or null if
   /// not respawning.

@@ -331,9 +331,12 @@ class ModifierProvider with ModifierAccessors {
     final masteryActionId = skillId != null && actionId != null
         ? ActionId(skillId, actionId)
         : currentActionId;
-    if (skillId != null && masteryActionId != null) {
+    // Accessors scoped only by action (flatMiningNodeHP, thievingStealth, ...)
+    // pass no skill; the mastery action's skill owns the bonuses then.
+    final masterySkillId = skillId ?? masteryActionId?.skillId;
+    if (masterySkillId != null && masteryActionId != null) {
       final masteryLevel = actionStateGetter(masteryActionId).masteryLevel;
-      final skillBonuses = registries.masteryBonuses.forSkill(skillId);
+      final skillBonuses = registries.masteryBonuses.forSkill(masterySkillId);
       if (skillBonuses != null) {
         for (final bonus in skillBonuses.bonuses) {
           final count = bonus.countAtLevel(masteryLevel);
@@ -358,9 +361,11 @@ class ModifierProvider with ModifierAccessors {
     // --- Mastery pool checkpoint bonuses ---
     // These are skill-wide bonuses that activate when the mastery pool
     // reaches certain percentage thresholds (10%, 25%, 50%, 95%).
-    if (skillId != null) {
-      final skill = Skill.fromId(skillId);
-      final poolBonuses = registries.masteryPoolBonuses.forSkill(skillId);
+    if (masterySkillId != null) {
+      final skill = Skill.fromId(masterySkillId);
+      final poolBonuses = registries.masteryPoolBonuses.forSkill(
+        masterySkillId,
+      );
       if (poolBonuses != null) {
         final skillState = skillStateGetter(skill);
         final poolPercent = skillState.masteryPoolPercent(registries, skill);

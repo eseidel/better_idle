@@ -769,13 +769,15 @@ void main() {
             'Actual deaths should be non-zero after thieving '
             'for $simulationTicks ticks',
       );
-      // Order of magnitude check - both should be in the range of 10-100
+      // The model uses the initial state's rates throughout, but the
+      // player's thieving mastery grows while simulating and its stealth
+      // bonus makes failures rarer, so the model is an upper estimate.
       expect(
         actualDeaths,
-        greaterThan(expectedDeaths ~/ 10),
+        lessThanOrEqualTo(expectedDeaths * 2),
         reason:
-            'Actual deaths ($actualDeaths) should be within order of magnitude '
-            'of expected ($expectedDeaths). ticksToDeath=$ticksToDeath',
+            'Actual deaths ($actualDeaths) should not exceed the expected '
+            '($expectedDeaths) by much. ticksToDeath=$ticksToDeath',
       );
     });
 

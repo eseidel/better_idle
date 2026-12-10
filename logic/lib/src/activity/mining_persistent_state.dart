@@ -2,8 +2,8 @@ import 'dart:math';
 
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/mining.dart';
-import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/tick.dart';
+import 'package:logic/src/types/modifier_names.dart';
 import 'package:meta/meta.dart';
 
 /// Persistent state for mining rocks across the game.
@@ -80,11 +80,10 @@ class MiningState {
   /// How many ticks until this mining rock regens 1 HP.
   final Tick hpRegenTicksRemaining;
 
-  /// Gets the current HP of a mining rock.
-  int currentHp(MiningAction action, int masteryXp) {
-    final masteryLevel = levelForXp(masteryXp).clamp(1, 99);
-    final maxHp = action.maxHpForMasteryLevel(masteryLevel);
-    return max(0, maxHp - totalHpLost);
+  /// Gets the current HP of a mining rock, given the modifiers that apply
+  /// to [action] (they set its max HP).
+  int currentHp(MiningAction action, ModifierAccessors modifiers) {
+    return max(0, action.maxHp(modifiers) - totalHpLost);
   }
 
   /// Returns true if the rock is currently depleted and not yet respawned.

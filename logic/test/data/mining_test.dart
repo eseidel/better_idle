@@ -94,29 +94,6 @@ void main() {
     });
   });
 
-  group('MiningAction.maxHpForMasteryLevel', () {
-    late MiningAction miningAction;
-
-    setUp(() {
-      final miningActions = testRegistries.mining.actions;
-      miningAction = miningActions.first;
-    });
-
-    test('returns 5 at mastery level 0', () {
-      expect(miningAction.maxHpForMasteryLevel(0), equals(5));
-    });
-
-    test('returns 6 at mastery level 1', () {
-      expect(miningAction.maxHpForMasteryLevel(1), equals(6));
-    });
-
-    test('increases by 1 per mastery level', () {
-      for (var level = 0; level <= 10; level++) {
-        expect(miningAction.maxHpForMasteryLevel(level), equals(5 + level));
-      }
-    });
-  });
-
   group('MiningAction.respawnTicks', () {
     test('respawnTicks matches respawnTime', () {
       final miningActions = testRegistries.mining.actions;
