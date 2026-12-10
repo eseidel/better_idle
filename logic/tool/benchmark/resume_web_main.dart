@@ -35,6 +35,11 @@ class _GlobalsCache implements Cache {
   Future<Map<String, dynamic>> ensureExpansionData(Expansion expansion) =>
       throw UnsupportedError('The benchmark does not load $expansion data.');
 
+  // The benchmark never reads translated text.
+  @override
+  Future<Map<String, dynamic>> ensureLanguageData() =>
+      throw UnsupportedError('The benchmark does not load language data.');
+
   @override
   void close() {}
 }

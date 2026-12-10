@@ -9,8 +9,17 @@ import 'package:logic/src/types/modifier_names.dart';
 
 /// Rolls the chance that a cast's runes are kept (Player.consumeRunes,
 /// ModifierTable.getRunePreservationChance), capped at 80%.
-bool rollRunePreservation(ModifierAccessors modifiers, Random random) {
-  final chance = modifiers.runePreservationChance;
+///
+/// Alt magic adds altMagicRunePreservationChance on top (AltMagic.
+/// runePreservationChance), so pass [altMagic] for those casts.
+bool rollRunePreservation(
+  ModifierAccessors modifiers,
+  Random random, {
+  bool altMagic = false,
+}) {
+  final chance =
+      modifiers.runePreservationChance +
+      (altMagic ? modifiers.altMagicRunePreservationChance : 0);
   if (chance <= 0) return false;
   return random.nextDouble() < chance.clamp(0, 80) / 100;
 }

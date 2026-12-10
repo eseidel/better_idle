@@ -1280,7 +1280,7 @@ bool completeAction(
     // For alt magic, roll rune preservation separately for rune inputs.
     final runePreserved =
         action is AltMagicAction &&
-        rollRunePreservation(modifierProvider, random);
+        rollRunePreservation(modifierProvider, random, altMagic: true);
 
     final runeKeys = action is AltMagicAction ? action.runesRequired : null;
 
