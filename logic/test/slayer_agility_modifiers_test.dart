@@ -519,17 +519,19 @@ void main() {
         ),
         health: const HealthState(lostHp: 980),
       ).startAction(monster, random: Random(0));
-      if (inArea) {
-        final activity = state.activeActivity! as CombatActivity;
-        state = state.copyWith(
-          activeActivity: activity.copyWith(
-            context: SlayerAreaCombatContext(
-              slayerAreaId: area.id,
-              monsterId: monster.id.localId,
-            ),
-          ),
-        );
-      }
+      // startAction fights an area monster in its area; take it out of the
+      // area for the baseline.
+      final activity = state.activeActivity! as CombatActivity;
+      state = state.copyWith(
+        activeActivity: activity.copyWith(
+          context: inArea
+              ? SlayerAreaCombatContext(
+                  slayerAreaId: area.id,
+                  monsterId: monster.id.localId,
+                )
+              : MonsterCombatContext(monsterId: monster.id.localId),
+        ),
+      );
 
       final random = Random(0);
       for (var tick = 0; tick < 1000; tick++) {
