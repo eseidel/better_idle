@@ -122,6 +122,24 @@ bool rollAmmoPreservation(ModifierAccessors modifiers, Random random) {
   return chance > 0 && random.nextDouble() < chance / 100;
 }
 
+/// Whether auto-eat eats at [hp] of [maxHp] (Player.autoEat): at or below
+/// `autoEatThreshold` percent of max hit points, capped at 100%
+/// (Player.autoEatThreshold). Without the modifier there is no auto-eat.
+bool autoEatTriggers(
+  ModifierAccessors modifiers, {
+  required int hp,
+  required int maxHp,
+}) {
+  final threshold = min(100, modifiers.autoEatThreshold);
+  return threshold > 0 && hp <= maxHp * threshold / 100;
+}
+
+/// The hit points auto-eat eats up to: `autoEatHPLimit` percent of
+/// [maxHp], capped at 100% (Player.autoEatHPLimit), rounded up to whole
+/// hit points.
+int autoEatTargetHp(ModifierAccessors modifiers, int maxHp) =>
+    (maxHp * min(100, modifiers.autoEatHPLimit) / 100).ceil();
+
 /// How many bites one auto-eat takes (Player.autoEat): enough at [heal]
 /// each to bring [hp] up to [targetHp], at most the [available] food.
 int autoEatBites({

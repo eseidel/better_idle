@@ -933,31 +933,16 @@ class StateUpdateBuilder {
     );
   }
 
-  /// Attempts auto-eat if player has the modifier and HP is below threshold.
-  ///
-  /// Auto-eat triggers when:
-  /// 1. Player has autoEatThreshold modifier > 0 (from shop purchase)
-  /// 2. Current HP is below (maxHP * threshold / 100)
-  ///
-  /// When triggered, consumes food from selected slot until:
-  /// - HP reaches (maxHP * hpLimit / 100), or
-  /// - No more food available in selected slot
+  /// Auto-eats when HP is at or below the threshold ([autoEatTriggers]),
+  /// eating up to [autoEatTargetHp] or until the food runs out.
   ///
   /// Returns number of food items consumed.
   int tryAutoEat(ModifierAccessors modifiers, {Random? random}) {
-    final threshold = modifiers.autoEatThreshold;
-    if (threshold <= 0) return 0;
-
     final maxHp = _state.maxPlayerHp;
-    final currentHp = _state.playerHp;
-    final thresholdHp = (maxHp * threshold / 100).ceil();
-
-    // Check if we're below threshold
-    if (currentHp >= thresholdHp) return 0;
-
-    // Calculate target HP
-    final hpLimit = modifiers.autoEatHPLimit;
-    final targetHp = (maxHp * hpLimit / 100).ceil();
+    if (!autoEatTriggers(modifiers, hp: _state.playerHp, maxHp: maxHp)) {
+      return 0;
+    }
+    final targetHp = autoEatTargetHp(modifiers, maxHp);
 
     // Calculate efficiency
     final efficiency = modifiers.autoEatEfficiency;
