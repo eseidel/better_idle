@@ -431,17 +431,27 @@ class Registries {
     return map;
   }();
 
-  /// [_masteryActionsForSkill] split by realm.
-  late final Map<(Skill, Realm), List<Masterable>> _masteryActionsByRealm = () {
-    final map = <(Skill, Realm), List<Masterable>>{};
+  /// [_masteryActionsForSkill] split by realm, indexed by
+  /// [_skillRealmIndex]. A flat list rather than a map keyed by a record:
+  /// this is read on every completion and records hash slowly on the web.
+  late final List<List<Masterable>?> _masteryActionsByRealm = () {
+    final lists = List<List<Masterable>?>.filled(
+      Skill.values.length * Realm.values.length,
+      null,
+    );
     for (final MapEntry(key: skill, value: actions)
         in _masteryActionsForSkill.entries) {
       for (final action in actions) {
-        (map[(skill, action.placement.realm)] ??= []).add(action);
+        (lists[_skillRealmIndex(skill, action.placement.realm)] ??= []).add(
+          action,
+        );
       }
     }
-    return map;
+    return lists;
   }();
+
+  static int _skillRealmIndex(Skill skill, Realm realm) =>
+      skill.index * Realm.values.length + realm.index;
 
   /// Map from Skill to the SkillActions the player can actively perform.
   late final Map<Skill, List<SkillAction>> _actionsForSkill = () {
@@ -474,7 +484,7 @@ class Registries {
     Skill skill, {
     Realm realm = Realm.melvor,
   }) {
-    return _masteryActionsByRealm[(skill, realm)] ?? const [];
+    return _masteryActionsByRealm[_skillRealmIndex(skill, realm)] ?? const [];
   }
 
   /// Every mastery action of [skill], in every realm.
@@ -485,7 +495,7 @@ class Registries {
   /// The realms in which [skill] has mastery actions, in [Realm] order.
   List<Realm> masteryRealmsForSkill(Skill skill) => [
     for (final realm in Realm.values)
-      if (_masteryActionsByRealm.containsKey((skill, realm))) realm,
+      if (_masteryActionsByRealm[_skillRealmIndex(skill, realm)] != null) realm,
   ];
 
   /// Items the item log tracks, in registry order.

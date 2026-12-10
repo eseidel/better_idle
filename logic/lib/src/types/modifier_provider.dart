@@ -381,18 +381,22 @@ class ModifierProvider with ModifierAccessors {
       if (poolBonuses != null) {
         final skillState = skillStateGetter(skill);
         // Each checkpoint is reached by its own realm's pool; its modifiers
-        // are realm-scoped where they should be.
-        final poolPercents = <Realm, double>{};
+        // are realm-scoped where they should be. Bonuses are grouped by
+        // realm, so each realm's percent is computed once, without a map:
+        // this runs on every lookup.
+        Realm? poolRealm;
+        var poolPercent = 0.0;
         for (final bonus in poolBonuses.bonuses) {
+          if (bonus.modifiers.byName(name) == null) continue;
           final bonusRealm = bonus.realm;
-          final poolPercent = poolPercents.putIfAbsent(
-            bonusRealm,
-            () => skillState.masteryPoolPercent(
+          if (bonusRealm != poolRealm) {
+            poolRealm = bonusRealm;
+            poolPercent = skillState.masteryPoolPercent(
               registries,
               skill,
               realm: bonusRealm,
-            ),
-          );
+            );
+          }
           if (!bonus.isActiveAt(poolPercent)) continue;
           total += sumOf(bonus.modifiers);
         }
