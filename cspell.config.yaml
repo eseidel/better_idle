@@ -29,9 +29,16 @@ ignorePaths:
   - "ui/windows/runner/*.cpp"
   - "ui/windows/runner/*.h"
 words:
+  - Ameria
+  - Arachi
   - Completionist
+  - corundumite
+  - Hyden
   - Mumma
+  - Oricha
+  - Qimican
   - readables
+  - runestone
   - Swal
   - spellbook
   - spellbooks
@@ -130,6 +137,7 @@ words:
   - startable
   - subgoal
   - subgoals
+  - Syllia
   - tweened
   - unequip
   - unequips
@@ -143,3 +151,4 @@ words:
   - xcconfig
   - xcodeproj
   - xcworkspace
+  - Zephyte

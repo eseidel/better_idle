@@ -123,6 +123,31 @@ void main() async {
     collectModifierScopes(demoData, modifierScopes);
     collectModifierScopes(fullData, modifierScopes);
 
+    // Throne of the Herald's modifiers that the base game lacks. Modifiers
+    // the base game already has (under any spelling of the name) keep their
+    // base-game scopes, so the expansion never changes an existing accessor.
+    final throneData = await cache.ensureExpansionData(
+      Expansion.throneOfTheHerald,
+    );
+    final throneScopes = <String, ModifierScopeInfo>{};
+    collectModifierScopes(throneData, throneScopes);
+    final baseMethods = modifierScopes.keys
+        .map(lowercaseCamelFromSnake)
+        .toSet();
+    for (final MapEntry(:key, :value) in throneScopes.entries) {
+      if (!baseMethods.contains(lowercaseCamelFromSnake(key))) {
+        modifierScopes[key] = value;
+      }
+    }
+
+    // Mastery level bonuses apply their modifiers scoped to the skill and
+    // the bonus's category filter, scopes the data never spells out.
+    modifierScopes['runecraftingRuneCostReduction']?.recordOccurrence(
+      hasSkillId: true,
+      hasActionId: true,
+      hasCategoryId: true,
+    );
+
     print('Found ${modifierScopes.length} unique modifier names.');
 
     // Print some stats

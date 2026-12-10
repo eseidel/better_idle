@@ -449,6 +449,7 @@ class DropsRegistry {
   DropsRegistry(
     this._skillDrops, {
     required this.randomGems,
+    this.randomSuperiorGems,
     this.randomJewelry,
     this.fishingJunk,
     this.fishingSpecial,
@@ -464,8 +465,18 @@ class DropsRegistry {
   /// uniformly. Null when the game data has none.
   final DropTable? randomJewelry;
 
-  /// The gem drop for mining (only applies to rocks with giveGems: true).
+  /// The superior gem table Throne of the Herald's gem rocks roll, or null
+  /// without that expansion.
+  final DropTable? randomSuperiorGems;
+
+  /// The gem roll of a rock that the miningGemChance modifier boosts.
   late final MiningGemDrop miningGems = MiningGemDrop(randomGems);
+
+  /// The gem roll of a rock the modifier doesn't raise (essence).
+  late final MiningGemDrop _essenceMiningGems = MiningGemDrop(
+    randomGems,
+    usesGemChanceModifier: false,
+  );
 
   /// The junk drop table for fishing (shared across all areas).
   final DropTable? fishingJunk;
@@ -504,9 +515,28 @@ class DropsRegistry {
     return [
       ...action.rewardsForSelection(selection),
       ...forSkill(action.skill), // Skill-level drops (may include DropTables)
-      if (action is MiningAction && action.giveGems) miningGems,
+      if (action is MiningAction) ..._miningGemDrops(action),
       // Fishing junk/special drops based on area's chances.
       if (action is FishingAction) ..._fishingDrops(action),
+    ];
+  }
+
+  /// The gem rolls of a mining swing (`Mining.actionRewards`): every rock
+  /// rolls for a gem (Pure Essence for Runestone instead), and gem rocks
+  /// also roll for a superior gem.
+  List<Droppable> _miningGemDrops(MiningAction action) {
+    final replacement = action.gemReplacementId;
+    final superiorChance = action.superiorGemChancePercent;
+    final superiorGems = randomSuperiorGems;
+    return [
+      if (replacement != null)
+        MiningGemDrop(Drop(replacement), usesGemChanceModifier: false)
+      else if (action.giveGems)
+        miningGems
+      else
+        _essenceMiningGems,
+      if (superiorChance != null && superiorGems != null)
+        MiningSuperiorGemDrop(superiorGems, rate: superiorChance / 100),
     ];
   }
 

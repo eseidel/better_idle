@@ -413,20 +413,37 @@ WoodcuttingRegistry parseWoodcutting(List<SkillDataEntry>? entries) {
 MiningRegistry parseMining(List<SkillDataEntry>? entries) {
   if (entries == null) return const MiningRegistry([]);
 
-  final actions = <MiningAction>[];
-  for (final entry in entries) {
-    final rocks = entry.data['rockData'] as List<dynamic>?;
-    if (rocks != null) {
-      actions.addAll(
-        rocks.map(
-          (json) => MiningAction.fromJson(
-            json as Map<String, dynamic>,
-            namespace: entry.namespace,
-          ),
-        ),
+  // Throne of the Herald's Pure Essence gives Runestone instead of gems.
+  // Melvor names the rock in code (Mining.addRandomGemReward); the data
+  // names only the item.
+  MelvorId? runestoneId;
+  for (final SkillDataEntry(:namespace, :data) in entries) {
+    final id = data['runestoneItemID'] as String?;
+    if (id != null) {
+      runestoneId = MelvorId.fromJsonWithNamespace(
+        id,
+        defaultNamespace: namespace,
       );
     }
   }
+  const pureEssence = MelvorId('melvorTotH:Pure_Essence');
+
+  final actions = <MiningAction>[
+    for (final entry in entries)
+      for (final json in entry.data['rockData'] as List<dynamic>? ?? const [])
+        MiningAction.fromJson(
+          json as Map<String, dynamic>,
+          namespace: entry.namespace,
+          gemReplacementId:
+              MelvorId.fromJsonWithNamespace(
+                    json['id'] as String,
+                    defaultNamespace: entry.namespace,
+                  ) ==
+                  pureEssence
+              ? runestoneId
+              : null,
+        ),
+  ];
   return MiningRegistry(actions).withCache();
 }
 
@@ -1587,12 +1604,17 @@ TownshipRegistry parseTownship(List<SkillDataEntry>? entries) {
 
 /// Parses the global randomGems drop table from data files.
 /// Returns a DropTable if found, or null if not present.
-DropTable? parseRandomGems(List<Map<String, dynamic>> dataFiles) {
+DropTable? parseRandomGems(List<Map<String, dynamic>> dataFiles) =>
+    parseDropTable(dataFiles, 'randomGems');
+
+/// Parses the global gem-style drop table [key] (`randomGems`,
+/// `randomSuperiorGems`), or null when no loaded package has one.
+DropTable? parseDropTable(List<Map<String, dynamic>> dataFiles, String key) {
   for (final json in dataFiles) {
     final data = json['data'] as Map<String, dynamic>?;
     if (data == null) continue;
 
-    final randomGems = data['randomGems'] as List<dynamic>?;
+    final randomGems = data[key] as List<dynamic>?;
     if (randomGems == null || randomGems.isEmpty) continue;
 
     final entries = randomGems
@@ -1763,8 +1785,7 @@ Map<Skill, List<Droppable>> parseSkillDrops(
   }
 
   // Note: Mining gems are NOT added here as a skill-level drop.
-  // They are handled separately in DropsRegistry and only applied to
-  // rocks with giveGems: true (ores give gems, essence does not).
+  // They are handled separately in DropsRegistry.
 
   return result;
 }
@@ -1786,9 +1807,12 @@ DropsRegistry buildDropsRegistry(
   final fishingJunk = parseFishingJunk(fishingEntries);
   final fishingSpecial = parseFishingSpecial(fishingEntries);
 
+  final superiorGems = parseDropTable(dataFiles, 'randomSuperiorGems');
+
   return DropsRegistry(
     skillDrops,
     randomGems: randomGems,
+    randomSuperiorGems: superiorGems,
     randomJewelry: randomJewelry,
     fishingJunk: fishingJunk,
     fishingSpecial: fishingSpecial,
