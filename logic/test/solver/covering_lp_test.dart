@@ -199,6 +199,40 @@ void main() {
       );
       expect(s.objective, closeTo(4, 1e-9));
     });
+
+    // The end of an all-99 run (#937): 93 Cooking XP left and 1.4 billion
+    // GP in the bank. Rows: Cooking XP, chicken held, GP held.
+    const gpHeld = -1.4e9;
+
+    test('a huge amount held does not hide a missing input (#937)', () {
+      // Soup gives XP and uses chicken nothing makes; an earner pays GP.
+      final result = solveCoveringLp(
+        costs: [1, 1],
+        rows: [
+          [8, 0],
+          [-0.015, 0],
+          [0, 1],
+        ],
+        demands: [93, 0, gpHeld],
+      );
+      expect(result, isA<CoveringLpInfeasible>());
+    });
+
+    test('a huge amount held still pays for an input (#937)', () {
+      // As above, plus a column that buys chicken for 10 GP each.
+      final s = _solve(
+        [1, 1, 1e-6],
+        [
+          [8, 0, 0],
+          [-0.015, 0, 1],
+          [0, 1, -10],
+        ],
+        [93, 0, gpHeld],
+      );
+      expect(s.allocation[0], closeTo(93 / 8, 1e-6));
+      expect(s.allocation[1], closeTo(0, 1e-9));
+      expect(s.allocation[2], closeTo(93 / 8 * 0.015, 1e-6));
+    });
   });
 
   group('solveSparseCoveringLp', () {
