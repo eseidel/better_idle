@@ -212,6 +212,58 @@ void main() {
     expect(attacksBy(state, CombatSide.monster, measure: prayerGained), taken);
   });
 
+  // Character.getDamageModifiers: damageTakenBasedOnHP adds a percent per
+  // percent of hit points the target has lost.
+  test("golbin hits gain the player's damageTakenBasedOnHP", () {
+    int damage(GlobalState state) {
+      // Without food, so auto-eat doesn't heal between hits.
+      final run = runOf(state);
+      final player = run.player;
+      return attacksBy(
+        withRun(
+          state,
+          run.copyWith(player: player.eating(player.food?.count ?? 0)),
+        ),
+        CombatSide.monster,
+        measure: playerDamageTaken,
+        playerLostHp: 50,
+      );
+    }
+
+    final base = damage(fight());
+    expect(base, greaterThan(0));
+    // Half the player's 100 HP lost: +50%.
+    expect(
+      damage(fight(player: const [RaidModifier('damageTakenBasedOnHP', 1)])),
+      greaterThan(1.3 * base),
+    );
+  });
+
+  test("player hits gain the golbin's damageTakenBasedOnHP", () {
+    int damage(GlobalState state) {
+      final run = runOf(state);
+      final golbin = (run.phase as RaidFighting).golbin;
+      return attacksBy(
+        state,
+        CombatSide.player,
+        measure: golbinDamageTaken,
+        golbinHp: state.golbinMaxHp(run, golbin) ~/ 2,
+      );
+    }
+
+    // Enough hit points that no hit kills it.
+    const tough = RaidModifier('maxHitpoints', 10000);
+    final base = damage(fight(golbin: const [tough]));
+    expect(base, greaterThan(0));
+    // Half the golbin's hit points lost: +50%.
+    expect(
+      damage(
+        fight(golbin: const [tough, RaidModifier('damageTakenBasedOnHP', 1)]),
+      ),
+      greaterThan(1.3 * base),
+    );
+  });
+
   // Player.onBeingHit: flatPrayerPointsWhenHit for every hit taken.
   test('each golbin hit adds flatPrayerPointsWhenHit', () {
     int gained(GlobalState state) =>

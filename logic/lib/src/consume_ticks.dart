@@ -3630,8 +3630,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
                       targetDamageType: action.damageType,
                     ) +
                     round.monster.modifier('damageTaken') +
-                    _situationalDamageModifier(
-                      round,
+                    round.situationalDamageModifier(
                       CombatSide.player,
                       monsterHp: monsterHp,
                     ),
@@ -4136,8 +4135,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       final reducedDamage = CombatCalculator.enemyHitDamage(
         baseDamage,
         damageDealtPercent: round.monster.modifier('damageDealt'),
-        damageModifierPercent: _situationalDamageModifier(
-          round,
+        damageModifierPercent: round.situationalDamageModifier(
           CombatSide.monster,
           monsterHp: monsterHp,
         ),
@@ -4430,28 +4428,6 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
 /// Whether a roll at [chance] percent succeeds; rolls only when it can.
 bool _rollPercent(Random random, num chance) =>
     chance > 0 && random.nextDouble() * 100 < chance;
-
-/// [attacker]'s attack's damage modifiers from its own active effects and
-/// its target's hit points lost ([CombatCalculator.situationalDamageModifier]).
-num _situationalDamageModifier(
-  CombatRound round,
-  CombatSide attacker, {
-  required int monsterHp,
-}) {
-  final perEffect = round.battle
-      .view(attacker)
-      .modifier('damageDealtPerEffect');
-  final target = round.battle.view(attacker.opponent);
-  final takenByHp = target.modifier('damageTakenBasedOnHP');
-  if (perEffect == 0 && takenByHp <= 0) return 0;
-  final targetHp = attacker == CombatSide.player ? monsterHp : round.playerHp;
-  return CombatCalculator.situationalDamageModifier(
-    damageDealtPerEffect: perEffect,
-    attackerEffects: round.battle.state[attacker].effects.length,
-    damageTakenBasedOnHP: takenByHp,
-    targetHpPercent: 100 * max(0, targetHp) / target.maxHitpoints,
-  );
-}
 
 /// Processes one iteration of an AgilityActivity foreground.
 /// Returns how many ticks were consumed and whether to continue.

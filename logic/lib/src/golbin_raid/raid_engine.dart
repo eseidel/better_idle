@@ -1401,8 +1401,8 @@ extension GolbinRaid on GlobalState {
       triangle: triangle,
       target: target,
       damageDealtPercent: modifiers.damageDealt,
-      // The golbin's damageTaken (a stun's +30%) adds to the player's
-      // damage modifiers.
+      // The golbin's damageTaken (a stun's +30%) and the situational
+      // modifiers add to the player's damage modifiers.
       damageModifierPercent:
           modifiers.targetDamageModifier(
             isBoss: golbin.isBoss,
@@ -1410,7 +1410,11 @@ extension GolbinRaid on GlobalState {
             // The raid has no selected area (BaseManager.areaModQuery).
             areaCategoryId: null,
           ) +
-          golbin.modifier('damageTaken'),
+          golbin.modifier('damageTaken') +
+          round.situationalDamageModifier(
+            CombatSide.player,
+            monsterHp: golbinHp,
+          ),
       dragonBreathDamage: attack.isDragonbreath
           ? golbin.modifier('dragonBreathDamage')
           : 0,
@@ -1491,6 +1495,10 @@ extension GolbinRaid on GlobalState {
         random: random,
       ),
       damageDealtPercent: golbin.modifier('damageDealt'),
+      damageModifierPercent: round.situationalDamageModifier(
+        CombatSide.monster,
+        monsterHp: golbinHp,
+      ),
       resistance: playerStats.damageReductionAgainst(attackType),
       resistanceCap: playerStats.resistanceCap / 100,
       triangle: triangle,
