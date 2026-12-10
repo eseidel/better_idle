@@ -2536,7 +2536,7 @@ void main() {
       state = state.startAction(burnAction, random: random);
 
       // Start the bonfire (consumes 10 logs)
-      state = state.startBonfire(burnAction);
+      state = state.startBonfire(burnAction, Random(0));
       expect(state.bonfire.isActive, true);
       expect(state.inventory.countOfItem(normalLogs), 90); // 100 - 10
 
@@ -2589,7 +2589,7 @@ void main() {
       state = state.startAction(burnAction, random: random);
 
       // Start the bonfire (consumes 10 logs, leaving 11)
-      state = state.startBonfire(burnAction);
+      state = state.startBonfire(burnAction, Random(0));
       expect(state.bonfire.isActive, true);
       expect(state.inventory.countOfItem(normalLogs), 11);
 
@@ -2625,7 +2625,7 @@ void main() {
       state = state.startAction(burnAction, random: random);
 
       // Start the bonfire
-      state = state.startBonfire(burnAction);
+      state = state.startBonfire(burnAction, Random(0));
       final initialTicks = state.bonfire.ticksRemaining;
 
       // Advance time
@@ -2677,7 +2677,7 @@ void main() {
       expect(xpWithoutBonfire, burnAction.xp); // Base XP
 
       // Start the bonfire (5% bonus for normal logs)
-      state = state.startBonfire(burnAction);
+      state = state.startBonfire(burnAction, Random(0));
       expect(state.bonfire.isActive, true);
       expect(state.bonfire.xpBonus, burnAction.bonfireXPBonus);
 
@@ -2721,7 +2721,7 @@ void main() {
       state = state.startAction(burnNormal, random: random);
 
       // Start bonfire with OAK logs (higher bonus)
-      state = state.startBonfire(burnOak);
+      state = state.startBonfire(burnOak, Random(0));
       expect(state.bonfire.isActive, true);
       expect(state.bonfire.xpBonus, burnOak.bonfireXPBonus); // Oak bonus (10%)
       // Not normal bonus (5%)

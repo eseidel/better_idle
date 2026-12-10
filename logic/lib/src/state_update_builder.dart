@@ -599,47 +599,13 @@ class StateUpdateBuilder {
     _state = _state.copyWith(archaeology: archaeology);
   }
 
-  /// Restarts the current bonfire by consuming logs and resetting the timer.
-  /// Returns true if restart was successful, false if not enough logs.
-  bool restartBonfire(FiremakingAction bonfireAction) {
-    final modifiers = _state.createActionModifierProvider(
-      bonfireAction,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
-    // freeBonfires comes from potions, so pass skillId explicitly.
-    final isFree =
-        modifiers.getModifier('freeBonfires', skillId: Skill.firemaking.id) > 0;
-    final logItem = registries.items.byId(bonfireAction.logId);
-
-    if (!isFree) {
-      final logCount = _state.inventory.countOfItem(logItem);
-      if (logCount < GlobalState.bonfireLogCost) return false;
-    }
-
-    // firemakingBonfireInterval: percentage modifier on bonfire duration.
-    final intervalMod = modifiers
-        .getModifier('firemakingBonfireInterval', skillId: Skill.firemaking.id)
-        .toInt();
-    final baseTicks = ticksFromDuration(bonfireAction.bonfireInterval);
-    final bonfireTicks = (baseTicks * (1.0 + intervalMod / 100.0))
-        .round()
-        .clamp(1, baseTicks * 10);
-
-    final newInventory = isFree
-        ? _state.inventory
-        : _state.inventory.removing(
-            ItemStack(logItem, count: GlobalState.bonfireLogCost),
-          );
-    _state = _state.copyWith(
-      inventory: newInventory,
-      bonfire: BonfireState(
-        actionId: bonfireAction.id,
-        ticksRemaining: bonfireTicks,
-        totalTicks: bonfireTicks,
-        xpBonus: bonfireAction.bonfireXPBonus,
-      ),
-    );
+  /// Relights the bonfire of [bonfireAction]'s logs once it burns out.
+  /// Returns false, changing nothing, when it can't be lit.
+  bool restartBonfire(FiremakingAction bonfireAction, Random random) {
+    if (!_state.canLightBonfire(bonfireAction)) return false;
+    final (state, usedUp) = _state.lightBonfire(bonfireAction, random);
+    _state = state;
+    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
     return true;
   }
 
@@ -1390,80 +1356,26 @@ class StateUpdateBuilder {
     _state = _state.copyWith(equipment: equipment);
   }
 
-  /// Consumes one charge from the selected potion for the skill.
-  ///
-  /// When charges reach the potion's max charges, consumes one potion from
-  /// inventory and resets charges. Clears selection when inventory is depleted.
-  ///
-  /// [modifiers], the action's provider if the caller already has one, saves
-  /// building another.
+  /// Spends a charge of the potion selected for [action]'s skill if its
+  /// `consumesOn` matches [event] (see [GlobalState.spendPotionCharge]).
+  /// [modifiers], a provider the caller already has, saves building one.
   void consumePotionCharge(
-    SkillAction action,
+    ConsumesOnType event,
+    Masterable action,
     Random random, {
+    bool successful = true,
     ModifierProvider? modifiers,
   }) {
-    final skill = action.skill;
-    final skillId = skill.id;
-    final potionId = _state.selectedPotions[skillId];
-    if (potionId == null) return;
-
-    final potion = registries.items.byId(potionId);
-
-    // Check charge preservation chance
-    modifiers ??= _state.createActionModifierProvider(
+    final (state, usedUp) = _state.spendPotionCharge(
+      event,
       action,
-      conditionContext: ConditionContext.empty, // Skill action, no combat.
-      consumesOnType: null,
+      random,
+      successful: successful,
+      modifiers: modifiers,
     );
-    final maxCharges = modifiedPotionCharges(
-      potion.potionCharges ?? 1,
-      flat: modifiers.flatPotionCharges,
-      percent: modifiers.potionCharges(
-        actionId: registries.herblore.recipeIdForPotionItem(potionId),
-      ),
-    );
-    final preserveChance = modifiers.potionChargePreservationChance;
-    if (preserveChance > 0 && random.nextDouble() * 100 < preserveChance) {
-      return; // Charge preserved, don't consume
-    }
-
-    // Increment charges used for this skill
-    final usedCharges = _state.potionChargesUsedForSkill(skillId) + 1;
-
-    if (usedCharges >= maxCharges) {
-      // This potion is fully used - consume one from inventory
-      final potionStack = ItemStack(potion, count: 1);
-      final newInventory = _state.inventory.removing(potionStack);
-      final newChargesUsed = Map<MelvorId, int>.from(_state.potionChargesUsed)
-        ..remove(skillId);
-
-      // Track potion usage for welcome back dialog
-      _changes = _changes.recordingPotionUsed(potionId);
-
-      // Check if we still have potions in inventory
-      final remainingCount = newInventory.countOfItem(potion);
-      if (remainingCount <= 0) {
-        // No more potions - clear selection
-        final newSelectedPotions = Map<MelvorId, MelvorId>.from(
-          _state.selectedPotions,
-        )..remove(skillId);
-        _state = _state.copyWith(
-          inventory: newInventory,
-          selectedPotions: newSelectedPotions,
-          potionChargesUsed: newChargesUsed,
-        );
-      } else {
-        _state = _state.copyWith(
-          inventory: newInventory,
-          potionChargesUsed: newChargesUsed,
-        );
-      }
-    } else {
-      // Just update charges used
-      final newChargesUsed = Map<MelvorId, int>.from(_state.potionChargesUsed)
-        ..[skillId] = usedCharges;
-      _state = _state.copyWith(potionChargesUsed: newChargesUsed);
-    }
+    _state = state;
+    // Track potion usage for the welcome back dialog.
+    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
   }
 
   /// Returns the updated state, with this batch's statistics folded in.

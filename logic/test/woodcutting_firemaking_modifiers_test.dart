@@ -163,7 +163,7 @@ void main() {
         selectedPotions: {Skill.firemaking.id: potion.id},
       );
 
-      state = state.startBonfire(burnNormalLogs);
+      state = state.startBonfire(burnNormalLogs, Random(0));
 
       expect(state.inventory.countOfItem(normalLogs), 5);
       expect(state.bonfire.isActive, isTrue);
@@ -177,7 +177,7 @@ void main() {
         ]),
       );
 
-      state = state.startBonfire(burnNormalLogs);
+      state = state.startBonfire(burnNormalLogs, Random(0));
 
       expect(state.inventory.countOfItem(normalLogs), 5);
       expect(state.bonfire.isActive, isTrue);
@@ -202,7 +202,7 @@ void main() {
       );
 
       final builder = StateUpdateBuilder(state);
-      final success = builder.restartBonfire(burnNormalLogs);
+      final success = builder.restartBonfire(burnNormalLogs, Random(0));
 
       expect(success, isTrue);
       expect(builder.state.inventory.countOfItem(normalLogs), 5);
@@ -219,7 +219,7 @@ void main() {
         ]),
       );
 
-      state = state.startBonfire(burnNormalLogs);
+      state = state.startBonfire(burnNormalLogs, Random(0));
 
       final expectedTicks = ticksFromDuration(burnNormalLogs.bonfireInterval);
       expect(state.bonfire.ticksRemaining, expectedTicks);
