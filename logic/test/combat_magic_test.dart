@@ -49,6 +49,24 @@ void main() {
 
   ModifierAccessors noModifiers() => StubModifierProvider();
 
+  group('spellBlocker', () {
+    test('names the first unmet level, item or requirement', () {
+      expect(
+        mage(level: 1).spellBlocker(attackSpell('melvorD:FireSurge')),
+        isA<SpellLevelBlocker>(),
+      );
+      expect(
+        mage().spellBlocker(attackSpell('melvorF:NaturesCall')),
+        isA<SpellItemBlocker>(),
+      );
+      expect(
+        mage().spellBlocker(attackSpell('melvorF:SlicingWinds')),
+        isA<SpellRequirementBlocker>(),
+      );
+      expect(mage().spellBlocker(attackSpell('melvorD:WindStrike')), isNull);
+    });
+  });
+
   group('attack spell selection', () {
     test('defaults to Wind Strike', () {
       expect(
