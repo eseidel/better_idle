@@ -269,19 +269,30 @@ TownshipUpdateResult processTownUpdate(
   // 3. Calculate resource production
   final production = state.productionRatesPerHour(modifiers: modifiers);
 
-  // 4. Add produced resources to storage. The town's tax pays the player
-  // GP (Melvor: `Township.addResources`).
+  // 4. Add produced resources to storage, in resource order: each gets what
+  // fits in the storage left, then is held to its cap, which also discards
+  // any excess left by a lowered cap. The town's tax pays the player GP
+  // (Melvor: `Township.addResources`).
   final newResources = Map<MelvorId, int>.from(state.resources);
   final gpProduced = stats.gpPerUpdate;
-  var totalStoredResources = newResources.values.fold<int>(0, (a, b) => a + b);
-
-  for (final entry in production.entries) {
-    final spaceAvailable = stats.storage - totalStoredResources;
-    final amountToAdd = entry.value.floor().clamp(0, spaceAvailable);
-    if (amountToAdd > 0) {
-      newResources[entry.key] = (newResources[entry.key] ?? 0) + amountToAdd;
-      totalStoredResources += amountToAdd;
+  var used = state.totalResourcesStored;
+  for (final resource in registry.resources) {
+    if (resource.depositsToBank) continue;
+    final before = newResources[resource.id] ?? 0;
+    final produced = (production[resource.id] ?? 0.0).floor();
+    final room = max<int>(0, stats.storage - used);
+    final added = before + min<int>(produced, room);
+    final after = min<int>(
+      added,
+      state.maxResourceAmount(resource.id, stats.storage),
+    );
+    if (after == before) continue;
+    if (after > 0) {
+      newResources[resource.id] = after;
+    } else {
+      newResources.remove(resource.id);
     }
+    used += after - before;
   }
 
   // 5. One XP per current citizen (Melvor: `baseXPRate`).
