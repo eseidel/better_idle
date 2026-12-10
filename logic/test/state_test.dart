@@ -2614,6 +2614,37 @@ void main() {
       expect(result.inventory.countOfItem(item), greaterThan(0));
     });
 
+    // Shop.buyItemOnClick: a purchase with a pet unlocks it
+    // (petManager.unlockPet).
+    test('buying a Township pet unlocks it', () {
+      const marcyId = MelvorId('melvorF:Marcy');
+      final purchase = testRegistries.shop.byId(marcyId)!;
+      expect(purchase.contains.petId, marcyId);
+      final state = GlobalState.test(
+        testRegistries,
+        gp: 1000000,
+        skillStates: {
+          Skill.town: SkillState(xp: startXpForLevel(35), masteryPoolXp: 0),
+        },
+        township: TownshipState(
+          registry: testRegistries.township,
+          biomes: {
+            const MelvorId('melvorF:Grasslands'): BiomeState(
+              buildings: {
+                const MelvorId('melvorF:Malcs_Cats'): const BuildingState(
+                  count: 1,
+                ),
+              },
+            ),
+          },
+        ),
+      );
+      expect(state.unlockedPets, isNot(contains(marcyId)));
+      final result = state.purchaseShopItem(marcyId);
+      expect(result.unlockedPets, contains(marcyId));
+      expect(result.gp, 0);
+    });
+
     test('purchase with item charges grants charges', () {
       // Cooking Gloves have itemCharges.
       const glovesId = MelvorId('melvorD:Cooking');

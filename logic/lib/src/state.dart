@@ -6207,9 +6207,11 @@ class GlobalState {
     }
 
     // Apply purchase
+    final petId = purchase.contains.petId;
     return newState.copyWith(
       inventory: newInventory,
       itemCharges: newItemCharges,
+      unlockedPets: petId == null ? null : {...newState.unlockedPets, petId},
       shop: newState.shop.withPurchase(purchaseId),
       statistics: newState.statistics.adding(tally),
     );
