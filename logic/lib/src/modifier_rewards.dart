@@ -246,10 +246,12 @@ bool _rollPercent(Random random, num percent) =>
     percent > 0 && random.nextDouble() * 100 < percent;
 
 const _birdNest = MelvorId('melvorD:Bird_Nest');
+const _shadowDrakeNest = MelvorId('melvorItA:Shadow_Drake_Nest');
 
 /// woodcuttingJewelryChance: a chance for a bird nest dropped while
 /// woodcutting to be a random ring or necklace instead, in the same quantity
 /// (Melvor: `Woodcutting.actionRewards`, the Ent + Monkey synergy).
+/// A Shadow Drake Nest does the same with woodcuttingDrakeNestJewelryChance.
 ///
 /// Returns [stack] unchanged for any other drop.
 ItemStack applyNestJewelry(
@@ -258,10 +260,14 @@ ItemStack applyNestJewelry(
   ModifierAccessors modifiers,
   Random random,
 ) {
-  if (stack.item.id != _birdNest) return stack;
+  final chance = switch (stack.item.id) {
+    _birdNest => modifiers.woodcuttingJewelryChance,
+    _shadowDrakeNest => modifiers.woodcuttingDrakeNestJewelryChance,
+    _ => 0,
+  };
   final jewelry = builder.registries.drops.randomJewelry;
   if (jewelry == null) return stack;
-  if (!_rollPercent(random, modifiers.woodcuttingJewelryChance)) return stack;
+  if (!_rollPercent(random, chance)) return stack;
   final replacement = jewelry.roll(builder.registries.items, random);
   return ItemStack(replacement.item, count: stack.count);
 }

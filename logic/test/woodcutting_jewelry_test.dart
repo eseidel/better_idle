@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/modifier_rewards.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'synergy_test_helper.dart';
@@ -112,6 +114,55 @@ void main() {
     test('a failed roll keeps the nest', () {
       final builder = chop({'woodcuttingJewelryChance': 0});
       expect(builder.state.inventory.countOfItem(birdNest), greaterThan(0));
+    });
+  });
+
+  // Woodcutting.actionRewards: a Shadow Drake Nest becomes jewelry with
+  // woodcuttingDrakeNestJewelryChance, which bird nests do not use.
+  group('woodcuttingDrakeNestJewelryChance', () {
+    late Registries abyss;
+    late ItemStack drakeNest;
+    setUpAll(() async {
+      abyss = await loadCachedRegistries(expansions: {Expansion.intoTheAbyss});
+      drakeNest = ItemStack(
+        abyss.items.byId(const MelvorId('melvorItA:Shadow_Drake_Nest')),
+        count: 2,
+      );
+    });
+
+    ItemStack apply(ItemStack stack, Map<String, num> modifiers) =>
+        applyNestJewelry(
+          StateUpdateBuilder(GlobalState.test(abyss)),
+          stack,
+          StubModifierProvider(modifiers),
+          _FixedRandom(0),
+        );
+
+    test('turns the nest into jewelry in the same quantity', () {
+      final result = apply(drakeNest, {
+        'woodcuttingDrakeNestJewelryChance': 100,
+      });
+      expect(
+        abyss.drops.randomJewelry!.entries.map((e) => e.itemID),
+        contains(result.item.id),
+      );
+      expect(result.count, 2);
+    });
+
+    test('without the modifier the nest stays a nest', () {
+      expect(apply(drakeNest, {}).item, drakeNest.item);
+      expect(
+        apply(drakeNest, {'woodcuttingJewelryChance': 100}).item,
+        drakeNest.item,
+      );
+    });
+
+    test('a bird nest ignores it', () {
+      final bird = ItemStack(birdNest, count: 1);
+      expect(
+        apply(bird, {'woodcuttingDrakeNestJewelryChance': 100}).item,
+        birdNest,
+      );
     });
   });
 }
