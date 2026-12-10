@@ -103,6 +103,11 @@ Rules from `character.js` and `combatEffects.js` that the engine keeps:
   type above. Unsupported expansion behaviors parse to a no-op subclass.
 - `EffectApplicator`: single effect or table, chance, condition,
   `appliesWhen`, target override, `bypassBarrier`, initial parameters.
+  Its `ApplicatorCondition` is a combat modifier condition, the triggering
+  hit's damage against an expression (`DamageTaken > self.stats.maxHitpoints
+  * 0.3`, the Fighter Amulet's stun), a `CharacterValue` comparison, or
+  `Every`/`Some` of these; expressions read `self` as the applying
+  character.
 - `DamageRoll`: `{character, minRoll, maxRoll, percents, roll}`, shared with
   special attacks (A3).
 - `CombatPassive`: name, description, `ModifierSet` for the monster, and
@@ -152,8 +157,9 @@ then freezes back into `CombatEffectsState` and reports what the loop must
 act on: HP deltas, interrupted turns, and whether either side's effect
 modifiers changed.
 
-`CombatRound` (`lib/src/combat_effects/combat_round.dart`) is the loop's side
-of this: one per event, with lazy combatant views (`combatants.dart`) so a DoT
+`EffectRound` (`lib/src/combat_effects/effect_round.dart`) holds the event
+hooks any fight shares; `CombatRound` (`combat_round.dart`) is the main loop's
+subclass, one per event, with lazy combatant views (`combatants.dart`) so a DoT
 proc reads only what its behaviors ask for. A round with no effects and
 nothing that could apply one (no passive applicators) skips every hook, so
 fights without effects cost what they did.

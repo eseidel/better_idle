@@ -9,6 +9,8 @@ import 'package:logic/src/archaeology.dart';
 import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/bonfire_state.dart';
+import 'package:logic/src/cartography.dart';
+import 'package:logic/src/cartography_state.dart';
 import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_magic.dart';
@@ -505,6 +507,7 @@ class GlobalState {
     this.loot = const LootState.empty(),
     this.astrology = const AstrologyState.empty(),
     this.archaeology = const ArchaeologyState.empty(),
+    this.cartography = const CartographyState.empty(),
     this.selectedSkillActions = const {},
     this.statistics = const Statistics.empty(),
     this.settings = const GameplaySettings(),
@@ -599,6 +602,7 @@ class GlobalState {
     LootState loot = const LootState.empty(),
     AstrologyState astrology = const AstrologyState.empty(),
     ArchaeologyState archaeology = const ArchaeologyState.empty(),
+    CartographyState cartography = const CartographyState.empty(),
     Map<Skill, MelvorId> selectedSkillActions = const {},
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
@@ -654,6 +658,7 @@ class GlobalState {
       loot: loot,
       astrology: astrology,
       archaeology: archaeology,
+      cartography: cartography,
       selectedSkillActions: selectedSkillActions,
       readItems: readItems,
       statistics: statistics,
@@ -783,6 +788,9 @@ class GlobalState {
       archaeology =
           ArchaeologyState.maybeFromJson(json['archaeology']) ??
           const ArchaeologyState.empty(),
+      cartography =
+          CartographyState.maybeFromJson(json['cartography']) ??
+          const CartographyState.empty(),
       selectedSkillActions = _selectedSkillActionsFromJson(json),
       readItems = _readItemsFromJson(json),
       statistics =
@@ -1027,6 +1035,7 @@ class GlobalState {
       'loot': loot.toJson(),
       'astrology': astrology.toJson(),
       if (!archaeology.isEmpty) 'archaeology': archaeology.toJson(),
+      if (!cartography.isEmpty) 'cartography': cartography.toJson(),
       'selectedSkillActions': selectedSkillActions.map(
         (key, value) => MapEntry(key.name, value.toJson()),
       ),
@@ -1245,6 +1254,9 @@ class GlobalState {
 
   /// Archaeology's maps, tool choices and museum donations.
   final ArchaeologyState archaeology;
+
+  /// Cartography's world map progress.
+  final CartographyState cartography;
 
   /// The last selected action per skill for UI navigation.
   /// Used to remember which action (e.g., which log type in firemaking) the
@@ -1820,6 +1832,10 @@ class GlobalState {
         final reason = cannotUpgradeMapReason(action);
         if (reason != null) return reason;
       }
+      if (action is SurveyAction) {
+        final reason = cannotStartSurveyReason();
+        if (reason != null) return reason;
+      }
 
       for (final cost in effectiveCurrencyCosts(action).costs) {
         if (currency(cost.currency) < cost.amount) {
@@ -2065,6 +2081,7 @@ class GlobalState {
       activePrayers: activePrayers,
       aura: activeAura,
       combatEffects: playerEffectContributions,
+      attackStyleModifiers: registries.attackStyles.modifiersFor(attackStyle),
     );
   }
 
@@ -2349,31 +2366,7 @@ class GlobalState {
     ShopRegistry shopRegistry,
   ) {
     final ticks = action.rollDuration(random);
-    final modifiers = createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty, // Skill action, no combat.
-      consumesOnType: null,
-    );
-
-    // skillInterval is percentage points (e.g., -5 = 5% reduction)
-    final percentPoints = modifiers.skillInterval(
-      skillId: action.skill.id,
-      actionId: action.id.localId,
-    );
-
-    // flatSkillInterval is milliseconds, convert to ticks (100ms = 1 tick)
-    final flatTicks =
-        modifiers.flatSkillInterval(
-          skillId: action.skill.id,
-          actionId: action.id.localId,
-        ) /
-        100.0;
-
-    // Apply: percentage first, then flat adjustment
-    final result = ticks * (1.0 + percentPoints / 100.0) + flatTicks;
-
-    // Round and clamp to at least 1 tick
-    return result.round().clamp(1, double.maxFinite.toInt());
+    return _modifiedTicks(action, ticks);
   }
 
   /// Cleans up state when leaving the current activity.
@@ -3136,17 +3129,32 @@ class GlobalState {
   /// Calculates mean duration with modifiers applied (deterministic).
   int meanDurationWithModifiers(SkillAction action) {
     final ticks = ticksFromDuration(action.meanDuration);
+    return _modifiedTicks(action, ticks);
+  }
+
+  /// [ticks] of [action] after interval modifiers: percentages first, then
+  /// flat ones, at least 1 tick.
+  int _modifiedTicks(SkillAction action, int ticks) {
     final modifiers = createActionModifierProvider(
       action,
-      conditionContext: ConditionContext.empty, // Duration estimate, no combat.
+      conditionContext: ConditionContext.empty, // Skill action, no combat.
       consumesOnType: null,
     );
 
-    // skillInterval is percentage points (e.g., -5 = 5% reduction)
-    final percentPoints = modifiers.skillInterval(
-      skillId: action.skill.id,
-      actionId: action.id.localId,
-    );
+    // skillInterval is percentage points (e.g., -5 = 5% reduction), plus
+    // Cartography's interval for each kind of action
+    // (`Cartography.getPercentageIntervalModifier`).
+    final percentPoints =
+        modifiers.skillInterval(
+          skillId: action.skill.id,
+          actionId: action.id.localId,
+        ) +
+        switch (action) {
+          PaperRecipe() => modifiers.cartographyPaperMakingInterval,
+          MapUpgradeAction() => modifiers.cartographyMapUpgradeInterval,
+          SurveyAction() => modifiers.cartographySurveyInterval,
+          _ => 0,
+        };
 
     // flatSkillInterval is milliseconds, convert to ticks (100ms = 1 tick)
     final flatTicks =
@@ -3156,10 +3164,7 @@ class GlobalState {
         ) /
         100.0;
 
-    // Apply: percentage first, then flat adjustment
     final result = ticks * (1.0 + percentPoints / 100.0) + flatTicks;
-
-    // Round and clamp to at least 1 tick
     return result.round().clamp(1, double.maxFinite.toInt());
   }
 
@@ -5898,6 +5903,7 @@ class GlobalState {
     LootState? loot,
     AstrologyState? astrology,
     ArchaeologyState? archaeology,
+    CartographyState? cartography,
     Map<Skill, MelvorId>? selectedSkillActions,
     Set<MelvorId>? readItems,
     Statistics? statistics,
@@ -5959,6 +5965,7 @@ class GlobalState {
       loot: loot ?? this.loot,
       astrology: astrology ?? this.astrology,
       archaeology: archaeology ?? this.archaeology,
+      cartography: cartography ?? this.cartography,
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,

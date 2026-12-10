@@ -376,4 +376,111 @@ void main() {
       expect(applyPercentBonus(100, -25), 75);
     });
   });
+
+  // Player.rewardCurrencyForDamage, rewardCurrencyForKill, onBeingHit and
+  // regen (player.js). Each is scoped to a currency, read per currency.
+  group('currency-scoped combat rewards', () {
+    ModifierData scoped(String name, num value, Currency currency) =>
+        ModifierData(
+          name: name,
+          entries: [
+            ModifierEntry(
+              value: value,
+              scope: ModifierScope(currencyId: currency.id),
+            ),
+          ],
+        );
+
+    int gpWith(List<ModifierData> modifiers, {int ticks = 3000}) =>
+        _runCombatForGp(
+          _startCombatWithRing(_testRing(modifiers), plant, Random(42)),
+          Random(42),
+          ticks: ticks,
+        );
+
+    test('currencyModifier reads only the asked currency', () {
+      final state = GlobalState.test(
+        testRegistries,
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {
+            EquipmentSlot.ring: _testRing([
+              scoped(
+                'currencyGainPerMagicDamageDealtOnSlayerTask',
+                40,
+                Currency.slayerCoins,
+              ),
+            ]),
+          },
+        ),
+      );
+      final modifiers = state.createCombatModifierProvider(
+        conditionContext: ConditionContext.empty,
+      );
+      const name = 'currencyGainPerMagicDamageDealtOnSlayerTask';
+      expect(modifiers.currencyModifier(name, Currency.slayerCoins), 40);
+      expect(modifiers.currencyModifier(name, Currency.gp), 0);
+    });
+
+    test('damage dealt pays the attack type modifier only', () {
+      final base = gpWith(const []);
+      final melee = gpWith([
+        scoped('currencyGainPerMeleeDamageDealt', 2500, Currency.gp),
+      ]);
+      final ranged = gpWith([
+        scoped('currencyGainPerRangedDamageDealt', 2500, Currency.gp),
+      ]);
+      expect(melee, greaterThan(base));
+      expect(ranged, base);
+    });
+
+    test('kills pay a percent of the monster evasion', () {
+      final base = gpWith(const []);
+      final withKills = gpWith([
+        scoped('currencyGainOnMonsterKillBasedOnEvasion', 15, Currency.gp),
+      ]);
+      expect(withKills, greaterThan(base));
+    });
+
+    test('being hit pays per point of resistance', () {
+      const resistance = ModifierData(
+        name: 'flatResistance',
+        entries: [ModifierEntry(value: 10)],
+      );
+      final base = gpWith(const [resistance], ticks: 20000);
+      final paid = gpWith([
+        resistance,
+        scoped('flatCurrencyGainWhenHitBasedOnResistance', 30, Currency.gp),
+      ], ticks: 20000);
+      // 30 GP per point of resistance (10) per hit taken.
+      expect(paid - base, greaterThan(0));
+      expect((paid - base) % 300, 0);
+    });
+
+    test('regeneration pays a percent of the displayed HP restored', () {
+      final ring = _testRing([
+        scoped('currencyGainOnRegenBasedOnHPGained', 1000, Currency.gp),
+      ]);
+      final state = GlobalState.test(
+        testRegistries,
+        skillStates: const {
+          Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+        },
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {EquipmentSlot.ring: ring},
+        ),
+        health: const HealthState(lostHp: 500, hpRegenTicksRemaining: 100),
+      );
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 100, random: Random(1));
+      final after = builder.build();
+      final healed = 500 - after.health.lostHp;
+      // 990 max HP regenerates 9; 0.9 displayed HP at 1000% is 9 GP.
+      expect(healed, 9);
+      expect(after.currency(Currency.gp), 9);
+    });
+  });
 }

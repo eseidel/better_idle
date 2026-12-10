@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -20,7 +21,17 @@ class ShopPage extends StatefulWidget {
 }
 
 class _ShopPageState extends State<ShopPage> {
-  final Set<String> _collapsedCategories = {};
+  final _collapsed = CollapsedSections(preferenceKey: 'shopCollapsed');
+  final _scrollController = RememberedScrollController(
+    preferenceKey: 'shopScroll',
+  );
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _collapsed.dispose();
+    super.dispose();
+  }
 
   /// [UiPreferences] key the affordable-only filter is remembered under.
   static const _affordableOnlyKey = 'shopAffordableOnly';
@@ -55,7 +66,10 @@ class _ShopPageState extends State<ShopPage> {
       body: StoreConnector<GlobalState, ShopViewModel>(
         converter: (store) => ShopViewModel(store.state),
         builder: (context, viewModel) {
-          return ListView(children: _buildCategoryRows(context, viewModel));
+          return ListView(
+            controller: _scrollController,
+            children: _buildCategoryRows(context, viewModel),
+          );
         },
       ),
     );
@@ -77,21 +91,13 @@ class _ShopPageState extends State<ShopPage> {
         if (purchases.isEmpty) continue;
       }
 
-      final isCollapsed = _collapsedCategories.contains(category.id.toJson());
+      final categoryId = category.id.toJson();
+      final isCollapsed = _collapsed.isCollapsed(categoryId);
 
       // Category header
       rows.add(
         InkWell(
-          onTap: () {
-            setState(() {
-              final categoryId = category.id.toJson();
-              if (_collapsedCategories.contains(categoryId)) {
-                _collapsedCategories.remove(categoryId);
-              } else {
-                _collapsedCategories.add(categoryId);
-              }
-            });
-          },
+          onTap: () => setState(() => _collapsed.toggle(categoryId)),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(

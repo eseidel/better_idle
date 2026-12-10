@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -25,7 +26,17 @@ class ThievingPage extends StatefulWidget {
 }
 
 class _ThievingPageState extends State<ThievingPage> {
-  final Set<String> _collapsedAreas = {};
+  final _collapsed = CollapsedSections(preferenceKey: 'thievingCollapsed');
+  final _scrollController = RememberedScrollController(
+    preferenceKey: 'thievingScroll',
+  );
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _collapsed.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +106,7 @@ class _ThievingPageState extends State<ThievingPage> {
           ),
           Expanded(
             child: SingleChildScrollView(
+              controller: _scrollController,
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
@@ -110,7 +122,7 @@ class _ThievingPageState extends State<ThievingPage> {
                   _ActionList(
                     actionsByArea: actionsByArea,
                     selectedAction: selectedAction,
-                    collapsedAreas: _collapsedAreas,
+                    collapsed: _collapsed,
                     onSelect: (action) {
                       context.dispatch(
                         SetSelectedSkillAction(
@@ -118,15 +130,6 @@ class _ThievingPageState extends State<ThievingPage> {
                           actionId: action.id.localId,
                         ),
                       );
-                    },
-                    onToggleArea: (areaName) {
-                      setState(() {
-                        if (_collapsedAreas.contains(areaName)) {
-                          _collapsedAreas.remove(areaName);
-                        } else {
-                          _collapsedAreas.add(areaName);
-                        }
-                      });
                     },
                   ),
                 ],
@@ -390,19 +393,22 @@ class _ActionList extends StatelessWidget {
   const _ActionList({
     required this.actionsByArea,
     required this.selectedAction,
-    required this.collapsedAreas,
+    required this.collapsed,
     required this.onSelect,
-    required this.onToggleArea,
   });
 
   final Map<ThievingArea, List<ThievingAction>> actionsByArea;
   final ThievingAction selectedAction;
-  final Set<String> collapsedAreas;
+  final CollapsedSections collapsed;
   final void Function(ThievingAction) onSelect;
-  final void Function(String) onToggleArea;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: collapsed,
+    builder: (context, _) => _buildList(context),
+  );
+
+  Widget _buildList(BuildContext context) {
     final skillState = context.state.skillState(Skill.thieving);
     final skillLevel = skillState.skillLevel;
 
@@ -417,14 +423,15 @@ class _ActionList extends StatelessWidget {
         ...actionsByArea.entries.map((entry) {
           final area = entry.key;
           final actions = entry.value;
-          final isCollapsed = collapsedAreas.contains(area.name);
+          final areaId = area.id.toJson();
+          final isCollapsed = collapsed.isCollapsed(areaId);
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Area header with collapse toggle
               InkWell(
-                onTap: () => onToggleArea(area.name),
+                onTap: () => collapsed.toggle(areaId),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,

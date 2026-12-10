@@ -5,6 +5,7 @@ import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/pet_found_dialog.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// A tab of the Completion Log.
@@ -78,10 +79,6 @@ class CompletionLogPage extends StatefulWidget {
 
 class _CompletionLogPageState extends State<CompletionLogPage>
     with SingleTickerProviderStateMixin {
-  /// Scroll offsets per tab, kept for the session so leaving the page and
-  /// coming back returns to the same place.
-  static final Map<CompletionLogTab, double> _scrollOffsets = {};
-
   late final TabController _tabController;
   CompletionLogFilter _filter =
       uiPreferences.getEnum(
@@ -179,10 +176,9 @@ class _CompletionLogPageState extends State<CompletionLogPage>
                   controller: _tabController,
                   children: [
                     for (final tab in CompletionLogTab.values)
-                      _RememberedScroll(
-                        offsets: _scrollOffsets,
-                        tab: tab,
-                        builder: (controller) =>
+                      RememberedScroll(
+                        preferenceKey: 'completionLogScroll.${tab.name}',
+                        builder: (context, controller) =>
                             _buildTab(tab, viewModel.state, scope, controller),
                       ),
                   ],
@@ -374,40 +370,6 @@ class _OverallHeader extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Gives [builder] a scroll controller that starts at, and records into,
-/// the session's saved offset for [tab].
-class _RememberedScroll extends StatefulWidget {
-  const _RememberedScroll({
-    required this.offsets,
-    required this.tab,
-    required this.builder,
-  });
-
-  final Map<CompletionLogTab, double> offsets;
-  final CompletionLogTab tab;
-  final Widget Function(ScrollController controller) builder;
-
-  @override
-  State<_RememberedScroll> createState() => _RememberedScrollState();
-}
-
-class _RememberedScrollState extends State<_RememberedScroll> {
-  late final ScrollController _controller = ScrollController(
-    initialScrollOffset: widget.offsets[widget.tab] ?? 0,
-  )..addListener(_record);
-
-  void _record() => widget.offsets[widget.tab] = _controller.offset;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(_controller);
 }
 
 class _ProgressList extends StatelessWidget {

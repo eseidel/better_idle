@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
-import 'package:logic/src/data/registries_io.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -86,7 +86,7 @@ void main() {
               oldVillageId: DigSiteState(maps: maps, selectedMapIndex: 0),
             },
           ),
-        );
+        ).discoveringAllDigSites();
 
     GlobalState runOneAction(GlobalState state) {
       final random = Random(7);
@@ -108,7 +108,11 @@ void main() {
     });
 
     test('needs a map that can improve and its tier cost', () {
-      final state = GlobalState.test(aod);
+      expect(
+        GlobalState.test(aod).cannotStartReason(upgrade()),
+        'Old Village is undiscovered',
+      );
+      final state = GlobalState.test(aod).discoveringAllDigSites();
       expect(state.cannotStartReason(upgrade()), 'Needs a map of Old Village');
       // mapUpgradeCost: 1, 2, then 3 Paper by tier.
       expect(state.mapUpgradeInputs(upgrade().site, map()), {paperId: 1});
@@ -190,7 +194,7 @@ void main() {
           oldVillageId: DigSiteState(maps: [map], selectedMapIndex: 0),
         },
       ),
-    );
+    ).discoveringAllDigSites();
 
     DigSiteMap mapOf(GlobalState state) =>
         state.archaeology.digSite(oldVillageId).maps.single;

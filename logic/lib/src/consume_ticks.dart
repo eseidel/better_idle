@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
-import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/thieving_modifiers.dart';
@@ -486,6 +485,7 @@ void _applyBackgroundTicks(
       params: regenParams,
     );
     builder.setHealth(result.state);
+    _rewardCurrencyForRegen(builder, health.lostHp - result.state.lostHp);
     // Prayers like Rapid Heal are paid for on every regeneration
     // (Player.regen). Their regen bonus applies to the whole batch even if
     // the points run out partway through it.
@@ -1504,6 +1504,7 @@ ForegroundResult _completeSkillAction(
       action,
       random,
     ),
+    SurveyAction() => _completeSurveyForeground(builder, action, random),
     CookingAction() => _completeCookingForeground(builder, action, random),
     _ => _completeGenericSkillAction(builder, action, random),
   };
@@ -1575,6 +1576,63 @@ void completeMapUpgrade(
   }
   builder.setArchaeology(
     builder.state.archaeology.withDigSite(siteId, updated),
+  );
+}
+
+/// Handles a Cartography survey of one hex, stopping when nothing in range
+/// is left to survey.
+ForegroundResult _completeSurveyForeground(
+  StateUpdateBuilder builder,
+  SurveyAction action,
+  Random random,
+) {
+  final canRepeat = completeSurvey(builder, action, random);
+  _onActionCompleted(builder, action, random);
+  return _restartOrStop(builder, action, canRepeat, random);
+}
+
+/// Surveys the next hex (`Cartography.surveyHex`): one survey XP for the
+/// hex, Cartography XP by its level, and a hex that can improve no further
+/// leaves the survey queue. Returns false when a reward didn't fit.
+bool completeSurvey(
+  StateUpdateBuilder builder,
+  SurveyAction action,
+  Random random,
+) {
+  final state = builder.state;
+  final map = state.activeWorldMap!;
+  final progress = state.worldMapProgress(map);
+  final hex = state.nextSurveyHex(progress);
+  if (hex == null) return true;
+  // Melvor scales the hex's survey XP by cartographySurveyXP, which no
+  // data grants.
+  final after = WorldMapProgress(map, progress.surveyed(hex, baseHexSurveyXp));
+  final modifiers = state.createActionModifierProvider(
+    action,
+    conditionContext: ConditionContext.empty,
+    consumesOnType: null,
+  );
+  final perAction = _xpPerActionCached(
+    builder,
+    action,
+    modifiers,
+    baseXp: surveySkillXp(hex, fullySurveyed: after.isFullySurveyed(hex)),
+  );
+  builder.addSkillXp(action.skill, perAction.xp);
+  var cartography = state.cartography.withMap(map.id, after.state);
+  if (after.isMaxLevel(hex) && cartography.surveyQueue.contains(hex.index)) {
+    cartography = cartography.withSurveyQueue([
+      for (final index in cartography.surveyQueue)
+        if (index != hex.index) index,
+    ]);
+  }
+  builder.setCartography(cartography);
+  return rollAndCollectDrops(
+    builder,
+    action,
+    modifiers,
+    random,
+    const NoSelectedRecipe(),
   );
 }
 
@@ -2047,6 +2105,85 @@ void _rollCombatMarksAndPets(
   }
 }
 
+/// Adds `amount(currency)`, floored, of each currency.
+void _payCurrencies(
+  StateUpdateBuilder builder,
+  num Function(Currency currency) amount,
+) {
+  for (final currency in Currency.values) {
+    final value = amount(currency).floor();
+    if (value > 0) builder.addCurrency(currency, value);
+  }
+}
+
+/// `currencyGainOnRegenBasedOnHPGained`: a percent of the displayed HP
+/// regeneration restored, as currency (Player.regen).
+void _rewardCurrencyForRegen(StateUpdateBuilder builder, int hpGained) {
+  if (hpGained <= 0) return;
+  final modifiers = builder.state.createGlobalModifierProvider(
+    conditionContext: ConditionContext.empty,
+  );
+  if (modifiers.currencyGainOnRegenBasedOnHPGained == 0) return;
+  _payCurrencies(
+    builder,
+    (currency) =>
+        hpGained /
+        HpRegenParams.numberMultiplier *
+        modifiers.currencyModifier(
+          'currencyGainOnRegenBasedOnHPGained',
+          currency,
+        ) /
+        100,
+  );
+}
+
+/// Currency for a hit that dealt [damage] (Player.rewardCurrencyForDamage):
+/// `currencyGainPerDamageDealt` and the attack type's, plus
+/// `currencyGainPerMagicDamageDealtOnSlayerTask` on a slayer task, plus
+/// `currencyGainPerDamageDealtBasedOnCurrencyAmount` per million held,
+/// clamped to `min`/`maxCurrencyMultiplierPerDamage`; each a percent of the
+/// displayed damage.
+void _rewardCurrencyForDamage(
+  StateUpdateBuilder builder,
+  ModifierProvider modifiers,
+  CombatType attackType,
+  int damage, {
+  required bool onSlayerTask,
+}) {
+  final typed = switch (attackType) {
+    CombatType.melee => 'currencyGainPerMeleeDamageDealt',
+    CombatType.ranged => 'currencyGainPerRangedDamageDealt',
+    CombatType.magic => 'currencyGainPerMagicDamageDealt',
+  };
+  final slayer = attackType == CombatType.magic && onSlayerTask;
+  // The plain accessors total every currency: skip the per-currency work
+  // when nothing applies, which is nearly always.
+  final any =
+      modifiers.currencyGainPerDamageDealt != 0 ||
+      modifiers.currencyGainPerDamageDealtBasedOnCurrencyAmount != 0 ||
+      switch (attackType) {
+            CombatType.melee => modifiers.currencyGainPerMeleeDamageDealt,
+            CombatType.ranged => modifiers.currencyGainPerRangedDamageDealt,
+            CombatType.magic => modifiers.currencyGainPerMagicDamageDealt,
+          } !=
+          0 ||
+      (slayer && modifiers.currencyGainPerMagicDamageDealtOnSlayerTask != 0);
+  if (!any || damage <= 0) return;
+  _payCurrencies(builder, (currency) {
+    num of(String name) => modifiers.currencyModifier(name, currency);
+    var percent = of('currencyGainPerDamageDealt') + of(typed);
+    if (slayer) percent += of('currencyGainPerMagicDamageDealtOnSlayerTask');
+    final perMillion = of('currencyGainPerDamageDealtBasedOnCurrencyAmount');
+    if (perMillion != 0) {
+      percent += (builder.state.currency(currency) / 1e6 * perMillion).clamp(
+        of('minCurrencyMultiplierPerDamage'),
+        of('maxCurrencyMultiplierPerDamage'),
+      );
+    }
+    return damage / HpRegenParams.numberMultiplier * percent / 100;
+  });
+}
+
 /// Calculates the adjusted currency amount from a monster kill, applying
 /// percentage modifiers: currencyGainFromCombat, currencyGainFromMonsterDrops,
 /// and currencyGainFromSlayerTaskMonsterDrops (when on-task).
@@ -2111,11 +2248,7 @@ int _adjustedCombatCurrency(
         monsterHp: action.maxHp,
         random: random,
       );
-      final monsterHp = round.run(action.maxHp, (_) {
-        round
-          ..applicators(CombatSide.player, ApplicatorTrigger.startOfFight)
-          ..applicators(CombatSide.monster, ApplicatorTrigger.startOfFight);
-      });
+      final monsterHp = round.startFight(action.maxHp);
       currentCombat = CombatActionState(
         monsterId: action.id,
         monsterHp: monsterHp,
@@ -2312,6 +2445,14 @@ int _adjustedCombatCurrency(
           first: true,
         );
 
+        _rewardCurrencyForDamage(
+          builder,
+          combatModifiers,
+          playerCombatType,
+          damage,
+          onSlayerTask: combatContext.isFightingSlayerTask,
+        );
+
         // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
         final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit;
         if (flatGpOnHit > 0) {
@@ -2377,11 +2518,7 @@ int _adjustedCombatCurrency(
 
   // Check if monster died
   if (monsterHp <= 0) {
-    round.run(monsterHp, (battle) {
-      battle
-        ..endFight()
-        ..removeAll(CombatSide.monster);
-    });
+    round.endFight(monsterHp);
     final carriedEffects = round.battle.state;
     // Detect dungeon/stronghold context early — it affects drop behavior.
     final seqContext = switch (builder.state.activeActivity) {
@@ -2418,6 +2555,24 @@ int _adjustedCombatCurrency(
       // Add flat GP bonus per monster kill.
       final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops;
       builder.addCurrency(Currency.gp, adjustedGp + flatGp);
+    }
+    // Player.rewardCurrencyForKill: a percent of the monster's best evasion.
+    if (combatModifiers.currencyGainOnMonsterKillBasedOnEvasion != 0) {
+      final stats = round.monster.stats;
+      final maxEvasion = max(
+        stats.meleeEvasion,
+        max(stats.rangedEvasion, stats.magicEvasion),
+      );
+      _payCurrencies(
+        builder,
+        (currency) =>
+            maxEvasion *
+            combatModifiers.currencyModifier(
+              'currencyGainOnMonsterKillBasedOnEvasion',
+              currency,
+            ) /
+            100,
+      );
     }
 
     // Check if the player has the Amulet of Looting equipped.
@@ -2737,6 +2892,19 @@ int _adjustedCombatCurrency(
       builder
         ..setHealth(health)
         ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage);
+      // Player.onBeingHit: currency per point of resistance.
+      if (defenceModifiers.flatCurrencyGainWhenHitBasedOnResistance != 0) {
+        final resistance = pStats.damageReduction * 100;
+        _payCurrencies(
+          builder,
+          (currency) =>
+              resistance *
+              defenceModifiers.currencyModifier(
+                'flatCurrencyGainWhenHitBasedOnResistance',
+                currency,
+              ),
+        );
+      }
 
       // Reflect damage back to the monster when hit.
       monsterHp -= CombatCalculator.reflectDamage(

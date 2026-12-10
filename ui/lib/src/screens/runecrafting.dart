@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -103,6 +104,8 @@ class _RunecraftingPageState extends State<RunecraftingPage>
                     children: categories.map((category) {
                       final categoryActions = actionsByCategory[category] ?? [];
                       return _CategoryTab(
+                        scrollPreferenceKey:
+                            'runecraftingScroll.${category.id.toJson()}',
                         actions: categoryActions,
                         selectedAction: selectedAction,
                         skillLevel: skillLevel,
@@ -128,12 +131,15 @@ class _RunecraftingPageState extends State<RunecraftingPage>
 /// Tab content showing recipes for a single runecrafting category.
 class _CategoryTab extends StatelessWidget {
   const _CategoryTab({
+    required this.scrollPreferenceKey,
     required this.actions,
     required this.selectedAction,
     required this.skillLevel,
     required this.onSelectAction,
   });
 
+  /// The `UiPreferences` key this tab's scroll offset is remembered under.
+  final String scrollPreferenceKey;
   final List<RunecraftingAction> actions;
   final RunecraftingAction? selectedAction;
   final int skillLevel;
@@ -141,31 +147,35 @@ class _CategoryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          if (selectedAction != null)
-            ProductionActionDisplay(
-              action: selectedAction!,
-              productId: selectedAction!.productId,
-              skill: Skill.runecrafting,
-              headerText: 'Create',
-              buttonText: 'Create',
-              showRecycleBadge: false,
+    return RememberedScroll(
+      preferenceKey: scrollPreferenceKey,
+      builder: (context, controller) => SingleChildScrollView(
+        controller: controller,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            if (selectedAction != null)
+              ProductionActionDisplay(
+                action: selectedAction!,
+                productId: selectedAction!.productId,
+                skill: Skill.runecrafting,
+                headerText: 'Create',
+                buttonText: 'Create',
+                showRecycleBadge: false,
+                skillLevel: skillLevel,
+                onStart: () {
+                  context.dispatch(ToggleActionAction(action: selectedAction!));
+                },
+              ),
+            const SizedBox(height: 24),
+            _RecipeList(
+              actions: actions,
+              selectedAction: selectedAction,
               skillLevel: skillLevel,
-              onStart: () {
-                context.dispatch(ToggleActionAction(action: selectedAction!));
-              },
+              onSelect: onSelectAction,
             ),
-          const SizedBox(height: 24),
-          _RecipeList(
-            actions: actions,
-            selectedAction: selectedAction,
-            skillLevel: skillLevel,
-            onSelect: onSelectAction,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

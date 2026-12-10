@@ -54,6 +54,15 @@ void main() {
     expect(applicator.appliesWhen, ApplicatorTrigger.hitWithAttack);
   });
 
+  test("the Fighter Amulet's stun needs a melee hit above 30% max HP", () {
+    final amulet = _item('melvorF:Fighter_Amulet');
+    final condition = amulet.combatEffects.single.condition!;
+    final every = condition as AllApplicatorConditions;
+    expect(every.conditions.first, isA<ModifierApplicatorCondition>());
+    final damage = every.conditions.last as HitDamageCondition;
+    expect(damage.damage, HitDamage.taken);
+  });
+
   // Character.mergeEffectApplicator: matching applicators add chances.
   group('MergedApplicator.mergeAll', () {
     test('adds the chances of matching applicators', () {
@@ -93,13 +102,13 @@ void main() {
       final state = _wearing({
         EquipmentSlot.ring: _item('melvorF:Poison_Virulence_Ring'),
       });
-      final applicators = CombatRound.playerApplicators(state);
+      final applicators = CombatRound.playerApplicatorsOf(state);
       expect(applicators.single.chances.single.chance, 20);
       expect(
-        CombatRound.playerApplicators(state.copyWith()),
+        CombatRound.playerApplicatorsOf(state.copyWith()),
         same(applicators),
       );
-      expect(CombatRound.playerApplicators(_wearing(const {})), isEmpty);
+      expect(CombatRound.playerApplicatorsOf(_wearing(const {})), isEmpty);
     });
 
     test("a ring's poison lands on the monster when the player hits", () {

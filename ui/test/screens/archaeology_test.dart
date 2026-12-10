@@ -35,7 +35,7 @@ void main() {
         masteryPoolXp: 0,
       ),
     },
-  );
+  ).discoveringAllDigSites();
 
   /// Scrolls the sidebar to its last entry, past the skills.
   Future<void> scrollSidebarToEnd(UiTester t) => t.tester.scrollUntilVisible(

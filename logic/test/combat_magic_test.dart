@@ -113,8 +113,9 @@ void main() {
       final state = mage(
         gear: {EquipmentSlot.weapon: item('melvorF:Staff_of_Air')},
       ).selectAttackSpell(attackSpell('melvorD:FireSurge'));
-      // floor(10 * 25.5 * (1 + 5/100) * (1 + 100/200)) = floor(401.6) = 401
-      expect(stats(state).maxHit, 401);
+      // The Magic style's +6 hidden Magic levels make it 105:
+      // floor(10 * 25.5 * (1 + 5/100) * (1 + 106/200)) = floor(409.6) = 409
+      expect(stats(state).maxHit, 409);
     });
 
     // Player.computeMagicMaxHit: damageBonus =

@@ -11,6 +11,7 @@ import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/recycle_chance_badge_cell.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -66,41 +67,45 @@ class FiremakingPage extends StatelessWidget {
       title: const Text('Firemaking'),
       actions: const [SkillOverflowMenu(skill: skill)],
       floatingActionButton: const SkillFab(skill: skill),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            SkillProgress(skillState: skillState),
-            const MasteryPoolProgress(skill: skill),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 16,
-              runSpacing: 16,
-              alignment: WrapAlignment.center,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 500),
-                  child: _FiremakingDisplay(
-                    action: selectedAction,
-                    skillLevel: skillLevel,
-                    actions: sortedActions,
-                    onSelectLog: () {
-                      _showLogSelectionDialog(
-                        context: context,
-                        actions: sortedActions,
-                        selectedAction: selectedAction,
-                        skillLevel: skillLevel,
-                      );
-                    },
+      body: RememberedScroll(
+        preferenceKey: 'firemakingScroll',
+        builder: (context, controller) => SingleChildScrollView(
+          controller: controller,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              SkillProgress(skillState: skillState),
+              const MasteryPoolProgress(skill: skill),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                alignment: WrapAlignment.center,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 500),
+                    child: _FiremakingDisplay(
+                      action: selectedAction,
+                      skillLevel: skillLevel,
+                      actions: sortedActions,
+                      onSelectLog: () {
+                        _showLogSelectionDialog(
+                          context: context,
+                          actions: sortedActions,
+                          selectedAction: selectedAction,
+                          skillLevel: skillLevel,
+                        );
+                      },
+                    ),
                   ),
-                ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 500),
-                  child: _BonfireCard(action: selectedAction),
-                ),
-              ],
-            ),
-          ],
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 500),
+                    child: _BonfireCard(action: selectedAction),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

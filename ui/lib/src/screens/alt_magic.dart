@@ -7,6 +7,7 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/input_items_row.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_action_display.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -56,43 +57,47 @@ class AltMagicPage extends StatelessWidget {
           SkillProgress(skillState: skillState),
           const MasteryPoolProgress(skill: skill),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  SkillActionDisplay(
-                    action: selectedAction,
-                    skill: skill,
-                    skillLevel: skillLevel,
-                    headerText: 'Cast',
-                    buttonText: 'Cast',
-                    showProgressBar: true,
-                    onStart: () {
-                      context.dispatch(
-                        ToggleActionAction(action: selectedAction),
-                      );
-                    },
-                  ),
-                  if (selectedAction is AltMagicAction &&
-                      selectedAction.cost.needsSelection) ...[
-                    const SizedBox(height: 12),
-                    AltMagicItemSelector(spell: selectedAction),
+            child: RememberedScroll(
+              preferenceKey: 'altMagicScroll',
+              builder: (context, controller) => SingleChildScrollView(
+                controller: controller,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    SkillActionDisplay(
+                      action: selectedAction,
+                      skill: skill,
+                      skillLevel: skillLevel,
+                      headerText: 'Cast',
+                      buttonText: 'Cast',
+                      showProgressBar: true,
+                      onStart: () {
+                        context.dispatch(
+                          ToggleActionAction(action: selectedAction),
+                        );
+                      },
+                    ),
+                    if (selectedAction is AltMagicAction &&
+                        selectedAction.cost.needsSelection) ...[
+                      const SizedBox(height: 12),
+                      AltMagicItemSelector(spell: selectedAction),
+                    ],
+                    const SizedBox(height: 24),
+                    _SpellList(
+                      actions: actions,
+                      selectedAction: selectedAction,
+                      skillLevel: skillLevel,
+                      onSelect: (action) {
+                        context.dispatch(
+                          SetSelectedSkillAction(
+                            skill: skill,
+                            actionId: action.id.localId,
+                          ),
+                        );
+                      },
+                    ),
                   ],
-                  const SizedBox(height: 24),
-                  _SpellList(
-                    actions: actions,
-                    selectedAction: selectedAction,
-                    skillLevel: skillLevel,
-                    onSelect: (action) {
-                      context.dispatch(
-                        SetSelectedSkillAction(
-                          skill: skill,
-                          actionId: action.id.localId,
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                ),
               ),
             ),
           ),

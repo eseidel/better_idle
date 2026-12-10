@@ -23,7 +23,7 @@ class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
 
   GlobalState _state;
-  Changes _changes = const Changes.empty();
+  final ChangesTally _changes = ChangesTally();
   ActionStopReason _stopReason = ActionStopReason.stillRunning;
   Tick _ticksElapsed = 0;
   Tick? _stoppedAtTick;
@@ -269,13 +269,13 @@ class StateUpdateBuilder {
     final isNewItemType = _state.inventory.countOfItem(stack.item) == 0;
     if (_state.isInventoryFull && isNewItemType) {
       // Can't add new item type when inventory is full - drop it
-      _changes = _changes.dropping(stack);
+      _changes.dropping(stack);
       return false;
     }
 
     // Add the item to inventory (either new slot available or stacking)
     _inventory.add(stack);
-    _changes = _changes.adding(stack);
+    _changes.adding(stack);
     return true;
   }
 
@@ -291,13 +291,13 @@ class StateUpdateBuilder {
       ..add(stack)
       ..remove(stack);
     _state = _state.copyWith(equipment: equipment.equipFood(stack));
-    _changes = _changes.adding(stack);
+    _changes.adding(stack);
     return true;
   }
 
   void removeInventory(ItemStack stack) {
     _inventory.remove(stack);
-    _changes = _changes.removing(stack);
+    _changes.removing(stack);
   }
 
   /// Tries to add an item directly to inventory (for auto-looting).
@@ -310,7 +310,7 @@ class StateUpdateBuilder {
     );
     if (!canAdd) return false;
     _inventory.add(stack);
-    _changes = _changes.adding(stack);
+    _changes.adding(stack);
     return true;
   }
 
@@ -321,9 +321,7 @@ class StateUpdateBuilder {
     _state = _state.copyWith(loot: newLoot);
 
     // Track any lost items due to overflow
-    for (final lost in lostItems) {
-      _changes = _changes.losingFromLoot(lost);
-    }
+    lostItems.forEach(_changes.losingFromLoot);
   }
 
   /// Collects all loot to inventory.
@@ -341,7 +339,7 @@ class StateUpdateBuilder {
       if (canAdd) {
         // Add to inventory
         _inventory.add(stack);
-        _changes = _changes.adding(stack);
+        _changes.adding(stack);
       } else {
         // Can't fit - keep in loot
         remainingStacks.add(stack);
@@ -359,14 +357,14 @@ class StateUpdateBuilder {
     _skillStates[skill] = updated;
     // Record what was actually earned: locked or capped skills earn less.
     final earned = updated.xp - old.xp;
-    _changes = _changes.addingSkillXp(skill, earned);
+    _changes.addingSkillXp(skill, earned);
 
     final oldLevel = old.skillLevel;
     final newLevel = updated.skillLevel;
 
     // Track level changes
     if (newLevel > oldLevel) {
-      _changes = _changes.addingSkillLevel(skill, oldLevel, newLevel);
+      _changes.addingSkillLevel(skill, oldLevel, newLevel);
       // Invalidate unlocked actions cache since new level may unlock actions.
       _forgetUnlockedActions(skill);
     }
@@ -431,7 +429,7 @@ class StateUpdateBuilder {
     _stats.recordMonsterKill(monsterId);
 
     // Track for welcome back dialog
-    _changes = _changes.recordingMonsterKill(monsterId);
+    _changes.recordingMonsterKill(monsterId);
 
     // Track for township task progress: unclaimed main tasks and assigned
     // casual tasks.
@@ -575,7 +573,7 @@ class StateUpdateBuilder {
       _stats.addGeneral(GeneralStat.gpEarned, amount);
     }
     _currencies[currency] = (_state.currencies[currency] ?? 0) + amount;
-    _changes = _changes.addingCurrency(currency, amount);
+    _changes.addingCurrency(currency, amount);
   }
 
   void setHealth(HealthState health) {
@@ -598,13 +596,17 @@ class StateUpdateBuilder {
     _state = _state.copyWith(archaeology: archaeology);
   }
 
+  void setCartography(CartographyState cartography) {
+    _state = _state.copyWith(cartography: cartography);
+  }
+
   /// Relights the bonfire of [bonfireAction]'s logs once it burns out.
   /// Returns false, changing nothing, when it can't be lit.
   bool restartBonfire(FiremakingAction bonfireAction, Random random) {
     if (!_state.canLightBonfire(bonfireAction)) return false;
     final (state, usedUp) = _state.lightBonfire(bonfireAction, random);
     _state = state;
-    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
+    if (usedUp != null) _changes.recordingPotionUsed(usedUp);
     return true;
   }
 
@@ -667,7 +669,7 @@ class StateUpdateBuilder {
         0;
     if (_state.gameMode.isPermadeath) {
       _state = _state.copyWith(gravestone: Gravestone(killedBy: killedBy));
-      _changes = _changes.recordingDeath();
+      _changes.recordingDeath();
     } else {
       applyDeathPenalty(random);
     }
@@ -701,12 +703,12 @@ class StateUpdateBuilder {
     _lastDeathPenalty = result;
 
     // Record the death occurrence
-    _changes = _changes.recordingDeath();
+    _changes.recordingDeath();
 
     // Track the lost item in changes
     final lost = result.itemLost;
     if (lost != null) {
-      _changes = _changes.losingOnDeath(lost);
+      _changes.losingOnDeath(lost);
       // Charges go with the item (player.js: removeAllCharges).
       if (_state.itemCharges.containsKey(lost.item.id)) {
         _state = _state.copyWith(
@@ -868,9 +870,9 @@ class StateUpdateBuilder {
         if (newEquipment == null) break;
 
         // Track the consumption in changes
-        _changes = _changes
-            .removing(ItemStack(food.item, count: 1))
-            .recordingFoodEaten(food.item.id, 1);
+        _changes
+          ..removing(ItemStack(food.item, count: 1))
+          ..recordingFoodEaten(food.item.id, 1);
 
         _state = _state.copyWith(equipment: newEquipment);
       }
@@ -909,7 +911,7 @@ class StateUpdateBuilder {
       summoning: _state.summoning.withMarks(familiarId, 1),
     );
     // Track for welcome back dialog
-    _changes = _changes.recordingMarkFound(familiarId);
+    _changes.recordingMarkFound(familiarId);
     if (_state.summoning.markLevel(familiarId) > levelBefore &&
         !_state.unlockedPets.contains(markPetId) &&
         _state.qualifiesForMarkPet) {
@@ -925,13 +927,13 @@ class StateUpdateBuilder {
         final updated = Map<MelvorId, int>.from(_state.dungeonCompletions)
           ..[sequenceId] = current + 1;
         _state = _state.copyWith(dungeonCompletions: updated);
-        _changes = _changes.recordingDungeonCompletion(sequenceId);
+        _changes.recordingDungeonCompletion(sequenceId);
       case SequenceType.stronghold:
         final current = _state.strongholdCompletions[sequenceId] ?? 0;
         final updated = Map<MelvorId, int>.from(_state.strongholdCompletions)
           ..[sequenceId] = current + 1;
         _state = _state.copyWith(strongholdCompletions: updated);
-        _changes = _changes.recordingStrongholdCompletion(sequenceId);
+        _changes.recordingStrongholdCompletion(sequenceId);
     }
   }
 
@@ -1049,7 +1051,7 @@ class StateUpdateBuilder {
   void _unlockPet(MelvorId petId) {
     final updated = {..._state.unlockedPets, petId};
     _state = _state.copyWith(unlockedPets: updated);
-    _changes = _changes.recordingPetUnlocked(petId);
+    _changes.recordingPetUnlocked(petId);
   }
 
   /// Rolls for the undiscovered pets of [skill] after one completed action
@@ -1187,7 +1189,7 @@ class StateUpdateBuilder {
       if (synergyApplies) charges += 1;
       if (charges == 0) continue;
 
-      _changes = _changes.recordingTabletUsed(tablet.id, charges);
+      _changes.recordingTabletUsed(tablet.id, charges);
 
       // Grant Summoning XP for using the tablet.
       // XP is earned per charge consumed.
@@ -1405,7 +1407,7 @@ class StateUpdateBuilder {
     );
     _state = state;
     // Track potion usage for the welcome back dialog.
-    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
+    if (usedUp != null) _changes.recordingPotionUsed(usedUp);
   }
 
   /// Spends a charge of the Combat potion if its `consumesOn` matches
@@ -1424,7 +1426,7 @@ class StateUpdateBuilder {
       modifiers: modifiers,
     );
     _state = state;
-    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
+    if (usedUp != null) _changes.recordingPotionUsed(usedUp);
   }
 
   /// Returns the updated state, with this batch's statistics folded in.
@@ -1442,7 +1444,7 @@ class StateUpdateBuilder {
     return _state;
   }
 
-  Changes get changes => _changes;
+  Changes get changes => _changes.toChanges();
 
   /// Calculates ticks until the next scheduled event from all active timers.
   /// Returns null if no events are scheduled.

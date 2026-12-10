@@ -4,6 +4,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/screens/completion_log.dart' show CompletionLogFilter;
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// [UiPreferences] key the achievements filter is remembered under.
@@ -46,28 +47,32 @@ class _AchievementsPageState extends State<AchievementsPage> {
         bool shows(Achievement a) => _filter.shows(done: viewModel.isEarned(a));
         return GameScaffold(
           title: const Text('Achievements'),
-          body: ListView(
-            children: [
-              _Header(
-                earned: earnedCount,
-                total: available.length,
-                filter: _filter,
-                onFilterChanged: _setFilter,
-              ),
-              for (final achievement in available.where(shows))
-                _AchievementTile(
-                  achievement: achievement,
-                  earned: viewModel.isEarned(achievement),
+          body: RememberedScroll(
+            preferenceKey: 'achievementsScroll',
+            builder: (context, controller) => ListView(
+              controller: controller,
+              children: [
+                _Header(
+                  earned: earnedCount,
+                  total: available.length,
+                  filter: _filter,
+                  onFilterChanged: _setFilter,
                 ),
-              if (others.any(shows)) ...[
-                const _SectionHeader(title: 'Other game modes'),
-                for (final achievement in others.where(shows))
+                for (final achievement in available.where(shows))
                   _AchievementTile(
                     achievement: achievement,
                     earned: viewModel.isEarned(achievement),
                   ),
+                if (others.any(shows)) ...[
+                  const _SectionHeader(title: 'Other game modes'),
+                  for (final achievement in others.where(shows))
+                    _AchievementTile(
+                      achievement: achievement,
+                      earned: viewModel.isEarned(achievement),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         );
       },

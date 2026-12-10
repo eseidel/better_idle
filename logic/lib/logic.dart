@@ -13,6 +13,8 @@ export 'src/archaeology.dart';
 export 'src/archaeology_state.dart';
 export 'src/astrology_state.dart';
 export 'src/bonfire_state.dart';
+export 'src/cartography.dart';
+export 'src/cartography_state.dart';
 export 'src/combat_effects/effect_contributions.dart' show EffectContributions;
 export 'src/combat_effects/effect_display.dart';
 export 'src/combat_effects/effects_state.dart'

@@ -4,6 +4,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/input_items_row.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -19,9 +20,8 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
   const CategorizedActionList({
     required this.actionsByCategory,
     required this.selectedAction,
-    required this.collapsedCategories,
+    required this.collapsed,
     required this.onSelect,
-    required this.onToggleCategory,
     required this.categoryId,
     required this.categoryName,
     required this.categoryMedia,
@@ -34,9 +34,10 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
 
   final Map<C, List<A>> actionsByCategory;
   final A? selectedAction;
-  final Set<MelvorId> collapsedCategories;
+
+  /// The categories the player has collapsed, keyed by [categoryId].
+  final CollapsedSections collapsed;
   final void Function(A) onSelect;
-  final void Function(C) onToggleCategory;
 
   /// Extracts the ID from a category.
   final MelvorId Function(C) categoryId;
@@ -61,6 +62,13 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: collapsed,
+      builder: (context, _) => _buildList(context),
+    );
+  }
+
+  Widget _buildList(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -72,9 +80,8 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
         ...actionsByCategory.entries.map((entry) {
           final category = entry.key;
           final actions = entry.value;
-          final isCollapsed = collapsedCategories.contains(
-            categoryId(category),
-          );
+          final sectionId = categoryId(category).toJson();
+          final isCollapsed = collapsed.isCollapsed(sectionId);
 
           // Split actions into unlocked and locked.
           final unlockedActions = <A>[];
@@ -110,7 +117,7 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
             children: [
               // Category header
               InkWell(
-                onTap: isFullyLocked ? null : () => onToggleCategory(category),
+                onTap: isFullyLocked ? null : () => collapsed.toggle(sectionId),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,

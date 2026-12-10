@@ -12,6 +12,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -80,7 +81,9 @@ class _DigSitesTab extends StatefulWidget {
 }
 
 class _DigSitesTabState extends State<_DigSitesTab> {
-  final ScrollController _scrollController = ScrollController();
+  final _scrollController = RememberedScrollController(
+    preferenceKey: 'archaeologyDigSitesScroll',
+  );
 
   @override
   void dispose() {
@@ -491,85 +494,90 @@ class _MuseumTabState extends State<_MuseumTab> {
     final tokens = state.museumTokensFor(generic);
     final items = state.registries.items;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          'Donated $donated / ${data.artefactIds.length}',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        Text(
-          next == null
-              ? 'Every museum reward earned'
-              : 'Next reward at ${next.museumCount} donations',
-          style: const TextStyle(color: Style.textColorSecondary),
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'Ready to donate',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        if (toDonate.isEmpty)
+    return RememberedScroll(
+      preferenceKey: 'archaeologyMuseumScroll',
+      builder: (context, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Donated $donated / ${data.artefactIds.length}',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            next == null
+                ? 'Every museum reward earned'
+                : 'Next reward at ${next.museumCount} donations',
+            style: const TextStyle(color: Style.textColorSecondary),
+          ),
+          const SizedBox(height: 16),
           const Text(
-            'No new artefacts in the bank',
-            style: TextStyle(color: Style.textColorSecondary),
-          )
-        else ...[
+            'Ready to donate',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          if (toDonate.isEmpty)
+            const Text(
+              'No new artefacts in the bank',
+              style: TextStyle(color: Style.textColorSecondary),
+            )
+          else ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ElevatedButton(
+                onPressed: () =>
+                    context.dispatch(DonateArtefactsAction(toDonate)),
+                child: Text('Donate all ${toDonate.length}'),
+              ),
+            ),
+            for (final id in toDonate)
+              ListTile(
+                dense: true,
+                leading: ItemImage(item: items.byId(id)),
+                title: Text(items.byId(id).name),
+                trailing: TextButton(
+                  onPressed: () =>
+                      context.dispatch(DonateArtefactsAction([id])),
+                  child: const Text('Donate'),
+                ),
+              ),
+          ],
+          const SizedBox(height: 16),
+          const Text(
+            'Generic artefacts',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Keep one of each'),
+            value: _keepOne,
+            onChanged: (value) {
+              uiPreferences.setBool(_keepOneKey, value: value);
+              setState(() => _keepOne = value);
+            },
+          ),
           Align(
             alignment: Alignment.centerLeft,
             child: ElevatedButton(
-              onPressed: () =>
-                  context.dispatch(DonateArtefactsAction(toDonate)),
-              child: Text('Donate all ${toDonate.length}'),
-            ),
-          ),
-          for (final id in toDonate)
-            ListTile(
-              dense: true,
-              leading: ItemImage(item: items.byId(id)),
-              title: Text(items.byId(id).name),
-              trailing: TextButton(
-                onPressed: () => context.dispatch(DonateArtefactsAction([id])),
-                child: const Text('Donate'),
+              onPressed: genericCount == 0
+                  ? null
+                  : () => context.dispatch(
+                      DonateGenericArtefactsAction(keepOne: _keepOne),
+                    ),
+              child: Text(
+                genericCount == 0
+                    ? 'No generic artefacts to donate'
+                    : 'Donate $genericCount for $tokens Museum Tokens',
               ),
             ),
-        ],
-        const SizedBox(height: 16),
-        const Text(
-          'Generic artefacts',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Keep one of each'),
-          value: _keepOne,
-          onChanged: (value) {
-            uiPreferences.setBool(_keepOneKey, value: value);
-            setState(() => _keepOne = value);
-          },
-        ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ElevatedButton(
-            onPressed: genericCount == 0
-                ? null
-                : () => context.dispatch(
-                    DonateGenericArtefactsAction(keepOne: _keepOne),
-                  ),
-            child: Text(
-              genericCount == 0
-                  ? 'No generic artefacts to donate'
-                  : 'Donate $genericCount for $tokens Museum Tokens',
-            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'Collection',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        for (final site in data.digSites) _SiteCollection(site: site),
-      ],
+          const SizedBox(height: 16),
+          const Text(
+            'Collection',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          for (final site in data.digSites) _SiteCollection(site: site),
+        ],
+      ),
     );
   }
 }
