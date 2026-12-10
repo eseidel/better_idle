@@ -1644,7 +1644,7 @@ ForegroundResult _restartOrStop(
         conditionContext: context,
       );
       final playerAttackTicks = secondsToTicks(pStats.attackSpeed);
-      final monsterAttackTicks = secondsToTicks(action.stats.attackSpeed);
+      final monsterAttackTicks = secondsToTicks(action.attackSpeed);
 
       currentCombat = CombatActionState(
         monsterId: action.id,
@@ -1756,10 +1756,10 @@ ForegroundResult _restartOrStop(
           if (combatModifiers.disableAttackDamage > 0) continue;
 
           final baseDamage = pStats.rollDamage(random);
-          // Apply combat triangle damage modifier
-          final damage = CombatTriangle.applyDamageModifier(
-            baseDamage,
-            triangleModifiers,
+          // Apply combat triangle damage modifier, then the monster's
+          // damage reduction.
+          final damage = mStats.applyDamageReduction(
+            CombatTriangle.applyDamageModifier(baseDamage, triangleModifiers),
           );
           monsterHp -= damage;
 
@@ -1893,7 +1893,7 @@ ForegroundResult _restartOrStop(
       final nextMonsterId = nextContext.currentMonsterId;
       final nextMonster = builder.registries.combat.monsterById(nextMonsterId);
       final fullMonsterAttackTicks = ticksFromDuration(
-        Duration(milliseconds: (nextMonster.stats.attackSpeed * 1000).round()),
+        Duration(milliseconds: (nextMonster.attackSpeed * 1000).round()),
       );
       // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
       final respawnCtx = builder.state.buildCombatConditionContext(
@@ -1979,7 +1979,7 @@ ForegroundResult _restartOrStop(
 
     // Respawn the same monster
     final fullMonsterAttackTicks = ticksFromDuration(
-      Duration(milliseconds: (action.stats.attackSpeed * 1000).round()),
+      Duration(milliseconds: (action.attackSpeed * 1000).round()),
     );
     // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
     final regularRespawnCtx = builder.state.buildCombatConditionContext(

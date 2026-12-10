@@ -1700,8 +1700,15 @@ void main() {
         foodSlots: [ItemStack(shrimp, count: 50), null, null],
         selectedFoodSlot: 0,
       );
-      // Use real auto-eat tier 1 purchase if available, otherwise mock
-      var state = GlobalState.test(testRegistries, equipment: equipment);
+      // Use real auto-eat tier 1 purchase if available, otherwise mock.
+      // Hitpoints 10 (a new player's level) so a Plant can't one-shot us.
+      var state = GlobalState.test(
+        testRegistries,
+        equipment: equipment,
+        skillStates: const {
+          Skill.hitpoints: SkillState(xp: 1154, masteryPoolXp: 0),
+        },
+      );
 
       // We can't easily add shop purchases to test state, so we'll verify
       // the integration works by checking that food is consumed during combat
@@ -2250,7 +2257,8 @@ void main() {
     });
 
     test('dungeon completion increments completion count and loops', () {
-      const highSkill = SkillState(xp: 1000000, masteryPoolXp: 0);
+      // Level 99 so the player outlasts the boss run after run.
+      const highSkill = SkillState(xp: 13034431, masteryPoolXp: 0);
       var state = GlobalState.test(
         testRegistries,
         skillStates: const {

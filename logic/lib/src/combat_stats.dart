@@ -130,14 +130,37 @@ int _computeAccuracyOrEvasion({
   return ((effectiveLevel + 9) * (bonus + 64) * (1 + modifier / 100)).floor();
 }
 
-/// Computes base max hit using Melvor formula.
+/// Computes base melee/ranged max hit using Melvor's formula.
 ///
-/// Formula: floor(10 * (2.2 + effectiveLevel/10 + (effectiveLevel+17)*bonus/640))
+/// Character.calculateStandardMaxHit, with effectiveLevel = level + 9,
+/// floor(10 * (1.3 + eff/10 + bonus/80 + eff*bonus/640)), which simplifies to
+/// floor: floor(10 * (2.2 + effectiveLevel/10 + (effectiveLevel+17)*bonus/640))
 int _computeBaseMaxHit({required int effectiveLevel, required int bonus}) {
   return (10 *
           (2.2 + effectiveLevel / 10 + (effectiveLevel + 17) * bonus / 640))
       .floor();
 }
+
+/// Computes max hit for a magic attack with an attack spell.
+///
+/// Character.computeMagicMaxHit:
+/// floor(10 * spellMaxHit * (1 + magicDamageBonus/100) * (1 + (magic+1)/200))
+int _computeMagicSpellMaxHit({
+  required double spellMaxHit,
+  required int magicLevel,
+  required int magicDamageBonus,
+}) {
+  return (10 *
+          spellMaxHit *
+          (1 + magicDamageBonus / 100) *
+          (1 + (magicLevel + 1) / 200))
+      .floor();
+}
+
+/// The effective level for magic evasion: 30% Defence plus 70% Magic
+/// (Character.computeEvasion).
+int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
+    (defenceLevel * 0.3 + magicLevel * 0.7).floor();
 
 /// Computed player combat stats based on skill levels and equipment.
 ///
@@ -340,8 +363,10 @@ class PlayerCombatStats extends Stats {
     );
 
     // Magic evasion uses 30% Defence + 70% Magic level per Melvor formula
-    final effectiveMagicDefence = ((defenceLevel * 0.3) + (magicLevel * 0.7))
-        .floor();
+    final effectiveMagicDefence = _magicEvasionLevel(
+      defenceLevel: defenceLevel,
+      magicLevel: magicLevel,
+    );
     final magicEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: effectiveMagicDefence,
       bonus: bonuses.flatMagicDefenceBonus,
@@ -437,43 +462,109 @@ class MonsterCombatStats extends Stats {
     required this.magicEvasion,
   });
 
-  /// Computes monster stats from a combat action.
-  factory MonsterCombatStats.fromAction(CombatAction action) {
-    final baseStats = action.stats;
-    final levels = action.levels;
+  /// Computes monster stats from its levels and equipment stats.
+  ///
+  /// Mirrors Melvor's `Enemy` stat computation (character.js
+  /// `computeAccuracy`, `computeEvasion`, `computeMaxHit`, `computeMinHit`
+  /// and `computeResistance`), without enemy modifiers.
+  ///
+  /// Monsters with a `random` attack type are treated as melee until the
+  /// per-spawn roll is modeled.
+  ///
+  /// The result depends only on immutable monster data, so it is computed
+  /// once per monster and cached; the combat loop calls this every attack.
+  factory MonsterCombatStats.fromAction(CombatAction action) =>
+      _cache[action] ??= MonsterCombatStats._compute(action);
 
-    // --- Monster Accuracy ---
-    // Simplified: uses attack level for melee, ranged level for ranged, etc.
-    final effectiveLevel = switch (action.attackType) {
-      AttackType.melee => levels.attack,
-      AttackType.ranged => levels.ranged,
-      AttackType.magic => levels.magic,
-      AttackType.random => [
-        levels.attack,
+  factory MonsterCombatStats._compute(CombatAction action) {
+    final levels = action.levels;
+    final equipment = action.equipmentStats;
+    int stat(EquipmentStatModifier modifier) => equipment.valueOf(modifier);
+
+    final attackType = action.attackType == AttackType.random
+        ? AttackType.melee
+        : action.attackType;
+
+    // Enemy.getAccuracyValues: melee always uses the stab bonus.
+    final (accuracyLevel, accuracyBonus) = switch (attackType) {
+      AttackType.ranged => (
         levels.ranged,
+        stat(EquipmentStatModifier.flatRangedAttackBonus),
+      ),
+      AttackType.magic => (
         levels.magic,
-      ].reduce((a, b) => a > b ? a : b),
+        stat(EquipmentStatModifier.flatMagicAttackBonus),
+      ),
+      AttackType.melee || AttackType.random => (
+        levels.attack,
+        stat(EquipmentStatModifier.flatStabAttackBonus),
+      ),
+    };
+    final accuracy = _computeAccuracyOrEvasion(
+      effectiveLevel: accuracyLevel,
+      bonus: accuracyBonus,
+      modifier: 0,
+    );
+
+    final maxHit = switch (attackType) {
+      AttackType.ranged => _computeBaseMaxHit(
+        effectiveLevel: levels.ranged,
+        bonus: stat(EquipmentStatModifier.flatRangedStrengthBonus),
+      ),
+      AttackType.magic => _computeMagicSpellMaxHit(
+        spellMaxHit: action.attackSpellMaxHit ?? 0,
+        magicLevel: levels.magic,
+        magicDamageBonus: stat(EquipmentStatModifier.magicDamageBonus),
+      ),
+      AttackType.melee || AttackType.random => _computeBaseMaxHit(
+        effectiveLevel: levels.strength,
+        bonus: stat(EquipmentStatModifier.flatMeleeStrengthBonus),
+      ),
     };
 
-    // Accuracy = (EffectiveLevel + 9) * 64 (no equipment bonus)
-    final accuracy = (effectiveLevel + 9) * 64;
+    final meleeEvasion = _computeAccuracyOrEvasion(
+      effectiveLevel: levels.defense,
+      bonus: stat(EquipmentStatModifier.flatMeleeDefenceBonus),
+      modifier: 0,
+    );
+    final rangedEvasion = _computeAccuracyOrEvasion(
+      effectiveLevel: levels.defense,
+      bonus: stat(EquipmentStatModifier.flatRangedDefenceBonus),
+      modifier: 0,
+    );
+    final magicEvasion = _computeAccuracyOrEvasion(
+      effectiveLevel: _magicEvasionLevel(
+        defenceLevel: levels.defense,
+        magicLevel: levels.magic,
+      ),
+      bonus: stat(EquipmentStatModifier.flatMagicDefenceBonus),
+      modifier: 0,
+    );
 
-    // --- Monster Evasion ---
-    // Uses defence level for all evasion types
-    final defenceLevel = levels.defense;
-    final baseEvasion = (defenceLevel + 9) * 64;
+    // Melvor data's `damageReduction` key is normal-damage resistance in
+    // percent, capped at 95 (game.js normalDamage resistanceCap).
+    final resistance = stat(EquipmentStatModifier.flatResistance);
+    final damageReduction = (resistance / 100).clamp(0.0, 0.95);
 
     return MonsterCombatStats._(
-      minHit: baseStats.minHit,
-      maxHit: baseStats.maxHit,
-      damageReduction: baseStats.damageReduction,
-      attackSpeed: baseStats.attackSpeed,
+      minHit: 1,
+      maxHit: max(maxHit, 1),
+      damageReduction: damageReduction,
+      attackSpeed: action.attackSpeed,
       accuracy: accuracy,
-      meleeEvasion: baseEvasion,
-      rangedEvasion: baseEvasion,
-      magicEvasion: baseEvasion,
+      meleeEvasion: meleeEvasion,
+      rangedEvasion: rangedEvasion,
+      magicEvasion: magicEvasion,
     );
   }
+
+  static final _cache = Expando<MonsterCombatStats>('MonsterCombatStats');
+
+  /// Reduces [damage] by this monster's damage reduction.
+  ///
+  /// Character.modifyAttackDamage: `floor(damage * (1 - resistance / 100))`.
+  int applyDamageReduction(int damage) =>
+      (damage * (1 - damageReduction)).floor();
 
   /// Monster's accuracy rating.
   final int accuracy;

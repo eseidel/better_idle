@@ -82,6 +82,9 @@ class EquipmentStats extends Equatable {
 
   final Map<String, int> _values;
 
+  /// Gets an equipment stat value, or 0 if it isn't present.
+  int valueOf(EquipmentStatModifier modifier) => _values[modifier.statKey] ?? 0;
+
   /// Gets an equipment stat value by modifier.
   /// Returns null if this stat doesn't exist or is zero.
   int? getAsModifier(EquipmentStatModifier modifier) {
