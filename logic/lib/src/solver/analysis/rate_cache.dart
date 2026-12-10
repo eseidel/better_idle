@@ -101,7 +101,7 @@ class RateCache {
 
       // For consuming actions, cap effective rate by producer throughput.
       // This keeps the heuristic admissible but less wildly optimistic.
-      if (action.inputs.isNotEmpty) {
+      if (action.recipe.inputs.isNotEmpty) {
         final producerCap = _computeProducerCapForAction(state, action);
         if (producerCap != null && producerCap < xpRate) {
           xpRate = producerCap;
@@ -126,7 +126,7 @@ class RateCache {
     final registries = state.registries;
     double? minCap;
 
-    for (final inputEntry in action.inputs.entries) {
+    for (final inputEntry in action.recipe.inputs.entries) {
       final inputItemId = inputEntry.key;
       final inputsPerAction = inputEntry.value;
 
@@ -137,11 +137,11 @@ class RateCache {
 
         for (final producer in registries.actionsForSkill(skill)) {
           // Only non-consuming, unlocked producers
-          if (producer.inputs.isNotEmpty) continue;
+          if (producer.recipe.inputs.isNotEmpty) continue;
           if (producerSkillLevel < producer.unlockLevel) continue;
 
           // Check if this action produces the needed item
-          final outputCount = producer.outputs[inputItemId];
+          final outputCount = producer.recipe.outputs[inputItemId];
           if (outputCount == null || outputCount <= 0) continue;
 
           // Calculate producer rate
@@ -246,7 +246,7 @@ class RateCache {
 
           // Gold from thieving
           var expectedGoldPerAction = 0.0;
-          for (final output in action.outputs.entries) {
+          for (final output in action.recipe.outputs.entries) {
             final item = registries.items.byId(output.key);
             expectedGoldPerAction += item.sellsFor * output.value;
           }
@@ -271,7 +271,7 @@ class RateCache {
               xpRate *= cycleRatio;
             }
           }
-        } else if (action.inputs.isNotEmpty) {
+        } else if (action.recipe.inputs.isNotEmpty) {
           // Consuming action (Firemaking, Cooking): compute sustainable rate
           // based on best producer throughput, not raw consume rate.
           final sustainedRate = _computeSustainedRateForConsumingAction(
@@ -281,7 +281,7 @@ class RateCache {
           if (sustainedRate == null || sustainedRate <= 0) {
             // No producer available for this action - capture info for error
             if (missingInputName == null) {
-              final inputId = action.inputs.keys.first;
+              final inputId = action.recipe.inputs.keys.first;
               missingInputName = registries.items.byId(inputId).name;
               actionNeedingInput = action.name;
             }
@@ -295,7 +295,7 @@ class RateCache {
           xpRate = action.xp / expectedTicks;
 
           var expectedGoldPerAction = 0.0;
-          for (final output in action.outputs.entries) {
+          for (final output in action.recipe.outputs.entries) {
             final item = registries.items.byId(output.key);
             expectedGoldPerAction += item.sellsFor * output.value;
           }
@@ -351,9 +351,10 @@ class RateCache {
     final registries = state.registries;
 
     // Get the first input item (logs for firemaking, fish for cooking)
-    if (consumeAction.inputs.isEmpty) return null;
-    final inputItemId = consumeAction.inputs.keys.first;
-    final inputsPerConsumeAction = consumeAction.inputs[inputItemId] ?? 1;
+    if (consumeAction.recipe.inputs.isEmpty) return null;
+    final inputItemId = consumeAction.recipe.inputs.keys.first;
+    final inputsPerConsumeAction =
+        consumeAction.recipe.inputs[inputItemId] ?? 1;
 
     // Find the best unlocked producer for this input
     double? bestProducerOutputPerTick;
@@ -364,11 +365,11 @@ class RateCache {
 
       for (final producer in registries.actionsForSkill(skill)) {
         // Only non-consuming, unlocked producers
-        if (producer.inputs.isNotEmpty) continue;
+        if (producer.recipe.inputs.isNotEmpty) continue;
         if (producerSkillLevel < producer.unlockLevel) continue;
 
         // Check if this action produces the needed item
-        final outputCount = producer.outputs[inputItemId];
+        final outputCount = producer.recipe.outputs[inputItemId];
         if (outputCount == null || outputCount <= 0) continue;
 
         // Calculate producer rate

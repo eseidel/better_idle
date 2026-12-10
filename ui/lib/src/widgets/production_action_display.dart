@@ -430,7 +430,7 @@ class _RecipeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final recipes = action.alternativeRecipes!;
+    final recipes = action.recipe.alternatives!;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

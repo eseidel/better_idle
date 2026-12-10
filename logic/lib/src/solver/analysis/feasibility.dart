@@ -179,14 +179,14 @@ class Reachability {
 /// The input sets an action can run on: its alternative recipes if it has
 /// them, else its base inputs.
 Iterable<Map<MelvorId, int>> _recipes(SkillAction action) {
-  final alternatives = action.alternativeRecipes;
-  if (alternatives == null || alternatives.isEmpty) return [action.inputs];
-  return alternatives.map((r) => r.inputs);
+  final recipe = action.recipe;
+  if (!recipe.hasAlternatives) return [recipe.inputs];
+  return recipe.alternatives!.map((r) => r.inputs);
 }
 
 /// Items an action yields: its outputs and its drops.
 Iterable<MelvorId> _outputsOf(SkillAction action) sync* {
-  yield* action.outputs.keys;
+  yield* action.recipe.outputs.keys;
   for (final drop in action.rewardsForSelection(const NoSelectedRecipe())) {
     yield* drop.expectedItems.keys;
   }

@@ -46,8 +46,7 @@ class SmithingAction extends SkillAction with ArtisanMasteryTime {
     required super.name,
     required super.unlockLevel,
     required super.xp,
-    required super.inputs,
-    required super.outputs,
+    required super.recipe,
     required this.productId,
     required this.baseQuantity,
     required this.categoryId,
@@ -85,8 +84,7 @@ class SmithingAction extends SkillAction with ArtisanMasteryTime {
       name: productId.name,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
-      inputs: inputs,
-      outputs: {productId: baseQuantity},
+      recipe: Recipe(inputs: inputs, outputs: {productId: baseQuantity}),
       productId: productId,
       baseQuantity: baseQuantity,
       categoryId: json['categoryID'] != null
@@ -123,7 +121,7 @@ class SmithingRegistry {
     _barForOre = {};
     for (final action in _actions) {
       if (!_barCategories.contains(action.categoryId)) continue;
-      for (final inputId in action.inputs.keys) {
+      for (final inputId in action.recipe.inputs.keys) {
         if (inputId == _coalOre || !inputId.localId.contains('_Ore')) continue;
         _barForOre.putIfAbsent(inputId, () => action.productId);
       }

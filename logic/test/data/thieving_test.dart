@@ -930,7 +930,7 @@ void main() {
       final random = Random(0);
 
       // Set up inventory with required inputs.
-      final inputs = cookAction.inputs;
+      final inputs = cookAction.recipe.inputs;
       final inventoryItems = <ItemStack>[];
       for (final entry in inputs.entries) {
         final item = testRegistries.items.byId(entry.key);

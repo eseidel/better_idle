@@ -491,7 +491,7 @@ class WaitForInputsDepleted extends WaitFor {
 
     final actionStateVal = state.actionState(action.id);
     final selection = actionStateVal.recipeSelection(action);
-    final inputs = action.inputsForRecipe(selection);
+    final inputs = action.recipe.inputsFor(selection);
 
     if (inputs.isEmpty) return infTicks; // Non-consuming action
 
@@ -744,7 +744,7 @@ class WaitForSufficientInputs extends WaitFor {
     // Get the inputs needed for this action
     final actionStateVal = state.actionState(action.id);
     final selection = actionStateVal.recipeSelection(action);
-    final inputs = action.inputsForRecipe(selection);
+    final inputs = action.recipe.inputsFor(selection);
 
     // Check if we have enough of all inputs
     for (final entry in inputs.entries) {
@@ -769,7 +769,7 @@ class WaitForSufficientInputs extends WaitFor {
 
     final actionStateVal = state.actionState(action.id);
     final selection = actionStateVal.recipeSelection(action);
-    final inputs = action.inputsForRecipe(selection);
+    final inputs = action.recipe.inputsFor(selection);
 
     if (inputs.isEmpty) return 0;
 
@@ -796,7 +796,7 @@ class WaitForSufficientInputs extends WaitFor {
 
     final actionStateVal = state.actionState(action.id);
     final selection = actionStateVal.recipeSelection(action);
-    final inputs = action.inputsForRecipe(selection);
+    final inputs = action.recipe.inputsFor(selection);
 
     if (inputs.isEmpty) return 0;
 

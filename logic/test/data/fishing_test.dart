@@ -99,7 +99,7 @@ void main() {
           action.maxDuration.inMilliseconds,
           greaterThanOrEqualTo(action.minDuration.inMilliseconds),
         );
-        expect(action.outputs, isNotEmpty);
+        expect(action.recipe.outputs, isNotEmpty);
       }
     });
 

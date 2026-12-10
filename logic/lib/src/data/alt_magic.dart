@@ -11,7 +11,7 @@ const _altMagicCastDuration = Duration(seconds: 2);
 /// Alt Magic spells convert items or resources into other items/GP.
 @immutable
 class AltMagicAction extends SkillAction with ArtisanMasteryTime {
-  const AltMagicAction({
+  AltMagicAction({
     required super.id,
     required super.name,
     required super.unlockLevel,
@@ -24,7 +24,7 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime {
   }) : super(
          skill: Skill.altMagic,
          duration: _altMagicCastDuration,
-         inputs: runesRequired,
+         recipe: Recipe(inputs: runesRequired),
        );
 
   factory AltMagicAction.fromJson(

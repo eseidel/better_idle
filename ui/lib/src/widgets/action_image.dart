@@ -38,8 +38,8 @@ MelvorId? primaryItemIdForAction(Masterable action) {
   if (action is RunecraftingAction) return action.productId;
   // Fall back to first output or input.
   if (action is! SkillAction) return null;
-  if (action.outputs.isNotEmpty) return action.outputs.keys.first;
-  if (action.inputs.isNotEmpty) return action.inputs.keys.first;
+  if (action.recipe.outputs.isNotEmpty) return action.recipe.outputs.keys.first;
+  if (action.recipe.inputs.isNotEmpty) return action.recipe.inputs.keys.first;
   return null;
 }
 

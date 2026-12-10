@@ -166,7 +166,8 @@ class _ActivityModel {
     // XP comes per success; ticks / chance is the expected ticks per success.
     final xp = <Skill, double>{action.skill: action.xp.toDouble()};
     var total = ticks / chance;
-    for (final MapEntry(key: itemId, value: count) in action.inputs.entries) {
+    for (final MapEntry(key: itemId, value: count)
+        in action.recipe.inputs.entries) {
       final unit = _unitCost(itemId, depth: depth + 1);
       if (unit == null) return null;
       total += unit.ticks * count;
@@ -182,7 +183,7 @@ class _ActivityModel {
     if (depth > _maxChainDepth) return null;
     _Cycle? best;
     for (final producer in _producers(itemId)) {
-      final made = producer.outputs[itemId] ?? 0;
+      final made = producer.recipe.outputs[itemId] ?? 0;
       if (made <= 0) continue;
       final cycle = _cycle(producer, depth: depth);
       if (cycle == null) continue;
@@ -198,7 +199,7 @@ class _ActivityModel {
     final index = <MelvorId, List<SkillAction>>{};
     for (final skill in Skill.values) {
       for (final action in registries.actionsForSkill(skill)) {
-        for (final itemId in action.outputs.keys) {
+        for (final itemId in action.recipe.outputs.keys) {
           index.putIfAbsent(itemId, () => []).add(action);
         }
       }

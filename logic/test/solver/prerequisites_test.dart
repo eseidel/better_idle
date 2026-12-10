@@ -54,7 +54,7 @@ void main() {
 
       // Verify that Steel Dagger requires Steel Bar
       final steelBarId = testItems.byName('Steel Bar').id;
-      expect(steelDagger.inputs.containsKey(steelBarId), isTrue);
+      expect(steelDagger.recipe.inputs.containsKey(steelBarId), isTrue);
 
       // Verify that Steel Bar producer (Smelt Steel Bar) is locked at level 1
       final smeltSteelBar = testRegistries.smithingAction('Steel Bar');

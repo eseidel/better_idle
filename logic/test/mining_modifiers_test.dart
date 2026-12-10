@@ -46,7 +46,7 @@ void main() {
       skillStates: const {Skill.agility: maxAgility},
       currencies: {Currency.gp: obstacle.currencyCosts.gpCost * 2},
       inventory: Inventory.fromItems(testItems, [
-        for (final entry in obstacle.inputs.entries)
+        for (final entry in obstacle.recipe.inputs.entries)
           ItemStack(testItems.byId(entry.key), count: entry.value * 2),
       ]),
       actionStates: {

@@ -270,7 +270,8 @@ class WaitStep extends PlanStep {
 /// input it is short of, or [ActionUnavailable] if it has none missing.
 ReplanBoundary _cannotStart(GlobalState state, Action action) {
   if (action is SkillAction) {
-    for (final MapEntry(key: itemId, value: count) in action.inputs.entries) {
+    for (final MapEntry(key: itemId, value: count)
+        in action.recipe.inputs.entries) {
       if (countItem(state, itemId) < count) {
         return InputsDepleted(actionId: action.id, missingItemId: itemId);
       }

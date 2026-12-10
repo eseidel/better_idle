@@ -46,12 +46,12 @@ class HerbloreAction extends SkillAction with ArtisanMasteryTime {
     required super.name,
     required super.unlockLevel,
     required super.xp,
-    required super.inputs,
-    required super.outputs,
+    required Map<MelvorId, int> inputs,
     required this.productId,
     required this.potionIds,
     required this.categoryId,
   }) : super(
+         recipe: PotionRecipe(inputs: inputs, potionIds: potionIds),
          skill: Skill.herblore,
          duration: _herbloreDuration,
          rewardsAtLevel: (action, selection) => [TieredDrop(potionIds)],
@@ -97,7 +97,6 @@ class HerbloreAction extends SkillAction with ArtisanMasteryTime {
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
       inputs: inputs,
-      outputs: {productId: 1},
       productId: productId,
       potionIds: potionIds,
       categoryId: json['categoryID'] != null
@@ -134,17 +133,29 @@ class HerbloreAction extends SkillAction with ArtisanMasteryTime {
   }
 
   /// Returns the potion ID to produce at the given mastery level.
-  MelvorId productIdForMasteryLevel(int masteryLevel) {
-    final tierIndex = tierIndexForMasteryLevel(masteryLevel);
-    return potionIds[tierIndex.clamp(0, potionIds.length - 1)];
-  }
+  MelvorId productIdForMasteryLevel(int masteryLevel) => recipe
+      .outputsFor(const NoSelectedRecipe(), masteryLevel: masteryLevel)
+      .keys
+      .single;
+}
+
+/// A Herblore recipe: one potion per brew, whose tier is set by the
+/// recipe's mastery level rather than by the selection.
+@immutable
+class PotionRecipe extends Recipe {
+  PotionRecipe({required super.inputs, required this.potionIds})
+    : super(outputs: {potionIds.first: 1});
+
+  /// Potion IDs by tier (I, II, III, IV).
+  final List<MelvorId> potionIds;
 
   @override
-  Map<MelvorId, int> outputsForRecipe(
+  Map<MelvorId, int> outputsFor(
     RecipeSelection selection, {
     required int masteryLevel,
   }) {
-    return {productIdForMasteryLevel(masteryLevel): 1};
+    final tier = HerbloreAction.tierIndexForMasteryLevel(masteryLevel);
+    return {potionIds[tier.clamp(0, potionIds.length - 1)]: 1};
   }
 }
 

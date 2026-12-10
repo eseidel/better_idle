@@ -945,7 +945,7 @@ class _RecipesDisplay extends StatelessWidget {
 
     // Use effectiveInputs so the UI shows reduced shard costs.
     final inputs = state.effectiveInputs(action);
-    final hasMultipleRecipes = action.hasAlternativeRecipes;
+    final hasMultipleRecipes = action.recipe.hasAlternatives;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

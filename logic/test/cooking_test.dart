@@ -266,7 +266,9 @@ void main() {
       );
 
       // Get the inputs for furnace recipe
-      final furnaceInput = testItems.byId(furnaceRecipe.inputs.keys.first);
+      final furnaceInput = testItems.byId(
+        furnaceRecipe.recipe.inputs.keys.first,
+      );
 
       // Set up both Fire and Furnace areas with recipes
       state = state.copyWith(
@@ -393,7 +395,9 @@ void main() {
         );
 
         // Get the inputs for furnace recipe
-        final furnaceInput = testItems.byId(furnaceRecipe.inputs.keys.first);
+        final furnaceInput = testItems.byId(
+          furnaceRecipe.recipe.inputs.keys.first,
+        );
 
         // Give player enough of both ingredients
         state = state.copyWith(
@@ -450,7 +454,9 @@ void main() {
       );
 
       // Get the inputs for furnace recipe
-      final furnaceInput = testItems.byId(furnaceRecipe.inputs.keys.first);
+      final furnaceInput = testItems.byId(
+        furnaceRecipe.recipe.inputs.keys.first,
+      );
 
       // Give player enough of both ingredients
       state = state.copyWith(
@@ -508,7 +514,9 @@ void main() {
       final furnaceRecipe = testRegistries.cooking.actions.firstWhere(
         (a) => a.isInCategory('Furnace'),
       );
-      final furnaceInput = testItems.byId(furnaceRecipe.inputs.keys.first);
+      final furnaceInput = testItems.byId(
+        furnaceRecipe.recipe.inputs.keys.first,
+      );
 
       state = state.copyWith(
         inventory: state.inventory

@@ -209,11 +209,11 @@ void main(List<String> args) async {
   var state = GlobalState.empty(registries);
 
   // If the action requires inputs, add them to the inventory
-  if (action is SkillAction && action.inputs.isNotEmpty) {
+  if (action is SkillAction && action.recipe.inputs.isNotEmpty) {
     print('');
     print('Action requires inputs, adding to inventory:');
     var inventory = state.inventory;
-    for (final entry in action.inputs.entries) {
+    for (final entry in action.recipe.inputs.entries) {
       final item = registries.items.byId(entry.key);
       // Add enough for many completions (enough for 1 day at ~1200/hr)
       const itemsNeeded = 50000;

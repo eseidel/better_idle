@@ -23,7 +23,7 @@ class WoodcuttingTree extends SkillAction {
     required super.name,
     required super.unlockLevel,
     required super.xp,
-    required super.outputs,
+    required super.recipe,
     required super.duration,
     required this.productId,
     required this.media,
@@ -51,7 +51,7 @@ class WoodcuttingTree extends SkillAction {
       unlockLevel: json['level'] as int,
       duration: Duration(milliseconds: baseInterval),
       xp: json['baseExperience'] as int,
-      outputs: {productId: 1},
+      recipe: Recipe(outputs: {productId: 1}),
       productId: productId,
       media: json['media'] as String,
       randomProducts: randomProducts.dropsFor(

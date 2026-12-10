@@ -160,7 +160,7 @@ void main() {
 
       // Give the player enough ingredients.
       var inventory = Inventory.empty(testItems);
-      for (final input in summoningAction.inputs.entries) {
+      for (final input in summoningAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 100));
       }

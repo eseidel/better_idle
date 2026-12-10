@@ -112,7 +112,7 @@ class ActionSummary {
   double outputPerTickForItem(Registries registries, MelvorId itemId) {
     final action = registries.actionById(actionId);
     if (action is! SkillAction) return 0;
-    final outputQty = action.outputs[itemId] ?? 0;
+    final outputQty = action.recipe.outputs[itemId] ?? 0;
     return expectedTicks > 0 ? outputQty / expectedTicks : 0;
   }
 }
@@ -264,7 +264,7 @@ List<ActionRateSummary> _computeRateSummaries(GlobalState state) {
       // Check if action has inputs (structural, not availability)
       final actionStateVal = state.actionState(action.id);
       final selection = actionStateVal.recipeSelection(action);
-      final inputs = action.inputsForRecipe(selection);
+      final inputs = action.recipe.inputsFor(selection);
       final hasInputs = inputs.isNotEmpty;
 
       // Calculate expected ticks per action (mean duration)
@@ -272,7 +272,7 @@ List<ActionRateSummary> _computeRateSummaries(GlobalState state) {
 
       // Calculate expected gold per action from selling outputs
       var expectedGoldPerAction = 0.0;
-      for (final output in action.outputs.entries) {
+      for (final output in action.recipe.outputs.entries) {
         final item = registries.items.byId(output.key);
         expectedGoldPerAction += item.sellsFor * output.value;
       }
@@ -350,7 +350,7 @@ bool _canStartNow(GlobalState state, ActionId actionId) {
   if (action is! SkillAction) return true;
 
   final selection = state.actionState(actionId).recipeSelection(action);
-  final inputs = action.inputsForRecipe(selection);
+  final inputs = action.recipe.inputsFor(selection);
   if (inputs.isEmpty) return true;
 
   for (final entry in inputs.entries) {
@@ -514,7 +514,7 @@ List<ActionSummary> buildActionSummaries(GlobalState state) {
       // Check if action has inputs and whether they are available
       final actionStateVal = state.actionState(action.id);
       final selection = actionStateVal.recipeSelection(action);
-      final inputs = action.inputsForRecipe(selection);
+      final inputs = action.recipe.inputsFor(selection);
       final hasInputs = inputs.isNotEmpty;
 
       // Compute missing inputs (skip items not in registry)
@@ -535,7 +535,7 @@ List<ActionSummary> buildActionSummaries(GlobalState state) {
 
       // Calculate expected gold per action from selling outputs
       var expectedGoldPerAction = 0.0;
-      for (final output in action.outputs.entries) {
+      for (final output in action.recipe.outputs.entries) {
         final item = registries.items.byId(output.key);
         expectedGoldPerAction += item.sellsFor * output.value;
       }
@@ -989,7 +989,7 @@ List<ActionId> _findProducersForActionByRate(
   if (action is! SkillAction) return [];
 
   final selection = state.actionState(actionId).recipeSelection(action);
-  final inputs = action.inputsForRecipe(selection);
+  final inputs = action.recipe.inputsFor(selection);
   if (inputs.isEmpty) return [];
 
   final producers = <ActionId>[];
@@ -1002,7 +1002,7 @@ List<ActionId> _findProducersForActionByRate(
       final producerAction = registries.actionById(s.actionId);
       if (producerAction is! SkillAction) continue;
 
-      if (producerAction.outputs.containsKey(inputItemId)) {
+      if (producerAction.recipe.outputs.containsKey(inputItemId)) {
         producers.add(s.actionId);
         break; // One producer per input is enough
       }
@@ -1032,7 +1032,7 @@ List<ActionSummary> _findProducersForItem(
     if (action is! SkillAction) continue;
 
     // Check if this action produces the item we need
-    if (action.outputs.containsKey(itemId)) {
+    if (action.recipe.outputs.containsKey(itemId)) {
       producers.add(summary);
     }
   }
@@ -1170,14 +1170,14 @@ class ProducerResolver {
       final producerAction = _state.registries.actionById(candidate.actionId);
       if (producerAction is! SkillAction) continue;
 
-      final outputsPerAction = producerAction.outputs[itemId] ?? 1;
+      final outputsPerAction = producerAction.recipe.outputs[itemId] ?? 1;
       var ticksPerUnit = candidate.expectedTicks / outputsPerAction;
       final chainActions = <ActionId>{candidate.actionId};
       var feasible = true;
 
       // Recursively resolve producer's inputs
-      if (producerAction.inputs.isNotEmpty) {
-        for (final inputEntry in producerAction.inputs.entries) {
+      if (producerAction.recipe.inputs.isNotEmpty) {
+        for (final inputEntry in producerAction.recipe.inputs.entries) {
           final inputItemId = inputEntry.key;
           final inputQty = inputEntry.value;
 
@@ -1241,7 +1241,7 @@ class ProducerResolver {
   bool _producesItem(ActionId actionId, MelvorId itemId) {
     final action = _state.registries.actionById(actionId);
     if (action is! SkillAction) return false;
-    return action.outputs.containsKey(itemId);
+    return action.recipe.outputs.containsKey(itemId);
   }
 }
 
@@ -1394,7 +1394,7 @@ double _sustainableXpPerTickMultiInput({
 }) {
   var upstreamTicksPerConsume = 0.0;
 
-  for (final inputEntry in consumerAction.inputs.entries) {
+  for (final inputEntry in consumerAction.recipe.inputs.entries) {
     final inputItemId = inputEntry.key;
     final qtyPerConsume = inputEntry.value;
 
@@ -1450,7 +1450,7 @@ class _BundleSortContext {
     if (inventoryPressure > _inventoryPressureThreshold) {
       final action = registries.actionById(bundle.consumer.actionId);
       if (action is SkillAction) {
-        final distinctOutputs = action.outputs.length;
+        final distinctOutputs = action.recipe.outputs.length;
         rate *= 1 - (distinctOutputs * _penaltyPerOutput * inventoryPressure);
       }
     }
@@ -1532,7 +1532,7 @@ _ConsumingSkillResult _selectConsumingSkillCandidatesWithStats(
     final inputPlans = <MelvorId, ProducerPlan>{};
     String? infeasibleReason;
 
-    for (final inputEntry in consumerAction.inputs.entries) {
+    for (final inputEntry in consumerAction.recipe.inputs.entries) {
       final inputItemId = inputEntry.key;
       final plan = resolver.resolve(inputItemId);
 

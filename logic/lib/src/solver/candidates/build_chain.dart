@@ -268,7 +268,7 @@ BuildChainResult buildChainForItem(
 
       // Build children for each input
       final children = <PlannedChain>[];
-      for (final inputEntry in action.inputs.entries) {
+      for (final inputEntry in action.recipe.inputs.entries) {
         final inputItemId = inputEntry.key;
         final inputPerAction = inputEntry.value;
         final inputNeeded = actionsNeeded * inputPerAction;
@@ -366,7 +366,7 @@ _ProducerSearchResult _findBestProducer(
   // Find all actions that produce this item
   final allProducers = state.registries.allActions
       .whereType<SkillAction>()
-      .where((action) => action.outputs.containsKey(itemId))
+      .where((action) => action.recipe.outputs.containsKey(itemId))
       .toList();
 
   if (allProducers.isEmpty) {

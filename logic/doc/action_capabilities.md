@@ -14,7 +14,7 @@ small, behavior-preserving PR.
 | 4 | `FarmingCrop` leaves `SkillAction`; `canBeActiveAction` dies | landed ([#339](https://github.com/eseidel/better_idle/pull/339)) |
 | 5 | combat state lives only on `CombatActivity` | landed ([#349](https://github.com/eseidel/better_idle/pull/349)) |
 | 5b | tick loop works on `CombatProgressState` directly | proposed ([#350](https://github.com/eseidel/better_idle/issues/350)) |
-| 6 | `Recipe` extracted from `SkillAction` | deferred ([#351](https://github.com/eseidel/better_idle/issues/351)) |
+| 6 | `Recipe` extracted from `SkillAction` | landed ([#351](https://github.com/eseidel/better_idle/issues/351)) |
 
 ## Problems
 
@@ -148,10 +148,13 @@ a separate concept. Mining respawn and thieving stun are the actor pausing and
 already live in state objects. A crop's growth interval is its own field on
 `FarmingCrop`, counted down by `PlotState`; it never claims to be a duration.
 
-**Recipe** (stage 6). `inputs`, `outputs` and `alternativeRecipes` move into a
-`Recipe` value that Astrology and Alt. Magic do not have. This is the right
-model but touches every solver file that reads `action.inputs`, while a
-solver lane is active; it waits until that churn would not collide.
+**Recipe** (stage 6, landed). `inputs`, `outputs` and the alternative costs
+live in a `Recipe` value (`action.recipe`), which owns the selection logic
+(`inputsFor`, `outputsFor`). Herblore's mastery-tiered potions are a
+`PotionRecipe` subclass instead of an override on the action. Actions with
+nothing to consume or produce use `Recipe.none` (Astrology; Alt. Magic does
+consume runes). The recipe is non-nullable so the solver's inner loops read
+`action.recipe.inputs` without a null test.
 
 ### State
 
@@ -199,7 +202,7 @@ stage waits for open combat PRs to land.
    `CombatProgressState` and the context directly; the view's
    `dungeonId`/`dungeonMonsterIndex` duplicates of the context go. Wait
    for combat work in `consume_ticks.dart` to settle.
-6. **Extract `Recipe`** (deferred; see above).
+6. ~~**Extract `Recipe`**~~ (see above).
 
 No stage needs a save migration. Stages 2 and 5 drop keys that are either
 unread or duplicated in the activity; the others change no JSON.

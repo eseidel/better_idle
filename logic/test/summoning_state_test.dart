@@ -27,11 +27,11 @@ void main() {
       final action = SummoningAction.fromJson(json, namespace: 'melvorF');
 
       // Tier 1 should have non-shard quantity of 6
-      expect(action.alternativeRecipes, isNotNull);
-      expect(action.alternativeRecipes!.length, 2);
+      expect(action.recipe.alternatives, isNotNull);
+      expect(action.recipe.alternatives!.length, 2);
 
       // Check first alternative has correct quantity
-      final firstRecipe = action.alternativeRecipes!.first;
+      final firstRecipe = action.recipe.alternatives!.first;
       const logsId = MelvorId('melvorD:Normal_Logs');
       expect(firstRecipe.inputs[logsId], 6);
     });
@@ -54,8 +54,8 @@ void main() {
       final action = SummoningAction.fromJson(json, namespace: 'melvorF');
 
       // Tier 2 should have non-shard quantity of 12
-      expect(action.alternativeRecipes, isNotNull);
-      final recipe = action.alternativeRecipes!.first;
+      expect(action.recipe.alternatives, isNotNull);
+      final recipe = action.recipe.alternatives!.first;
       const barId = MelvorId('melvorD:Mithril_Bar');
       expect(recipe.inputs[barId], 12);
     });
@@ -78,8 +78,8 @@ void main() {
       final action = SummoningAction.fromJson(json, namespace: 'melvorF');
 
       // Tier 3 should have non-shard quantity of 18
-      expect(action.alternativeRecipes, isNotNull);
-      final recipe = action.alternativeRecipes!.first;
+      expect(action.recipe.alternatives, isNotNull);
+      final recipe = action.recipe.alternatives!.first;
       const barId = MelvorId('melvorD:Dragon_Bar');
       expect(recipe.inputs[barId], 18);
     });
@@ -102,7 +102,7 @@ void main() {
       final action = SummoningAction.fromJson(json, namespace: 'melvorF');
 
       // Default tier 1 should have non-shard quantity of 6
-      final recipe = action.alternativeRecipes!.first;
+      final recipe = action.recipe.alternatives!.first;
       const logsId = MelvorId('melvorD:Normal_Logs');
       expect(recipe.inputs[logsId], 6);
       expect(action.tier, 1);
@@ -442,7 +442,7 @@ void main() {
       // Give the player enough ingredients to craft
       final inventory = Inventory.empty(testItems);
       var inventoryWithItems = inventory;
-      for (final input in summoningAction.inputs.entries) {
+      for (final input in summoningAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventoryWithItems = inventoryWithItems.adding(
           ItemStack(item, count: input.value * 10),
@@ -486,7 +486,7 @@ void main() {
 
       // Stock all required input items but provide no GP.
       var inventory = Inventory.empty(testItems);
-      for (final input in pricedAction.inputs.entries) {
+      for (final input in pricedAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 10));
       }
@@ -520,7 +520,7 @@ void main() {
 
       // Stock plenty of inputs and enough GP for several crafts.
       var inventory = Inventory.empty(testItems);
-      for (final input in pricedAction.inputs.entries) {
+      for (final input in pricedAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 100));
       }
@@ -763,7 +763,7 @@ void main() {
 
       // Give player enough inputs for the action
       var inventory = Inventory.empty(testItems);
-      for (final input in woodcuttingAction.inputs.entries) {
+      for (final input in woodcuttingAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 100));
       }
@@ -798,7 +798,7 @@ void main() {
 
       // Give player enough inputs for the action
       var inventory = Inventory.empty(testItems);
-      for (final input in woodcuttingAction.inputs.entries) {
+      for (final input in woodcuttingAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 100));
       }
@@ -835,7 +835,7 @@ void main() {
 
       // Give player enough inputs for the action
       var inventory = Inventory.empty(testItems);
-      for (final input in woodcuttingAction.inputs.entries) {
+      for (final input in woodcuttingAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 100));
       }
@@ -949,7 +949,7 @@ void main() {
 
       // Give player enough inputs for woodcutting
       var inventory = Inventory.empty(testItems);
-      for (final input in woodcuttingAction.inputs.entries) {
+      for (final input in woodcuttingAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 100));
       }
@@ -1699,7 +1699,7 @@ void main() {
           .withMarks(bearAction.productId, 16);
 
       var inventory = Inventory.empty(testItems);
-      for (final input in woodcuttingAction.inputs.entries) {
+      for (final input in woodcuttingAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 100));
       }
@@ -1752,7 +1752,7 @@ void main() {
           .withMarks(bearAction.productId, 5);
 
       var inventory = Inventory.empty(testItems);
-      for (final input in woodcuttingAction.inputs.entries) {
+      for (final input in woodcuttingAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 100));
       }
@@ -1894,7 +1894,7 @@ void main() {
         10,
       );
       var inventory = Inventory.empty(testItems);
-      for (final input in wcAction.inputs.entries) {
+      for (final input in wcAction.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 100));
       }
@@ -1958,7 +1958,7 @@ void main() {
       );
 
       var inventory = Inventory.empty(testItems);
-      for (final input in action.inputs.entries) {
+      for (final input in action.recipe.inputs.entries) {
         final item = testItems.byId(input.key);
         inventory = inventory.adding(ItemStack(item, count: input.value * 10));
       }
@@ -1976,7 +1976,7 @@ void main() {
 
       final inputs = state.effectiveInputs(action);
       for (final shardId in action.shardItemIds) {
-        final original = action.inputs[shardId]!;
+        final original = action.recipe.inputs[shardId]!;
         final expected = (original - 3).clamp(1, original);
         expect(
           inputs[shardId],

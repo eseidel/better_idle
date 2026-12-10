@@ -43,12 +43,10 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
     required super.name,
     required super.unlockLevel,
     required super.xp,
-    required super.inputs,
-    required super.outputs,
+    required super.recipe,
     required this.productId,
     required this.baseQuantity,
     required this.categoryId,
-    super.alternativeRecipes,
   }) : super(skill: Skill.fletching, duration: _fletchingDuration);
 
   factory FletchingAction.fromJson(
@@ -98,9 +96,11 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
       name: productId.name,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
-      inputs: inputs,
-      outputs: {productId: baseQuantity},
-      alternativeRecipes: alternativeRecipes,
+      recipe: Recipe(
+        inputs: inputs,
+        outputs: {productId: baseQuantity},
+        alternatives: alternativeRecipes,
+      ),
       productId: productId,
       baseQuantity: baseQuantity,
       categoryId: json['categoryID'] != null

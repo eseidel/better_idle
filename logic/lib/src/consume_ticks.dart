@@ -807,7 +807,7 @@ bool rollAndCollectDrops(
       .floor();
 
   // The primary product IDs are the keys in the action's output map.
-  final primaryProductIds = action.outputs.keys.toSet();
+  final primaryProductIds = action.recipe.outputs.keys.toSet();
 
   // offItemChance scales the chance of rare items, mastery tokens, mining
   // gems, bird nests and firemaking products (Melvor: `rollForOffItem`).

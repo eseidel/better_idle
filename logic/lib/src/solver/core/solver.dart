@@ -171,7 +171,7 @@ class _BucketKey extends Equatable {
     final inputItemIds = <MelvorId>{};
     for (final skill in consumingSkills) {
       for (final action in registries.actionsForSkill(skill)) {
-        inputItemIds.addAll(action.inputs.keys);
+        inputItemIds.addAll(action.recipe.inputs.keys);
       }
     }
 
@@ -587,11 +587,11 @@ List<SkillAction> findProducersFor(
   final producers = <SkillAction>[];
 
   // For each input item the consumer needs
-  for (final inputItemId in consumingAction.inputs.keys) {
+  for (final inputItemId in consumingAction.recipe.inputs.keys) {
     // Find all actions that output this item
     for (final action in registries.allActions) {
       if (action is! SkillAction) continue;
-      if (!action.outputs.containsKey(inputItemId)) continue;
+      if (!action.recipe.outputs.containsKey(inputItemId)) continue;
 
       // Check if producer is unlocked for its skill
       final producerSkillLevel = state.skillState(action.skill).skillLevel;
@@ -606,7 +606,7 @@ List<SkillAction> findProducersFor(
 
   // Sort by production rate (items per tick) for the required input
   producers.sort((a, b) {
-    final inputItemId = consumingAction.inputs.keys.first;
+    final inputItemId = consumingAction.recipe.inputs.keys.first;
     final aRate = a.expectedOutputPerTick(inputItemId);
     final bRate = b.expectedOutputPerTick(inputItemId);
     // Higher is better.
@@ -727,9 +727,9 @@ MacroPlanExplanation explainMacroPlan(
       } else {
         steps.add('Best consuming action: $bestAction');
         final action = registries.actionById(bestAction);
-        if (action is SkillAction && action.inputs.isNotEmpty) {
-          steps.add('Inputs required: ${action.inputs}');
-          for (final input in action.inputs.entries) {
+        if (action is SkillAction && action.recipe.inputs.isNotEmpty) {
+          steps.add('Inputs required: ${action.recipe.inputs}');
+          for (final input in action.recipe.inputs.entries) {
             final item = registries.items.byId(input.key);
             final count = state.inventory.countOfItem(item);
             steps.add(

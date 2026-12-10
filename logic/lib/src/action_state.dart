@@ -204,12 +204,12 @@ class ActionState {
   final int? selectedRecipeIndex;
 
   RecipeSelection recipeSelection(Action action) {
-    if (action is SkillAction && action.hasAlternativeRecipes) {
+    if (action is SkillAction && action.recipe.hasAlternatives) {
       final existingIndex = selectedRecipeIndex;
       assert(
         existingIndex == null ||
             (existingIndex >= 0 &&
-                existingIndex < action.alternativeRecipes!.length),
+                existingIndex < action.recipe.alternatives!.length),
         'Selected recipe index $existingIndex '
         'is out of range for action ${action.id}',
       );

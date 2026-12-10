@@ -1328,7 +1328,7 @@ class GlobalState {
   Map<MelvorId, int> effectiveInputs(SkillAction action) {
     final actionStateVal = actionState(action.id);
     final selection = actionStateVal.recipeSelection(action);
-    var inputs = action.inputsForRecipe(selection);
+    var inputs = action.recipe.inputsFor(selection);
     final modifiers = createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty,
@@ -2455,7 +2455,7 @@ class GlobalState {
   Map<MelvorId, int> displayOutputs(SkillAction action) {
     final actionSt = actionState(action.id);
     final selection = actionSt.recipeSelection(action);
-    final baseOutputs = action.outputsForRecipe(
+    final baseOutputs = action.recipe.outputsFor(
       selection,
       masteryLevel: actionSt.masteryLevel,
     );
@@ -4743,7 +4743,7 @@ class GlobalState {
     }
 
     // Check and deduct item costs
-    for (final entry in obstacle.inputs.entries) {
+    for (final entry in obstacle.recipe.inputs.entries) {
       final discountedQty = (entry.value * itemCostMultiplier).ceil();
       if (discountedQty <= 0) continue;
       final available = newState.inventory.countById(entry.key);

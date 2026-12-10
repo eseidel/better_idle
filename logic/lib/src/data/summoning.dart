@@ -20,15 +20,13 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
     required super.name,
     required super.unlockLevel,
     required super.xp,
-    required super.inputs,
-    required super.outputs,
+    required super.recipe,
     required this.productId,
     required this.tier,
     required this.markMedia,
     required this.markSkillIds,
     required this.shardItemIds,
     this.currencyCosts = CurrencyCosts.empty,
-    super.alternativeRecipes,
   }) : super(skill: Skill.summoning, duration: _summoningDuration);
 
   factory SummoningAction.fromJson(
@@ -108,9 +106,11 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
       name: productId.name,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
-      inputs: baseInputs,
-      outputs: {productId: baseQuantity},
-      alternativeRecipes: alternativeRecipes,
+      recipe: Recipe(
+        inputs: baseInputs,
+        outputs: {productId: baseQuantity},
+        alternatives: alternativeRecipes,
+      ),
       productId: productId,
       tier: tier,
       markMedia: json['markMedia'] as String?,

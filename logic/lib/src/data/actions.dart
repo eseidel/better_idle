@@ -6,6 +6,7 @@ import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/fishing.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/mining.dart';
+import 'package:logic/src/data/recipe.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:logic/src/types/modifier_names.dart';
@@ -27,6 +28,7 @@ export 'fletching.dart';
 export 'herblore.dart';
 export 'items.dart';
 export 'mining.dart';
+export 'recipe.dart';
 export 'runecrafting.dart';
 export 'smithing.dart';
 export 'summoning.dart';
@@ -239,57 +241,10 @@ mixin ArtisanMasteryTime on SkillAction {
   double get masteryActionTime => 1.7;
 }
 
-/// Represents an alternative recipe for a SkillAction.
-/// Used when Melvor data has `alternativeCosts` instead of `itemCosts`.
-/// Each alternative has different input costs and may produce different
-/// output quantities via the quantityMultiplier.
-@immutable
-class AlternativeRecipe {
-  const AlternativeRecipe({
-    required this.inputs,
-    required this.quantityMultiplier,
-  });
-
-  /// The item costs for this recipe variant.
-  final Map<MelvorId, int> inputs;
-
-  /// Multiplier applied to base output quantity.
-  final int quantityMultiplier;
-}
-
-/// Parses alternativeCosts from Melvor JSON.
-/// Returns null if not present.
-List<AlternativeRecipe>? parseAlternativeCosts(
-  Map<String, dynamic> json, {
-  required String namespace,
-}) {
-  final alternatives = json['alternativeCosts'] as List<dynamic>?;
-  if (alternatives == null || alternatives.isEmpty) return null;
-
-  return alternatives.map((alt) {
-    final altMap = alt as Map<String, dynamic>;
-    final itemCosts = altMap['itemCosts'] as List<dynamic>? ?? [];
-    final inputs = <MelvorId, int>{};
-    for (final cost in itemCosts) {
-      final costMap = cost as Map<String, dynamic>;
-      final itemId = MelvorId.fromJsonWithNamespace(
-        costMap['id'] as String,
-        defaultNamespace: namespace,
-      );
-      final quantity = costMap['quantity'] as int;
-      inputs[itemId] = quantity;
-    }
-    return AlternativeRecipe(
-      inputs: inputs,
-      quantityMultiplier: altMap['quantityMultiplier'] as int? ?? 1,
-    );
-  }).toList();
-}
-
 List<Droppable> defaultRewards(SkillAction action, RecipeSelection selection) {
   // masteryLevel is only used by HerbloreAction (which overrides
   // rewardsAtLevel with TieredDrop), so the value here doesn't matter.
-  final outputs = action.outputsForRecipe(selection, masteryLevel: 1);
+  final outputs = action.recipe.outputsFor(selection, masteryLevel: 1);
   return [...outputs.entries.map((e) => Drop(e.key, count: e.value))];
 }
 
@@ -304,9 +259,7 @@ class SkillAction extends Action implements Masterable {
     required Duration duration,
     required this.xp,
     required this.unlockLevel,
-    this.outputs = const {},
-    this.inputs = const {},
-    this.alternativeRecipes,
+    this.recipe = Recipe.none,
     this.rewardsAtLevel = defaultRewards,
   }) : minDuration = duration,
        maxDuration = duration;
@@ -319,9 +272,7 @@ class SkillAction extends Action implements Masterable {
     required this.maxDuration,
     required this.xp,
     required this.unlockLevel,
-    this.outputs = const {},
-    this.inputs = const {},
-    this.alternativeRecipes,
+    this.recipe = Recipe.none,
     this.rewardsAtLevel = defaultRewards,
   });
 
@@ -331,8 +282,9 @@ class SkillAction extends Action implements Masterable {
   final int unlockLevel;
   final Duration minDuration;
   final Duration maxDuration;
-  final Map<MelvorId, int> inputs;
-  final Map<MelvorId, int> outputs;
+
+  /// What one completion consumes and produces.
+  final Recipe recipe;
 
   /// The category ID for this action, if applicable.
   /// Used for category-scoped modifiers (e.g., cooking Fire/Furnace/Pot).
@@ -356,62 +308,20 @@ class SkillAction extends Action implements Masterable {
   double get masteryActionTime => maxDuration.inSeconds.toDouble();
 
   double expectedOutputPerTick(MelvorId itemId) {
-    return (outputs[itemId] ?? 0) / ticksFromDuration(meanDuration).toDouble();
+    return (recipe.outputs[itemId] ?? 0) /
+        ticksFromDuration(meanDuration).toDouble();
   }
 
   /// Returns how many times this action must run to produce [quantity] of
   /// [itemId].
   int actionsNeededForOutput(MelvorId itemId, int quantity) {
-    final outputsPerAction = outputs[itemId] ?? 1;
+    final outputsPerAction = recipe.outputs[itemId] ?? 1;
     return (quantity / outputsPerAction).ceil();
   }
-
-  /// Alternative recipes (from alternativeCosts in Melvor JSON).
-  /// When non-null, this replaces the `inputs` field - the user selects
-  /// which recipe to use, and each recipe may have a quantity multiplier.
-  final List<AlternativeRecipe>? alternativeRecipes;
 
   /// Function that returns drops for this action based on recipe selection.
   final List<Droppable> Function(SkillAction action, RecipeSelection selection)
   rewardsAtLevel;
-
-  /// Whether this action has alternative recipes to choose from.
-  bool get hasAlternativeRecipes =>
-      alternativeRecipes != null && alternativeRecipes!.isNotEmpty;
-
-  /// Returns the base (unmodified) inputs for the given recipe selection.
-  ///
-  /// This does NOT apply cost reduction modifiers. Gameplay code that needs
-  /// modifier-adjusted costs should use `GlobalState.effectiveInputs` instead.
-  Map<MelvorId, int> inputsForRecipe(RecipeSelection selection) {
-    return switch (selection) {
-      NoSelectedRecipe() => inputs,
-      SelectedRecipe(:final index) =>
-        alternativeRecipes![index.clamp(0, alternativeRecipes!.length - 1)]
-            .inputs,
-    };
-  }
-
-  /// Returns the outputs for the given recipe selection.
-  /// For NoSelectedRecipe, returns the base outputs.
-  /// For SelectedRecipe, applies quantityMultiplier from the selected recipe.
-  /// [masteryLevel] is used by herblore to select the correct potion tier;
-  /// other skills ignore it.
-  Map<MelvorId, int> outputsForRecipe(
-    RecipeSelection selection, {
-    required int masteryLevel,
-  }) {
-    return switch (selection) {
-      NoSelectedRecipe() => outputs,
-      SelectedRecipe(:final index) => () {
-        final recipe =
-            alternativeRecipes![index.clamp(0, alternativeRecipes!.length - 1)];
-        return outputs.map(
-          (key, value) => MapEntry(key, value * recipe.quantityMultiplier),
-        );
-      }(),
-    };
-  }
 
   bool get isFixedDuration => minDuration == maxDuration;
 

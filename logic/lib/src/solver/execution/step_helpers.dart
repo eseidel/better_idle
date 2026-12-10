@@ -510,8 +510,8 @@ ChainProductionResult produceChainBottomUp(
     // Calculate how many we need for producing bufferTarget of the parent
     final parentAction =
         currentState.registries.actionById(chain.actionId) as SkillAction;
-    final inputsPerAction = parentAction.inputs[child.itemId] ?? 1;
-    final outputsPerAction = parentAction.outputs[chain.itemId] ?? 1;
+    final inputsPerAction = parentAction.recipe.inputs[child.itemId] ?? 1;
+    final outputsPerAction = parentAction.recipe.outputs[chain.itemId] ?? 1;
     final actionsNeeded = (bufferTarget / outputsPerAction).ceil();
     final childNeeded = actionsNeeded * inputsPerAction;
 
@@ -755,7 +755,7 @@ StepResult executeCoupledLoop(
   }
 
   final consumeAction = state.registries.actionById(consumeActionId);
-  if (consumeAction is! SkillAction || consumeAction.inputs.isEmpty) {
+  if (consumeAction is! SkillAction || consumeAction.recipe.inputs.isEmpty) {
     return StepResult(
       state: state,
       boundary: const NoProgressPossible(
@@ -830,7 +830,7 @@ StepResult executeCoupledLoop(
     // PRODUCE PHASE: Acquire inputs for consume action
     // -------------------------------------------------------------------------
 
-    for (final inputEntry in consumeAction.inputs.entries) {
+    for (final inputEntry in consumeAction.recipe.inputs.entries) {
       final inputItemId = inputEntry.key;
 
       // Check current stock

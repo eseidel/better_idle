@@ -67,9 +67,9 @@ GlobalState buildSave(Registries registries, Action action, BenchSave save) {
   if (save == BenchSave.lateGame) {
     state = _lateGame(registries, state, action);
   }
-  if (action is SkillAction && action.inputs.isNotEmpty) {
+  if (action is SkillAction && action.recipe.inputs.isNotEmpty) {
     var inventory = state.inventory;
-    for (final input in action.inputs.keys) {
+    for (final input in action.recipe.inputs.keys) {
       inventory = inventory.adding(
         ItemStack(registries.items.byId(input), count: 10000000),
       );

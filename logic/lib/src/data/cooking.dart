@@ -74,8 +74,7 @@ class CookingAction extends SkillAction {
     required super.name,
     required super.unlockLevel,
     required super.xp,
-    required super.inputs,
-    required super.outputs,
+    required super.recipe,
     required super.duration,
     required this.productId,
     required this.perfectCookId,
@@ -139,8 +138,7 @@ class CookingAction extends SkillAction {
       name: name,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
-      inputs: inputs,
-      outputs: {productId: baseQuantity},
+      recipe: Recipe(inputs: inputs, outputs: {productId: baseQuantity}),
       duration: Duration(milliseconds: baseInterval),
       productId: productId,
       perfectCookId: perfectCookId,
@@ -191,7 +189,7 @@ class CookingRegistry {
     // Build reverse lookup: raw ingredient -> cooked product.
     _cookedForRaw = {};
     for (final action in _actions) {
-      for (final inputId in action.inputs.keys) {
+      for (final inputId in action.recipe.inputs.keys) {
         _cookedForRaw[inputId] = action.productId;
       }
     }

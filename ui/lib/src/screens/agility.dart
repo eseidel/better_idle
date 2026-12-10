@@ -828,7 +828,7 @@ class _ObstacleSelectionTile extends StatelessWidget {
     // Check item costs
     var canAffordItems = true;
     final itemCosts = <(MelvorId, int, bool)>[];
-    for (final entry in obstacle.inputs.entries) {
+    for (final entry in obstacle.recipe.inputs.entries) {
       final discountedQty = (entry.value * (1 - discount)).ceil();
       final have = state.inventory.countById(entry.key);
       final canAffordItem = have >= discountedQty;

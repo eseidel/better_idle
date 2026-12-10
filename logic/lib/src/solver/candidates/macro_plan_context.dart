@@ -237,7 +237,7 @@ class MacroPlanContext {
       }
 
       // Recurse into inputs for consuming actions
-      for (final inputEntry in producerAction.inputs.entries) {
+      for (final inputEntry in producerAction.recipe.inputs.entries) {
         final actionsNeeded = producerAction.actionsNeededForOutput(
           itemId,
           qty,
