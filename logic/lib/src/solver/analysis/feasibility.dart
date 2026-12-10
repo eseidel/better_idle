@@ -207,10 +207,16 @@ String _describeSources(Registries registries, MelvorId itemId) {
   return producers.isEmpty ? '$from, which the solver does not plan' : from;
 }
 
-/// The skill actions that yield [itemId] as an output or a drop, lowest
-/// unlock level first: the production graph's edges into an item.
+/// The skill actions that yield [itemId] as an output or a drop: the
+/// production graph's edges into an item. Actions whose recipe outputs the
+/// item come first, then those that only drop it (an ore a thieving target
+/// drops now and then); each lowest unlock level first.
 List<SkillAction> producersOf(Registries registries, MelvorId itemId) =>
     _sourceIndex(registries).producers[itemId] ?? const [];
+
+/// Whether [action] makes [itemId], as an output or a drop.
+bool producesItem(Registries registries, SkillAction action, MelvorId itemId) =>
+    producersOf(registries, itemId).contains(action);
 
 /// The shop purchases that sell [itemId] on its own: one item for currency
 /// (and maybe other items), with nothing else in the box. These are the
@@ -247,8 +253,13 @@ _SourceIndex _buildSourceIndex(Registries registries) {
       }
     }
   }
-  for (final list in producers.values) {
-    list.sort((a, b) => a.unlockLevel.compareTo(b.unlockLevel));
+  for (final MapEntry(key: itemId, value: list) in producers.entries) {
+    int rank(SkillAction a) => a.recipe.outputs.containsKey(itemId) ? 0 : 1;
+    list.sort(
+      (a, b) => rank(a) != rank(b)
+          ? rank(a).compareTo(rank(b))
+          : a.unlockLevel.compareTo(b.unlockLevel),
+    );
   }
 
   final unplanned = <MelvorId, Set<UnplannedSource>>{};

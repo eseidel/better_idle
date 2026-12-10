@@ -121,19 +121,20 @@ void main() {
           autoScopeToAction: false, // This makes it apply globally
         );
 
+        // Create a Firemaking action. Melvor's addMasteryLevelBonusStats
+        // counts the skill's registered actions, so it is registered.
+        final firemakingAction = createFakeAction(
+          skill: Skill.firemaking,
+          localId: 'FiremakingAction',
+        );
         final registries = Registries.test(
+          actions: [firemakingAction],
           masteryBonuses: MasteryBonusRegistry([
             SkillMasteryBonuses(
               skillId: Skill.firemaking.id,
               bonuses: const [globalMasteryBonus],
             ),
           ]),
-        );
-
-        // Create a Firemaking action
-        final firemakingAction = createFakeAction(
-          skill: Skill.firemaking,
-          localId: 'FiremakingAction',
         );
 
         // At level 99, the global bonus should apply

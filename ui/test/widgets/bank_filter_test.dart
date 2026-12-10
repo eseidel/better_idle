@@ -1,0 +1,52 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:logic/logic.dart';
+import 'package:ui/src/widgets/bank_filter.dart';
+
+import '../helpers/ui_harness.dart';
+
+/// Bank filter chips narrow the grid in one tap and are remembered (#895).
+void main() {
+  GlobalState mixedBank(UiTester t) {
+    final items = t.registries.items;
+    return t.state(
+      inventory: Inventory.fromItems(items, [
+        ItemStack(items.byName('Bronze Sword'), count: 1),
+        ItemStack(items.byName('Lobster'), count: 3),
+        ItemStack(items.byName('Normal Logs'), count: 10),
+      ]),
+    );
+  }
+
+  testScreen('a chip narrows the bank and is remembered', (t) async {
+    await t.pumpRoute('/bank', mixedBank(t));
+    // Only kinds that are banked get a chip.
+    expect(find.text('Potions'), findsNothing);
+
+    await t.tap(find.text('Food'));
+    expect(find.byTooltip('Lobster'), findsOneWidget);
+    expect(find.byTooltip('Bronze Sword'), findsNothing);
+    expect(find.byTooltip('Normal Logs'), findsNothing);
+
+    await t.goTo('/woodcutting');
+    await t.goTo('/bank');
+    expect(find.byTooltip('Lobster'), findsOneWidget);
+    expect(find.byTooltip('Normal Logs'), findsNothing);
+
+    await t.tap(find.text('All'));
+    expect(find.byTooltip('Normal Logs'), findsOneWidget);
+    expect(find.byTooltip('Bronze Sword'), findsOneWidget);
+  });
+
+  testScreen('every item falls under one filter', (t) async {
+    final items = t.registries.items;
+    for (final item in items.all) {
+      final kinds = BankFilter.values
+          .where((f) => f != BankFilter.all && f.matches(item))
+          .toList();
+      expect(kinds, hasLength(1), reason: item.name);
+    }
+    expect(BankFilter.gear.matches(items.byName('Bronze Sword')), isTrue);
+    expect(BankFilter.runes.matches(items.byName('Air Rune')), isTrue);
+    expect(BankFilter.materials.matches(items.byName('Normal Logs')), isTrue);
+  });
+}

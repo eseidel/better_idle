@@ -1316,12 +1316,12 @@ bool completeThievingAction(
     // Each currency: rolled between its minThievingCurrencyGain floor and
     // the NPC's maximum, then raised by flatThievingCurrencyGain and
     // currencyGain (Melvor: `Thieving.actionRewards` over currencyDrops).
-    // TODO(eseidel): The Abyssal Leprechaun + Devil synergy changes Abyssal
-    // Pieces the same way.
+    // The Devil synergies may multiply or withhold gold or Abyssal Pieces.
     for (final drop in action.currencyDrops) {
       final currency = drop.currency;
       final isGold = currency == Currency.gp;
-      if (isGold && !pickpocket.givesGold) continue;
+      final multiplier = pickpocket.currencyMultiplier(currency);
+      if (multiplier == 0) continue;
       final amount =
           thievingCurrencyReward(
             modifierProvider,
@@ -1335,7 +1335,7 @@ bool completeThievingAction(
             ),
             currency: currency,
           ) *
-          (isGold ? pickpocket.goldMultiplier : 1);
+          multiplier;
       builder.addCurrency(currency, amount);
       if (isGold) {
         builder.stats.addSkill(action.skill, SkillStat.gpEarned, amount);
@@ -2011,6 +2011,19 @@ bool completeHarvest(
   final modifiers = state.harvestingModifiers(vein);
   final maximum = state.veinMaxIntensity(vein);
   final intensity = state.veinIntensity(vein);
+  final impDevil = ImpDevilResult.roll(modifiers, random);
+  if (impDevil == ImpDevilResult.abyssalPieces) {
+    final level = state.skillState(Skill.harvesting).skillLevel;
+    builder.addCurrency(
+      Currency.abyssalPieces,
+      skillCurrencyReward(
+        modifiers,
+        vein,
+        2 * level,
+        currency: Currency.abyssalPieces,
+      ),
+    );
+  }
   final roll = rollHarvest(
     vein,
     intensity: intensity,
@@ -2018,11 +2031,15 @@ bool completeHarvest(
     modifiers: modifiers,
     random: random,
   );
+  final itemMultiplier = impDevil.itemMultiplier;
   var canRepeat = true;
   if (roll.quantity > 0) {
-    canRepeat = builder.addInventory(
-      ItemStack(items.byId(roll.product.itemId), count: roll.quantity),
-    );
+    final quantity = roll.quantity * itemMultiplier;
+    if (quantity > 0) {
+      canRepeat = builder.addInventory(
+        ItemStack(items.byId(roll.product.itemId), count: quantity),
+      );
+    }
     // Rare drops and mastery tokens (`addCommonRewards`).
     canRepeat &= rollAndCollectDrops(
       builder,
@@ -2035,11 +2052,28 @@ bool completeHarvest(
       ..addActionXp(vein, _xpPerActionCached(builder, vein, modifiers))
       ..consumeSummonChargesForSkill(vein, random);
   }
-  if (roll.unique) {
+  if (roll.unique && itemMultiplier > 0) {
     canRepeat &= builder.addInventory(
       ItemStack(
         items.byId(vein.uniqueProductId),
-        count: vein.uniqueProductQuantity,
+        count: vein.uniqueProductQuantity * itemMultiplier,
+      ),
+    );
+  }
+  // currencyFromHarvestingChanceBasedOnLevel: per currency, a chance of 50
+  // per abyssal level of the vein, after the skill's currency modifiers.
+  for (final currency in Currency.values) {
+    final chance = modifiers.currencyFromHarvestingChanceBasedOnLevel(
+      currency: currency,
+    );
+    if (chance <= 0 || random.nextDouble() * 100 >= chance) continue;
+    builder.addCurrency(
+      currency,
+      skillCurrencyReward(
+        modifiers,
+        vein,
+        50 * vein.placement.abyssalLevel,
+        currency: currency,
       ),
     );
   }
@@ -2459,6 +2493,119 @@ ForegroundResult _restartOrStop(
 
   // Action still in progress
   return (ForegroundResult.continued, ticksToApply);
+}
+
+/// Adds `base(currency)` of each currency through the combat currency
+/// modifiers ([combatCurrencyReward], CombatManager.addCurrency).
+void payCombatCurrencies(
+  StateUpdateBuilder builder,
+  ModifierAccessors modifiers,
+  num Function(Currency currency) base,
+) {
+  for (final currency in Currency.values) {
+    final amount = base(currency);
+    if (amount <= 0) continue;
+    final reward = combatCurrencyReward(modifiers, currency, amount);
+    if (reward > 0) builder.addCurrency(currency, reward);
+  }
+}
+
+/// `currencyGainBasedOnSummonDamage`: a percent of the displayed damage a
+/// familiar's attack dealt, as currency (Player.rewardCurrencyForSummonDamage).
+void _rewardCurrencyForSummonDamage(
+  StateUpdateBuilder builder,
+  ModifierProvider modifiers,
+  int damage,
+) {
+  const name = 'currencyGainBasedOnSummonDamage';
+  if (damage <= 0 || modifiers.anyCurrencyModifier(name) == 0) return;
+  payCombatCurrencies(
+    builder,
+    modifiers,
+    (currency) =>
+        damage /
+        HpRegenParams.numberMultiplier *
+        modifiers.currencyModifier(name, currency) /
+        100,
+  );
+}
+
+/// What a hit that lands on [monster] pays the player (Player.onHit):
+/// `flatCurrencyGainOnEnemyHit` every hit; on the attack's [firstHit],
+/// `flatCurrencyGainOnEnemyHitBasedOnCombatLevel` per monster combat level;
+/// [onSlayerTask], `flatCurrencyGainOnHitOnSlayerTask` per point of the
+/// monster's gear resistance to the entry's damage type. Each currency goes
+/// through the combat currency modifiers (CombatManager.addCurrency). Then,
+/// on the [firstHit], `healingOnHitBasedOnTargetResistance` heals that many
+/// tenths of a hit point per point of the monster's gear resistance.
+void _playerOnHit(
+  StateUpdateBuilder builder,
+  ModifierProvider modifiers,
+  CombatAction monster, {
+  required bool firstHit,
+  required bool onSlayerTask,
+}) {
+  final resistances = monster.equipmentStats.resistances;
+  bool has(String name) => modifiers.anyCurrencyModifier(name) != 0;
+  final perHit = has('flatCurrencyGainOnEnemyHit');
+  final perLevel =
+      firstHit && has('flatCurrencyGainOnEnemyHitBasedOnCombatLevel');
+  final perResistance =
+      onSlayerTask &&
+      resistances.isNotEmpty &&
+      has('flatCurrencyGainOnHitOnSlayerTask');
+  if (perHit || perLevel || perResistance) {
+    payCombatCurrencies(builder, modifiers, (currency) {
+      num of(String name, [DamageType type = DamageType.normal]) =>
+          modifiers.currencyModifier(name, currency, damageType: type);
+      var base = of('flatCurrencyGainOnEnemyHit');
+      if (perLevel) {
+        base +=
+            of('flatCurrencyGainOnEnemyHitBasedOnCombatLevel') *
+            monster.combatLevel;
+      }
+      if (perResistance) {
+        for (final MapEntry(key: type, value: resistance)
+            in resistances.entries) {
+          base += of('flatCurrencyGainOnHitOnSlayerTask', type) * resistance;
+        }
+      }
+      return base;
+    });
+  }
+  if (!firstHit || resistances.isEmpty) return;
+  var healing = 0.0;
+  for (final MapEntry(key: type, value: resistance) in resistances.entries) {
+    healing +=
+        modifiers.damageTypeModifier(
+          'healingOnHitBasedOnTargetResistance',
+          type,
+        ) *
+        HpRegenParams.numberMultiplier *
+        resistance /
+        100;
+  }
+  final amount = healing.floor();
+  if (amount > 0) builder.setHealth(builder.state.health.heal(amount));
+}
+
+/// The player takes [damage] outside an enemy attack (reflected or
+/// self-inflicted; Player.damage): hit points, then
+/// `damageTakenAddedAsPrayerPoints`.
+void _damagePlayer(
+  StateUpdateBuilder builder,
+  ModifierAccessors modifiers,
+  int damage,
+) {
+  if (damage <= 0) return;
+  builder
+    ..setHealth(builder.state.health.takeDamage(damage))
+    ..addPrayerPoints(
+      CombatCalculator.prayerPointsForDamageTaken(
+        damage,
+        modifiers.damageTakenAddedAsPrayerPoints,
+      ),
+    );
 }
 
 /// Heals the player by an attack's lifesteal and pays
@@ -3185,9 +3332,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
             playerHp: builder.state.playerHp,
             random: random,
           );
-          if (reflected > 0) {
-            builder.setHealth(builder.state.health.takeDamage(reflected));
-          }
+          _damagePlayer(builder, combatModifiers, reflected);
         }
         monsterHp = round.onHit(
           CombatSide.player,
@@ -3205,13 +3350,13 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           onSlayerTask: combatContext.isFightingSlayerTask,
         );
 
-        // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
-        final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit(
-          currency: Currency.gp,
+        _playerOnHit(
+          builder,
+          combatModifiers,
+          action,
+          firstHit: first,
+          onSlayerTask: combatContext.isFightingSlayerTask,
         );
-        if (flatGpOnHit > 0) {
-          builder.addCurrency(Currency.gp, flatGpOnHit);
-        }
 
         _grantCombatXp(builder, damage, combatModifiers);
       } else if (!hit) {
@@ -3263,9 +3408,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         hitIndex: hitIndex,
         landed: hit,
       );
-      if (selfDamage > 0) {
-        builder.setHealth(builder.state.health.takeDamage(selfDamage));
-      }
+      _damagePlayer(builder, combatModifiers, selfDamage);
       (attacks, continues) = round.afterHit(
         attacks,
         CombatSide.player,
@@ -3666,6 +3809,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       builder
         ..setHealth(health)
         ..stats.recordMonsterHit(action.id.localId, reducedDamage)
+        ..addPrayerPoints(
+          CombatCalculator.prayerPointsForDamageTaken(
+            reducedDamage,
+            defenceModifiers.damageTakenAddedAsPrayerPoints,
+          ),
+        )
         // Player.onBeingHit: points for every hit taken.
         ..addPrayerPoints(max(0, defenceModifiers.flatPrayerPointsWhenHit))
         ..addSoulPoints(max(0, defenceModifiers.flatSoulPointsWhenHit));
@@ -3911,6 +4060,7 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
     if (lifesteal > 0) {
       builder.setHealth(builder.state.health.heal(lifesteal));
     }
+    _rewardCurrencyForSummonDamage(builder, modifiers, damage);
   }
 
   builder.consumeSummonChargesForFamiliarAttack(

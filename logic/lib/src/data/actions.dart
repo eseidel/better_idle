@@ -338,18 +338,6 @@ class SkillAction extends Action implements Masterable {
   @override
   double get masteryActionTime => maxDuration.inSeconds.toDouble();
 
-  double expectedOutputPerTick(MelvorId itemId) {
-    return (recipe.outputs[itemId] ?? 0) /
-        ticksFromDuration(meanDuration).toDouble();
-  }
-
-  /// Returns how many times this action must run to produce [quantity] of
-  /// [itemId].
-  int actionsNeededForOutput(MelvorId itemId, int quantity) {
-    final outputsPerAction = recipe.outputs[itemId] ?? 1;
-    return (quantity / outputsPerAction).ceil();
-  }
-
   /// Function that returns drops for this action based on recipe selection.
   final List<Droppable> Function(SkillAction action, RecipeSelection selection)
   rewardsAtLevel;
