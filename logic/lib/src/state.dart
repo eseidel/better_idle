@@ -1662,17 +1662,14 @@ class GlobalState {
   /// included. A player dealing Abyssal or Eternal damage has that per level
   /// up to 99 plus 20 times it per abyssal Hitpoints level, all times 10,
   /// then [applyMaxHpModifiers].
-  int get maxPlayerHp => maxPlayerHpFrom(
-    createCombatModifierProvider(conditionContext: ConditionContext.empty),
-  );
-
-  /// [maxPlayerHp] from [mods], the player's combat modifiers outside any
-  /// condition ([ConditionContext.empty]), for a caller that has them.
   ///
   /// Worked out once for each Hitpoints level, enemy damage type and set of
   /// live modifier inputs ([ModifierProvider.liveInputs]) per set of
   /// shared modifier values: every combat event reads it.
-  int maxPlayerHpFrom(ModifierProvider mods) {
+  int get maxPlayerHp {
+    final mods = createCombatModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
     final hitpoints = skillState(Skill.hitpoints);
     final inputs = _MaxHpInputs(
       mods.liveInputs,
@@ -1687,7 +1684,7 @@ class GlobalState {
       assert(
         cached == _computeMaxPlayerHp(mods),
         'Cached max HP differs from a fresh compute: '
-        'maxPlayerHpFrom misses an input.',
+        'maxPlayerHp misses an input.',
       );
       return cached;
     }
@@ -1695,7 +1692,7 @@ class GlobalState {
   }
 
   static final _maxHpCaches = Expando<RecentResults<_MaxHpInputs, int>>(
-    'maxPlayerHpFrom',
+    'maxPlayerHp',
   );
 
   int _computeMaxPlayerHp(ModifierProvider mods) {
@@ -2570,9 +2567,28 @@ class GlobalState {
   /// [conditionContext] is required - pass [ConditionContext.empty] if no
   /// conditional modifiers need to be evaluated, or a populated context
   /// for combat/HP-based conditions.
+  ///
+  /// The sources are gathered once per state: a combat event asks several
+  /// times, in several contexts. Each context's provider shares the
+  /// state's sources and what has been worked out from them.
   ModifierProvider createCombatModifierProvider({
     required ConditionContext conditionContext,
   }) {
+    final outsideConditions = _combatModifiers[this] ??=
+        _buildCombatModifierProvider();
+    return identical(conditionContext, ConditionContext.empty)
+        ? outsideConditions
+        : outsideConditions.withConditionContext(
+            _withStateContext(conditionContext),
+          );
+  }
+
+  /// [createCombatModifierProvider]'s for each state, outside conditions.
+  static final _combatModifiers = Expando<ModifierProvider>(
+    'createCombatModifierProvider',
+  );
+
+  ModifierProvider _buildCombatModifierProvider() {
     final synergy = _getActiveSynergy();
     // Synergies with playerSummonAttack consumesOn apply during combat.
     final applicableSynergy =
@@ -2593,7 +2609,7 @@ class GlobalState {
       activeSynergy: applicableSynergy,
       combatTypeSkills: attackStyle.combatType.skills,
       damageType: playerDamageType,
-      conditionContext: _withStateContext(conditionContext),
+      conditionContext: _withStateContext(ConditionContext.empty),
       slayerAreaEffect: areaEffect,
       activePrayers: activePrayers,
       unholyPrayerMultiplier: unholyPrayerMultiplier,
@@ -2602,15 +2618,6 @@ class GlobalState {
       attackStyleModifiers: registries.attackStyles.modifiersFor(attackStyle),
     );
   }
-
-  /// [combatModifiers], a [createCombatModifierProvider] of this state, in
-  /// [conditionContext] instead: what [createCombatModifierProvider] gives
-  /// for it, without gathering the sources again.
-  ModifierProvider withCombatConditions(
-    ModifierProvider combatModifiers,
-    ConditionContext conditionContext,
-  ) =>
-      combatModifiers.withConditionContext(_withStateContext(conditionContext));
 
   /// Whether the player wears enough unholy gear to use unholy prayers:
   /// `allowUnholyPrayerUse` of at least 2 (`Player.canEnablePrayer`).
@@ -8619,7 +8626,7 @@ class GlobalState {
   }
 }
 
-/// What [GlobalState.maxPlayerHpFrom] reads besides the modifier values.
+/// What [GlobalState.maxPlayerHp] reads besides the modifier values.
 @immutable
 class _MaxHpInputs {
   const _MaxHpInputs(
