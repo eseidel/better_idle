@@ -938,9 +938,9 @@ class CombatCalculator {
   }
 
   /// Hit points an attack of [attackType] that dealt [damage] heals its
-  /// attacker (Character.lifesteal and getAttackLifestealModifier):
-  /// `lifesteal` plus the attack type's, plus
-  /// `lifestealBasedOnHPRegenEffectiveness` percent of
+  /// attacker (Character.lifesteal and getAttackLifestealModifier): the
+  /// special attack's own [attackLifesteal], `lifesteal` plus the attack
+  /// type's, plus `lifestealBasedOnHPRegenEffectiveness` percent of
   /// `hitpointRegeneration`, doubled by `doubleLifesteal`, plus
   /// `lifestealDamageBasedOnCurrentHitpoints` percent of the target's hit
   /// points before the hit ([targetHp]). `disableLifesteal` turns it off.
@@ -949,9 +949,11 @@ class CombatCalculator {
     CombatType attackType,
     int damage, {
     required int targetHp,
+    num attackLifesteal = 0,
   }) {
     if (modifiers.disableLifesteal > 0) return 0;
     var percent =
+        attackLifesteal +
         modifiers.lifesteal +
         switch (attackType) {
           CombatType.melee => modifiers.meleeLifesteal,
@@ -985,16 +987,22 @@ class CombatCalculator {
   }
 
   /// Damage an enemy's hit of [rolledDamage] deals to the player: the
-  /// enemy's [damageDealtPercent], then the player's [resistance] scaled
-  /// by the combat [triangle], then the player's damageTaken modifier.
+  /// enemy's [damageDealtPercent], then for dragonbreath the player's
+  /// [dragonBreathDamage] percent, then the player's [resistance] scaled
+  /// by the combat [triangle], then the player's damageTaken modifier
+  /// (Character.modifyAttackDamage).
   static int enemyHitDamage(
     int rolledDamage, {
     required num damageDealtPercent,
     required double resistance,
     required CombatTriangleModifiers triangle,
     required ModifierAccessors defender,
+    num dragonBreathDamage = 0,
   }) {
-    final damage = (rolledDamage * (1 + damageDealtPercent / 100)).floor();
+    var damage = (rolledDamage * (1 + damageDealtPercent / 100)).floor();
+    if (dragonBreathDamage != 0) {
+      damage = max(0, (damage * (1 + dragonBreathDamage / 100)).floor());
+    }
     return defender.applyDamageTakenModifier(
       CombatTriangle.applyDamageReduction(damage, resistance, triangle),
     );

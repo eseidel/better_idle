@@ -1,5 +1,6 @@
 import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
+import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
@@ -428,6 +429,7 @@ class CombatProgressState {
     this.spawnTicksRemaining,
     this.effects = CombatEffectsState.none,
     this.summonAttackTicksRemaining,
+    this.attacks = CombatAttacksState.none,
   });
 
   factory CombatProgressState.fromJson(Map<String, dynamic> json) {
@@ -438,6 +440,7 @@ class CombatProgressState {
       spawnTicksRemaining: json['spawnTicksRemaining'] as int?,
       effects: CombatEffectsState.maybeFromJson(json['effects']),
       summonAttackTicksRemaining: json['summonAttackTicksRemaining'] as int?,
+      attacks: CombatAttacksState.maybeFromJson(json['attacks']),
     );
   }
 
@@ -459,6 +462,9 @@ class CombatProgressState {
   /// Ticks until the player's familiar attacks (null if none attacks).
   final int? summonAttackTicksRemaining;
 
+  /// The special attacks each side is making or made last.
+  final CombatAttacksState attacks;
+
   /// Returns true if the monster is currently spawning.
   bool get isSpawning => spawnTicksRemaining != null;
 
@@ -468,6 +474,7 @@ class CombatProgressState {
     int? monsterAttackTicksRemaining,
     int? spawnTicksRemaining,
     CombatEffectsState? effects,
+    CombatAttacksState? attacks,
   }) {
     return CombatProgressState(
       monsterHp: monsterHp ?? this.monsterHp,
@@ -478,11 +485,13 @@ class CombatProgressState {
       spawnTicksRemaining: spawnTicksRemaining ?? this.spawnTicksRemaining,
       effects: effects ?? this.effects,
       summonAttackTicksRemaining: summonAttackTicksRemaining,
+      attacks: attacks ?? this.attacks,
     );
   }
 
   Map<String, dynamic> toJson() {
     final effectsJson = effects.toJson();
+    final attacksJson = attacks.toJson();
     return {
       'monsterHp': monsterHp,
       'playerAttackTicksRemaining': playerAttackTicksRemaining,
@@ -491,6 +500,7 @@ class CombatProgressState {
         'spawnTicksRemaining': spawnTicksRemaining,
       'effects': ?effectsJson,
       'summonAttackTicksRemaining': ?summonAttackTicksRemaining,
+      'attacks': ?attacksJson,
     };
   }
 }
