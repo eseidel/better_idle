@@ -305,6 +305,7 @@ class Item {
     this.providedRunes = const {},
     this.ammoType,
     this.golbinRaidExclusive = false,
+    this.isGenericArtefact = false,
   });
 
   /// Creates a simple test item with minimal required fields.
@@ -331,6 +332,7 @@ class Item {
     this.providedRunes = const {},
     this.ammoType,
     this.golbinRaidExclusive = false,
+    this.isGenericArtefact = false,
   }) : id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
        itemType = potionCharges != null ? 'Potion' : 'Item',
        sellsFor = gp,
@@ -479,6 +481,7 @@ class Item {
             )
           : null,
       ignoreCompletion: json['ignoreCompletion'] as bool? ?? false,
+      isGenericArtefact: json['isGenericArtefact'] as bool? ?? false,
       prayerPoints: json['itemType'] == 'Bone'
           ? json['prayerPoints'] as int?
           : null,
@@ -601,6 +604,10 @@ class Item {
   /// Whether this item is left out of the item log and completion (burnt
   /// food, event items, ...).
   final bool ignoreCompletion;
+
+  /// Whether the museum takes this artefact in bulk for Museum Tokens
+  /// rather than one at a time (Archaeology).
+  final bool isGenericArtefact;
 
   /// Prayer points gained from burying one of these, before modifiers.
   /// Null for items that can't be buried.

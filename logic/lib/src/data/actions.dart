@@ -18,6 +18,7 @@ export 'package:logic/src/action_state.dart'
 
 export 'agility.dart';
 export 'alt_magic.dart';
+export 'archaeology.dart';
 export 'astrology.dart';
 export 'combat.dart';
 export 'cooking.dart';

@@ -62,6 +62,7 @@ class Registries {
     required this.summoning,
     required this.astrology,
     required this.altMagic,
+    required this.archaeology,
     required this.combat,
     required this.spells,
     required this.shop,
@@ -111,6 +112,7 @@ class Registries {
     AchievementRegistry? achievements,
     ReadableRegistry? readables,
     GolbinRaidRegistry? golbinRaid,
+    ArchaeologyRegistry? archaeology,
     Map<MelvorId, int>? bankSortIndex,
     Set<Expansion> expansions = const {},
     RealmRegistry? realms,
@@ -151,7 +153,8 @@ class Registries {
             areas: SlayerAreaRegistry(const []),
           ),
       bankSortIndex: bankSortIndex ?? {},
-      testActions: [...actions, ...?farming?.crops],
+      testActions: [...actions, ...?farming?.crops, ...?archaeology?.digSites],
+      archaeology: archaeology,
       combat: combat,
       spells: spells,
       farming: farming,
@@ -198,9 +201,11 @@ class Registries {
     ReadableRegistry? readables,
     RealmRegistry? realms,
     GolbinRaidRegistry? golbinRaid,
+    ArchaeologyRegistry? archaeology,
   }) : pets = const PetRegistry.empty(),
        realms = realms ?? RealmRegistry.base,
        golbinRaid = golbinRaid ?? const GolbinRaidRegistry.empty(),
+       archaeology = archaeology ?? ArchaeologyRegistry.empty(),
        achievements = achievements ?? const AchievementRegistry.empty(),
        prayers = prayers ?? const PrayerRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
@@ -274,6 +279,7 @@ class Registries {
   final SummoningRegistry summoning;
   final AstrologyRegistry astrology;
   final AltMagicRegistry altMagic;
+  final ArchaeologyRegistry archaeology;
   final CombatRegistry combat;
 
   /// Combat spells: spellbooks, attack spells, curses and auras.
@@ -377,6 +383,7 @@ class Registries {
         ...summoning.actions,
         ...astrology.actions,
         ...altMagic.actions,
+        ...archaeology.digSites,
         ...combat.monsters,
       ];
 

@@ -26,10 +26,16 @@ void main() {
   group('skill locks', () {
     test('Standard has every skill unlocked', () {
       final state = GlobalState.test(testRegistries);
-      for (final skill in Skill.values) {
+      for (final skill in testRegistries.skills) {
         expect(state.isSkillUnlocked(skill), isTrue, reason: skill.name);
       }
       expect(state.nextSkillUnlockCost, isNull);
+    });
+
+    test("an expansion's skills stay locked without it", () {
+      final state = GlobalState.test(testRegistries);
+      expect(state.isSkillUnlocked(Skill.archaeology), isFalse);
+      expect(state.isSkillUnlocked(Skill.cartography), isFalse);
     });
 
     test('Adventure starts with only the melee skills', () {

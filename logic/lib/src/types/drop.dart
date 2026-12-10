@@ -419,6 +419,7 @@ class MasteryTokenDrop extends Droppable {
   static const Set<Skill> _noTokenSkills = {
     Skill.town, // Township
     Skill.altMagic, // Alt. Magic
+    Skill.cartography, // Mastery is per hex, not per action.
   };
 
   /// Returns true if this skill has a mastery token.
@@ -431,7 +432,11 @@ class MasteryTokenDrop extends Droppable {
   /// The mastery token item ID for this skill.
   /// Uses melvorD namespace for demo skills, melvorF for full game skills.
   MelvorId get itemId {
-    final namespace = _demoSkills.contains(skill) ? 'melvorD' : 'melvorF';
+    final namespace = skill.expansion != null
+        ? skill.id.namespace
+        : _demoSkills.contains(skill)
+        ? 'melvorD'
+        : 'melvorF';
     return MelvorId('$namespace:Mastery_Token_${skill.name}');
   }
 

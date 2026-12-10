@@ -1,0 +1,262 @@
+import 'dart:math';
+
+import 'package:logic/src/archaeology_state.dart';
+import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/state.dart';
+import 'package:logic/src/types/inventory.dart';
+import 'package:logic/src/types/modifier_names.dart';
+import 'package:logic/src/types/modifier_provider.dart';
+
+/// The most a map charge can be preserved, in percent
+/// (`getChanceToPreserveMapCharge`).
+const maxMapChargePreservationChance = 80;
+
+/// The percent chance that excavating with [toolLevel] at an artefact
+/// [value] finds an artefact (`DigSiteMap.getChanceForArtefact`).
+double artefactChancePercent({required int toolLevel, required int value}) =>
+    5 * (1 + (toolLevel + 1) / 4) / (value + 31) * 100;
+
+/// Archaeology's player actions: making and choosing maps, choosing tools,
+/// and donating to the museum.
+extension ArchaeologyActions on GlobalState {
+  ModifierProvider _modifiersFor(DigSite site) => createActionModifierProvider(
+    site,
+    conditionContext: ConditionContext.empty,
+    consumesOnType: null,
+  );
+
+  /// Whether [site] has been found on the world map.
+  // TODO(eseidel): Require its point of interest to be discovered once
+  // Cartography's world map lands (#438).
+  bool isDigSiteDiscovered(DigSite site) => true;
+
+  /// How many maps [site] can hold: one, plus the digSiteMapSlots modifier
+  /// (mastery 99 adds one).
+  ///
+  /// Melvor's `createNewMapForDigSite` checks `maps.length > maxMaps`, which
+  /// lets one map more through than it means to; this holds to the limit.
+  int maxDigSiteMaps(DigSite site) =>
+      1 + _modifiersFor(site).digSiteMapSlots(actionId: site.id.localId);
+
+  /// Why a new map of [site] can't be made, or null if it can.
+  String? cannotCreateDigSiteMapReason(DigSite site) {
+    if (!registries.hasSkill(Skill.archaeology)) {
+      return 'Archaeology needs Atlas of Discovery';
+    }
+    if (!isDigSiteDiscovered(site)) return '${site.name} is undiscovered';
+    final maps = archaeology.digSite(site.id.localId).maps;
+    if (maps.length >= maxDigSiteMaps(site)) return 'No room for another map';
+    for (final MapEntry(key: id, value: count)
+        in site.mapCreationCost.items.entries) {
+      final item = registries.items.byId(id);
+      final have = inventory.countOfItem(item);
+      if (have < count) return 'Need $count ${item.name} (have $have)';
+    }
+    for (final cost in site.mapCreationCost.currencies.costs) {
+      if (currency(cost.currency) < cost.amount) {
+        return 'Need ${cost.amount} ${cost.currency.name}';
+      }
+    }
+    return null;
+  }
+
+  /// Makes a new map of [site], paying its cost
+  /// (`Cartography.createNewMapForDigSite`). The site's first map is
+  /// selected for excavating.
+  GlobalState createDigSiteMap(DigSite site, {required Random random}) {
+    final reason = cannotCreateDigSiteMapReason(site);
+    if (reason != null) throw StateError(reason);
+    var newInventory = inventory;
+    for (final MapEntry(key: id, value: count)
+        in site.mapCreationCost.items.entries) {
+      newInventory = newInventory.removing(
+        ItemStack(registries.items.byId(id), count: count),
+      );
+    }
+    final newCurrencies = Map<Currency, int>.from(currencies);
+    for (final cost in site.mapCreationCost.currencies.costs) {
+      newCurrencies[cost.currency] =
+          (newCurrencies[cost.currency] ?? 0) - cost.amount;
+    }
+    final map = DigSiteMap.create(
+      random,
+      chargeBonusPercent: _modifiersFor(site).mapUpgradeActions,
+    );
+    final id = site.id.localId;
+    return copyWith(
+      inventory: newInventory,
+      currencies: newCurrencies,
+      archaeology: archaeology.withDigSite(
+        id,
+        archaeology.digSite(id).withMap(map),
+      ),
+    );
+  }
+
+  /// Chooses the map at [index] for excavating [site].
+  GlobalState selectDigSiteMap(DigSite site, int index) {
+    final id = site.id.localId;
+    return copyWith(
+      archaeology: archaeology.withDigSite(
+        id,
+        archaeology.digSite(id).selectingMap(index),
+      ),
+    );
+  }
+
+  /// Turns [size]'s tool on or off for [site]. Turning off the last tool
+  /// while excavating the site stops the excavation.
+  GlobalState toggleArchaeologyTool(DigSite site, ArtefactSize size) {
+    final id = site.id.localId;
+    final updated = archaeology.digSite(id).togglingTool(size);
+    final next = copyWith(archaeology: archaeology.withDigSite(id, updated));
+    final excavatingHere = currentActionId == site.id;
+    return excavatingHere && updated.selectedTools.isEmpty
+        ? next.clearAction()
+        : next;
+  }
+
+  /// Why [site] can't be excavated right now, or null if it can.
+  String? cannotExcavateReason(DigSite site) {
+    if (!isDigSiteDiscovered(site)) return '${site.name} is undiscovered';
+    final siteState = archaeology.digSite(site.id.localId);
+    final map = siteState.selectedMap;
+    if (map == null || map.charges <= 0) return 'Needs a map of ${site.name}';
+    if (siteState.selectedTools.isEmpty) return 'Choose at least one tool';
+    return null;
+  }
+
+  /// The percent chance an excavation at [site] with [size]'s tool finds an
+  /// artefact, on the site's selected map, or 0 without one.
+  double artefactChance(DigSite site, ArtefactSize size) {
+    final map = archaeology.digSite(site.id.localId).selectedMap;
+    if (map == null) return 0;
+    final modifiers = _modifiersFor(site);
+    return artefactChancePercent(
+      toolLevel: size.toolLevel(modifiers),
+      value: effectiveArtefactValue(map, size, site, modifiers),
+    );
+  }
+
+  /// The museum rewards earned so far.
+  Iterable<MuseumReward> get earnedMuseumRewards =>
+      registries.archaeology.rewardsEarnedWith(archaeology.donationCount);
+
+  /// Whether [itemId] is an artefact the museum takes.
+  bool isArtefact(MelvorId itemId) =>
+      registries.archaeology.artefactIds.contains(itemId);
+
+  /// Donates one [itemId] artefact to the museum (`donateItem`): it leaves
+  /// the bank, counts toward museum rewards, and any reward newly reached
+  /// is given.
+  GlobalState donateArtefact(MelvorId itemId) {
+    if (!isArtefact(itemId)) throw StateError('$itemId is not an artefact');
+    if (archaeology.donatedArtefacts.contains(itemId)) {
+      throw StateError('$itemId is already in the museum');
+    }
+    final item = registries.items.byId(itemId);
+    if (inventory.countOfItem(item) <= 0) {
+      throw StateError('No ${item.name} to donate');
+    }
+    return copyWith(
+      inventory: inventory.removing(ItemStack(item, count: 1)),
+    )._withDonations({itemId});
+  }
+
+  /// The generic artefacts a bulk donation would give, and how many of
+  /// each: every one in the bank, or all but one each if [keepOne].
+  Map<MelvorId, int> genericArtefactsToDonate({bool keepOne = false}) {
+    final result = <MelvorId, int>{};
+    for (final id in registries.archaeology.genericArtefactIds) {
+      final count = inventory.countById(id) - (keepOne ? 1 : 0);
+      if (count > 0) result[id] = count;
+    }
+    return result;
+  }
+
+  /// Museum Tokens a bulk donation of [donations] earns: one per artefact,
+  /// less one for each kind the museum doesn't hold yet
+  /// (`getDonateGenericInfo`).
+  int museumTokensFor(Map<MelvorId, int> donations) {
+    var tokens = 0;
+    for (final MapEntry(key: id, value: count) in donations.entries) {
+      tokens += count;
+      if (!archaeology.donatedArtefacts.contains(id)) tokens--;
+    }
+    return tokens;
+  }
+
+  /// Donates every generic artefact in the bank, all but one of each if
+  /// [keepOne], for Museum Tokens (`donateAllGenericArtefacts`).
+  GlobalState donateGenericArtefacts({bool keepOne = false}) {
+    final donations = genericArtefactsToDonate(keepOne: keepOne);
+    if (donations.isEmpty) return this;
+    final tokens = museumTokensFor(donations);
+    var newInventory = inventory;
+    if (tokens > 0) {
+      final token = registries.items.byId(museumTokenId);
+      if (!newInventory.canAdd(token, capacity: inventoryCapacity)) {
+        throw StateError('No bank space for Museum Tokens');
+      }
+      newInventory = newInventory.adding(ItemStack(token, count: tokens));
+    }
+    for (final MapEntry(key: id, value: count) in donations.entries) {
+      newInventory = newInventory.removing(
+        ItemStack(registries.items.byId(id), count: count),
+      );
+    }
+    return copyWith(
+      inventory: newInventory,
+    )._withDonations(donations.keys.toSet());
+  }
+
+  /// This state with [itemIds] in the museum and the rewards they newly
+  /// reach given (Melvor gives them as they are reached).
+  GlobalState _withDonations(Set<MelvorId> itemIds) {
+    final before = archaeology.donationCount;
+    final donated = archaeology.donating(itemIds);
+    var state = copyWith(archaeology: donated);
+    for (final reward in registries.archaeology.museumRewards) {
+      if (reward.museumCount <= before) continue;
+      if (reward.museumCount > donated.donationCount) break;
+      state = state._givingMuseumReward(reward);
+    }
+    return state;
+  }
+
+  GlobalState _givingMuseumReward(MuseumReward reward) {
+    var newInventory = inventory;
+    for (final MapEntry(key: id, value: count) in reward.items.entries) {
+      final item = registries.items.byId(id);
+      // Melvor sends what doesn't fit to the bank regardless; so do we.
+      newInventory = newInventory.adding(ItemStack(item, count: count));
+    }
+    final newCurrencies = Map<Currency, int>.from(currencies);
+    for (final stack in reward.currencies) {
+      newCurrencies[stack.currency] =
+          (newCurrencies[stack.currency] ?? 0) + stack.amount;
+    }
+    return copyWith(
+      inventory: newInventory,
+      currencies: newCurrencies,
+      unlockedPets: reward.petIds.isEmpty
+          ? null
+          : {...unlockedPets, ...reward.petIds},
+    );
+  }
+}
+
+/// [site]'s [size] artefact value on [map] after the artefactValue
+/// modifier, at least 1 (`Archaeology.getArtefactValue`).
+int effectiveArtefactValue(
+  DigSiteMap map,
+  ArtefactSize size,
+  DigSite site,
+  ModifierAccessors modifiers,
+) => max(
+  1,
+  map.artefactValues[size]! +
+      modifiers.artefactValue(actionId: site.id.localId),
+);

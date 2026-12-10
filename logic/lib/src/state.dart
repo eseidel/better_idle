@@ -5,6 +5,8 @@ import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/activity/mining_persistent_state.dart';
 import 'package:logic/src/agility_state.dart';
+import 'package:logic/src/archaeology.dart';
+import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/bonfire_state.dart';
 import 'package:logic/src/combat_effects/effect_contributions.dart';
@@ -494,6 +496,7 @@ class GlobalState {
     this.bonfire = const BonfireState.empty(),
     this.loot = const LootState.empty(),
     this.astrology = const AstrologyState.empty(),
+    this.archaeology = const ArchaeologyState.empty(),
     this.selectedSkillActions = const {},
     this.statistics = const Statistics.empty(),
     this.gameMode = GameMode.defaultStandard,
@@ -585,6 +588,7 @@ class GlobalState {
     BonfireState bonfire = const BonfireState.empty(),
     LootState loot = const LootState.empty(),
     AstrologyState astrology = const AstrologyState.empty(),
+    ArchaeologyState archaeology = const ArchaeologyState.empty(),
     Map<Skill, MelvorId> selectedSkillActions = const {},
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
@@ -636,6 +640,7 @@ class GlobalState {
       bonfire: bonfire,
       loot: loot,
       astrology: astrology,
+      archaeology: archaeology,
       selectedSkillActions: selectedSkillActions,
       readItems: readItems,
       statistics: statistics,
@@ -755,6 +760,9 @@ class GlobalState {
           const LootState.empty(),
       astrology =
           _astrologyFromJson(json['astrology']) ?? const AstrologyState.empty(),
+      archaeology =
+          ArchaeologyState.maybeFromJson(json['archaeology']) ??
+          const ArchaeologyState.empty(),
       selectedSkillActions = _selectedSkillActionsFromJson(json),
       readItems = _readItemsFromJson(json),
       statistics =
@@ -988,6 +996,7 @@ class GlobalState {
       'bonfire': bonfire.toJson(),
       'loot': loot.toJson(),
       'astrology': astrology.toJson(),
+      if (!archaeology.isEmpty) 'archaeology': archaeology.toJson(),
       'selectedSkillActions': selectedSkillActions.map(
         (key, value) => MapEntry(key.name, value.toJson()),
       ),
@@ -1187,6 +1196,9 @@ class GlobalState {
   /// The astrology modifier purchase state.
   final AstrologyState astrology;
 
+  /// Archaeology's maps, tool choices and museum donations.
+  final ArchaeologyState archaeology;
+
   /// The last selected action per skill for UI navigation.
   /// Used to remember which action (e.g., which log type in firemaking) the
   /// player was viewing when they navigate away and back to a skill screen.
@@ -1234,6 +1246,7 @@ class GlobalState {
   /// skill is. Alt. Magic follows Magic, and combat (fighting monsters) is
   /// never locked.
   bool isSkillUnlocked(Skill skill) {
+    if (!registries.hasSkill(skill)) return false;
     final starting = gameMode.startingSkills;
     if (starting == null || skill == Skill.combat) return true;
     final leveled = skill == Skill.altMagic ? Skill.magic : skill;
@@ -1564,6 +1577,11 @@ class GlobalState {
         }
       }
 
+      if (action is DigSite) {
+        final reason = cannotExcavateReason(action);
+        if (reason != null) return reason;
+      }
+
       // Summoning requires marks and affordable currency costs.
       if (action is SummoningAction) {
         if (!summoning.canCraftTablet(action.productId)) {
@@ -1624,6 +1642,7 @@ class GlobalState {
     unlockedPets: unlockedPets,
     astrology: astrology,
     gearSlots: equipment.gearSlots,
+    museumDonations: archaeology.donatedArtefacts,
   );
 
   /// Creates a ModifierProvider for a skill action.
@@ -5047,6 +5066,7 @@ class GlobalState {
     BonfireState? bonfire,
     LootState? loot,
     AstrologyState? astrology,
+    ArchaeologyState? archaeology,
     Map<Skill, MelvorId>? selectedSkillActions,
     Set<MelvorId>? readItems,
     Statistics? statistics,
@@ -5104,6 +5124,7 @@ class GlobalState {
       bonfire: bonfire ?? this.bonfire,
       loot: loot ?? this.loot,
       astrology: astrology ?? this.astrology,
+      archaeology: archaeology ?? this.archaeology,
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,

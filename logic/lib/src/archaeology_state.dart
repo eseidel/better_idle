@@ -1,0 +1,350 @@
+import 'dart:math';
+
+import 'package:logic/src/data/archaeology.dart';
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/json.dart';
+import 'package:meta/meta.dart';
+
+/// The quality tiers a dig site map is upgraded through
+/// (`DigSiteMap.tiers` in cartography.js).
+enum MapTier {
+  poor('Poor', upgradeActions: 0, refinementSlots: 1),
+  fine('Fine', upgradeActions: 1920, refinementSlots: 2),
+  excellent('Excellent', upgradeActions: 3840, refinementSlots: 3),
+  perfect('Perfect', upgradeActions: 5760, refinementSlots: 6);
+
+  const MapTier(
+    this.label, {
+    required this.upgradeActions,
+    required this.refinementSlots,
+  });
+
+  final String label;
+
+  /// Total upgrade actions a map needs to reach this tier.
+  final int upgradeActions;
+
+  /// How many refinements a map of this tier can hold.
+  final int refinementSlots;
+
+  /// The tier a map with [upgradeActions] has reached.
+  static MapTier forUpgradeActions(int upgradeActions) =>
+      values.lastWhere((t) => upgradeActions >= t.upgradeActions);
+
+  /// The tier after this one, or null at [perfect].
+  MapTier? get next => index + 1 < values.length ? values[index + 1] : null;
+}
+
+/// Numbers that shape a new map and each tier it gains
+/// (`DigSiteMap.CHARGES_PER_TIER`, `ARTEFACT_VALUE_PER_TIER`,
+/// `BASE_ARTEFACT_VALUES`).
+abstract final class DigSiteMapRolls {
+  /// Excavation charges a map gains when made and at each new tier.
+  static const minCharges = 2000;
+  static const maxCharges = 4000;
+
+  /// How much each artefact value drops at each new tier.
+  static const minValueDrop = 13;
+  static const maxValueDrop = 23;
+
+  /// Each artefact value of a new map.
+  static const baseArtefactValue = 69;
+
+  /// Rolls the charges for a new map or tier: 2000 to 4000, scaled by the
+  /// mapUpgradeActions modifier ([chargeBonusPercent]).
+  static int rollCharges(Random random, {int chargeBonusPercent = 0}) {
+    final base = minCharges + random.nextInt(maxCharges - minCharges + 1);
+    return max(0, (base * (1 + chargeBonusPercent / 100)).floor());
+  }
+
+  static int rollValueDrop(Random random) =>
+      minValueDrop + random.nextInt(maxValueDrop - minValueDrop + 1);
+}
+
+/// A map of one dig site: made with Cartography, its charges spent by
+/// Archaeology.
+///
+/// Lower artefact values make artefacts of that size likelier to be found;
+/// upgrading the map's tier lowers them and adds charges.
+@immutable
+class DigSiteMap {
+  const DigSiteMap({
+    required this.charges,
+    required this.artefactValues,
+    this.upgradeActions = 0,
+  });
+
+  /// A newly made map: a roll of charges and base artefact values.
+  factory DigSiteMap.create(Random random, {int chargeBonusPercent = 0}) =>
+      DigSiteMap(
+        charges: DigSiteMapRolls.rollCharges(
+          random,
+          chargeBonusPercent: chargeBonusPercent,
+        ),
+        artefactValues: {
+          for (final size in ArtefactSize.values)
+            size: DigSiteMapRolls.baseArtefactValue,
+        },
+      );
+
+  factory DigSiteMap.fromJson(Map<String, dynamic> json) {
+    final values = (json['artefactValues'] as List<dynamic>).cast<int>();
+    return DigSiteMap(
+      charges: json['charges'] as int,
+      upgradeActions: json['upgradeActions'] as int? ?? 0,
+      artefactValues: {
+        for (final size in ArtefactSize.values) size: values[size.index],
+      },
+    );
+  }
+
+  /// Excavations left before the map is used up.
+  final int charges;
+
+  /// Upgrade actions done on the map, which set its [tier].
+  final int upgradeActions;
+
+  /// Each artefact size's value on this map; at least 1.
+  final Map<ArtefactSize, int> artefactValues;
+
+  MapTier get tier => MapTier.forUpgradeActions(upgradeActions);
+
+  bool get atMaxTier => tier.next == null;
+
+  /// Upgrade actions needed for the next tier (the current tier's at max).
+  int get nextTierUpgradeActions => (tier.next ?? tier).upgradeActions;
+
+  /// The map with one fewer charge.
+  DigSiteMap usingCharge() => DigSiteMap(
+    charges: charges - 1,
+    upgradeActions: upgradeActions,
+    artefactValues: artefactValues,
+  );
+
+  /// The map after one more upgrade action (`DigSiteMap.addUpgradeAction`).
+  /// Reaching a new tier adds charges and lowers every artefact value.
+  DigSiteMap upgraded(Random random, {int chargeBonusPercent = 0}) {
+    if (atMaxTier) return this;
+    final actions = upgradeActions + 1;
+    if (actions < tier.next!.upgradeActions) {
+      return DigSiteMap(
+        charges: charges,
+        upgradeActions: actions,
+        artefactValues: artefactValues,
+      );
+    }
+    return DigSiteMap(
+      charges:
+          charges +
+          DigSiteMapRolls.rollCharges(
+            random,
+            chargeBonusPercent: chargeBonusPercent,
+          ),
+      upgradeActions: actions,
+      artefactValues: {
+        for (final MapEntry(:key, :value) in artefactValues.entries)
+          key: max(1, value - DigSiteMapRolls.rollValueDrop(random)),
+      },
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'charges': charges,
+    if (upgradeActions > 0) 'upgradeActions': upgradeActions,
+    'artefactValues': [
+      for (final size in ArtefactSize.values) artefactValues[size],
+    ],
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is DigSiteMap &&
+      other.charges == charges &&
+      other.upgradeActions == upgradeActions &&
+      ArtefactSize.values.every(
+        (s) => other.artefactValues[s] == artefactValues[s],
+      );
+
+  @override
+  int get hashCode => Object.hash(
+    charges,
+    upgradeActions,
+    Object.hashAll(ArtefactSize.values.map((s) => artefactValues[s])),
+  );
+}
+
+/// The player's maps and tool choice at one dig site.
+@immutable
+class DigSiteState {
+  const DigSiteState({
+    this.maps = const [],
+    this.selectedMapIndex,
+    this.selectedTools = const {},
+  });
+
+  factory DigSiteState.fromJson(Map<String, dynamic> json) {
+    final maps = [
+      for (final map in json['maps'] as List<dynamic>? ?? const [])
+        DigSiteMap.fromJson(map as Map<String, dynamic>),
+    ];
+    final selected = json['selectedMapIndex'] as int?;
+    return DigSiteState(
+      maps: maps,
+      selectedMapIndex: selected != null && selected < maps.length
+          ? selected
+          : null,
+      selectedTools: {
+        for (final name in json['selectedTools'] as List<dynamic>? ?? const [])
+          ArtefactSize.fromJson(name as String),
+      },
+    );
+  }
+
+  static const empty = DigSiteState();
+
+  /// The site's maps, at most `1 + digSiteMapSlots`.
+  final List<DigSiteMap> maps;
+
+  /// The map excavations spend, or null when none is chosen.
+  final int? selectedMapIndex;
+
+  /// The tools excavations pick from. Remembered across sessions.
+  final Set<ArtefactSize> selectedTools;
+
+  DigSiteMap? get selectedMap =>
+      selectedMapIndex == null ? null : maps[selectedMapIndex!];
+
+  bool get isEmpty => maps.isEmpty && selectedTools.isEmpty;
+
+  /// This state with [map] added; the first map is selected for use.
+  DigSiteState withMap(DigSiteMap map) => DigSiteState(
+    maps: [...maps, map],
+    selectedMapIndex: selectedMapIndex ?? maps.length,
+    selectedTools: selectedTools,
+  );
+
+  /// This state with [index] the map excavations spend.
+  DigSiteState selectingMap(int index) {
+    RangeError.checkValidIndex(index, maps, 'index');
+    return DigSiteState(
+      maps: maps,
+      selectedMapIndex: index,
+      selectedTools: selectedTools,
+    );
+  }
+
+  /// This state with [size]'s tool toggled.
+  DigSiteState togglingTool(ArtefactSize size) => DigSiteState(
+    maps: maps,
+    selectedMapIndex: selectedMapIndex,
+    selectedTools: selectedTools.contains(size)
+        ? ({...selectedTools}..remove(size))
+        : {...selectedTools, size},
+  );
+
+  /// This state with the map at [index] replaced by [map]; a map with no
+  /// charges left is discarded (`destroyDigSiteMap`), the selection moving
+  /// to the first map left.
+  DigSiteState replacingMap(int index, DigSiteMap map) {
+    if (map.charges > 0) {
+      return DigSiteState(
+        maps: [...maps]..[index] = map,
+        selectedMapIndex: selectedMapIndex,
+        selectedTools: selectedTools,
+      );
+    }
+    final remaining = [...maps]..removeAt(index);
+    final int? selected;
+    if (selectedMapIndex == null || remaining.isEmpty) {
+      selected = remaining.isEmpty ? null : selectedMapIndex;
+    } else if (selectedMapIndex == index) {
+      selected = 0;
+    } else if (selectedMapIndex! > index) {
+      selected = selectedMapIndex! - 1;
+    } else {
+      selected = selectedMapIndex;
+    }
+    return DigSiteState(
+      maps: remaining,
+      selectedMapIndex: selected,
+      selectedTools: selectedTools,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (maps.isNotEmpty) 'maps': [for (final map in maps) map.toJson()],
+    if (selectedMapIndex != null) 'selectedMapIndex': selectedMapIndex,
+    if (selectedTools.isNotEmpty)
+      'selectedTools': [
+        for (final size in ArtefactSize.values)
+          if (selectedTools.contains(size)) size.jsonName,
+      ],
+  };
+}
+
+/// Archaeology's persistent state: maps and tools per dig site, and the
+/// artefacts donated to the museum.
+@immutable
+class ArchaeologyState {
+  const ArchaeologyState({
+    this.digSites = const {},
+    this.donatedArtefacts = const {},
+  });
+
+  const ArchaeologyState.empty() : this();
+
+  factory ArchaeologyState.fromJson(Map<String, dynamic> json) {
+    return ArchaeologyState(
+      digSites:
+          maybeMap(
+            json['digSites'],
+            toKey: MelvorId.fromJson,
+            toValue: (value) =>
+                DigSiteState.fromJson(value as Map<String, dynamic>),
+          ) ??
+          const {},
+      donatedArtefacts: {
+        for (final id in json['donatedArtefacts'] as List<dynamic>? ?? const [])
+          MelvorId.fromJson(id as String),
+      },
+    );
+  }
+
+  static ArchaeologyState? maybeFromJson(dynamic json) => json == null
+      ? null
+      : ArchaeologyState.fromJson(json as Map<String, dynamic>);
+
+  /// Per dig site (by local id), only for sites the player has touched.
+  final Map<MelvorId, DigSiteState> digSites;
+
+  /// Artefacts given to the museum; each counts once toward its rewards.
+  final Set<MelvorId> donatedArtefacts;
+
+  bool get isEmpty => digSites.isEmpty && donatedArtefacts.isEmpty;
+
+  /// How many different artefacts the museum holds.
+  int get donationCount => donatedArtefacts.length;
+
+  DigSiteState digSite(MelvorId id) => digSites[id] ?? DigSiteState.empty;
+
+  ArchaeologyState withDigSite(MelvorId id, DigSiteState site) =>
+      ArchaeologyState(
+        digSites: {...digSites, id: site},
+        donatedArtefacts: donatedArtefacts,
+      );
+
+  ArchaeologyState donating(Iterable<MelvorId> artefacts) => ArchaeologyState(
+    digSites: digSites,
+    donatedArtefacts: {...donatedArtefacts, ...artefacts},
+  );
+
+  Map<String, dynamic> toJson() => {
+    if (digSites.isNotEmpty)
+      'digSites': {
+        for (final MapEntry(:key, :value) in digSites.entries)
+          if (!value.isEmpty) key.toJson(): value.toJson(),
+      },
+    if (donatedArtefacts.isNotEmpty)
+      'donatedArtefacts': [for (final id in donatedArtefacts) id.toJson()],
+  };
+}

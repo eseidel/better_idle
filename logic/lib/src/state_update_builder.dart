@@ -543,6 +543,10 @@ class StateUpdateBuilder {
     _state = _state.copyWith(bonfire: bonfire);
   }
 
+  void setArchaeology(ArchaeologyState archaeology) {
+    _state = _state.copyWith(archaeology: archaeology);
+  }
+
   /// Restarts the current bonfire by consuming logs and resetting the timer.
   /// Returns true if restart was successful, false if not enough logs.
   bool restartBonfire(FiremakingAction bonfireAction) {
