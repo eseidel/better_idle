@@ -471,24 +471,40 @@ class ModifierTableCache {
 
   Object? _masterySkillStates;
   Object? _masteryActionStates;
+  List<(ModifierDataSet, int)> _masteryLevelBonuses = const [];
   GlobalMasteryBonuses _masteryBonuses = GlobalMasteryBonuses.none;
 
   /// The global mastery bonuses [state] has reached. Worked out again only
-  /// when its skill or action states are replaced, which happens on a
-  /// completion, not every tick; the table is rebuilt only when the result
-  /// changes (a checkpoint or level is reached, or pool XP is spent).
+  /// when its skill or action states are replaced, and the level bonuses,
+  /// which walk every mastery action, only when the action states are: a
+  /// fight replaces the skill states on every hit but never the action
+  /// states. The same object comes back while the result is unchanged, so
+  /// the table is rebuilt only when a checkpoint or level is reached, or
+  /// pool XP is spent.
   GlobalMasteryBonuses masteryBonusesFor(GlobalState state) {
-    if (identical(_masterySkillStates, state.skillStates) &&
-        identical(_masteryActionStates, state.actionStates)) {
+    final skillStates = state.skillStates;
+    final actionStates = state.actionStates;
+    if (identical(_masterySkillStates, skillStates) &&
+        identical(_masteryActionStates, actionStates)) {
       return _masteryBonuses;
     }
-    _masterySkillStates = state.skillStates;
-    _masteryActionStates = state.actionStates;
-    return _masteryBonuses = GlobalMasteryBonuses.reached(
-      _registries,
-      skillState: state.skillState,
-      actionState: state.actionState,
+    _masterySkillStates = skillStates;
+    if (!identical(_masteryActionStates, actionStates)) {
+      _masteryActionStates = actionStates;
+      _masteryLevelBonuses = GlobalMasteryBonuses.levelBonusesReached(
+        _registries,
+        state.actionState,
+      );
+    }
+    final bonuses = GlobalMasteryBonuses.of(
+      pool: GlobalMasteryBonuses.poolBonusesReached(
+        _registries,
+        state.skillState,
+      ),
+      levels: _masteryLevelBonuses,
     );
+    if (bonuses != _masteryBonuses) _masteryBonuses = bonuses;
+    return _masteryBonuses;
   }
 
   /// The table for [sources], built if no cached one matches.

@@ -1,4 +1,3 @@
-import 'package:collection/collection.dart';
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
@@ -35,7 +34,26 @@ class GlobalMasteryBonuses {
     Registries registries, {
     required SkillState Function(Skill) skillState,
     required ActionState Function(ActionId) actionState,
-  }) {
+  }) => GlobalMasteryBonuses.of(
+    pool: poolBonusesReached(registries, skillState),
+    levels: levelBonusesReached(registries, actionState),
+  );
+
+  /// The bonuses of [pool] checkpoints and mastery [levels], as returned by
+  /// [poolBonusesReached] and [levelBonusesReached]. The two change at
+  /// different rates (pool XP against mastery levels), so a cache can work
+  /// out each on its own.
+  GlobalMasteryBonuses.of({
+    required List<(ModifierDataSet, int)> pool,
+    required List<(ModifierDataSet, int)> levels,
+  }) : _reached = [...pool, ...levels];
+
+  /// Every mastery pool checkpoint reached with [skillState]'s pools, each
+  /// once.
+  static List<(ModifierDataSet, int)> poolBonusesReached(
+    Registries registries,
+    SkillState Function(Skill) skillState,
+  ) {
     final reached = <(ModifierDataSet, int)>[];
     for (final skillId in registries.masteryPoolBonuses.skillIds) {
       final skill = Skill.fromId(skillId);
@@ -50,6 +68,16 @@ class GlobalMasteryBonuses {
         if (bonus.isActiveAt(percent)) reached.add((bonus.modifiers, 1));
       }
     }
+    return reached;
+  }
+
+  /// Every mastery level bonus not scoped to its action, with how many
+  /// times [actionState]'s mastery levels reach it.
+  static List<(ModifierDataSet, int)> levelBonusesReached(
+    Registries registries,
+    ActionState Function(ActionId) actionState,
+  ) {
+    final reached = <(ModifierDataSet, int)>[];
     for (final skillId in registries.masteryBonuses.skillIds) {
       final skill = Skill.fromId(skillId);
       for (final bonus
@@ -63,7 +91,7 @@ class GlobalMasteryBonuses {
         if (count > 0) reached.add((bonus.modifiers, count));
       }
     }
-    return GlobalMasteryBonuses._(reached);
+    return reached;
   }
 
   /// No bonuses reached.
@@ -82,15 +110,23 @@ class GlobalMasteryBonuses {
     }
   }
 
+  // The modifier sets are the registries' own, so they compare by identity:
+  // deep equality would walk every modifier on each check.
   @override
-  bool operator ==(Object other) =>
-      other is GlobalMasteryBonuses &&
-      const ListEquality<(ModifierDataSet, int)>().equals(
-        _reached,
-        other._reached,
-      );
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! GlobalMasteryBonuses) return false;
+    final a = _reached;
+    final b = other._reached;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i].$1, b[i].$1) || a[i].$2 != b[i].$2) return false;
+    }
+    return true;
+  }
 
   @override
-  int get hashCode =>
-      const ListEquality<(ModifierDataSet, int)>().hash(_reached);
+  int get hashCode => Object.hashAll([
+    for (final (set, count) in _reached) ...[identityHashCode(set), count],
+  ]);
 }
