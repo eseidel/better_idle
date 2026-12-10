@@ -489,6 +489,51 @@ class StartSlayerAreaCombatAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Picks [passiveId], one of the enemy passives the running combat event
+/// offers. Starting the event itself goes through [StartDungeonAction] on
+/// the event's dungeon.
+class ChooseCombatEventPassiveAction extends ReduxAction<GlobalState> {
+  ChooseCombatEventPassiveAction({required this.passiveId});
+  final MelvorId passiveId;
+
+  @override
+  GlobalState? reduce() {
+    if (state.combatEvent?.offeredPassiveIds.contains(passiveId) != true) {
+      return null;
+    }
+    return state.chooseCombatEventPassive(passiveId);
+  }
+}
+
+/// Starts fighting through [area], an active area of the running combat
+/// event.
+class StartCombatEventAreaAction extends ReduxAction<GlobalState> {
+  StartCombatEventAreaAction({required this.area, Random? random})
+    : random = random ?? Random();
+  final SlayerArea area;
+  final Random random;
+
+  @override
+  GlobalState? reduce() {
+    final eventState = state.combatEvent;
+    if (state.isStunned || eventState == null) return null;
+    if (eventState.isChoosingPassive || !eventState.isAreaActive(area.id)) {
+      return null;
+    }
+    if (!_canEnter(state, area)) return null;
+    return state.startCombatEventArea(area, random: random);
+  }
+}
+
+/// Gives up the running combat event, leaving any event fight.
+class StopCombatEventAction extends ReduxAction<GlobalState> {
+  @override
+  GlobalState? reduce() {
+    if (state.combatEvent == null) return null;
+    return state.stopCombatEvent();
+  }
+}
+
 /// Equips food from inventory to an equipment slot.
 class EquipFoodAction extends ReduxAction<GlobalState> {
   EquipFoodAction({required this.item, required this.count});

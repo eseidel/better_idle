@@ -4,6 +4,7 @@ import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_effects/expression.dart';
+import 'package:logic/src/types/modifier_metadata.dart';
 import 'package:meta/meta.dart';
 
 /// An active effect as the combat screen shows it.
@@ -31,6 +32,34 @@ class EffectDisplay {
 
   static int? _count(CombatEffect effect, ActiveEffect active) =>
       effect.turnText?.evaluate(_ActiveEffectScope(active)).floor();
+}
+
+/// What [passive] does, one line each: Melvor's description when it has
+/// one, otherwise its modifiers and then the effects it applies. Most
+/// combat event passives have no description of their own.
+List<String> describePassive(
+  CombatPassive passive, {
+  required ModifierMetadataRegistry modifierMetadata,
+  required CombatEffectRegistry effects,
+}) {
+  if (passive.description case final description?) return [description];
+  return [
+    ...modifierMetadata.describeModifiers(passive.modifiers),
+    for (final applicator in passive.applicators)
+      _describeApplicator(applicator, effects),
+  ];
+}
+
+String _describeApplicator(
+  EffectApplicator applicator,
+  CombatEffectRegistry effects,
+) {
+  final name = switch (applicator.selection) {
+    SingleEffect(:final effectId) => effects.effect(effectId).name,
+    EffectTableRoll(:final tableId) => tableId.name,
+  };
+  final chance = applicator.chance;
+  return chance >= 100 ? 'Applies $name' : '$chance% chance to apply $name';
 }
 
 /// Reads an active effect's own parameters and stat groups; anything else

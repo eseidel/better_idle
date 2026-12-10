@@ -45,4 +45,28 @@ void main() {
   test('effects without an icon are left out', () {
     expect(displays([_active('melvorF:DisableDamageForAttack')]), isEmpty);
   });
+
+  group('describePassive', () {
+    List<String> describe(String id) => describePassive(
+      testRegistries.combatEffects.passive(MelvorId(id)),
+      modifierMetadata: testRegistries.modifierMetadata,
+      effects: testRegistries.combatEffects,
+    );
+
+    test("uses the passive's own description when it has one", () {
+      expect(describe('melvorF:EventPassive12'), [
+        'Slayer Area Effects are +5% Stronger',
+      ]);
+    });
+
+    test('otherwise lists its modifiers, then what it applies', () {
+      final poison = testRegistries.combatEffects
+          .effect(const MelvorId('melvorD:Poison'))
+          .name;
+      final lines = describe('melvorF:EventPassive10');
+      expect(lines, hasLength(2));
+      expect(lines.first, contains('10%'));
+      expect(lines.last, '50% chance to apply $poison');
+    });
+  });
 }
