@@ -5,10 +5,12 @@
 // file) on each setup in setups.json. Regenerate it after changing the
 // setups: `node tool/skill_crosscheck.mjs` from logic/.
 //
-// A setup is a skill and action at a skill level (default 99) and mastery
-// level (default 1), with optional `equipment` (slot to item), `pets`, a
-// `potion` and a mastery `poolPercent`. A `skip` names the issue that
-// tracks a known mismatch.
+// A setup is a skill and action at a skill level (default 99), abyssal
+// level (default 1) and mastery level (default 1), with optional
+// `equipment` (slot to item), `pets`, a `potion`, a mastery `poolPercent`
+// (of the action's realm's pool) and unscoped `modifiers` (name to value)
+// for modifiers no gear gives. A `skip` names the issue that tracks a known
+// mismatch.
 import 'dart:convert';
 import 'dart:io';
 
@@ -43,6 +45,7 @@ List<Map<String, dynamic>> _readJson(String name) =>
   }
   final potion = setup['potion'] as String?;
   final masteryLevel = setup['masteryLevel'] as int? ?? 1;
+  final abyssalLevel = setup['abyssalLevel'] as int? ?? 1;
   var state = GlobalState.test(
     registries,
     // A selected potion applies only while one is in the bank.
@@ -53,26 +56,36 @@ List<Map<String, dynamic>> _readJson(String name) =>
     skillStates: {
       skill: SkillState(
         xp: startXpForLevel(setup['level'] as int? ?? 99),
+        abyssalXp: startXpForAbyssalLevel(abyssalLevel),
         masteryPoolXp: 0,
+        levelCap: 120,
+        abyssalLevelCap: 60,
       ),
     },
     actionStates: {
       action.id: ActionState(masteryXp: startXpForLevel(masteryLevel)),
     },
     equipment: equipment,
+    // An abyssal action's realm is open.
+    dungeonCompletions: {
+      if (action.placement.realm != Realm.melvor)
+        const MelvorId('melvorItA:Into_The_Abyss'): 1,
+    },
     unlockedPets: {
       for (final id in (setup['pets'] as List<dynamic>?) ?? const [])
         MelvorId(id as String),
     },
   );
   final poolPercent = setup['poolPercent'] as num? ?? 0;
+  final realm = action.placement.realm;
   state = state.copyWith(
     skillStates: {
       ...state.skillStates,
       skill: state
           .skillState(skill)
-          .copyWith(
-            masteryPoolXp: state.masteryPoolCap(skill) * poolPercent / 100,
+          .withMasteryPoolXpIn(
+            realm,
+            state.masteryPoolCap(skill, realm: realm) * poolPercent / 100,
           ),
     },
   );
@@ -80,13 +93,49 @@ List<Map<String, dynamic>> _readJson(String name) =>
   return (state, action);
 }
 
-/// Our numbers for training [action] in [state], in the shape of
-/// expected.json.
-Map<String, dynamic> _actual(GlobalState state, SkillAction action) {
-  final modifiers = state.createActionModifierProvider(
-    action,
-    conditionContext: ConditionContext.empty,
-    consumesOnType: null,
+/// [ModifierAccessors] that add unscoped [_extra] values to [_inner]'s.
+class _WithModifiers with ModifierAccessors {
+  _WithModifiers(this._inner, this._extra);
+
+  final ModifierAccessors _inner;
+  final Map<String, num> _extra;
+
+  @override
+  num getModifier(
+    String name, {
+    MelvorId? skillId,
+    MelvorId? actionId,
+    MelvorId? itemId,
+    MelvorId? categoryId,
+    MelvorId? currencyId,
+    Set<MelvorId>? subcategoryIds,
+  }) =>
+      _inner.getModifier(
+        name,
+        skillId: skillId,
+        actionId: actionId,
+        itemId: itemId,
+        categoryId: categoryId,
+        currencyId: currencyId,
+        subcategoryIds: subcategoryIds,
+      ) +
+      (_extra[name] ?? 0);
+}
+
+/// Our numbers for training [action] in [state], with the setup's own
+/// [extraModifiers], in the shape of expected.json.
+Map<String, dynamic> _actual(
+  GlobalState state,
+  SkillAction action,
+  Map<String, num> extraModifiers,
+) {
+  final ModifierAccessors modifiers = _WithModifiers(
+    state.createActionModifierProvider(
+      action,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    ),
+    extraModifiers,
   );
   int intervalMs(Duration base) =>
       state.intervalWithModifiers(action, ticksFromDuration(base), modifiers) *
@@ -114,6 +163,8 @@ Map<String, dynamic> _actual(GlobalState state, SkillAction action) {
       currency: Currency.gp,
     ),
     'masteryXp': state.masteryXpPerAction(action, modifiers: modifiers),
+    if (action.placement.realm != Realm.melvor)
+      'abyssalXpModifier': abyssalXpModifierPercent(modifiers, action.skill),
     'stealth': ?stealth,
   };
 }
@@ -141,7 +192,12 @@ void main() {
     test(id, skip: setup['skip'] as String?, () {
       final want = expected[id]!;
       final (state, action) = _state(setup);
-      final got = _actual(state, action);
+      final got = _actual(
+        state,
+        action,
+        ((setup['modifiers'] as Map<String, dynamic>?) ?? const {})
+            .cast<String, num>(),
+      );
       // A gathering action's mastery XP scales with its interval (Melvor's
       // `masteryModifiedInterval`), which our 100ms ticks round where Melvor
       // floors to 50ms: compare at our interval.

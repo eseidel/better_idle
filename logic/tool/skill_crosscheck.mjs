@@ -15,9 +15,13 @@
 // bonuses, with the scope-subset matching of
 // ModifierTable.doesEntryMatchSet) and the skill's mastery state.
 //
-// Not modelled (setups avoid them): shop purchases, Astrology, the Agility
-// course, Township, summoning familiars and synergies, conditional
-// modifiers, and game modes other than Standard.
+// A setup's `modifiers` adds modifier data of its own, for modifiers no
+// gear gives (halveSkillInterval) or to reach limits (the 250ms interval).
+//
+// Not modelled (setups avoid them): shop purchases, Astrology's
+// constellation modifiers, built Agility obstacles, Township, summoning
+// familiars and synergies, conditional modifiers, and game modes other
+// than Standard.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,7 +38,7 @@ import {
 import vm from 'node:vm';
 
 const fixtureDir = path.join(logicDir, 'test/skill_crosscheck');
-const data = loadGameData(['items', 'pets']);
+const data = loadGameData(['items', 'pets', 'modifiers']);
 
 /** Each skill's class, the source file holding it, and its actions' key. */
 const skillClasses = {
@@ -48,11 +52,17 @@ const skillClasses = {
   Herblore: { file: 'herblore.js', actions: 'recipes', actionClass: 'HerbloreRecipe' },
   Runecrafting: { file: 'runecrafting.js', actions: 'recipes', actionClass: 'RunecraftingRecipe' },
   Cooking: { file: 'cooking.js', actions: 'recipes', actionClass: 'CookingRecipe' },
+  Firemaking: { file: 'firemakingTicks.js', actions: 'logs', actionClass: 'FiremakingLog' },
+  Agility: { file: 'agility.js', actions: 'obstacles', actionClass: 'AgilityObstacle' },
+  Astrology: { file: 'astrology.js', actions: 'recipes', actionClass: 'AstrologyRecipe' },
+  Summoning: { file: 'summoning.js', actions: 'recipes', actionClass: 'SummoningRecipe' },
 };
 
 /** Per skill: its actions, mastery level bonuses and mastery pool bonuses. */
 const skills = new Map();
 const itemSynergies = [];
+/** Agility's obstacle slots by course realm, which set obstacle levels. */
+const agilitySlots = new Map();
 for (const { namespace, json } of data.packages) {
   itemSynergies.push(...(json.data.itemSynergies ?? []));
   for (const skillData of json.data.skillData ?? []) {
@@ -65,6 +75,7 @@ for (const { namespace, json } of data.packages) {
     }
     skill.levelBonuses.push(...(skillData.data.masteryLevelBonuses ?? []));
     skill.poolBonuses.push(...(skillData.data.masteryPoolBonuses ?? []));
+    for (const course of skillData.data.courses ?? []) agilitySlots.set(course.realm, course.obstacleSlots);
   }
 }
 
@@ -126,6 +137,8 @@ vm.runInContext(
   context,
 );
 const melvor = context.melvor;
+// Set after Astrology's class body in astrology.js.
+melvor.Astrology.baseInterval = 3000;
 
 // ---------------------------------------------------------------------------
 // Stubs for the game around the skill code
@@ -157,11 +170,25 @@ function productOf(id) {
   return Object.assign(Object.create(wearable ? melvor.EquipmentItem.prototype : {}), { id });
 }
 
+/** Modifier definitions by local id. */
+const modifierDefs = new Map([...data.modifiers.values()].map((m) => [m.id, m]));
+
+/**
+ * Whether modifier data has an entry that is bad for the player
+ * (ModifierValue.isNegative), as BaseAgilityObject.hasNegativeModifiers asks.
+ */
+function hasNegativeModifiers(modifiers) {
+  return modifierEntries(modifiers).some((e) => {
+    const def = lookup(modifierDefs, e.name, 'modifier');
+    return (def.inverted ?? false) !== e.value < 0;
+  });
+}
+
 /** Melvor's view of an action from its data. */
 function actionOf(skillName, raw) {
   const ref = (id) => (id === undefined ? undefined : { id });
   const action = Object.create(melvor[skillClasses[skillName].actionClass].prototype);
-  return Object.assign(action, {
+  Object.assign(action, {
     ...raw,
     level: raw.level ?? 1,
     abyssalLevel: raw.abyssalLevel ?? 0,
@@ -176,6 +203,17 @@ function actionOf(skillName, raw) {
     // Fishing's area (Fishing.getActionModifierQueryParams).
     area: undefined,
   });
+  if (skillName === 'Agility') {
+    // An obstacle's levels are its course slot's; no obstacle is built.
+    const slot = lookup(agilitySlots, action.realm.id, 'course')[raw.category];
+    Object.assign(action, {
+      level: slot.level,
+      abyssalLevel: slot.abyssalLevel ?? 0,
+      hasNegativeModifiers: hasNegativeModifiers(raw.modifiers),
+      course: { activeObstacleCount: 0 },
+    });
+  }
+  return action;
 }
 
 /** Fishing areas by fish id: a fish's query's category is its area. */
@@ -211,8 +249,8 @@ function evaluate(setup) {
   own(skill, {
     id: skillId,
     _level: level,
-    _abyssalLevel: 1,
-    _hasAbyssalLevels: false,
+    _abyssalLevel: setup.abyssalLevel ?? 1,
+    _hasAbyssalLevels: true,
     actionQueryCache: new Map(),
     acionItemQueryCache: new Map(),
     itemQueryCache: new Map(),
@@ -248,6 +286,7 @@ function evaluate(setup) {
   for (const pet of setup.pets ?? []) {
     entries.push(...modifierEntries(lookup(data.pets, pet, 'pet').modifiers));
   }
+  entries.push(...modifierEntries(setup.modifiers));
   if (setup.potion !== undefined) {
     entries.push(...modifierEntries(lookup(data.items, setup.potion, 'potion').modifiers));
   }
@@ -292,6 +331,10 @@ function evaluate(setup) {
     Herblore: () => ({ interval: interval(2000) }),
     Runecrafting: () => ({ interval: interval(2000) }),
     Cooking: () => ({ interval: skill.getRecipeCookingInterval(action) }),
+    Firemaking: () => ({ interval: interval(action.baseInterval) }),
+    Agility: () => ({ interval: skill.getObstacleInterval(action) }),
+    Astrology: () => ({ interval: skill.getConstellationInterval(action) }),
+    Summoning: () => ({ interval: interval(5000) }),
   };
   const times = intervals[name]();
   // masteryModifiedInterval: the action's interval for gathering skills, a
@@ -303,6 +346,8 @@ function evaluate(setup) {
     Fishing: (times.intervalMin + times.intervalMax) / 2,
     Mining: times.interval,
     Thieving: times.interval,
+    Agility: times.interval,
+    Astrology: times.interval,
     Cooking: skill.getRecipeMasteryModifiedInterval?.(action),
   }[name] ?? skill.masteryModifiedInterval;
 
@@ -316,6 +361,7 @@ function evaluate(setup) {
     gpFrom1000: skill.modifyCurrencyReward({ id: 'melvorD:GP' }, 1000, action),
     masteryXp: round(skill.getMasteryXPToAddForAction(action, masteryInterval)),
   };
+  if (action.realm.id !== 'melvorD:Melvor') result.abyssalXpModifier = skill.getAbyssalXPModifier(action);
   if (name === 'Thieving') result.stealth = skill.getStealthAgainstNPC(action);
   return result;
 }
