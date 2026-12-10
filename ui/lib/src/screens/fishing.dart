@@ -280,7 +280,16 @@ class _ActionList extends StatelessWidget {
                           ),
                         ),
                       ),
-                      _AreaChances(area: area),
+                      if (actions.isNotEmpty)
+                        _AreaChances(
+                          // The chances can depend on the fish
+                          // (Fishing.getAreaChances queries the area's
+                          // selected fish).
+                          action: actions.firstWhere(
+                            (a) => a.id == selectedAction?.id,
+                            orElse: () => actions.first,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -362,19 +371,28 @@ class _ActionList extends StatelessWidget {
 }
 
 class _AreaChances extends StatelessWidget {
-  const _AreaChances({required this.area});
+  const _AreaChances({required this.action});
 
-  final FishingArea area;
+  final FishingAction action;
 
   @override
   Widget build(BuildContext context) {
-    final parts = <String>['Fish: ${percentToString(area.fishChance)}'];
-    if (area.junkChance > 0) {
-      parts.add('Junk: ${percentToString(area.junkChance)}');
-    }
-    if (area.specialChance > 0) {
-      parts.add('Special: ${percentToString(area.specialChance)}');
-    }
+    final state = context.state;
+    // What a catch can be, with the player's modifiers, as the tick loop
+    // rolls it.
+    final chances = fishingCatchChances(
+      action,
+      state.createActionModifierProvider(
+        action,
+        conditionContext: ConditionContext.empty, // UI display only.
+        consumesOnType: null,
+      ),
+    );
+    final parts = <String>[
+      'Fish: ${percentToString(chances.fish)}',
+      if (chances.junk > 0) 'Junk: ${percentToString(chances.junk)}',
+      if (chances.special > 0) 'Special: ${percentToString(chances.special)}',
+    ];
 
     return Text(
       parts.join(' • '),

@@ -800,6 +800,21 @@ class XpPerAction {
   final int abyssalXp;
 }
 
+/// The XP of a junk catch: 1 skill XP before the XP modifiers and no
+/// abyssal XP, with the catch's full mastery XP (Fishing.actionRewards,
+/// `rewards.addXP(this, 1, fish)`; mastery XP is given per action).
+XpPerAction junkCatchXp(XpPerAction catchXp, ModifierAccessors modifiers) =>
+    XpPerAction(
+      xp: _modifiedXp(1, skillXpModifierPercent(modifiers, Skill.fishing)),
+      masteryXp: catchXp.masteryXp,
+      masteryPoolXp: catchXp.masteryPoolXp,
+    );
+
+/// [base] XP after [percent] of XP modifiers: whole, at least 1 and at
+/// most 10 times [base] (Skill.modifyXP).
+int _modifiedXp(double base, num percent) =>
+    (base * (1.0 + percent / 100.0)).round().clamp(1, (base * 10).round());
+
 /// Computes XP and mastery XP for a skill action.
 /// Used by tests and the solver where no [StateUpdateBuilder] is available.
 XpPerAction xpPerAction(
@@ -854,12 +869,7 @@ XpPerAction _xpPerAction(
     base *= 1.0 + modifiers.runecraftingBaseXPForRunes / 100.0;
   }
   // Abyssal actions grant no normal XP.
-  final adjustedXp = base == 0
-      ? 0
-      : (base * (1.0 + xpModifier / 100.0)).round().clamp(
-          1,
-          (base * 10).round(),
-        );
+  final adjustedXp = base == 0 ? 0 : _modifiedXp(base, xpModifier);
 
   return XpPerAction(
     xp: adjustedXp,
@@ -948,18 +958,59 @@ double randomProductRate(
   return rate.clamp(0.0, 1.0);
 }
 
-/// The chance (0 to 1) a fishing completion of [action] gives a special
-/// item, raised by the fishing special chance modifiers.
-double fishingSpecialRate(
-  FishingSpecialDrop drop,
-  SkillAction action,
+/// What a catch in [action]'s area can be, with the fishing modifiers
+/// applied (Melvor: `Fishing.getAreaChances`).
+FishingCatchChances fishingCatchChances(
+  FishingAction action,
   ModifierAccessors modifiers,
+) => FishingCatchChances.ofArea(action.area).withModifiers(
+  bonusSpecial: modifiers.bonusFishingSpecialChance(
+    actionId: action.id.localId,
+  ),
+  fishToSpecial: modifiers.fishingSpecialChance,
+  noJunk: modifiers.cannotFishJunk(actionId: action.id.localId) > 0,
+);
+
+/// fishingAdditionalSpecialItemChance: the chance (0 to 1) a special catch
+/// brings one more special item (Fishing.actionRewards).
+double fishingAdditionalSpecialChance(ModifierAccessors modifiers) =>
+    (modifiers.fishingAdditionalSpecialItemChance / 100).clamp(0.0, 1.0);
+
+/// What a special catch of [caught] brings on top, each one item and never
+/// doubled (Fishing.actionRewards): another special item on
+/// fishingAdditionalSpecialItemChance, and for a gem, Mole + Octopus's
+/// (summoningSynergy_4_5) chance at a random gem. Each rolls only while its
+/// chance is positive. Returns false if an item was lost to a full bank.
+bool _rollFishingSpecialExtras(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  DropTable specials,
+  Item caught,
+  ModifierAccessors modifiers,
+  Random random,
 ) {
-  final bonus =
-      modifiers.fishingSpecialChance +
-      modifiers.fishingAdditionalSpecialItemChance +
-      modifiers.bonusFishingSpecialChance(actionId: action.id.localId);
-  return (drop.rate + bonus / 100.0).clamp(0.0, 1.0);
+  final items = builder.registries.items;
+  var allAdded = true;
+  void give(Item item) {
+    if (builder.addInventory(ItemStack(item, count: 1))) {
+      builder.stats.addSkill(action.skill, SkillStat.itemsGained, 1);
+    } else {
+      allAdded = false;
+    }
+  }
+
+  final additional = fishingAdditionalSpecialChance(modifiers);
+  if (additional > 0 && random.nextDouble() < additional) {
+    give(specials.roll(items, random).item);
+  }
+  final anotherGem = modifiers.summoningSynergy45;
+  if (caught.type == 'Gem' &&
+      anotherGem > 0 &&
+      random.nextDouble() * 100 < anotherGem) {
+    final gem = builder.registries.drops.randomGems.roll(items, random);
+    if (gem != null) give(gem.item);
+  }
+  return allAdded;
 }
 
 /// fishingCookedChance: a catch that has a cooked version also yields one
@@ -1007,6 +1058,8 @@ double miningSuperiorGemRate(
 /// the item's ID and skill (e.g., bird nest potion boosts bird nest drops).
 /// [bonusDoublingPercent] adds a skill-specific doubling chance, in percent,
 /// such as Thieving's sleight of hand.
+/// [fishingCatch] is what a fishing completion caught; rolled here when
+/// null.
 /// Returns false if any item was dropped due to full inventory.
 bool rollAndCollectDrops(
   StateUpdateBuilder builder,
@@ -1016,6 +1069,7 @@ bool rollAndCollectDrops(
   RecipeSelection selection, {
   double bonusDoublingPercent = 0,
   PickpocketRewards pickpocket = PickpocketRewards.plain,
+  FishingCatch? fishingCatch,
 }) {
   final registries = builder.registries;
   var allItemsAdded = true;
@@ -1144,32 +1198,34 @@ bool rollAndCollectDrops(
         chanceMultiplier: offItem,
         useAltItem: modifiers.allowSignetDrops > 0,
       );
-    } else if (drop is FishingJunkDrop) {
-      // cannotFishJunk modifier suppresses junk drops entirely.
-      final cannotJunk = modifiers.cannotFishJunk(actionId: action.id.localId);
-      if (cannotJunk <= 0) {
-        itemStack = drop.roll(registries.items, random);
-      }
-    } else if (drop is FishingSpecialDrop) {
-      if (random.nextDouble() < fishingSpecialRate(drop, action, modifiers)) {
-        itemStack = drop.child.roll(registries.items, random);
-        // Mole + Octopus: a gem fished up may bring one more random gem
-        // (Fishing.actionRewards, summoningSynergy_4_5).
-        final anotherGem = modifiers.summoningSynergy45;
-        if (itemStack?.item.type == 'Gem' &&
-            anotherGem > 0 &&
-            random.nextDouble() * 100 < anotherGem) {
-          final gem = registries.drops.randomGems.roll(
-            registries.items,
+    } else if (drop is FishingCatchDrop) {
+      // One roll decides fish, junk or special (Fishing.actionRewards).
+      final kind =
+          fishingCatch ??
+          fishingCatchChances(action as FishingAction, modifiers).roll(random);
+      itemStack = drop.catchOf(kind, registries.items, random);
+      if (kind == FishingCatch.fish) {
+        // Only the fish gets the primary quantity modifiers; junk and
+        // special items are only doubled.
+        isPrimary = true;
+        itemStack = ItemStack(
+          itemStack.item,
+          count: primaryQuantity.beforeDoubling(
+            itemStack.count + flatProductBonus,
             random,
-          );
-          if (gem != null) {
-            if (builder.addInventory(ItemStack(gem.item, count: 1))) {
-              builder.stats.addSkill(action.skill, SkillStat.itemsGained, 1);
-            } else {
-              allItemsAdded = false;
-            }
-          }
+          ),
+        );
+      }
+      if (kind == FishingCatch.special && drop.special != null) {
+        if (!_rollFishingSpecialExtras(
+          builder,
+          action,
+          drop.special!,
+          itemStack.item,
+          modifiers,
+          random,
+        )) {
+          allItemsAdded = false;
         }
       }
     } else if (drop is MiningGemDrop) {
@@ -1206,8 +1262,13 @@ bool rollAndCollectDrops(
       itemStack = applyNestJewelry(builder, itemStack, modifiers, random);
     }
 
-    if (itemStack != null && action is FishingAction) {
-      itemStack = _rollFishingEasterEgg(builder, action, itemStack, random);
+    if (itemStack != null && drop is FishingCatchDrop) {
+      itemStack = _rollFishingEasterEgg(
+        builder,
+        action as FishingAction,
+        itemStack,
+        random,
+      );
     }
 
     if (itemStack != null && isPrimary && action is CraftingAction) {
@@ -1229,12 +1290,15 @@ bool rollAndCollectDrops(
       if (doublingChance > 0 && random.nextDouble() < doublingChance) {
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
       }
-      // Fishing mastery doubles the fish again on its own roll
-      // (Fishing.applyPrimaryProductMultipliers): 0.4% per mastery level,
-      // 100% at 99. Rolled only when positive, so other skills keep their
-      // random sequence.
-      if (isPrimary && action is FishingAction) {
-        final masteryDoubling = fishingMasteryDoublingChance(action, modifiers);
+      // Fishing mastery doubles the catch, fish, junk or special, again on
+      // its own roll (Fishing.applyPrimaryProductMultipliers): 0.4% per
+      // mastery level, 100% at 99. Rolled only when positive, so other
+      // skills keep their random sequence.
+      if (drop is FishingCatchDrop) {
+        final masteryDoubling = fishingMasteryDoublingChance(
+          action as FishingAction,
+          modifiers,
+        );
         if (masteryDoubling > 0 &&
             random.nextDouble() * 100 < masteryDoubling) {
           itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
@@ -1269,7 +1333,7 @@ bool rollAndCollectDrops(
       } else {
         allItemsAdded = false;
       }
-      if (action is FishingAction &&
+      if (drop is FishingCatchDrop &&
           !rollFishingCookedExtra(builder, itemStack.item, modifiers, random)) {
         allItemsAdded = false;
       }
@@ -1785,6 +1849,12 @@ bool completeAction(
     }
   }
 
+  // A fishing catch is the fish, junk or a special item; junk is worth less
+  // XP, so the roll is made here.
+  final fishingCatch = action is FishingAction
+      ? fishingCatchChances(action, modifierProvider).roll(random)
+      : null;
+
   // Roll drops with doubling applied (using recipe for output multiplier)
   var canRepeatAction = rollAndCollectDrops(
     builder,
@@ -1792,6 +1862,7 @@ bool completeAction(
     modifierProvider,
     random,
     selection,
+    fishingCatch: fishingCatch,
   );
   if (action is AltMagicAction &&
       !addAltMagicProduct(builder, action, modifierProvider, random)) {
@@ -1807,11 +1878,19 @@ bool completeAction(
         : null,
   );
 
-  builder.addActionXp(action, perAction);
+  builder.addActionXp(
+    action,
+    fishingCatch == FishingCatch.junk
+        ? junkCatchXp(perAction, modifierProvider)
+        : perAction,
+  );
 
-  // Barbarian Fishing: the fish also trains Strength, after Strength's own
-  // XP modifiers (Fishing.actionRewards, rewards.addXP(game.strength)).
-  if (action is FishingAction && action.strengthXP > 0) {
+  // Barbarian Fishing: a fish or special catch also trains Strength, after
+  // Strength's own XP modifiers (Fishing.actionRewards,
+  // rewards.addXP(game.strength)).
+  if (action is FishingAction &&
+      action.strengthXP > 0 &&
+      fishingCatch != FishingCatch.junk) {
     builder.addModifiedSkillXp(
       Skill.strength,
       action.strengthXP.toDouble(),

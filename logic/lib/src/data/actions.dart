@@ -13,6 +13,7 @@ import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/recipe.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/types/drop.dart';
+import 'package:logic/src/types/fishing_catch.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:meta/meta.dart';
 
@@ -516,7 +517,11 @@ class DropsRegistry {
     MelvorId gameModeId = GameModeRegistry.standardId,
   }) {
     return [
-      ...action.rewardsForSelection(selection),
+      // A catch is the fish, junk or a special item, on one roll.
+      if (action is FishingAction)
+        _fishingCatch(action)
+      else
+        ...action.rewardsForSelection(selection),
       // Skill-level drops (may include DropTables).
       ...forSkill(
         action.skill,
@@ -525,8 +530,6 @@ class DropsRegistry {
       ),
       if (action is MiningAction) ..._miningGemDrops(action),
       if (action is AstrologyAction) ...astrologyDrops(action),
-      // Fishing junk/special drops based on area's chances.
-      if (action is FishingAction) ..._fishingDrops(action),
     ];
   }
 
@@ -549,16 +552,16 @@ class DropsRegistry {
     ];
   }
 
-  /// Returns fishing junk/special drops for the given action's area.
-  List<Droppable> _fishingDrops(FishingAction action) {
+  /// The catch of a fishing completion in [action]'s area: its fish, the
+  /// junk items and the realm's special items, on the area's chances.
+  FishingCatchDrop _fishingCatch(FishingAction action) {
     final area = action.area;
-    final special = fishingSpecialByRealm[area.realm];
-    return [
-      if (fishingJunk != null && area.junkChance > 0)
-        FishingJunkDrop(fishingJunk!, rate: area.junkChance),
-      if (special != null && area.specialChance > 0)
-        FishingSpecialDrop(special, rate: area.specialChance),
-    ];
+    return FishingCatchDrop(
+      fish: Drop(action.productId),
+      junk: fishingJunk,
+      special: fishingSpecialByRealm[area.realm],
+      chances: FishingCatchChances.ofArea(area),
+    );
   }
 }
 

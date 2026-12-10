@@ -298,8 +298,8 @@ void main() {
       (f) => f.area.realm == Realm.abyssal && f.area.specialChance > 0,
     );
     final drops = abyss.drops.allDropsForAction(fish, const NoSelectedRecipe());
-    final special = drops.whereType<FishingSpecialDrop>().single;
-    expect((special.child as DropTable).entries.map((e) => e.itemID), [
+    final special = drops.whereType<FishingCatchDrop>().single.special!;
+    expect(special.entries.map((e) => e.itemID), [
       const MelvorId('melvorItA:Abyssal_Fishing_Chest'),
     ]);
   });

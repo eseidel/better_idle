@@ -155,51 +155,32 @@ void main() {
       }
     });
 
-    test('allDropsForAction includes junk/special for fishing', () {
-      final actions = testRegistries.fishing.actions;
-      // Find an action in an area with both junk and special chances
-      final actionWithDrops = actions.firstWhere(
+    test('allDropsForAction catches fish, junk or special on one drop', () {
+      final action = testRegistries.fishing.actions.firstWhere(
         (a) => a.area.junkChance > 0 && a.area.specialChance > 0,
       );
-
       final drops = testDrops.allDropsForAction(
-        actionWithDrops,
+        action,
         const NoSelectedRecipe(),
       );
-
-      // Should include at least the fish output, junk drop, and special drop
-      // (may also include skill-level rare drops like rings)
-      expect(drops.length, greaterThanOrEqualTo(3));
-
-      // First drop should be the fish
-      expect(drops[0], isA<Drop>());
-
-      // Last two should be DropChance wrapping junk/special tables
-      final dropChances = drops.whereType<DropChance>().toList();
-      expect(dropChances.length, equals(2));
+      // The catch comes first; the rest are skill-level drops.
+      final catchDrop = drops.first as FishingCatchDrop;
+      expect(catchDrop.chances, FishingCatchChances.ofArea(action.area));
+      expect(drops.whereType<FishingCatchDrop>(), hasLength(1));
+      expect(drops.whereType<DropChance>(), isEmpty);
     });
 
-    test('allDropsForAction excludes junk when area has 0% junk chance', () {
-      final actions = testRegistries.fishing.actions;
-      // Find an action in an area with no junk chance
-      final actionNoJunk = actions.firstWhere(
+    test('an area without junk expects no junk', () {
+      final action = testRegistries.fishing.actions.firstWhere(
         (a) => a.area.junkChance == 0,
-        orElse: () => throw StateError('No area without junk found'),
       );
-
-      final drops = testDrops.allDropsForAction(
-        actionNoJunk,
-        const NoSelectedRecipe(),
-      );
-
-      // Count DropChance instances (junk/special wrappers)
-      final dropChances = drops.whereType<DropChance>().toList();
-
-      // Should have 0 or 1 DropChance (special only if specialChance > 0)
-      if (actionNoJunk.area.specialChance > 0) {
-        expect(dropChances.length, equals(1));
-      } else {
-        expect(dropChances.length, equals(0));
+      final catchDrop = testDrops
+          .allDropsForAction(action, const NoSelectedRecipe())
+          .whereType<FishingCatchDrop>()
+          .single;
+      final junkIds = testDrops.fishingJunk!.entries.map((e) => e.itemID);
+      for (final id in junkIds) {
+        expect(catchDrop.expectedItems[id] ?? 0, 0);
       }
     });
   });

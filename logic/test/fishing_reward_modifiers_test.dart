@@ -133,7 +133,7 @@ void main() {
         testRegistries.fishingAction('Leaping Trout') as FishingAction;
     expect(trout.strengthXP, 10);
     final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
-    completeAction(builder, trout, random: _FixedRandom(0.99));
+    completeAction(builder, trout, random: _FixedRandom(0.5));
     expect(builder.state.skillState(Skill.strength).xp, 10);
     expect(
       builder.state.skillState(Skill.fishing).xp,
@@ -141,7 +141,7 @@ void main() {
     );
 
     final shrimpBuilder = StateUpdateBuilder(GlobalState.test(testRegistries));
-    completeAction(shrimpBuilder, shrimp, random: _FixedRandom(0.99));
+    completeAction(shrimpBuilder, shrimp, random: _FixedRandom(0.5));
     expect(shrimpBuilder.state.skillState(Skill.strength).xp, 0);
   });
 }
