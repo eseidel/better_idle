@@ -68,4 +68,42 @@ void main() {
       }
     }
   });
+
+  testScreen('reopens at the scroll position it was closed at', (t) async {
+    final registries = await abyss(t);
+    final state = GlobalState.test(
+      registries,
+      skillStates: {
+        Skill.woodcutting: SkillState(
+          xp: startXpForLevel(99),
+          masteryPoolXp: 0,
+        ),
+      },
+    );
+    await t.pumpRoute('/woodcutting', state);
+    Finder treeScroll() => find.descendant(
+      of: find.byType(SkillTreeDialog),
+      matching: find.byType(Scrollable),
+    );
+    Future<void> openTree() async {
+      await openMenu(t);
+      await t.tap(find.text('Skill Tree'));
+    }
+
+    await openTree();
+    await t.tester.drag(treeScroll(), const Offset(0, -300));
+    await t.settle();
+    final offset = t.tester
+        .state<ScrollableState>(treeScroll())
+        .position
+        .pixels;
+    expect(offset, greaterThan(0));
+
+    await t.tap(find.text('Close'));
+    await openTree();
+    expect(
+      t.tester.state<ScrollableState>(treeScroll()).position.pixels,
+      offset,
+    );
+  }, size: const Size(800, 600));
 }
