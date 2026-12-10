@@ -27,6 +27,7 @@
 library;
 
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
@@ -64,6 +65,9 @@ class CoveringLpSolution extends CoveringLpResult {
 
 const double _eps = 1e-9;
 
+/// Degenerate pivots in a row before the solver falls back to Bland's rule.
+const _maxStalledPivots = 50;
+
 /// Solves the covering LP: minimize `costs . x` subject to
 /// `rows[i] . x >= demands[i]` and `x >= 0`.
 ///
@@ -97,7 +101,7 @@ CoveringLpResult solveCoveringLp({
   final width = rowCount + columns + 1; // + right-hand side
   final rhs = width - 1;
   final tableau = List.generate(columns, (j) {
-    final line = List<double>.filled(width, 0);
+    final line = Float64List(width);
     for (var i = 0; i < rowCount; i++) {
       line[i] = rows[i][j];
     }
@@ -113,19 +117,33 @@ CoveringLpResult solveCoveringLp({
   // "unbounded".
   final scale = demands.fold<double>(0, (m, d) => max(m, d.abs()));
   final unit = scale > 0 ? scale : 1.0;
-  final objective = List<double>.filled(width, 0);
+  final objective = Float64List(width);
   for (var i = 0; i < rowCount; i++) {
     objective[i] = -demands[i] / unit;
   }
   final basis = List<int>.generate(columns, (j) => rowCount + j);
 
+  // Dantzig's rule (the most improving column enters) takes far fewer
+  // pivots than Bland's on the stage LP's hundreds of columns, but can
+  // cycle on a degenerate vertex; after a run of pivots that don't improve
+  // the objective, switch to Bland's rule, which cannot.
+  var stalled = 0;
   while (true) {
-    // Bland's rule: the lowest-index improving column enters.
     var entering = -1;
-    for (var k = 0; k < rhs; k++) {
-      if (objective[k] < -_eps) {
-        entering = k;
-        break;
+    if (stalled < _maxStalledPivots) {
+      var mostNegative = -_eps;
+      for (var k = 0; k < rhs; k++) {
+        if (objective[k] < mostNegative) {
+          mostNegative = objective[k];
+          entering = k;
+        }
+      }
+    } else {
+      for (var k = 0; k < rhs; k++) {
+        if (objective[k] < -_eps) {
+          entering = k;
+          break;
+        }
       }
     }
     if (entering == -1) break;
@@ -148,6 +166,7 @@ CoveringLpResult solveCoveringLp({
     // The dual is unbounded, so the primal has no feasible point.
     if (leaving == -1) return const CoveringLpInfeasible();
 
+    stalled = bestRatio > _eps ? 0 : stalled + 1;
     _pivot(tableau, objective, leaving, entering);
     basis[leaving] = entering;
   }
@@ -163,8 +182,8 @@ CoveringLpResult solveCoveringLp({
 }
 
 void _pivot(
-  List<List<double>> tableau,
-  List<double> objective,
+  List<Float64List> tableau,
+  Float64List objective,
   int pivotRow,
   int pivotColumn,
 ) {
@@ -173,7 +192,7 @@ void _pivot(
   for (var k = 0; k < row.length; k++) {
     row[k] /= scale;
   }
-  void eliminate(List<double> other) {
+  void eliminate(Float64List other) {
     final factor = other[pivotColumn];
     if (factor.abs() <= 0) return;
     for (var k = 0; k < other.length; k++) {

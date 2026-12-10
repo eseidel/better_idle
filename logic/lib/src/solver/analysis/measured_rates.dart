@@ -60,7 +60,7 @@ class RateKey {
         state.actionState(action.id).masteryLevel,
       ),
       poolCheckpoints = _poolCheckpointsReached(state, action.skill),
-      shopPurchases = state.shop.purchaseCounts,
+      shopPurchases = _purchasesFor(state, action.skill),
       _identities = [
         state.equipment.gearSlots,
         state.unlockedPets,
@@ -97,7 +97,39 @@ class RateKey {
   }
 
   final int poolCheckpoints;
+
+  /// The purchases made that can change [actionId]'s rates: those with a
+  /// modifier for its skill or for every skill. An axe doesn't change a
+  /// fishing rate, so buying one keeps every fishing measurement (#788).
   final Map<MelvorId, int> shopPurchases;
+
+  static Map<MelvorId, int> _purchasesFor(GlobalState state, Skill skill) {
+    final counts = state.shop.purchaseCounts;
+    if (counts.isEmpty) return counts;
+    final relevant = _relevantPurchases(state.registries, skill);
+    return {
+      for (final MapEntry(:key, :value) in counts.entries)
+        if (relevant.contains(key)) key: value,
+    };
+  }
+
+  static final _relevant = Expando<Map<Skill, Set<MelvorId>>>();
+
+  /// Shop purchases with a modifier that applies to [skill], bank space
+  /// aside.
+  static Set<MelvorId> _relevantPurchases(Registries registries, Skill skill) =>
+      (_relevant[registries] ??= {}).putIfAbsent(
+        skill,
+        () => {
+          for (final purchase in registries.shop.all)
+            if (purchase.contains.modifiers.modifiers.any(
+              (m) =>
+                  m.name != 'bankSpace' &&
+                  m.entries.any((e) => e.appliesToSkill(skill.id)),
+            ))
+              purchase.id,
+        },
+      );
   final List<Object> _identities;
 
   static const _mapEquality = MapEquality<MelvorId, int>();
