@@ -242,6 +242,46 @@ void main() {
     });
   });
 
+  group('agilityObstacleCost applied to item costs', () {
+    // Melvor: Agility.getObstacleItemCostModifier starts from
+    // getObstacleCostModifier, so agilityObstacleCost also discounts items.
+    test('equipment modifier reduces item costs when building', () {
+      final obstacle = testRegistries.agility.obstacles.firstWhere(
+        (o) => o.inputs.values.any((q) => q >= 20),
+      );
+      final cape = _itemWithModifier('agilityObstacleCost');
+      final slot = cape.validSlots.first;
+
+      int itemsSpent({required bool equipped}) {
+        final inventory = Inventory.fromItems(testItems, [
+          for (final entry in obstacle.inputs.entries)
+            ItemStack(testItems.byId(entry.key), count: entry.value * 2),
+        ]);
+        var state = GlobalState.test(
+          testRegistries,
+          inventory: inventory,
+          currencies: {Currency.gp: obstacle.currencyCosts.gpCost * 2},
+          skillStates: const {Skill.agility: highSkill},
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: equipped ? {slot: cape} : const {},
+          ),
+        );
+        final countBefore = obstacle.inputs.keys
+            .map((id) => state.inventory.countById(id))
+            .reduce((a, b) => a + b);
+        state = state.buildAgilityObstacle(obstacle.category, obstacle.id);
+        final countAfter = obstacle.inputs.keys
+            .map((id) => state.inventory.countById(id))
+            .reduce((a, b) => a + b);
+        return countBefore - countAfter;
+      }
+
+      expect(itemsSpent(equipped: true), lessThan(itemsSpent(equipped: false)));
+    });
+  });
+
   group('agilityItemCostReductionCanReach100 modifier', () {
     test('shop purchase is found in registry', () {
       // Verify the shop purchase exists and provides the modifier.
@@ -274,65 +314,71 @@ void main() {
   });
 
   group('halveAgilityObstacleNegatives modifier', () {
-    test('halves negative modifiers from obstacles', () {
-      // Find an obstacle that has a negative modifier value.
-      final obstacleWithNeg = testRegistries.agility.obstacles.firstWhere(
+    // Melvor: Agility.getObstacleNegMult halves an obstacle's negative
+    // modifiers once the mastery bonus "halveAgilityObstacleNegatives" is
+    // active for that obstacle (mastery level 99, per the agility data).
+    late AgilityObstacle obstacle;
+    late ModifierData negMod;
+    late ModifierEntry negEntry;
+
+    setUpAll(() {
+      obstacle = testRegistries.agility.obstacles.firstWhere(
         (o) =>
             o.modifiers.modifiers.any((m) => m.entries.any((e) => e.value < 0)),
         orElse: () =>
             throw StateError('No obstacle with negative modifiers found'),
       );
-
-      final negMod = obstacleWithNeg.modifiers.modifiers.firstWhere(
+      negMod = obstacle.modifiers.modifiers.firstWhere(
         (m) => m.entries.any((e) => e.value < 0),
       );
-      final negEntry = negMod.entries.firstWhere((e) => e.value < 0);
+      negEntry = negMod.entries.firstWhere((e) => e.value < 0);
+    });
 
-      // Build the obstacle to activate its modifiers.
-      var stateWithout = GlobalState.test(
+    /// Builds [obstacle] at [obstacleMasteryLevel] mastery and returns the
+    /// resolved value of its negative modifier.
+    num negativeModifierWith({required int obstacleMasteryLevel}) {
+      var state = GlobalState.test(
         testRegistries,
-        currencies: {Currency.gp: obstacleWithNeg.currencyCosts.gpCost * 2},
+        currencies: {Currency.gp: obstacle.currencyCosts.gpCost * 2},
         skillStates: const {Skill.agility: highSkill},
+        actionStates: {
+          obstacle.id: ActionState(
+            masteryXp: startXpForLevel(obstacleMasteryLevel),
+          ),
+        },
       );
-      for (final entry in obstacleWithNeg.inputs.entries) {
+      for (final entry in obstacle.inputs.entries) {
         final item = testRegistries.items.byId(entry.key);
-        stateWithout = stateWithout.copyWith(
-          inventory: stateWithout.inventory.adding(
+        state = state.copyWith(
+          inventory: state.inventory.adding(
             ItemStack(item, count: entry.value * 2),
           ),
         );
       }
-      stateWithout = stateWithout.buildAgilityObstacle(
-        obstacleWithNeg.category,
-        obstacleWithNeg.id,
-      );
+      state = state.buildAgilityObstacle(obstacle.category, obstacle.id);
+      return state
+          .createGlobalModifierProvider(
+            conditionContext: ConditionContext.empty,
+          )
+          .getModifier(
+            negMod.name,
+            skillId: negEntry.scope?.skillId,
+            actionId: negEntry.scope?.actionId,
+          );
+    }
 
-      final providerWithout = stateWithout.createGlobalModifierProvider(
-        conditionContext: ConditionContext.empty,
-      );
-      final valueWithout = providerWithout.getModifier(
-        negMod.name,
-        skillId: negEntry.scope?.skillId,
-        actionId: negEntry.scope?.actionId,
-      );
-
-      // The halveAgilityObstacleNegatives modifier comes from mastery
-      // bonuses (level 95), which is hard to set up in a test. Instead,
-      // we directly test the ModifierProvider by equipping an item that
-      // has the modifier scoped to an obstacle that exists.
-      //
-      // Since we can't easily get mastery to level 95 in a test, verify
-      // that the negative modifier is present without halving.
+    test('negative modifiers are not halved below mastery 99', () {
       expect(
-        valueWithout,
-        lessThan(0),
-        reason:
-            'Obstacle ${obstacleWithNeg.name} should provide a negative '
-            'modifier for ${negMod.name}',
+        negativeModifierWith(obstacleMasteryLevel: 98),
+        equals(negEntry.value),
       );
+    });
 
-      // Verify the raw negative value matches what we expect.
-      expect(valueWithout, equals(negEntry.value));
+    test('negative modifiers are halved at mastery 99', () {
+      expect(
+        negativeModifierWith(obstacleMasteryLevel: 99),
+        equals(negEntry.value / 2),
+      );
     });
   });
 

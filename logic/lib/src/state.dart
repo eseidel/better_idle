@@ -4226,14 +4226,18 @@ class GlobalState {
     final currencyCostMultiplier =
         (1.0 - purchaseDiscount + obstacleCostMod.toPercent()).clamp(0.0, 1.0);
 
-    // Item cost uses agilityObstacleItemCost modifier (global percentage
-    // reduction) combined with the purchase-count discount.
+    // Item cost uses agilityObstacleItemCost (global percentage reduction) on
+    // top of the general agilityObstacleCost, combined with the purchase-count
+    // discount (Melvor: Agility.getObstacleItemCostModifier).
     // agilityItemCostReductionCanReach100 removes the 95% cap.
     final itemCostMod = modifiers.agilityObstacleItemCost;
     final canReach100 = modifiers.agilityItemCostReductionCanReach100 > 0;
     final maxItemReduction = canReach100 ? 1.0 : maxAgilityItemCostReduction;
-    final itemCostReduction = (purchaseDiscount - itemCostMod.toPercent())
-        .clamp(0.0, maxItemReduction);
+    final itemCostReduction =
+        (purchaseDiscount -
+                itemCostMod.toPercent() -
+                obstacleCostMod.toPercent())
+            .clamp(0.0, maxItemReduction);
     final itemCostMultiplier = 1.0 - itemCostReduction;
 
     // Check and deduct GP cost
