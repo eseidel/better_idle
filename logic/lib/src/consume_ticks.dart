@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
-import 'package:logic/src/batching/woodcutting_batch.dart';
+import 'package:logic/src/batching/skill_batch.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/combatants.dart' show MonsterCombatant;
 import 'package:logic/src/combat_effects/special_attacks.dart';
@@ -878,6 +878,19 @@ int _abyssalXpPerAction(
   return max(0, (base * (1 + modifier / 100)).round());
 }
 
+/// Fishing mastery's percent chance to double the fish again
+/// (Fishing.applyPrimaryProductMultipliers): 0.4% per mastery level, 100% at
+/// 99.
+num fishingMasteryDoublingChance(
+  FishingAction action,
+  ModifierAccessors modifiers,
+) => modifiers.actionModifier(
+  'fishingMasteryDoublingChance',
+  skillId: action.skill.id,
+  actionId: action.id.localId,
+  categoryId: null,
+);
+
 /// The chance (0 to 1) each stack a completion of [action] drops is doubled:
 /// the action's doubling chance plus [bonusDoublingPercent], halved for
 /// Woodcutting by halveWoodcuttingDoubleChance.
@@ -1177,12 +1190,7 @@ bool rollAndCollectDrops(
       // 100% at 99. Rolled only when positive, so other skills keep their
       // random sequence.
       if (isPrimary && action is FishingAction) {
-        final masteryDoubling = modifiers.actionModifier(
-          'fishingMasteryDoublingChance',
-          skillId: action.skill.id,
-          actionId: action.id.localId,
-          categoryId: null,
-        );
+        final masteryDoubling = fishingMasteryDoublingChance(action, modifiers);
         if (masteryDoubling > 0 &&
             random.nextDouble() * 100 < masteryDoubling) {
           itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
@@ -2484,8 +2492,8 @@ ForegroundResult _restartOrStop(
 
   // Resolve a stretch of identical completions in one step where the skill
   // supports it (logic/doc/batching.md).
-  if (builder.batchCompletions && action is WoodcuttingTree) {
-    final ticksUsed = batchWoodcutting(builder, action, ticksAvailable, random);
+  if (builder.batchCompletions) {
+    final ticksUsed = batchCompletions(builder, action, ticksAvailable, random);
     if (ticksUsed > 0) return (ForegroundResult.continued, ticksUsed);
   }
 

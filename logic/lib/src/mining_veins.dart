@@ -132,7 +132,11 @@ void rollForMeteorite(
   if (meteorite == null) return;
   final chance = meteoriteChance(constellation, modifiers);
   if (chance <= 0 || random.nextDouble() * 100 >= chance) return;
-  builder.findVein(meteorite, 5 + random.nextInt(20), skill: Skill.astrology);
+  builder.findVein(
+    meteorite,
+    meteoriteHp.min + random.nextInt(meteoriteHp.max - meteoriteHp.min + 1),
+    skill: Skill.astrology,
+  );
 }
 
 /// Percent chance that studying [constellation] locates a starfall: 0.1%
@@ -194,3 +198,6 @@ void rollForStarfall(
     );
   }
 }
+
+/// The HP one located meteorite adds to the Meteorite vein, inclusive.
+const ({int min, int max}) meteoriteHp = (min: 5, max: 24);

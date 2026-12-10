@@ -1,0 +1,81 @@
+import 'package:logic/logic.dart';
+import 'package:test/test.dart';
+
+import '../../tool/benchmark/resume_benchmark.dart';
+import '../test_helper.dart';
+import 'batch_test_helpers.dart';
+
+void main() {
+  setUpAll(loadBatchRegistries);
+
+  group('modifiers the batch models', () {
+    const tree = BenchCase('woodcutting', 'Normal Tree');
+
+    test('arrow shafts come out as often batched as stepped', () {
+      const shafts = MelvorId('melvorF:Arrow_Shafts');
+      final state = saveFor(
+        tree,
+        BenchSave.empty,
+      ).copyWith(equipment: ringWithModifier('woodcuttingArrowShaftChance', 5));
+      final stepped = resumes(
+        state,
+        const Duration(hours: 6),
+        batch: false,
+        runs: 40,
+      );
+      expect(stepped.any((o) => o.gained(shafts) > 0), isTrue);
+      expectSameResumes(state, actionFor(tree), const Duration(hours: 6));
+    });
+
+    test('signet halves replace the ring while allowed', () {
+      const ring = MelvorId('melvorD:Gold_Topaz_Ring');
+      const half = MelvorId('melvorD:Signet_Ring_Half_A');
+      final state = saveFor(
+        tree,
+        BenchSave.empty,
+      ).copyWith(equipment: ringWithModifier('allowSignetDrops', 1));
+      const away = Duration(hours: 24 * 7);
+      final stepped = resumes(state, away, batch: false, runs: 10);
+      final batched = resumes(state, away, batch: true, runs: 10);
+      for (final o in [...stepped, ...batched]) {
+        expect(o.gained(ring), 0);
+      }
+      expectSameDistribution(
+        'signet halves',
+        [for (final o in stepped) o.gained(half)],
+        [for (final o in batched) o.gained(half)],
+      );
+    });
+
+    // Each modifier on its own (a test ring), on an action where it shows:
+    // arrows come 15 to a craft, so quantity changes are not lost to
+    // rounding.
+    const shrimp = BenchCase('fishing', 'Raw Shrimp');
+    const arrows = BenchCase('fletching', 'Bronze Arrows');
+    for (final (name, value, c) in const [
+      ('skillPreservationChance', 40, BenchCase('smithing', 'Bronze Bar')),
+      ('flatBasePrimaryProductQuantityChance', 30, arrows),
+      ('basePrimaryProductQuantity', 50, arrows),
+      ('additional3PrimaryProductChance', 20, arrows),
+      ('skillItemDoublingChance', 40, shrimp),
+      ('fishingCookedChance', 25, shrimp),
+      ('cannotFishJunk', 1, shrimp),
+      ('fishingSpecialChance', 10, shrimp),
+      ('additionalSameAreaFishChance', 30, shrimp),
+      ('elementalRuneChance', 30, BenchCase('runecrafting', 'Air Rune')),
+      (
+        'randomHerblorePotionChance',
+        30,
+        BenchCase('herblore', 'Melee Accuracy Potion'),
+      ),
+    ]) {
+      test(name, () {
+        final state = saveFor(
+          c,
+          BenchSave.empty,
+        ).copyWith(equipment: ringWithModifier(name, value));
+        expectSameResumes(state, actionFor(c), const Duration(hours: 2));
+      });
+    }
+  });
+}
