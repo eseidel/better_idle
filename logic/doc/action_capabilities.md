@@ -1,24 +1,27 @@
 <!-- cspell:words Runecrafting Herblore Fletching Defence masterable performable -->
 
-# Action Capabilities
+# Action and Action-State Design
 
-Splitting `SkillAction` into the capabilities it currently bundles. Stage 1
-has landed ([#277](https://github.com/eseidel/better_idle/pull/277)); stages 2
-to 4 are proposed.
+What is wrong with how actions and their state are modelled, what they should
+look like, and the order of the refactors that get there. Every stage is a
+small, behavior-preserving PR.
 
-## The problem
+| stage | what | status |
+|---|---|---|
+| 1 | `masteryActionTime` supplied by each action | landed ([#277](https://github.com/eseidel/better_idle/pull/277)) |
+| 2 | activities stop copying the recipe choice | proposed |
+| 3 | `Masterable` interface; mastery queries return it | proposed |
+| 4 | `FarmingCrop` leaves `SkillAction`; `canBeActiveAction` dies | proposed |
+| 5 | combat state lives only on `CombatActivity` | proposed |
+| 6 | `Recipe` extracted from `SkillAction` | deferred |
 
-`Action` has three members - `id`, `name`, `skill`. Everything else lives on
-`SkillAction`, which 15 classes extend. Two classes sit outside it and share
-none of its vocabulary: `CombatAction` has `levels`, `attackSpeed`,
-`lootChance`, `lootTable`, and `FarmingCrop` re-declares its own `level`,
-`baseXP` and `baseInterval`.
+## Problems
 
-That duplication is the tell. A crop is trainable, has a recipe and earns
-mastery, but it is not performable, and `SkillAction` offers no way to take
-the first three without the fourth - so `FarmingCrop` stays outside and
-restates them under different names. `SkillAction` bundles four capabilities
-that vary independently:
+### On the action side
+
+**`SkillAction` bundles four capabilities that vary independently.** `Action`
+has three members - `id`, `name`, `skill`. Everything else lives on
+`SkillAction`, which 15 classes extend:
 
 | capability | members |
 |---|---|
@@ -27,205 +30,187 @@ that vary independently:
 | **recipe** | `inputs`, `outputs`, `alternativeRecipes`, `categoryId` |
 | **masterable** | `masteryActionTime`, and membership in the skill's mastery list |
 
-Which classes have which:
-
 | | trainable | performable | recipe | masterable |
 |---|:---:|:---:|:---:|:---:|
 | 13 ordinary skill actions | yes | yes | yes | yes |
-| Astrology, Alt. Magic | yes | yes | **empty maps** | yes |
-| `FarmingCrop` (outside) | yes | **no** | yes (seed to product) | yes |
+| Astrology | yes | yes | **empty maps** | yes |
+| Alt. Magic | yes | yes | **empty maps** | **no** |
+| `FarmingCrop` | yes | **no** | yes (seed to product) | yes |
 | `CombatAction` (outside) | no | yes | no | no |
 
-Astrology and Alt. Magic never pass `outputs` or `inputs`, so they inherit
-`const {}` permanently. Crops grow in the background and are harvested - they
-are never the active action. Combat monsters are performed but have no
-mastery. Nothing before farming forced the distinction.
+**A crop pretends to be performable.** To earn mastery, `FarmingCrop` had to
+become a `SkillAction` ([#275](https://github.com/eseidel/better_idle/pull/275)),
+so its growth interval is stored as `minDuration`/`maxDuration` and a
+`canBeActiveAction` boolean keeps it out of `actionsForSkill`. Nothing stops a
+crop from reaching `rollDuration`, `startAction` or the solver's rate
+estimates; the boolean asks politely where a type should refuse. A crop's
+interval is a background growth timer, not the period of a bar the player
+drives.
 
-Being outside `SkillAction` is why crops earn no mastery today: the mastery
-pool, its cap and the XP formula are all keyed on the skill's `SkillAction`
-list. [#275](https://github.com/eseidel/better_idle/pull/275) fixes that by
-moving `FarmingCrop` inside and adding a `canBeActiveAction` flag to opt it
-back out of being performable - which works, and is the boolean this proposal
-replaces with a type.
+**Mastery is typed on the wrong thing.** The mastery formula, pool cap and
+unlocked-action count take `SkillAction` and the registry's mastery list is a
+`List<SkillAction>`, though all they read is `id`, `skill`, `unlockLevel` and
+`masteryActionTime`. That is why the crop had to pretend.
 
-## Durations
+**Two recipe maps are permanently empty.** Astrology and Alt. Magic never pass
+`inputs` or `outputs` and inherit `const {}`. Harmless today, but every
+caller that iterates recipes has to tolerate actions that have none.
 
-Four things in this codebase are measured in time, and only one of them
-belongs on an action as its duration.
+`Trainable` is not worth separating. Everything masterable is trainable, and
+the one action that is neither (`CombatAction`) levels skills through combat
+XP rules that will never share a mixin. It folds into `Masterable`.
 
-| | what it is | where it lives |
+### On the state side
+
+`ActionState` mirrors `SkillAction`: one record per `ActionId` holding four
+things with four different lifetimes.
+
+| field | lifetime | belongs |
 |---|---|---|
-| bar period | how often the progress bar fills | `SkillAction.duration` |
-| ranged bar period | a bar that lands somewhere in a window | `SkillAction.ranged` |
-| respawn, stun | the actor pausing itself | `MiningPersistentState`, `StunnedState` |
-| crop growth | a background timer with no actor | `FarmingCrop.baseInterval` |
+| `masteryXp` | permanent progress | here |
+| `selectedRecipeIndex` | a remembered player choice | here |
+| `cumulativeTicks` | a statistic | here for now |
+| `combat` | in-flight combat timers and monster HP | **the activity** |
 
-**The bar period has one meaning.** Woodcutting, mining, thieving, cooking,
-firemaking and astrology all answer "how often does the bar fill" the same
-way. What differs is what happens when it fills - an item, a hit against a
-rock's HP, a success roll - and that is downstream of the duration, not a
-second sense of it. Mining has no miss chance; every swing lands.
+**Combat state has two homes.** `CombatActivity` carries `context` (which
+monster, dungeon index) and `progress` (monster HP, attack timers, spawn
+timer). `ActionState.combat` (`CombatActionState`) carries the same numbers
+again plus its own `dungeonId` and `dungeonMonsterIndex`.
+`StateUpdateBuilder.updateCombatState` writes both on every combat step and
+the tick loop and combat screen read the `ActionState` copy, so the activity is mostly a mirror
+that exists to be serialized. Because the copy is keyed by monster, every
+monster ever fought keeps its last fight's HP and timers in the save, and a
+dungeon run's index lives in two places that can disagree.
 
-**Fishing is the only ranged action.** `SkillAction.ranged` has exactly one
-user, so `rollDuration` is an identity for every other action. That is a
-variation within the capability rather than a separate concept, so
-`Performable` owns `minDuration`, `maxDuration` and `rollDuration` as a unit.
+**The recipe choice has two homes.** `ActionState.selectedRecipeIndex` is
+the remembered choice and is what every reader uses (`recipeSelection`).
+`SkillActivity` and `CookingActivity` each copy it in at `startAction`,
+serialize it, and never read it. The doc comment on `ActionId` describes the
+copy as the real one. A player who changes recipe mid-action updates one and
+not the other.
 
-**Respawn and stun are not durations of an action.** A depleted rock's
-`respawnTicksRemaining` and thieving's three-second `StunnedState` are the
-actor sitting still, and both already live in state objects rather than on
-`SkillAction`. `MiningAction.respawnTime` describes the rock and is already on
-`MiningAction` rather than the base class. All of that is placed correctly and
-should not move.
+**Identity is spelled three ways.** `SkillActivity` stores `(Skill, MelvorId)`,
+`CookingActivity` and `AgilityActivity` store `ActionId`, `CombatActivity`
+stores a bare monster `MelvorId` inside its context, and
+`GlobalState.currentActionId` reassembles an `ActionId` from whichever it gets.
+Changing this is a save-format change for little gain, so it stays, but new
+activities should store an `ActionId`.
 
-**Only the crop is awkward.** A crop has no progress bar the player fills; it
-grows over hours and is harvested. Its interval is its own field today, and
-#275 maps it onto `maxDuration` to get at the mastery machinery. Extracting
-`Performable` removes the dilemma rather than managing it: a crop keeps a
-growth interval of its own and gains mastery without claiming a duration.
+**Per-skill state has no single rule.** `skillStates` holds XP and the
+mastery pool; each skill with more state gets a top-level field on
+`GlobalState` (`miningState`, `cooking`, `agility`, `summoning`, `astrology`,
+`bonfire`, `township`), except farming, which is split across `plotStates`
+and `unlockedPlots`. One typed field per skill is fine in Dart and moving them
+under one roof would touch every lane for no behavior; the rule going
+forward is one field per skill, named for the skill.
 
-A crop could render a bar - it is the same shape, just hours long. The line
-between `Performable` and a background timer is not the kind of time being
-measured, it is whether the player is the one driving it.
+## Target design
 
-## Constraints
-
-- **Melvor's data is fixed input.** We parse what the CDN gives us; the shape
-  of `melvorDemo.json` is not ours to change.
-- **Saves must migrate.** Our own JSON is ours to change, provided there is a
-  path from existing saves.
-- **Dart, and its performance model.** The solver iterates every action for a
-  skill inside candidate enumeration and rate estimation, so per-action
-  indirection sits on a hot path.
-
-On saves: `GlobalState` persists `actionStates` keyed by `ActionId`,
-`skillStates` by skill name, `plotStates` by `MelvorId`. Nothing in the save
-encodes an action's class shape, so **the capability split needs no save
-migration.** Only splitting `ActionState` would, and its JSON already omits
-`combat` and `selectedRecipeIndex` when null, so that shape is close already.
-
-## Traits, and what Dart gives us instead
-
-The model here is Rust traits: declare `Performable`, `Masterable`, `Recipe`,
-implement them per type, and write functions over whatever combination they
-need. Dart's mixins are the closest construct and carry most of it - default
-implementations, multiple application, mixin-as-a-type. Three differences
-shape the design.
-
-**No intersection types.** Rust writes `fn f<T: Performable + Masterable>`.
-Dart cannot spell that. This is the binding constraint, and the reason the
-answer is not "dissolve `SkillAction` into mixins": the solver touches
-`inputs`/`outputs` in 39 files and wants several capabilities at once. Dart
-pushes you to name the combinations actually in use, and there are three:
+### Actions
 
 ```dart
-abstract class SkillAction extends Action     // 13 ordinary actions
-    with Trainable, Performable, Recipe, Masterable {}
-class FarmingCrop  extends Action with Trainable, Recipe, Masterable {}
-class CombatAction extends Action with Performable {}
-```
+abstract class Action { ActionId id; String name; Skill skill; }
 
-**No retroactive implementation.** `impl Trait for Foo` has no Dart analogue;
-capabilities are fixed at class declaration. Harmless here - the data is
-static and we own every action class.
-
-**Mixins with instance fields forbid const constructors.** Every action class
-is const, so capability mixins declare abstract getters and each class
-satisfies them with a `final` field. Const constructors survive mixin
-application and const canonicalization still holds:
-
-```dart
-mixin Masterable on Action { double get masteryActionTime; }
-
-class Crop extends Action with Masterable {
-  const Crop({required super.id, required this.masteryActionTime});
-  @override
-  final double masteryActionTime;
+/// An action whose completions earn skill XP and mastery.
+abstract interface class Masterable implements Action {
+  int get xp;
+  int get unlockLevel;
+  double get masteryActionTime;
+  MelvorId? get categoryId;
 }
-// identical(c, const Crop(...)) is true
+
+class SkillAction extends Action implements Masterable { /* durations, recipe */ }
+class FarmingCrop extends Action implements Masterable { /* growth interval */ }
+class CombatAction extends Action { /* attack speed, loot */ }
 ```
 
-Registry queries return the narrow capability, which is where the
-decomposition pays off:
+Registry queries return the narrow type:
 
 ```dart
-List<Performable> performableActions(Skill skill);
-List<Masterable>  masteryActions(Skill skill);
-List<Recipe>      recipes(Skill skill);
+List<SkillAction> actionsForSkill(Skill skill);        // performable
+List<Masterable>  masteryActionsForSkill(Skill skill); // includes crops
 ```
 
-`FarmingCrop` is absent from `performableActions`, so the `canBeActiveAction`
-flag that [#275](https://github.com/eseidel/better_idle/pull/275) introduces
-disappears - the type system enforces what the boolean asks politely.
+The mastery formula, pool cap, unlocked count and the spend-mastery dialog
+take `Masterable`. `canBeActiveAction` is gone: a crop is absent from
+`actionsForSkill` because it is not a `SkillAction`.
 
-## is-a or has-a
+`SkillAction` remains "performable skill action". It is still the type the
+solver names everywhere, and Dart has no intersection types
+(`T extends Performable & Recipe` cannot be spelled), so dissolving it into
+mixins would leave 39 solver files with nothing to name. Alt. Magic stays a
+`SkillAction` and is kept out of mastery by `Skill.hasMastery`, as today.
 
-Most of what is wrong here is inheritance used for things that are not
-subtype relationships, so the has-a shape deserves weighing:
+**Durations.** A bar period is the one meaning of "duration" on an action.
+Fishing is the only ranged one, which is a variation inside `SkillAction`, not
+a separate concept. Mining respawn and thieving stun are the actor pausing and
+already live in state objects. A crop's growth interval is its own field on
+`FarmingCrop`, counted down by `PlotState`; it never claims to be a duration.
 
-```dart
-class Action {
-  final ActionId id; final String name; final Skill skill;
-  final Performable? performable;
-  final MasteryRules? mastery;
-  final Recipe? recipe;
-}
-```
+**Recipe** (stage 6). `inputs`, `outputs` and `alternativeRecipes` move into a
+`Recipe` value that Astrology and Alt. Magic do not have. This is the right
+model but touches every solver file that reads `action.inputs`, while a
+solver lane is active; it waits until that churn would not collide.
 
-It sidesteps the intersection problem entirely - `action.recipe` is a field,
-not a type constraint - and maps well onto parsing static JSON, where presence
-is already optional. Against it: `action.inputs` becomes
-`action.recipe!.inputs` across 39 files, trading compile-time guarantees for
-null checks, and it adds a pointer hop plus a null test per access on the
-solver's inner loop, where mixin dispatch costs the same as today's virtual
-call.
+### State
 
-The intersection problem is has-a's main advantage, and naming three
-combinations defuses it. So: **is-a for capabilities, has-a within them.**
-Capabilities are mixins; optional data inside a capability is a nullable field
-rather than a member every action inherits. `alternativeRecipes` is the
-clearest case - 2 of the 15 subclasses use it, and it belongs on a `Recipe`
-object, not on everything with an id.
+- **`ActionState` is the permanent per-action record**: mastery XP (with its
+  cached level), the remembered recipe choice, cumulative ticks. Nothing
+  transient.
+- **`ActiveActivity` holds everything in flight and nothing remembered.**
+  Combat's HP and timers live only on `CombatActivity`; the dungeon index only
+  on its `SequenceCombatContext`. `CombatActionState` and
+  `updateCombatState`'s dual write are deleted, and readers of
+  `actionState(id).combat` read the activity.
+- **Activities do not copy remembered choices.** The recipe is read from
+  `ActionState` when needed, so changing it mid-action has one effect.
 
 ## Staged migration
 
-1. ~~**`masteryActionTime` as a field each action supplies.**~~ Landed in
-   [#277](https://github.com/eseidel/better_idle/pull/277): deleted a 26-case
-   switch over `Skill` and moved farming's `masteryXPDivider` into the crop.
-2. **Extract `Masterable`; split the registry queries.** Largely the content
-   of #275, generalized beyond farming.
-3. **Extract `Performable`; move `FarmingCrop` off `SkillAction`.** The real
-   work - type annotations across the solver. `canBeActiveAction` dies here,
-   and the crop's interval becomes a growth interval rather than a duration.
-4. **Extract `Recipe`**, dropping it from Astrology and Alt. Magic, whose maps
-   are permanently empty, and folding `alternativeRecipes` into it.
+Each stage lands on its own with every test green. Order is chosen to stay
+out of the way of concurrent work: small, local stages first; the combat
+stage waits for open combat PRs to land.
 
-Stage 3 carries the risk. Stages 1 and 2 make it mechanical. None of the four
-touches the save format.
+1. ~~**`masteryActionTime` as a field each action supplies.**~~ Landed in #277:
+   deleted a 26-case switch over `Skill` and moved farming's
+   `masteryXPDivider` into the crop.
+2. **Activities stop copying the recipe choice.** Delete `selectedRecipeIndex`
+   from `SkillActivity` and `CookingActivity`; fix the `ActionId` doc. The
+   key was written and never read, so old saves load unchanged and no
+   migration is needed.
+3. **Extract `Masterable`.** Introduce the interface, have `SkillAction`
+   implement it, and retype `masteryActionsForSkill`, the mastery XP formula,
+   `maxMasteryPoolXpForSkill`, `unlockedActionsCount` and their callers.
+   Pure retyping.
+4. **Move `FarmingCrop` off `SkillAction`.** It extends `Action` and
+   implements `Masterable` with its own `growthInterval`; `canBeActiveAction`
+   and the borrowed duration are deleted; `actionsForSkill` no longer needs a
+   filter. Behavior-preserving because nothing performable ever saw a crop.
+5. **Combat state on the activity only.** Delete `ActionState.combat` and
+   `CombatActionState`; the tick loop, HP regen, next-event scan and combat
+   screen read `CombatActivity.progress`/`context`. The activity is already
+   serialized with all of it, so in-flight combat survives a save round trip;
+   the stale per-monster copies simply stop being written. No migration.
+6. **Extract `Recipe`** (deferred; see above).
+
+No stage needs a save migration. Stages 2 and 5 drop keys that are either
+unread or duplicated in the activity; the others change no JSON.
 
 ## Alternatives considered
 
-**Leave the hierarchy alone; fix it at the registry.** Add
-`masteryActions`/`recipes` alongside `actionsForSkill` and stop pretending one
-list serves every caller. Cheap, and what #275 does for the farming case.
-Rejected as an end state because it leaves the lying fields in place -
-astrology's empty `outputs`, the crop's borrowed duration - and the next odd
-action re-opens the argument.
+**Fix it at the registry only.** Keep crops as `SkillAction` and rely on
+`actionsForSkill`/`masteryActionsForSkill` filtering. That is the state #275
+left; rejected as an end state because the crop's borrowed duration and the
+boolean stay, and the next background-only action re-opens the question.
 
-**Full composition**, with `Action` holding nullable capability objects.
-Rejected for the 39-file null-check churn and the hot-path cost, not because
-the modelling is wrong.
+**Full composition** (`Action` holding nullable `performable`, `mastery`,
+`recipe` objects). Avoids the intersection-type problem, but turns
+`action.inputs` into `action.recipe!.inputs` across the solver and adds a
+pointer hop and null test to its inner loop.
 
-**Pure mixins with no combined type.** Rejected on the Dart constraint: the
-solver would have nothing to name.
+**Pure mixins with no combined type.** Dart cannot name the combinations the
+solver needs.
 
-## Open questions
-
-- Where does the crop's growth interval live - a field on `FarmingCrop`, or a
-  `GrowsOverTime` capability paired with the plot state that counts it down?
-- Does `ActionState` want the same treatment? It is `masteryXp` +
-  `cumulativeTicks` + `combat` + `selectedRecipeIndex`, four concerns in one
-  record, mirroring `SkillAction` on the state side. Unlike the action split
-  this one is persisted and needs a save migration.
-- Is `Trainable` worth separating at all? Only `CombatAction` lacks it, and
-  combat levelling differs enough that it may never share the mixin.
+**Move the recipe choice into the activity** instead of out of it. Rejected:
+the choice outlives the activity (Melvor forgets it; this clone remembers it
+across switches), so it belongs on the permanent record.
