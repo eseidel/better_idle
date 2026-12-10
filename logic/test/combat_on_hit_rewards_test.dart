@@ -97,6 +97,31 @@ GlobalState _run(GlobalState state, int ticks) {
 int _hits(GlobalState state) =>
     state.statistics.generalStat(GeneralStat.attacksHit);
 
+/// [state] with effect [effectId] on [to], applied by its opponent, as the
+/// engine applies it to a 1000 HP target.
+GlobalState _withEffect(GlobalState state, String effectId, CombatSide to) {
+  final battle =
+      EffectBattle(
+        registry: testRegistries.combatEffects,
+        random: Random(0),
+        state: CombatEffectsState.none,
+        player: _NullView(),
+        monster: _NullView(),
+        playerHp: 1000,
+        monsterHp: 1000,
+      )..applyEffect(
+        testRegistries.combatEffects.effect(MelvorId(effectId)),
+        to: to,
+        by: to.opponent,
+      );
+  final activity = state.activeActivity! as CombatActivity;
+  return state.copyWith(
+    activeActivity: activity.copyWith(
+      progress: activity.progress.copyWith(effects: battle.state),
+    ),
+  );
+}
+
 void main() {
   setUpAll(loadTestRegistries);
 
@@ -234,27 +259,11 @@ void main() {
         'damageTakenAddedAsPrayerPoints': const [ModifierEntry(value: 1000)],
         'cantAttack': const [ModifierEntry(value: 1)],
       });
-      final burned =
-          EffectBattle(
-            registry: testRegistries.combatEffects,
-            random: Random(0),
-            state: CombatEffectsState.none,
-            player: _NullView(),
-            monster: _NullView(),
-            playerHp: 1000,
-            monsterHp: 1000,
-          )..applyEffect(
-            testRegistries.combatEffects.effect(const MelvorId('melvorD:Burn')),
-            to: CombatSide.player,
-            by: CombatSide.monster,
-          );
       // Past the spawn, so the fight is under way.
-      final state = _run(_fighter(monster, ring), 40);
-      final activity = state.activeActivity! as CombatActivity;
-      final burning = state.copyWith(
-        activeActivity: activity.copyWith(
-          progress: activity.progress.copyWith(effects: burned.state),
-        ),
+      final burning = _withEffect(
+        _run(_fighter(monster, ring), 40),
+        'melvorD:Burn',
+        CombatSide.player,
       );
       final hp = burning.playerHp;
       final after = _run(burning, 9);
@@ -262,6 +271,44 @@ void main() {
       expect(lost, greaterThan(0));
       expect(after.prayerPoints, lost);
     });
+  });
+
+  // The DamageCharacter behavior (combatEffects.js): the player's
+  // Poison and Deadly Poison pay value / 100 of the displayed damage.
+  test('currencyGainPerPoisonDamage pays for poison the player deals', () {
+    final monster = _monster();
+    final ring = _ring({
+      'currencyGainPerPoisonDamage': const [
+        ModifierEntry(
+          value: 1000,
+          scope: ModifierScope(currencyId: MelvorId('melvorD:SlayerCoins')),
+        ),
+      ],
+      'cantAttack': const [ModifierEntry(value: 1)],
+    });
+    for (final poison in ['melvorD:Poison', 'melvorD:DeadlyPoison']) {
+      final poisoned = _withEffect(
+        _run(_fighter(monster, ring), 40),
+        poison,
+        CombatSide.monster,
+      );
+      final hp =
+          (poisoned.activeActivity! as CombatActivity).progress.monsterHp;
+      final after = _run(poisoned, 60);
+      final dealt =
+          hp - (after.activeActivity! as CombatActivity).progress.monsterHp;
+      expect(dealt, greaterThan(0), reason: poison);
+      // 1000 is 1000%: a slayer coin per hit point.
+      expect(after.currency(Currency.slayerCoins), dealt, reason: poison);
+    }
+
+    // Burn pays nothing.
+    final burning = _withEffect(
+      _run(_fighter(monster, ring), 40),
+      'melvorD:Burn',
+      CombatSide.monster,
+    );
+    expect(_run(burning, 9).currency(Currency.slayerCoins), 0);
   });
 
   test('the effect engine reports each instance of damage', () {
@@ -274,7 +321,7 @@ void main() {
         monster: _NullView(),
         playerHp: 1000,
         monsterHp: 1000,
-        onDamage: (side, amount) => damage.add((side, amount)),
+        onDamage: (event) => damage.add((event.holder, event.amount)),
       )
       ..applyEffect(
         testRegistries.combatEffects.effect(const MelvorId('melvorD:Burn')),

@@ -2440,7 +2440,7 @@ ForegroundResult _restartOrStop(
 
 /// Adds `base(currency)` of each currency through the combat currency
 /// modifiers ([combatCurrencyReward], CombatManager.addCurrency).
-void _payCombatCurrencies(
+void payCombatCurrencies(
   StateUpdateBuilder builder,
   ModifierAccessors modifiers,
   num Function(Currency currency) base,
@@ -2462,7 +2462,7 @@ void _rewardCurrencyForSummonDamage(
 ) {
   const name = 'currencyGainBasedOnSummonDamage';
   if (damage <= 0 || modifiers.anyCurrencyModifier(name) == 0) return;
-  _payCombatCurrencies(
+  payCombatCurrencies(
     builder,
     modifiers,
     (currency) =>
@@ -2498,7 +2498,7 @@ void _playerOnHit(
       resistances.isNotEmpty &&
       has('flatCurrencyGainOnHitOnSlayerTask');
   if (perHit || perLevel || perResistance) {
-    _payCombatCurrencies(builder, modifiers, (currency) {
+    payCombatCurrencies(builder, modifiers, (currency) {
       num of(String name, [DamageType type = DamageType.normal]) =>
           modifiers.currencyModifier(name, currency, damageType: type);
       var base = of('flatCurrencyGainOnEnemyHit');

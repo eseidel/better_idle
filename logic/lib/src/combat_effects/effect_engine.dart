@@ -62,6 +62,18 @@ typedef EffectSource = ({
   num damageTaken,
 });
 
+/// One instance of effect damage: `holder` took `amount` from an effect
+/// `source` applied. `damageType` is the DoT's type (`Poison`, `Burn`),
+/// null for other effect damage; `dealt` is the damage before the Burn
+/// bonus, what the DamageCharacter behavior pays currency on.
+typedef EffectDamage = ({
+  CombatSide holder,
+  CombatSide source,
+  String? damageType,
+  num dealt,
+  int amount,
+});
+
 /// A source with no damage attached.
 const EffectSource otherSource = (
   kind: EffectSourceKind.other,
@@ -104,10 +116,11 @@ class EffectBattle {
   final CombatEffectRegistry registry;
   final Random random;
 
-  /// Called with each instance of effect damage a side takes, after it is
-  /// taken (Character.damage's per-hit work, such as the player's
-  /// `damageTakenAddedAsPrayerPoints`).
-  final void Function(CombatSide side, int damage)? onDamage;
+  /// Called with each instance of effect damage, after it is taken
+  /// (Character.damage's per-hit work, such as the player's
+  /// `damageTakenAddedAsPrayerPoints`, and the DamageCharacter behavior's
+  /// `currencyGainPerPoisonDamage`).
+  final void Function(EffectDamage damage)? onDamage;
   final CombatEffectsState _initial;
   final List<CombatantView> _views;
   final List<int> _hp;
@@ -560,6 +573,7 @@ class EffectBattle {
   void _damage(_LiveEffect effect, num value, String? damageType) {
     final holder = effect.holder;
     var damage = min(value, _hp[holder.index]);
+    final dealt = damage;
     if (damageType != null) {
       // DoT lifesteal heals whoever applied the effect.
       final source = effect.source;
@@ -578,7 +592,13 @@ class EffectBattle {
     final amount = damage.floor();
     if (amount > 0) {
       _hp[holder.index] -= amount;
-      onDamage?.call(holder, amount);
+      onDamage?.call((
+        holder: holder,
+        source: effect.source,
+        damageType: damageType,
+        dealt: dealt,
+        amount: amount,
+      ));
     }
   }
 
