@@ -45,6 +45,7 @@ import 'package:logic/src/types/loot_state.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
+import 'package:logic/src/types/modifier_table.dart';
 import 'package:logic/src/types/open_result.dart';
 import 'package:logic/src/types/potion_upgrade_result.dart';
 import 'package:logic/src/types/slayer_task.dart';
@@ -1464,6 +1465,15 @@ class GlobalState {
   /// Tier II and III require Tier I, so checking Tier I is sufficient.
   bool get hasAutoEat => shop.owns(const MelvorId('melvorD:Auto_Eat_Tier_I'));
 
+  /// Modifiers from shop purchases, pets, astrology and gear, indexed by
+  /// name; rebuilt only when one of those changes.
+  ModifierTable get modifierTable => registries.modifierTables.tableFor(
+    shop: shop,
+    unlockedPets: unlockedPets,
+    astrology: astrology,
+    gearSlots: equipment.gearSlots,
+  );
+
   /// Creates a ModifierProvider for a skill action.
   ///
   /// Use this when processing skill actions (woodcutting, fishing, etc.)
@@ -1491,18 +1501,15 @@ class GlobalState {
         : null;
     return ModifierProvider(
       registries: registries,
+      table: modifierTable,
       equipment: equipment,
       selectedPotions: selectedPotions,
       potionChargesUsed: potionChargesUsed,
       inventory: inventory,
-      summoning: summoning,
-      shopPurchases: shop,
       actionStateGetter: actionState,
       skillStateGetter: skillState,
-      activeSynergy: applicableSynergy,
       agility: agility,
-      astrology: astrology,
-      unlockedPetIds: unlockedPets,
+      activeSynergy: applicableSynergy,
       currentActionId: action.id,
       conditionContext: _withStateContext(conditionContext),
     );
@@ -1559,18 +1566,15 @@ class GlobalState {
 
     return ModifierProvider(
       registries: registries,
+      table: modifierTable,
       equipment: equipment,
       selectedPotions: selectedPotions,
       potionChargesUsed: potionChargesUsed,
       inventory: inventory,
-      summoning: summoning,
-      shopPurchases: shop,
       actionStateGetter: actionState,
       skillStateGetter: skillState,
-      activeSynergy: applicableSynergy,
       agility: agility,
-      astrology: astrology,
-      unlockedPetIds: unlockedPets,
+      activeSynergy: applicableSynergy,
       combatTypeSkills: attackStyle.combatType.skills,
       conditionContext: _withStateContext(conditionContext),
       slayerAreaEffect: areaEffect,
@@ -1592,18 +1596,15 @@ class GlobalState {
   }) {
     return ModifierProvider(
       registries: registries,
+      table: modifierTable,
       equipment: equipment,
       selectedPotions: selectedPotions,
       potionChargesUsed: potionChargesUsed,
       inventory: inventory,
-      summoning: summoning,
-      shopPurchases: shop,
       actionStateGetter: actionState,
       skillStateGetter: skillState,
-      activeSynergy: _getActiveSynergy(),
       agility: agility,
-      astrology: astrology,
-      unlockedPetIds: unlockedPets,
+      activeSynergy: _getActiveSynergy(),
       conditionContext: _withStateContext(conditionContext),
       activePrayers: activePrayers,
     );
@@ -1689,17 +1690,15 @@ class GlobalState {
     // Compute negation from equipment/shop/etc (without area effect itself).
     final baseProvider = ModifierProvider(
       registries: registries,
+      table: modifierTable,
       equipment: equipment,
       selectedPotions: selectedPotions,
       potionChargesUsed: potionChargesUsed,
       inventory: inventory,
-      summoning: summoning,
-      shopPurchases: shop,
       actionStateGetter: actionState,
       skillStateGetter: skillState,
-      activeSynergy: null,
       agility: agility,
-      astrology: astrology,
+      activeSynergy: null,
     );
     final negation = baseProvider.flatSlayerAreaEffectNegation;
     final effectiveMagnitude = (effect.magnitude - negation).clamp(0, 999);

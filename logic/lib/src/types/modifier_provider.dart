@@ -1,6 +1,5 @@
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/agility_state.dart';
-import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
@@ -11,58 +10,13 @@ import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/state.dart';
-import 'package:logic/src/summoning_state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment.dart';
+import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
-
-/// Context for scope matching within a single getModifier call.
-///
-/// Holds the query parameters and provides scope matching methods.
-class _ScopeContext {
-  _ScopeContext({this.skillId, this.actionId, this.itemId, this.categoryId});
-
-  final MelvorId? skillId;
-  final MelvorId? actionId;
-  final MelvorId? itemId;
-  final MelvorId? categoryId;
-
-  /// Check if a modifier scope matches the query context.
-  bool matches(ModifierScope? scope) {
-    if (scope == null) return true; // Global modifier
-
-    // Each scope field acts as a filter - if specified, it must match
-    if (scope.skillId != null && scope.skillId != skillId) return false;
-    if (scope.actionId != null && scope.actionId != actionId) return false;
-    if (scope.itemId != null && scope.itemId != itemId) return false;
-    if (scope.categoryId != null && scope.categoryId != categoryId) {
-      return false;
-    }
-
-    return true;
-  }
-
-  /// Check scope matches for mastery bonuses, which have special template
-  /// behavior.
-  bool matchesMastery(ModifierScope? scope, {required bool autoScopeToAction}) {
-    if (scope == null) return true;
-    if (!autoScopeToAction) return true; // Global modifier, no filtering
-
-    // For autoScopeToAction = true, the actionId in scope is a template
-    // placeholder. We only check skillId and categoryId.
-    if (scope.skillId != null && scope.skillId != skillId) return false;
-    if (scope.categoryId != null && scope.categoryId != categoryId) {
-      return false;
-    }
-
-    // itemId scope still applies (e.g., for item-specific bonuses)
-    if (scope.itemId != null && scope.itemId != itemId) return false;
-
-    return true;
-  }
-}
+import 'package:logic/src/types/modifier_table.dart';
 
 /// Context for evaluating conditional modifier conditions.
 ///
@@ -205,8 +159,10 @@ class ConditionContext {
 
 /// Resolves modifier values on-demand with full context.
 ///
-/// Created fresh for each query context - holds references to sources but
-/// resolves values lazily when accessed via typed methods.
+/// Created fresh for each query context. Sources that don't depend on the
+/// query come pre-indexed in [table]; the rest (mastery, the mastery pool,
+/// potions, summoning tablets and synergies, the slayer area effect and all
+/// conditional modifiers) are resolved on each lookup.
 ///
 /// Usage:
 /// ```dart
@@ -219,18 +175,15 @@ class ConditionContext {
 class ModifierProvider with ModifierAccessors {
   ModifierProvider({
     required this.registries,
+    required this.table,
     required this.equipment,
     required this.selectedPotions,
     required this.potionChargesUsed,
     required this.inventory,
-    required this.summoning,
-    required this.shopPurchases,
     required this.actionStateGetter,
     required this.activeSynergy,
     required this.skillStateGetter,
     required this.agility,
-    required this.astrology,
-    this.unlockedPetIds = const {},
     this.combatTypeSkills,
     this.currentActionId,
     this.conditionContext = ConditionContext.empty,
@@ -240,27 +193,26 @@ class ModifierProvider with ModifierAccessors {
   });
 
   final Registries registries;
+
+  /// Shop purchases, pets, astrology and gear (other than summoning tablets),
+  /// indexed by modifier name.
+  final ModifierTable table;
+
+  /// Equipped gear; only its summoning tablets and conditional modifiers are
+  /// read here, the rest is in [table].
   final Equipment equipment;
   final Map<MelvorId, MelvorId> selectedPotions;
   final Map<MelvorId, int> potionChargesUsed;
   final Inventory inventory;
-  final SummoningState summoning;
-  final ShopState shopPurchases;
   final ActionState Function(ActionId) actionStateGetter;
   final SummoningSynergy? activeSynergy;
-
-  /// Agility course state - obstacles built provide passive modifiers.
-  final AgilityState agility;
-
-  /// Astrology state - purchased constellation modifiers.
-  final AstrologyState astrology;
 
   /// Returns the SkillState for a given skill.
   /// Used to look up mastery pool XP for mastery pool checkpoint bonuses.
   final SkillState Function(Skill) skillStateGetter;
 
-  /// IDs of unlocked pets whose modifiers should be included.
-  final Set<MelvorId> unlockedPetIds;
+  /// Agility course state - obstacles built provide passive modifiers.
+  final AgilityState agility;
 
   /// For combat: the set of combat skills being used (attack, strength, etc.)
   /// Used to filter summoning familiar relevance.
@@ -296,7 +248,6 @@ class ModifierProvider with ModifierAccessors {
       .activeFor(equipment);
 
   /// Internal method to get a modifier value by name and scope.
-  /// Walks all modifier sources and sums matching entries.
   /// Implements the abstract method from [ModifierAccessors].
   @override
   num getModifier(
@@ -306,28 +257,34 @@ class ModifierProvider with ModifierAccessors {
     MelvorId? itemId,
     MelvorId? categoryId,
   }) {
-    final scope = _ScopeContext(
+    final scope = ModifierQuery(
       skillId: skillId,
       actionId: actionId,
       itemId: itemId,
       categoryId: categoryId,
     );
-    num total = 0;
 
-    // --- Shop modifiers ---
-    for (final entry in shopPurchases.purchaseCounts.entries) {
-      if (entry.value <= 0) continue;
-      final purchase = registries.shop.byId(entry.key);
-      if (purchase == null) continue;
+    // Shop, pets, astrology and non-tablet gear.
+    var total = table.sum(name, scope);
 
-      for (final mod in purchase.contains.modifiers.modifiers) {
+    num sumOf(ModifierDataSet modifiers) {
+      num sum = 0;
+      for (final mod in modifiers.modifiers) {
         if (mod.name != name) continue;
-        for (final modEntry in mod.entries) {
-          if (scope.matches(modEntry.scope)) {
-            total += modEntry.value;
-          }
+        for (final entry in mod.entries) {
+          if (scope.matches(entry.scope)) sum += entry.value;
         }
       }
+      return sum;
+    }
+
+    num sumOfConditional(Iterable<ConditionalModifier> modifiers) {
+      num sum = 0;
+      for (final condMod in modifiers) {
+        if (!conditionContext.evaluate(condMod.condition)) continue;
+        sum += sumOf(condMod.modifiers);
+      }
+      return sum;
     }
 
     // --- Mastery modifiers ---
@@ -378,29 +335,19 @@ class ModifierProvider with ModifierAccessors {
 
         for (final bonus in poolBonuses.bonuses) {
           if (!bonus.isActiveAt(poolPercent)) continue;
-
-          for (final mod in bonus.modifiers.modifiers) {
-            if (mod.name != name) continue;
-            for (final entry in mod.entries) {
-              if (scope.matches(entry.scope)) {
-                total += entry.value;
-              }
-            }
-          }
+          total += sumOf(bonus.modifiers);
         }
       }
     }
 
-    // --- Equipment modifiers ---
-    final skill = skillId != null ? Skill.fromId(skillId) : null;
-    for (final entry in equipment.gearSlots.entries) {
-      final slot = entry.key;
-      final item = entry.value;
-
-      // Summoning tablets: when a synergy is active it replaces individual
-      // tablet modifiers. Otherwise only include relevant familiars.
-      if (slot.isSummonSlot && item.isSummonTablet) {
-        if (activeSynergy != null) continue;
+    // --- Summoning tablets ---
+    // When a synergy is active it replaces individual tablet modifiers.
+    // Otherwise only familiars relevant to the skill or combat style count.
+    if (activeSynergy == null) {
+      final skill = skillId != null ? Skill.fromId(skillId) : null;
+      for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
+        final item = equipment.gearInSlot(slot);
+        if (item == null || !item.isSummonTablet) continue;
         final isRelevant = combatTypeSkills != null
             ? registries.summoning.isFamiliarRelevantToCombat(
                 item.id,
@@ -412,56 +359,29 @@ class ModifierProvider with ModifierAccessors {
                     skill,
                   );
         if (!isRelevant) continue;
-      }
 
-      for (final mod in item.modifiers.modifiers) {
-        if (mod.name != name) continue;
-        for (final modEntry in mod.entries) {
-          if (scope.matches(modEntry.scope)) {
-            total += modEntry.value;
+        total += sumOf(item.modifiers);
+        final providesStats =
+            registries.equipmentSlots[slot]?.providesEquipStats ?? true;
+        if (providesStats) {
+          final statModifier = EquipmentStatModifier.tryFromName(name);
+          if (statModifier != null) {
+            total += item.equipmentStats.getAsModifier(statModifier) ?? 0;
           }
         }
-      }
-
-      // Equipment stats (attackSpeed, meleeStrengthBonus, etc.)
-      // These are converted to modifier names for uniform access.
-      // Skip for slots that don't provide equipment stats (e.g., Passive slot).
-      final slotDef = registries.equipmentSlots[slot];
-      final providesStats = slotDef?.providesEquipStats ?? true;
-      if (providesStats) {
-        final statModifier = EquipmentStatModifier.tryFromName(name);
-        if (statModifier != null) {
-          final statValue = item.equipmentStats.getAsModifier(statModifier);
-          if (statValue != null) {
-            total += statValue;
-          }
-        }
-      }
-
-      // Conditional modifiers - only apply if condition is met
-      for (final condMod in item.conditionalModifiers) {
-        if (!conditionContext.evaluate(condMod.condition)) continue;
-
-        for (final mod in condMod.modifiers.modifiers) {
-          if (mod.name != name) continue;
-          for (final modEntry in mod.entries) {
-            if (scope.matches(modEntry.scope)) {
-              total += modEntry.value;
-            }
-          }
-        }
+        total += sumOfConditional(item.conditionalModifiers);
       }
     }
+
+    // --- Gear conditional modifiers ---
+    // Evaluated live: conditions such as HP% change during combat.
+    total += sumOfConditional(table.gearConditionalModifiers);
 
     // --- Item synergy modifiers ---
     // Gear sets that grant a bonus when worn together.
     for (final synergy in activeItemSynergies) {
-      total += _sumModifiers(synergy.modifiers, name, scope);
-      for (final condMod in synergy.conditionalModifiers) {
-        if (conditionContext.evaluate(condMod.condition)) {
-          total += _sumModifiers(condMod.modifiers, name, scope);
-        }
-      }
+      total += sumOf(synergy.modifiers);
+      total += sumOfConditional(synergy.conditionalModifiers);
       final statModifier = EquipmentStatModifier.tryFromName(name);
       if (statModifier != null) {
         total += synergy.equipmentStats.getAsModifier(statModifier) ?? 0;
@@ -470,28 +390,8 @@ class ModifierProvider with ModifierAccessors {
 
     // --- Summoning synergy modifiers ---
     if (activeSynergy != null) {
-      for (final mod in activeSynergy!.modifiers.modifiers) {
-        if (mod.name != name) continue;
-        for (final modEntry in mod.entries) {
-          if (scope.matches(modEntry.scope)) {
-            total += modEntry.value;
-          }
-        }
-      }
-
-      // Synergy conditional modifiers
-      for (final condMod in activeSynergy!.conditionalModifiers) {
-        if (!conditionContext.evaluate(condMod.condition)) continue;
-
-        for (final mod in condMod.modifiers.modifiers) {
-          if (mod.name != name) continue;
-          for (final modEntry in mod.entries) {
-            if (scope.matches(modEntry.scope)) {
-              total += modEntry.value;
-            }
-          }
-        }
-      }
+      total += sumOf(activeSynergy!.modifiers);
+      total += sumOfConditional(activeSynergy!.conditionalModifiers);
     }
 
     // --- Potion modifiers ---
@@ -501,85 +401,41 @@ class ModifierProvider with ModifierAccessors {
         final inventoryCount = inventory.countById(potionId);
         final chargesUsed = potionChargesUsed[skillId] ?? 0;
         if (inventoryCount > 0 || chargesUsed > 0) {
-          final potion = registries.items.byId(potionId);
-          for (final mod in potion.modifiers.modifiers) {
-            if (mod.name != name) continue;
-            for (final modEntry in mod.entries) {
-              if (scope.matches(modEntry.scope)) {
-                total += modEntry.value;
-              }
-            }
-          }
+          total += sumOf(registries.items.byId(potionId).modifiers);
         }
       }
     }
 
     // --- Agility obstacle modifiers ---
-    // Built obstacles provide passive modifiers while in the course.
-    // Negative values are halved if halveAgilityObstacleNegatives applies.
+    // Built obstacles provide passive modifiers while in the course. They stay
+    // out of the table because a negative one is halved by
+    // halveAgilityObstacleNegatives, which comes from the obstacle's mastery.
     for (final slotState in agility.slots.values) {
       final obstacleId = slotState.obstacleId;
       if (obstacleId == null) continue;
-
       final obstacle = registries.agility.byId(obstacleId.localId);
       if (obstacle == null) continue;
-
       for (final mod in obstacle.modifiers.modifiers) {
         if (mod.name != name) continue;
-        for (final modEntry in mod.entries) {
-          if (scope.matches(modEntry.scope)) {
-            var value = modEntry.value;
-            if (value < 0) {
-              value = _halveIfNegated(value, obstacleId.localId);
-            }
-            total += value;
-          }
-        }
-      }
-    }
-
-    // --- Astrology modifiers ---
-    // Purchased constellation modifiers provide skill-specific bonuses.
-    for (final entry in astrology.constellationStates.entries) {
-      final constellationId = entry.key;
-      final modState = entry.value;
-
-      final constellation = registries.astrology.byId(constellationId);
-      if (constellation == null) continue;
-
-      for (final mod in modState.activeModifiers(constellation)) {
-        if (mod.name != name) continue;
         for (final entry in mod.entries) {
-          if (scope.matches(entry.scope)) {
-            total += entry.value;
-          }
-        }
-      }
-    }
-
-    // --- Pet modifiers ---
-    // Unlocked pets provide passive modifiers.
-    for (final petId in unlockedPetIds) {
-      final pet = registries.pets.byId(petId);
-      for (final mod in pet.modifiers.modifiers) {
-        if (mod.name != name) continue;
-        for (final modEntry in mod.entries) {
-          if (scope.matches(modEntry.scope)) {
-            total += modEntry.value;
-          }
+          if (!scope.matches(entry.scope)) continue;
+          final value = entry.value;
+          total += value < 0
+              ? _halveIfNegated(value, obstacleId.localId)
+              : value;
         }
       }
     }
 
     // --- Prayer modifiers ---
     for (final prayer in activePrayers) {
-      total += _sumModifiers(prayer.modifiers, name, scope);
+      total += sumOf(prayer.modifiers);
     }
 
     // --- Aura modifiers ---
     final auraSpell = aura;
     if (auraSpell != null) {
-      total += _sumModifiers(auraSpell.modifiers, name, scope);
+      total += sumOf(auraSpell.modifiers);
     }
 
     // --- Slayer area effect modifiers ---
@@ -591,22 +447,6 @@ class ModifierProvider with ModifierAccessors {
       }
     }
 
-    return total;
-  }
-
-  /// Sums the entries of [name] in [modifiers] that match [scope].
-  num _sumModifiers(
-    ModifierDataSet modifiers,
-    String name,
-    _ScopeContext scope,
-  ) {
-    num total = 0;
-    for (final mod in modifiers.modifiers) {
-      if (mod.name != name) continue;
-      for (final entry in mod.entries) {
-        if (scope.matches(entry.scope)) total += entry.value;
-      }
-    }
     return total;
   }
 
