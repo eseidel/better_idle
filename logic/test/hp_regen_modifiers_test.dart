@@ -80,9 +80,9 @@ void main() {
     });
   });
 
-  group('_applyPlayerHpRegenTicks with modifiers', () {
+  group('applyHpRegenTicks with modifiers', () {
     // We test via consumeTicks since the regen function is private.
-    // The background tick path calls _applyPlayerHpRegenTicks.
+    // The background tick path calls applyHpRegenTicks.
 
     test('base regen heals 1% of max HP every 10 seconds', () {
       // Hitpoints level 10 = 100 maxHP. 1% = 1 HP per regen tick.
