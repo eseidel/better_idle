@@ -303,9 +303,12 @@ instead of calling A*.
 Each step lands on its own and must keep the e2e suite green (known-bad
 cases may only improve):
 
-1. `RateOracle` over the engine's fast playback, tested against today's
-   `estimateRates` on single-skill activities; differences are the known
-   biases (#302, #388).
+1. ~~`RateOracle` over the engine~~: `analysis/measured_rates.dart`
+   measures each action in short windows on today's engine (fast playback
+   wasn't needed: a measurement is a few milliseconds) and caches by level,
+   mastery band and modifier sources. `estimateRates` and the consuming
+   macro's cycle read it; `advanceUntil` re-measures per level and band.
+   Fixed #302 and #388 (and #321): every e2e goal drifts under 10%.
 2. ~~A dense simplex and the LP for one stage~~: `lp/covering_lp.dart` and
    `analysis/skill_goal_lp.dart`, fed by optimistic rates until the oracle
    lands. Its bound matched `SkillGoalBound` on every single-skill e2e goal
@@ -328,9 +331,8 @@ guide), and the investment catalogue.
 
 ## Open questions
 
-- **Horizon for engine rates.** Too short and rare drops are noisy; too
-  long and caching misses get expensive. Start at an hour of game time and
-  measure variance on the e2e goals.
+- ~~**Horizon for engine rates.**~~ 200 completions in chunks from a
+  canonical state, with rare drops from the drop tables (`rates.md`).
 - **Combat.** The rate oracle covers combat for free (the engine simulates
   it), but the policy needs food, equipment and retreat rules. This is the
   biggest new surface and probably its own design.
