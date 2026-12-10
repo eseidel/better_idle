@@ -26,6 +26,10 @@ enum ActionStopReason {
 
   /// Ran out of runes for the combat attack spell.
   outOfRunes,
+
+  /// Cleared a combat event area; Melvor stops combat after its last
+  /// monster.
+  combatEventAreaComplete,
 }
 
 class LevelChange {

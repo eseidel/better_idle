@@ -196,12 +196,19 @@ class CombatPage extends StatelessWidget {
                         state.registries.combat.strongholds
                             .byId(context.sequenceId)
                             .nameAt(context.strongholdTier),
+                      SequenceType.event =>
+                        state.registries.slayer.areas
+                                .byId(context.sequenceId)
+                                ?.name ??
+                            context.sequenceId.name,
                     },
                     assetPath: switch (context.sequenceType) {
                       SequenceType.dungeon =>
                         'assets/media/skills/combat/dungeon.png',
                       SequenceType.stronghold =>
                         'assets/media/skills/combat/strongholds.png',
+                      SequenceType.event =>
+                        'assets/media/skills/combat/impending_darkness.png',
                     },
                     currentMonsterIndex: context.currentMonsterIndex,
                     totalMonsters: context.monsterIds.length,

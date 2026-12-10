@@ -2418,6 +2418,9 @@ int _adjustedCombatCurrency(
     final dungeon = isDungeon
         ? builder.registries.dungeons.byId(seqContext!.sequenceId)
         : null;
+    // Combat event kills give no GP, bones or loot: Melvor skips
+    // rewardForEnemyDeath for them (CombatManager.onEnemyDeath).
+    final isEvent = seqContext?.sequenceType == SequenceType.event;
 
     // Create combat modifier provider early -- used for GP, looting, etc.
     final combatModifiers = builder.state.createCombatModifierProvider(
@@ -2429,89 +2432,30 @@ int _adjustedCombatCurrency(
     final isOnSlayerTask =
         slayerTask != null && slayerTask.monsterId == action.id.localId;
 
-    // Grant GP drop with combat currency modifiers applied.
-    final baseGpDrop = action.rollGpDrop(random);
-    final adjustedGp = _adjustedCombatCurrency(
-      baseGpDrop,
-      combatModifiers,
-      isOnSlayerTask: isOnSlayerTask,
-    );
-    // Add flat GP bonus per monster kill.
-    final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops;
-    builder.addCurrency(Currency.gp, adjustedGp + flatGp);
-
-    // Check if the player has the Amulet of Looting equipped.
-    // When active, drops go directly to inventory instead of loot.
-    // If inventory is full, items fall back to the loot container.
-    final hasAutoLooting = combatModifiers.autoLooting > 0;
-
-    final combatDoublingChance =
-        combatLootDoublingPercent(combatModifiers) / 100.0;
-
-    // Helper to apply combat loot doubling to an item stack.
-    ItemStack applyLootDoubling(ItemStack stack) {
-      if (combatDoublingChance > 0 &&
-          random.nextDouble() < combatDoublingChance) {
-        return ItemStack(stack.item, count: stack.count * 2);
-      }
-      return stack;
-    }
-
-    // Drop bones if the monster has them (bones stack in loot).
-    // In dungeons, bones only drop when the dungeon's dropBones flag is true.
-    final bones = action.bones;
-    if (bones != null && (dungeon?.dropBones ?? true)) {
-      final item = builder.registries.items.byId(bones.itemId);
-      var stack = ItemStack(item, count: bones.quantity);
-      stack = applyLootDoubling(stack);
-      final autoBurying = combatModifiers.autoBurying;
-      if (autoBurying > 0 && item.isBone) {
-        // Auto-buried bones never reach the loot
-        // (CombatManager.dropEnemyBones).
-        builder.addPrayerPoints(
-          builder.state.autoBuryPoints(stack, autoBurying: autoBurying),
-        );
-      } else if (hasAutoLooting) {
-        if (!builder.tryAddToInventory(stack)) {
-          builder.addToLoot(stack, isBones: true);
-        }
-      } else {
-        builder.addToLoot(stack, isBones: true);
-      }
-    }
-
-    // Roll loot table if present (regular loot does NOT stack).
-    // Dungeon monsters never drop their personal loot tables.
-    if (!isDungeon) {
-      final lootTable = action.lootTable;
-      if (lootTable != null) {
-        var loot = lootTable.roll(builder.registries.items, random);
-        if (loot != null) {
-          loot = applySeedConversion(
-            builder.registries,
-            loot,
-            combatModifiers,
-            random,
-          );
-          loot = applyLootDoubling(loot);
-          if (hasAutoLooting) {
-            if (!builder.tryAddToInventory(loot)) {
-              builder.addToLoot(loot, isBones: false);
-            }
-          } else {
-            builder.addToLoot(loot, isBones: false);
-          }
-        }
-      }
+    if (!isEvent) {
+      _dropKillRewards(
+        builder,
+        action,
+        random,
+        dungeon: dungeon,
+        combatModifiers: combatModifiers,
+        isOnSlayerTask: isOnSlayerTask,
+      );
     }
 
     // Track monster kill for task progress
     builder.trackMonsterKill(action.id.localId);
 
-    // Handle dungeon/stronghold sequence progression
+    // Handle dungeon/stronghold/event area sequence progression
     if (seqContext != null) {
       if (seqContext.isLastMonster) {
         builder.completeSequence(seqContext, random);
+        // An event area ends with its last monster
+        // (CombatManager.onEnemyDeath stops combat).
+        if (isEvent) {
+          builder.stopAction(ActionStopReason.combatEventAreaComplete);
+          return (ForegroundResult.stopped, ticksConsumed);
+        }
       }
 
       // Advance to the next monster (wraps to 0 after last). A new run
@@ -2523,6 +2467,7 @@ int _adjustedCombatCurrency(
           SequenceType.dungeon => dungeon!.monsterIds,
           SequenceType.stronghold =>
             combat.strongholds.byId(seqContext.sequenceId).monsterIds,
+          SequenceType.event => throw StateError('Event areas do not repeat'),
         };
         nextContext = nextContext.copyWith(
           monsterIds: combat.rollMonsterIds(definition, random),
@@ -2534,6 +2479,7 @@ int _adjustedCombatCurrency(
         Duration(milliseconds: (nextMonster.attackSpeed * 1000).round()),
       );
       // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
+      builder.advanceSequence(nextContext, remainingTicks: resetPlayerTicks);
       final respawnCtx = builder.state.buildCombatConditionContext(
         enemyAction: nextMonster,
         enemyCurrentHp: builder.state.enemyMaxHitpoints(nextMonster),
@@ -2554,10 +2500,8 @@ int _adjustedCombatCurrency(
         dungeonMonsterIndex: nextContext.currentMonsterIndex,
         effects: carriedEffects,
       );
-      // Update to the next monster's action and its combat state
-      builder
-        ..advanceSequence(nextContext, remainingTicks: resetPlayerTicks)
-        ..updateCombatState(nextMonster.id, currentCombat);
+      // Update to the next monster's combat state
+      builder.updateCombatState(nextMonster.id, currentCombat);
       return (ForegroundResult.continued, ticksConsumed);
     }
 
@@ -3485,4 +3429,93 @@ ConsumeTicksStopReason consumeTicksUntil(
     effectiveInputs: effectiveInputs,
   );
   return (timeAway, builder.build());
+}
+
+/// Drops what killing [action] gives outside a combat event: GP, bones and
+/// (outside dungeons) its loot table. Melvor: `rewardForEnemyDeath`.
+void _dropKillRewards(
+  StateUpdateBuilder builder,
+  CombatAction action,
+  Random random, {
+  required Dungeon? dungeon,
+  required ModifierAccessors combatModifiers,
+  required bool isOnSlayerTask,
+}) {
+  final isDungeon = dungeon != null;
+
+  // Grant GP drop with combat currency modifiers applied.
+  final baseGpDrop = action.rollGpDrop(random);
+  final adjustedGp = _adjustedCombatCurrency(
+    baseGpDrop,
+    combatModifiers,
+    isOnSlayerTask: isOnSlayerTask,
+  );
+  // Add flat GP bonus per monster kill.
+  final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops;
+  builder.addCurrency(Currency.gp, adjustedGp + flatGp);
+
+  // Check if the player has the Amulet of Looting equipped.
+  // When active, drops go directly to inventory instead of loot.
+  // If inventory is full, items fall back to the loot container.
+  final hasAutoLooting = combatModifiers.autoLooting > 0;
+
+  final combatDoublingChance =
+      combatLootDoublingPercent(combatModifiers) / 100.0;
+
+  // Helper to apply combat loot doubling to an item stack.
+  ItemStack applyLootDoubling(ItemStack stack) {
+    if (combatDoublingChance > 0 &&
+        random.nextDouble() < combatDoublingChance) {
+      return ItemStack(stack.item, count: stack.count * 2);
+    }
+    return stack;
+  }
+
+  // Drop bones if the monster has them (bones stack in loot).
+  // In dungeons, bones only drop when the dungeon's dropBones flag is true.
+  final bones = action.bones;
+  if (bones != null && (dungeon?.dropBones ?? true)) {
+    final item = builder.registries.items.byId(bones.itemId);
+    var stack = ItemStack(item, count: bones.quantity);
+    stack = applyLootDoubling(stack);
+    final autoBurying = combatModifiers.autoBurying;
+    if (autoBurying > 0 && item.isBone) {
+      // Auto-buried bones never reach the loot
+      // (CombatManager.dropEnemyBones).
+      builder.addPrayerPoints(
+        builder.state.autoBuryPoints(stack, autoBurying: autoBurying),
+      );
+    } else if (hasAutoLooting) {
+      if (!builder.tryAddToInventory(stack)) {
+        builder.addToLoot(stack, isBones: true);
+      }
+    } else {
+      builder.addToLoot(stack, isBones: true);
+    }
+  }
+
+  // Roll loot table if present (regular loot does NOT stack).
+  // Dungeon monsters never drop their personal loot tables.
+  if (!isDungeon) {
+    final lootTable = action.lootTable;
+    if (lootTable != null) {
+      var loot = lootTable.roll(builder.registries.items, random);
+      if (loot != null) {
+        loot = applySeedConversion(
+          builder.registries,
+          loot,
+          combatModifiers,
+          random,
+        );
+        loot = applyLootDoubling(loot);
+        if (hasAutoLooting) {
+          if (!builder.tryAddToInventory(loot)) {
+            builder.addToLoot(loot, isBones: false);
+          }
+        } else {
+          builder.addToLoot(loot, isBones: false);
+        }
+      }
+    }
+  }
 }

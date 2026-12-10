@@ -635,6 +635,9 @@ class StateUpdateBuilder {
   ///
   /// In a permadeath mode the character is gone: a [Gravestone] naming
   /// [killedBy] ends the game. Otherwise the normal death penalty applies.
+  /// Dying ends a running combat event, and during one even a permadeath
+  /// character survives with the normal penalty
+  /// (`CombatManager.onPlayerDeath`).
   ///
   /// Either way the player comes back with a fifth of their max HP (at least
   /// 1) and every prayer off, except Protect Item while `freeProtectItem`
@@ -650,7 +653,9 @@ class StateUpdateBuilder {
             )
             .freeProtectItem >
         0;
-    if (_state.gameMode.isPermadeath) {
+    final inCombatEvent = _state.combatEvent != null;
+    if (inCombatEvent) _state = _state.copyWith(clearCombatEvent: true);
+    if (_state.gameMode.isPermadeath && !inCombatEvent) {
       _state = _state.copyWith(gravestone: Gravestone(killedBy: killedBy));
       _changes = _changes.recordingDeath();
     } else {
@@ -908,14 +913,26 @@ class StateUpdateBuilder {
           ..[sequenceId] = current + 1;
         _state = _state.copyWith(strongholdCompletions: updated);
         _changes = _changes.recordingStrongholdCompletion(sequenceId);
+      case SequenceType.event:
+        throw ArgumentError.value(
+          type,
+          'type',
+          'A combat event area has no completion count',
+        );
     }
   }
 
-  /// Records a finished dungeon or stronghold [run] and grants what the
-  /// completion gives.
+  /// Records a finished [run] and grants what the completion gives.
+  ///
+  /// A combat event area isn't counted: it is cleared from its stage
+  /// instead ([_completeCombatEventArea]).
   void completeSequence(SequenceCombatContext run, Random random) {
-    incrementSequenceCompletion(run.sequenceType, run.sequenceId);
+    if (run.sequenceType != SequenceType.event) {
+      incrementSequenceCompletion(run.sequenceType, run.sequenceId);
+    }
     switch (run.sequenceType) {
+      case SequenceType.event:
+        _completeCombatEventArea(run.sequenceId, random);
       case SequenceType.dungeon:
         final dungeon = registries.combat.dungeons.byId(run.sequenceId);
         for (final rewardId in dungeon.rewardItemIds) {
@@ -932,6 +949,34 @@ class StateUpdateBuilder {
       case SequenceType.stronghold:
         _grantStrongholdRewards(run, random);
     }
+  }
+
+  /// Clears the running combat event's area [areaId]. Clearing a stage's
+  /// last area grants the stage's reward item, then starts the next stage,
+  /// or after the last stage unlocks the event's pet, adds a completion to
+  /// its dungeon and ends the event.
+  ///
+  /// Melvor: `CombatManager.onEnemyDeath` and `increaseEventProgress`.
+  void _completeCombatEventArea(MelvorId areaId, Random random) {
+    final eventState = _state.combatEvent;
+    if (eventState == null) return;
+    final event = registries.combat.eventById(eventState.eventId);
+    final cleared = eventState.clearArea(areaId);
+    if (cleared.areaLengths.isNotEmpty) {
+      _state = _state.copyWith(combatEvent: cleared);
+      return;
+    }
+    final rewardId = event.itemRewardIds[eventState.stage];
+    addInventory(ItemStack(registries.items.byId(rewardId), count: 1));
+    if (!eventState.isLastStage(event)) {
+      _state = _state.copyWith(combatEvent: cleared.nextStage(event, random));
+      return;
+    }
+    if (!_state.unlockedPets.contains(event.petId)) _unlockPet(event.petId);
+    if (registries.combat.dungeonForEvent(event) case final dungeon?) {
+      incrementSequenceCompletion(SequenceType.dungeon, dungeon.id);
+    }
+    _state = _state.copyWith(clearCombatEvent: true);
   }
 
   /// A stronghold completion: the tier's reward items (doubled by combat

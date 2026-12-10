@@ -3,7 +3,21 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
 /// The type of monster sequence being fought.
-enum SequenceType { dungeon, stronghold }
+enum SequenceType {
+  dungeon,
+  stronghold,
+
+  /// One slayer area of a combat event stage (Impending Darkness); the
+  /// sequence ID is the slayer area's.
+  event;
+
+  /// The JSON key holding the sequence ID.
+  String get idKey => switch (this) {
+    dungeon => 'dungeonId',
+    stronghold => 'strongholdId',
+    event => 'slayerAreaId',
+  };
+}
 
 /// Combat context identifying what type of combat we're engaged in.
 ///
@@ -26,7 +40,9 @@ sealed class CombatContext {
     final type = json['type'] as String;
     return switch (type) {
       'monster' => MonsterCombatContext.fromJson(json),
-      'dungeon' || 'stronghold' => SequenceCombatContext.fromJson(json),
+      'dungeon' ||
+      'stronghold' ||
+      'event' => SequenceCombatContext.fromJson(json),
       'slayerArea' => SlayerAreaCombatContext.fromJson(json),
       _ => throw ArgumentError('Unknown combat context type: $type'),
     };
@@ -56,7 +72,8 @@ class MonsterCombatContext extends CombatContext {
   }
 }
 
-/// Context for fighting through a sequence of monsters (dungeon or stronghold).
+/// Context for fighting through a sequence of monsters: a dungeon, a
+/// stronghold or a combat event area.
 ///
 /// The [currentMonsterIndex] tracks progress through the sequence.
 @immutable
@@ -72,14 +89,9 @@ class SequenceCombatContext extends CombatContext {
   factory SequenceCombatContext.fromJson(Map<String, dynamic> json) {
     final type = json['type'] as String;
     final sequenceType = SequenceType.values.byName(type);
-    // The ID field name varies by type for backwards compatibility.
-    final idKey = switch (sequenceType) {
-      SequenceType.dungeon => 'dungeonId',
-      SequenceType.stronghold => 'strongholdId',
-    };
     return SequenceCombatContext(
       sequenceType: sequenceType,
-      sequenceId: MelvorId.fromJson(json[idKey] as String),
+      sequenceId: MelvorId.fromJson(json[sequenceType.idKey] as String),
       currentMonsterIndex: json['currentMonsterIndex'] as int,
       monsterIds: (json['monsterIds'] as List<dynamic>)
           .map((e) => MelvorId.fromJson(e as String))
@@ -91,10 +103,10 @@ class SequenceCombatContext extends CombatContext {
     );
   }
 
-  /// Whether this is a dungeon or stronghold.
+  /// Whether this is a dungeon, stronghold or combat event area.
   final SequenceType sequenceType;
 
-  /// The ID of the dungeon or stronghold being run.
+  /// The ID of the dungeon, stronghold or event slayer area being run.
   final MelvorId sequenceId;
 
   /// The current monster index (0-based).
@@ -144,13 +156,9 @@ class SequenceCombatContext extends CombatContext {
 
   @override
   Map<String, dynamic> toJson() {
-    final idKey = switch (sequenceType) {
-      SequenceType.dungeon => 'dungeonId',
-      SequenceType.stronghold => 'strongholdId',
-    };
     return {
       'type': sequenceType.name,
-      idKey: sequenceId.toJson(),
+      sequenceType.idKey: sequenceId.toJson(),
       'currentMonsterIndex': currentMonsterIndex,
       'monsterIds': monsterIds.map((e) => e.toJson()).toList(),
       if (strongholdTier != StrongholdTier.standard)

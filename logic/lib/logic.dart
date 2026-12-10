@@ -75,6 +75,7 @@ export 'src/township_state.dart';
 export 'src/township_update.dart';
 // Types
 export 'src/types/bank_tabs.dart';
+export 'src/types/combat_event_state.dart';
 export 'src/types/drop.dart';
 export 'src/types/equipment.dart';
 export 'src/types/equipment_sets.dart';

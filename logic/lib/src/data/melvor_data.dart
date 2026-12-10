@@ -65,6 +65,7 @@ class MelvorData {
     final bankSortEntries = <DisplayOrderEntry>[];
     final equipmentSlots = <EquipmentSlotDef>[];
     final randomMonsterPools = <MelvorId, List<MelvorId>>{};
+    final combatEvents = <CombatEvent>[];
 
     final namespaces = {for (final file in dataFiles) file['namespace']};
     _expansions = {
@@ -124,6 +125,16 @@ class MelvorData {
 
       // Strongholds (not skill-based)
       strongholds.addAll(parseStrongholds(json, namespace: namespace));
+
+      // Combat events (Impending Darkness)
+      for (final eventJson in data['combatEvents'] as List<dynamic>? ?? []) {
+        combatEvents.add(
+          CombatEvent.fromJson(
+            eventJson as Map<String, dynamic>,
+            namespace: namespace,
+          ),
+        );
+      }
 
       // Slayer areas (not skill-based, at data root)
       slayerAreas.addAll(parseSlayerAreas(json, namespace: namespace));
@@ -229,6 +240,7 @@ class MelvorData {
       dungeons: _dungeons,
       strongholds: _strongholds,
       randomMonsterPools: randomMonsterPools,
+      events: combatEvents,
     );
 
     // Build slayer registry
