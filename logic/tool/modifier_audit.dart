@@ -10,9 +10,14 @@
 //   dart run tool/modifier_audit.dart --all    # every modifier, read or not
 //
 // A modifier counts as read when another Dart file under logic/lib,
-// logic/bin or ui/lib calls its accessor (`.name`), or names it in a
-// string literal (`actionModifier('name', ...)`), or when the data names it
-// in a field the code reads modifiers through (see [_namedByDataFields]).
+// logic/bin or ui/lib calls its accessor (`.name`), names it in a string
+// literal (`actionModifier('name', ...)`) or builds it in one
+// (`modifier('${style}MaxHit')`, see [modifierNameTemplates]), uses the
+// accessor bare inside an extension on the modifier accessors, or when the
+// data names it where the code reads modifiers by name: a field such as a
+// constellation's `masteryXPModifier` (see [_namedByDataFields]), or a combat
+// effect expression the effect engine evaluates (`s.modifier.healWhenStunned`,
+// see [modifiersInExpressions]).
 // ignore_for_file: avoid_print
 
 import 'dart:io';
@@ -97,7 +102,7 @@ Future<List<ModifierUsage>> auditModifiers(List<dynamic> packages) async {
 
   final accessorSource = await File(_accessorsPath).readAsString();
   final accessors = accessorsByModifier(accessorSource);
-  final readerSource = await _readerSource();
+  final readerSource = ReaderSource(await _readerSource());
 
   final names = {...scopes.keys, ...accessors.keys}.toList()..sort();
   return [
@@ -117,15 +122,110 @@ Future<List<ModifierUsage>> auditModifiers(List<dynamic> packages) async {
   ];
 }
 
-/// Whether [source] reads the modifier [name] through its [accessor] or by
-/// naming it in a string literal.
+/// The reader code, with what [isModifierRead] looks for beyond plain
+/// calls and literals worked out once.
+class ReaderSource {
+  ReaderSource(this.text)
+    : templates = modifierNameTemplates(text),
+      accessorExtensions = accessorExtensionBodies(text);
+
+  /// Every reader file's text.
+  final String text;
+
+  /// Modifier names the code builds in interpolated strings.
+  final List<RegExp> templates;
+
+  /// The bodies of extensions on the modifier accessors, where an accessor
+  /// is used without a receiver.
+  final String accessorExtensions;
+}
+
+/// Whether [source] reads the modifier [name]: through its [accessor], by
+/// naming it in a string literal, by building it in an interpolated string,
+/// or through a bare accessor in an extension on the modifier accessors.
 bool isModifierRead({
   required String name,
   required String accessor,
-  required String source,
-}) =>
-    RegExp('\\.${RegExp.escape(accessor)}\\b').hasMatch(source) ||
-    source.contains("'$name'");
+  required ReaderSource source,
+}) {
+  final escaped = RegExp.escape(accessor);
+  return RegExp('\\.$escaped\\b').hasMatch(source.text) ||
+      source.text.contains("'$name'") ||
+      RegExp('\\b$escaped\\b').hasMatch(source.accessorExtensions) ||
+      source.templates.any((template) => template.hasMatch(name));
+}
+
+/// The modifier names [source] builds in single-quoted interpolated
+/// strings, as patterns: `'${style}MaxHit'` matches `meleeMaxHit`.
+///
+/// Only strings that could be a modifier name count: the literal parts are
+/// identifier characters and at least four long, so `'$a$b'` or
+/// `'${x}.json'` match nothing. An interpolation at the start stands for a
+/// lowercase-first word, one later for a capitalized one, and adjacent
+/// interpolations for one word (`'${b[0].toLowerCase()}${b.substring(1)}'`).
+List<RegExp> modifierNameTemplates(String source) {
+  final literal = RegExp(r"'((?:[^'\\\n]|\\.)*\$(?:[^'\\\n]|\\.)*)'");
+  final interpolation = RegExp(r'\$\{[^}]*\}|\$[A-Za-z_]\w*');
+  final identifier = RegExp(r'^\w*$');
+  final templates = <String>{};
+  for (final match in literal.allMatches(source)) {
+    final text = match.group(1)!;
+    final pattern = StringBuffer('^');
+    var literalLength = 0;
+    var valid = true;
+    var position = 0;
+    var lastWasInterpolation = false;
+    for (final part in interpolation.allMatches(text)) {
+      final before = text.substring(position, part.start);
+      if (!identifier.hasMatch(before)) {
+        valid = false;
+        break;
+      }
+      if (before.isNotEmpty || !lastWasInterpolation) {
+        pattern
+          ..write(RegExp.escape(before))
+          ..write(
+            pattern.length == 1 && before.isEmpty
+                ? '[a-z][A-Za-z0-9]*'
+                : '[A-Z][A-Za-z0-9]*',
+          );
+      }
+      literalLength += before.length;
+      position = part.end;
+      lastWasInterpolation = true;
+    }
+    final after = text.substring(position);
+    if (!valid || !identifier.hasMatch(after)) continue;
+    literalLength += after.length;
+    if (literalLength < 4) continue;
+    pattern
+      ..write(RegExp.escape(after))
+      ..write(r'$');
+    templates.add(pattern.toString());
+  }
+  return [for (final template in templates) RegExp(template)];
+}
+
+/// The bodies of `extension ... on ModifierAccessors` (or
+/// `ModifierProvider`) declarations in [source], joined.
+String accessorExtensionBodies(String source) {
+  final header = RegExp(
+    r'extension\s+\w*\s*on\s+(?:ModifierAccessors|ModifierProvider)\b[^{]*\{',
+  );
+  final bodies = StringBuffer();
+  for (final match in header.allMatches(source)) {
+    var depth = 1;
+    var i = match.end;
+    while (i < source.length && depth > 0) {
+      final char = source[i];
+      if (char == '{') depth++;
+      if (char == '}') depth--;
+      i++;
+    }
+    bodies.writeln(source.substring(match.end, i));
+  }
+  return bodies.toString();
+}
 
 /// Maps each modifier name in the generated [source] to its accessor.
 Map<String, String> accessorsByModifier(String source) {
@@ -149,12 +249,22 @@ void _collectNamedByData(dynamic json, Set<String> names) {
         _collectNamedByData(value, names);
       }
     }
+  } else if (json is String) {
+    names.addAll(modifiersInExpressions(json));
   } else if (json is List) {
     for (final item in json) {
       _collectNamedByData(item, names);
     }
   }
 }
+
+/// The modifiers a combat effect expression in [text] reads
+/// (`floor(s.modifier.healWhenStunned * ...)`,
+/// `t.modifier.melvorD:decreaseEnemyEvasionOnStun`): the effect engine
+/// evaluates these by name (`CharacterProperty.modifier`).
+Iterable<String> modifiersInExpressions(String text) => RegExp(
+  r'\bmodifier\.(?:\w+:)?(\w+)',
+).allMatches(text).map((match) => match.group(1)!);
 
 /// Every reader Dart file's text, the generated accessors left out.
 Future<String> _readerSource() async {
