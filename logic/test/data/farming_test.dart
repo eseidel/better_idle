@@ -461,14 +461,14 @@ void main() {
       (stateWith, _) = stateWith.harvestCrop(plotId, Random(42));
       final quantityWith = stateWith.inventory.countOfItem(product);
 
-      // Calculate expected values
-      // Base quantity * category multiplier = base (e.g., 1 * 3 = 3)
-      // Without bonus: base * 1.0 = 3
-      // 50% bonus: base * 1.5 = 4.5 -> rounds to 5
-      final baseQuantity = allotmentCrop.baseQuantity;
+      // Skill.modifyPrimaryProductQuantity: mastery level 1 adds 0.4 to the
+      // base quantity, compost raises it by a percentage, it is floored, then
+      // Farming's harvest multiplier applies.
+      // Without bonus: floor(5.4) * 2 = 10. With +50%: floor(8.1) * 2 = 16.
+      final baseQuantity = allotmentCrop.baseQuantity + 0.4;
       final multiplier = allotmentCategory.harvestMultiplier;
-      final expectedWithout = baseQuantity * multiplier;
-      final expectedWith = (baseQuantity * multiplier * 1.5).round();
+      final expectedWithout = baseQuantity.floor() * multiplier;
+      final expectedWith = (baseQuantity * 1.5).floor() * multiplier;
 
       expect(quantityWithout, expectedWithout);
       expect(quantityWith, expectedWith);
@@ -1015,11 +1015,21 @@ void main() {
         },
       );
 
-      final expectedMasteryXp = state.masteryXpPerAction(allotmentCrop);
-      expect(expectedMasteryXp, greaterThan(0));
-
       // Seed 2 succeeds the 50% harvest roll; a failed harvest awards nothing.
       final (after, _) = state.harvestCrop(allotmentPlotId, Random(2));
+
+      // Farming.harvestPlot: mastery for growth time x quantity / divider.
+      final product = testItems.byId(allotmentCrop.productId);
+      final quantity = after.inventory.countOfItem(product);
+      final growthSeconds = state.cropGrowthTicks(allotmentCrop) / 10;
+      final expectedMasteryXp = state.masteryXpPerAction(
+        allotmentCrop,
+        actionTime: growthSeconds * quantity / allotmentCrop.masteryXPDivider,
+      );
+      expect(
+        expectedMasteryXp,
+        greaterThan(state.masteryXpPerAction(allotmentCrop)),
+      );
 
       expect(after.actionState(allotmentCrop.id).masteryXp, expectedMasteryXp);
       expect(
@@ -1052,4 +1062,99 @@ void main() {
       expect(after.skillState(Skill.farming).masteryPoolXp, 0);
     });
   });
+
+  // Farming.harvestPlot runs the shared skill formulas over the crop's own
+  // mastery and pool bonuses (farming2.js, skill.js).
+  group('Melvor harvest formulas', () {
+    late FarmingCrop potatoes;
+    late FarmingCategory allotments;
+    late MelvorId plotId;
+
+    setUpAll(() {
+      allotments = testRegistries.farmingCategories.firstWhere(
+        (c) => c.name == 'Allotments',
+      );
+      potatoes = testRegistries.farming
+          .cropsForCategory(allotments.id)
+          .firstWhere((c) => c.unlockLevel == 1);
+      plotId = testRegistries.farming.initialPlots().first;
+    });
+
+    GlobalState atMastery(int level) => GlobalState.test(
+      testRegistries,
+      actionStates: {
+        potatoes.id: ActionState(masteryXp: startXpForLevel(level)),
+      },
+      plotStates: {
+        plotId: PlotState(cropId: potatoes.id, growthTicksRemaining: 0),
+      },
+    );
+
+    test('mastery 99 multiplies the harvest', () {
+      // modifyPrimaryProductQuantity: 5 base + 0.4 x 99 mastery = 44.6,
+      // +20% (mastery 99) = 53.52, floored, then x2 (Allotments).
+      expect(
+        atMastery(99).rollHarvestQuantity(potatoes, allotments, Random(1)),
+        106,
+      );
+      expect(
+        atMastery(1).rollHarvestQuantity(potatoes, allotments, Random(1)),
+        10,
+      );
+    });
+
+    test('mastery 99 takes 10% off the growth time', () {
+      // getRecipeInterval: the mastery 99 skillInterval of -10%.
+      expect(atMastery(1).cropGrowthTicks(potatoes), potatoes.growthTicks);
+      expect(
+        atMastery(99).cropGrowthTicks(potatoes),
+        (potatoes.growthTicks * 0.9).round(),
+      );
+    });
+
+    test('seeds return only once farmingSeedReturn is above 1', () {
+      final seed = testItems.byId(potatoes.seedId);
+      int seedsFrom(GlobalState state, int randomSeed) {
+        final (after, _) = state.harvestCrop(plotId, Random(randomSeed));
+        return after.inventory.countOfItem(seed);
+      }
+
+      // Mastery 1 gives a farmingSeedReturn of 0.07: never a seed.
+      for (var i = 0; i < 20; i++) {
+        expect(seedsFrom(atMastery(1), i), 0);
+      }
+      // Mastery 99 gives 0.067 x 99 + 1.4 = 8: round(random x 8) seeds.
+      final returned = [
+        for (var i = 0; i < 40; i++) seedsFrom(atMastery(99), i),
+      ];
+      expect(returned, everyElement(inInclusiveRange(0, 8)));
+      expect(returned.any((count) => count > 4), isTrue);
+    });
+
+    test('a harvest can find a mastery token', () {
+      final tokenDrop = testRegistries.drops.masteryTokenForSkill(
+        Skill.farming,
+      )!;
+      final token = tokenDrop.rollWithContext(
+        testItems,
+        _AlwaysRolls(),
+        unlockedActions: 1,
+      )!;
+      // With every roll succeeding the token always drops.
+      final (after, _) = atMastery(1).harvestCrop(plotId, _AlwaysRolls());
+      expect(after.inventory.countOfItem(token.item), greaterThan(0));
+    });
+  });
+}
+
+/// A [Random] whose every roll succeeds: nextDouble is always 0.
+class _AlwaysRolls implements Random {
+  @override
+  double nextDouble() => 0;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => true;
 }

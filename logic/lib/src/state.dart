@@ -1886,6 +1886,28 @@ class GlobalState {
                 : synergy.appliesTo(consumesOnType))
         ? synergy
         : null;
+    return _masterableModifierProvider(
+      action,
+      conditionContext: conditionContext,
+      synergy: applicableSynergy,
+    );
+  }
+
+  /// A ModifierProvider for [action], which resolves its mastery and pool
+  /// bonuses, for actions the player does not perform such as a farming
+  /// crop.
+  ModifierProvider createMasterableModifierProvider(Masterable action) =>
+      _masterableModifierProvider(
+        action,
+        conditionContext: ConditionContext.empty,
+        synergy: null,
+      );
+
+  ModifierProvider _masterableModifierProvider(
+    Masterable action, {
+    required ConditionContext conditionContext,
+    required SummoningSynergy? synergy,
+  }) {
     return ModifierProvider(
       registries: registries,
       table: modifierTable,
@@ -1896,7 +1918,7 @@ class GlobalState {
       actionStateGetter: actionState,
       skillStateGetter: skillState,
       agility: agility,
-      activeSynergy: applicableSynergy,
+      activeSynergy: synergy,
       currentActionId: action.id,
       realm: action.placement.realm,
       conditionContext: _withStateContext(conditionContext),
@@ -3130,8 +3152,14 @@ class GlobalState {
   ///
   /// With [modifiers] (the action's own) the mastery XP bonuses apply
   /// ([masteryXpBonusPercent]); without, this is the base amount, which is
-  /// all the solver's rate estimates need.
-  int masteryXpPerAction(Masterable action, {ModifierAccessors? modifiers}) {
+  /// all the solver's rate estimates need. [actionTime] (seconds) replaces
+  /// the action's own mastery time, for a harvest whose mastery scales with
+  /// growth time and quantity.
+  int masteryXpPerAction(
+    Masterable action, {
+    ModifierAccessors? modifiers,
+    double? actionTime,
+  }) {
     final realm = action.placement.realm;
     return calculateMasteryXpPerAction(
       registries: registries,
@@ -3145,6 +3173,7 @@ class GlobalState {
       bonus: modifiers == null
           ? 0
           : masteryXpBonusPercent(action, modifiers) / 100,
+      actionTime: actionTime,
     );
   }
 
@@ -4580,6 +4609,122 @@ class GlobalState {
     return (copyWith(inventory: currentInventory), result);
   }
 
+  /// How long [crop] takes to grow with the player's interval modifiers, in
+  /// ticks: mastery 99 and the 95% pool bonus each take 10% off (Melvor:
+  /// `Farming.getRecipeInterval`, `Skill.modifyInterval`).
+  Tick cropGrowthTicks(FarmingCrop crop) {
+    final modifiers = createMasterableModifierProvider(crop);
+    final skillId = Skill.farming.id;
+    final actionId = crop.id.localId;
+    final percent = modifiers.skillInterval(
+      skillId: skillId,
+      actionId: actionId,
+    );
+    final flatMs = modifiers.flatSkillInterval(
+      skillId: skillId,
+      actionId: actionId,
+    );
+    final ms =
+        crop.growthDuration.inMilliseconds * (1 + percent / 100) + flatMs;
+    return max(msToTicks(_minimumIntervalMs), msToTicks(ms));
+  }
+
+  /// Shortest interval any skill action can have (Skill.modifyInterval).
+  static const int _minimumIntervalMs = 250;
+
+  /// Rolls how many of [crop]'s product a harvest gives, with compost
+  /// adding [compostBonusPercent] to the base quantity (Melvor:
+  /// `Skill.modifyPrimaryProductQuantity`, with Farming's harvest
+  /// multiplier applied after doubling).
+  int rollHarvestQuantity(
+    FarmingCrop crop,
+    FarmingCategory category,
+    Random random, {
+    int compostBonusPercent = 0,
+  }) {
+    final modifiers = createMasterableModifierProvider(crop);
+    final skillId = Skill.farming.id;
+    final actionId = crop.id.localId;
+    final categoryId = crop.categoryId;
+    bool roll(num percent) =>
+        percent > 0 && random.nextDouble() * 100 < percent;
+
+    var quantity =
+        crop.baseQuantity +
+        modifiers.flatBasePrimaryProductQuantity(
+          skillId: skillId,
+          actionId: actionId,
+          categoryId: categoryId,
+        );
+    if (roll(
+      modifiers.flatBasePrimaryProductQuantityChance(skillId: skillId),
+    )) {
+      quantity += 1;
+    }
+    final percent =
+        modifiers.basePrimaryProductQuantity(
+          skillId: skillId,
+          actionId: actionId,
+        ) +
+        compostBonusPercent;
+    var count = (quantity * (1 + percent / 100)).floor();
+
+    final doubling =
+        modifiers.globalItemDoublingChance +
+        modifiers.skillItemDoublingChance(
+          skillId: skillId,
+          actionId: actionId,
+          categoryId: categoryId,
+        );
+    if (roll(min(doubling, 100))) count *= 2;
+    final doublings =
+        modifiers.doubleItemsSkill(
+          skillId: skillId,
+          actionId: actionId,
+          categoryId: categoryId,
+        ) +
+        modifiers.bypassDoubleItemsSkill(skillId: skillId);
+    if (doublings > 0) count *= 1 << doublings;
+    count *= category.harvestMultiplier;
+
+    count += max(
+      0,
+      modifiers.flatAdditionalPrimaryProductQuantity(skillId: skillId),
+    );
+    if (roll(modifiers.additionalPrimaryProductChance(skillId: skillId))) {
+      count += 1;
+    }
+    if (roll(modifiers.additional2PrimaryProductChance(skillId: skillId))) {
+      count += 2;
+    }
+    for (final (extra, chance) in [
+      (
+        3,
+        modifiers.additional3PrimaryProductChance(
+          skillId: skillId,
+          categoryId: categoryId,
+        ),
+      ),
+      (
+        5,
+        modifiers.additional5PrimaryProductChance(
+          skillId: skillId,
+          categoryId: categoryId,
+        ),
+      ),
+      (
+        8,
+        modifiers.additional8PrimaryProductChance(
+          skillId: skillId,
+          categoryId: categoryId,
+        ),
+      ),
+    ]) {
+      if (roll(chance)) count += extra;
+    }
+    return max(1, count);
+  }
+
   /// Plants a crop in a plot.
   /// Uses countdown pattern - no currentTick parameter needed.
   GlobalState plantCrop(MelvorId plotId, FarmingCrop crop) {
@@ -4634,7 +4779,7 @@ class GlobalState {
     // Preserve any compost that was applied before planting
     final newPlotState = PlotState(
       cropId: crop.id,
-      growthTicksRemaining: crop.growthTicks,
+      growthTicksRemaining: cropGrowthTicks(crop),
       compostItems: currentPlotState.compostItems,
     );
 
@@ -4732,10 +4877,8 @@ class GlobalState {
       throw StateError('Category ${crop.categoryId} not found');
     }
 
-    // Create modifier provider for farming modifiers
-    final modifiers = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
+    // Modifiers for this crop, including its mastery and pool bonuses.
+    final modifiers = createMasterableModifierProvider(crop);
 
     // Check success chance (50% base + compost value)
     final successChance = (50 + plotState.compostApplied) / 100.0;
@@ -4778,16 +4921,12 @@ class GlobalState {
       );
     }
 
-    // Calculate harvest quantity
-    final baseQuantity = crop.baseQuantity;
-    final multiplier = category.harvestMultiplier;
-    // harvestBonusApplied is a percentage (e.g., 10 = +10%)
-    final harvestBonus = 1.0 + (plotState.harvestBonusApplied / 100.0);
-    final masteryLevel = actionState(cropId).masteryLevel;
-    final masteryBonus = 1.0 + (masteryLevel * 0.002); // +0.2% per level
-
-    final quantity = (baseQuantity * multiplier * harvestBonus * masteryBonus)
-        .round();
+    final quantity = rollHarvestQuantity(
+      crop,
+      category,
+      random,
+      compostBonusPercent: plotState.harvestBonusApplied,
+    );
 
     // Add harvested items to inventory
     var newInventory = inventory.adding(ItemStack(product, count: quantity));
@@ -4797,24 +4936,12 @@ class GlobalState {
       ItemStack(product, count: quantity),
     );
 
-    // Roll for seed return if category allows
-    if (category.returnSeeds) {
+    // Seeds come back as a round(random * farmingSeedReturn) count, which
+    // mastery raises to about 8 at level 99 (Farming.harvestPlot).
+    final maxSeeds = modifiers.farmingSeedReturn(actionId: crop.id.localId);
+    if (category.returnSeeds && maxSeeds > 1) {
       final seed = registries.items.byId(crop.seedId);
-      const baseChance = 0.30; // 30% base chance
-      final masteryChanceBonus = masteryLevel * 0.002; // +0.2% per level
-      // farmingSeedReturn adds percentage points to seed return chance
-      final seedReturnBonus = modifiers
-          .farmingSeedReturn(actionId: crop.id.localId)
-          .toPercent();
-      var seedsReturned = 0;
-
-      for (var i = 0; i < quantity; i++) {
-        if (random.nextDouble() <
-            baseChance + masteryChanceBonus + seedReturnBonus) {
-          seedsReturned++;
-        }
-      }
-
+      final seedsReturned = (random.nextDouble() * maxSeeds).round();
       if (seedsReturned > 0) {
         newInventory = newInventory.adding(
           ItemStack(seed, count: seedsReturned),
@@ -4842,9 +4969,13 @@ class GlobalState {
       changes = changes.addingSkillLevel(Skill.farming, oldLevel, newLevel);
     }
 
-    // Award mastery XP (and the matching mastery pool XP) exactly like every
-    // other skill does per completed action.
-    final masteryXpAmount = newState.masteryXpPerAction(crop);
+    // Mastery XP counts the growth time once per harvested item, over the
+    // category's divider (Farming.harvestPlot).
+    final growthSeconds = cropGrowthTicks(crop) * msPerTick / 1000;
+    final masteryXpAmount = newState.masteryXpPerAction(
+      crop,
+      actionTime: growthSeconds * quantity / max(1, crop.masteryXPDivider),
+    );
     newState = newState
         .addActionMasteryXp(cropId, masteryXpAmount)
         .addSkillMasteryXp(
@@ -4852,10 +4983,23 @@ class GlobalState {
           masteryPoolXpForMasteryXp(masteryXpAmount),
         );
 
+    // A harvest can find a mastery token, like any other skill action.
+    final token = rollMasteryToken(
+      registries,
+      Skill.farming,
+      unlockedActions: newState.unlockedActionsCount(Skill.farming),
+      modifiers: modifiers,
+      random: random,
+    );
+    if (token != null) {
+      newState = newState.copyWith(inventory: newState.inventory.adding(token));
+      changes = changes.adding(token);
+    }
+
     // Farming rolls pets once per harvest, using the crop's growth time.
     final pets = newState.rollSkillPets(
       Skill.farming,
-      intervalSeconds: crop.growthDuration.inMilliseconds / 1000,
+      intervalSeconds: growthSeconds,
       random: random,
     );
     if (pets.isNotEmpty) {
@@ -6219,4 +6363,28 @@ class AgilityBuildCosts {
 
   final Map<Currency, int> currencies;
   final Map<MelvorId, int> items;
+}
+
+/// Rolls [skill]'s mastery token for one completed action, or null when
+/// none drops. The chance grows with [unlockedActions] and offItemChance;
+/// flatMasteryTokens adds tokens to a drop (Melvor: `rollForMasteryTokens`).
+ItemStack? rollMasteryToken(
+  Registries registries,
+  Skill skill, {
+  required int unlockedActions,
+  required ModifierAccessors modifiers,
+  required Random random,
+}) {
+  final drop = registries.drops.masteryTokenForSkill(skill);
+  if (drop == null) return null;
+  final token = drop.rollWithContext(
+    registries.items,
+    random,
+    unlockedActions: unlockedActions,
+    chanceMultiplier: 1.0 + modifiers.offItemChance / 100.0,
+  );
+  if (token == null) return null;
+  final flatBonus = modifiers.flatMasteryTokens;
+  if (flatBonus <= 0) return token;
+  return ItemStack(token.item, count: token.count + flatBonus);
 }
