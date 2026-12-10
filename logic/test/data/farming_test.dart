@@ -1088,13 +1088,15 @@ void main() {
       // Seed 2 succeeds the 50% harvest roll; a failed harvest awards nothing.
       final (after, _) = state.harvestCrop(allotmentPlotId, Random(2));
 
-      // Farming.harvestPlot: mastery for growth time x quantity / divider.
+      // Farming.harvestPlot: mastery for growth time x quantity / divider,
+      // with the growth time in seconds read as milliseconds.
       final product = testItems.byId(allotmentCrop.productId);
       final quantity = after.inventory.countOfItem(product);
       final growthSeconds = state.cropGrowthTicks(allotmentCrop) / 10;
       final expectedMasteryXp = state.masteryXpPerAction(
         allotmentCrop,
-        actionTime: growthSeconds * quantity / allotmentCrop.masteryXPDivider,
+        actionTime:
+            growthSeconds / 1000 * quantity / allotmentCrop.masteryXPDivider,
       );
       expect(
         expectedMasteryXp,

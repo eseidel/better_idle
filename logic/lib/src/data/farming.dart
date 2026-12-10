@@ -248,11 +248,14 @@ class FarmingCrop extends Action implements Masterable {
   /// The category's `masteryXPDivider`, copied in at parse time.
   final int masteryXPDivider;
 
-  /// Mastery charges growth time divided by the category divider, which puts
-  /// multi-hour trees and short allotments on a comparable scale.
+  /// The seconds each harvested item charges for mastery XP: the growth
+  /// time over the category divider, in thousandths. Melvor keeps a plot's
+  /// growth time in seconds but its mastery XP formula reads milliseconds
+  /// (Farming.harvestPlot), so a harvest counts as a thousandth of its
+  /// growth time.
   @override
   double get masteryActionTime =>
-      growthDuration.inSeconds / max(1, masteryXPDivider);
+      growthDuration.inMilliseconds / 1e6 / max(1, masteryXPDivider);
 
   /// Growth time in ticks.
   int get growthTicks => ticksFromDuration(growthDuration);
