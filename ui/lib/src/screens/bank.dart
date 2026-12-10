@@ -945,6 +945,12 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               const SizedBox(height: 16),
               _ReadItemSection(item: itemData),
             ],
+            if (itemData.id == eightItemId) ...[
+              const SizedBox(height: 32),
+              const Divider(),
+              const SizedBox(height: 16),
+              const _UseEightSection(),
+            ],
             // Show Bury buttons for bones
             if (itemData.isBone) ...[
               const SizedBox(height: 32),
@@ -1270,6 +1276,47 @@ class _ReadItemSection extends StatelessWidget {
               if (content != null) showReadableDialog(context, content);
             },
             child: Text(alreadyRead ? 'Read again' : 'Read'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Uses one "8" for a 1 in 8 chance of eight more (Melvor's "Use 8").
+class _UseEightSection extends StatelessWidget {
+  const _UseEightSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final messenger = ScaffoldMessenger.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Use 8', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Text(
+          'Use one up for a 1 in 8 chance of getting eight back.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: context.state.inventory.countById(eightItemId) < 1
+                ? null
+                : () => context.dispatch(
+                    UseEightAction(
+                      onResult: ({required won}) => messenger
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: Text(won ? 'Eight more 8s!' : 'Nothing.'),
+                          ),
+                        ),
+                    ),
+                  ),
+            child: const Text('Use'),
           ),
         ),
       ],
