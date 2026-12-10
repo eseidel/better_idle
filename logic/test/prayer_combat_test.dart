@@ -256,4 +256,57 @@ void main() {
       expect(healedWith - healedWithout, 10);
     });
   });
+
+  group('points from combat', () {
+    test('flatPrayerPointsPerMonsterKill pays each kill '
+        '(Player.rewardPrayerPointsForKill)', () {
+      final ring = _ring('Kill Ring', 'flatPrayerPointsPerMonsterKill', 3);
+      final after = _run(
+        fighter(points: 0, equipment: _wearing(ring), monster: 'Chicken'),
+        600,
+      );
+      final kills = after.statistics.totalMonsterKills;
+      expect(kills, greaterThan(0));
+      expect(after.prayerPoints, 3 * kills);
+    });
+
+    test('flatSoulPointsPerMonsterKill pays soul points per kill', () {
+      final ring = _ring('Soul Ring', 'flatSoulPointsPerMonsterKill', 2);
+      final after = _run(
+        fighter(points: 0, equipment: _wearing(ring), monster: 'Chicken'),
+        600,
+      );
+      expect(after.prayer.soulPoints, 2 * after.statistics.totalMonsterKills);
+      expect(after.prayerPoints, 0);
+    });
+
+    test('flatPrayerPointsWhenHit and flatSoulPointsWhenHit pay each hit '
+        'taken (Player.onBeingHit)', () {
+      GlobalState hitFor(String modifier) => _run(
+        fighter(
+          points: 0,
+          equipment: _wearing(_ring('Hit Ring', modifier, 1)),
+          strong: false,
+        ),
+        600,
+      );
+      final prayed = hitFor('flatPrayerPointsWhenHit');
+      final hits = prayed.prayerPoints;
+      expect(hits, greaterThan(0));
+      expect(
+        prayed.statistics.generalStat(GeneralStat.damageTaken),
+        greaterThan(0),
+      );
+      final souled = hitFor('flatSoulPointsWhenHit');
+      // Same seed, same fight: one soul point for each of the same hits.
+      expect(souled.prayer.soulPoints, hits);
+      expect(souled.prayerPoints, 0);
+    });
+
+    test('without the modifiers combat pays no points', () {
+      final after = _run(fighter(points: 0, strong: false), 600);
+      expect(after.prayerPoints, 0);
+      expect(after.prayer.soulPoints, 0);
+    });
+  });
 }

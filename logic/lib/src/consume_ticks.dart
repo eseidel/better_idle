@@ -2918,6 +2918,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     final isOnSlayerTask =
         slayerTask != null && slayerTask.monsterId == action.id.localId;
 
+    // Player.rewardPrayerPointsForKill (Player.rewardForKill runs for
+    // event kills too).
+    builder
+      ..addPrayerPoints(max(0, combatModifiers.flatPrayerPointsPerMonsterKill))
+      ..addSoulPoints(max(0, combatModifiers.flatSoulPointsPerMonsterKill));
+
     if (!isEvent) {
       _dropKillRewards(
         builder,
@@ -3238,7 +3244,10 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       health = health.takeDamage(reducedDamage);
       builder
         ..setHealth(health)
-        ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage);
+        ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage)
+        // Player.onBeingHit: points for every hit taken.
+        ..addPrayerPoints(max(0, defenceModifiers.flatPrayerPointsWhenHit))
+        ..addSoulPoints(max(0, defenceModifiers.flatSoulPointsWhenHit));
       // Player.onBeingHit: currency per point of resistance.
       if (defenceModifiers.anyCurrencyModifier(
             'flatCurrencyGainWhenHitBasedOnResistance',
