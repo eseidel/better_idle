@@ -50,7 +50,7 @@ import 'package:meta/meta.dart';
 /// measurement runs without it, and its income is added analytically.
 @immutable
 class RateKey {
-  RateKey(GlobalState state, SkillAction action, {bool includeLevel = true})
+  RateKey(GlobalState state, Action action, {bool includeLevel = true})
     : actionId = action.id,
       recipeIndex = state.actionState(action.id).selectedRecipeIndex,
       skillLevel = includeLevel
