@@ -1988,8 +1988,26 @@ class _UpgradeSection extends StatefulWidget {
 }
 
 class _UpgradeSectionState extends State<_UpgradeSection> {
-  ItemUpgrade? _selectedUpgrade;
   double _upgradeCount = 1;
+
+  /// Where the upgrade last picked for this item is remembered, so an item
+  /// with several upgrades reopens on the player's usual one.
+  String get _upgradeKey => 'bankUpgrade.${widget.item.id.toJson()}';
+
+  ItemUpgrade? _pickedFrom(List<ItemUpgrade> upgrades) {
+    final picked = uiPreferences.getString(_upgradeKey);
+    return upgrades.firstWhereOrNull(
+      (u) => u.upgradedItemId.toJson() == picked,
+    );
+  }
+
+  void _pick(ItemUpgrade? upgrade) => setState(() {
+    uiPreferences.setString(
+      _upgradeKey,
+      upgrade?.upgradedItemId.toJson() ?? '',
+    );
+    _upgradeCount = 1;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2002,7 +2020,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
 
     // If only one upgrade, auto-select it
     final upgrade =
-        _selectedUpgrade ?? (upgrades.length == 1 ? upgrades.first : null);
+        _pickedFrom(upgrades) ?? (upgrades.length == 1 ? upgrades.first : null);
 
     // Show upgrade picker if multiple upgrades available and none selected
     if (upgrade == null && upgrades.length > 1) {
@@ -2082,7 +2100,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
         if (upgrades.length > 1) ...[
           const SizedBox(height: 8),
           TextButton(
-            onPressed: () => setState(() => _selectedUpgrade = null),
+            onPressed: () => _pick(null),
             child: const Text('Choose different upgrade'),
           ),
         ],
@@ -2119,10 +2137,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
                   : 'Cannot afford',
             ),
             enabled: maxAffordable > 0,
-            onTap: () => setState(() {
-              _selectedUpgrade = upgrade;
-              _upgradeCount = 1;
-            }),
+            onTap: () => _pick(upgrade),
           );
         }),
       ],

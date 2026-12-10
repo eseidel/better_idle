@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -38,5 +39,47 @@ void main() {
     await t.tap(find.byTooltip('Bronze Dagger'));
     await t.tap(find.textContaining('Equip in'));
     expect(t.store.state.equipment.gearInSlot(EquipmentSlot.weapon), dagger);
+  });
+
+  testScreen('an item reopens on the upgrade picked for it last', (t) async {
+    final items = t.registries.items;
+    // An item that two upgrades use, neither needing Herblore mastery.
+    final byItem = <MelvorId, List<ItemUpgrade>>{};
+    for (final upgrade in t.registries.itemUpgrades.all) {
+      if (upgrade.isDowngrade || items.byId(upgrade.upgradedItemId).isPotion) {
+        continue;
+      }
+      for (final cost in upgrade.itemCosts) {
+        byItem.putIfAbsent(cost.itemId, () => []).add(upgrade);
+      }
+    }
+    final MapEntry(key: rootId, value: choices) = byItem.entries.firstWhere(
+      (e) => e.value.length > 1,
+    );
+    final root = items.byId(rootId);
+    final picked = choices[1];
+    final pickedItem = items.byId(picked.upgradedItemId);
+    final state = t.state(
+      inventory: Inventory.fromItems(items, [
+        for (final id in {
+          for (final upgrade in choices)
+            for (final cost in upgrade.itemCosts) cost.itemId,
+        })
+          ItemStack(items.byId(id), count: 1000),
+      ]),
+      currencies: {for (final c in Currency.values) c: 1000000000},
+    );
+    await t.pumpRoute('/bank', state);
+
+    await t.tap(find.byTooltip(root.name));
+    expect(find.text('Choose an upgrade:'), findsOneWidget);
+    await t.tap(find.widgetWithText(ListTile, pickedItem.name));
+    expect(find.text('Choose different upgrade'), findsOneWidget);
+
+    await t.goTo('/woodcutting');
+    await t.goTo('/bank');
+    await t.tap(find.byTooltip(root.name));
+    expect(find.text('Choose an upgrade:'), findsNothing);
+    expect(find.text('Choose different upgrade'), findsOneWidget);
   });
 }
