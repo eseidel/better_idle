@@ -128,9 +128,10 @@ class _BankPageState extends State<BankPage> {
     final inventory = context.state.inventory;
     // Build list of selected stacks (items with current counts from inventory)
     final selectedStacks = <ItemStack>[];
+    final tabs = context.state.bankTabs;
     for (final item in _selectedItems) {
       final stack = inventory.items.firstWhereOrNull((s) => s.item == item);
-      if (stack != null) {
+      if (stack != null && !tabs.isLocked(item.id)) {
         selectedStacks.add(stack);
       }
     }
@@ -154,6 +155,35 @@ class _BankPageState extends State<BankPage> {
     }
   }
 
+  bool get _allSelectedLocked =>
+      _selectedItems.isNotEmpty &&
+      _selectedItems.every((i) => context.state.bankTabs.isLocked(i.id));
+
+  void _toggleSelectedLock() {
+    context.dispatch(
+      SetItemsLockedAction(
+        items: _selectedItems.toList(),
+        locked: !_allSelectedLocked,
+      ),
+    );
+    _exitSelectionMode();
+  }
+
+  Future<void> _moveSelectedToTab() async {
+    final tab = await showModalBottomSheet<int>(
+      context: context,
+      builder: (_) => _TabPickerSheet(
+        tabCount: context.state.bankTabs.tabCount,
+        currentTab: context.state.bankTabs.selectedTab,
+      ),
+    );
+    if (tab == null || !mounted) return;
+    context.dispatch(
+      MoveItemsToBankTabAction(items: _selectedItems.toList(), tab: tab),
+    );
+    _exitSelectionMode();
+  }
+
   void _clearSelection() {
     setState(() {
       _selectedStack = null;
@@ -168,7 +198,12 @@ class _BankPageState extends State<BankPage> {
     final inventoryCapacity = state.inventoryCapacity;
     final isWide = _isWide;
 
-    final filteredStacks = _filterStacks(context.state.inventory.items);
+    final tabs = state.bankTabs;
+    final selectedTab = tabs.selectedTab;
+    // Search looks across every tab; otherwise show just the selected tab.
+    final filteredStacks = _searchQuery.isEmpty
+        ? state.stacksInTab(selectedTab)
+        : _filterStacks(state.inventory.items);
 
     final gridColumn = Column(
       children: [
@@ -208,6 +243,7 @@ class _BankPageState extends State<BankPage> {
                           );
                         },
                       ),
+                    const _TabActionsMenu(),
                     IconButton(
                       icon: Icon(
                         _isSearchMode ? Icons.search_off : Icons.search,
@@ -253,9 +289,11 @@ class _BankPageState extends State<BankPage> {
               ],
             ),
           ),
+        if (!_isSelectionMode && _searchQuery.isEmpty) const _BankTabBar(),
         Expanded(
           child: ItemGrid(
             stacks: filteredStacks,
+            lockedItems: tabs.lockedItems,
             onItemTap: _onItemTap,
             onItemDoubleTap: _onItemDoubleTap,
             onItemLongPress: _onItemLongPress,
@@ -283,6 +321,18 @@ class _BankPageState extends State<BankPage> {
                 ),
                 title: Text('${_selectedItems.length} selected'),
                 actions: [
+                  IconButton(
+                    icon: const Icon(Icons.drive_file_move_outline),
+                    tooltip: 'Move to tab',
+                    onPressed: _moveSelectedToTab,
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      _allSelectedLocked ? Icons.lock_open : Icons.lock_outline,
+                    ),
+                    tooltip: _allSelectedLocked ? 'Unlock' : 'Lock',
+                    onPressed: _toggleSelectedLock,
+                  ),
                   TextButton(
                     onPressed: _selectedItems.isNotEmpty
                         ? _showSellConfirmation
@@ -332,9 +382,11 @@ class ItemGrid extends StatelessWidget {
     this.onItemDoubleTap,
     this.onItemLongPress,
     this.selectedItems,
+    this.lockedItems = const {},
     super.key,
   });
 
+  final Set<MelvorId> lockedItems;
   final List<ItemStack> stacks;
   final void Function(ItemStack) onItemTap;
   final void Function(ItemStack)? onItemDoubleTap;
@@ -369,6 +421,7 @@ class ItemGrid extends StatelessWidget {
               ? () => onItemLongPress!(stack)
               : null,
           isSelected: isSelected,
+          isLocked: lockedItems.contains(stack.item.id),
         );
       },
     );
@@ -382,9 +435,11 @@ class StackCell extends StatelessWidget {
     this.onDoubleTap,
     this.onLongPress,
     this.isSelected = false,
+    this.isLocked = false,
     super.key,
   });
 
+  final bool isLocked;
   final ItemStack stack;
   final VoidCallback onTap;
   final VoidCallback? onDoubleTap;
@@ -421,6 +476,12 @@ class StackCell extends StatelessWidget {
                 ),
               ),
             ),
+            if (isLocked)
+              const Positioned(
+                top: 2,
+                left: 2,
+                child: Icon(Icons.lock, size: 14, color: Colors.white70),
+              ),
             // Selection checkmark overlay
             if (isSelected)
               Positioned(
@@ -561,6 +622,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
     final maxCount = currentItem.count;
 
     final itemData = widget.stack.item;
+    final isLocked = context.state.bankTabs.isLocked(itemData.id);
     final sellCountInt = _sellCount.round();
     final totalGpValue = itemData.sellsFor * sellCountInt;
 
@@ -684,7 +746,17 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               _UpgradeSection(item: itemData, onClose: widget.onClose),
             ],
             // Sell is always last
-            const SizedBox(height: 32),
+            const SizedBox(height: 16),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: Icon(isLocked ? Icons.lock : Icons.lock_open),
+              title: const Text('Lock'),
+              subtitle: const Text('Locked items cannot be sold'),
+              value: isLocked,
+              onChanged: (value) => context.dispatch(
+                SetItemsLockedAction(items: [itemData], locked: value),
+              ),
+            ),
             const Divider(),
             const SizedBox(height: 16),
             Text('Sell Item', style: Theme.of(context).textTheme.titleMedium),
@@ -717,7 +789,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: sellCountInt > 0
+                onPressed: sellCountInt > 0 && !isLocked
                     ? () async {
                         final stack = ItemStack(
                           widget.stack.item,
@@ -740,7 +812,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
                         }
                       }
                     : null,
-                child: const Text('Sell'),
+                child: Text(isLocked ? 'Locked' : 'Sell'),
               ),
             ),
             const SizedBox(height: 16),
@@ -1839,5 +1911,135 @@ class _ItemModifiersDisplay extends StatelessWidget {
     }
 
     return descriptions;
+  }
+}
+
+String _tabLabel(int index) => '${index + 1}';
+
+/// Horizontally scrolling tab chips. The selected tab is persisted in state, so
+/// the bank reopens where the player left it.
+class _BankTabBar extends StatelessWidget {
+  const _BankTabBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final tabs = state.bankTabs;
+    // A single tab needs no bar; "Add tab" lives in the tab menu.
+    if (tabs.tabCount == 1) return const SizedBox.shrink();
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: [
+          for (var i = 0; i < tabs.tabCount; i++)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text('${_tabLabel(i)} (${state.stacksInTab(i).length})'),
+                selected: i == tabs.selectedTab,
+                onSelected: (_) => context.dispatch(SelectBankTabAction(i)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bank tab actions: add and remove tabs, lock and bulk-sell the current tab.
+class _TabActionsMenu extends StatelessWidget {
+  const _TabActionsMenu();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final tabs = state.bankTabs;
+    final tab = tabs.selectedTab;
+    final sellable = state.unlockedStacksInTab(tab);
+    final stacks = state.stacksInTab(tab);
+    final allLocked = stacks.isNotEmpty && sellable.isEmpty;
+    return PopupMenuButton<VoidCallback>(
+      icon: const Icon(Icons.tab),
+      tooltip: 'Tab actions',
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        if (tabs.canAddTab)
+          PopupMenuItem(
+            value: () => context.dispatch(AddBankTabAction()),
+            child: const Text('Add tab'),
+          ),
+        PopupMenuItem(
+          enabled: sellable.isNotEmpty,
+          value: () => _confirmSellUnlocked(context, sellable, tab),
+          child: Text('Sell all unlocked (${sellable.length})'),
+        ),
+        PopupMenuItem(
+          enabled: stacks.isNotEmpty,
+          value: () => context.dispatch(
+            SetBankTabLockedAction(tab: tab, locked: !allLocked),
+          ),
+          child: Text(allLocked ? 'Unlock all in tab' : 'Lock all in tab'),
+        ),
+        if (tab > 0 && tab < tabs.tabCount - 1)
+          PopupMenuItem(
+            value: () =>
+                context.dispatch(MoveBankTabAction(from: tab, to: tab + 1)),
+            child: const Text('Move tab right'),
+          ),
+        if (tab > 1)
+          PopupMenuItem(
+            value: () =>
+                context.dispatch(MoveBankTabAction(from: tab, to: tab - 1)),
+            child: const Text('Move tab left'),
+          ),
+        if (tab > 0)
+          PopupMenuItem(
+            value: () => context.dispatch(RemoveBankTabAction(tab)),
+            child: const Text('Remove tab (items go to tab 1)'),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _confirmSellUnlocked(
+    BuildContext context,
+    List<ItemStack> stacks,
+    int tab,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _SellConfirmationDialog(stacks: stacks),
+    );
+    if (!context.mounted) return;
+    if (confirmed ?? false) {
+      context.dispatch(SellUnlockedInTabAction(tab));
+    }
+  }
+}
+
+class _TabPickerSheet extends StatelessWidget {
+  const _TabPickerSheet({required this.tabCount, required this.currentTab});
+
+  final int tabCount;
+  final int currentTab;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          const ListTile(title: Text('Move to tab')),
+          for (var i = 0; i < tabCount; i++)
+            ListTile(
+              title: Text('Tab ${_tabLabel(i)}'),
+              enabled: i != currentTab,
+              onTap: () => Navigator.of(context).pop(i),
+            ),
+        ],
+      ),
+    );
   }
 }

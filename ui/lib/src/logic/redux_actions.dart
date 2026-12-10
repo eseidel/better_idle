@@ -509,6 +509,82 @@ class SortInventoryAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Remembers which bank tab is being viewed.
+class SelectBankTabAction extends ReduxAction<GlobalState> {
+  SelectBankTabAction(this.tab);
+  final int tab;
+
+  @override
+  GlobalState reduce() => state.selectBankTab(tab);
+}
+
+/// Adds a bank tab and switches to it.
+class AddBankTabAction extends ReduxAction<GlobalState> {
+  @override
+  GlobalState reduce() {
+    final added = state.addBankTab();
+    return added.selectBankTab(added.bankTabs.tabCount - 1);
+  }
+}
+
+/// Removes a bank tab; its items go to the first tab.
+class RemoveBankTabAction extends ReduxAction<GlobalState> {
+  RemoveBankTabAction(this.tab);
+  final int tab;
+
+  @override
+  GlobalState reduce() => state.removeBankTab(tab);
+}
+
+/// Moves a bank tab to a new position.
+class MoveBankTabAction extends ReduxAction<GlobalState> {
+  MoveBankTabAction({required this.from, required this.to});
+  final int from;
+  final int to;
+
+  @override
+  GlobalState reduce() => state.moveBankTab(from, to);
+}
+
+/// Moves items to a bank tab.
+class MoveItemsToBankTabAction extends ReduxAction<GlobalState> {
+  MoveItemsToBankTabAction({required this.items, required this.tab});
+  final List<Item> items;
+  final int tab;
+
+  @override
+  GlobalState reduce() => state.moveItemsToBankTab(items, tab);
+}
+
+/// Locks or unlocks items so they cannot be sold.
+class SetItemsLockedAction extends ReduxAction<GlobalState> {
+  SetItemsLockedAction({required this.items, required this.locked});
+  final List<Item> items;
+  final bool locked;
+
+  @override
+  GlobalState reduce() => state.setItemsLocked(items, locked: locked);
+}
+
+/// Locks or unlocks every item in a bank tab.
+class SetBankTabLockedAction extends ReduxAction<GlobalState> {
+  SetBankTabLockedAction({required this.tab, required this.locked});
+  final int tab;
+  final bool locked;
+
+  @override
+  GlobalState reduce() => state.setTabLocked(tab, locked: locked);
+}
+
+/// Sells every unlocked item in a bank tab.
+class SellUnlockedInTabAction extends ReduxAction<GlobalState> {
+  SellUnlockedInTabAction(this.tab);
+  final int tab;
+
+  @override
+  GlobalState reduce() => state.sellUnlockedInTab(tab);
+}
+
 /// Equips gear from inventory to an equipment slot.
 class EquipGearAction extends ReduxAction<GlobalState> {
   EquipGearAction({required this.item, required this.slot});
