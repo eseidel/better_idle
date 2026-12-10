@@ -471,6 +471,11 @@ class StateUpdateBuilder {
     final oldLevel = oldState.masteryLevel;
     final newState = oldState.copyWith(masteryXp: oldState.masteryXp + amount);
     _actionStates[actionId] = newState;
+    // Saki: any action's mastery XP past level 120's (Skill.addMasteryXP).
+    if (newState.masteryXp > sakiMasteryXp &&
+        !_state.unlockedPets.contains(sakiPetId)) {
+      _unlockPet(sakiPetId);
+    }
     final newLevel = newState.masteryLevel;
     // Incrementally update the cached total mastery level if it changed.
     if (newLevel != oldLevel) {
@@ -968,7 +973,28 @@ class StateUpdateBuilder {
     return random.nextDouble() * 100 < percent;
   }
 
-  /// Rolls a 1-in-weight chance at a dungeon or stronghold [pet]
+  /// Grants the pets a kill of [monster] can give (Melvor:
+  /// `CombatManager.rewardForEnemyDeath`, `BaseManager.onEnemyDeath`): a
+  /// roll at [slayerArea]'s pet, and the monster's own pet once its kill
+  /// count, this kill included, reaches the pet's.
+  void rewardKillPets(
+    CombatAction monster,
+    Random random, {
+    SlayerArea? slayerArea,
+  }) {
+    _rollAreaPet(slayerArea?.pet, random);
+    final killPet = monster.killPet;
+    if (killPet == null || _state.unlockedPets.contains(killPet.petId)) {
+      return;
+    }
+    // The tally holds kills not yet folded into the statistics.
+    final kills =
+        _state.statistics.monsterKillCount(monster.id.localId) +
+        _stats.monsterKillCount(monster.id.localId);
+    if (kills >= killPet.kills) _unlockPet(killPet.petId);
+  }
+
+  /// Rolls a 1-in-weight chance at an area's [pet]
   /// (Melvor: `PetManager.rollForPet`).
   void _rollAreaPet(DungeonPetDrop? pet, Random random) {
     if (pet == null) return;

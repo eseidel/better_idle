@@ -1,6 +1,14 @@
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
+
+/// Saki, the pet for taking any action's mastery XP past level 120's
+/// (Melvor: `Skill.addMasteryXP`, which names it obfuscated).
+const MelvorId sakiPetId = MelvorId('melvorF:Saki');
+
+/// The mastery XP an action must pass to unlock [sakiPetId].
+final int sakiMasteryXp = startXpForLevel(120);
 
 /// A pet that can be found/unlocked during gameplay.
 @immutable
