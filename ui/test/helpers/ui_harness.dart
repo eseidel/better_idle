@@ -14,6 +14,7 @@ import 'package:ui/src/services/image_cache_service.dart';
 import 'package:ui/src/services/logger.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/onboarding.dart';
 import 'package:ui/src/widgets/router.dart';
 import 'package:ui/src/widgets/toast_overlay.dart';
 
@@ -33,6 +34,9 @@ import 'package:ui/src/widgets/toast_overlay.dart';
 /// `strictLayout: true` for a test that guards against them, and use a real
 /// width (not too narrow) so the placeholder font is not the cause.
 ///
+/// Onboarding tips and the Getting started card are off unless `tips` is
+/// true, so they don't cover the screens other tests look at.
+///
 /// Registries are the base game plus [expansions]. Everything runs
 /// offline: registries come from the cache that
 /// `dart run ../logic/tool/warm_cache.dart .cache` fills (run from ui/), images
@@ -44,6 +48,7 @@ void testScreen(
   Size size = UiTester.phone,
   bool strictLayout = false,
   Set<Expansion> expansions = const {},
+  bool tips = false,
 }) {
   testWidgets(description, (tester) async {
     // Real file IO does not complete inside the test's fake-async zone.
@@ -51,7 +56,12 @@ void testScreen(
     final t = UiTester._(tester, registries, size);
     if (!strictLayout) _ignoreOverflow();
     await runScoped(
-      () => body(t),
+      () {
+        // Onboarding tips cover the screen, so only tests about them see
+        // them.
+        if (!tips) OnboardingPreferences.setTipsEnabled(enabled: false);
+        return body(t);
+      },
       values: {
         loggerRef,
         toastServiceRef,
