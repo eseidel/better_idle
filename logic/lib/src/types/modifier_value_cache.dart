@@ -30,7 +30,6 @@ class FixedModifierSources {
   const FixedModifierSources({
     required this.table,
     required this.gearSlots,
-    required this.combatTypeSkills,
     required this.synergy,
     required this.potions,
     required this.prayers,
@@ -49,9 +48,6 @@ class FixedModifierSources {
   /// Equipped gear: the provider reads the summoning tablets in it.
   final Map<EquipmentSlot, Item> gearSlots;
 
-  /// The skills of the combat style, which pick the relevant familiars, or
-  /// null out of combat.
-  final Set<Skill>? combatTypeSkills;
   final SummoningSynergy? synergy;
 
   /// The modifiers of every active potion.
@@ -73,7 +69,6 @@ class FixedModifierSources {
       other is FixedModifierSources &&
       identical(other.table, table) &&
       identical(other.gearSlots, gearSlots) &&
-      _sameSkills(other.combatTypeSkills, combatTypeSkills) &&
       identical(other.synergy, synergy) &&
       _sameElements(other.potions, potions) &&
       _sameElements(other.prayers, prayers) &&
@@ -90,7 +85,6 @@ class FixedModifierSources {
   int get hashCode => Object.hash(
     identityHashCode(table),
     identityHashCode(gearSlots),
-    combatTypeSkills?.length,
     identityHashCode(synergy),
     potions.length,
     prayers.length,
@@ -112,10 +106,6 @@ class FixedModifierSources {
     }
     return true;
   }
-
-  static bool _sameSkills(Set<Skill>? a, Set<Skill>? b) =>
-      identical(a, b) ||
-      (a != null && b != null && a.length == b.length && a.containsAll(b));
 
   // The state builds a new effect per call from the area's own modifiers.
   static bool _sameAreaEffect(SlayerAreaEffect? a, SlayerAreaEffect? b) =>
@@ -155,15 +145,12 @@ class ModifierValues {
   final FixedModifierSources _sources;
 
   /// Every conditional modifier a provider with these sources could
-  /// evaluate: those of the equipped summoning tablets unless a synergy
-  /// replaces them, the table's, the synergy's and the active prayers'
-  /// (scaled for unholy ones). A lookup evaluates those of the tablets
-  /// relevant to it only, a subset.
+  /// evaluate: those of the equipped summoning tablets, the table's, the
+  /// synergy's and the active prayers' (scaled for unholy ones).
   late final List<ConditionalModifier> conditionals = [
-    if (_sources.synergy == null)
-      for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2])
-        if (_sources.gearSlots[slot] case final item? when item.isSummonTablet)
-          ...item.conditionalModifiers,
+    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2])
+      if (_sources.gearSlots[slot] case final item? when item.isSummonTablet)
+        ...item.conditionalModifiers,
     ..._sources.table.gearConditionalModifiers,
     ...?_sources.synergy?.conditionalModifiers,
     for (final prayer in _sources.prayers)

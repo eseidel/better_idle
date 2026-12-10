@@ -1116,7 +1116,8 @@ void main() {
       expect(modifiers.lifesteal, 2);
     });
 
-    test('non-combat familiar modifiers are NOT in combat modifiers', () {
+    test('a skilling familiar keeps its modifiers in combat, scoped to its '
+        'skill (Player.addEquippedItemModifiers)', () {
       // Set up state with Ent tablet equipped (woodcutting familiar)
       const equipment = Equipment.empty();
       final (equippedEquipment, _) = equipment.equipSummonTablet(
@@ -1135,9 +1136,15 @@ void main() {
         conditionContext: ConditionContext.empty,
       );
 
-      // Ent's additionalPrimaryProductChance should NOT apply to combat
+      // Melvor's one player modifier table holds every equipped
+      // familiar's modifiers; Ent's are scoped to Woodcutting, so only
+      // Woodcutting reads them.
       expect(
         modifiers.additionalPrimaryProductChance(skillId: Skill.woodcutting.id),
+        10,
+      );
+      expect(
+        modifiers.additionalPrimaryProductChance(skillId: Skill.mining.id),
         0,
       );
     });
@@ -1171,7 +1178,8 @@ void main() {
       expect(modifiers.meleeAccuracyRating, 3);
     });
 
-    test('melee familiar does NOT apply when using ranged attack style', () {
+    test('a melee familiar keeps its melee-only modifiers with a ranged '
+        'attack style', () {
       // Minotaur is a melee familiar (Strength skill)
       final minotaurAction = testRegistries.summoning.actions.firstWhere(
         (a) => a.name.contains('Minotaur'),
@@ -1196,9 +1204,11 @@ void main() {
         conditionContext: ConditionContext.empty,
       );
 
-      // Minotaur should NOT apply to ranged combat
-      expect(modifiers.meleeMaxHit, 0);
-      expect(modifiers.meleeAccuracyRating, 0);
+      // Melvor applies every equipped familiar's modifiers; Minotaur's are
+      // melee max hit and accuracy, which a ranged attack does not read.
+      expect(modifiers.meleeMaxHit, 3);
+      expect(modifiers.meleeAccuracyRating, 3);
+      expect(modifiers.rangedMaxHit, 0);
     });
 
     test('ranged familiar applies when using ranged attack style', () {
@@ -1688,9 +1698,10 @@ void main() {
       );
     });
 
-    test('synergy replaces individual tablets when applicable', () {
-      // When a synergy applies to the current skill, individual tablet
-      // modifiers are replaced by synergy modifiers.
+    test("a synergy adds to the familiars' own modifiers", () {
+      // Melvor adds every equipped familiar's modifiers
+      // (Player.addEquippedItemModifiers) and the synergy's on top
+      // (addSummonSynergyModifiers).
       final entAction = testRegistries.summoning.actions.firstWhere(
         (a) => a.markSkillIds.contains(Skill.woodcutting.id),
       );
@@ -1745,11 +1756,10 @@ void main() {
         consumesOnType: ConsumesOnType.woodcuttingAction,
       );
 
-      // With the synergy active for woodcutting, Ent's individual
-      // additionalPrimaryProductChance should NOT apply.
+      // Ent's own additionalPrimaryProductChance still applies.
       expect(
         modifiers.additionalPrimaryProductChance(skillId: wcAction.skill.id),
-        0,
+        10,
       );
     });
   });

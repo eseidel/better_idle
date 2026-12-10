@@ -30,7 +30,6 @@ void main() {
     return FixedModifierSources(
       table: provider.table,
       gearSlots: provider.equipment.gearSlots,
-      combatTypeSkills: provider.combatTypeSkills,
       synergy: provider.activeSynergy,
       potions: const [],
       // A new list with the same prayers is the same source.
