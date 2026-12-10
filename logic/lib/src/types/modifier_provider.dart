@@ -205,7 +205,8 @@ class ConditionContext {
 /// Resolves modifier values on-demand with full context.
 ///
 /// Created fresh for each query context. Sources that don't depend on the
-/// query come pre-indexed in [table]; the rest (mastery, the mastery pool,
+/// query come pre-indexed in [table], including every reached mastery pool
+/// checkpoint; the rest (the mastery level bonuses of the action asked about,
 /// potions, summoning tablets and synergies, the slayer area effect and all
 /// conditional modifiers) are resolved on each lookup.
 ///
@@ -227,7 +228,6 @@ class ModifierProvider with ModifierAccessors {
     required this.inventory,
     required this.actionStateGetter,
     required this.activeSynergy,
-    required this.skillStateGetter,
     required this.agility,
     this.combatTypeSkills,
     this.currentActionId,
@@ -257,10 +257,6 @@ class ModifierProvider with ModifierAccessors {
   final Inventory inventory;
   final ActionState Function(ActionId) actionStateGetter;
   final SummoningSynergy? activeSynergy;
-
-  /// Returns the SkillState for a given skill.
-  /// Used to look up mastery pool XP for mastery pool checkpoint bonuses.
-  final SkillState Function(Skill) skillStateGetter;
 
   /// Agility course state - obstacles built provide passive modifiers.
   final AgilityState agility;
@@ -431,6 +427,8 @@ class ModifierProvider with ModifierAccessors {
     if (masterySkillId != null && masteryActionId != null) {
       final mastery = _masteryOf(masteryActionId, masterySkillId);
       for (final bonus in mastery.bonuses) {
+        // Bonuses not scoped to their action are global, in the table.
+        if (!bonus.autoScopeToAction) continue;
         final count = bonus.countAtLevel(mastery.level);
         if (count == 0) continue;
         if (!bonus.matchesCategory(categoryId)) continue;
@@ -438,23 +436,11 @@ class ModifierProvider with ModifierAccessors {
         for (final mod in bonus.modifiers.modifiers) {
           if (mod.name != name) continue;
           for (final entry in mod.entries) {
-            if (scope.matchesMastery(
-              entry.scope,
-              autoScopeToAction: bonus.autoScopeToAction,
-            )) {
+            if (scope.matchesMastery(entry.scope)) {
               total += entry.value * count;
             }
           }
         }
-      }
-    }
-
-    // --- Mastery pool checkpoint bonuses ---
-    // These are skill-wide bonuses that activate when the mastery pool
-    // reaches certain percentage thresholds (10%, 25%, 50%, 95%).
-    if (masterySkillId != null) {
-      for (final bonus in _activePoolBonuses(masterySkillId)) {
-        total += sumOf(bonus);
       }
     }
 
@@ -587,37 +573,6 @@ class ModifierProvider with ModifierAccessors {
       level: actionStateGetter(actionId).masteryLevel,
       bonuses: registries.masteryBonuses.forSkill(skillId)?.bonuses ?? const [],
     );
-  }
-
-  MelvorId? _poolKey;
-  List<ModifierDataSet>? _poolBonuses;
-
-  /// The modifiers of [skillId]'s mastery pool checkpoints that are reached.
-  /// Each checkpoint is reached by its own realm's pool; its modifiers are
-  /// realm-scoped where they should be.
-  List<ModifierDataSet> _activePoolBonuses(MelvorId skillId) {
-    final cached = _poolBonuses;
-    if (cached != null && _poolKey == skillId) return cached;
-    final active = <ModifierDataSet>[];
-    final poolBonuses = registries.masteryPoolBonuses.forSkill(skillId);
-    if (poolBonuses != null) {
-      final skill = Skill.fromId(skillId);
-      final skillState = skillStateGetter(skill);
-      final percents = <Realm, double>{};
-      for (final bonus in poolBonuses.bonuses) {
-        final percent = percents.putIfAbsent(
-          bonus.realm,
-          () => skillState.masteryPoolPercent(
-            registries,
-            skill,
-            realm: bonus.realm,
-          ),
-        );
-        if (bonus.isActiveAt(percent)) active.add(bonus.modifiers);
-      }
-    }
-    _poolKey = skillId;
-    return _poolBonuses = active;
   }
 
   bool _tabletsResolved = false;

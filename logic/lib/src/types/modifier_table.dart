@@ -18,6 +18,7 @@ import 'package:logic/src/skill_tree_state.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment_slot.dart';
+import 'package:logic/src/types/global_mastery_bonuses.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
@@ -105,9 +106,8 @@ class ModifierQuery {
 
   /// Scope matching for mastery bonuses, whose action scope is a template
   /// filled in with the action being performed.
-  bool matchesMastery(ModifierScope? scope, {required bool autoScopeToAction}) {
+  bool matchesMastery(ModifierScope? scope) {
     if (scope == null) return true;
-    if (!autoScopeToAction) return true; // Global modifier, no filtering
 
     // For autoScopeToAction = true, the actionId in scope is a template
     // placeholder. We only check skillId and categoryId.
@@ -198,6 +198,7 @@ class ModifierTable {
       :cartographyBonuses,
       :standingOnPoi,
       :skillTrees,
+      :masteryBonuses,
     ) = sources;
     // Each purchase counts once per time it was bought (Melvor: shop.js
     // computeProvidedStats), so 50 bank slots give bankSpace 50. Raid
@@ -245,6 +246,7 @@ class ModifierTable {
           doubleStandingOn: unlockedPets.contains(carthuluPetId),
         ),
         for (final node in nodes) ...node.modifiers.modifiers,
+        ...masteryBonuses.modifiers,
       ],
       conditionalModifiers: [
         // The purchases with conditional modifiers can be bought only once.
@@ -389,6 +391,7 @@ class ModifierSources {
     this.cartographyBonuses = CartographyBonuses.none,
     this.standingOnPoi,
     this.skillTrees = const SkillTreeState.empty(),
+    this.masteryBonuses = GlobalMasteryBonuses.none,
   });
 
   final ShopState shop;
@@ -413,6 +416,10 @@ class ModifierSources {
   /// The skill tree nodes unlocked.
   final SkillTreeState skillTrees;
 
+  /// The mastery pool checkpoints and unscoped mastery level bonuses
+  /// reached, which apply to every skill.
+  final GlobalMasteryBonuses masteryBonuses;
+
   @override
   bool operator ==(Object other) =>
       other is ModifierSources &&
@@ -428,7 +435,8 @@ class ModifierSources {
       other.townshipDeityCheckpoints == townshipDeityCheckpoints &&
       identical(other.cartographyBonuses, cartographyBonuses) &&
       identical(other.standingOnPoi, standingOnPoi) &&
-      identical(other.skillTrees, skillTrees);
+      identical(other.skillTrees, skillTrees) &&
+      other.masteryBonuses == masteryBonuses;
 
   @override
   int get hashCode => Object.hash(
@@ -445,6 +453,7 @@ class ModifierSources {
     identityHashCode(cartographyBonuses),
     identityHashCode(standingOnPoi),
     identityHashCode(skillTrees),
+    masteryBonuses,
   );
 }
 
@@ -459,6 +468,28 @@ class ModifierTableCache {
 
   final Registries _registries;
   final List<(ModifierSources, ModifierTable)> _entries = [];
+
+  Object? _masterySkillStates;
+  Object? _masteryActionStates;
+  GlobalMasteryBonuses _masteryBonuses = GlobalMasteryBonuses.none;
+
+  /// The global mastery bonuses [state] has reached. Worked out again only
+  /// when its skill or action states are replaced, which happens on a
+  /// completion, not every tick; the table is rebuilt only when the result
+  /// changes (a checkpoint or level is reached, or pool XP is spent).
+  GlobalMasteryBonuses masteryBonusesFor(GlobalState state) {
+    if (identical(_masterySkillStates, state.skillStates) &&
+        identical(_masteryActionStates, state.actionStates)) {
+      return _masteryBonuses;
+    }
+    _masterySkillStates = state.skillStates;
+    _masteryActionStates = state.actionStates;
+    return _masteryBonuses = GlobalMasteryBonuses.reached(
+      _registries,
+      skillState: state.skillState,
+      actionState: state.actionState,
+    );
+  }
 
   /// The table for [sources], built if no cached one matches.
   ModifierTable tableFor(ModifierSources sources) {
