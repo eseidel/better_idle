@@ -237,7 +237,7 @@ void main() {
           foodSlots: [ItemStack(shrimp, count: 5), null, null],
           selectedFoodSlot: 0,
         ),
-      ).eatSelectedFood()!;
+      ).eatSelectedFood(Random(0))!;
       expect(state.statistics.generalStat(GeneralStat.foodEaten), 1);
       expect(
         state.statistics.generalStat(GeneralStat.hpFromFood),

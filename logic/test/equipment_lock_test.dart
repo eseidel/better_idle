@@ -89,7 +89,7 @@ void main() {
       final hurt = inDungeon(
         geared(),
       ).copyWith(health: const HealthState(lostHp: 50));
-      final fed = hurt.eatSelectedFood();
+      final fed = hurt.eatSelectedFood(Random(0));
       expect(fed, isNotNull);
       expect(fed!.equipment.selectedFood?.count, 4);
     });

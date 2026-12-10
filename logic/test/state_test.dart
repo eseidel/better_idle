@@ -373,7 +373,7 @@ void main() {
         health: const HealthState(lostHp: 50),
       );
 
-      final newState = state.eatSelectedFood();
+      final newState = state.eatSelectedFood(Random(0));
 
       expect(newState, isNotNull);
       // Food count should decrease by 1
@@ -388,7 +388,7 @@ void main() {
         health: const HealthState(lostHp: 50),
       );
 
-      final newState = state.eatSelectedFood();
+      final newState = state.eatSelectedFood(Random(0));
 
       expect(newState, isNull);
     });
@@ -400,7 +400,7 @@ void main() {
       );
       final state = GlobalState.test(testRegistries, equipment: equipment);
 
-      final newState = state.eatSelectedFood();
+      final newState = state.eatSelectedFood(Random(0));
 
       expect(newState, isNull);
     });
@@ -416,7 +416,7 @@ void main() {
         health: const HealthState(lostHp: 50),
       );
 
-      final newState = state.eatSelectedFood();
+      final newState = state.eatSelectedFood(Random(0));
 
       expect(newState, isNotNull);
       // Slot should now be empty
@@ -438,7 +438,7 @@ void main() {
         health: const HealthState(lostHp: 50),
       );
 
-      final newState = state.eatSelectedFood();
+      final newState = state.eatSelectedFood(Random(0));
 
       expect(newState, isNotNull);
       // Shrimp should be unchanged

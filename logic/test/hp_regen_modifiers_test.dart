@@ -153,35 +153,28 @@ void main() {
       shrimp = testItems.byName('Shrimp');
     });
 
-    test('foodHealingValue adds flat HP to food healing', () {
-      final equipment = Equipment(
-        foodSlots: [ItemStack(shrimp, count: 10), null, null],
-        selectedFoodSlot: 0,
+    // Player.getFoodHealing: applyModifier(healsFor * 10, foodHealingValue),
+    // a percent; Player.eatFood then floors the auto-eat efficiency.
+    test('foodHealingValue is a percent bonus to food healing', () {
+      // Shrimp heals 30: +20% is 36, and 50% efficiency halves it to 18.
+      const modifiers = TestModifiers({'foodHealingValue': 20});
+      final cooking = testRegistries.cooking;
+      expect(foodHealAmount(shrimp, modifiers, cooking), 36);
+      expect(foodHealAmount(shrimp, modifiers, cooking, efficiency: 50), 18);
+      // Never below 1 HP.
+      expect(
+        foodHealAmount(shrimp, TestModifiers.empty, cooking, efficiency: 1),
+        1,
       );
-      // Hitpoints level 1 = 10 maxHP. lostHp 9 = 1 HP.
-      final state = GlobalState.test(
-        testRegistries,
-        equipment: equipment,
-        health: const HealthState(lostHp: 9),
-      );
+    });
 
-      final builder = StateUpdateBuilder(state);
-      // foodHealingValue of 20 adds 20 to shrimp's base heal (30).
-      // Total heal = 50 per food. Efficiency 100%.
-      // Auto-eat threshold 50 = eat when HP < 5 (player at 1).
-      // HP limit 100 = eat until full (10 HP).
-      // Need to heal 9 lost HP. 50 per food = 1 food eaten (heals to full).
-      const modifiers = TestModifiers({
-        'autoEatThreshold': 50,
-        'autoEatEfficiency': 100,
-        'autoEatHPLimit': 100,
-        'foodHealingValue': 20,
-      });
-      final consumed = builder.tryAutoEat(modifiers);
-
-      expect(consumed, 1);
-      // Healed 50 HP (30 base + 20 bonus), but only 9 lost, so full.
-      expect(builder.state.health.lostHp, 0);
+    // Cooking.getActionForFood: a perfect cook belongs to its recipe, so
+    // the recipe's mastery bonus covers it.
+    test('a perfect cook heals with its recipe-scoped bonus', () {
+      final perfect = testItems.byId(MelvorId('melvorD:Shrimp_Perfect'));
+      final recipe = testRegistries.cooking.actionForFood(perfect.id);
+      expect(recipe, isNotNull);
+      expect(testRegistries.cooking.actionForFood(shrimp.id), same(recipe));
     });
 
     test('foodHealingValue of 0 uses base healing only', () {

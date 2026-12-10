@@ -61,6 +61,7 @@ export 'src/data/summoning_synergy.dart';
 export 'src/data/township.dart';
 export 'src/data/xp.dart';
 export 'src/familiar_attack.dart';
+export 'src/food_healing.dart';
 export 'src/golbin_raid/raid_data.dart';
 export 'src/golbin_raid/raid_engine.dart';
 export 'src/golbin_raid/raid_rules.dart';

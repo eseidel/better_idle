@@ -41,6 +41,7 @@ import 'package:logic/src/json.dart';
 import 'package:logic/src/passive_cooking.dart';
 import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
+import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/strings.dart' show approximateCreditString;
 import 'package:logic/src/summoning_state.dart';
 import 'package:logic/src/tick.dart';
@@ -4453,30 +4454,19 @@ class GlobalState {
     return copyWith(inventory: newInventory, equipment: newEquipment);
   }
 
-  /// Eats the currently selected food, healing the player.
+  /// Eats the currently selected food, healing the player (the eat
+  /// button). [random] rolls food preservation and the Combat potion's
+  /// FoodEaten charge, as auto-eat does.
   /// Returns null if no food is selected or player is at full health.
-  GlobalState? eatSelectedFood() {
-    final food = equipment.selectedFood;
-    if (food == null) return null;
-
-    final healAmount = food.item.healsFor;
-    if (healAmount == null) return null;
-
-    // Don't eat if already at full health
+  GlobalState? eatSelectedFood(Random random) {
+    // Melvor's Player.eatFood does nothing at full health.
     if (health.isFullHealth) return null;
-
-    final newEquipment = equipment.consumeSelectedFood();
-    if (newEquipment == null) return null;
-
-    final newHealth = health.heal(healAmount);
-    final tally = StatisticsTally()
-      ..addGeneral(GeneralStat.foodEaten, 1)
-      ..addGeneral(GeneralStat.hpFromFood, healAmount);
-    return copyWith(
-      equipment: newEquipment,
-      health: newHealth,
-      statistics: statistics.adding(tally),
+    final builder = StateUpdateBuilder(this);
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
     );
+    if (!builder.eatSelectedFood(modifiers, random: random)) return null;
+    return builder.build();
   }
 
   /// Selects a food equipment slot.
