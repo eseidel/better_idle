@@ -2414,6 +2414,15 @@ class GlobalState {
         b.tier < summoning.markLevel(a.productId);
   }
 
+  /// The marks [familiar] still needs for its side of the synergy with
+  /// [partner]: its mark level must exceed [partner]'s tier
+  /// ([isSynergyUnlocked]). 0 once it does.
+  int synergyMarksNeeded(SummoningAction familiar, SummoningAction partner) {
+    final level = min(partner.tier + 1, maxMarkLevel);
+    final needed = markLevelThresholds[level - 1];
+    return max(0, needed - summoning.marksFor(familiar.productId));
+  }
+
   /// Returns the active synergy if both summon slots have tablets equipped,
   /// a synergy exists for the pair and it is unlocked ([isSynergyUnlocked]).
   SummoningSynergy? getActiveSynergy() => _getActiveSynergy();

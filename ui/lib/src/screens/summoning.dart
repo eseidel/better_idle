@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/summoning_synergies.dart';
 import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
@@ -36,7 +37,7 @@ class _SummoningPageState extends State<SummoningPage>
     super.initState();
     _tabController = createRememberedTabController(
       vsync: this,
-      length: 2,
+      length: 3,
       preferenceKey: 'summoningTab',
     );
   }
@@ -105,6 +106,7 @@ class _SummoningPageState extends State<SummoningPage>
                 ),
                 text: 'Tablets',
               ),
+              Tab(icon: Icon(Icons.link), text: 'Synergies'),
             ],
           ),
           Expanded(
@@ -128,6 +130,7 @@ class _SummoningPageState extends State<SummoningPage>
                     );
                   },
                 ),
+                const SynergiesTab(),
               ],
             ),
           ),
