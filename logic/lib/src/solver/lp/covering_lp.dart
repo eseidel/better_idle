@@ -115,7 +115,13 @@ CoveringLpResult solveCoveringLp({
   // and pivoting noise on demands in the millions (XP to 99) would
   // otherwise pass for an improving column and end in a false
   // "unbounded".
-  final scale = demands.fold<double>(0, (m, d) => max(m, d.abs()));
+  //
+  // Scale by the largest positive demand, what the LP must earn. A
+  // negative demand is something already held (a banked item, the GP in
+  // hand) and can be far larger: scaling by 1.4 billion GP shrank 93 XP to
+  // 6e-8, the item rows' shortfalls fell under the tolerances, and the LP
+  // "solved" by cooking soup with no chicken (#937).
+  final scale = demands.fold<double>(0, max);
   final unit = scale > 0 ? scale : 1.0;
   final objective = Float64List(width);
   for (var i = 0; i < rowCount; i++) {
