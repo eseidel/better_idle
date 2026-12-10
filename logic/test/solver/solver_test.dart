@@ -1283,6 +1283,43 @@ void main() {
       );
     });
 
+    test('solves Smithing 2 from a fresh state (#303)', () {
+      // Smelting the default 20-bar buffer alone earns Smithing 2, which
+      // left the consuming macro nothing to plan and the search no path.
+      final state = GlobalState.empty(testRegistries);
+      const goal = ReachSkillLevelGoal(Skill.smithing, 2);
+      final result = solve(state, goal);
+      expect(result, isA<SolverSuccess>());
+      final exec = executePlan(
+        state,
+        (result as SolverSuccess).plan,
+        random: Random(42),
+      );
+      expect(goal.isSatisfied(exec.finalState), isTrue);
+    });
+
+    test('TCU buffers fewer inputs than would reach its stop (#303)', () {
+      final state = GlobalState.empty(testRegistries);
+      const goal = ReachSkillLevelGoal(Skill.smithing, 2);
+      final context = MacroPlanContext(
+        state: state,
+        goal: goal,
+        boundaries: computeUnlockBoundaries(testRegistries),
+      );
+      final macro = TrainConsumingSkillUntil(
+        Skill.smithing,
+        StopAtGoal(Skill.smithing, goal.targetXp),
+      );
+      final outcome = macro.plan(context);
+      expect(outcome, isA<MacroNeedsPrerequisite>());
+      final prereq = (outcome as MacroNeedsPrerequisite).prerequisite;
+      expect(prereq, isA<EnsureStock>());
+      final bars = (prereq as EnsureStock).minTotal;
+      final smelt = testRegistries.smithingAction('Bronze Bar');
+      expect(bars, greaterThan(0));
+      expect(bars * smelt.xp, lessThan(goal.targetXp));
+    });
+
     test('TCU prereqs do not escalate across re-expansions (regression)', () {
       // Regression test for prerequisite escalation bug.
       // Previously, TCU would recalculate batch requirements on each expansion,

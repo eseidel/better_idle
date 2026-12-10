@@ -79,7 +79,8 @@ final Map<String, _Expectation> _expectations = {
   'FM 30': const _Reaches(),
   // Consuming-skill rate bias.
   'Cook 30': const _KnownBad(302, _Reaches()),
-  'Smith 2': const _KnownBad(303, _Reaches()),
+  // Reaches the goal since #303; drifts +16% from the same rate bias.
+  'Smith 2': const _KnownBad(302, _Reaches()),
   'Smith 30': const _Reaches(),
   // The first plan is worse than what replanning finds (-18%).
   'WC 50 + FM 50': const _KnownBad(321, _Reaches()),
