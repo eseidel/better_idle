@@ -5,6 +5,8 @@ import 'package:logic/src/solver/analysis/farming_rates.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
+import 'package:logic/src/solver/strategy/investment.dart';
+import 'package:logic/src/solver/strategy/investments.dart';
 import 'package:logic/src/solver/strategy/plot_tending.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
 import 'package:logic/src/solver/strategy/unlocks.dart';
@@ -131,6 +133,42 @@ void main() {
       expect(waited.plotStates[plotId]?.isEmpty ?? true, isTrue);
       final planted = tendPlots(state, lp, Random(1), partialCompost: true);
       expect(planted.plotStates[plotId]!.isGrowing, isTrue);
+    });
+  });
+
+  group('plot investments', () {
+    test('offer the next locked plot of each category', () {
+      final names = plotInvestments(fresh).map((p) => p.name).toList();
+      // A fresh game has AllotmentPlot1 only (farming.json plots).
+      expect(names, containsAll(['AllotmentPlot2', 'HerbPlot1', 'TreePlot1']));
+      expect(names, isNot(contains('AllotmentPlot1')));
+      expect(names, isNot(contains('AllotmentPlot3')));
+    });
+
+    test('cost GP, need their Farming level, and unlock the plot', () {
+      final tree = plotInvestments(
+        fresh,
+      ).firstWhere((p) => p.name == 'TreePlot1');
+      expect(tree.gpCost(fresh), 50000);
+      expect(tree.levelRequirements(fresh).single.level, 15);
+      expect(tree.isEligible(fresh), isFalse);
+      final ready = fresh
+          .addSkillXp(Skill.farming, startXpForLevel(15))
+          .addCurrency(Currency.gp, 50000);
+      expect(tree.isEligible(ready), isTrue);
+      final bought = tree.buy(ready);
+      expect(bought.unlockedPlots, contains(tree.plot.id));
+      expect(bought.gp, 0);
+      expect(tree.apply(fresh).unlockedPlots, contains(tree.plot.id));
+    });
+
+    test('pay back for a Farming goal', () {
+      final plan = planInvestments(fresh, farming10)!;
+      expect(
+        plan.purchases.map((p) => p.purchase.name),
+        contains('AllotmentPlot2'),
+      );
+      expect(plan.projection.ticks, lessThan(plan.baselineTicks));
     });
   });
 }
