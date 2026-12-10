@@ -3778,6 +3778,40 @@ class GlobalState {
     ).addActionMasteryXp(actionId, xpNeeded);
   }
 
+  /// How many of the next [levels] mastery levels of [actionId] (never past
+  /// 99) its realm's mastery pool can pay for. Melvor's level-up buttons
+  /// spend all of an increment or nothing (`levelUpMasteryWithPoolXP`); this
+  /// lets a +5 button that the pool can't cover still buy what it can.
+  int affordableMasteryLevels(Skill skill, ActionId actionId, int levels) {
+    final pool = skillState(skill).masteryPoolXpIn(_realmOfAction(actionId));
+    final maxLevels = min(levels, 99 - actionState(actionId).masteryLevel);
+    var affordable = 0;
+    while (affordable < maxLevels &&
+        masteryLevelUpCostForLevels(actionId, affordable + 1)! <= pool) {
+      affordable++;
+    }
+    return affordable;
+  }
+
+  /// Spends mastery pool XP on as many of the next [levels] mastery levels
+  /// of [actionId] as the pool can pay for ([affordableMasteryLevels]).
+  ///
+  /// Returns the new state, or null if not even one level is affordable.
+  GlobalState? spendMasteryPoolXpOnLevels(
+    Skill skill,
+    ActionId actionId,
+    int levels,
+  ) {
+    final affordable = affordableMasteryLevels(skill, actionId, levels);
+    if (affordable == 0) return null;
+    final cost = masteryLevelUpCostForLevels(actionId, affordable)!;
+    return addSkillMasteryXp(
+      skill,
+      -cost,
+      realm: _realmOfAction(actionId),
+    ).addActionMasteryXp(actionId, cost);
+  }
+
   Realm _realmOfAction(ActionId actionId) {
     final action = registries.actionById(actionId);
     return action is Masterable ? action.placement.realm : Realm.melvor;

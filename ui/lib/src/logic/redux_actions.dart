@@ -1466,7 +1466,8 @@ class PurchaseAstrologyModifierAction extends ReduxAction<GlobalState> {
   }
 }
 
-/// Spends mastery pool XP to raise an action's mastery level(s).
+/// Spends mastery pool XP on up to [levels] of an action's mastery levels:
+/// as many as the pool covers.
 class SpendMasteryPoolAction extends ReduxAction<GlobalState> {
   SpendMasteryPoolAction({
     required this.skill,
@@ -1478,15 +1479,8 @@ class SpendMasteryPoolAction extends ReduxAction<GlobalState> {
   final int levels;
 
   @override
-  GlobalState? reduce() {
-    var newState = state;
-    for (var i = 0; i < levels; i++) {
-      final updated = newState.spendMasteryPoolXp(skill, actionId);
-      if (updated == null) break; // Max level reached or can't afford
-      newState = updated;
-    }
-    return newState == state ? null : newState;
-  }
+  GlobalState? reduce() =>
+      state.spendMasteryPoolXpOnLevels(skill, actionId, levels);
 }
 
 /// Spreads mastery pool XP greedily across all actions in a skill.

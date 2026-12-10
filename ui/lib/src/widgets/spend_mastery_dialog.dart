@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/action_image.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
@@ -25,7 +26,10 @@ class SpendMasteryDialog extends StatefulWidget {
 }
 
 class _SpendMasteryDialogState extends State<SpendMasteryDialog> {
-  int _selectedIncrement = 1;
+  /// Where the chosen level increment is remembered, for every skill.
+  static const incrementKey = 'spendMasteryIncrement';
+
+  int _selectedIncrement = uiPreferences.getInt(incrementKey) ?? 1;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +99,7 @@ class _SpendMasteryDialogState extends State<SpendMasteryDialog> {
                         setState(() {
                           _selectedIncrement = value;
                         });
+                        uiPreferences.setInt(incrementKey, value);
                       },
                     ),
                   ],
@@ -182,16 +187,24 @@ class _ActionMasteryRow extends StatelessWidget {
       0,
       maxMasteryLevel,
     );
-    final actualLevels = increment.clamp(0, levelsUntilMax);
     final isMaxLevel = currentLevel >= maxMasteryLevel;
+    // The button buys as many of the increment's levels as the pool covers,
+    // so a +5 the pool can't fully pay for still buys what it can.
+    final affordable = state.affordableMasteryLevels(
+      skill,
+      action.id,
+      increment,
+    );
+    final canAfford = affordable > 0;
+    final actualLevels = canAfford
+        ? affordable
+        : increment.clamp(0, levelsUntilMax);
 
     // Calculate total cost for all levels
     final totalCost = isMaxLevel
         ? null
         : state.masteryLevelUpCostForLevels(action.id, actualLevels);
     final realm = action.placement.realm;
-    final pool = state.skillState(skill).masteryPoolXpIn(realm);
-    final canAfford = totalCost != null && pool >= totalCost;
     final crossedCheckpoint = totalCost != null
         ? state.masteryPoolCheckpointCrossed(skill, totalCost, realm: realm)
         : null;
