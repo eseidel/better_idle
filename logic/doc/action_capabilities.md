@@ -13,7 +13,7 @@ small, behavior-preserving PR.
 | 3 | `Masterable` interface; mastery queries return it | landed ([#336](https://github.com/eseidel/better_idle/pull/336)) |
 | 4 | `FarmingCrop` leaves `SkillAction`; `canBeActiveAction` dies | landed ([#339](https://github.com/eseidel/better_idle/pull/339)) |
 | 5 | combat state lives only on `CombatActivity` | landed ([#349](https://github.com/eseidel/better_idle/pull/349)) |
-| 5b | tick loop works on `CombatProgressState` directly | proposed ([#350](https://github.com/eseidel/better_idle/issues/350)) |
+| 5b | tick loop works on `CombatProgressState` directly | landed ([#811](https://github.com/eseidel/better_idle/pull/811)) |
 | 6 | `Recipe` extracted from `SkillAction` | landed ([#351](https://github.com/eseidel/better_idle/issues/351)) |
 
 ## Problems
@@ -200,7 +200,7 @@ stage waits for open combat PRs to land.
    Landed by keeping `CombatActionState` as an unpersisted view built from
    the activity (`GlobalState.combatState`), so the combat tick code did
    not move while the combat lane is editing it.
-5b. ~~**Fold `CombatActionState` away.**~~ Landed for #350. The tick
+5b. ~~**Fold `CombatActionState` away.**~~ Landed in #811 (for #350). The tick
    loop reads and writes `CombatProgressState` and the context directly; the
    view, its `dungeonId`/`dungeonMonsterIndex` duplicates of the context and
    `updateCombatState`'s monster-id check are gone.
