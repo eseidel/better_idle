@@ -1298,6 +1298,37 @@ void main() {
       expect(goal.isSatisfied(exec.finalState), isTrue);
     });
 
+    test('TCU plans the whole input chain, not just its last step', () {
+      // Bronze Daggers need bars, bars need ore. The plan's projection must
+      // charge for mining (Mining XP) and credit smelting's Smithing XP.
+      final bar = testItems.byName('Bronze Bar');
+      final state = GlobalState.empty(testRegistries).copyWith(
+        inventory: Inventory.fromItems(testItems, [ItemStack(bar, count: 20)]),
+      );
+      const goal = ReachSkillLevelGoal(Skill.smithing, 10);
+      final context = MacroPlanContext(
+        state: state,
+        goal: goal,
+        boundaries: computeUnlockBoundaries(testRegistries),
+      );
+      final macro = TrainConsumingSkillUntil(
+        Skill.smithing,
+        StopAtGoal(Skill.smithing, goal.targetXp),
+      );
+      final outcome = macro.plan(context);
+      expect(outcome, isA<MacroPlanned>());
+      final projected = (outcome as MacroPlanned).result.state;
+      expect(projected.skillState(Skill.mining).xp, greaterThan(0));
+      expect(goal.isSatisfied(projected), isTrue);
+
+      // Producing the inputs costs time on top of smithing the daggers.
+      final dagger = testRegistries.smithingAction('Bronze Dagger');
+      final daggerTicks = ticksFromDuration(dagger.meanDuration);
+      final remaining = goal.targetXp;
+      final daggersOnly = remaining / dagger.xp * daggerTicks;
+      expect(outcome.result.ticksElapsed, greaterThan(daggersOnly));
+    });
+
     test('TCU buffers fewer inputs than would reach its stop (#303)', () {
       final state = GlobalState.empty(testRegistries);
       const goal = ReachSkillLevelGoal(Skill.smithing, 2);
