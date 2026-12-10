@@ -308,6 +308,9 @@ class NavigationContent extends StatelessWidget {
           const SkillTile(skill: Skill.summoning),
           const SkillTile(skill: Skill.astrology),
           const SkillTile(skill: Skill.altMagic),
+          // Expansion skills, only in games with their expansion.
+          for (final skill in const [Skill.archaeology, Skill.cartography])
+            if (state.registries.hasSkill(skill)) SkillTile(skill: skill),
           const _SectionHeader(title: 'Other'),
           const _NavTile(
             routeName: 'statistics',

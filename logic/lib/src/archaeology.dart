@@ -165,6 +165,19 @@ extension ArchaeologyActions on GlobalState {
     )._withDonations({itemId});
   }
 
+  /// The artefacts in the bank that are donated one at a time (every
+  /// non-generic one) and that the museum doesn't hold yet.
+  List<MelvorId> get artefactsToDonate {
+    final archaeologyData = registries.archaeology;
+    return [
+      for (final id in archaeologyData.artefactIds)
+        if (!archaeologyData.genericArtefactIds.contains(id) &&
+            !archaeology.donatedArtefacts.contains(id) &&
+            inventory.countById(id) > 0)
+          id,
+    ];
+  }
+
   /// The generic artefacts a bulk donation would give, and how many of
   /// each: every one in the bank, or all but one each if [keepOne].
   Map<MelvorId, int> genericArtefactsToDonate({bool keepOne = false}) {
