@@ -1880,7 +1880,6 @@ class _ItemModifiersDisplay extends StatelessWidget {
       ],
     );
   }
-
 }
 
 String _tabLabel(int index) => '${index + 1}';

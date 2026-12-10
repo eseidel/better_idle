@@ -71,8 +71,9 @@ class _ItemInfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final registry = context.state.registries.modifierMetadata;
-    final modifierDescriptions =
-        registry.formatModifierDescriptions(item.modifiers);
+    final modifierDescriptions = registry.formatModifierDescriptions(
+      item.modifiers,
+    );
 
     return SizedBox(
       width: 180,
@@ -113,7 +114,6 @@ class _ItemInfoCard extends StatelessWidget {
       ),
     );
   }
-
 }
 
 class _StatsCard extends StatelessWidget {
