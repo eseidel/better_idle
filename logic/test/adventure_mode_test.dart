@@ -86,6 +86,26 @@ void main() {
       );
     });
 
+    test('burying bones needs Prayer unlocked', () {
+      final bones = testRegistries.items.byName('Bones');
+      final inventory = Inventory.fromItems(testRegistries.items, [
+        ItemStack(bones, count: 2),
+      ]);
+      final locked = GlobalState.test(
+        testRegistries,
+        gameMode: adventure(),
+        inventory: inventory,
+      );
+      expect(() => locked.buryBones(bones, 1), throwsStateError);
+      final unlocked = GlobalState.test(
+        testRegistries,
+        gameMode: adventure(),
+        inventory: inventory,
+        purchasedSkills: const {Skill.prayer},
+      );
+      expect(unlocked.buryBones(bones, 1).inventory.countOfItem(bones), 1);
+    });
+
     test('locked skills earn no XP (Skill.addXP)', () {
       final builder = StateUpdateBuilder(adventureState())
         ..addSkillXp(Skill.woodcutting, 100)

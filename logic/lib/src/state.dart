@@ -4660,7 +4660,10 @@ class GlobalState {
 
   /// Buries [count] of [bone] from the bank for prayer points
   /// (`Bank.buryItemOnClick`). Buries as many as are banked if fewer.
+  /// Prayer must be unlocked (`Bank.buryItemOnClick` stops at
+  /// `lockedSkillAlert`).
   GlobalState buryBones(Item bone, int count) {
+    _requireSkillUnlocked(Skill.prayer);
     final perBone = prayerPointsPerBone(bone);
     final buried = min(count, inventory.countOfItem(bone));
     if (buried <= 0) return this;
