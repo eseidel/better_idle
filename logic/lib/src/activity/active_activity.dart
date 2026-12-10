@@ -432,6 +432,7 @@ class CombatProgressState {
     this.attacks = CombatAttacksState.none,
     this.paused = false,
     this.rolledAttackType,
+    this.monsterRegen,
   });
 
   factory CombatProgressState.fromJson(Map<String, dynamic> json) {
@@ -448,6 +449,7 @@ class CombatProgressState {
         final String type => AttackType.fromJson(type),
         _ => null,
       },
+      monsterRegen: MonsterRegenState.maybeFromJson(json['monsterRegen']),
     );
   }
 
@@ -480,6 +482,9 @@ class CombatProgressState {
   /// for every other monster.
   final AttackType? rolledAttackType;
 
+  /// The monster's regeneration timer, or null before it spawns.
+  final MonsterRegenState? monsterRegen;
+
   /// Returns true if the monster is currently spawning.
   bool get isSpawning => spawnTicksRemaining != null;
 
@@ -504,6 +509,7 @@ class CombatProgressState {
       attacks: attacks ?? this.attacks,
       paused: paused,
       rolledAttackType: rolledAttackType ?? this.rolledAttackType,
+      monsterRegen: monsterRegen,
     );
   }
 
@@ -521,8 +527,45 @@ class CombatProgressState {
       'attacks': ?attacksJson,
       if (paused) 'paused': true,
       'rolledAttackType': ?rolledAttackType?.name,
+      'monsterRegen': ?monsterRegen?.toJson(),
     };
   }
+}
+
+/// A monster's hit point regeneration in a fight (Enemy.regen, enemy.js):
+/// its timer and the regeneration buffered from damage taken
+/// (`regenPerDamageTaken`), added to the next.
+@immutable
+class MonsterRegenState {
+  const MonsterRegenState({required this.ticksRemaining, this.buffered = 0});
+
+  static MonsterRegenState? maybeFromJson(dynamic json) {
+    if (json is! Map<String, dynamic>) return null;
+    return MonsterRegenState(
+      ticksRemaining: json['ticksRemaining'] as int,
+      buffered: json['buffered'] as int? ?? 0,
+    );
+  }
+
+  /// Ticks until the monster next regenerates.
+  final Tick ticksRemaining;
+
+  /// Hit points added to the next regeneration.
+  final int buffered;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MonsterRegenState &&
+      other.ticksRemaining == ticksRemaining &&
+      other.buffered == buffered;
+
+  @override
+  int get hashCode => Object.hash(ticksRemaining, buffered);
+
+  Map<String, dynamic> toJson() => {
+    'ticksRemaining': ticksRemaining,
+    if (buffered != 0) 'buffered': buffered,
+  };
 }
 
 /// Activity state for running an agility course.
