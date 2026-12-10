@@ -102,9 +102,20 @@ void main() {
 
     test('the familiar timer is saved with the fight', () {
       final builder = fight(withTablet(wolf), ticks: 200);
-      final activity = builder.state.activeActivity! as CombatActivity;
-      final json = activity.progress.toJson();
-      final ticks = activity.progress.summonAttackTicksRemaining;
+      CombatProgressState progress() =>
+          (builder.state.activeActivity! as CombatActivity).progress;
+      // The timer stops while the next monster spawns and restarts on its
+      // first tick, so step until it runs (at most one respawn, 3 s).
+      final random = Random(1);
+      for (
+        var i = 0;
+        i < 40 && progress().summonAttackTicksRemaining == null;
+        i++
+      ) {
+        consumeTicks(builder, 1, random: random);
+      }
+      final json = progress().toJson();
+      final ticks = progress().summonAttackTicksRemaining;
       expect(ticks, isNotNull);
       expect(
         CombatProgressState.fromJson(json).summonAttackTicksRemaining,

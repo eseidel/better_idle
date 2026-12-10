@@ -1305,15 +1305,9 @@ void _rollMarkDiscovery(
   // Get player's summoning level
   final summoningLevel = state.skillState(Skill.summoning).skillLevel;
 
-  // Calculate action time in seconds (use average of min/max duration)
-  final avgDurationMs =
-      (action.minDuration.inMilliseconds + action.maxDuration.inMilliseconds) /
-      2;
-  final actionTimeSeconds = avgDurationMs / 1000.0;
-
-  // TODO(eseidel): Calculate equipment modifier based on equipped familiars
-  // 2.5× for non-combat skills with familiar equipped, 2× for combat
-  const equipmentModifier = 1.0;
+  // Melvor rolls marks with the skill's masteryModifiedInterval, the same
+  // interval the mastery XP formula charges (skill.js addCommonRewards).
+  final actionTimeSeconds = action.masteryActionTime;
 
   for (final familiar in familiars) {
     // Check if player has required summoning level
@@ -1322,11 +1316,13 @@ void _rollMarkDiscovery(
     // Check if mark discovery is blocked for this familiar
     if (state.summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
 
-    // Calculate discovery chance
     final chance = markDiscoveryChance(
       actionTimeSeconds: actionTimeSeconds,
       tier: familiar.tier,
-      equipmentModifier: equipmentModifier,
+      equipmentModifier: familiarMarkChanceModifier(
+        familiarEquipped: state.equipment.hasItemEquipped(familiar.productId),
+        skillHasMastery: action.skill.hasMastery,
+      ),
     );
 
     // Roll for discovery
@@ -1880,6 +1876,36 @@ ForegroundResult _restartOrStop(
   return (ForegroundResult.continued, ticksToApply);
 }
 
+/// Heals the player by an attack's lifesteal and pays
+/// `currencyGainFromLifesteal`: that percent of the displayed HP healed, in
+/// GP (Player.lifesteal). [damage] is what the hit took off the monster,
+/// capped at its hit points (Character.clampDamageValue).
+void _playerLifesteal(
+  StateUpdateBuilder builder,
+  ModifierAccessors modifiers,
+  CombatType attackType, {
+  required int damage,
+  required int targetHp,
+}) {
+  final amount = CombatCalculator.attackLifesteal(
+    modifiers,
+    attackType,
+    damage,
+    targetHp: targetHp,
+  );
+  final health = builder.state.health;
+  final healed = min(amount, health.lostHp);
+  if (healed <= 0) return;
+  builder.setHealth(health.heal(healed));
+  final gp =
+      (healed /
+              HpRegenParams.numberMultiplier *
+              modifiers.currencyGainFromLifesteal /
+              100)
+          .floor();
+  if (gp > 0) builder.addCurrency(Currency.gp, gp);
+}
+
 /// The chance (0 to 1) that an enemy attack of [attackType] hits the player.
 ///
 /// Follows Melvor's `Character.computeHitchance` and `rollToHit`: full
@@ -2122,6 +2148,16 @@ int _adjustedCombatCurrency(
     if (combatModifiers.cantAttack <= 0) {
       monsterHp = round.beforeAttack(CombatSide.player, monsterHp);
 
+      // Curse the monster first, so the curse helps this attack.
+      final curse = builder.state.activeCurse;
+      if (curse != null && !round.monster.isImmuneToOpponent) {
+        monsterHp = round.castCurse(
+          monsterHp,
+          curse,
+          payRunes: () => builder.payCurseRunes(curse, combatModifiers, random),
+        );
+      }
+
       // Consume ammo from quiver for ranged attacks
       if (playerCombatType == CombatType.ranged) {
         builder.consumeAmmo(combatModifiers, random);
@@ -2163,6 +2199,13 @@ int _adjustedCombatCurrency(
                 isFightingSlayerTask: combatContext.isFightingSlayerTask,
               ) +
               round.monster.modifier('damageTaken'),
+        );
+        _playerLifesteal(
+          builder,
+          combatModifiers,
+          playerCombatType,
+          damage: min(damage, max(0, monsterHp)),
+          targetHp: monsterHp,
         );
         monsterHp -= damage;
         totalDamage += damage;
@@ -2284,9 +2327,8 @@ int _adjustedCombatCurrency(
     // If inventory is full, items fall back to the loot container.
     final hasAutoLooting = combatModifiers.autoLooting > 0;
 
-    // combatLootDoublingChance: percentage chance to double combat loot.
     final combatDoublingChance =
-        combatModifiers.combatLootDoublingChance / 100.0;
+        combatLootDoublingPercent(combatModifiers) / 100.0;
 
     // Helper to apply combat loot doubling to an item stack.
     ItemStack applyLootDoubling(ItemStack stack) {
