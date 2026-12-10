@@ -17,6 +17,8 @@ Set<String> _allModifierNames(Registries r) => {
   for (final c in r.astrology.actions)
     for (final m in [...c.standardModifiers, ...c.uniqueModifiers])
       _name(m.toModifierData(1)),
+  for (final p in r.prayers.all) ...p.modifiers.modifiers.map(_name),
+  for (final y in r.itemSynergies.all) ...y.modifiers.modifiers.map(_name),
   for (final s in EquipmentStatModifier.values) s.name,
   'halveAgilityObstacleNegatives',
 };
@@ -315,6 +317,36 @@ void main() {
       );
       expectCachedMatchesUncached(withPet);
 
+      // Prayer toggled on. Prayers are read live, not from the table.
+      final prayer = testRegistries.prayers.all.firstWhere(
+        (p) => p.modifiers.modifiers.isNotEmpty,
+      );
+      final praying = withPet.copyWith(
+        prayer: withPet.prayer.copyWith(active: {prayer.id}),
+      );
+      expect(praying.activePrayers, [prayer]);
+      expectCachedMatchesUncached(praying);
+
+      // Gear completing an item synergy, also read live.
+      final synergy = testRegistries.itemSynergies.all.firstWhere(
+        (y) =>
+            y.modifiers.modifiers.isNotEmpty &&
+            y.requirements.every((r) => r is SpecificItem),
+      );
+      final synergyGear = {...praying.equipment.gearSlots};
+      for (final requirement in synergy.requirements) {
+        final item = testItems.byId((requirement as SpecificItem).id);
+        synergyGear[item.validSlots.first] = item;
+      }
+      final withSynergy = praying.copyWith(
+        equipment: praying.equipment.copyWith(gearSlots: synergyGear),
+      );
+      expect(
+        testRegistries.itemSynergies.activeFor(withSynergy.equipment),
+        contains(synergy),
+      );
+      expectCachedMatchesUncached(withSynergy);
+
       // And each event changed something.
       final values = [
         state,
@@ -322,6 +354,8 @@ void main() {
         unequipped,
         bought,
         withPet,
+        praying,
+        withSynergy,
       ].map(resolveAll).toList();
       for (var i = 1; i < values.length; i++) {
         expect(
