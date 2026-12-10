@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -197,3 +199,12 @@ class HerbloreRegistry {
   MelvorId? recipeIdForPotionItem(MelvorId potionItemId) =>
       _recipeByPotionItemId[potionItemId];
 }
+
+/// How many charges a potion with [base] charges has once flatPotionCharges
+/// and potionCharges (a percentage) are applied, never below 1
+/// (Melvor: `PotionManager.getPotionCharges`).
+int modifiedPotionCharges(
+  int base, {
+  required int flat,
+  required int percent,
+}) => max(1, ((base + flat) * (1 + percent / 100)).floor());

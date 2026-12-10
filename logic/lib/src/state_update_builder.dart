@@ -1343,13 +1343,19 @@ class StateUpdateBuilder {
     if (potionId == null) return;
 
     final potion = registries.items.byId(potionId);
-    final maxCharges = potion.potionCharges ?? 1;
 
     // Check charge preservation chance
     final modifiers = _state.createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty, // Skill action, no combat.
       consumesOnType: null,
+    );
+    final maxCharges = modifiedPotionCharges(
+      potion.potionCharges ?? 1,
+      flat: modifiers.flatPotionCharges,
+      percent: modifiers.potionCharges(
+        actionId: registries.herblore.recipeIdForPotionItem(potionId),
+      ),
     );
     final preserveChance = modifiers.potionChargePreservationChance;
     if (preserveChance > 0 && random.nextDouble() * 100 < preserveChance) {
