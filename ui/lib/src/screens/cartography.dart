@@ -1,18 +1,21 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/dig_site_maps.dart';
+import 'package:ui/src/screens/world_map.dart';
 import 'package:ui/src/widgets/categorized_action_list.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 
-/// Cartography: paper making, which dig site maps are made from.
-// TODO(eseidel): Add map upgrades and the world map (#295).
+/// Cartography: the world map, paper making, and upgrading and refining
+/// dig site maps.
 class CartographyPage extends StatefulWidget {
   const CartographyPage({super.key});
 
@@ -20,10 +23,64 @@ class CartographyPage extends StatefulWidget {
   State<CartographyPage> createState() => _CartographyPageState();
 }
 
+class _CartographyPageState extends State<CartographyPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController = createRememberedTabController(
+    vsync: this,
+    length: 3,
+    preferenceKey: 'cartographyTab',
+  );
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const skill = Skill.cartography;
+    return GameScaffold(
+      title: const Text('Cartography'),
+      actions: const [SkillOverflowMenu(skill: skill)],
+      floatingActionButton: const SkillFab(skill: skill),
+      bottom: TabBar(
+        controller: _tabController,
+        tabs: const [
+          Tab(text: 'World Map'),
+          Tab(text: 'Paper'),
+          Tab(text: 'Maps'),
+        ],
+      ),
+      body: Column(
+        children: [
+          SkillProgress(skillState: context.state.skillState(skill)),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              // Swiping would fight the map's panning; tabs switch by tap.
+              physics: const NeverScrollableScrollPhysics(),
+              children: const [WorldMapTab(), _PaperTab(), DigSiteMapsTab()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The one section paper recipes are listed under.
 const _paperMaking = 'Paper Making';
 
-class _CartographyPageState extends State<CartographyPage> {
+/// Making paper from logs.
+class _PaperTab extends StatefulWidget {
+  const _PaperTab();
+
+  @override
+  State<_PaperTab> createState() => _PaperTabState();
+}
+
+class _PaperTabState extends State<_PaperTab> {
   final _collapsed = CollapsedSections(preferenceKey: 'cartographyCollapsed');
   final _scrollController = RememberedScrollController(
     preferenceKey: 'cartographyScroll',
@@ -47,61 +104,48 @@ class _CartographyPageState extends State<CartographyPage> {
         ? ''
         : state.registries.items.byId(recipes.first.productId).media ?? '';
 
-    return GameScaffold(
-      title: const Text('Cartography'),
-      actions: const [SkillOverflowMenu(skill: skill)],
-      floatingActionButton: const SkillFab(skill: skill),
-      body: Column(
+    return SingleChildScrollView(
+      controller: _scrollController,
+      padding: const EdgeInsets.all(16),
+      child: Column(
         children: [
-          SkillProgress(skillState: skillState),
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  if (selected != null)
-                    ProductionActionDisplay(
-                      action: selected,
-                      productId: selected.productId,
-                      skill: skill,
-                      headerText: 'Make Paper',
-                      buttonText: 'Make',
-                      showRecycleBadge: true,
-                      showMastery: false,
-                      skillLevel: skillState.skillLevel,
-                      onStart: () => context.dispatch(
-                        ToggleActionAction(action: selected),
-                      ),
-                    ),
-                  const SizedBox(height: 24),
-                  CategorizedActionList<String, PaperRecipe>(
-                    actionsByCategory: {_paperMaking: recipes},
-                    selectedAction: selected,
-                    collapsed: _collapsed,
-                    skill: skill,
-                    skillLevel: skillState.skillLevel,
-                    onSelect: (recipe) {
-                      context.dispatch(
-                        SetSelectedSkillAction(
-                          skill: skill,
-                          actionId: recipe.id.localId,
-                        ),
-                      );
-                      _scrollController.animateTo(
-                        0,
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeOut,
-                      );
-                    },
-                    categoryId: (_) => _paperMakingId,
-                    categoryName: (name) => name,
-                    categoryMedia: (_) => paperMedia,
-                    actionProductId: (recipe) => recipe.productId,
-                  ),
-                ],
-              ),
+          if (selected != null)
+            ProductionActionDisplay(
+              action: selected,
+              productId: selected.productId,
+              skill: skill,
+              headerText: 'Make Paper',
+              buttonText: 'Make',
+              showRecycleBadge: true,
+              showMastery: false,
+              skillLevel: skillState.skillLevel,
+              onStart: () =>
+                  context.dispatch(ToggleActionAction(action: selected)),
             ),
+          const SizedBox(height: 24),
+          CategorizedActionList<String, PaperRecipe>(
+            actionsByCategory: {_paperMaking: recipes},
+            selectedAction: selected,
+            collapsed: _collapsed,
+            skill: skill,
+            skillLevel: skillState.skillLevel,
+            onSelect: (recipe) {
+              context.dispatch(
+                SetSelectedSkillAction(
+                  skill: skill,
+                  actionId: recipe.id.localId,
+                ),
+              );
+              _scrollController.animateTo(
+                0,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOut,
+              );
+            },
+            categoryId: (_) => _paperMakingId,
+            categoryName: (name) => name,
+            categoryMedia: (_) => paperMedia,
+            actionProductId: (recipe) => recipe.productId,
           ),
         ],
       ),

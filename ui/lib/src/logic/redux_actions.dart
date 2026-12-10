@@ -1561,3 +1561,29 @@ class DiscoverPoiAction extends ReduxAction<GlobalState> {
   @override
   GlobalState reduce() => state.discoveringPoi(map, poi);
 }
+
+/// Chooses which of [site]'s maps Cartography upgrades.
+class SelectDigSiteUpgradeMapAction extends ReduxAction<GlobalState> {
+  SelectDigSiteUpgradeMapAction({required this.site, required this.index});
+  final DigSite site;
+  final int index;
+
+  @override
+  GlobalState reduce() => state.selectDigSiteUpgradeMap(site, index);
+}
+
+/// Fills the next refinement slot of [site]'s map at [mapIndex] with
+/// [choice], paying its cost.
+class RefineDigSiteMapAction extends ReduxAction<GlobalState> {
+  RefineDigSiteMapAction({
+    required this.site,
+    required this.mapIndex,
+    required this.choice,
+  });
+  final DigSite site;
+  final int mapIndex;
+  final int choice;
+
+  @override
+  GlobalState reduce() => state.refineDigSiteMap(site, mapIndex, choice);
+}

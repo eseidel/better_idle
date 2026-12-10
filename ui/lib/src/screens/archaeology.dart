@@ -101,7 +101,16 @@ class _DigSitesTabState extends State<_DigSitesTab> {
     final level = state.skillState(Skill.archaeology).skillLevel;
     final selected = resolveSelectedAction(state, Skill.archaeology, sites);
     if (selected == null) {
-      return const Center(child: Text('No dig sites discovered'));
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'No dig sites discovered yet. Survey and travel on the '
+            'Cartography world map to find them.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
     }
     // Every site the player can dig, then the next one to unlock.
     final unlocked = sites.where((s) => s.unlockLevel <= level).toList();
@@ -360,7 +369,6 @@ class _MapPicker extends StatelessWidget {
     final maxMaps = state.maxDigSiteMaps(site);
     final createReason = state.cannotCreateDigSiteMapReason(site);
     final cost = site.mapCreationCost;
-    final items = state.registries.items;
     final atLimit = siteState.maps.length >= maxMaps;
 
     return Column(
@@ -400,27 +408,7 @@ class _MapPicker extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Expanded(
-                child: CostRow(
-                  itemCosts: [
-                    for (final MapEntry(key: id, value: count)
-                        in cost.items.entries)
-                      (
-                        items.byId(id),
-                        count,
-                        state.inventory.countById(id) >= count,
-                      ),
-                  ],
-                  currencyCosts: [
-                    for (final c in cost.currencies.costs)
-                      (c.currency, c.amount),
-                  ],
-                  canAffordCosts: {
-                    for (final c in cost.currencies.costs)
-                      c.currency: state.currency(c.currency) >= c.amount,
-                  },
-                ),
-              ),
+              Expanded(child: CostRow.fromItemCurrencyCosts(cost, state)),
             ],
           ),
         ],
