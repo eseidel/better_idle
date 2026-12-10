@@ -112,7 +112,14 @@ class Inventory {
     return _orderedItems.length < capacity;
   }
 
-  Inventory adding(ItemStack stack) {
+  /// Returns a copy with [stack] added.
+  ///
+  /// This is the one place items enter the bank, so it also keeps the item
+  /// log: [found] items count toward [totalAcquiredCount] (Melvor's
+  /// `ItemStats.TimesFound`). Pass `found: false` when an item merely
+  /// returns to the bank, such as on unequip, as Melvor's `Bank.addItem`
+  /// does.
+  Inventory adding(ItemStack stack, {bool found = true}) {
     final counts = Map<Item, int>.from(_counts);
     final orderedItems = List<Item>.from(_orderedItems);
     final totalAcquired = Map<MelvorId, int>.from(_totalAcquired);
@@ -125,9 +132,10 @@ class Inventory {
       counts[stack.item] = existingCount + stack.count;
     }
 
-    // Track cumulative acquisition
-    final itemId = stack.item.id;
-    totalAcquired[itemId] = (totalAcquired[itemId] ?? 0) + stack.count;
+    if (found) {
+      final itemId = stack.item.id;
+      totalAcquired[itemId] = (totalAcquired[itemId] ?? 0) + stack.count;
+    }
 
     return Inventory._(
       items: _items,

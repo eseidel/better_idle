@@ -73,6 +73,9 @@ void main() {
         ),
       },
       updatedAt: DateTime(2024, 1, 1, 12),
+      statistics: Statistics(
+        monsterKills: {const MelvorId('melvorD:Chicken'): 3},
+      ),
       timeAway: TimeAway(
         registries: testRegistries,
         startTime: DateTime(2024, 1, 1, 11, 59, 30),
@@ -115,6 +118,11 @@ void main() {
     expect(loaded.actionStates.length, 2);
     expect(loaded.actionStates[normalTree.id]?.masteryXp, 25);
     expect(loaded.actionStates[oakTree.id]?.masteryXp, 10);
+
+    expect(
+      loaded.statistics.monsterKillCount(const MelvorId('melvorD:Chicken')),
+      3,
+    );
 
     // Verify PlotStates data
     expect(loaded.plotStates.length, 2);
@@ -455,6 +463,8 @@ void main() {
       expect(newState.equipment.foodSlots[0], isNull);
       // Food should be in inventory
       expect(newState.inventory.countOfItem(shrimp), 10);
+      // Returning food to the bank is not finding it.
+      expect(newState.hasFoundItem(shrimp.id), isFalse);
     });
 
     test('stacks with existing inventory items', () {
@@ -1138,6 +1148,21 @@ void main() {
       expect(newState, isNotNull);
       expect(newState!.equipment.gearInSlot(EquipmentSlot.weapon), isNull);
       expect(newState.inventory.countOfItem(bronzeDagger), 1);
+    });
+
+    test('does not count the returned item as found', () {
+      // Melvor's unequip calls Bank.addItem with found = false.
+      final equipment = Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {EquipmentSlot.weapon: bronzeDagger},
+      );
+      final state = GlobalState.test(testRegistries, equipment: equipment);
+
+      final newState = state.unequipGear(EquipmentSlot.weapon)!;
+
+      expect(newState.hasFoundItem(bronzeDagger.id), isFalse);
+      expect(newState.inventory.totalAcquiredCount(bronzeDagger.id), 0);
     });
 
     test('returns null when slot is empty', () {

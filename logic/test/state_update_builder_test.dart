@@ -71,6 +71,22 @@ void main() {
     });
   });
 
+  group('trackMonsterKill', () {
+    test('counts lifetime kills per monster in statistics', () {
+      const chicken = MelvorId('melvorD:Chicken');
+      const cow = MelvorId('melvorD:Cow');
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries))
+        ..trackMonsterKill(chicken)
+        ..trackMonsterKill(chicken)
+        ..trackMonsterKill(cow);
+
+      final statistics = builder.state.statistics;
+      expect(statistics.monsterKillCount(chicken), 2);
+      expect(statistics.monsterKillCount(cow), 1);
+      expect(statistics.monsterKillCount(const MelvorId('melvorD:Golbin')), 0);
+    });
+  });
+
   group('markTabletCrafted', () {
     test('summoning action completion marks tablet as crafted', () {
       final summoningAction = testRegistries.summoning.actions.first;

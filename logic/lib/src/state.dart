@@ -35,6 +35,7 @@ import 'package:logic/src/types/modifier_provider.dart';
 import 'package:logic/src/types/open_result.dart';
 import 'package:logic/src/types/potion_upgrade_result.dart';
 import 'package:logic/src/types/slayer_task.dart';
+import 'package:logic/src/types/statistics.dart';
 import 'package:logic/src/types/stunned.dart';
 import 'package:logic/src/types/time_away.dart';
 import 'package:meta/meta.dart';
@@ -347,6 +348,7 @@ class GlobalState {
     this.loot = const LootState.empty(),
     this.astrology = const AstrologyState.empty(),
     this.selectedSkillActions = const {},
+    this.statistics = const Statistics.empty(),
   });
 
   GlobalState.empty(Registries registries)
@@ -411,6 +413,7 @@ class GlobalState {
     AstrologyState astrology = const AstrologyState.empty(),
     Map<Skill, MelvorId> selectedSkillActions = const {},
     Set<MelvorId> readItems = const {},
+    Statistics statistics = const Statistics.empty(),
   }) {
     // Support both gp parameter (for existing tests) and currencies map
     final currenciesMap = currencies ?? (gp > 0 ? {Currency.gp: gp} : const {});
@@ -447,6 +450,7 @@ class GlobalState {
       astrology: astrology,
       selectedSkillActions: selectedSkillActions,
       readItems: readItems,
+      statistics: statistics,
     );
   }
 
@@ -533,7 +537,10 @@ class GlobalState {
           _astrologyFromJson(json['astrology']) ?? const AstrologyState.empty(),
       selectedSkillActions = _selectedSkillActionsFromJson(json),
       readItems = _readItemsFromJson(json),
-      unlockedPets = _unlockedPetsFromJson(json);
+      unlockedPets = _unlockedPetsFromJson(json),
+      statistics =
+          Statistics.maybeFromJson(json['statistics']) ??
+          const Statistics.empty();
 
   /// Parses activeActivity from JSON.
   static ActiveActivity? _parseActiveActivity(Map<String, dynamic> json) {
@@ -716,6 +723,7 @@ class GlobalState {
         (key, value) => MapEntry(key.name, value.toJson()),
       ),
       'readItems': readItems.map((e) => e.toJson()).toList(),
+      'statistics': statistics.toJson(),
     };
   }
 
@@ -896,6 +904,12 @@ class GlobalState {
   /// Set of item IDs that have been read (e.g., Message in a Bottle).
   /// Reading certain items unlocks content like secret fishing areas.
   final Set<MelvorId> readItems;
+
+  /// Lifetime counters (monster kills, ...) read by the completion log.
+  final Statistics statistics;
+
+  /// Whether the player has ever found [itemId] (Melvor's item log).
+  bool hasFoundItem(MelvorId itemId) => inventory.hasEverAcquired(itemId);
 
   /// The player's health state.
   final HealthState health;
@@ -2936,7 +2950,7 @@ class GlobalState {
     if (!inventory.canAdd(food.item, capacity: inventoryCapacity)) {
       throw StateError('Inventory is full, cannot unequip ${food.item.name}');
     }
-    final newInventory = inventory.adding(food);
+    final newInventory = inventory.adding(food, found: false);
     return copyWith(inventory: newInventory, equipment: newEquipment);
   }
 
@@ -3055,7 +3069,7 @@ class GlobalState {
 
       // Add previous item stack back to inventory if there was one
       if (previousStack != null) {
-        newInventory = newInventory.adding(previousStack);
+        newInventory = newInventory.adding(previousStack, found: false);
       }
 
       return copyWith(inventory: newInventory, equipment: newEquipment);
@@ -3081,7 +3095,10 @@ class GlobalState {
 
     // Add swapped item back to inventory if there was one
     if (swappedItem != null) {
-      newInventory = newInventory.adding(ItemStack(swappedItem, count: 1));
+      newInventory = newInventory.adding(
+        ItemStack(swappedItem, count: 1),
+        found: false,
+      );
     }
 
     return copyWith(inventory: newInventory, equipment: newEquipment);
@@ -3103,7 +3120,7 @@ class GlobalState {
           'Inventory is full, cannot unequip ${stack.item.name}',
         );
       }
-      final newInventory = inventory.adding(stack);
+      final newInventory = inventory.adding(stack, found: false);
       return copyWith(inventory: newInventory, equipment: newEquipment);
     }
 
@@ -3115,7 +3132,10 @@ class GlobalState {
     if (!inventory.canAdd(item, capacity: inventoryCapacity)) {
       throw StateError('Inventory is full, cannot unequip ${item.name}');
     }
-    final newInventory = inventory.adding(ItemStack(item, count: 1));
+    final newInventory = inventory.adding(
+      ItemStack(item, count: 1),
+      found: false,
+    );
     return copyWith(inventory: newInventory, equipment: newEquipment);
   }
 
@@ -4014,6 +4034,7 @@ class GlobalState {
     AstrologyState? astrology,
     Map<Skill, MelvorId>? selectedSkillActions,
     Set<MelvorId>? readItems,
+    Statistics? statistics,
     DateTime? updatedAt,
   }) {
     if (clearActiveActivity && activeActivity != null) {
@@ -4063,6 +4084,7 @@ class GlobalState {
       astrology: astrology ?? this.astrology,
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
       readItems: readItems ?? this.readItems,
+      statistics: statistics ?? this.statistics,
     );
   }
 
