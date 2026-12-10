@@ -21,6 +21,8 @@ Realm initialRealm(GlobalState state, Skill skill) {
     final realm = active.placement.realm;
     if (realms.contains(realm)) return realm;
   }
+  // Harvesting has no Melvor veins: open on its first realm.
+  if (realms.isNotEmpty && !realms.contains(Realm.melvor)) return realms.first;
   return Realm.melvor;
 }
 

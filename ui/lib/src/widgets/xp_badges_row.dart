@@ -41,7 +41,14 @@ class XpBadgesRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        XpBadgeCell(xp: perAction.xp, inradius: inradius),
+        // An action outside Melvor grants abyssal XP instead; the page's
+        // header names the track.
+        XpBadgeCell(
+          xp: action.placement.realm == Realm.melvor
+              ? perAction.xp
+              : perAction.abyssalXp,
+          inradius: inradius,
+        ),
         SizedBox(width: spacing),
         MasteryXpBadgeCell(masteryXp: perAction.masteryXp, inradius: inradius),
         SizedBox(width: spacing),
