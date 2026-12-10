@@ -4,6 +4,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:meta/meta.dart';
 
@@ -46,6 +47,7 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
     required this.markSkillIds,
     required this.shardItemIds,
     this.nonShardBaseQuantities = const {},
+    super.placement,
   }) : super(skill: Skill.summoning, duration: _summoningDuration);
 
   /// [itemById] looks up each non-shard item, whose sale price sets how
@@ -124,6 +126,7 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
 
     return SummoningAction(
       id: ActionId(Skill.summoning.id, localId),
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
       name: productId.name,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,

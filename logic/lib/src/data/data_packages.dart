@@ -93,6 +93,7 @@ const _realmAwareSkills = {
   'melvorD:Herblore',
   'melvorD:Mining',
   'melvorD:Smithing',
+  'melvorD:Summoning',
   'melvorD:Woodcutting',
 };
 

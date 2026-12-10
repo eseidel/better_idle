@@ -1364,17 +1364,19 @@ void _rollMarkDiscovery(
   _rollMarksForSkill(
     builder,
     action.skill,
+    realm: action.placement.realm,
     intervalSeconds: action.masteryActionTime,
     random: random,
   );
 }
 
-/// Rolls once for each familiar whose mark [skill] can find, over an action
-/// of [intervalSeconds] (Melvor: `Summoning.rollForMark`). A familiar at its
-/// highest mark level rolls no more.
+/// Rolls once for each of [realm]'s familiars whose mark [skill] can find,
+/// over an action of [intervalSeconds] (Melvor: `Summoning.rollMarksForSkill`
+/// and `rollForMark`). A familiar at its highest mark level rolls no more.
 void _rollMarksForSkill(
   StateUpdateBuilder builder,
   Skill skill, {
+  required Realm realm,
   required double intervalSeconds,
   required Random random,
 }) {
@@ -1382,9 +1384,14 @@ void _rollMarksForSkill(
   if (familiars.isEmpty) return;
 
   final state = builder.state;
-  final summoningLevel = state.skillState(Skill.summoning).skillLevel;
+  final summoningSkill = state.skillState(Skill.summoning);
   for (final familiar in familiars) {
-    if (summoningLevel < familiar.unlockLevel) continue;
+    if (familiar.placement.realm != realm) continue;
+    // An abyssal mark needs only its abyssal level (rollForMark).
+    final levelTooLow = realm == Realm.abyssal
+        ? summoningSkill.abyssalLevel < familiar.placement.abyssalLevel
+        : summoningSkill.skillLevel < familiar.unlockLevel;
+    if (levelTooLow) continue;
     final summoning = builder.state.summoning;
     if (summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
     if (summoning.markLevel(familiar.productId) >= maxMarkLevel) continue;
@@ -2170,9 +2177,12 @@ void _rollCombatMarksAndPets(
     if (onSlayerTask) Skill.slayer,
   ];
   for (final skill in skills) {
+    // TODO(eseidel): roll the area's realm (Player.rewardXPAndPetsForDamage
+    // passes manager.areaRealm) once combat areas carry realms (#628).
     _rollMarksForSkill(
       builder,
       skill,
+      realm: Realm.melvor,
       intervalSeconds: intervalSeconds,
       random: random,
     );
