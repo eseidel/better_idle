@@ -23,6 +23,9 @@ enum ActionStopReason {
 
   /// Slayer task was completed.
   slayerTaskComplete,
+
+  /// Ran out of runes for the combat attack spell.
+  outOfRunes,
 }
 
 class LevelChange {

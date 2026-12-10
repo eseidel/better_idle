@@ -1018,6 +1018,43 @@ class StateUpdateBuilder {
 
   /// Consumes one ammo from the quiver slot during a ranged attack.
   /// Rolls ammoPreservationChance first; if preserved, no ammo is consumed.
+  /// Pays the runes for one player attack (Player.attack): the attack spell
+  /// when attacking with magic, then the active aura.
+  ///
+  /// Returns false, spending nothing, when the attack spell's runes are
+  /// short. An aura whose runes run short is switched off, as in Melvor.
+  bool payAttackRunes(ModifierAccessors modifiers, Random random) {
+    if (_state.attackStyle.combatType == CombatType.magic) {
+      final spell = _state.attackSpell;
+      if (spell == null) return false;
+      final cost = _state.runeCost(spell, modifiers);
+      if (!_state.hasRunes(cost)) return false;
+      _consumeRunes(cost, modifiers, random);
+    }
+    final aura = _state.activeAura;
+    if (aura != null) {
+      final cost = _state.runeCost(aura, modifiers);
+      if (_state.hasRunes(cost)) {
+        _consumeRunes(cost, modifiers, random);
+      } else {
+        _state = _state.toggleAura(aura);
+      }
+    }
+    return true;
+  }
+
+  /// Removes [cost] from the inventory unless rune preservation saves it.
+  void _consumeRunes(
+    RuneCost cost,
+    ModifierAccessors modifiers,
+    Random random,
+  ) {
+    if (rollRunePreservation(modifiers, random)) return;
+    for (final MapEntry(key: rune, value: count) in cost.entries) {
+      removeInventory(ItemStack(registries.items.byId(rune), count: count));
+    }
+  }
+
   void consumeAmmo(ModifierAccessors modifiers, Random random) {
     final ammo = _state.equipment.gearInSlot(EquipmentSlot.quiver);
     if (ammo == null) return;

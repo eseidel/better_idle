@@ -283,5 +283,8 @@ ReplanBoundary boundaryFromStopReason(
           : const NoProgressPossible(reason: 'Out of inputs'),
     ActionStopReason.inventoryFull => const InventoryFull(),
     ActionStopReason.slayerTaskComplete => const WaitConditionSatisfied(),
+    ActionStopReason.outOfRunes => const NoProgressPossible(
+      reason: 'Out of runes',
+    ),
   };
 }
