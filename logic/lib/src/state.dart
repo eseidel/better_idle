@@ -1899,6 +1899,9 @@ class GlobalState {
       currentActionId: action.id,
       realm: action.placement.realm,
       conditionContext: _withStateContext(conditionContext),
+      actionModifiers: action is DigSite
+          ? digSiteMapModifiers(action)
+          : const ModifierDataSet([]),
     );
   }
 

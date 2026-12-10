@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:logic/src/data/archaeology.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/json.dart';
@@ -65,13 +66,15 @@ abstract final class DigSiteMapRolls {
 /// Archaeology.
 ///
 /// Lower artefact values make artefacts of that size likelier to be found;
-/// upgrading the map's tier lowers them and adds charges.
+/// upgrading the map's tier lowers them and adds charges, and refining it
+/// adds a chosen modifier per slot.
 @immutable
 class DigSiteMap {
   const DigSiteMap({
     required this.charges,
     required this.artefactValues,
     this.upgradeActions = 0,
+    this.refinements = const [],
   });
 
   /// A newly made map: a roll of charges and base artefact values.
@@ -95,6 +98,8 @@ class DigSiteMap {
       artefactValues: {
         for (final size in ArtefactSize.values) size: values[size.index],
       },
+      refinements:
+          (json['refinements'] as List<dynamic>?)?.cast<int>() ?? const [],
     );
   }
 
@@ -107,6 +112,10 @@ class DigSiteMap {
   /// Each artefact size's value on this map; at least 1.
   final Map<ArtefactSize, int> artefactValues;
 
+  /// The refinement chosen in each filled slot, as an index into that
+  /// slot's `CartographyRegistry.refinementChoices`.
+  final List<int> refinements;
+
   MapTier get tier => MapTier.forUpgradeActions(upgradeActions);
 
   bool get atMaxTier => tier.next == null;
@@ -114,12 +123,23 @@ class DigSiteMap {
   /// Upgrade actions needed for the next tier (the current tier's at max).
   int get nextTierUpgradeActions => (tier.next ?? tier).upgradeActions;
 
-  /// The map with one fewer charge.
-  DigSiteMap usingCharge() => DigSiteMap(
-    charges: charges - 1,
-    upgradeActions: upgradeActions,
-    artefactValues: artefactValues,
+  /// Whether the map's tier has an empty refinement slot.
+  bool get hasOpenRefinementSlot => refinements.length < tier.refinementSlots;
+
+  DigSiteMap _copyWith({
+    int? charges,
+    int? upgradeActions,
+    Map<ArtefactSize, int>? artefactValues,
+    List<int>? refinements,
+  }) => DigSiteMap(
+    charges: charges ?? this.charges,
+    upgradeActions: upgradeActions ?? this.upgradeActions,
+    artefactValues: artefactValues ?? this.artefactValues,
+    refinements: refinements ?? this.refinements,
   );
+
+  /// The map with one fewer charge.
+  DigSiteMap usingCharge() => _copyWith(charges: charges - 1);
 
   /// The map after one more upgrade action (`DigSiteMap.addUpgradeAction`).
   /// Reaching a new tier adds charges and lowers every artefact value.
@@ -127,13 +147,9 @@ class DigSiteMap {
     if (atMaxTier) return this;
     final actions = upgradeActions + 1;
     if (actions < tier.next!.upgradeActions) {
-      return DigSiteMap(
-        charges: charges,
-        upgradeActions: actions,
-        artefactValues: artefactValues,
-      );
+      return _copyWith(upgradeActions: actions);
     }
-    return DigSiteMap(
+    return _copyWith(
       charges:
           charges +
           DigSiteMapRolls.rollCharges(
@@ -148,12 +164,29 @@ class DigSiteMap {
     );
   }
 
+  /// The map with [choice] in its next refinement slot, plus the charges
+  /// and artefact value changes the refinement makes at once
+  /// (`selectRefinementOnClick`).
+  DigSiteMap refined(
+    int choice, {
+    int addedCharges = 0,
+    Map<ArtefactSize, int> valueChanges = const {},
+  }) => _copyWith(
+    charges: charges + addedCharges,
+    artefactValues: {
+      for (final MapEntry(:key, :value) in artefactValues.entries)
+        key: max(1, value + (valueChanges[key] ?? 0)),
+    },
+    refinements: [...refinements, choice],
+  );
+
   Map<String, dynamic> toJson() => {
     'charges': charges,
     if (upgradeActions > 0) 'upgradeActions': upgradeActions,
     'artefactValues': [
       for (final size in ArtefactSize.values) artefactValues[size],
     ],
+    if (refinements.isNotEmpty) 'refinements': refinements,
   };
 
   @override
@@ -163,13 +196,15 @@ class DigSiteMap {
       other.upgradeActions == upgradeActions &&
       ArtefactSize.values.every(
         (s) => other.artefactValues[s] == artefactValues[s],
-      );
+      ) &&
+      const ListEquality<int>().equals(other.refinements, refinements);
 
   @override
   int get hashCode => Object.hash(
     charges,
     upgradeActions,
     Object.hashAll(ArtefactSize.values.map((s) => artefactValues[s])),
+    Object.hashAll(refinements),
   );
 }
 
