@@ -1424,6 +1424,23 @@ void main() {
           isFalse,
         );
       });
+
+      test('synergyMarksNeeded counts marks to pass the partner tier', () {
+        final ent = familiar('Ent'); // tier 1
+        final bear = familiar('Bear'); // tier 3
+        // Ent needs mark level 4 (31 marks); Bear needs level 2 (6 marks).
+        final none = withMarks({});
+        expect(none.synergyMarksNeeded(ent, bear), 31);
+        expect(none.synergyMarksNeeded(bear, ent), 6);
+        final some = withMarks({ent: 20, bear: 9});
+        expect(some.synergyMarksNeeded(ent, bear), 11);
+        expect(some.synergyMarksNeeded(bear, ent), 0);
+      });
+    });
+
+    test('a synergy trigger reads as words', () {
+      expect(ConsumesOnType.farmingPlantAction.label, 'Farming plant action');
+      expect(ConsumesOnType.playerAttack.label, 'Player attack');
     });
 
     test('synergy modifiers are included in resolved modifiers', () {

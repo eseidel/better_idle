@@ -285,6 +285,15 @@ enum ConsumesOnType {
   /// The JSON name used in Melvor data files.
   final String jsonName;
 
+  /// A readable name, from [jsonName]: `FarmingPlantAction` is
+  /// "Farming plant action".
+  String get label {
+    final words = jsonName
+        .replaceAllMapped(RegExp('(?<=[a-z])([A-Z])'), (m) => ' ${m[1]}')
+        .toLowerCase();
+    return words[0].toUpperCase() + words.substring(1);
+  }
+
   /// Whether this is a combat action type.
   bool get isCombat =>
       this == playerAttack || this == enemyAttack || this == playerSummonAttack;

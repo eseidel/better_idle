@@ -31,6 +31,19 @@ bool hasSummonContent(GlobalState state, Skill skill) {
   return false;
 }
 
+/// Whether the player has [tablet], in the bank or in a summon slot.
+bool hasTablet(GlobalState state, Item tablet) =>
+    state.inventory.countOfItem(tablet) > 0 ||
+    state.equipment.gearInSlot(EquipmentSlot.summon1)?.id == tablet.id ||
+    state.equipment.gearInSlot(EquipmentSlot.summon2)?.id == tablet.id;
+
+/// Equips [tablet1] and [tablet2] in the two summon slots.
+void equipSynergyPair(BuildContext context, Item tablet1, Item tablet2) {
+  context
+    ..dispatch(EquipGearAction(item: tablet1, slot: EquipmentSlot.summon1))
+    ..dispatch(EquipGearAction(item: tablet2, slot: EquipmentSlot.summon2));
+}
+
 /// Shows a dialog for equipping summon tablets relevant to a skill.
 ///
 /// Lists equippable synergy pairs (with effects) first, then individual
@@ -71,7 +84,6 @@ class SummonEquipDialog extends StatelessWidget {
     final state = context.state;
     final summoning = state.registries.summoning;
     final synergies = state.registries.summoningSynergies;
-    final equipment = state.equipment;
 
     // Find equippable synergies relevant to this skill.
     final equippableSynergies = <_EquippableSynergy>[];
@@ -92,15 +104,7 @@ class SummonEquipDialog extends StatelessWidget {
       // Player must have both tablets (in inventory or equipped).
       final t1 = state.registries.items.byId(a1.productId);
       final t2 = state.registries.items.byId(a2.productId);
-      final has1 =
-          state.inventory.countOfItem(t1) > 0 ||
-          equipment.gearInSlot(EquipmentSlot.summon1)?.id == t1.id ||
-          equipment.gearInSlot(EquipmentSlot.summon2)?.id == t1.id;
-      final has2 =
-          state.inventory.countOfItem(t2) > 0 ||
-          equipment.gearInSlot(EquipmentSlot.summon1)?.id == t2.id ||
-          equipment.gearInSlot(EquipmentSlot.summon2)?.id == t2.id;
-      if (!has1 || !has2) continue;
+      if (!hasTablet(state, t1) || !hasTablet(state, t2)) continue;
 
       equippableSynergies.add(
         _EquippableSynergy(
@@ -262,19 +266,7 @@ class _SynergyCard extends StatelessWidget {
                     )
                   : ElevatedButton(
                       onPressed: () {
-                        context
-                          ..dispatch(
-                            EquipGearAction(
-                              item: es.tablet1,
-                              slot: EquipmentSlot.summon1,
-                            ),
-                          )
-                          ..dispatch(
-                            EquipGearAction(
-                              item: es.tablet2,
-                              slot: EquipmentSlot.summon2,
-                            ),
-                          );
+                        equipSynergyPair(context, es.tablet1, es.tablet2);
                         Navigator.of(context).pop();
                       },
                       child: const Text('Equip'),
