@@ -1341,24 +1341,32 @@ class StateUpdateBuilder {
     _state = _state.copyWith(slayerTask: task);
   }
 
-  /// Clears the active slayer task (when completed).
-  void clearSlayerTask() {
-    _state = _state.clearSlayerTask();
-  }
-
   /// Automatically rolls a new slayer task from the same category (free)
   /// and switches combat to the new task's monster.
   void autoRollSlayerTask({
     required SlayerTaskCategory category,
     required Random random,
   }) {
-    final task = _state.rollSlayerTask(category: category, random: random);
+    final task = rollNextSlayerTask(category: category, random: random);
     if (task == null) return;
-    _state = _state.copyWith(slayerTask: task);
 
     // Switch combat to the new task's monster.
     final newMonster = registries.combat.monsterById(task.monsterId);
     _state = _state.startAction(newMonster, random: random);
+  }
+
+  /// Replaces a finished slayer task with a new one from [category], free
+  /// (SlayerTask.addKill: `selectTask(category, false, ...)`), or clears it
+  /// when no monster qualifies. Returns the new task.
+  SlayerTask? rollNextSlayerTask({
+    required SlayerTaskCategory category,
+    required Random random,
+  }) {
+    final task = _state.rollSlayerTask(category: category, random: random);
+    _state = task == null
+        ? _state.clearSlayerTask()
+        : _state.copyWith(slayerTask: task);
+    return task;
   }
 
   /// Increments the completion count for a slayer task category.

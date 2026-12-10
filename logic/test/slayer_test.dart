@@ -183,18 +183,19 @@ void main() {
 
         // Process ticks until the task completes.
         var totalTicks = 0;
-        while (state.slayerTask != null && totalTicks < 50000) {
+        while ((state.slayerTaskCompletions[category.id] ?? 0) == 0 &&
+            totalTicks < 50000) {
           final builder = StateUpdateBuilder(state);
           consumeTicks(builder, 1000, random: random);
           state = builder.build();
           totalTicks += 1000;
         }
 
-        // Task should be cleared after completion (no Auto Slayer).
-        expect(state.slayerTask, isNull);
-
-        // Combat should continue (player keeps fighting).
-        expect(state.activeActivity, isNotNull);
+        // A finished task rolls the next one from its category, free
+        // (SlayerTask.addKill); without Auto Slayer the fight stays on the
+        // old monster.
+        expect(state.slayerTask!.categoryId, category.id);
+        expect(state.currentActionId, monster.id);
 
         // Should have gained slayer XP.
         expect(state.skillState(Skill.slayer).xp, greaterThan(initialSlayerXp));

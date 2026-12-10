@@ -181,7 +181,7 @@ void main() {
   });
 
   group('autoSlayer', () {
-    test('off: a finished task clears even with Auto Slayer bought', () {
+    test('off: a finished task rolls the next, but the fight stays', () {
       final category = testRegistries.slayer.taskCategories.all.firstWhere(
         (c) => c.name == 'Easy',
       );
@@ -225,7 +225,8 @@ void main() {
         ticks += 1000;
       }
       expect(state.slayerTaskCompletions[category.id], 1);
-      expect(state.slayerTask, isNull);
+      expect(state.slayerTask!.categoryId, category.id);
+      expect(state.currentActionId, monster.id);
     });
   });
 }
