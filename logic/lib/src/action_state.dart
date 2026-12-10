@@ -52,6 +52,7 @@ class CombatActionState {
     this.attacks = CombatAttacksState.none,
     this.paused = false,
     this.rolledAttackType,
+    this.monsterRegen,
   });
 
   /// Start a new combat against a monster, beginning with a spawn timer.
@@ -115,6 +116,7 @@ class CombatActionState {
       attacks: progress.attacks,
       paused: progress.paused,
       rolledAttackType: progress.rolledAttackType,
+      monsterRegen: progress.monsterRegen,
     );
   }
 
@@ -150,6 +152,9 @@ class CombatActionState {
   /// for every other monster.
   final AttackType? rolledAttackType;
 
+  /// The monster's regeneration timer, or null before it spawns.
+  final MonsterRegenState? monsterRegen;
+
   bool get isSpawning => spawnTicksRemaining != null;
 
   /// Returns true if currently in a dungeon run.
@@ -166,6 +171,7 @@ class CombatActionState {
     CombatEffectsState? effects,
     CombatAttacksState? attacks,
     AttackType? rolledAttackType,
+    MonsterRegenState? monsterRegen,
   }) {
     return CombatActionState(
       monsterId: monsterId ?? this.monsterId,
@@ -182,6 +188,7 @@ class CombatActionState {
       attacks: attacks ?? this.attacks,
       paused: paused,
       rolledAttackType: rolledAttackType ?? this.rolledAttackType,
+      monsterRegen: monsterRegen ?? this.monsterRegen,
     );
   }
 
@@ -199,6 +206,7 @@ class CombatActionState {
     attacks: attacks,
     paused: paused,
     rolledAttackType: rolledAttackType,
+    monsterRegen: monsterRegen,
   );
 }
 
