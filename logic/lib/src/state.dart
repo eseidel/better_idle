@@ -4517,6 +4517,7 @@ class GlobalState {
     final currencyCosts = purchase.cost.currencyCosts(
       bankSlotsPurchased: shop.bankSlotsPurchased,
       hasMerchantsPermit: hasMerchantsPermit,
+      purchased: shop.purchaseCount(purchase.id),
     );
     final canAffordCurrencyMap = <Currency, bool>{
       for (final (curr, amount) in currencyCosts)
@@ -4599,6 +4600,7 @@ class GlobalState {
     final currencyCosts = purchase.cost.currencyCosts(
       bankSlotsPurchased: shop.bankSlotsPurchased,
       hasMerchantsPermit: hasMerchantsPermit,
+      purchased: shop.purchaseCount(purchase.id),
     );
     for (final (currency, amount) in currencyCosts) {
       final balance = newState.currency(currency);

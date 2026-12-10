@@ -260,6 +260,11 @@ void main() {
       expect(item!.golbinRaidExclusive, isTrue);
       expect(opened.golbinRaid.ownedCrateItems, {item.id});
       expect(opened.currency(Currency.raidCoins), 0);
+      // Linear cost: each crate costs 1000 more (Shop.getCurrencyCost).
+      final second = opened.addCurrency(Currency.raidCoins, 2000);
+      final (twice, _) = second.openGolbinCrate(Random(2));
+      expect(twice.currency(Currency.raidCoins), 0);
+      expect(twice.golbinRaid.ownedCrateItems, hasLength(2));
       expect(
         () => GlobalState.test(testRegistries).openGolbinCrate(Random(1)),
         throwsStateError,

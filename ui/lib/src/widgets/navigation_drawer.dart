@@ -281,6 +281,14 @@ class NavigationContent extends StatelessWidget {
           const SkillTile(skill: Skill.magic),
           const SkillTile(skill: Skill.prayer),
           const SkillTile(skill: Skill.slayer),
+          _NavTile(
+            routeName: 'golbin_raid',
+            leading: const Icon(Icons.groups),
+            title: const Text('Golbin Raid'),
+            trailing: state.golbinRaid.run != null
+                ? Text('Wave ${state.golbinRaid.run!.wave + 1}')
+                : null,
+          ),
           const _SectionHeader(title: 'Passive'),
           const SkillTile(skill: Skill.farming),
           const SkillTile(skill: Skill.town),
