@@ -13,9 +13,11 @@ class PrayerSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
+    final prayerSkill = state.skillState(Skill.prayer);
     return PrayerPanel(
       prayers: state.prayer,
-      level: state.skillState(Skill.prayer).skillLevel,
+      level: prayerSkill.skillLevel,
+      abyssalLevel: prayerSkill.abyssalLevel,
       blocker: state.prayerBlocker,
       onToggle: (prayer) =>
           context.dispatch(TogglePrayerAction(prayer: prayer)),
@@ -25,9 +27,11 @@ class PrayerSelector extends StatelessWidget {
   }
 }
 
-/// A prayer card: prayer points, a grid of the unlocked prayers to toggle
-/// with one tap, and one tap to bring back the last set. Shared by the
-/// main player and the Golbin Raid player, which pray separately.
+/// A prayer card: prayer (and soul) points, a grid of the unlocked prayers
+/// to toggle with one tap, and one tap to bring back the last set. Shared
+/// by the main player and the Golbin Raid player, which pray separately.
+///
+/// Abyssal prayers show once the abyssal Prayer level unlocks one.
 ///
 /// Melvor forgets the selection once points run out; here the last set
 /// stays one tap away.
@@ -39,6 +43,7 @@ class PrayerPanel extends StatelessWidget {
     required this.onToggle,
     required this.onAllOff,
     required this.onRestore,
+    this.abyssalLevel = 0,
     super.key,
   });
 
@@ -47,6 +52,9 @@ class PrayerPanel extends StatelessWidget {
 
   /// The praying character's Prayer level.
   final int level;
+
+  /// The praying character's abyssal Prayer level.
+  final int abyssalLevel;
 
   /// Why a prayer can't be turned on, or null if it can.
   final PrayerBlocker? Function(Prayer prayer) blocker;
@@ -58,9 +66,15 @@ class PrayerPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final prayerState = prayers;
-    final book = context.state.registries.prayers.inBook(PrayerBook.standard);
-    final unlocked = book.where((p) => p.level <= level).toList();
+    final registry = context.state.registries.prayers;
+    final book = registry.inBook(PrayerBook.standard);
+    final abyssal = registry
+        .inBook(PrayerBook.abyssal)
+        .where((p) => p.level <= level && p.abyssalLevel <= abyssalLevel)
+        .toList();
+    final unlocked = [...book.where((p) => p.level <= level), ...abyssal];
     final nextLocked = book.where((p) => p.level > level).firstOrNull;
+    final showSoulPoints = abyssal.isNotEmpty || prayerState.soulPoints > 0;
 
     return Card(
       child: Padding(
@@ -78,7 +92,10 @@ class PrayerPanel extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '${prayerState.points} points',
+                  showSoulPoints
+                      ? '${prayerState.points} points, '
+                            '${prayerState.soulPoints} soul points'
+                      : '${prayerState.points} points',
                   style: const TextStyle(color: Style.textColorSecondary),
                 ),
                 const Spacer(),
@@ -196,11 +213,16 @@ class _PrayerButton extends StatelessWidget {
         '${prayer.pointsPerEnemy} per enemy attack',
       if (prayer.pointsPerRegen > 0) '${prayer.pointsPerRegen} per regen',
     ];
+    final abyssal = prayer.book == PrayerBook.abyssal;
     return [
       prayer.name,
       ...descriptions,
-      if (costs.isNotEmpty) 'Costs ${costs.join(', ')}',
-      if (prayer.grantsXp) 'Gives Prayer XP',
+      if (costs.isNotEmpty)
+        'Costs ${costs.join(', ')}${abyssal ? ' (soul points)' : ''}',
+      if (prayer.grantsXp && abyssal)
+        'Gives abyssal Prayer XP with Abyssal damage'
+      else if (prayer.grantsXp)
+        'Gives Prayer XP',
     ].join('\n');
   }
 }

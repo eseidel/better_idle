@@ -19,7 +19,11 @@ enum PrayerBook {
   unholy,
 
   /// Into the Abyss's abyssal prayers, paid for with soul points.
-  abyssal,
+  abyssal;
+
+  /// Whether this book's prayers are paid for with soul points rather than
+  /// prayer points (`ActivePrayer.useSoulPoints`).
+  bool get usesSoulPoints => this == abyssal;
 }
 
 /// The events that cost prayer points while a prayer is active.
@@ -35,7 +39,7 @@ enum PrayerTrigger {
 }
 
 /// A prayer the player can activate in combat for a stream of modifiers,
-/// paid for with prayer points.
+/// paid for with prayer points, or soul points for [PrayerBook.abyssal].
 @immutable
 class Prayer {
   const Prayer({
@@ -143,7 +147,8 @@ class Prayer {
       max(pointsPerPlayer, max(pointsPerEnemy, pointsPerRegen));
 
   /// Whether using this prayer trains Prayer: only prayers paid for on the
-  /// player's attack do (`Player.rewardForDamage`).
+  /// player's attack do (`Player.rewardXPAndPetsForDamage`). Abyssal
+  /// prayers train abyssal Prayer, and only with Abyssal damage.
   bool get grantsXp => pointsPerPlayer > 0;
 }
 

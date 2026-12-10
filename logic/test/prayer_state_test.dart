@@ -193,10 +193,10 @@ void main() {
   group('PrayerCosts', () {
     test('applies flat then percent cost modifiers, at least 1', () {
       // Player.applyCostModifiersToPrayerCost.
-      expect(const PrayerCosts(flatCost: 2).modifiedCost(3), 5);
-      expect(const PrayerCosts(costPercent: -50).modifiedCost(3), 1);
-      expect(const PrayerCosts(costPercent: -90).modifiedCost(3), 1);
-      expect(const PrayerCosts(costPercent: 50).modifiedCost(7), 10);
+      expect(const PointCosts(flat: 2).modifiedCost(3), 5);
+      expect(const PointCosts(percent: -50).modifiedCost(3), 1);
+      expect(const PointCosts(percent: -90).modifiedCost(3), 1);
+      expect(const PointCosts(percent: 50).modifiedCost(7), 10);
     });
 
     test('maxCost is the dearest trigger, zero for a free Protect Item', () {
@@ -207,10 +207,10 @@ void main() {
 
     test('preservation waives a cost and is capped at 80%', () {
       // Player.applyPreservationToPrayerCost clamps the chance to 0..80.
-      const always = PrayerCosts(preservationChance: 100);
+      const always = PointCosts(preservationChance: 100);
       expect(always.roll(5, _FixedRandom(0.79)), 0);
       expect(always.roll(5, _FixedRandom(0.81)), 5);
-      expect(PrayerCosts.none.roll(5, _FixedRandom(0)), 5);
+      expect(PointCosts.none.roll(5, _FixedRandom(0)), 5);
     });
   });
 
@@ -253,7 +253,7 @@ void main() {
       expect(off.prayer.active, {prayer('Burst_of_Strength').id});
     });
 
-    test('unholy and abyssal prayers are not supported yet', () {
+    test('unholy prayers are not supported yet', () {
       const unholy = Prayer(
         id: MelvorId('test:Unholy'),
         name: 'Unholy',

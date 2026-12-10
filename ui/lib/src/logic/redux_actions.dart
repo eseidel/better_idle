@@ -1124,6 +1124,16 @@ class BuryBonesAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.buryBones(item, count);
 }
 
+/// Releases souls from the bank for soul points.
+class ReleaseSoulsAction extends ReduxAction<GlobalState> {
+  ReleaseSoulsAction({required this.item, required this.count});
+  final Item item;
+  final int count;
+
+  @override
+  GlobalState reduce() => state.releaseSouls(item, count);
+}
+
 // ============================================================================
 // Cooking Actions
 // ============================================================================

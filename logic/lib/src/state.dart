@@ -4811,6 +4811,7 @@ class GlobalState {
       prayer: prayer.activateOnly(
         next.prayers,
         level: skillState(Skill.prayer).skillLevel,
+        abyssalLevel: skillState(Skill.prayer).abyssalLevel,
         costs: switched.prayerCosts,
         prayers: registries.prayers,
       ),
@@ -6192,6 +6193,7 @@ class GlobalState {
   PrayerBlocker? prayerBlocker(Prayer prayer) => this.prayer.blockerFor(
     prayer,
     level: skillState(Skill.prayer).skillLevel,
+    abyssalLevel: skillState(Skill.prayer).abyssalLevel,
     costs: prayerCosts,
     prayers: registries.prayers,
   );
@@ -6217,6 +6219,7 @@ class GlobalState {
   GlobalState restorePrayers() => copyWith(
     prayer: prayer.restoreLast(
       level: skillState(Skill.prayer).skillLevel,
+      abyssalLevel: skillState(Skill.prayer).abyssalLevel,
       costs: prayerCosts,
       prayers: registries.prayers,
     ),
@@ -6261,6 +6264,31 @@ class GlobalState {
         GeneralStat.prayerPointsEarned,
         perBone * buried,
       ),
+    );
+  }
+
+  /// Soul points from releasing one [soul] (`Bank.getSoulPointsPerSoul`):
+  /// its points plus `flatSoulPointsFromReleasing`, at least 1.
+  int soulPointsPerSoul(Item soul) {
+    final points = soul.soulPoints;
+    if (points == null) throw ArgumentError('${soul.name} is not a soul');
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    return max(points + modifiers.flatSoulPointsFromReleasing, 1);
+  }
+
+  /// Releases [count] of [soul] from the bank for soul points
+  /// (`Bank.releaseSoulItemOnClick`). Releases as many as are banked if
+  /// fewer. Prayer must be unlocked.
+  GlobalState releaseSouls(Item soul, int count) {
+    _requireSkillUnlocked(Skill.prayer);
+    final perSoul = soulPointsPerSoul(soul);
+    final released = min(count, inventory.countOfItem(soul));
+    if (released <= 0) return this;
+    return copyWith(
+      inventory: inventory.removing(ItemStack(soul, count: released)),
+      prayer: prayer.addSoulPoints(perSoul * released),
     );
   }
 
