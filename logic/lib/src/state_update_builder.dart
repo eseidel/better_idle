@@ -1149,94 +1149,109 @@ class StateUpdateBuilder {
     );
   }
 
-  /// Consumes charges from equipped summoning tablets relevant to [action].
-  ///
-  /// Only consumes charges if the equipped familiar is relevant to the skill
-  /// being performed (i.e., the skill is in the familiar's markSkillIds).
-  ///
-  /// Grants Summoning XP when tablets are consumed using the formula:
-  /// XP = (Action Time × Tablet Level × 10) / (Tablet Level + 10)
-  /// where Tablet Level is the summoning level required to create the tablet.
-  ///
-  void consumeSummonChargesForSkill(SkillAction action, Random random) {
-    final actionTimeSeconds = action.meanDuration.inMilliseconds / 1000.0;
-    _consumeSummonChargesInternal(action, actionTimeSeconds, random);
+  /// Spends tablet charges for a completed [action] of a skill
+  /// (Player.consumeItemQuantities, consumeSynergyTablets): a charge of each
+  /// equipped tablet whose `consumesOn` fires on the action, and a charge of
+  /// both when the active synergy's does. [successful] is whether the action
+  /// succeeded: the Leprechaun is spent by a successful pickpocket, the Yak
+  /// by a failed one.
+  void consumeSummonChargesForSkill(
+    SkillAction action,
+    Random random, {
+    bool successful = true,
+  }) {
+    final event = consumesOnTypeForSkill(action.skill);
+    if (event == null) return;
+    _consumeSummonCharges(
+      (consumesOn) => consumesOn.any(
+        (entry) => entry.firesFor(
+          event,
+          wasSuccessful: successful,
+          actionId: action.id.localId,
+          categoryId: action.categoryId,
+          realm: action.placement.realm.id,
+        ),
+      ),
+      // The action's interval, modifiers applied (Skill.currentActionInterval).
+      () => _state.displayDurationSeconds(action),
+      random,
+    );
   }
 
-  /// Spends a charge of each tablet used by a familiar attack in [action]:
-  /// tablets that consume on PlayerSummonAttack, plus both tablets of a
-  /// synergy that does (Player.consumeItemQuantities,
-  /// consumeSynergyTablets).
+  /// Spends a charge of each tablet used by a familiar attack: tablets that
+  /// consume on PlayerSummonAttack, plus both tablets of a synergy that does
+  /// (Player.consumeItemQuantities, consumeSynergyTablets).
   ///
   /// [intervalSeconds] is the familiar's attack interval, which scales the
   /// Summoning XP (Summoning.addXPForTabletConsumption).
-  void consumeSummonChargesForFamiliarAttack(
-    CombatAction action, {
+  void consumeSummonChargesForFamiliarAttack({
     required double intervalSeconds,
     required Random random,
   }) {
-    _consumeSummonChargesInternal(action, intervalSeconds, random);
+    _consumeSummonCharges(
+      (consumesOn) => consumesOn.any(
+        (entry) => entry.type == ConsumesOnType.playerSummonAttack,
+      ),
+      () => intervalSeconds,
+      random,
+    );
   }
 
-  void _consumeSummonChargesInternal(
-    Action action,
-    double actionTimeSeconds,
+  /// Spends a charge of each equipped tablet whose `consumesOn` [fires], and
+  /// one of both when the active synergy's does. Each charge grants Summoning
+  /// XP for the [intervalSeconds] it covered and is kept on a
+  /// preservation roll (Player.removeSummonCharge).
+  void _consumeSummonCharges(
+    bool Function(List<ConsumesOn> consumesOn) fires,
+    double Function() intervalSeconds,
     Random random,
   ) {
     var equipment = _state.equipment;
-    if (equipment.gearInSlot(EquipmentSlot.summon1) == null &&
-        equipment.gearInSlot(EquipmentSlot.summon2) == null) {
-      return;
-    }
+    const slots = [EquipmentSlot.summon1, EquipmentSlot.summon2];
+    if (slots.every((slot) => equipment.gearInSlot(slot) == null)) return;
 
-    final combatModifiers = _state.createCombatModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
-    final preserveChance = combatModifiers.summoningChargePreservationChance;
-    final chargesPreserved =
-        preserveChance > 0 && random.nextDouble() * 100 < preserveChance;
-
-    // Check if an active synergy applies to this action type.
     final synergy = _state.getActiveSynergy();
-    final consumesOnType = _consumesOnTypeForAction(action);
-    final synergyApplies =
-        synergy != null &&
-        consumesOnType != null &&
-        synergy.appliesTo(consumesOnType);
-
-    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
+    final synergyFires = synergy != null && fires(synergy.consumesOn);
+    ModifierProvider? modifiers;
+    double? interval;
+    var xp = 0.0;
+    for (final slot in slots) {
       final tablet = equipment.gearInSlot(slot);
       if (tablet == null) continue;
-
-      // Charges consumed per tablet:
-      //  - 1 if the familiar is individually relevant to the action
-      //  - 1 if the synergy applies to this action type
-      // These stack: a relevant familiar with an active synergy consumes 2.
-      var charges = 0;
-      if (_isFamiliarRelevantToAction(tablet.id, action)) charges += 1;
-      if (synergyApplies) charges += 1;
+      final charges =
+          (fires(tablet.consumesOn) ? 1 : 0) + (synergyFires ? 1 : 0);
       if (charges == 0) continue;
 
-      _changes.recordingTabletUsed(tablet.id, charges);
-
-      // Grant Summoning XP for using the tablet.
-      // XP is earned per charge consumed.
-      // Formula: (Action Time × Tablet Level × 10) / (Tablet Level + 10)
-      final summoningAction = registries.summoning.actionForTablet(tablet.id);
-      if (summoningAction != null) {
-        final tabletLevel = summoningAction.unlockLevel;
-        final xpPerCharge =
-            (actionTimeSeconds * tabletLevel * 10) / (tabletLevel + 10);
-        addSkillXp(Skill.summoning, (xpPerCharge * charges).round());
+      modifiers ??= _state.createCombatModifierProvider(
+        conditionContext: ConditionContext.empty,
+      );
+      interval ??= intervalSeconds();
+      final recipe = registries.summoning.actionForTablet(tablet.id);
+      if (recipe != null && recipe.xp > 0) {
+        xp += charges * summoningTabletXp(recipe.unlockLevel, interval);
       }
-
-      if (!chargesPreserved) {
-        equipment = equipment.consumeSummonCharges(slot, charges);
-        _stats.addGeneral(GeneralStat.summoningTabletsUsed, charges);
+      final preserveChance = summoningTabletPreservationChance(
+        tablet.id,
+        modifiers,
+      );
+      var spent = 0;
+      for (var i = 0; i < charges; i++) {
+        if (preserveChance <= 0 ||
+            random.nextDouble() * 100 >= preserveChance) {
+          spent++;
+        }
       }
+      if (spent == 0) continue;
+      _changes.recordingTabletUsed(tablet.id, spent);
+      equipment = equipment.consumeSummonCharges(slot, spent);
+      _stats.addGeneral(GeneralStat.summoningTabletsUsed, spent);
     }
-
     _state = _state.copyWith(equipment: equipment);
+    if (modifiers != null && xp > 0) {
+      // Summoning XP modifiers apply (Skill.addXP, modifyXP).
+      final percent = skillXpModifierPercent(modifiers, Skill.summoning);
+      addSkillXp(Skill.summoning, (xp * (1 + percent / 100)).round());
+    }
   }
 
   /// Maps an action to its corresponding [ConsumesOnType].
@@ -1244,26 +1259,6 @@ class StateUpdateBuilder {
     if (action is SkillAction) return consumesOnTypeForSkill(action.skill);
     if (action is CombatAction) return ConsumesOnType.playerSummonAttack;
     return null;
-  }
-
-  /// Returns true if the familiar is relevant to the given action.
-  bool _isFamiliarRelevantToAction(MelvorId tabletId, Action action) {
-    if (action is SkillAction) {
-      return registries.summoning.isFamiliarRelevantToSkill(
-        tabletId,
-        action.skill,
-      );
-    }
-
-    if (action is CombatAction) {
-      // Combat familiars are used up by their own attacks.
-      return registries.items
-          .byId(tabletId)
-          .consumesOn
-          .any((c) => c.type == ConsumesOnType.playerSummonAttack);
-    }
-
-    return false;
   }
 
   /// Consumes one item from the consumable slot if it has a matching

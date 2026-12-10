@@ -429,8 +429,28 @@ class ConsumesOn extends Equatable {
     required MelvorId actionId,
     required MelvorId? categoryId,
     required MelvorId realm,
+  }) =>
+      successful != false &&
+      _inScope(actionId: actionId, categoryId: categoryId, realm: realm);
+
+  /// Whether completing the action [actionId] (in [categoryId] and [realm])
+  /// with a [trigger] event fires this entry; [wasSuccessful] is whether the
+  /// action succeeded (a failed pickpocket fires only failure entries).
+  bool firesFor(
+    ConsumesOnType trigger, {
+    required bool wasSuccessful,
+    required MelvorId actionId,
+    required MelvorId? categoryId,
+    required MelvorId realm,
+  }) =>
+      matches(trigger, wasSuccessful: wasSuccessful) &&
+      _inScope(actionId: actionId, categoryId: categoryId, realm: realm);
+
+  bool _inScope({
+    required MelvorId actionId,
+    required MelvorId? categoryId,
+    required MelvorId realm,
   }) {
-    if (successful == false) return false;
     if (actionIds.isNotEmpty && !actionIds.contains(actionId)) return false;
     if (npcIds.isNotEmpty && !npcIds.contains(actionId)) return false;
     if (categoryIds.isNotEmpty && !categoryIds.contains(categoryId)) {
