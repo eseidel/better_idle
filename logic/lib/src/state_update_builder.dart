@@ -885,11 +885,17 @@ class StateUpdateBuilder {
 
   /// Adds a summoning mark for a familiar.
   void addSummoningMark(MelvorId familiarId) {
+    final levelBefore = _state.summoning.markLevel(familiarId);
     _state = _state.copyWith(
       summoning: _state.summoning.withMarks(familiarId, 1),
     );
     // Track for welcome back dialog
     _changes = _changes.recordingMarkFound(familiarId);
+    if (_state.summoning.markLevel(familiarId) > levelBefore &&
+        !_state.unlockedPets.contains(markPetId) &&
+        _state.qualifiesForMarkPet) {
+      _unlockPet(markPetId);
+    }
   }
 
   /// Increments the completion count for a dungeon or stronghold.

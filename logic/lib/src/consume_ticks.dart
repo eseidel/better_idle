@@ -1295,37 +1295,44 @@ void _rollMarkDiscovery(
   SkillAction action,
   Random random,
 ) {
-  final state = builder.state;
-  final registries = builder.registries;
-
-  // Get familiars that can be discovered in this skill
-  final familiars = registries.summoning.familiarsForSkill(action.skill);
-  if (familiars.isEmpty) return;
-
-  // Get player's summoning level
-  final summoningLevel = state.skillState(Skill.summoning).skillLevel;
-
   // Melvor rolls marks with the skill's masteryModifiedInterval, the same
   // interval the mastery XP formula charges (skill.js addCommonRewards).
-  final actionTimeSeconds = action.masteryActionTime;
+  _rollMarksForSkill(
+    builder,
+    action.skill,
+    intervalSeconds: action.masteryActionTime,
+    random: random,
+  );
+}
 
+/// Rolls once for each familiar whose mark [skill] can find, over an action
+/// of [intervalSeconds] (Melvor: `Summoning.rollForMark`). A familiar at its
+/// highest mark level rolls no more.
+void _rollMarksForSkill(
+  StateUpdateBuilder builder,
+  Skill skill, {
+  required double intervalSeconds,
+  required Random random,
+}) {
+  final familiars = builder.registries.summoning.familiarsForSkill(skill);
+  if (familiars.isEmpty) return;
+
+  final state = builder.state;
+  final summoningLevel = state.skillState(Skill.summoning).skillLevel;
   for (final familiar in familiars) {
-    // Check if player has required summoning level
     if (summoningLevel < familiar.unlockLevel) continue;
-
-    // Check if mark discovery is blocked for this familiar
-    if (state.summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
+    final summoning = builder.state.summoning;
+    if (summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
+    if (summoning.markLevel(familiar.productId) >= maxMarkLevel) continue;
 
     final chance = markDiscoveryChance(
-      actionTimeSeconds: actionTimeSeconds,
+      actionTimeSeconds: intervalSeconds,
       tier: familiar.tier,
       equipmentModifier: familiarMarkChanceModifier(
         familiarEquipped: state.equipment.hasItemEquipped(familiar.productId),
-        skillHasMastery: action.skill.hasMastery,
+        skillHasMastery: skill.hasMastery,
       ),
     );
-
-    // Roll for discovery
     if (random.nextDouble() < chance) {
       builder.addSummoningMark(familiar.productId);
     }
@@ -1935,11 +1942,11 @@ double monsterHitChanceAgainstPlayer(
   return notDodged * evasionHitChance();
 }
 
-/// Rolls the pets of every skill a damaging player attack trains
-/// (Player.rewardXPAndPetsForDamage): the attack style's skills and
-/// Hitpoints, Prayer while a prayer is active, and Slayer on a slayer task,
-/// each with the player's attack interval.
-void _rollCombatPets(
+/// Rolls the summoning marks and pets of every skill a damaging player
+/// attack trains (Player.rewardXPAndPetsForDamage): the attack style's
+/// skills and Hitpoints, Prayer while a prayer is active, and Slayer on a
+/// slayer task, each with the player's attack interval.
+void _rollCombatMarksAndPets(
   StateUpdateBuilder builder,
   int damage, {
   required double intervalSeconds,
@@ -1953,6 +1960,12 @@ void _rollCombatPets(
     if (onSlayerTask) Skill.slayer,
   ];
   for (final skill in skills) {
+    _rollMarksForSkill(
+      builder,
+      skill,
+      intervalSeconds: intervalSeconds,
+      random: random,
+    );
     if (builder.state.lockedSkillPets(skill).isEmpty) continue;
     builder.rollSkillPets(
       skill,
@@ -2246,7 +2259,7 @@ int _adjustedCombatCurrency(
         damage: totalDamage,
       );
       if (totalDamage > 0) {
-        _rollCombatPets(
+        _rollCombatMarksAndPets(
           builder,
           totalDamage,
           intervalSeconds: pStats.attackSpeed,
