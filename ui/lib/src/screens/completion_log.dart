@@ -206,29 +206,17 @@ class _CompletionLogPageState extends State<CompletionLogPage>
       CompletionLogTab.skills => _ProgressList(
         controller: controller,
         rows: [
-<<<<<<< HEAD
-          for (final skill in Skill.leveled)
+          for (final skill in registries.leveledSkills)
             (skill, Completion.skillProgress(state, skill, scope: scope)),
         ].where(_showsRow).toList(),
-=======
-          for (final skill in registries.leveledSkills)
-            (skill, Completion.skillProgress(state, skill)),
-        ].where((row) => _filter.shows(done: row.$2.isComplete)).toList(),
->>>>>>> 3391c29 (feat: Archaeology and Cartography skills exist behind Atlas of Discovery (#295))
         detail: (progress) => 'Level ${progress.current} / ${progress.maximum}',
       ),
       CompletionLogTab.mastery => _ProgressList(
         controller: controller,
         rows: [
-<<<<<<< HEAD
-          for (final skill in Skill.withMastery)
+          for (final skill in registries.masterySkills)
             (skill, Completion.masteryProgress(state, skill, scope: scope)),
         ].where(_showsRow).toList(),
-=======
-          for (final skill in registries.masterySkills)
-            (skill, Completion.masteryProgress(state, skill)),
-        ].where((row) => _filter.shows(done: row.$2.isComplete)).toList(),
->>>>>>> 3391c29 (feat: Archaeology and Cartography skills exist behind Atlas of Discovery (#295))
         detail: (progress) =>
             'Mastery ${progress.current} / ${progress.maximum}',
       ),

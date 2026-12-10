@@ -231,6 +231,41 @@ void main() {
       expect(base.skills, everything.skills);
     });
 
+    test('Atlas of Discovery skills count toward their expansion', () {
+      final aod = Registries.test(
+        expansions: const {Expansion.atlasOfDiscovery},
+      );
+      final state = GlobalState.test(
+        aod,
+        skillStates: {
+          Skill.archaeology: SkillState(
+            xp: startXpForLevel(50),
+            masteryPoolXp: 0,
+          ),
+        },
+      );
+      expect(
+        Completion.skillProgress(state, Skill.archaeology),
+        CompletionProgress.zero,
+      );
+      expect(
+        Completion.skillProgress(
+          state,
+          Skill.archaeology,
+          scope: CompletionScope.atlasOfDiscovery,
+        ),
+        const CompletionProgress(50, 99),
+      );
+      expect(
+        Completion.skillProgress(
+          state,
+          Skill.woodcutting,
+          scope: CompletionScope.atlasOfDiscovery,
+        ),
+        CompletionProgress.zero,
+      );
+    });
+
     group('with Throne of the Herald', () {
       late Registries throne;
       setUpAll(() async {
