@@ -1712,14 +1712,17 @@ class StateUpdateBuilder {
   /// (with a special attack's [extraRunes]) when attacking with magic and
   /// [paySpell], then the active aura.
   ///
-  /// Returns false, spending nothing, when the attack spell's runes are
-  /// short. An aura whose runes run short is switched off, as in Melvor.
+  /// Returns false when the attack spell's runes are short, leaving them
+  /// unspent. The aura is paid either way: `Player.attack` pays it before
+  /// it checks whether the attack can go out. An aura whose runes run short
+  /// is switched off, as in Melvor.
   bool payAttackRunes(
     ModifierAccessors modifiers,
     Random random, {
     bool paySpell = true,
     RuneCost extraRunes = const {},
   }) {
+    var canAttack = true;
     if (paySpell && _state.attackStyle.combatType == CombatType.magic) {
       final spell = _state.attackSpell;
       if (spell == null) return false;
@@ -1729,8 +1732,8 @@ class StateUpdateBuilder {
       for (final MapEntry(key: rune, value: count) in extraRunes.entries) {
         cost[rune] = (cost[rune] ?? 0) + count;
       }
-      if (!_state.hasRunes(cost)) return false;
-      _consumeRunes(cost, modifiers, random);
+      canAttack = _state.hasRunes(cost);
+      if (canAttack) _consumeRunes(cost, modifiers, random);
     }
     final aura = _state.activeAura;
     if (aura != null) {
@@ -1741,7 +1744,7 @@ class StateUpdateBuilder {
         _state = _state.toggleAura(aura);
       }
     }
-    return true;
+    return canAttack;
   }
 
   /// Pays the runes for casting [curse] (Player.castCurseSpell).

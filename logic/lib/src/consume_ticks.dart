@@ -3495,7 +3495,8 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
     // Pay this attack's runes, on its first hit or every hit for attacks
     // that use runes per hit; without them the fight ends rather than
-    // leaving the player to be hit without hitting back.
+    // leaving the player to be hit without hitting back. The aura is paid
+    // on that last attack too, as in Melvor.
     final paysSpell =
         firstHit ||
         (playerCombatType == CombatType.magic && attack.usesRunesPerProc);
