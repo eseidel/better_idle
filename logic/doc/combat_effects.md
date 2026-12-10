@@ -159,7 +159,8 @@ modifiers changed.
 
 `EffectRound` (`lib/src/combat_effects/effect_round.dart`) holds the event
 hooks any fight shares; `CombatRound` (`combat_round.dart`) is the main loop's
-subclass, one per event, with lazy combatant views (`combatants.dart`) so a DoT
+subclass and `RaidRound` (`golbin_raid/raid_round.dart`) the Golbin Raid's, one
+per event, with lazy combatant views (`combatants.dart`) so a DoT
 proc reads only what its behaviors ask for. A round with no effects and
 nothing that could apply one (no passive applicators) skips every hook, so
 fights without effects cost what they did.

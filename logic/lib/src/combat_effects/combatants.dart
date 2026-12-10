@@ -10,8 +10,22 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 
-/// Reads a [Stats] by the stat names effect expressions use.
-num _stat(Stats stats, String name) => switch (name) {
+/// A combatant's stat by the names effect expressions use
+/// ([CombatantView.stat]).
+num combatStat(
+  String name,
+  Stats stats, {
+  required int maxHitpoints,
+  required int accuracy,
+  required int meleeEvasion,
+  required int rangedEvasion,
+  required int magicEvasion,
+}) => switch (name) {
+  'accuracy' => accuracy,
+  'maxHitpoints' => maxHitpoints,
+  'evasion.melee' => meleeEvasion,
+  'evasion.ranged' => rangedEvasion,
+  'evasion.magic' => magicEvasion,
   'maxHit' => stats.maxHit,
   'minHit' => stats.minHit,
   'attackInterval' => stats.attackSpeed * 1000,
@@ -64,14 +78,15 @@ class PlayerCombatant implements CombatantView {
       );
 
   @override
-  num stat(String name) => switch (name) {
-    'accuracy' => stats.accuracy,
-    'maxHitpoints' => maxHitpoints,
-    'evasion.melee' => stats.meleeEvasion,
-    'evasion.ranged' => stats.rangedEvasion,
-    'evasion.magic' => stats.magicEvasion,
-    _ => _stat(stats, name),
-  };
+  num stat(String name) => combatStat(
+    name,
+    stats,
+    maxHitpoints: maxHitpoints,
+    accuracy: stats.accuracy,
+    meleeEvasion: stats.meleeEvasion,
+    rangedEvasion: stats.rangedEvasion,
+    magicEvasion: stats.magicEvasion,
+  );
 
   @override
   num level(String skill) {
@@ -156,14 +171,15 @@ class MonsterCombatant implements CombatantView {
       modifiers(name, effectGroups: effectGroups.isEmpty ? null : effectGroups);
 
   @override
-  num stat(String name) => switch (name) {
-    'accuracy' => stats.accuracy,
-    'maxHitpoints' => maxHitpoints,
-    'evasion.melee' => stats.meleeEvasion,
-    'evasion.ranged' => stats.rangedEvasion,
-    'evasion.magic' => stats.magicEvasion,
-    _ => _stat(stats, name),
-  };
+  num stat(String name) => combatStat(
+    name,
+    stats,
+    maxHitpoints: maxHitpoints,
+    accuracy: stats.accuracy,
+    meleeEvasion: stats.meleeEvasion,
+    rangedEvasion: stats.rangedEvasion,
+    magicEvasion: stats.magicEvasion,
+  );
 
   @override
   num level(String skill) => action.levels.byMelvorName(skill);
