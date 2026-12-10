@@ -1794,9 +1794,7 @@ class GlobalState {
 
     if (selection is CombatLevelSelection) {
       for (final monster in registries.combat.monsters) {
-        if (monster.combatLevel >= selection.minLevel &&
-            monster.combatLevel <= selection.maxLevel &&
-            monster.canSlayer) {
+        if (selection.contains(monster.combatLevel) && monster.canSlayer) {
           eligibleMonsters.add(monster);
         }
       }
@@ -1880,6 +1878,7 @@ class GlobalState {
           (dungeonCompletions[dungeonId] ?? 0) < count,
         SlayerShopPurchaseRequirement(:final purchaseId, :final count) =>
           shop.purchaseCount(purchaseId) < count,
+        SlayerUnsupportedRequirement() => true,
       };
     }).toList();
   }

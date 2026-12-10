@@ -30,14 +30,18 @@ class AstrologyModifier {
     required this.maxCount,
     required this.costs,
     required this.unlockMasteryLevel,
+    this.targetsEnemy = false,
   });
 
   factory AstrologyModifier.fromJson(
     Map<String, dynamic> json,
     AstrologyModifierType type,
   ) {
-    // Parse the modifier key and affected skills
-    final modifiers = json['modifiers'] as Map<String, dynamic>;
+    // Parse the modifier key and affected skills. Throne of the Herald adds
+    // constellation modifiers that apply to the enemy instead.
+    final playerModifiers = json['modifiers'] as Map<String, dynamic>?;
+    final modifiers =
+        playerModifiers ?? json['enemyModifiers'] as Map<String, dynamic>;
     final modifierKey = modifiers.keys.first;
     final modifierValue = modifiers[modifierKey];
 
@@ -74,6 +78,7 @@ class AstrologyModifier {
       maxCount: json['maxCount'] as int,
       costs: costs,
       unlockMasteryLevel: unlockMasteryLevel,
+      targetsEnemy: playerModifiers == null,
     );
   }
 
@@ -96,6 +101,9 @@ class AstrologyModifier {
   /// Mastery level required to unlock this modifier.
   final int unlockMasteryLevel;
 
+  /// Whether this modifies the enemy in combat rather than the player.
+  final bool targetsEnemy;
+
   /// Returns human-readable descriptions of this modifier using the registry.
   ///
   /// For modifiers that affect specific skills, this returns one description
@@ -114,7 +122,7 @@ class AstrologyModifier {
 
     // Return one line per skill
     return skills.map((skillId) {
-      final skillName = Skill.fromId(skillId).name;
+      final skillName = Skill.maybeFromId(skillId)?.name ?? skillId.name;
       return registry.formatDescription(
         name: modifierKey,
         value: currentLevel,

@@ -1,5 +1,6 @@
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
+import 'package:logic/src/data/data_packages.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
@@ -237,10 +238,21 @@ class MelvorData {
   }
 
   /// Loads MelvorData from an existing cache instance.
-  static Future<MelvorData> loadFromCache(Cache cache) async {
-    final demoData = await cache.ensureDemoData();
-    final fullData = await cache.ensureFullData();
-    return MelvorData([demoData, fullData]);
+  ///
+  /// Only the base game is loaded unless [expansions] names some; their data
+  /// is layered on in [Expansion] order whatever order the set iterates in.
+  static Future<MelvorData> loadFromCache(
+    Cache cache, {
+    Set<Expansion> expansions = const {},
+  }) async {
+    final packages = [
+      await cache.ensureDemoData(),
+      await cache.ensureFullData(),
+      for (final expansion in Expansion.values)
+        if (expansions.contains(expansion))
+          await cache.ensureExpansionData(expansion),
+    ];
+    return MelvorData(resolveDataPackages(packages));
   }
 
   late final ItemRegistry _items;

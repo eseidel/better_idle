@@ -69,6 +69,11 @@ class FileCache implements Cache {
     return _ensureDataFile(fullDataPath);
   }
 
+  @override
+  Future<Map<String, dynamic>> ensureExpansionData(Expansion expansion) {
+    return _ensureDataFile(expansion.dataPath);
+  }
+
   /// Fetches [url], retrying transient network failures with backoff.
   ///
   /// `dart test` runs suites in parallel and each one populates the cache on

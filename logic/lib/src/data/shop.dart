@@ -241,11 +241,14 @@ sealed class ShopRequirement extends Equatable {
 class SkillLevelRequirement extends ShopRequirement {
   const SkillLevelRequirement({required this.skill, required this.level});
 
-  /// Returns null if the skill is not supported.
-  static SkillLevelRequirement? fromJson(Map<String, dynamic> json) {
+  /// Returns an [UnsupportedRequirement] for a skill this game does not
+  /// implement, so content gated on it stays locked.
+  static ShopRequirement fromJson(Map<String, dynamic> json) {
     final skillId = MelvorId(json['skillID'] as String);
-    final skill = Skill.fromId(skillId);
-    return SkillLevelRequirement(skill: skill, level: json['level'] as int);
+    final skill = Skill.maybeFromId(skillId);
+    final level = json['level'] as int;
+    if (skill == null) return UnsupportedRequirement('$skillId level $level');
+    return SkillLevelRequirement(skill: skill, level: level);
   }
 
   final Skill skill;
@@ -256,6 +259,23 @@ class SkillLevelRequirement extends ShopRequirement {
 
   @override
   List<Object?> get props => [skill, level];
+}
+
+/// A requirement on a system this game does not implement yet, such as an
+/// expansion-only skill. It is never met, so whatever it gates stays locked
+/// rather than becoming free.
+@immutable
+class UnsupportedRequirement extends ShopRequirement {
+  const UnsupportedRequirement(this.description);
+
+  /// What the requirement asks for, for display and debugging.
+  final String description;
+
+  @override
+  bool isMet(GlobalState state) => false;
+
+  @override
+  List<Object?> get props => [description];
 }
 
 /// Requires owning a previous shop purchase.
@@ -714,10 +734,10 @@ class ShopRegistry {
   ) {
     // Check for skillInterval modifier (axes, pickaxes, fishing rods)
     final skillIds = root.contains.modifiers.skillIntervalSkillIds;
-    if (skillIds.isNotEmpty) {
-      final skill = Skill.fromId(skillIds.first);
-      skillChains[skill] = chain;
-    }
+    if (skillIds.isEmpty) return;
+    // Expansion skills (e.g. Archaeology tools) are not implemented yet.
+    final skill = Skill.maybeFromId(skillIds.first);
+    if (skill != null) skillChains[skill] = chain;
   }
 
   /// All registered purchases.
@@ -826,9 +846,9 @@ class ShopRegistry {
       final skillIds = purchase.contains.modifiers.skillIntervalSkillIds;
       if (skillIds.isEmpty) continue;
 
-      // Find the first supported skill
-      final skill = Skill.fromId(skillIds.first);
-      result.add((purchase, skill));
+      // Skip upgrades for skills this game does not implement.
+      final skill = Skill.maybeFromId(skillIds.first);
+      if (skill != null) result.add((purchase, skill));
     }
     return result;
   }

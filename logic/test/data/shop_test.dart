@@ -276,18 +276,23 @@ void main() {
       };
       final req = SkillLevelRequirement.fromJson(json);
 
-      expect(req, isNotNull);
-      expect(req!.skill, Skill.woodcutting);
-      expect(req.level, 50);
+      expect(
+        req,
+        const SkillLevelRequirement(skill: Skill.woodcutting, level: 50),
+      );
     });
 
-    test('fromJson throws for unsupported skill', () {
+    test('fromJson stands in a never-met requirement for an unknown '
+        'skill', () {
       final json = {
         'type': 'SkillLevel',
         'skillID': 'melvorD:UnsupportedSkill',
         'level': 50,
       };
-      expect(() => SkillLevelRequirement.fromJson(json), throwsArgumentError);
+      expect(
+        SkillLevelRequirement.fromJson(json),
+        const UnsupportedRequirement('melvorD:UnsupportedSkill level 50'),
+      );
     });
 
     test('equality works correctly', () {

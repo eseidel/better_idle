@@ -1,0 +1,252 @@
+import 'package:logic/src/data/actions.dart' show Skill;
+import 'package:logic/src/data/melvor_id.dart';
+
+/// Namespaces whose `modifications` are not applied yet.
+///
+/// The base packages patch each other too (melvorFull adds Ash to the
+/// Firemaking skillcape, for example), but the game has always been built
+/// without those patches and applying them changes base-game behavior.
+// TODO(eseidel): Apply base-game modifications, see #293.
+const _baseNamespaces = {'melvorD', 'melvorF'};
+
+/// Turns Melvor data packages into the flat list of data files `MelvorData`
+/// parses, the way `Game.registerDataPackage` in game.js does.
+///
+/// [packages] must be in registration order: base packages first, then
+/// expansions in `Expansion` order. For each package this:
+///
+/// - keeps its `data`;
+/// - adds each `dependentData` block whose namespace is one of [packages]',
+///   registered under the depending package's namespace, as Melvor does;
+/// - applies its `modifications` (and those of the dependent data) to the
+///   objects earlier packages defined;
+/// - drops content this game cannot represent yet, see
+///   [withoutUnsupportedContent].
+///
+/// Modifications edit the parsed JSON of earlier packages in place, so the
+/// caller must hand over freshly decoded maps it does not share.
+List<Map<String, dynamic>> resolveDataPackages(
+  List<Map<String, dynamic>> packages,
+) {
+  final namespaces = {for (final p in packages) p['namespace'] as String};
+  final resolved = <Map<String, dynamic>>[];
+
+  for (final package in packages) {
+    final namespace = package['namespace'] as String;
+    resolved.add(package);
+
+    final dependents = package['dependentData'] as List<dynamic>? ?? const [];
+    for (final dependent in dependents.cast<Map<String, dynamic>>()) {
+      if (!namespaces.contains(dependent['namespace'])) continue;
+      final data = dependent['data'] as Map<String, dynamic>?;
+      if (data != null) resolved.add({'namespace': namespace, 'data': data});
+      final modifications = dependent['modifications'] as Map<String, dynamic>?;
+      if (modifications != null) {
+        applyDataModifications(resolved, modifications);
+      }
+    }
+
+    final modifications = package['modifications'] as Map<String, dynamic>?;
+    if (modifications != null && !_baseNamespaces.contains(namespace)) {
+      applyDataModifications(resolved, modifications);
+    }
+  }
+  return resolved.map(withoutUnsupportedContent).toList();
+}
+
+/// The realm every implemented system lives in. Into the Abyss adds the
+/// Abyssal and Eternal realms, whose content is gated on abyssal levels.
+const _melvorRealm = 'melvorD:Melvor';
+
+/// Data lists whose entries name a realm and only make sense inside it.
+/// Items and monsters are kept: they exist regardless of where they are
+/// found, and the bank must be able to hold them.
+const _realmScopedLists = {
+  'combatAreas',
+  'slayerAreas',
+  'strongholds',
+  'slayerTaskCategories',
+};
+
+/// Returns [file] without the expansion content no system here implements:
+///
+/// - skill data for skills missing from [Skill] (Cartography, Archaeology,
+///   Harvesting, Corruption), since nothing could train them;
+/// - skill objects and areas in a realm other than Melvor (Into the Abyss's
+///   abyssal recipes, mastery checkpoints and areas), since they need
+///   abyssal levels to be gated correctly.
+///
+/// Base-game files pass through unchanged.
+// TODO(eseidel): Load these as the new skills (#295, #296) and abyssal levels
+// and realms (#296) land.
+Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
+  final data = file['data'] as Map<String, dynamic>?;
+  if (data == null) return file;
+
+  bool inMelvorRealm(Object? entry) =>
+      entry is! Map<String, dynamic> ||
+      (entry['realm'] as String? ?? _melvorRealm) == _melvorRealm;
+
+  List<dynamic> realmFiltered(List<dynamic> list) =>
+      list.where(inMelvorRealm).toList();
+
+  final filtered = <String, dynamic>{...data};
+  for (final key in _realmScopedLists) {
+    final list = data[key] as List<dynamic>?;
+    if (list != null) filtered[key] = realmFiltered(list);
+  }
+
+  final skillData = data['skillData'] as List<dynamic>?;
+  if (skillData != null) {
+    filtered['skillData'] = [
+      for (final skill in skillData.cast<Map<String, dynamic>>())
+        if (Skill.maybeFromId(MelvorId(skill['skillID'] as String)) != null)
+          {
+            ...skill,
+            'data': {
+              for (final MapEntry(:key, :value)
+                  in (skill['data'] as Map<String, dynamic>).entries)
+                key: value is List ? realmFiltered(value) : value,
+            },
+          },
+    ];
+  }
+  return {...file, 'data': filtered};
+}
+
+/// Applies one package's `modifications` block to [dataFiles], the files
+/// registered before it. Mirrors `Game.applyDataModifications` in game.js for
+/// the kinds of object this codebase models.
+///
+/// Kinds not applied yet, because nothing here models them: `modifiers`
+/// (aliases and scoped descriptions), `gamemodes`, `pages`, `damageTypes`,
+/// `combatAreaCategories`, `shopUpgradeChains`, `skillLevelCapIncreases`,
+/// and gamemode-only patches to `items`, `dungeons`, `slayerAreas` and
+/// `shopPurchases`.
+// TODO(eseidel): Apply the remaining kinds as their systems land
+// (#294, #295, #296).
+void applyDataModifications(
+  List<Map<String, dynamic>> dataFiles,
+  Map<String, dynamic> modifications,
+) {
+  final skillData = modifications['skillData'] as List<dynamic>? ?? const [];
+  for (final entry in skillData.cast<Map<String, dynamic>>()) {
+    final skillId = entry['skillID'] as String;
+    final data = entry['data'] as Map<String, dynamic>;
+    for (final MapEntry(key: listKey, value: patches) in data.entries) {
+      for (final patch in (patches as List<dynamic>)) {
+        final patchMap = patch as Map<String, dynamic>;
+        final target = _findSkillObject(
+          dataFiles,
+          skillId: skillId,
+          listKey: listKey,
+          id: patchMap['id'] as String,
+        );
+        _patchObject(target, patchMap);
+      }
+    }
+  }
+
+  // FletchingRecipe.applyDataModification appends alternative costs.
+  final fletching = modifications['fletchingRecipes'] as List<dynamic>?;
+  for (final patch in (fletching ?? const []).cast<Map<String, dynamic>>()) {
+    final recipe = _findSkillObject(
+      dataFiles,
+      skillId: 'melvorD:Fletching',
+      listKey: 'recipes',
+      id: patch['id'] as String,
+    );
+    final costs = (recipe['alternativeCosts'] as List<dynamic>?) ?? [];
+    recipe['alternativeCosts'] = [
+      ...costs,
+      ...patch['alternativeCosts'] as List<dynamic>,
+    ];
+  }
+
+  // CookingCategory.applyDataModification unshifts each upgrade in turn, so
+  // the list stays ordered from the best upgrade to the worst.
+  final cooking = modifications['cookingCategories'] as List<dynamic>?;
+  for (final patch in (cooking ?? const []).cast<Map<String, dynamic>>()) {
+    final category = _findSkillObject(
+      dataFiles,
+      skillId: 'melvorD:Cooking',
+      listKey: 'categories',
+      id: patch['id'] as String,
+    );
+    final upgrades = (category['shopUpgradeIDs'] as List<dynamic>?) ?? [];
+    final added = patch['shopUpgradeIDs'] as List<dynamic>;
+    category['shopUpgradeIDs'] = [...added.reversed, ...upgrades];
+  }
+}
+
+/// Finds the object with namespaced [id] in the [listKey] list of
+/// [skillId]'s data across [dataFiles].
+Map<String, dynamic> _findSkillObject(
+  List<Map<String, dynamic>> dataFiles, {
+  required String skillId,
+  required String listKey,
+  required String id,
+}) {
+  final targetId = MelvorId(id);
+  for (final file in dataFiles) {
+    final namespace = file['namespace'] as String;
+    final data = file['data'] as Map<String, dynamic>?;
+    final skills = data?['skillData'] as List<dynamic>? ?? const [];
+    for (final skill in skills.cast<Map<String, dynamic>>()) {
+      if (skill['skillID'] != skillId) continue;
+      final skillContent = skill['data'] as Map<String, dynamic>;
+      final objects = skillContent[listKey] as List<dynamic>? ?? const [];
+      for (final object in objects.cast<Map<String, dynamic>>()) {
+        final objectId = MelvorId.fromJsonWithNamespace(
+          object['id'] as String,
+          defaultNamespace: namespace,
+        );
+        if (objectId == targetId) return object;
+      }
+    }
+  }
+  throw StateError('Cannot modify unregistered $skillId $listKey: $id');
+}
+
+/// Applies a modification [patch] to [target]: `{add, remove}` fields edit
+/// the existing list or modifier map, anything else replaces the field.
+void _patchObject(Map<String, dynamic> target, Map<String, dynamic> patch) {
+  for (final MapEntry(:key, :value) in patch.entries) {
+    if (key == 'id') continue;
+    if (value is Map<String, dynamic> &&
+        (value.containsKey('add') || value.containsKey('remove'))) {
+      target[key] = _patchCollection(target[key], value, field: key);
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
+Object _patchCollection(
+  Object? existing,
+  Map<String, dynamic> patch, {
+  required String field,
+}) {
+  final add = patch['add'];
+  final remove = patch['remove'] as List<dynamic>? ?? const [];
+  if (existing == null || existing is List) {
+    // A list of ids: drop the removed ones, append the added ones.
+    return [
+      ...?(existing as List<dynamic>?)?.where((e) => !remove.contains(e)),
+      ...?add as List<dynamic>?,
+    ];
+  }
+  if (existing is Map<String, dynamic>) {
+    // A modifier map: remove whole keys, then merge added values.
+    final result = {...existing}..removeWhere((k, _) => remove.contains(k));
+    final added = add as Map<String, dynamic>? ?? const {};
+    for (final MapEntry(:key, :value) in added.entries) {
+      final current = result[key];
+      result[key] = current is List && value is List
+          ? [...current, ...value]
+          : value;
+    }
+    return result;
+  }
+  throw StateError('Cannot patch $field of type ${existing.runtimeType}');
+}

@@ -83,6 +83,10 @@ enum Skill {
         (throw ArgumentError('Unknown skill ID: $id'));
   }
 
+  /// Returns the skill for the given ID, or null for a skill this game does
+  /// not implement (such as an expansion's Cartography).
+  static Skill? maybeFromId(MelvorId id) => _byFullId[id.fullId];
+
   final String name;
 
   /// The Melvor ID for this skill (e.g., melvorD:Woodcutting).

@@ -7,13 +7,21 @@ enum DisplayOrderInsertType {
   start,
 
   /// Insert after a specific item.
-  after;
+  after,
+
+  /// Insert before a specific item.
+  before,
+
+  /// Append to the end of the order.
+  end;
 
   /// Parses the insert type from a JSON string.
   static DisplayOrderInsertType fromString(String s) {
     return switch (s) {
       'Start' => start,
       'After' => after,
+      'Before' => before,
+      'End' => end,
       _ => throw ArgumentError('Unknown insertAt type: $s'),
     };
   }
@@ -28,21 +36,23 @@ class DisplayOrderEntry {
     required this.insertAt,
     required this.ids,
     this.afterId,
+    this.beforeId,
   });
 
   factory DisplayOrderEntry.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
   }) {
-    final afterIdJson = json['afterID'] as String?;
+    MelvorId? maybeId(String key) {
+      final id = json[key] as String?;
+      if (id == null) return null;
+      return MelvorId.fromJsonWithNamespace(id, defaultNamespace: namespace);
+    }
+
     return DisplayOrderEntry(
       insertAt: DisplayOrderInsertType.fromString(json['insertAt'] as String),
-      afterId: afterIdJson != null
-          ? MelvorId.fromJsonWithNamespace(
-              afterIdJson,
-              defaultNamespace: namespace,
-            )
-          : null,
+      afterId: maybeId('afterID'),
+      beforeId: maybeId('beforeID'),
       ids: (json['ids'] as List<dynamic>)
           .map(
             (id) => MelvorId.fromJsonWithNamespace(
@@ -60,6 +70,9 @@ class DisplayOrderEntry {
   /// The item ID to insert after (only for [DisplayOrderInsertType.after]).
   final MelvorId? afterId;
 
+  /// The item ID to insert before (only for [DisplayOrderInsertType.before]).
+  final MelvorId? beforeId;
+
   /// The item IDs to insert.
   final List<MelvorId> ids;
 }
@@ -68,8 +81,9 @@ class DisplayOrderEntry {
 ///
 /// Algorithm:
 /// 1. Process "Start" entries first - these form the base order
-/// 2. Process "After" entries - insert items after their reference item
-/// 3. If afterId is not found, items are appended to the end
+/// 2. Process the rest in order: "After" and "Before" insert next to their
+///    reference item, "End" appends
+/// 3. If the reference item is not found, items are appended to the end
 List<MelvorId> computeDisplayOrder(List<DisplayOrderEntry> entries) {
   final result = <MelvorId>[];
 
@@ -80,22 +94,24 @@ List<MelvorId> computeDisplayOrder(List<DisplayOrderEntry> entries) {
     }
   }
 
-  // Process "After" entries in order
+  // Process the relative entries in order (NamespacedArray.registerData).
   for (final entry in entries) {
-    if (entry.insertAt == DisplayOrderInsertType.after) {
-      final afterId = entry.afterId!;
-      final index = result.indexOf(afterId);
-      if (index != -1) {
-        // Insert after the found item
-        result.insertAll(index + 1, entry.ids);
-      } else {
-        // afterId not found - append to end (fallback)
-        result.addAll(entry.ids);
-      }
-    }
+    final index = switch (entry.insertAt) {
+      DisplayOrderInsertType.start => null,
+      DisplayOrderInsertType.end => result.length,
+      DisplayOrderInsertType.after => _indexOrEnd(result, entry.afterId!, 1),
+      DisplayOrderInsertType.before => _indexOrEnd(result, entry.beforeId!, 0),
+    };
+    if (index != null) result.insertAll(index, entry.ids);
   }
 
   return result;
+}
+
+/// The index [offset] past [id] in [order], or the end if [id] is missing.
+int _indexOrEnd(List<MelvorId> order, MelvorId id, int offset) {
+  final index = order.indexOf(id);
+  return index == -1 ? order.length : index + offset;
 }
 
 /// Builds a lookup map from ID to sort index for O(1) lookups.

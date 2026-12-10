@@ -19,6 +19,20 @@ enum Currency {
     MelvorId('melvorD:RaidCoins'),
     'RC',
     'assets/media/main/raid_coins.png',
+  ),
+
+  /// Abyssal Pieces - Into the Abyss's GP
+  abyssalPieces(
+    MelvorId('melvorItA:AbyssalPieces'),
+    'AP',
+    'assets/media/main/abyssal_pieces.png',
+  ),
+
+  /// Abyssal Slayer Coins - Into the Abyss's slayer currency
+  abyssalSlayerCoins(
+    MelvorId('melvorItA:AbyssalSlayerCoins'),
+    'ASC',
+    'assets/media/main/abyssal_slayer_coins.png',
   );
 
   const Currency(this.id, this.abbreviation, this.assetPath);
