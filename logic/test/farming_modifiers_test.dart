@@ -216,7 +216,7 @@ void main() {
       );
       final planted = createState(
         modifierItem: ring('skillXP', 25),
-      ).plantCrop(plotId, crop);
+      ).plantCrop(plotId, crop, Random(0));
       expect(planted.skillState(Skill.farming).xp, closeTo(10, 1e-9));
     });
   });
