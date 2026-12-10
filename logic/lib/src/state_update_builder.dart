@@ -1422,7 +1422,7 @@ class StateUpdateBuilder {
       modifiers: modifiers,
     );
     _state = state;
-    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
+    if (usedUp != null) _changes.recordingPotionUsed(usedUp);
   }
 
   /// Returns the updated state, with this batch's statistics folded in.
