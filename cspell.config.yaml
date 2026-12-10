@@ -29,6 +29,7 @@ ignorePaths:
   - "ui/windows/runner/*.cpp"
   - "ui/windows/runner/*.h"
 words:
+  - unawaited
   - Abyssia
   - Riftwood
   - Treant
