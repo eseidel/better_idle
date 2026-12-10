@@ -646,19 +646,30 @@ class StateUpdateBuilder {
 
   /// Pays the active prayers' costs for one [trigger] event, turning them
   /// off if the points run out.
-  void drainPrayer(PrayerTrigger trigger, Random random) {
+  ///
+  /// With [unholyOnly], only unholy prayers pay, as they do for every hit
+  /// of a multi-hit attack (`Player.attack`).
+  void drainPrayer(
+    PrayerTrigger trigger,
+    Random random, {
+    bool unholyOnly = false,
+  }) {
     final prayer = _state.prayer;
     final prayers = registries.prayers;
     // Skip building the cost modifiers when nothing costs anything.
-    final anyCost = prayer.active.any(
-      (id) => (prayers.maybeById(id)?.costFor(trigger) ?? 0) > 0,
-    );
+    final anyCost = prayer.active.any((id) {
+      final active = prayers.maybeById(id);
+      if (active == null) return false;
+      if (unholyOnly && active.book != PrayerBook.unholy) return false;
+      return active.costFor(trigger) > 0;
+    });
     if (!anyCost) return;
     final drained = prayer.drain(
       trigger,
       prayers: prayers,
       costs: _state.prayerCosts,
       random: random,
+      unholyOnly: unholyOnly,
     );
     if (!identical(drained, prayer)) {
       _stats.addGeneral(

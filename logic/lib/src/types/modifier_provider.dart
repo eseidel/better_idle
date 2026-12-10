@@ -236,6 +236,7 @@ class ModifierProvider with ModifierAccessors {
     this.conditionContext = ConditionContext.empty,
     this.slayerAreaEffect,
     this.activePrayers = const [],
+    this.unholyPrayerMultiplier = 0,
     this.aura,
     this.combatEffects = EffectContributions.none,
     this.attackStyleModifiers = const ModifierDataSet([]),
@@ -276,6 +277,10 @@ class ModifierProvider with ModifierAccessors {
   /// out of combat but not to skilling: Melvor adds them to the combat
   /// player's own modifier table.
   final List<Prayer> activePrayers;
+
+  /// How strongly unholy prayers in [activePrayers] apply
+  /// ([Prayer.modifierMultiplier]).
+  final num unholyPrayerMultiplier;
 
   /// The aura spell in effect during combat, whose modifiers apply while it
   /// is selected.
@@ -517,7 +522,8 @@ class ModifierProvider with ModifierAccessors {
 
     // --- Prayer modifiers ---
     for (final prayer in activePrayers) {
-      total += sumOf(prayer.modifiers);
+      final multiplier = prayer.modifierMultiplier(unholyPrayerMultiplier);
+      if (multiplier != 0) total += sumOf(prayer.modifiers) * multiplier;
     }
 
     // --- Attack style modifiers ---

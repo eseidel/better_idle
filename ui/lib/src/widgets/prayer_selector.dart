@@ -18,6 +18,7 @@ class PrayerSelector extends StatelessWidget {
       prayers: state.prayer,
       level: prayerSkill.skillLevel,
       abyssalLevel: prayerSkill.abyssalLevel,
+      showUnholy: state.unholyPrayersAllowed,
       blocker: state.prayerBlocker,
       onToggle: (prayer) =>
           context.dispatch(TogglePrayerAction(prayer: prayer)),
@@ -31,7 +32,9 @@ class PrayerSelector extends StatelessWidget {
 /// to toggle with one tap, and one tap to bring back the last set. Shared
 /// by the main player and the Golbin Raid player, which pray separately.
 ///
-/// Abyssal prayers show once the abyssal Prayer level unlocks one.
+/// Abyssal prayers show once the abyssal Prayer level unlocks one, and
+/// unholy prayers while [showUnholy] (enough unholy gear worn to use them)
+/// or one is on.
 ///
 /// Melvor forgets the selection once points run out; here the last set
 /// stays one tap away.
@@ -44,6 +47,7 @@ class PrayerPanel extends StatelessWidget {
     required this.onAllOff,
     required this.onRestore,
     this.abyssalLevel = 0,
+    this.showUnholy = false,
     super.key,
   });
 
@@ -55,6 +59,9 @@ class PrayerPanel extends StatelessWidget {
 
   /// The praying character's abyssal Prayer level.
   final int abyssalLevel;
+
+  /// Whether to list the unholy prayers the Prayer level unlocks.
+  final bool showUnholy;
 
   /// Why a prayer can't be turned on, or null if it can.
   final PrayerBlocker? Function(Prayer prayer) blocker;
@@ -72,7 +79,16 @@ class PrayerPanel extends StatelessWidget {
         .inBook(PrayerBook.abyssal)
         .where((p) => p.level <= level && p.abyssalLevel <= abyssalLevel)
         .toList();
-    final unlocked = [...book.where((p) => p.level <= level), ...abyssal];
+    final unholy = registry
+        .inBook(PrayerBook.unholy)
+        .where(
+          (p) => (showUnholy && p.level <= level) || prayerState.isActive(p.id),
+        );
+    final unlocked = [
+      ...book.where((p) => p.level <= level),
+      ...unholy,
+      ...abyssal,
+    ];
     final nextLocked = book.where((p) => p.level > level).firstOrNull;
     final showSoulPoints = abyssal.isNotEmpty || prayerState.soulPoints > 0;
 
