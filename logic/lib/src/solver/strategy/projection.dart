@@ -10,10 +10,13 @@
 /// what the plan makes covers each. An investment that costs items (an
 /// agility obstacle) gets a stage of its own that makes them first.
 ///
-/// The projection is analytic: it adds XP, mastery and GP at the LP's rates
-/// rather than playing the engine, so it costs one LP solve per stage.
-/// Mastery moves rates only from one stage to the next, which makes long
-/// stages a little pessimistic.
+/// The projection is analytic: it adds XP, mastery, mastery pool XP and GP
+/// at the LP's rates rather than playing the engine, so it costs one LP
+/// solve per stage. A stage also ends where the pool reaches a checkpoint
+/// and, for a skill whose rates grow with its level (Thieving), at every
+/// level. Mastery moves rates only from one stage to the next, which makes
+/// long stages a little pessimistic, and the LP values a new action at the
+/// mastery it has, not the mastery it would grow into (#1085).
 library;
 
 import 'dart:math';
@@ -22,10 +25,12 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
 import 'package:logic/src/solver/analysis/farming_rates.dart' show CropRates;
 import 'package:logic/src/solver/analysis/fight_rates.dart' show fightSkills;
+import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
@@ -58,6 +63,18 @@ class LevelReached extends StageEnd {
 
   @override
   String toString() => '${skill.name} $level';
+}
+
+/// A skill's mastery pool reached a checkpoint, whose bonus changes rates.
+@immutable
+class PoolCheckpointReached extends StageEnd {
+  const PoolCheckpointReached(this.skill, this.percent);
+
+  final Skill skill;
+  final int percent;
+
+  @override
+  String toString() => '${skill.name} pool $percent%';
 }
 
 /// A planned investment was made.
@@ -142,6 +159,18 @@ class Projection {
   /// The inputs the projection bought from the shop, and the GP each
   /// cost in all.
   final Map<MelvorId, double> boughtInputs;
+
+  /// Ticks the projection spends on each action: its share of each
+  /// stage's time, summed over the stages.
+  Map<PlannedAction, double> get ticksByAction {
+    final total = <PlannedAction, double>{};
+    for (final stage in stages) {
+      for (final MapEntry(key: action, value: share) in stage.shares.entries) {
+        total[action] = (total[action] ?? 0) + share * stage.ticks;
+      }
+    }
+    return total;
+  }
 
   /// When each investment the projection made happened, in ticks.
   Map<Investment, double> get purchaseTicks => {
@@ -273,7 +302,7 @@ Projection? projectGoal(
     var end = identical(active, goal)
         ? const GoalReached()
         : MilestoneReached(active);
-    if (flows.untilLevel(active, pending) case (
+    if (flows.untilLevel(active, pending, everyLevel: true) case (
       :final skill,
       :final level,
       :final ticks,
@@ -287,6 +316,14 @@ Projection? projectGoal(
         dt = t;
         end = PurchaseMade(next.purchase);
       }
+    }
+    if (flows.untilPoolCheckpoint() case (
+      :final skill,
+      :final percent,
+      :final ticks,
+    ) when ticks < dt) {
+      dt = ticks;
+      end = PoolCheckpointReached(skill, percent);
     }
     dt = max(dt, 1);
 
@@ -368,6 +405,17 @@ class StageFlows {
         gpPerTick += value * state.registries.items.byId(key).sellsFor;
       }
     }
+    // A share of every mastery XP goes to the skill's pool, more at 99
+    // (`masteryPoolXpForMasteryXp`), as the engine adds it.
+    for (final MapEntry(key: id, value: rate) in masteryPerTick.entries) {
+      final skill = Skill.fromId(id.skillId);
+      poolPerTick[skill] =
+          (poolPerTick[skill] ?? 0) +
+          masteryPoolXpForMasteryXp(
+            rate,
+            skillLevel: state.skillState(skill).skillLevel,
+          );
+    }
   }
 
   final GlobalState state;
@@ -376,10 +424,11 @@ class StageFlows {
   /// Plots growing each crop on average.
   final Map<CropRates, double> plotShares = {};
 
-  /// [from] after [ticks] at these flows: XP and mastery added. Mastery
-  /// moves rates (thieving stealth most of all), so the next stage measures
-  /// at the mastery this one reached. The mastery pool is left as it was:
-  /// filling it made the plans optimistic (#888).
+  /// [from] after [ticks] at these flows: XP, mastery and mastery pool XP
+  /// added. Mastery moves rates (thieving stealth most of all), and so do
+  /// the pool's checkpoints (Cooking's 50% one most of all), so the next
+  /// stage measures at the mastery and pool this one reached. Without the
+  /// pool, Fishing 99 + Cooking 99 projected 19% slow (#1085).
   GlobalState advance(GlobalState from, double ticks) {
     var s = from;
     for (final MapEntry(key: skill, value: rate) in xpPerTick.entries) {
@@ -388,10 +437,44 @@ class StageFlows {
     for (final MapEntry(key: action, value: rate) in masteryPerTick.entries) {
       s = s.addActionMasteryXp(action, rate * ticks);
     }
+    for (final MapEntry(key: skill, value: rate) in poolPerTick.entries) {
+      s = s.addSkillMasteryXp(skill, rate * ticks);
+    }
     return s;
   }
 
   final Map<Skill, double> xpPerTick = {};
+
+  /// Mastery pool XP per tick in each skill.
+  final Map<Skill, double> poolPerTick = {};
+
+  /// The first skill whose mastery pool reaches a checkpoint (where its
+  /// bonus starts to apply), and the ticks until it does at these flows;
+  /// null if none will.
+  ({Skill skill, int percent, double ticks})? untilPoolCheckpoint() {
+    ({Skill skill, int percent, double ticks})? first;
+    for (final MapEntry(key: skill, value: rate) in poolPerTick.entries) {
+      if (rate <= 0) continue;
+      final registries = state.registries;
+      final bonuses = registries.masteryPoolBonuses.forSkill(skill.id);
+      if (bonuses == null) continue;
+      final skillState = state.skillState(skill);
+      final percent = skillState.masteryPoolPercent(registries, skill);
+      final next = bonuses.bonuses
+          .where((b) => b.realm == Realm.melvor && b.percent > percent)
+          .map((b) => b.percent)
+          .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
+      if (next == null) continue;
+      final xpLeft =
+          next / 100 * maxMasteryPoolXpForSkill(registries, skill) -
+          skillState.masteryPoolXp;
+      final ticks = max(xpLeft, 0) / rate;
+      if (first == null || ticks < first.ticks) {
+        first = (skill: skill, percent: next, ticks: ticks);
+      }
+    }
+    return first;
+  }
 
   /// Mastery XP per tick on each action (and crop), at its share of the
   /// time.
@@ -399,15 +482,24 @@ class StageFlows {
   double gpPerTick = 0;
 
   /// The first trained skill to reach a level where rates change, and the
-  /// ticks until it does at these flows; null if none will.
+  /// ticks until it does at these flows; null if none will. With
+  /// [everyLevel], each level of a level-dependent skill counts
+  /// ([nextRateBoundary]).
   ({Skill skill, int level, double ticks})? untilLevel(
     Goal goal,
-    List<Investment> pending,
-  ) {
+    List<Investment> pending, {
+    bool everyLevel = false,
+  }) {
     ({Skill skill, int level, double ticks})? first;
     for (final MapEntry(key: skill, value: rate) in xpPerTick.entries) {
       if (rate <= 0) continue;
-      final level = nextRateBoundary(state, skill, goal, pending);
+      final level = nextRateBoundary(
+        state,
+        skill,
+        goal,
+        pending,
+        everyLevel: everyLevel,
+      );
       if (level == null) continue;
       final xpLeft = startXpForLevel(level) - state.skillState(skill).xp;
       final ticks = max(xpLeft, 0) / rate;
@@ -471,13 +563,18 @@ double _saleValue(GlobalState state, Map<MelvorId, int> items) =>
 
 /// The next level of [skill] above the current one where rates can change:
 /// an action unlocks, the goal's target, or a planned investment's level
-/// requirement. Null if none is left.
+/// requirement. With [everyLevel], also the next level at all when an
+/// unlocked action's rates depend on it ([RateOracle.dependsOnLevel]):
+/// the projection re-solves there. The controller doesn't: it re-solves
+/// every round anyway, and a round cut at each Thieving level starved the
+/// round's other actions. Null if none is left.
 int? nextRateBoundary(
   GlobalState state,
   Skill skill,
   Goal goal,
-  List<Investment> pending,
-) {
+  List<Investment> pending, {
+  bool everyLevel = false,
+}) {
   final level = state.skillState(skill).skillLevel;
   int? best;
   void consider(int candidate) {
@@ -486,8 +583,18 @@ int? nextRateBoundary(
     }
   }
 
+  final oracle = RateOracle.of(state.registries);
   for (final action in state.registries.actionsForSkill(skill)) {
     consider(action.unlockLevel);
+    // Thieving's stealth grows with the level, so its rates change at
+    // every one; a stage measured at its first level was 27% slow over
+    // Miner's 75-99 (#1085).
+    if (everyLevel &&
+        action.unlockLevel <= level &&
+        action is! AgilityObstacle &&
+        oracle.dependsOnLevel(state, action)) {
+      consider(level + 1);
+    }
   }
   if (skill == Skill.farming) {
     for (final crop in state.registries.farming.crops) {

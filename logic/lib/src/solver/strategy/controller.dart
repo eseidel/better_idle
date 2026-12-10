@@ -45,6 +45,7 @@ class StrategicRun {
     required this.ticks,
     required this.solves,
     required this.purchased,
+    this.ticksByAction = const {},
     this.failure,
   });
 
@@ -62,6 +63,10 @@ class StrategicRun {
 
   /// The investments made, in order.
   final List<Investment> purchased;
+
+  /// Game ticks spent on each action, to compare with the plan's
+  /// ([Projection.ticksByAction]).
+  final Map<PlannedAction, int> ticksByAction;
 
   /// Why the run stopped short of the goal, if it did.
   final String? failure;
@@ -108,6 +113,7 @@ StrategicRun runStrategy(
   // Actions the engine wouldn't run at full health (a thieving target that
   // can hit harder than the player's HP); the LP solves without them.
   final refused = <PlannedAction>{};
+  final ticksByAction = <PlannedAction, int>{};
 
   StrategicRun finish([String? failure]) => StrategicRun(
     plan: plan,
@@ -115,6 +121,7 @@ StrategicRun runStrategy(
     ticks: ticks,
     solves: solves,
     purchased: purchased,
+    ticksByAction: ticksByAction,
     failure: failure,
   );
 
@@ -285,6 +292,7 @@ StrategicRun runStrategy(
         s = (StateUpdateBuilder(s)..collectAllLoot()).build();
       }
       ticks += ran.ticks;
+      ticksByAction[action] = (ticksByAction[action] ?? 0) + ran.ticks;
       if (ran.ticks > 0) progressed = true;
       if (s.inventoryUsed >= s.inventoryCapacity - 1) s = _sell(s, keep);
       if (ready(s)) break;
