@@ -31,6 +31,8 @@ ignorePaths:
 words:
   - Completionist
   - Mumma
+  - readables
+  - Swal
   - spellbook
   - spellbooks
   - Magicks
