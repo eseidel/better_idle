@@ -34,6 +34,7 @@ import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
 import 'package:logic/src/data/xp.dart';
+import 'package:logic/src/golbin_raid/raid_state.dart';
 import 'package:logic/src/json.dart';
 import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
@@ -489,6 +490,7 @@ class GlobalState {
     this.spellSelection = const SpellSelection.empty(),
     this.readItems = const <MelvorId>{},
     this.bankTabs = const BankTabs.empty(),
+    this.golbinRaid = const GolbinRaidState(),
     this.prayer = const PrayerState.empty(),
     this.equipmentSets = const EquipmentSets(),
     this.agility = const AgilityState.empty(),
@@ -595,6 +597,7 @@ class GlobalState {
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
     BankTabs bankTabs = const BankTabs.empty(),
+    GolbinRaidState golbinRaid = const GolbinRaidState(),
     PrayerState prayer = const PrayerState.empty(),
     EquipmentSets equipmentSets = const EquipmentSets(),
     GameMode? gameMode,
@@ -647,6 +650,7 @@ class GlobalState {
       readItems: readItems,
       statistics: statistics,
       bankTabs: bankTabs,
+      golbinRaid: golbinRaid,
       prayer: prayer,
       equipmentSets: equipmentSets,
       gameMode: gameMode ?? registries.gameModes.standard,
@@ -772,6 +776,9 @@ class GlobalState {
           const Statistics.empty(),
       bankTabs =
           BankTabs.maybeFromJson(json['bankTabs']) ?? const BankTabs.empty(),
+      golbinRaid =
+          GolbinRaidState.maybeFromJson(registries.items, json['golbinRaid']) ??
+          const GolbinRaidState(),
       prayer =
           PrayerState.maybeFromJson(json['prayer']) ??
           const PrayerState.empty(),
@@ -1005,6 +1012,7 @@ class GlobalState {
       'readItems': readItems.map((e) => e.toJson()).toList(),
       'statistics': statistics.toJson(),
       'bankTabs': bankTabs.toJson(),
+      if (!golbinRaid.isEmpty) 'golbinRaid': golbinRaid.toJson(),
       'prayer': prayer.toJson(),
       'equipmentSets': equipmentSets.toJson(),
       'gameMode': gameMode.id.toJson(),
@@ -1222,6 +1230,9 @@ class GlobalState {
 
   /// Bank tab layout and item locks.
   final BankTabs bankTabs;
+
+  /// Golbin Raid: the raid in progress, its history and unlocks.
+  final GolbinRaidState golbinRaid;
 
   /// Prayer points and the prayers that are on.
   final PrayerState prayer;
@@ -4627,6 +4638,7 @@ class GlobalState {
     final currencyCosts = purchase.cost.currencyCosts(
       bankSlotsPurchased: shop.bankSlotsPurchased,
       hasMerchantsPermit: hasMerchantsPermit,
+      purchased: shop.purchaseCount(purchase.id),
     );
     final canAffordCurrencyMap = <Currency, bool>{
       for (final (curr, amount) in currencyCosts)
@@ -4709,6 +4721,7 @@ class GlobalState {
     final currencyCosts = purchase.cost.currencyCosts(
       bankSlotsPurchased: shop.bankSlotsPurchased,
       hasMerchantsPermit: hasMerchantsPermit,
+      purchased: shop.purchaseCount(purchase.id),
     );
     for (final (currency, amount) in currencyCosts) {
       final balance = newState.currency(currency);
@@ -5214,6 +5227,7 @@ class GlobalState {
     Set<MelvorId>? readItems,
     Statistics? statistics,
     BankTabs? bankTabs,
+    GolbinRaidState? golbinRaid,
     PrayerState? prayer,
     EquipmentSets? equipmentSets,
     Gravestone? gravestone,
@@ -5272,6 +5286,7 @@ class GlobalState {
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,
       bankTabs: bankTabs ?? this.bankTabs,
+      golbinRaid: golbinRaid ?? this.golbinRaid,
       prayer: prayer ?? this.prayer,
       equipmentSets: equipmentSets ?? this.equipmentSets,
       gameMode: gameMode,

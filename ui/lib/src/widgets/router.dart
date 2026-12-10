@@ -16,6 +16,7 @@ import 'package:ui/src/screens/farming.dart';
 import 'package:ui/src/screens/firemaking.dart';
 import 'package:ui/src/screens/fishing.dart';
 import 'package:ui/src/screens/fletching.dart';
+import 'package:ui/src/screens/golbin_raid.dart';
 import 'package:ui/src/screens/gravestone.dart';
 import 'package:ui/src/screens/herblore.dart';
 import 'package:ui/src/screens/mining.dart';
@@ -87,6 +88,7 @@ final GoRouter router = GoRouter(
         ),
         _route('alt_magic', const AltMagicPage()),
         _route('shop', const ShopPage()),
+        _route('golbin_raid', const GolbinRaidPage()),
         _route('debug', const DebugPage()),
         _route('statistics', const StatisticsPage()),
         _route('completion_log', const CompletionLogPage()),

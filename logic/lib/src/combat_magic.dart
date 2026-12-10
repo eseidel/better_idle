@@ -37,6 +37,59 @@ bool rollRunePreservation(
   return random.nextDouble() < chance / 100;
 }
 
+/// Runes [gear] supplies toward every cast (Player.computeRuneProvision).
+/// Gear in slots that don't [providesStats] (the passive slot) supplies
+/// nothing; each `doubleRuneProvision` doubles the supply.
+RuneCost runesProvidedByGear(
+  Map<EquipmentSlot, Item> gear,
+  ModifierAccessors modifiers, {
+  required bool Function(EquipmentSlot slot) providesStats,
+}) {
+  final multiplier = 1 << modifiers.doubleRuneProvision.clamp(0, 30);
+  final provided = <MelvorId, int>{};
+  for (final MapEntry(key: slot, value: item) in gear.entries) {
+    if (item.providedRunes.isEmpty || slot == EquipmentSlot.passive) {
+      continue;
+    }
+    if (!providesStats(slot)) continue;
+    for (final MapEntry(key: rune, value: count)
+        in item.providedRunes.entries) {
+      provided[rune] = (provided[rune] ?? 0) + count * multiplier;
+    }
+  }
+  return provided;
+}
+
+/// Runes one cast of [spell] consumes (Player.getRuneCosts), for combat
+/// spells and Alt. Magic alike.
+///
+/// Uses combination runes when [useCombinationRunes] and the spell has a
+/// recipe for them. [provided] runes reduce each cost, as do
+/// flatSpellRuneCost (per rune) and, for attack spells,
+/// flatAttackSpellRuneCost (per spellbook); a spell always takes at least
+/// one of every rune it lists.
+RuneCost spellRuneCost(
+  RuneSpell spell,
+  ModifierAccessors modifiers, {
+  required RuneCost provided,
+  bool useCombinationRunes = false,
+}) {
+  final base = spell.baseRuneCost(useCombinationRunes: useCombinationRunes);
+  final perRune = spell is AttackSpell
+      ? modifiers.flatAttackSpellRuneCost(categoryId: spell.spellbookId)
+      : 0;
+  return {
+    for (final MapEntry(key: rune, value: count) in base.entries)
+      rune: max(
+        1,
+        count -
+            (provided[rune] ?? 0) +
+            perRune +
+            modifiers.flatSpellRuneCost(itemId: rune),
+      ),
+  };
+}
+
 /// Combat magic rules: which spells can be cast, which are in effect, and
 /// what each cast costs in runes.
 ///
@@ -124,55 +177,23 @@ extension CombatMagic on GlobalState {
   }
 
   /// Runes the equipped gear supplies toward every cast
-  /// (Player.computeRuneProvision). Gear in slots that don't provide stats
-  /// (the passive slot) supplies nothing; each `doubleRuneProvision`
-  /// doubles the supply.
-  RuneCost runesProvided(ModifierAccessors modifiers) {
-    final multiplier = 1 << modifiers.doubleRuneProvision.clamp(0, 30);
-    final provided = <MelvorId, int>{};
-    for (final MapEntry(key: slot, value: item)
-        in equipment.gearSlots.entries) {
-      if (item.providedRunes.isEmpty || slot == EquipmentSlot.passive) {
-        continue;
-      }
-      if (!(registries.equipmentSlots[slot]?.providesEquipStats ?? true)) {
-        continue;
-      }
-      for (final MapEntry(key: rune, value: count)
-          in item.providedRunes.entries) {
-        provided[rune] = (provided[rune] ?? 0) + count * multiplier;
-      }
-    }
-    return provided;
-  }
+  /// ([runesProvidedByGear]).
+  RuneCost runesProvided(ModifierAccessors modifiers) => runesProvidedByGear(
+    equipment.gearSlots,
+    modifiers,
+    providesStats: (slot) =>
+        registries.equipmentSlots[slot]?.providesEquipStats ?? true,
+  );
 
-  /// Runes one cast of [spell] consumes (Player.getRuneCosts), for combat
-  /// spells and Alt. Magic alike.
-  ///
-  /// Uses combination runes when the player prefers them and the spell has
-  /// a recipe for them. Supplied runes reduce each cost, as do
-  /// flatSpellRuneCost (per rune) and, for attack spells,
-  /// flatAttackSpellRuneCost (per spellbook); a spell always takes at least
-  /// one of every rune it lists.
-  RuneCost runeCost(RuneSpell spell, ModifierAccessors modifiers) {
-    final provided = runesProvided(modifiers);
-    final base = spell.baseRuneCost(
-      useCombinationRunes: spellSelection.useCombinationRunes,
-    );
-    final perRune = spell is AttackSpell
-        ? modifiers.flatAttackSpellRuneCost(categoryId: spell.spellbookId)
-        : 0;
-    return {
-      for (final MapEntry(key: rune, value: count) in base.entries)
-        rune: max(
-          1,
-          count -
-              (provided[rune] ?? 0) +
-              perRune +
-              modifiers.flatSpellRuneCost(itemId: rune),
-        ),
-    };
-  }
+  /// Runes one cast of [spell] consumes ([spellRuneCost]), using
+  /// combination runes when the player prefers them.
+  RuneCost runeCost(RuneSpell spell, ModifierAccessors modifiers) =>
+      spellRuneCost(
+        spell,
+        modifiers,
+        provided: runesProvided(modifiers),
+        useCombinationRunes: spellSelection.useCombinationRunes,
+      );
 
   /// Whether the inventory holds every rune in [cost].
   bool hasRunes(RuneCost cost) => cost.entries.every(

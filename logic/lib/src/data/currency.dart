@@ -118,6 +118,7 @@ class CurrencyCost extends Equatable {
     required this.currency,
     required this.type,
     this.fixedCost,
+    this.scaling = 0,
   });
 
   factory CurrencyCost.fromJson(Map<String, dynamic> json) {
@@ -139,15 +140,23 @@ class CurrencyCost extends Equatable {
     }
     // 'cost' for Fixed/Glove, 'initial' for Linear.
     final fixedCost = json['cost'] as int? ?? json['initial'] as int?;
-    return CurrencyCost(currency: currency, type: type, fixedCost: fixedCost);
+    return CurrencyCost(
+      currency: currency,
+      type: type,
+      fixedCost: fixedCost,
+      scaling: json['scaling'] as int? ?? 0,
+    );
   }
 
   final Currency currency;
   final CostType type;
   final int? fixedCost;
 
+  /// For [CostType.linear]: how much each earlier purchase adds.
+  final int scaling;
+
   @override
-  List<Object?> get props => [currency, type, fixedCost];
+  List<Object?> get props => [currency, type, fixedCost, scaling];
 }
 
 /// A collection of currency costs parsed from Melvor JSON.

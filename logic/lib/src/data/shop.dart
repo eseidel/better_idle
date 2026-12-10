@@ -88,9 +88,12 @@ class ShopCost extends Equatable {
   /// For purchases with dynamic bank slot pricing, calculates the cost
   /// based on [bankSlotsPurchased]. For fixed pricing, returns the fixed costs.
   /// When [hasMerchantsPermit] is true, glove-type costs are discounted 10%.
+  /// Linear costs grow by their scaling for each of the [purchased] earlier
+  /// buys (Shop.getCurrencyCost).
   List<(Currency, int)> currencyCosts({
     required int bankSlotsPurchased,
     required bool hasMerchantsPermit,
+    int purchased = 0,
   }) {
     if (hasDynamicPricing) {
       final cost = calculateBankSlotCost(bankSlotsPurchased);
@@ -100,9 +103,12 @@ class ShopCost extends Equatable {
     for (final c in currencies) {
       switch (c.type) {
         case CostType.fixed:
-        case CostType.linear:
           if (c.fixedCost != null) {
             result.add((c.currency, c.fixedCost!));
+          }
+        case CostType.linear:
+          if (c.fixedCost != null) {
+            result.add((c.currency, c.fixedCost! + c.scaling * purchased));
           }
         case CostType.glove:
           if (c.fixedCost != null) {
@@ -160,6 +166,7 @@ class ShopContents extends Equatable {
     required this.modifiers,
     this.items = const [],
     this.itemCharges,
+    this.lootBox = false,
   });
 
   factory ShopContents.fromJson(
@@ -184,6 +191,7 @@ class ShopContents extends Equatable {
         itemChargesJson,
         namespace: namespace,
       ),
+      lootBox: json['lootBox'] as bool? ?? false,
     );
   }
 
@@ -198,11 +206,15 @@ class ShopContents extends Equatable {
   /// the item, they receive it first.
   final ItemCost? itemCharges;
 
+  /// Whether buying this opens a Golbin Crate: an item unlocked for the
+  /// raid rather than anything granted directly.
+  final bool lootBox;
+
   /// Bank space modifier value, or null if not present.
   int? get bankSpace => modifiers.byName('bankSpace')?.totalValue.toInt();
 
   @override
-  List<Object?> get props => [modifiers, items, itemCharges];
+  List<Object?> get props => [modifiers, items, itemCharges, lootBox];
 }
 
 /// Base class for shop requirements.

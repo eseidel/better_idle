@@ -72,6 +72,16 @@ class MonsterLevels {
   final int ranged;
   final int magic;
 
+  /// The levels in the same shape [MonsterLevels.fromJson] reads.
+  Map<String, dynamic> toJson() => {
+    'Hitpoints': hitpoints,
+    'Attack': attack,
+    'Strength': strength,
+    'Defence': defense, // cspell:disable-line
+    'Ranged': ranged,
+    'Magic': magic,
+  };
+
   /// A level by Melvor's skill name (`Hitpoints`, `Defence`, ...); 0 for a
   /// skill monsters don't have.
   int byMelvorName(String skill) => switch (skill) {
