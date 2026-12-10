@@ -555,6 +555,7 @@ class Changes {
     this.lostFromLoot = const Counts<MelvorId>.empty(),
     this.veinHpFound = const Counts<MelvorId>.empty(),
     this.petsUnlocked = const {},
+    this.relicsFound = const {},
   });
   // We don't bother tracking mastery XP changes since they're not displayed
   // in the welcome back dialog.
@@ -578,6 +579,7 @@ class Changes {
         lostFromLoot: const Counts<MelvorId>.empty(),
         veinHpFound: const Counts<MelvorId>.empty(),
         petsUnlocked: const {},
+        relicsFound: const {},
       );
 
   factory Changes.fromJson(Map<String, dynamic> json) {
@@ -628,6 +630,11 @@ class Changes {
       ),
       petsUnlocked:
           (json['petsUnlocked'] as List<dynamic>?)
+              ?.map((e) => MelvorId.fromJson(e as String))
+              .toSet() ??
+          const {},
+      relicsFound:
+          (json['relicsFound'] as List<dynamic>?)
               ?.map((e) => MelvorId.fromJson(e as String))
               .toSet() ??
           const {},
@@ -682,6 +689,9 @@ class Changes {
   /// Pets unlocked during this time period.
   final Set<MelvorId> petsUnlocked;
 
+  /// Ancient Relics found during this time period.
+  final Set<MelvorId> relicsFound;
+
   /// Helper to merge two currency maps.
   static Map<Currency, int> _mergeCurrencies(
     Map<Currency, int> a,
@@ -718,6 +728,7 @@ class Changes {
       lostFromLoot: lostFromLoot.add(other.lostFromLoot),
       veinHpFound: veinHpFound.add(other.veinHpFound),
       petsUnlocked: {...petsUnlocked, ...other.petsUnlocked},
+      relicsFound: {...relicsFound, ...other.relicsFound},
     );
   }
 
@@ -738,7 +749,8 @@ class Changes {
       foodEaten.isEmpty &&
       lostFromLoot.isEmpty &&
       veinHpFound.isEmpty &&
-      petsUnlocked.isEmpty;
+      petsUnlocked.isEmpty &&
+      relicsFound.isEmpty;
 
   Changes copyWith({
     Counts<MelvorId>? inventoryChanges,
@@ -758,6 +770,7 @@ class Changes {
     Counts<MelvorId>? lostFromLoot,
     Counts<MelvorId>? veinHpFound,
     Set<MelvorId>? petsUnlocked,
+    Set<MelvorId>? relicsFound,
   }) {
     return Changes(
       inventoryChanges: inventoryChanges ?? this.inventoryChanges,
@@ -777,6 +790,7 @@ class Changes {
       lostFromLoot: lostFromLoot ?? this.lostFromLoot,
       veinHpFound: veinHpFound ?? this.veinHpFound,
       petsUnlocked: petsUnlocked ?? this.petsUnlocked,
+      relicsFound: relicsFound ?? this.relicsFound,
     );
   }
 
@@ -880,6 +894,11 @@ class Changes {
     return copyWith(petsUnlocked: {...petsUnlocked, petId});
   }
 
+  /// Records Ancient Relics being found.
+  Changes recordingRelicsFound(Iterable<MelvorId> relicIds) {
+    return copyWith(relicsFound: {...relicsFound, ...relicIds});
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'inventoryChanges': inventoryChanges.toJson(),
@@ -901,6 +920,7 @@ class Changes {
       'lostFromLoot': lostFromLoot.toJson(),
       'veinHpFound': veinHpFound.toJson(),
       'petsUnlocked': petsUnlocked.map((e) => e.toJson()).toList(),
+      'relicsFound': relicsFound.map((e) => e.toJson()).toList(),
     };
   }
 }
@@ -930,6 +950,7 @@ class ChangesTally {
   final Map<MelvorId, int> _lostFromLoot = {};
   final Map<MelvorId, int> _veinHp = {};
   final Set<MelvorId> _pets = {};
+  final Set<MelvorId> _relics = {};
 
   /// The cached result of [toChanges], dropped by every recording.
   Changes? _snapshot;
@@ -999,6 +1020,11 @@ class ChangesTally {
     _pets.add(petId);
   }
 
+  void recordingRelicFound(MelvorId relicId) {
+    _snapshot = null;
+    _relics.add(relicId);
+  }
+
   /// What has been recorded so far, as an immutable [Changes].
   Changes toChanges() => _snapshot ??= Changes(
     inventoryChanges: Counts(counts: Map.of(_inventory)),
@@ -1018,5 +1044,6 @@ class ChangesTally {
     lostFromLoot: Counts(counts: Map.of(_lostFromLoot)),
     veinHpFound: Counts(counts: Map.of(_veinHp)),
     petsUnlocked: Set.of(_pets),
+    relicsFound: Set.of(_relics),
   );
 }

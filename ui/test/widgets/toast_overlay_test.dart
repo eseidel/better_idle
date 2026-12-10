@@ -21,6 +21,18 @@ void main() {
     expect(find.text('Vein located: Onyx (+25 HP)'), findsOneWidget);
   }, expansions: {Expansion.throneOfTheHerald});
 
+  // Skill.rollForAncientRelics and unlockAncientRelicsOnLevelUp notify.
+  testScreen('a found Ancient Relic is announced', (t) async {
+    await t.pumpRoute('/woodcutting', t.state());
+    const relicId = MelvorId('melvorAoD:WoodcuttingRelic1');
+    toastService.showToast(
+      const Changes.empty().recordingRelicsFound({relicId}),
+    );
+    await t.tester.pump();
+    final relic = t.registries.ancientRelics.byId(relicId);
+    expect(find.text('Ancient Relic found: ${relic.name}'), findsOneWidget);
+  }, expansions: {Expansion.atlasOfDiscovery});
+
   Changes logsAndXp(Item logs) => const Changes.empty().copyWith(
     inventoryChanges: const Counts<MelvorId>.empty().addCount(logs.id, 3),
     skillXpChanges: const Counts<Skill>.empty().addCount(Skill.woodcutting, 7),

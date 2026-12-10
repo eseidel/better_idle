@@ -298,6 +298,20 @@ class WelcomeBackDialog extends StatelessWidget {
                 }),
               ],
 
+              // Ancient Relics found.
+              if (changes.relicsFound.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                for (final relicId in changes.relicsFound)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 16, bottom: 4),
+                    child: Text(
+                      'Found Ancient Relic: '
+                      '${registries.ancientRelics.byId(relicId).name}',
+                      style: const TextStyle(color: Style.successColor),
+                    ),
+                  ),
+              ],
+
               // 5. Items gained, by type (with per hour estimate)
               // Subtract foodEaten from inventoryChanges so food consumption
               // only appears in its dedicated section (section 9). If there

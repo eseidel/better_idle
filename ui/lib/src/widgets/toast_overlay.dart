@@ -249,6 +249,13 @@ class _ToastOverlayState extends State<ToastOverlay>
           _buildBubble('Vein located: ${rock.name} (+${entry.value} HP)'),
         );
       }
+
+      // Ancient Relics found (Skill.rollForAncientRelics and level-up
+      // unlocks notify in Melvor too).
+      for (final relicId in currentData.relicsFound) {
+        final relic = context.state.registries.ancientRelics.byId(relicId);
+        bubbles.add(_buildBubble('Ancient Relic found: ${relic.name}'));
+      }
     }
 
     // Add error bubble at the bottom
