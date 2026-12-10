@@ -1030,31 +1030,15 @@ bool rollAndCollectDrops(
 
   // Roll mastery token drop (separate from other drops, not affected by
   // doubling chance). Mastery tokens drop from non-combat skills only.
-  final masteryTokenDrop = registries.drops.masteryTokenForSkill(action.skill);
-  if (masteryTokenDrop != null) {
-    final unlockedActions = builder.unlockedActionsCount(action.skill);
-    var tokenStack = masteryTokenDrop.rollWithContext(
-      registries.items,
-      random,
-      unlockedActions: unlockedActions,
-      chanceMultiplier: offItemMultiplier,
-    );
-
-    // flatMasteryTokens: flat bonus tokens added when a token drops.
-    final flatBonus = modifiers.flatMasteryTokens;
-    if (tokenStack != null && flatBonus > 0) {
-      tokenStack = ItemStack(
-        tokenStack.item,
-        count: tokenStack.count + flatBonus,
-      );
-    }
-
-    if (tokenStack != null) {
-      final success = builder.addInventory(tokenStack);
-      if (!success) {
-        allItemsAdded = false;
-      }
-    }
+  final tokenStack = rollMasteryToken(
+    registries,
+    action.skill,
+    unlockedActions: builder.unlockedActionsCount(action.skill),
+    modifiers: modifiers,
+    random: random,
+  );
+  if (tokenStack != null && !builder.addInventory(tokenStack)) {
+    allItemsAdded = false;
   }
 
   return allItemsAdded;

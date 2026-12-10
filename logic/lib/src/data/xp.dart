@@ -310,6 +310,7 @@ int masteryPoolXpForMasteryXp(int masteryXp) =>
     max(1, (0.25 * masteryXp).toInt());
 
 /// Calculates the amount of mastery XP gained per action from raw values.
+/// [actionTime] (seconds) replaces `action.masteryActionTime` when given.
 /// Derived from https://wiki.melvoridle.com/w/Mastery.
 ///
 /// The formula uses mastery **levels** (1-99), not mastery XP values:
@@ -322,6 +323,7 @@ int calculateMasteryXpPerAction({
   required int playerTotalMasteryLevel,
   required int itemMasteryLevel,
   required double bonus, // e.g. 0.1 for +10%
+  double? actionTime,
 }) {
   // Every term is over the action's own realm (`Skill.
   // getBaseMasteryXPToAddForAction`).
@@ -333,12 +335,12 @@ int calculateMasteryXpPerAction({
   // A skill with no registered actions has no mastery to spread; bail out
   // rather than dividing by zero below.
   if (totalItemsInSkill == 0) return 1;
-  final actionTime = action.masteryActionTime;
+  final time = actionTime ?? action.masteryActionTime;
   // Total Mastery for Skill = number of items × 99 (max mastery level per item)
   final totalMasteryForSkill = totalItemsInSkill * 99;
   final masteryPortion =
       unlockedActions * (playerTotalMasteryLevel / totalMasteryForSkill);
   final itemPortion = itemMasteryLevel * (totalItemsInSkill / 10);
   final baseValue = masteryPortion + itemPortion;
-  return max(1, baseValue * actionTime * 0.5 * (1 + bonus)).toInt();
+  return max(1, baseValue * time * 0.5 * (1 + bonus)).toInt();
 }
