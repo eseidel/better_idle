@@ -202,7 +202,10 @@ enum ConsumesOnType {
   agilityAction('AgilityAction'),
   summoningAction('SummoningAction'),
   astrologyAction('AstrologyAction'),
-  bonfireLit('BonfireLit');
+  bonfireLit('BonfireLit'),
+  playerHitpointRegeneration('PlayerHitpointRegeneration'),
+  foodEaten('FoodEaten'),
+  monsterDrop('MonsterDrop');
 
   const ConsumesOnType(this.jsonName);
 
@@ -246,6 +249,7 @@ class ConsumesOn extends Equatable {
     this.smithedVersionExists,
     this.cookedVersionExists,
     this.actionGivesGems,
+    this.herbSeed,
   });
 
   factory ConsumesOn.fromJson(
@@ -286,6 +290,7 @@ class ConsumesOn extends Equatable {
       smithedVersionExists: json['smithedVersionExists'] as bool?,
       cookedVersionExists: json['cookedVersionExists'] as bool?,
       actionGivesGems: json['actionGivesGems'] as bool?,
+      herbSeed: json['herbSeed'] as bool?,
     );
   }
 
@@ -317,17 +322,25 @@ class ConsumesOn extends Equatable {
   final bool? cookedVersionExists;
   final bool? actionGivesGems;
 
+  /// For MonsterDrop: whether only herb seed drops (true) or only other
+  /// drops (false) trigger consumption. Null means every drop.
+  final bool? herbSeed;
+
   /// Whether an event of [trigger] type fires this entry.
   ///
   /// [attackType] is the combat type of a PlayerAttack/EnemyAttack event;
-  /// [wasSuccessful] is whether a skill action succeeded (e.g. not stunned).
+  /// [wasSuccessful] is whether a skill action succeeded (e.g. not stunned);
+  /// [herbSeedDrop] is whether a MonsterDrop event dropped a herb seed
+  /// (Melvor: `MonsterDropEventMatcher`).
   bool matches(
     ConsumesOnType trigger, {
     CombatType? attackType,
     bool wasSuccessful = true,
+    bool herbSeedDrop = false,
   }) {
     if (type != trigger) return false;
     if (successful != null && successful != wasSuccessful) return false;
+    if (herbSeed != null && herbSeed != herbSeedDrop) return false;
     if (trigger == ConsumesOnType.playerAttack ||
         trigger == ConsumesOnType.enemyAttack) {
       // No filter on the entry means every attack type; an attack of unknown
@@ -375,6 +388,7 @@ class ConsumesOn extends Equatable {
     smithedVersionExists,
     cookedVersionExists,
     actionGivesGems,
+    herbSeed,
   ];
 }
 

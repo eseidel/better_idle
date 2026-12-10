@@ -633,6 +633,10 @@ class StateUpdateBuilder {
     if (!identical(drained, prayer)) {
       _state = _state.copyWith(prayer: drained);
     }
+    // Player.consumePrayerPoints fires PrayerPointConsumption when it pays.
+    if (drained.points < prayer.points) {
+      consumeCombatPotionCharge(ConsumesOnType.prayerPointConsumption, random);
+    }
   }
 
   void damagePlayer(int damage) {
@@ -875,6 +879,10 @@ class StateUpdateBuilder {
       _stats
         ..addGeneral(GeneralStat.foodEaten, 1)
         ..addGeneral(GeneralStat.hpFromFood, effectiveHeal);
+      // Player.eatFood fires FoodEaten, preserved or not.
+      if (random != null) {
+        consumeCombatPotionCharge(ConsumesOnType.foodEaten, random);
+      }
 
       // Apply the heal (whether food was consumed or preserved)
       _state = _state.copyWith(health: _state.health.heal(effectiveHeal));
@@ -1375,6 +1383,25 @@ class StateUpdateBuilder {
     );
     _state = state;
     // Track potion usage for the welcome back dialog.
+    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
+  }
+
+  /// Spends a charge of the Combat potion if its `consumesOn` matches
+  /// [event] (see [GlobalState.spendCombatPotionCharge]).
+  void consumeCombatPotionCharge(
+    ConsumesOnType event,
+    Random random, {
+    bool herbSeedDrop = false,
+    ModifierProvider? modifiers,
+  }) {
+    if (!_state.selectedPotions.containsKey(Skill.combat.id)) return;
+    final (state, usedUp) = _state.spendCombatPotionCharge(
+      event,
+      random,
+      herbSeedDrop: herbSeedDrop,
+      modifiers: modifiers,
+    );
+    _state = state;
     if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
   }
 
