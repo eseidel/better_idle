@@ -502,6 +502,51 @@ extension CartographyTravel on GlobalState {
     return (state: state, event: event, discovered: null);
   }
 
+  /// Why the player can't step through [portal] on [map], or null when
+  /// they can: it must be discovered and stood on.
+  String? cannotUsePortalReason(WorldMap map, PointOfInterest portal) {
+    if (portal.type != PoiType.portal) return 'Not a portal';
+    final progress = worldMapProgress(map);
+    if (portal.coord != progress.position) return 'Travel there first';
+    if (!isPoiDiscovered(map, portal)) return 'Discover it first';
+    if (portal.destinationMapId == null ||
+        registries.cartography.worldMapById(portal.destinationMapId!) == null) {
+      return 'It leads nowhere';
+    }
+    return null;
+  }
+
+  /// Steps through [portal] on [map] to the other end, which becomes the
+  /// active map, discovering the far end when it can be
+  /// (`Cartography.goToWorldMapOnClick`). The survey queue belongs to the
+  /// map left behind, so it empties.
+  Journey usingPortal(WorldMap map, PointOfInterest portal) {
+    final reason = cannotUsePortalReason(map, portal);
+    if (reason != null) throw StateError(reason);
+    final destination = registries.cartography.worldMapById(
+      portal.destinationMapId!,
+    )!;
+    final coord = portal.destinationCoord ?? destination.startingLocation;
+    final state = copyWith(
+      cartography: cartography
+          .withActiveMap(destination.id)
+          .withMap(
+            destination.id,
+            cartography.map(destination.id).movedTo(coord),
+          ),
+    );
+    final far = destination.poiAt(coord);
+    final arrived = state.worldMapProgress(destination);
+    if (far != null && state.cannotDiscoverReason(arrived, far) == null) {
+      return (
+        state: state.discoveringPoi(destination, far),
+        event: null,
+        discovered: far,
+      );
+    }
+    return (state: state, event: null, discovered: null);
+  }
+
   /// The travel event a journey over [path] meets, if any
   /// (`Cartography.rollForTravelEvent`): each water hex gives a chance, and
   /// the event is drawn by weight from those whose items the player holds.

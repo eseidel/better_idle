@@ -1758,6 +1758,22 @@ class TravelAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Steps through [portal] on [map], then tells [onJourney] what was found
+/// at the far end.
+class UsePortalAction extends ReduxAction<GlobalState> {
+  UsePortalAction({required this.map, required this.portal, this.onJourney});
+  final WorldMap map;
+  final PointOfInterest portal;
+  final void Function(Journey journey)? onJourney;
+
+  @override
+  GlobalState reduce() {
+    final journey = state.usingPortal(map, portal);
+    onJourney?.call(journey);
+    return journey.state;
+  }
+}
+
 /// Discovers [poi], which the player stands on, on [map].
 class DiscoverPoiAction extends ReduxAction<GlobalState> {
   DiscoverPoiAction({required this.map, required this.poi});

@@ -210,6 +210,7 @@ class PointOfInterest {
     this.discoveryModifiers = const ModifierDataSet([]),
     this.discoveryModifierMoves = 0,
     this.destinationMapId,
+    this.destinationCoord,
   });
 
   factory PointOfInterest.fromJson(
@@ -217,6 +218,7 @@ class PointOfInterest {
     required String namespace,
     PoiType? type,
     MelvorId? destinationMapId,
+    HexCoord? destinationCoord,
   }) {
     MelvorId id(String key) => MelvorId.fromJsonWithNamespace(
       json[key] as String,
@@ -269,6 +271,7 @@ class PointOfInterest {
       ),
       discoveryModifierMoves: discovery?['moves'] as int? ?? 0,
       destinationMapId: destinationMapId,
+      destinationCoord: destinationCoord,
     );
   }
 
@@ -303,6 +306,9 @@ class PointOfInterest {
 
   /// The world map a [PoiType.portal] leads to.
   final MelvorId? destinationMapId;
+
+  /// Where on [destinationMapId] a [PoiType.portal] leads: the other end.
+  final HexCoord? destinationCoord;
 }
 
 /// A reward for mastering enough hexes of a world map
@@ -545,6 +551,9 @@ List<WorldMap> parseWorldMaps(
               namespace: namespace,
               type: PoiType.portal,
               destinationMapId: origin(other),
+              destinationCoord: HexCoord.fromJson(
+                other['coords'] as Map<String, dynamic>,
+              ),
             ),
           );
     }

@@ -383,6 +383,46 @@ void main() {
       );
     });
 
+    test('a discovered portal leads to the other map and back', () {
+      // Cartography.goToWorldMapOnClick: the destination becomes the active
+      // map, the player stands on the far end, which is discovered.
+      final map = melvor();
+      final portal = map.poiById(const MelvorId('melvorAoD:LemvorPortal'))!;
+      final state = GlobalState.test(
+        aod,
+        cartography: CartographyState(
+          maps: {
+            map.id: WorldMapState(
+              position: portal.coord,
+              discoveredPoints: {portal.id},
+            ),
+          },
+          surveyQueue: const [1, 2],
+        ),
+      );
+      expect(state.cannotUsePortalReason(map, portal), isNull);
+      expect(
+        GlobalState.test(aod).cannotUsePortalReason(map, portal),
+        'Travel there first',
+      );
+
+      final journey = state.usingPortal(map, portal);
+      final lemvor = journey.state.activeWorldMap!;
+      expect(lemvor.id, const MelvorId('melvorAoD:Lemvor'));
+      expect(
+        journey.state.worldMapProgress(lemvor).position,
+        const HexCoord(1, 1),
+      );
+      expect(journey.state.cartography.surveyQueue, isEmpty);
+      final back = journey.discovered!;
+      expect(back.id, const MelvorId('melvorAoD:MelvorPortal'));
+      expect(journey.state.isPoiDiscovered(lemvor, back), isTrue);
+
+      final home = journey.state.usingPortal(lemvor, back).state;
+      expect(home.activeWorldMap, map);
+      expect(home.worldMapProgress(map).position, portal.coord);
+    });
+
     test('arriving discovers what is there, with its rewards', () {
       final state = surveyed([(14, 10)], gp: 1000);
       final journey = state.travelTo(hexAt(14, 10), random: Random(0));
