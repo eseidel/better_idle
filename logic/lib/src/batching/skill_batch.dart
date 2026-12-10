@@ -73,6 +73,10 @@ const batchedModifiers = {
   'randomHerblorePotionChance',
   'additionalSameAreaFishChance',
   'meteoriteLocationChance',
+  // Currency every completion pays, the same each time.
+  'firemakingLogCurrencyGain',
+  'currencyGain',
+  'flatCurrencyGain',
   // Mining: the rock's HP and damage, gems, gem veins, bars, coal.
   'flatMiningNodeHP',
   'noMiningNodeDamageChance',
@@ -118,9 +122,10 @@ const batchedModifiers = {
 
 /// Whether stretches of [action]'s completions can be batched. The rest step
 /// (logic/doc/batching.md): thieving and agility, mining's rocks, cooking's
-/// passive areas, firemaking's bonfire, alt magic, archaeology.
+/// passive areas, alt magic, archaeology.
 bool isBatchable(SkillAction action) => switch (action) {
   WoodcuttingTree() ||
+  FiremakingAction() ||
   FishingAction() ||
   SmithingAction() ||
   FletchingAction() ||
@@ -381,6 +386,7 @@ class _BatchPlan {
     required this.fishingCatch,
     required this.inputs,
     required this.currencyCosts,
+    required this.currencyGains,
     required this.preservation,
     required this.token,
     required this.tokenCount,
@@ -434,6 +440,9 @@ class _BatchPlan {
   /// Items and currencies one unpreserved completion spends.
   final Map<Item, int> inputs;
   final List<CurrencyStack> currencyCosts;
+
+  /// Currency every completion pays (Firemaking's share of the log's price).
+  final List<CurrencyStack> currencyGains;
   final double preservation;
 
   /// The mastery token, never doubled.
@@ -494,9 +503,14 @@ class _BatchPlan {
     final background = builder.ticksUntilNextBackgroundEvent(
       exceptRock: action is MiningAction ? action.id : null,
     );
-    final ticks = background == null
+    var ticks = background == null
         ? ticksAvailable
         : min(ticksAvailable, background);
+    // A burning bonfire adds its XP bonus until it burns out, then relights
+    // and spends logs: the batch ends when it burns out.
+    if (action is FiremakingAction && state.bonfire.isActive) {
+      ticks = min(ticks, state.bonfire.ticksRemaining);
+    }
 
     // Gear that spends charges on the action changes from completion to
     // completion; step it.
@@ -920,6 +934,16 @@ class _BatchPlan {
       fishingCatch: fishingCatch,
       inputs: inputs,
       currencyCosts: currencyCosts,
+      currencyGains: [
+        if (action is FiremakingAction)
+          if (firemakingLogCurrency(
+                modifiers,
+                action,
+                registries.items.byId(action.logId),
+              )
+              case final earned when earned.amount > 0)
+            earned,
+      ],
       preservation: preservationChance(action, modifiers),
       token: token,
       tokenCount: 1 + max(0, modifiers.flatMasteryTokens),
@@ -1152,6 +1176,9 @@ class _BatchPlan {
     }
     for (final cost in currencyCosts) {
       if (spent > 0) builder.addCurrency(cost.currency, -cost.amount * spent);
+    }
+    for (final gain in currencyGains) {
+      builder.addCurrency(gain.currency, gain.amount * n);
     }
 
     // A fishing completion catches the fish, junk or a special item.

@@ -1,4 +1,7 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
+import 'package:logic/src/batching/skill_batch.dart';
 import 'package:test/test.dart';
 
 import '../../tool/benchmark/resume_benchmark.dart';
@@ -92,5 +95,58 @@ void main() {
         );
       });
     }
+  });
+
+  group('firemaking', () {
+    const logs = BenchCase('firemaking', 'Burn Normal Logs');
+
+    GlobalState withBonfire(BenchSave which) {
+      final action = actionFor(logs) as FiremakingAction;
+      return saveFor(logs, which).startBonfire(action, Random(1));
+    }
+
+    test('a batch ends when the bonfire burns out', () {
+      final state = withBonfire(BenchSave.lateGame);
+      expect(state.bonfire.isActive, isTrue);
+      final builder = StateUpdateBuilder(state, batchCompletions: true);
+      final used = batchCompletions(
+        builder,
+        actionFor(logs),
+        ticksFromDuration(const Duration(hours: 10)),
+        Random(1),
+      );
+      expect(used, greaterThan(0));
+      expect(used, lessThanOrEqualTo(state.bonfire.ticksRemaining));
+    });
+
+    test('bonfires burn and relight as they do stepped', () {
+      for (final which in BenchSave.values) {
+        expectSameResumes(
+          withBonfire(which),
+          actionFor(logs),
+          const Duration(hours: 2),
+        );
+      }
+    });
+
+    test('the share of the log price is paid every completion', () {
+      // Normal Logs sell for too little for half to come to a coin.
+      const magic = BenchCase('firemaking', 'Burn Magic Logs');
+      final state = saveFor(magic, BenchSave.empty).copyWith(
+        equipment: ringWithModifier(
+          'firemakingLogCurrencyGain',
+          50,
+          scope: ModifierScope(currencyId: Currency.gp.id),
+        ),
+      );
+      final stepped = resumes(
+        state,
+        const Duration(hours: 2),
+        batch: false,
+        runs: 1,
+      );
+      expect(stepped.single.after.currency(Currency.gp), greaterThan(0));
+      expectSameResumes(state, actionFor(magic), const Duration(hours: 2));
+    });
   });
 }
