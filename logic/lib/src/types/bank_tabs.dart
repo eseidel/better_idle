@@ -17,6 +17,7 @@ class BankTabs {
     this.selectedTab = 0,
     this.itemTabs = const {},
     this.lockedItems = const {},
+    this.customOrder = const [],
   }) : assert(tabCount >= 1, 'A bank always has at least one tab');
 
   const BankTabs.empty() : this();
@@ -25,6 +26,7 @@ class BankTabs {
     final tabCount = json['tabCount'] as int;
     final itemTabsJson = json['itemTabs'] as Map<String, dynamic>? ?? {};
     final lockedJson = json['lockedItems'] as List<dynamic>? ?? [];
+    final customJson = json['customOrder'] as List<dynamic>? ?? [];
     return BankTabs(
       tabCount: tabCount,
       selectedTab: (json['selectedTab'] as int? ?? 0).clamp(0, tabCount - 1),
@@ -34,6 +36,9 @@ class BankTabs {
       lockedItems: lockedJson
           .map((id) => MelvorId.fromJson(id as String))
           .toSet(),
+      customOrder: [
+        for (final id in customJson) MelvorId.fromJson(id as String),
+      ],
     );
   }
 
@@ -55,6 +60,11 @@ class BankTabs {
 
   final Set<MelvorId> lockedItems;
 
+  /// The order the player arranged the bank in by hand, which
+  /// [BankSortOrder.custom] puts it back in (Melvor `Bank.customSortOrder`).
+  /// Empty until the player first rearranges or picks Custom.
+  final List<MelvorId> customOrder;
+
   bool get canAddTab => tabCount < maxTabs;
 
   /// The tab [item] belongs in.
@@ -70,12 +80,28 @@ class BankTabs {
     int? selectedTab,
     Map<MelvorId, int>? itemTabs,
     Set<MelvorId>? lockedItems,
+    List<MelvorId>? customOrder,
   }) => BankTabs(
     tabCount: tabCount ?? this.tabCount,
     selectedTab: selectedTab ?? this.selectedTab,
     itemTabs: itemTabs ?? this.itemTabs,
     lockedItems: lockedItems ?? this.lockedItems,
+    customOrder: customOrder ?? this.customOrder,
   );
+
+  /// Remembers [held], the bank's order now, as the custom order (Melvor
+  /// `storeCustomSortOrder`). Items arranged before but no longer held keep
+  /// their order after these, so they return to it when restocked.
+  BankTabs storeCustomOrder(List<MelvorId> held) {
+    final heldSet = held.toSet();
+    return _copy(
+      customOrder: [
+        ...held,
+        for (final id in customOrder)
+          if (!heldSet.contains(id)) id,
+      ],
+    );
+  }
 
   /// Remembers [tab] as the one being viewed.
   BankTabs select(int tab) =>
@@ -153,11 +179,13 @@ class BankTabs {
     'selectedTab': selectedTab,
     'itemTabs': itemTabs.map((key, value) => MapEntry(key.toJson(), value)),
     'lockedItems': lockedItems.map((id) => id.toJson()).toList(),
+    if (customOrder.isNotEmpty)
+      'customOrder': [for (final id in customOrder) id.toJson()],
   };
 }
 
 /// The orders the bank's sort button can put items in (Melvor's
-/// `BankSortOrderSetting`, less its hand-arranged Custom order, #311).
+/// `BankSortOrderSetting`).
 ///
 /// Value orders compare sale prices in the item's own currency; items that
 /// sell for different currencies group by currency first, as Melvor's
@@ -168,7 +196,10 @@ enum BankSortOrder {
   itemValueDescending('Item value: high to low'),
   itemValueAscending('Item value: low to high'),
   stackValueDescending('Stack value: high to low'),
-  stackValueAscending('Stack value: low to high');
+  stackValueAscending('Stack value: low to high'),
+
+  /// The order the player last arranged by hand ([BankTabs.customOrder]).
+  custom('Custom');
 
   const BankSortOrder(this.label);
 

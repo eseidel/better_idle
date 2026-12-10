@@ -54,6 +54,10 @@ class _BankPageState extends State<BankPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   ItemStack? _selectedStack;
 
+  /// Whether a long-press drags an item to a new place instead of
+  /// selecting it.
+  bool _isRearranging = false;
+
   // Multi-select state
   bool _isSelectionMode = false;
   final Set<Item> _selectedItems = {};
@@ -287,7 +291,9 @@ class _BankPageState extends State<BankPage> {
                           );
                         },
                       ),
-                    const _TabActionsMenu(),
+                    _TabActionsMenu(
+                      onRearrange: () => setState(() => _isRearranging = true),
+                    ),
                     IconButton(
                       icon: Icon(
                         _isSearchMode ? Icons.search_off : Icons.search,
@@ -328,6 +334,10 @@ class _BankPageState extends State<BankPage> {
               ],
             ),
           ),
+        if (_isRearranging)
+          _RearrangeBanner(
+            onDone: () => setState(() => _isRearranging = false),
+          ),
         if (!_isSelectionMode && _searchQuery.isEmpty) const _BankTabBar(),
         if (!_isSelectionMode)
           BankFilterChips(
@@ -347,6 +357,11 @@ class _BankPageState extends State<BankPage> {
               lockedItems: tabs.lockedItems,
               onItemTap: _onItemTap,
               onItemLongPress: _onItemLongPress,
+              onReorder: _isRearranging
+                  ? (item, onto) => context.dispatch(
+                      MoveBankItemAction(item: item, onto: onto),
+                    )
+                  : null,
               selectedItems: _isSelectionMode ? _selectedItems : null,
             ),
           ),
@@ -431,6 +446,7 @@ class ItemGrid extends StatelessWidget {
     required this.stacks,
     required this.onItemTap,
     this.onItemLongPress,
+    this.onReorder,
     this.selectedItems,
     this.lockedItems = const {},
     this.controller,
@@ -438,6 +454,10 @@ class ItemGrid extends StatelessWidget {
   });
 
   final ScrollController? controller;
+
+  /// When set, a long-press picks an item up and dropping it on another
+  /// calls this with both, instead of [onItemLongPress].
+  final void Function(Item item, Item onto)? onReorder;
 
   final Set<MelvorId> lockedItems;
   final List<ItemStack> stacks;
@@ -464,16 +484,87 @@ class ItemGrid extends StatelessWidget {
       itemBuilder: (context, index) {
         final stack = stacks[index];
         final isSelected = selectedItems?.contains(stack.item) ?? false;
-        return StackCell(
+        final cell = StackCell(
           stack: stack,
           onTap: () => onItemTap(stack),
-          onLongPress: onItemLongPress != null
+          onLongPress: onItemLongPress != null && onReorder == null
               ? () => onItemLongPress!(stack)
               : null,
           isSelected: isSelected,
           isLocked: lockedItems.contains(stack.item.id),
         );
+        final reorder = onReorder;
+        if (reorder == null) return cell;
+        return _ReorderableCell(stack: stack, onReorder: reorder, child: cell);
       },
+    );
+  }
+}
+
+/// Says how rearranging works, with a button to stop.
+class _RearrangeBanner extends StatelessWidget {
+  const _RearrangeBanner({required this.onDone});
+
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Style.selectedColorLight,
+      padding: const EdgeInsets.only(left: 16, right: 8),
+      child: Row(
+        children: [
+          const Icon(Icons.open_with, size: 18),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Long-press an item and drop it where it should go. '
+              'Sort by Custom to get this order back.',
+            ),
+          ),
+          TextButton(onPressed: onDone, child: const Text('Done')),
+        ],
+      ),
+    );
+  }
+}
+
+/// A bank cell that can be picked up with a long-press and dropped on
+/// another, which then takes the dragged item.
+class _ReorderableCell extends StatelessWidget {
+  const _ReorderableCell({
+    required this.stack,
+    required this.onReorder,
+    required this.child,
+  });
+
+  final ItemStack stack;
+  final void Function(Item item, Item onto) onReorder;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DragTarget<Item>(
+      onWillAcceptWithDetails: (details) => details.data != stack.item,
+      onAcceptWithDetails: (details) => onReorder(details.data, stack.item),
+      builder: (context, candidates, _) => LongPressDraggable<Item>(
+        data: stack.item,
+        delay: const Duration(milliseconds: 200),
+        feedback: Material(
+          color: Colors.transparent,
+          child: ItemImage(item: stack.item, size: 48),
+        ),
+        childWhenDragging: Opacity(opacity: 0.3, child: child),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: candidates.isEmpty
+                ? null
+                : Border.all(color: Style.selectedColor, width: 2),
+          ),
+          child: child,
+        ),
+      ),
     );
   }
 }
@@ -2149,7 +2240,10 @@ class _BankTabBar extends StatelessWidget {
 
 /// Bank tab actions: add and remove tabs, lock and bulk-sell the current tab.
 class _TabActionsMenu extends StatelessWidget {
-  const _TabActionsMenu();
+  const _TabActionsMenu({required this.onRearrange});
+
+  /// Starts dragging items into a new order.
+  final VoidCallback onRearrange;
 
   @override
   Widget build(BuildContext context) {
@@ -2169,6 +2263,11 @@ class _TabActionsMenu extends StatelessWidget {
             value: () => context.dispatch(AddBankTabAction()),
             child: const Text('Add tab'),
           ),
+        PopupMenuItem(
+          enabled: stacks.length > 1,
+          value: onRearrange,
+          child: const Text('Rearrange items'),
+        ),
         PopupMenuItem(
           enabled: sellable.isNotEmpty,
           value: () => _confirmSellUnlocked(context, sellable, tab),

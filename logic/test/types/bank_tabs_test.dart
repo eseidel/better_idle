@@ -211,6 +211,89 @@ void main() {
       });
     });
 
+    // Bank.moveItemInTab and storeCustomSortOrder (bank2.js): dragging an
+    // item onto another takes its place, and the arrangement is what the
+    // Custom sort order restores.
+    group('custom order', () {
+      List<String> names(GlobalState state) =>
+          state.inventory.items.map((s) => s.item.name).toList();
+      GlobalState banked() => stateWith([
+        ItemStack(normalLogs, count: 1),
+        ItemStack(oakLogs, count: 1),
+        ItemStack(lobster, count: 1),
+      ]);
+
+      test('dragging takes the target slot, either way', () {
+        final down = banked().moveBankItem(normalLogs, onto: lobster);
+        expect(names(down), ['Oak Logs', 'Lobster', 'Normal Logs']);
+        final up = banked().moveBankItem(lobster, onto: normalLogs);
+        expect(names(up), ['Lobster', 'Normal Logs', 'Oak Logs']);
+        final state = banked();
+        expect(state.moveBankItem(normalLogs, onto: normalLogs), same(state));
+        final outsider = testItems.byName('Willow Logs');
+        expect(names(banked().moveBankItem(outsider, onto: lobster)), [
+          'Normal Logs',
+          'Oak Logs',
+          'Lobster',
+        ]);
+      });
+
+      test('Custom restores the arrangement after another sort', () {
+        final arranged = banked().moveBankItem(lobster, onto: normalLogs);
+        final byValue = arranged.sortInventory(
+          BankSortOrder.itemValueAscending,
+        );
+        expect(names(byValue), ['Normal Logs', 'Oak Logs', 'Lobster']);
+        expect(names(byValue.sortInventory(BankSortOrder.custom)), [
+          'Lobster',
+          'Normal Logs',
+          'Oak Logs',
+        ]);
+      });
+
+      test('Custom with no arrangement keeps and stores the order', () {
+        final state = banked().sortInventory(BankSortOrder.custom);
+        expect(names(state), ['Normal Logs', 'Oak Logs', 'Lobster']);
+        expect(state.bankTabs.customOrder, [
+          normalLogs.id,
+          oakLogs.id,
+          lobster.id,
+        ]);
+      });
+
+      test('items sold and restocked return to their place', () {
+        // Lobster, Normal Logs, Oak Logs.
+        final arranged = banked().moveBankItem(lobster, onto: normalLogs);
+        final sold = arranged.copyWith(
+          inventory: arranged.inventory.removing(ItemStack(lobster, count: 1)),
+        );
+        // Lobster is out of the bank when Oak Logs moves, so it keeps its
+        // place in the custom order after the held items.
+        final moved = sold.moveBankItem(oakLogs, onto: normalLogs);
+        expect(moved.bankTabs.customOrder, [
+          oakLogs.id,
+          normalLogs.id,
+          lobster.id,
+        ]);
+        final restocked = moved.copyWith(
+          inventory: moved.inventory.adding(ItemStack(lobster, count: 1)),
+        );
+        expect(names(restocked.sortInventory(BankSortOrder.custom)), [
+          'Oak Logs',
+          'Normal Logs',
+          'Lobster',
+        ]);
+      });
+
+      test('the custom order is saved', () {
+        final state = banked().moveBankItem(lobster, onto: normalLogs);
+        final json = jsonDecode(jsonEncode(state.bankTabs.toJson()));
+        final loaded = BankTabs.fromJson(json as Map<String, dynamic>);
+        expect(loaded.customOrder, state.bankTabs.customOrder);
+        expect(const BankTabs.empty().toJson(), isNot(contains('customOrder')));
+      });
+    });
+
     test('moving an item that is not banked does nothing', () {
       final state = stateWith([]).addBankTab().moveItemsToBankTab([lobster], 1);
       expect(state.bankTabs.itemTabs, isEmpty);

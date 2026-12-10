@@ -178,6 +178,23 @@ class Inventory {
     return editor.inventory;
   }
 
+  /// Returns a copy with [item] moved to [index] in the bank order, taking
+  /// that slot: items between shift one place toward where [item] was.
+  /// Unchanged if [item] isn't held.
+  Inventory moving(Item item, int index) {
+    final from = _orderedItems.indexOf(item);
+    if (from < 0) return this;
+    final orderedItems = List<Item>.from(_orderedItems)
+      ..removeAt(from)
+      ..insert(index.clamp(0, _orderedItems.length - 1), item);
+    return Inventory._(
+      items: _items,
+      counts: Map<Item, int>.from(_counts),
+      orderedItems: orderedItems,
+      totalAcquired: _totalAcquired,
+    );
+  }
+
   int _itemRegistryOrder(Item a, Item b) {
     final indexA = _items.indexForItem(a);
     final indexB = _items.indexForItem(b);
