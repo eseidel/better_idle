@@ -106,4 +106,31 @@ void main() {
       offset,
     );
   }, size: const Size(800, 600));
+
+  GlobalState town(Registries registries) => GlobalState.test(
+    registries,
+    skillStates: {
+      Skill.town: SkillState(
+        xp: 0,
+        masteryPoolXp: 0,
+        abyssalXp: startXpForAbyssalLevel(4),
+      ),
+    },
+    township: TownshipState(
+      registry: registries.township,
+      worshipId: registries.township.deities.first.id,
+    ),
+  );
+
+  testScreen('base game Township has no skill tree button', (t) async {
+    await t.pumpRoute('/township', town(t.registries));
+    expect(find.byTooltip('Skill Tree'), findsNothing);
+  });
+
+  testScreen('Township opens its tree from the app bar', (t) async {
+    await t.pumpRoute('/township', town(await abyss(t)));
+    await t.tap(find.byTooltip('Skill Tree'));
+    expect(find.text('Township Skill Tree'), findsOneWidget);
+    expect(find.text('Abyssal: 3 points to spend'), findsOneWidget);
+  });
 }
