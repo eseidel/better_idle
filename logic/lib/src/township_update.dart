@@ -36,6 +36,7 @@ class TownshipModifiers {
     this.gpProductionPercent = 0,
     this.taxPerCitizen = 0,
     this.repairCostPercent = 0,
+    this.buildingCostPercent = 0,
     this.resourceProductionPercent = const {},
     this.minimumEfficiency = 0,
     this.rareSeasonOrders = const [],
@@ -63,6 +64,11 @@ class TownshipModifiers {
   /// Percentage change to repair costs (-25 = 25% cheaper,
   /// `townshipRepairCost`).
   final double repairCostPercent;
+
+  /// Percentage change to building costs from the player's sources
+  /// (skillcapes and the like, `townshipBuildingCost`); the deity's is
+  /// added by [TownshipState.buildingCostPercent].
+  final int buildingCostPercent;
 
   /// Percentage change to a resource's production, by resource
   /// (`townshipResourceProduction`). It adds to education.

@@ -3838,7 +3838,7 @@ class GlobalState {
     }
 
     // Check resource costs (including GP) with deity modifier applied
-    final costs = township.buildingCostsWithModifier(biomeData.costs);
+    final costs = townshipBuildingCosts(biomeData);
     for (final entry in costs.entries) {
       final resourceId = entry.key;
       final required = entry.value;
@@ -3874,7 +3874,7 @@ class GlobalState {
     var state = this;
     var newTownship = township;
 
-    final costs = township.buildingCostsWithModifier(biomeData.costs);
+    final costs = townshipBuildingCosts(biomeData);
     for (final entry in costs.entries) {
       final resourceId = entry.key;
       final cost = entry.value;
@@ -3926,6 +3926,7 @@ class GlobalState {
         if (modifiers.enableEternalDarknessSeason > 0) 7,
       ],
       repairCostPercent: modifiers.townshipRepairCost,
+      buildingCostPercent: modifiers.townshipBuildingCost,
       resourceProductionPercent: {
         for (final resource in registries.township.resources)
           if (modifiers.townshipResourceProduction(actionId: resource.id) != 0)
@@ -3936,21 +3937,24 @@ class GlobalState {
     );
   }
 
+  /// What building with [biomeData] costs: its costs with the deity's and
+  /// the player's `townshipBuildingCost`.
+  Map<MelvorId, int> townshipBuildingCosts(BuildingBiomeData biomeData) =>
+      township.buildingCostsWithModifier(
+        biomeData.costs,
+        modifiers: townshipModifiers,
+      );
+
   /// What repairing [buildingId] in [biomeId] costs, with the player's
   /// `townshipRepairCost`.
   Map<MelvorId, int> townshipRepairCosts(
     MelvorId biomeId,
     MelvorId buildingId,
-  ) => township.repairCosts(
-    biomeId,
-    buildingId,
-    repairCostPercent: townshipModifiers.repairCostPercent,
-  );
+  ) => township.repairCosts(biomeId, buildingId, modifiers: townshipModifiers);
 
   /// What repairing every building costs, with `townshipRepairCost`.
-  Map<MelvorId, int> get totalTownshipRepairCosts => township.totalRepairCosts(
-    repairCostPercent: townshipModifiers.repairCostPercent,
-  );
+  Map<MelvorId, int> get totalTownshipRepairCosts =>
+      township.totalRepairCosts(modifiers: townshipModifiers);
 
   /// Township stats with player modifiers applied.
   TownshipStats get townshipStats =>
@@ -4359,7 +4363,7 @@ class GlobalState {
     final biomeData = building.dataForBiome(biomeId);
     if (biomeData == null) return false;
 
-    final costs = township.buildingCostsWithModifier(biomeData.costs);
+    final costs = townshipBuildingCosts(biomeData);
     return canAffordTownshipCosts(costs);
   }
 
