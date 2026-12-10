@@ -140,6 +140,8 @@ const batchedCases = [
   BenchCase('firemaking', 'Burn Magic Logs'),
   BenchCase('cooking', 'Shrimp'),
   BenchCase('cooking', 'Swordfish'),
+  BenchCase('thieving', 'Man'),
+  BenchCase('thieving', 'Golbin'),
   BenchCase('fishing', 'Raw Shrimp'),
   BenchCase('fishing', 'Raw Lobster'),
   // Barbarian Fishing also trains Strength.

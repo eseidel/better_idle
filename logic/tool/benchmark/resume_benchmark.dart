@@ -125,19 +125,32 @@ GlobalState supplyFor(Registries registries, GlobalState base, Action action) {
     }
     state = state.copyWith(inventory: inventory);
   }
-  if (action is CombatAction) state = combatSupplies(registries, state);
+  // A failed pickpocket hurts too.
+  if (action is CombatAction || action is ThievingAction) {
+    state = combatSupplies(registries, state);
+  }
   if (action is SummoningAction) {
     // Crafting a familiar's tablets takes one of its marks.
     state = state.copyWith(
       summoning: state.summoning.withMarks(action.productId, 1),
     );
   }
+  if (action is ThievingAction &&
+      !action.allowsDamageType(state.playerDamageType)) {
+    // The late-game weapon may deal abyssal damage, which Melvor-realm NPCs
+    // refuse: pickpocket bare-handed instead.
+    final gear = {...state.equipment.gearSlots}..remove(EquipmentSlot.weapon);
+    state = state.copyWith(
+      equipment: state.equipment.copyWith(gearSlots: gear),
+    );
+  }
   return state;
 }
 
-/// Food and auto-eat, so a combat case fights for the whole resume. Without
-/// them even a fresh player slowly loses to Chickens (regen cannot keep up)
-/// and the case would end at the first death and measure nothing.
+/// Food and auto-eat, so a combat or thieving case runs for the whole
+/// resume. Without them even a fresh player slowly loses to Chickens (regen
+/// cannot keep up), or to a fresh thief's failed pickpockets, and the case
+/// would end at the first death and measure nothing.
 GlobalState combatSupplies(Registries registries, GlobalState state) {
   const autoEat = MelvorId('melvorD:Auto_Eat_Tier_I');
   final food = registries.items.byId(const MelvorId('melvorD:Shrimp'));

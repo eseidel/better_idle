@@ -350,10 +350,15 @@ class ThievingAction extends SkillAction {
     int minPercent = 0,
   }) {
     final most = drop.amount;
-    final floor = max(1, most * minPercent ~/ 100);
+    final floor = currencyFloor(drop, minPercent: minPercent);
     if (most <= floor) return floor;
     return floor + random.nextInt(most - floor + 1);
   }
+
+  /// The least [rollCurrency] gives for [drop]: [minPercent] of the
+  /// maximum, and at least 1.
+  static int currencyFloor(CurrencyStack drop, {int minPercent = 0}) =>
+      max(1, drop.amount * minPercent ~/ 100);
 
   /// Rolls whether a pickpocket with [stealth] succeeds against this NPC.
   bool rollSuccess(Random random, int stealth) =>

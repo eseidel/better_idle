@@ -5,6 +5,7 @@ import 'package:logic/src/batching/passive_cooking_batch.dart';
 import 'package:logic/src/batching/sampler.dart';
 import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/modifier_rewards.dart';
+import 'package:logic/src/thieving_modifiers.dart';
 
 /// The fewest completions worth resolving as a batch. Below this a stretch
 /// is stepped one completion at a time, as it is anyway near every event.
@@ -98,6 +99,24 @@ const batchedModifiers = {
   'flatCoalGainedOnCookingFailure',
   'autoEquipFoodUnlocked',
   'passiveCookingInterval',
+  // Thieving: a sure pickpocket's gold, area and NPC drops, sleight of hand.
+  'thievingStealth',
+  'flatThievingCurrencyGain',
+  'minThievingCurrencyGain',
+  'thievingAreaUniqueChance',
+  'thievingAreaUniqueChancePercent',
+  // Thieving, refused while positive: Leprechaun synergies and modifiers
+  // that change a common drop.
+  'summoningSynergy_Leprechaun_Devil',
+  'summoningSynergy_Abyssal_Leprechaun_Devil',
+  'summoningSynergy_Ent_Leprechaun',
+  'summoningSynergy_Octopus_Leprechaun',
+  'thievingAutoSellPrice',
+  'flatAdditionalThievingCommonDropQuantity',
+  'flatDrakeNestsFromThievingTreant',
+  'thievingMinerRandomBarChance',
+  'thievingFarmerHerbSackChance',
+  'randomBarThievingWitheringRuinsChance',
   // Inputs (effectiveInputs, fixed for the stretch).
   'skillCostReduction',
   'removeSmithingCoalCosts',
@@ -139,6 +158,7 @@ bool isBatchable(SkillAction action) => switch (action) {
   WoodcuttingTree() ||
   FiremakingAction() ||
   CookingAction() ||
+  ThievingAction() ||
   FishingAction() ||
   SmithingAction() ||
   FletchingAction() ||
@@ -229,6 +249,48 @@ class _CatchOdds {
   /// The Strength XP of a fish or special catch (Barbarian Fishing),
   /// fractional like the game's.
   final double strengthXp;
+}
+
+/// Currency a completion pays, rolled uniformly from [rewards] (a
+/// pickpocket's: each roll between the floor and the NPC's maximum, after
+/// the modifiers, `Thieving.actionRewards`).
+class _CurrencyRoll {
+  _CurrencyRoll(this.currency, this.rewards);
+
+  factory _CurrencyRoll.thieving(
+    ThievingAction action,
+    CurrencyStack drop,
+    ModifierAccessors modifiers,
+  ) {
+    final currency = drop.currency;
+    final floor = ThievingAction.currencyFloor(
+      drop,
+      minPercent: modifiers.minThievingCurrencyGain(currency: currency),
+    );
+    return _CurrencyRoll(currency, [
+      for (var roll = floor; roll <= max(floor, drop.amount); roll++)
+        thievingCurrencyReward(modifiers, action, roll, currency: currency),
+    ]);
+  }
+
+  final Currency currency;
+
+  /// The reward for each roll, all equally likely.
+  final List<int> rewards;
+
+  /// The total of [n] rolls.
+  int draw(Sampler sampler, int n) {
+    if (rewards.length == 1) return n * rewards.single;
+    final perRoll = sampler.multinomial(
+      n,
+      List<double>.filled(rewards.length, 1),
+    );
+    var total = 0;
+    for (var i = 0; i < rewards.length; i++) {
+      total += perRoll[i] * rewards[i];
+    }
+    return total;
+  }
 }
 
 /// A primary product: always given, with the primary quantity modifiers.
@@ -558,6 +620,7 @@ class _BatchPlan {
     required this.primaryQuantity,
     required this.cookedChance,
     required this.doubling,
+    required this.currencyRolls,
     required this.primaryDoublingAgain,
     required this.itemMultiplier,
     required this.drops,
@@ -609,6 +672,9 @@ class _BatchPlan {
 
   /// The chance each dropped stack is doubled.
   final double doubling;
+
+  /// Currency every completion rolls for (a pickpocket's gold).
+  final List<_CurrencyRoll> currencyRolls;
 
   /// The chance a primary stack is doubled again, on Fishing mastery's own
   /// roll.
@@ -846,6 +912,13 @@ class _BatchPlan {
       );
     }
     final rollsDrops = cook == null;
+    final stealth = action is ThievingAction
+        ? state.thievingStealth(action, modifiers: modifiers)
+        : 0;
+    if (action is ThievingAction) {
+      final refusal = _thievingRefusal(state, action, modifiers, stealth);
+      if (refusal != null) return _refuse(refusal);
+    }
     final offItem = offItemMultiplier(modifiers);
     final flatProductBonus = modifiers
         .flatBasePrimaryProductQuantity(
@@ -877,7 +950,11 @@ class _BatchPlan {
 
     for (final drop
         in rollsDrops
-            ? registries.drops.allDropsForAction(action, selection)
+            ? registries.drops.allDropsForAction(
+                action,
+                selection,
+                gameModeId: state.gameMode.id,
+              )
             : const <Droppable>[]) {
       switch (drop) {
         case Drop() when drop.runtimeType == Drop:
@@ -975,6 +1052,38 @@ class _BatchPlan {
                 ? strength * (1 + strengthPercent / 100)
                 : 0.0,
           );
+        case ThievingAreaDrop():
+          drops.add(
+            _ItemOdds(
+              registries.items.byId(drop.itemId),
+              chance: (thievingAreaDropPercent(drop, modifiers) / 100).clamp(
+                0.0,
+                1.0,
+              ),
+              count: drop.count,
+              doubling: action.doublingOf(drop),
+            ),
+          );
+        case ThievingUniqueDrop():
+          drops.add(
+            _ItemOdds(
+              registries.items.byId(drop.itemId),
+              chance: drop.dropChance(stealth).clamp(0.0, 1.0),
+              count: drop.count,
+              doubling: action.doublingOf(drop),
+            ),
+          );
+        case ThievingLootDrop():
+          final odds = table(drop, drop.rate);
+          if (odds == null) return _refuse('loot table');
+          if (!thievingLootIsPlain(
+            action as ThievingAction,
+            odds.items,
+            modifiers,
+          )) {
+            return _refuse('a modifier changes the common drops');
+          }
+          tables.add(odds);
         case MiningGemDrop():
           final odds = table(drop, miningGemRate(drop, modifiers));
           if (odds == null) return _refuse('gem table');
@@ -1177,7 +1286,14 @@ class _BatchPlan {
 
     final primaryQuantity = _PrimaryQuantity(modifiers, action);
     final itemMultiplier = action.itemMultiplier(modifiers);
-    final doubling = itemDoublingChance(action, modifiers);
+    // Sleight of hand: stealth adds to a pickpocket's doubling chance.
+    final doubling = itemDoublingChance(
+      action,
+      modifiers,
+      bonusDoublingPercent: action is ThievingAction
+          ? action.sleightOfHandPercent(stealth)
+          : 0,
+    );
     final primaryDoublingAgain = action is FishingAction
         ? (fishingMasteryDoublingChance(action, modifiers) / 100).clamp(
             0.0,
@@ -1211,6 +1327,11 @@ class _BatchPlan {
       doubling: doubling,
       primaryDoublingAgain: primaryDoublingAgain,
       itemMultiplier: itemMultiplier,
+      currencyRolls: [
+        if (action is ThievingAction)
+          for (final drop in action.currencyDrops)
+            _CurrencyRoll.thieving(action, drop, modifiers),
+      ],
       drops: drops,
       tables: tables,
       fishingCatch: fishingCatch,
@@ -1261,6 +1382,40 @@ class _BatchPlan {
       passive: passive,
       modifiers: modifiers,
     );
+  }
+
+  /// Why a pickpocket of [action] must step, or null if it can batch: only
+  /// one that cannot fail, whose rewards no synergy or worn item reshapes.
+  static String? _thievingRefusal(
+    GlobalState state,
+    ThievingAction action,
+    ModifierProvider modifiers,
+    int stealth,
+  ) {
+    // A failure stuns and damages the player, which changes everything
+    // after it.
+    if (thievingSuccessChance(stealth, action.perception) < 1) {
+      return 'a pickpocket can fail';
+    }
+    if (!action.allowsDamageType(state.playerDamageType)) {
+      return 'the NPC is out of reach';
+    }
+    if (modifiers.summoningSynergyLeprechaunDevil > 0 ||
+        modifiers.summoningSynergyAbyssalLeprechaunDevil > 0) {
+      return 'a Devil synergy rolls each pickpocket';
+    }
+    // Draws nothing without a Devil synergy.
+    final pickpocket = PickpocketRewards.roll(modifiers, action, Random(0));
+    if (!pickpocket.leavesItems || pickpocket.birdNests > 0) {
+      return 'a Leprechaun synergy changes the rewards';
+    }
+    if (state.equipment.hasItemEquipped(jestersHatId)) {
+      return "the Jester's Hat pays for rare finds";
+    }
+    if (thievingEasterEggFor(state, action) != null) {
+      return 'the easter egg can drop';
+    }
+    return null;
   }
 
   /// Whether any modifier naming specific items gives something here.
@@ -1476,6 +1631,13 @@ class _BatchPlan {
     }
     for (final gain in currencyGains) {
       builder.addCurrency(gain.currency, gain.amount * n);
+    }
+    for (final roll in currencyRolls) {
+      final amount = roll.draw(sampler, n);
+      builder.addCurrency(roll.currency, amount);
+      if (roll.currency == Currency.gp) {
+        builder.stats.addSkill(action.skill, SkillStat.gpEarned, amount);
+      }
     }
 
     // A fishing completion catches the fish, junk or a special item.

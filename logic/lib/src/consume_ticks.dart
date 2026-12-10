@@ -1235,11 +1235,7 @@ bool rollAndCollectDrops(
         ),
       );
     } else if (drop is ThievingAreaDrop) {
-      // Melvor (Thieving.areaUniqueChance): the base chance plus
-      // thievingAreaUniqueChance points, scaled by ...Percent.
-      final percent =
-          (drop.rate * 100 + modifiers.thievingAreaUniqueChance) *
-          (1 + modifiers.thievingAreaUniqueChancePercent / 100);
+      final percent = thievingAreaDropPercent(drop, modifiers);
       if (percent > 0 && random.nextDouble() * 100 < percent) {
         itemStack = drop.toItemStack(registries.items);
       }
@@ -4992,6 +4988,19 @@ void _rollThievingEasterEgg(
   Random random,
 ) {
   final state = builder.state;
+  final egg = thievingEasterEggFor(state, action);
+  if (egg == null || random.nextDouble() >= ThievingEasterEgg.chance) return;
+  builder.addInventory(
+    ItemStack(state.registries.items.byId(egg.rewardId), count: 1),
+  );
+}
+
+/// The easter egg a successful pickpocket of [action] rolls for, if its
+/// conditions hold (see [ThievingEasterEgg]).
+ThievingEasterEgg? thievingEasterEggFor(
+  GlobalState state,
+  ThievingAction action,
+) {
   final egg = state.registries.thieving.easterEgg;
   if (egg == null ||
       action.id.localId != ThievingEasterEgg.npcId ||
@@ -5001,13 +5010,10 @@ void _rollThievingEasterEgg(
               .masteryPoolPercent(state.registries, Skill.thieving) <
           100 ||
       !state.equipment.hasItemEquipped(egg.equippedId) ||
-      state.stacksInTab(0).firstOrNull?.item.id != egg.positionedId ||
-      random.nextDouble() >= ThievingEasterEgg.chance) {
-    return;
+      state.stacksInTab(0).firstOrNull?.item.id != egg.positionedId) {
+    return null;
   }
-  builder.addInventory(
-    ItemStack(state.registries.items.byId(egg.rewardId), count: 1),
-  );
+  return egg;
 }
 
 /// Drops what killing [action] gives outside a combat event: GP, bones and

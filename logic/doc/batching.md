@@ -1,6 +1,6 @@
 # Batching completions in fast-forward
 
-Status: Woodcutting, Firemaking, Fishing, Mining, Cooking, Smithing, Fletching, Crafting,
+Status: Woodcutting, Firemaking, Fishing, Mining, Cooking, Thieving (sure pickpockets), Smithing, Fletching, Crafting,
 Herblore, Runecrafting, Summoning and Astrology are batched
 (`lib/src/batching/`); the rest step. Builds on the cached modifier table (#383) and the tick loop
 updating its maps in place (#396).
@@ -90,7 +90,9 @@ hit) at a time:
 
 - **Combat**, dungeons and strongholds: HP, enemy HP, auto-eat, death,
   respawn, slayer tasks and conditional modifiers change hit to hit.
-- **Thieving**: a failure stuns and damages; each attempt depends on HP.
+- **Thieving** against an NPC the player can fail against: a failure stuns
+  and damages, and each attempt depends on HP (#1046). A sure pickpocket
+  batches.
 - **Mining** (batched since, see below): rocks deplete after a number of
   swings and respawn; rock HP couples completions.
 - **Agility**: obstacles of a course differ and run in sequence.
@@ -126,7 +128,7 @@ Per stretch the cost is a handful of binomial draws instead of n full
 completions. A late-game woodcutter has stretches of hundreds to thousands of
 completions between mastery levels and potion refills, so 50-200x on skilling
 resumes on top of #383 and #396, and a multi-day web resume in well under a
-second. Combat and thieving gain nothing from this and rely on the
+second. Combat and failing pickpockets gain nothing from this and rely on the
 modifier table, combat stats caching and in-place state instead.
 
 ## Order of work
@@ -148,7 +150,7 @@ modifier table, combat stats caching and in-place state instead.
 steps). It covers the skills `completeAction` completes with nothing of their
 own between completions: Woodcutting (one tree), Firemaking, Fishing,
 Mining (rocks, not veins), Smithing, Fletching, Crafting, Herblore, Runecrafting,
-Summoning and Astrology, and Cooking (below). Thieving, Agility, Alt.
+Summoning and Astrology, and Cooking and Thieving (below). Agility, Alt.
 Magic and Archaeology step. A Firemaking batch ends when a burning bonfire
 burns out or an oil coating runs out, so their modifiers hold for the whole
 batch and the relight or re-oiling (which spend logs or oil) is stepped; the share of the log's price
@@ -254,4 +256,21 @@ same.
 
 Stepping cooks miss some of Melvor's rewards (rare drops, mastery tokens;
 #1024). The batch mirrors stepping until that is fixed.
+
+## Thieving
+
+Only a pickpocket the player cannot fail (`thievingSuccessChance` of 1)
+batches: a failure stuns and damages, and HP, auto-eat and death couple
+everything after it (#1046). It also steps while a Leprechaun synergy
+reshapes the rewards, the Jester's Hat pays for rare finds, the easter egg
+can drop, or a modifier changes the NPC's common drops
+(`thievingLootIsPlain`).
+
+A sure pickpocket is then like any other completion. Its common loot is a
+table (a binomial, a multinomial over the entries, summed quantities), and
+its area and NPC drops are binomials, each doubled with sleight of hand
+added to the doubling chance. Each currency's roll is uniform between its
+floor (`minThievingCurrencyGain`) and the NPC's maximum. The modifiers round
+each roll, so the batch draws a multinomial over the rolls and sums each
+roll's reward.
 

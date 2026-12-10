@@ -6,6 +6,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/thieving.dart';
 import 'package:logic/src/modifier_rewards.dart' show skillCurrencyReward;
 import 'package:logic/src/state_update_builder.dart';
+import 'package:logic/src/types/drop.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/statistics.dart';
@@ -29,6 +30,16 @@ int thievingCurrencyReward(
   );
   return (flat * (1.0 + gain / 100.0)).round().clamp(1, max(1, flat * 10));
 }
+
+/// The percent chance a pickpocket of an NPC in the area gives [drop]
+/// (Melvor: `Thieving.areaUniqueChance`): the base chance plus
+/// `thievingAreaUniqueChance` points, scaled by its `...Percent`.
+double thievingAreaDropPercent(
+  ThievingAreaDrop drop,
+  ModifierAccessors modifiers,
+) =>
+    (drop.rate * 100 + modifiers.thievingAreaUniqueChance) *
+    (1 + modifiers.thievingAreaUniqueChancePercent / 100);
 
 /// The Jester's Hat, which pays GP for each rare item a pickpocket finds.
 const jestersHatId = MelvorId('melvorF:Jesters_Hat');
@@ -182,6 +193,29 @@ class ThievingLootResult {
 
   /// False if a bonus item was lost to a full inventory.
   final bool allAdded;
+}
+
+/// Whether [applyThievingLoot] leaves every one of [items], an NPC's common
+/// drops, as it is: none is sold, none changes count, and no bonus item
+/// rolls for [action].
+bool thievingLootIsPlain(
+  ThievingAction action,
+  Iterable<Item> items,
+  ModifierAccessors modifiers,
+) {
+  final id = action.id.localId;
+  return items.every(
+        (item) =>
+            modifiers.thievingAutoSellPrice(currency: item.sellsForCurrency) <=
+            0,
+      ) &&
+      modifiers.flatAdditionalThievingCommonDropQuantity == 0 &&
+      (id != blightedTreantNpcId ||
+          modifiers.flatDrakeNestsFromThievingTreant <= 0) &&
+      (id != minerNpcId || modifiers.thievingMinerRandomBarChance <= 0) &&
+      (id != farmerNpcId || modifiers.thievingFarmerHerbSackChance <= 0) &&
+      (action.area.id != witheringRuinsAreaId ||
+          modifiers.randomBarThievingWitheringRuinsChance <= 0);
 }
 
 /// Applies the modifiers that act on an NPC's common drop [stack]

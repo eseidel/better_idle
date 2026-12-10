@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/batching/skill_batch.dart';
+import 'package:logic/src/thieving_modifiers.dart' show jestersHatId;
 import 'package:test/test.dart';
 
 import '../../tool/benchmark/resume_benchmark.dart';
@@ -458,5 +459,82 @@ void main() {
       );
       expectSameResumes(state, actionFor(c), const Duration(hours: 2));
     });
+  });
+
+  group('thieving', () {
+    const man = BenchCase('thieving', 'Man');
+
+    /// Why a batch of [c] on [state] refused, or empty if it batched.
+    List<String> refusals(GlobalState state, BenchCase c) {
+      final reasons = <String>[];
+      debugOnBatchRefused = reasons.add;
+      addTearDown(() => debugOnBatchRefused = null);
+      final used = batchCompletions(
+        StateUpdateBuilder(state, batchCompletions: true),
+        actionFor(c),
+        ticksFromDuration(const Duration(hours: 1)),
+        Random(1),
+      );
+      expect(used > 0, reasons.isEmpty, reason: '$reasons');
+      return reasons;
+    }
+
+    test('a pickpocket that can fail is stepped', () {
+      // The late-game thief cannot always fool the Lumberjack.
+      const lumberjack = BenchCase('thieving', 'Lumberjack');
+      expect(
+        refusals(saveFor(lumberjack, BenchSave.lateGame), lumberjack),
+        contains('a pickpocket can fail'),
+      );
+    });
+
+    test("the Jester's Hat is stepped", () {
+      final state = saveFor(man, BenchSave.lateGame);
+      final hat = batchRegistries.items.byId(jestersHatId);
+      final slot = hat.validSlots.first;
+      final worn = state.copyWith(
+        equipment: state.equipment.equipGear(hat, slot).$1,
+      );
+      expect(
+        refusals(worn, man),
+        contains("the Jester's Hat pays for rare finds"),
+      );
+    });
+
+    test('a Devil synergy is stepped', () {
+      final state = saveFor(man, BenchSave.lateGame).copyWith(
+        equipment: ringWithModifier('summoningSynergy_Leprechaun_Devil', 1),
+      );
+      expect(
+        refusals(state, man),
+        contains('a Devil synergy rolls each pickpocket'),
+      );
+    });
+
+    // Each on its own (a test ring, which also takes off the late-game
+    // gear: the late-game thief still never fails against the Man).
+    for (final (name, value, scope) in [
+      ('currencyGain', 37, ModifierScope(currencyId: Currency.gp.id)),
+      (
+        'flatThievingCurrencyGain',
+        13,
+        ModifierScope(currencyId: Currency.gp.id),
+      ),
+      (
+        'minThievingCurrencyGain',
+        60,
+        ModifierScope(currencyId: Currency.gp.id),
+      ),
+      ('thievingAreaUniqueChance', 5, const ModifierScope()),
+    ]) {
+      test(name, () {
+        final state = saveFor(
+          man,
+          BenchSave.lateGame,
+        ).copyWith(equipment: ringWithModifier(name, value, scope: scope));
+        expect(refusals(state, man), isEmpty);
+        expectSameResumes(state, actionFor(man), const Duration(hours: 2));
+      });
+    }
   });
 }
