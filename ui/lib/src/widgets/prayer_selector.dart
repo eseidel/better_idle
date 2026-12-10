@@ -1,0 +1,170 @@
+import 'package:flutter/material.dart';
+import 'package:logic/logic.dart';
+import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/cached_image.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/skill_image.dart';
+import 'package:ui/src/widgets/style.dart';
+
+/// The combat screen's prayer card: prayer points, a grid of the unlocked
+/// prayers to toggle with one tap, and one tap to bring back the last set.
+///
+/// Melvor forgets the selection once points run out; here the last set
+/// stays one tap away.
+class PrayerSelector extends StatelessWidget {
+  const PrayerSelector({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final prayerState = state.prayer;
+    final level = state.skillState(Skill.prayer).skillLevel;
+    final book = state.registries.prayers.inBook(PrayerBook.standard);
+    final unlocked = book.where((p) => p.level <= level).toList();
+    final nextLocked = book.where((p) => p.level > level).firstOrNull;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const SkillImage(skill: Skill.prayer, size: 20),
+                const SizedBox(width: 8),
+                const Text(
+                  'Prayer',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '${prayerState.points} points',
+                  style: const TextStyle(color: Style.textColorSecondary),
+                ),
+                const Spacer(),
+                if (prayerState.hasActive)
+                  TextButton(
+                    onPressed: () =>
+                        context.dispatch(DeactivatePrayersAction()),
+                    child: const Text('All off'),
+                  )
+                else if (prayerState.canRestore)
+                  TextButton.icon(
+                    onPressed: () => context.dispatch(RestorePrayersAction()),
+                    icon: const Icon(Icons.replay, size: 18),
+                    label: const Text('Restore'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (unlocked.isEmpty)
+              const Text(
+                'No prayers unlocked yet.',
+                style: TextStyle(color: Style.textColorSecondary),
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final prayer in unlocked)
+                    _PrayerButton(
+                      prayer: prayer,
+                      isActive: prayerState.isActive(prayer.id),
+                      blocker: state.prayerBlocker(prayer),
+                    ),
+                ],
+              ),
+            if (nextLocked != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Next: ${nextLocked.name} at level ${nextLocked.level}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Style.textColorSecondary,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PrayerButton extends StatelessWidget {
+  const _PrayerButton({
+    required this.prayer,
+    required this.isActive,
+    required this.blocker,
+  });
+
+  final Prayer prayer;
+  final bool isActive;
+  final PrayerBlocker? blocker;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = blocker == null;
+    return Tooltip(
+      message: _tooltip(context),
+      child: Semantics(
+        button: true,
+        selected: isActive,
+        label: prayer.name,
+        child: InkWell(
+          onTap: enabled
+              ? () => context.dispatch(TogglePrayerAction(prayer: prayer))
+              : () => _explainBlocked(context),
+          borderRadius: BorderRadius.circular(8),
+          child: Opacity(
+            opacity: enabled ? 1 : 0.4,
+            child: Container(
+              width: 48,
+              height: 48,
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: isActive ? Style.selectedColorLight : null,
+                border: Border.all(
+                  color: isActive ? Style.selectedColor : Style.cellBorderColor,
+                  width: isActive ? 2 : 1,
+                ),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: CachedImage(assetPath: prayer.media, size: 32),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _explainBlocked(BuildContext context) {
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('${prayer.name}: ${blocker!.message}'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
+
+  String _tooltip(BuildContext context) {
+    final descriptions = context.state.registries.modifierMetadata
+        .formatModifierDescriptions(prayer.modifiers);
+    final costs = [
+      if (prayer.pointsPerPlayer > 0) '${prayer.pointsPerPlayer} per attack',
+      if (prayer.pointsPerEnemy > 0)
+        '${prayer.pointsPerEnemy} per enemy attack',
+      if (prayer.pointsPerRegen > 0) '${prayer.pointsPerRegen} per regen',
+    ];
+    return [
+      prayer.name,
+      ...descriptions,
+      if (costs.isNotEmpty) 'Costs ${costs.join(', ')}',
+      if (prayer.grantsXp) 'Gives Prayer XP',
+    ].join('\n');
+  }
+}

@@ -13,6 +13,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/monster_drops_dialog.dart';
+import 'package:ui/src/widgets/prayer_selector.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skills.dart';
 import 'package:ui/src/widgets/spell_selector.dart';
@@ -150,6 +151,8 @@ class CombatPage extends StatelessWidget {
             // Spells, while attacking with magic
             if (state.attackStyle.combatType == CombatType.magic)
               const SizedBox(width: _cardMaxWidth, child: SpellSelector()),
+            // Prayer toggles
+            const SizedBox(width: _cardMaxWidth, child: PrayerSelector()),
 
             // Player combat stats card
             SizedBox(

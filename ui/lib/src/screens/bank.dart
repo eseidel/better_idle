@@ -708,6 +708,13 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               const SizedBox(height: 16),
               _ReadItemSection(item: itemData),
             ],
+            // Show Bury buttons for bones
+            if (itemData.isBone) ...[
+              const SizedBox(height: 32),
+              const Divider(),
+              const SizedBox(height: 16),
+              _BuryBonesSection(item: itemData, maxCount: maxCount),
+            ],
             // Show Equip button for consumable items
             if (itemData.isConsumable) ...[
               const SizedBox(height: 32),
@@ -979,6 +986,53 @@ class _ReadItemSection extends StatelessWidget {
             },
             child: Text(alreadyRead ? 'Read again' : 'Read'),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Bury one, or the whole stack in one tap, for prayer points.
+class _BuryBonesSection extends StatelessWidget {
+  const _BuryBonesSection({required this.item, required this.maxCount});
+
+  final Item item;
+  final int maxCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final perBone = context.state.prayerPointsPerBone(item);
+    void bury(int count) =>
+        context.dispatch(BuryBonesAction(item: item, count: count));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Bury', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(
+          '$perBone prayer points each. '
+          'You have ${preciseNumberString(context.state.prayerPoints)}.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: maxCount > 0 ? () => bury(1) : null,
+                child: const Text('Bury 1'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: maxCount > 0 ? () => bury(maxCount) : null,
+                child: Text(
+                  'Bury all (+${preciseNumberString(perBone * maxCount)})',
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

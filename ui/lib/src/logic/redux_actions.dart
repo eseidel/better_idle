@@ -980,6 +980,44 @@ class SetUseCombinationRunesAction extends ReduxAction<GlobalState> {
 }
 
 // ============================================================================
+// Prayer Actions
+// ============================================================================
+
+/// Turns a prayer on or off. A prayer that can't be turned on is ignored.
+class TogglePrayerAction extends ReduxAction<GlobalState> {
+  TogglePrayerAction({required this.prayer});
+  final Prayer prayer;
+
+  @override
+  GlobalState? reduce() {
+    if (state.prayerBlocker(prayer) != null) return null;
+    return state.togglePrayer(prayer);
+  }
+}
+
+/// Turns every prayer off.
+class DeactivatePrayersAction extends ReduxAction<GlobalState> {
+  @override
+  GlobalState reduce() => state.deactivatePrayers();
+}
+
+/// Turns the last set of prayers back on.
+class RestorePrayersAction extends ReduxAction<GlobalState> {
+  @override
+  GlobalState reduce() => state.restorePrayers();
+}
+
+/// Buries bones from the bank for prayer points.
+class BuryBonesAction extends ReduxAction<GlobalState> {
+  BuryBonesAction({required this.item, required this.count});
+  final Item item;
+  final int count;
+
+  @override
+  GlobalState reduce() => state.buryBones(item, count);
+}
+
+// ============================================================================
 // Cooking Actions
 // ============================================================================
 
