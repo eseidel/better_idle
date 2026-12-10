@@ -160,59 +160,6 @@ void main() {
     });
   });
 
-  // Harvest and planting XP go through Skill.modifyXP like any other XP.
-  group('farming XP modifiers', () {
-    Item xpRing() => Item(
-      id: const MelvorId('test:xp_ring'),
-      name: 'XP ring',
-      itemType: 'Equipment',
-      sellsFor: 1,
-      validSlots: const [EquipmentSlot.ring],
-      modifiers: ModifierDataSet([
-        ModifierData(
-          name: 'skillXP',
-          entries: [
-            ModifierEntry(
-              value: 30,
-              scope: ModifierScope(skillId: Skill.farming.id),
-            ),
-          ],
-        ),
-        const ModifierData(
-          name: 'nonCombatSkillXP',
-          entries: [ModifierEntry(value: 20)],
-        ),
-      ]),
-    );
-
-    double harvestXp({Item? modifierItem}) {
-      final state = plantAndGrow(createState(modifierItem: modifierItem));
-      final (harvested, _) = state.harvestCrop(plotId, _FixedRandom(0.01));
-      return harvested.skillState(Skill.farming).xp -
-          state.skillState(Skill.farming).xp;
-    }
-
-    test('harvest XP gets skillXP and nonCombatSkillXP', () {
-      // 8 XP per item, 5 items.
-      expect(harvestXp(), 40);
-      expect(harvestXp(modifierItem: xpRing()), closeTo(60, 1e-9));
-    });
-
-    test('planting XP gets them too', () {
-      category = const FarmingCategory.test(
-        id: categoryId,
-        giveXPOnPlant: true,
-      );
-      double plantXp({Item? modifierItem}) {
-        final state = createState(modifierItem: modifierItem);
-        return state.plantCrop(plotId, crop).skillState(Skill.farming).xp;
-      }
-
-      expect(plantXp(), 8);
-      expect(plantXp(modifierItem: xpRing()), closeTo(12, 1e-9));
-    });
-  });
-
   // Farming.harvestPlot grants XP through rewards.addXP and Farming.plant
   // through this.addXP, so Skill.modifyXP applies Farming's skillXP and
   // nonCombatSkillXP to both.
