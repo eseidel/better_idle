@@ -239,6 +239,31 @@ int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
 int _applyModifier(num base, num percent) =>
     percent == 0 ? base.floor() : (base * (1 + percent / 100)).floor();
 
+/// Melvor's 50 ms tick, the step attack intervals round down to.
+const int _attackIntervalStepMs = 50;
+
+/// The shortest attack interval, in milliseconds.
+const int minAttackIntervalMs = 250;
+
+/// An attack interval in milliseconds, for the player and monsters alike
+/// (Character.computeAttackInterval): [baseMs] scaled by [percent] and
+/// floored, plus [flat], halved under [halve] and multiplied by [scale]
+/// (Golbin Raid's halving, RaidPlayer.modifyAttackInterval), then floored to
+/// the 50 ms tick (roundToTickInterval) and at least 250 ms.
+int computeAttackIntervalMs({
+  required num baseMs,
+  required num percent,
+  required num flat,
+  bool halve = false,
+  double scale = 1,
+}) {
+  var interval = (_applyModifier(baseMs, percent) + flat) * scale;
+  if (halve) interval /= 2;
+  final stepped =
+      (interval / _attackIntervalStepMs).floor() * _attackIntervalStepMs;
+  return max(stepped, minAttackIntervalMs);
+}
+
 /// The player's melee strength bonus (Player.computeMeleeMaxHit): gear and
 /// `flatMeleeStrengthBonus`, a skill's level for each skill
 /// `flatMeleeStrengthBonusBasedOnSkillLevel` names (the data names
@@ -582,24 +607,28 @@ class PlayerCombatStats extends Stats {
         : against.reductionFor(resistance);
 
     // --- Attack Speed ---
-    // Base attack speed comes from weapon (equipmentAttackSpeed) or 4000ms
-    // if unarmed. Equipment can modify this via attackInterval (percentage)
-    // and flatAttackInterval (milliseconds).
+    // The weapon's attack speed, or 4000 ms unarmed, through the shared
+    // interval rules. flatAttackInterval includes Rapid's -400.
     final weaponSpeed = bonuses.equipmentAttackSpeed;
-    var attackSpeedMs = (weaponSpeed > 0 ? weaponSpeed : unarmedAttackSpeed)
-        .toDouble();
-
-    // Apply percentage modifier first
-    final intervalPercent = bonuses.attackInterval;
-    attackSpeedMs *= 1 + intervalPercent / 100;
-
-    // Apply flat modifier (in milliseconds), which includes Rapid's -400.
-    attackSpeedMs += bonuses.flatAttackInterval.toDouble();
-
-    attackSpeedMs *= attackIntervalScale;
-
-    // Convert to seconds, clamp to reasonable bounds
-    final attackSpeed = (attackSpeedMs / 1000).clamp(0.5, 10.0);
+    // The typed accessors don't cover magicAttackInterval or
+    // halveAttackInterval, so ask for each by name, unscoped.
+    num unscoped(String name) => bonuses.actionModifier(
+      name,
+      skillId: null,
+      actionId: null,
+      categoryId: null,
+    );
+    final combatStyle = attackStyle.combatType.name;
+    final attackSpeed =
+        computeAttackIntervalMs(
+          baseMs: weaponSpeed > 0 ? weaponSpeed : unarmedAttackSpeed,
+          percent:
+              bonuses.attackInterval + unscoped('${combatStyle}AttackInterval'),
+          flat: bonuses.flatAttackInterval,
+          halve: unscoped('halveAttackInterval') > 0,
+          scale: attackIntervalScale,
+        ) /
+        1000;
 
     // Player.getAccuracyValues and Player.computeMeleeMaxHit: the
     // per-attack-interval bonuses count each 100ms of attack interval, twice
@@ -1241,15 +1270,12 @@ class MonsterCombatStats extends Stats {
         (baseMaxHit * scale.maxHit * (1 + maxHitPercent / 100)).floor() +
         (10 * flatMaxHit).floor();
 
-    // Character.modifyAttackInterval, then computeAttackInterval's rounding
-    // to Melvor's 50 ms tick and 250 ms floor.
-    final intervalPercent =
-        modifier('attackInterval') + modifier('${style}AttackInterval');
-    var interval =
-        (action.attackSpeed * 1000 * (1 + intervalPercent / 100)).floor() +
-        modifier('flatAttackInterval');
-    if (modifier('halveAttackInterval') > 0) interval /= 2;
-    final attackInterval = max((interval / 50).floor() * 50, 250);
+    final attackInterval = computeAttackIntervalMs(
+      baseMs: action.attackSpeed * 1000,
+      percent: modifier('attackInterval') + modifier('${style}AttackInterval'),
+      flat: modifier('flatAttackInterval'),
+      halve: modifier('halveAttackInterval') > 0,
+    );
 
     // Character.getEvasionModifiers: `evasion`, plus half the gear
     // resistance to each damage type times `evasionBasedOnResistance`
