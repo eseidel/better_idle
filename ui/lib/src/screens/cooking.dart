@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_display_parts.dart';
 import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
@@ -459,204 +460,198 @@ class _AreaStatusCard extends StatelessWidget {
     final healsFor = productItem.healsFor;
     final actionState = state.actionState(recipe.id);
 
-    // Check if player has inputs
-    final hasInputs = recipe.recipe.inputs.entries.every((entry) {
-      final item = state.registries.items.byId(entry.key);
-      return state.inventory.countOfItem(item) >= entry.value;
-    });
-
-    final canCook = state.meetsLevelRequirements(recipe) && hasInputs;
-
     // Get inventory count of the product
     final productCount = state.inventory.countOfItem(productItem);
 
-    return Card(
-      color: isActivelyCooking ? Style.activeColorLight : null,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Product icon + name + healing value
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Product icon with count badge (left)
-                CountBadgeCell(
-                  count: productCount > 0 ? productCount : null,
-                  backgroundColor: Style.xpBadgeBackgroundColor,
-                  child: Center(child: ItemImage(item: productItem)),
-                ),
-                const SizedBox(width: 16),
-                // Name and healing value (center)
-                Expanded(
-                  child: Column(
-                    children: [
-                      Text(
-                        '${recipe.baseQuantity}x ${recipe.name}',
-                        style: Theme.of(context).textTheme.titleLarge,
-                        textAlign: TextAlign.center,
-                      ),
-                      if (healsFor != null)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const CachedImage(
-                              assetPath:
-                                  'assets/media/skills/hitpoints/hitpoints.png',
-                              size: 16,
-                            ),
-                            const SizedBox(width: 4),
-                            Text.rich(
-                              TextSpan(
-                                children: [
-                                  TextSpan(
-                                    text: '+$healsFor',
-                                    style: const TextStyle(
-                                      color: Style.healColor,
-                                    ),
+    return ActionDisplayFrame(
+      isActive: isActivelyCooking,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Product icon + name + healing value
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Product icon with count badge (left)
+              CountBadgeCell(
+                count: productCount > 0 ? productCount : null,
+                backgroundColor: Style.xpBadgeBackgroundColor,
+                child: Center(child: ItemImage(item: productItem)),
+              ),
+              const SizedBox(width: 16),
+              // Name and healing value (center)
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      '${recipe.baseQuantity}x ${recipe.name}',
+                      style: Theme.of(context).textTheme.titleLarge,
+                      textAlign: TextAlign.center,
+                    ),
+                    if (healsFor != null)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const CachedImage(
+                            assetPath:
+                                'assets/media/skills/hitpoints/hitpoints.png',
+                            size: 16,
+                          ),
+                          const SizedBox(width: 4),
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '+$healsFor',
+                                  style: const TextStyle(
+                                    color: Style.healColor,
                                   ),
-                                  const TextSpan(text: ' Base Healing Value'),
-                                ],
-                              ),
+                                ),
+                                const TextSpan(text: ' Base Healing Value'),
+                              ],
                             ),
-                          ],
-                        ),
-                    ],
-                  ),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            LabeledSection(
-              label: 'Requires',
-              crossAxisAlignment: CrossAxisAlignment.center,
-              child: ItemCountBadgesRow.required(items: recipe.recipe.inputs),
-            ),
-            const SizedBox(height: 16),
-
-            LabeledSection(
-              label: 'Grants',
-              crossAxisAlignment: CrossAxisAlignment.center,
-              child: XpBadgesRow(action: recipe),
-            ),
-            const SizedBox(height: 16),
-
-            // Mastery progress
-            MasteryProgressCell(masteryXp: actionState.masteryXp),
-            const SizedBox(height: 16),
-
-            LabeledSection(
-              label: 'You Have',
-              crossAxisAlignment: CrossAxisAlignment.center,
-              child: ItemCountBadgesRow.inventory(items: recipe.recipe.inputs),
-            ),
-            const SizedBox(height: 16),
-
-            LabeledSection(
-              label: 'Bonuses',
-              crossAxisAlignment: CrossAxisAlignment.center,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  RecycleChanceBadgeCell(
-                    chance: formatChance(
-                      state.displayPreservationChance(recipe),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  DoubleChanceBadgeCell(
-                    chance: formatChance(state.displayDoublingChance(recipe)),
-                  ),
-                  const SizedBox(width: 8),
-                  _PerfectCookChanceBadgeCell(
-                    chance: formatChance(state.cookingPerfectChance(recipe)),
-                  ),
-                  const SizedBox(width: 8),
-                  _CookSuccessChanceBadgeCell(
-                    chance: formatChance(state.cookingSuccessChance(recipe)),
-                  ),
-                ],
               ),
-            ),
-            const SizedBox(height: 16),
-
-            // Active cooking progress bar
-            if (isActivelyCooking) ...[
-              TweenedProgressIndicator(
-                progress: ProgressAt(
-                  lastUpdateTime: state.updatedAt,
-                  progressTicks: state.activeProgress(recipe),
-                  totalTicks: ticksFromDuration(recipe.minDuration),
-                ),
-                animate: true,
-                backgroundColor: Style.progressBackgroundColor,
-                color: Style.successColor,
-              ),
-              const SizedBox(height: 16),
             ],
+          ),
+          const SizedBox(height: 16),
 
-            // Passive cooking progress bar
-            if (isPassivelyCooking) ...[
-              Builder(
-                builder: (context) {
-                  final activity = state.activeActivity! as CookingActivity;
-                  final areaProgress = activity.progressForArea(area)!;
-                  final done =
-                      areaProgress.totalTicks - areaProgress.ticksRemaining;
-                  return TweenedProgressIndicator(
-                    progress: ProgressAt(
-                      lastUpdateTime: state.updatedAt,
-                      progressTicks: done,
-                      totalTicks: areaProgress.totalTicks,
-                    ),
-                    animate: true,
-                    backgroundColor: Style.progressBackgroundColor,
-                    color: Style.selectedColor,
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-            ],
+          RequiresHaveRow(inputs: state.effectiveInputs(recipe)),
+          const SizedBox(height: 16),
 
-            // Active Cook / Passive Cook buttons
-            Row(
+          LabeledSection(
+            label: 'Grants',
+            crossAxisAlignment: CrossAxisAlignment.center,
+            child: XpBadgesRow(action: recipe),
+          ),
+          const SizedBox(height: 16),
+
+          // Mastery progress
+          MasteryProgressCell(masteryXp: actionState.masteryXp),
+          const SizedBox(height: 16),
+
+          LabeledSection(
+            label: 'Bonuses',
+            crossAxisAlignment: CrossAxisAlignment.center,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Expanded(
-                  child: _CookButton(
-                    label: 'Active Cook',
-                    duration: recipe.minDuration,
-                    isActive: isActivelyCooking,
-                    isEnabled: canCook,
-                    color: Style.successColor,
-                    onPressed: () {
-                      if (isActivelyCooking) {
-                        context.dispatch(StopCombatAction());
-                      } else {
-                        context.dispatch(StartCookingAction(area: area));
-                      }
-                    },
-                  ),
+                RecycleChanceBadgeCell(
+                  chance: formatChance(state.displayPreservationChance(recipe)),
                 ),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: _CookButton(
-                    label: 'Passive Cook',
-                    duration: recipe.minDuration * 5,
-                    isActive: isPassivelyCooking,
-                    isEnabled: canCook && !isActivelyCooking,
-                    color: Style.selectedColor,
-                    onPressed: () {
-                      // Passive cooking starts when another area is active
-                    },
-                  ),
+                DoubleChanceBadgeCell(
+                  chance: formatChance(state.displayDoublingChance(recipe)),
+                ),
+                const SizedBox(width: 8),
+                _PerfectCookChanceBadgeCell(
+                  chance: formatChance(state.cookingPerfectChance(recipe)),
+                ),
+                const SizedBox(width: 8),
+                _CookSuccessChanceBadgeCell(
+                  chance: formatChance(state.cookingSuccessChance(recipe)),
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 16),
+
+          // Active cooking progress bar
+          if (isActivelyCooking) ...[
+            TweenedProgressIndicator(
+              progress: ProgressAt(
+                lastUpdateTime: state.updatedAt,
+                progressTicks: state.activeProgress(recipe),
+                totalTicks: ticksFromDuration(recipe.minDuration),
+              ),
+              animate: true,
+              backgroundColor: Style.progressBackgroundColor,
+              color: Style.successColor,
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // Passive cooking progress bar
+          if (isPassivelyCooking) ...[
+            Builder(
+              builder: (context) {
+                final activity = state.activeActivity! as CookingActivity;
+                final areaProgress = activity.progressForArea(area)!;
+                final done =
+                    areaProgress.totalTicks - areaProgress.ticksRemaining;
+                return TweenedProgressIndicator(
+                  progress: ProgressAt(
+                    lastUpdateTime: state.updatedAt,
+                    progressTicks: done,
+                    totalTicks: areaProgress.totalTicks,
+                  ),
+                  animate: true,
+                  backgroundColor: Style.progressBackgroundColor,
+                  color: Style.selectedColor,
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          _CookButtonRow(
+            recipe: recipe,
+            area: area,
+            isPassivelyCooking: isPassivelyCooking,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Starts or stops active cooking in [area], with its duration; the passive
+/// rate (5x slower, while another area is cooked actively) is noted below.
+class _CookButtonRow extends StatelessWidget {
+  const _CookButtonRow({
+    required this.recipe,
+    required this.area,
+    required this.isPassivelyCooking,
+  });
+
+  final CookingAction recipe;
+  final CookingArea area;
+  final bool isPassivelyCooking;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final seconds = state.displayDurationSeconds(recipe);
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ActionStartButton(
+              action: recipe,
+              buttonText: 'Active Cook',
+              onStart: () => context.dispatch(
+                state.isActionActive(recipe)
+                    ? StopCombatAction()
+                    : StartCookingAction(area: area),
+              ),
+            ),
+            const SizedBox(width: 16),
+            DurationBadgeCell(seconds: seconds.round()),
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        Text(
+          isPassivelyCooking
+              ? 'Cooking passively'
+              : 'Passive: ${(seconds * 5).round()}s while another area cooks',
+          style: const TextStyle(fontSize: 12, color: Style.textColorSecondary),
+        ),
+      ],
     );
   }
 }
@@ -701,69 +696,6 @@ class _CookSuccessChanceBadgeCell extends StatelessWidget {
           color: Style.successColor,
         ),
       ),
-    );
-  }
-}
-
-/// A cook button with a duration badge overlay.
-class _CookButton extends StatelessWidget {
-  const _CookButton({
-    required this.label,
-    required this.duration,
-    required this.isActive,
-    required this.isEnabled,
-    required this.color,
-    required this.onPressed,
-  });
-
-  final String label;
-  final Duration duration;
-  final bool isActive;
-  final bool isEnabled;
-  final Color color;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final seconds = duration.inMilliseconds / 1000;
-    final durationText = '${seconds.toStringAsFixed(2)}s';
-
-    return Stack(
-      clipBehavior: Clip.none,
-      alignment: Alignment.bottomCenter,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: isEnabled ? onPressed : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isActive ? color : color.withValues(alpha: 0.7),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-            ),
-            child: Text(label),
-          ),
-        ),
-        // Duration badge positioned below the button
-        Positioned(
-          bottom: -10,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: Style.badgeBackgroundColor,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              durationText,
-              style: const TextStyle(
-                color: Style.badgeTextColor,
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

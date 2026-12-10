@@ -1,7 +1,8 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
-import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
+import 'package:ui/src/widgets/action_display_parts.dart';
+import 'package:ui/src/widgets/action_grid.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
@@ -156,86 +157,38 @@ class _FiremakingDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!context.state.meetsLevelRequirements(action)) {
-      return _buildLocked(context);
+      return LockedActionCard(action: action, skill: Skill.firemaking);
     }
     return _buildUnlocked(context);
-  }
-
-  Widget _buildLocked(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Style.cellBackgroundColorLocked,
-        border: Border.all(color: Style.textColorSecondary),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.lock, size: 48, color: Style.textColorSecondary),
-          const SizedBox(height: 8),
-          Text(
-            action.name,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text('Unlocked at '),
-              const SkillImage(skill: Skill.firemaking, size: 16),
-              Text(' ${levelRequirementText(context.state, action)}'),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildUnlocked(BuildContext context) {
     final state = context.state;
     final actionState = state.actionState(action.id);
     final isActive = state.isActionActive(action);
-    final canStart = state.canStartAction(action);
 
     // Get the log item for display
     final logItem = state.registries.items.byId(action.logId);
     final logCount = state.inventory.countOfItem(logItem);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isActive
-            ? Style.activeColorLight
-            : Style.containerBackgroundLight,
-        border: Border.all(
-          color: isActive ? Style.activeColor : Style.iconColorDefault,
-          width: isActive ? 2 : 1,
-        ),
-        borderRadius: BorderRadius.circular(8),
-      ),
+    return ActionDisplayFrame(
+      isActive: isActive,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header row with select button
           _buildHeaderRow(context, logItem, logCount),
           const SizedBox(height: 12),
-
-          // Mastery progress
           MasteryProgressCell(masteryXp: actionState.masteryXp),
           const SizedBox(height: 12),
-
-          // Produces | You Have
-          _buildProducesHaveRow(context, logItem, logCount),
+          RequiresHaveRow(inputs: state.effectiveInputs(action)),
           const SizedBox(height: 12),
-
-          // Grants (centered)
-          _buildGrantsRow(context),
+          _buildProducesGrantsRow(context),
           const SizedBox(height: 16),
-
-          // Action button with duration
-          _buildButtonRow(context, isActive, canStart),
+          if (isActive) ...[
+            ActionProgressBar(action: action),
+            const SizedBox(height: 12),
+          ],
+          _buildButtonRow(context),
         ],
       ),
     );
@@ -284,18 +237,16 @@ class _FiremakingDisplay extends StatelessWidget {
     );
   }
 
-  Widget _buildProducesHaveRow(
-    BuildContext context,
-    Item logItem,
-    int logCount,
-  ) {
+  /// Skill drops (with their chance per burn) beside the XP granted.
+  Widget _buildProducesGrantsRow(BuildContext context) {
     final state = context.state;
-    final skillDrops = state.registries.drops.forSkill(Skill.firemaking);
+    final skillDrops = state.registries.drops
+        .forSkill(Skill.firemaking)
+        .whereType<Drop>();
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Left column: Produces (skill drops with percentages)
         Expanded(
           child: LabeledSection(
             label: 'Produces',
@@ -307,83 +258,40 @@ class _FiremakingDisplay extends StatelessWidget {
                 : Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: skillDrops.whereType<Drop>().map((drop) {
-                      final item = state.registries.items.byId(drop.itemId);
-                      final percent = (drop.rate * 100).toStringAsFixed(0);
-                      return _DropBadge(item: item, percent: '$percent%');
-                    }).toList(),
+                    children: [
+                      for (final drop in skillDrops)
+                        _DropBadge(
+                          item: state.registries.items.byId(drop.itemId),
+                          percent: '${(drop.rate * 100).toStringAsFixed(0)}%',
+                        ),
+                    ],
                   ),
           ),
         ),
         const SizedBox(width: 16),
-        // Right column: You Have (drop item counts)
         Expanded(
           child: LabeledSection(
-            label: 'You Have',
-            child: skillDrops.isEmpty
-                ? const Text(
-                    'N/A',
-                    style: TextStyle(color: Style.textColorSecondary),
-                  )
-                : Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: skillDrops.whereType<Drop>().map((drop) {
-                      final item = state.registries.items.byId(drop.itemId);
-                      final count = state.inventory.countOfItem(item);
-                      return ItemCountBadgeCell(item: item, count: count);
-                    }).toList(),
-                  ),
+            label: 'Grants',
+            child: XpBadgesRow(action: action),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildGrantsRow(BuildContext context) {
-    return LabeledSection(
-      label: 'Grants',
-      crossAxisAlignment: CrossAxisAlignment.center,
-      child: XpBadgesRow(action: action),
-    );
-  }
-
-  Widget _buildButtonRow(BuildContext context, bool isActive, bool canStart) {
-    final state = context.state;
-
-    return Column(
+  Widget _buildButtonRow(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ElevatedButton(
-              onPressed: canStart || isActive
-                  ? () {
-                      context.dispatch(ToggleActionAction(action: action));
-                    }
-                  : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isActive ? Style.activeColor : null,
-              ),
-              child: Text(isActive ? 'Stop' : 'Burn'),
-            ),
-            const SizedBox(width: 16),
-            DurationBadgeCell(seconds: action.minDuration.inSeconds),
-          ],
+        ActionStartButton(
+          action: action,
+          buttonText: 'Burn',
+          onStart: () => context.dispatch(ToggleActionAction(action: action)),
         ),
-        if (isActive) ...[
-          const SizedBox(height: 12),
-          TweenedProgressIndicator(
-            progress: ProgressAt(
-              lastUpdateTime: state.updatedAt,
-              progressTicks: state.activeProgress(action),
-              totalTicks: ticksFromDuration(action.minDuration),
-            ),
-            animate: true,
-            backgroundColor: Style.containerBackgroundLight,
-            color: Style.activeColor,
-          ),
-        ],
+        const SizedBox(width: 16),
+        DurationBadgeCell(
+          seconds: context.state.displayDurationSeconds(action).round(),
+        ),
       ],
     );
   }
