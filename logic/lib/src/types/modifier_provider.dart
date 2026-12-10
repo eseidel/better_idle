@@ -314,7 +314,6 @@ class ModifierProvider with ModifierAccessors {
     required this.actionStateGetter,
     required this.activeSynergy,
     required this.agility,
-    this.combatTypeSkills,
     this.currentActionId,
     this.realm = Realm.melvor,
     this.damageType = DamageType.normal,
@@ -343,10 +342,6 @@ class ModifierProvider with ModifierAccessors {
 
   /// Agility course state - obstacles built provide passive modifiers.
   final AgilityState agility;
-
-  /// For combat: the set of combat skills being used (attack, strength, etc.)
-  /// Used to filter summoning familiar relevance.
-  final Set<Skill>? combatTypeSkills;
 
   /// Slayer area effect applied during combat in a slayer area.
   /// The effect magnitude is already reduced by flatSlayerAreaEffectNegation.
@@ -532,7 +527,7 @@ class ModifierProvider with ModifierAccessors {
       ResolvedModifier(
         query: scope,
         fixed: fixed,
-        conditionals: _conditionalsGiving(name, scope.skillId),
+        conditionals: _conditionalsGiving(name),
         harmfulObstacleEntries: harmfulObstacleEntries,
       ),
     );
@@ -601,7 +596,6 @@ class ModifierProvider with ModifierAccessors {
         actionStateGetter: actionStateGetter,
         activeSynergy: activeSynergy,
         agility: agility,
-        combatTypeSkills: combatTypeSkills,
         currentActionId: currentActionId,
         realm: realm,
         damageType: damageType,
@@ -626,7 +620,6 @@ class ModifierProvider with ModifierAccessors {
         FixedModifierSources(
           table: table,
           gearSlots: equipment.gearSlots,
-          combatTypeSkills: combatTypeSkills,
           synergy: activeSynergy,
           potions: _activePotionModifiers,
           prayers: activePrayers,
@@ -650,19 +643,15 @@ class ModifierProvider with ModifierAccessors {
     num sumOf(ModifierDataSet modifiers) => _sumOf(modifiers, name, scope);
 
     // --- Summoning tablets ---
-    // When a synergy is active it replaces individual tablet modifiers.
-    // Otherwise only familiars relevant to the skill or combat style count.
-    if (activeSynergy == null) {
-      final statModifier = EquipmentStatModifier.tryFromName(name);
-      for (final tablet in _relevantTablets(scope.skillId)) {
-        final item = tablet.item;
-        total += sumOf(item.modifiers);
-        if (tablet.providesStats && statModifier != null) {
-          for (final entry in item.equipmentStats.modifierEntries(
-            statModifier,
-          )) {
-            if (scope.matches(entry.scope)) total += entry.value;
-          }
+    // Every equipped familiar's, and an active synergy's on top
+    // (Player.addEquippedItemModifiers, addSummonSynergyModifiers).
+    final statModifier = EquipmentStatModifier.tryFromName(name);
+    for (final tablet in _tablets) {
+      final item = tablet.item;
+      total += sumOf(item.modifiers);
+      if (tablet.providesStats && statModifier != null) {
+        for (final entry in item.equipmentStats.modifierEntries(statModifier)) {
+          if (scope.matches(entry.scope)) total += entry.value;
         }
       }
     }
@@ -747,20 +736,16 @@ class ModifierProvider with ModifierAccessors {
     return total;
   }
 
-  /// The conditional modifiers that give [name] to a lookup about [skillId]:
-  /// those of the relevant summoning tablets (which an active synergy
-  /// replaces), of gear, the item synergies it completes and the table's
-  /// other sources, and of the summoning synergy.
-  List<ConditionalModifier> _conditionalsGiving(
-    String name,
-    MelvorId? skillId,
-  ) {
+  /// The conditional modifiers that give [name]:
+  /// those of the equipped summoning tablets, of gear, the item synergies
+  /// it completes and the table's other sources, and of the summoning
+  /// synergy.
+  List<ConditionalModifier> _conditionalsGiving(String name) {
     bool gives(ConditionalModifier conditional) =>
         conditional.modifiers.modifiers.any((m) => m.name == name);
     return [
-      if (activeSynergy == null)
-        for (final tablet in _relevantTablets(skillId))
-          ...tablet.item.conditionalModifiers.where(gives),
+      for (final tablet in _tablets)
+        ...tablet.item.conditionalModifiers.where(gives),
       ...table.conditionalModifiersGiving(name),
       ...?activeSynergy?.conditionalModifiers.where(gives),
       for (final prayer in activePrayers)
@@ -812,37 +797,18 @@ class ModifierProvider with ModifierAccessors {
     );
   }
 
-  bool _tabletsResolved = false;
-  MelvorId? _tabletsKey;
-  List<({Item item, bool providesStats})> _tablets = const [];
-
-  /// Equipped summoning tablets whose familiar is relevant to the combat
-  /// style or, outside combat, to [skillId].
-  List<({Item item, bool providesStats})> _relevantTablets(MelvorId? skillId) {
-    if (_tabletsResolved && _tabletsKey == skillId) return _tablets;
-    final skill = skillId != null ? Skill.fromId(skillId) : null;
-    final tablets = <({Item item, bool providesStats})>[];
-    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
-      final item = equipment.gearInSlot(slot);
-      if (item == null || !item.isSummonTablet) continue;
-      final isRelevant = combatTypeSkills != null
-          ? registries.summoning.isFamiliarRelevantToCombat(
-              item.id,
-              combatTypeSkills!,
-            )
-          : skill != null &&
-                registries.summoning.isFamiliarRelevantToSkill(item.id, skill);
-      if (!isRelevant) continue;
-      tablets.add((
-        item: item,
-        providesStats:
-            registries.equipmentSlots[slot]?.providesEquipStats ?? true,
-      ));
-    }
-    _tabletsResolved = true;
-    _tabletsKey = skillId;
-    return _tablets = tablets;
-  }
+  /// Equipped summoning tablets. Every one applies wherever its
+  /// modifiers' scopes match, as Melvor's single player modifier table holds
+  /// every equipped item's (Player.addEquippedItemModifiers).
+  late final List<({Item item, bool providesStats})> _tablets = [
+    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2])
+      if (equipment.gearInSlot(slot) case final item? when item.isSummonTablet)
+        (
+          item: item,
+          providesStats:
+              registries.equipmentSlots[slot]?.providesEquipStats ?? true,
+        ),
+  ];
 
   /// The modifiers of every potion in use, resolved once per provider.
   late final List<ModifierDataSet> _activePotionModifiers = [

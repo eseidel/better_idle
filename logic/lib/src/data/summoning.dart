@@ -218,35 +218,6 @@ class SummoningRegistry {
     return action.markSkillIds.contains(skill.id);
   }
 
-  /// Returns true if the familiar (tablet) is relevant to combat with the
-  /// given combat type skills.
-  ///
-  /// [combatTypeSkills] should be the skills specific to the combat type
-  /// (e.g., Attack/Strength for melee, Ranged for ranged, Magic for magic).
-  ///
-  /// A familiar is combat-relevant if any of its markSkillIds matches:
-  /// - The combat type's specific skills
-  /// - Universal combat skills (Defence, Hitpoints, Prayer, Slayer)
-  bool isFamiliarRelevantToCombat(
-    MelvorId tabletId,
-    Set<Skill> combatTypeSkills,
-  ) {
-    final action = actionForTablet(tabletId);
-    if (action == null) return false;
-
-    // Check universal combat skills first
-    for (final skill in Skill.universalCombatSkills) {
-      if (action.markSkillIds.contains(skill.id)) return true;
-    }
-
-    // Check combat type specific skills
-    for (final skill in combatTypeSkills) {
-      if (action.markSkillIds.contains(skill.id)) return true;
-    }
-
-    return false;
-  }
-
   static Map<MelvorId, int> applyShardCostModifiers(
     Map<MelvorId, int> inputs,
     Set<MelvorId> shardItemIds, {

@@ -175,15 +175,6 @@ enum Skill {
     Skill.slayer,
   };
 
-  /// Skills that apply to all combat (Defence, Hitpoints, Prayer, Slayer).
-  /// These are used regardless of CombatType.
-  static const Set<Skill> universalCombatSkills = {
-    Skill.defence,
-    Skill.hitpoints,
-    Skill.prayer,
-    Skill.slayer,
-  };
-
   /// Returns true if this is a combat-related skill.
   bool get isCombatSkill => combatSkills.contains(this);
 

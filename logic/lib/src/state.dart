@@ -140,18 +140,6 @@ enum CombatType {
       CombatType.magic => [AttackStyle.standard, AttackStyle.defensive],
     };
   }
-
-  /// Returns the skills relevant to this combat type.
-  ///
-  /// Used to determine which familiars are relevant when fighting with
-  /// this combat type.
-  Set<Skill> get skills {
-    return switch (this) {
-      CombatType.melee => const {Skill.attack, Skill.strength, Skill.defence},
-      CombatType.ranged => const {Skill.ranged},
-      CombatType.magic => const {Skill.magic},
-    };
-  }
 }
 
 /// The player's selected melee attack style for combat XP distribution.
@@ -2636,7 +2624,6 @@ class GlobalState {
       actionStateGetter: actionState,
       agility: agility,
       activeSynergy: applicableSynergy,
-      combatTypeSkills: attackStyle.combatType.skills,
       damageType: playerDamageType,
       conditionContext: _withStateContext(conditionContext),
       slayerAreaEffect: areaEffect,
