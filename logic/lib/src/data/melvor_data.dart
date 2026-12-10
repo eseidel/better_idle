@@ -1541,6 +1541,47 @@ AltMagicRegistry parseAltMagic(List<SkillDataEntry>? entries) {
   return AltMagicRegistry(actions, randomShards: randomShards).withCache();
 }
 
+/// One item of an `itemConversions` list (`toTownship` or `fromTownship`).
+typedef _ItemConversion = ({
+  MelvorId resourceId,
+  MelvorId itemId,
+  int baseCost,
+  List<ShopRequirement> requirements,
+});
+
+Iterable<_ItemConversion> _parseItemConversions(
+  Object? json,
+  SkillDataEntry entry,
+) sync* {
+  for (final conversion in json as List<dynamic>? ?? const <dynamic>[]) {
+    final conversionMap = conversion as Map<String, dynamic>;
+    final resourceId = MelvorId.fromJsonWithNamespace(
+      conversionMap['resourceID'] as String,
+      defaultNamespace: entry.namespace,
+    );
+    for (final item in conversionMap['items'] as List<dynamic>? ?? const []) {
+      final itemMap = item as Map<String, dynamic>;
+      yield (
+        resourceId: resourceId,
+        itemId: MelvorId.fromJsonWithNamespace(
+          itemMap['itemID'] as String,
+          defaultNamespace: entry.namespace,
+        ),
+        baseCost: itemMap['baseCost'] as int? ?? 0,
+        requirements: [
+          for (final req
+              in itemMap['unlockRequirements'] as List<dynamic>? ??
+                  const <dynamic>[])
+            ?ShopRequirement.fromJson(
+              req as Map<String, dynamic>,
+              namespace: entry.namespace,
+            ),
+        ],
+      );
+    }
+  }
+}
+
 /// Parses all township data. Returns TownshipRegistry.
 TownshipRegistry parseTownship(List<SkillDataEntry>? entries) {
   if (entries == null) return const TownshipRegistry.empty();
@@ -1550,6 +1591,7 @@ TownshipRegistry parseTownship(List<SkillDataEntry>? entries) {
   final resources = <TownshipResource>[];
   final deities = <TownshipDeity>[];
   final trades = <TownshipTrade>[];
+  final conversions = <TownshipConversion>[];
   final seasons = <TownshipSeason>[];
   final tasks = <TownshipTask>[];
   final casualTasks = <TownshipTask>[];
@@ -1635,43 +1677,32 @@ TownshipRegistry parseTownship(List<SkillDataEntry>? entries) {
       );
     }
 
-    // Parse trades (itemConversions.fromTownship)
+    // Parse item conversions: fromTownship are the Trading Post's trades,
+    // toTownship turn bank items into resources.
     final itemConversions =
         entry.data['itemConversions'] as Map<String, dynamic>?;
     if (itemConversions != null) {
-      final fromTownship = itemConversions['fromTownship'] as List<dynamic>?;
-      if (fromTownship != null) {
-        for (final conversion in fromTownship) {
-          final conversionMap = conversion as Map<String, dynamic>;
-          final resourceId = MelvorId.fromJsonWithNamespace(
-            conversionMap['resourceID'] as String,
-            defaultNamespace: entry.namespace,
-          );
-          final items = conversionMap['items'] as List<dynamic>? ?? [];
-          for (final item in items) {
-            final itemMap = item as Map<String, dynamic>;
-            final itemId = MelvorId.fromJsonWithNamespace(
-              itemMap['itemID'] as String,
-              defaultNamespace: entry.namespace,
-            );
-            trades.add(
-              TownshipTrade(
-                itemId: itemId,
-                resourceId: resourceId,
-                baseCost: itemMap['baseCost'] as int? ?? 0,
-                requirements: [
-                  for (final req
-                      in itemMap['unlockRequirements'] as List<dynamic>? ??
-                          const <dynamic>[])
-                    ?ShopRequirement.fromJson(
-                      req as Map<String, dynamic>,
-                      namespace: entry.namespace,
-                    ),
-                ],
-              ),
-            );
-          }
-        }
+      for (final (:resourceId, :itemId, :baseCost, :requirements)
+          in _parseItemConversions(itemConversions['fromTownship'], entry)) {
+        trades.add(
+          TownshipTrade(
+            itemId: itemId,
+            resourceId: resourceId,
+            baseCost: baseCost,
+            requirements: requirements,
+          ),
+        );
+      }
+      for (final (:resourceId, :itemId, :baseCost, :requirements)
+          in _parseItemConversions(itemConversions['toTownship'], entry)) {
+        conversions.add(
+          TownshipConversion(
+            itemId: itemId,
+            resourceId: resourceId,
+            baseCost: baseCost,
+            requirements: requirements,
+          ),
+        );
       }
     }
 
@@ -1720,6 +1751,7 @@ TownshipRegistry parseTownship(List<SkillDataEntry>? entries) {
     resources: resources,
     deities: deities,
     trades: trades,
+    conversions: conversions,
     seasons: seasons,
     tasks: tasks,
     casualTasks: casualTasks,
