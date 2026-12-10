@@ -4145,12 +4145,15 @@ void _dropKillRewards(
   if (bones != null && (dungeon?.dropBones ?? true)) {
     // convertBoneDropsIntoCake swaps the bones for cake before they are
     // buried or looted (CombatManager.dropEnemyBones).
-    final item = builder.registries.items.byId(
-      combatModifiers.convertBoneDropsIntoCake > 0
-          ? _birthdayCakeSliceId
-          : bones.itemId,
-    );
-    var stack = ItemStack(item, count: bones.quantity);
+    // doubleBoneDrops doubles real bones (CombatManager.dropEnemyBones).
+    final boneItem = builder.registries.items.byId(bones.itemId);
+    final quantity = boneItem.isBone && combatModifiers.doubleBoneDrops > 0
+        ? bones.quantity * 2
+        : bones.quantity;
+    final item = combatModifiers.convertBoneDropsIntoCake > 0
+        ? builder.registries.items.byId(_birthdayCakeSliceId)
+        : boneItem;
+    var stack = ItemStack(item, count: quantity);
     stack = applyLootDoubling(stack);
     final autoBurying = combatModifiers.autoBurying;
     if (autoBurying > 0 && item.isBone) {
