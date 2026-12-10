@@ -151,6 +151,7 @@ class UnlockedActionCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isStunned = context.state.isStunned;
+    final isRunning = context.state.isActionActive(action);
 
     return GestureDetector(
       onTap: onTap,
@@ -162,12 +163,13 @@ class UnlockedActionCell extends StatelessWidget {
               : isDepleted
               ? Style.cellBackgroundColorDepleted
               : Style.cellBackgroundColor,
-          border: hasBorder
-              ? Border.all(
-                  color: isStunned
-                      ? Style.activeColor
-                      : Style.textColorSecondary,
-                )
+          // A running action is outlined in green, whatever [hasBorder].
+          border: isStunned && hasBorder
+              ? Border.all(color: Style.activeColor)
+              : isRunning
+              ? Border.all(color: Style.successColor, width: 2)
+              : hasBorder
+              ? Border.all(color: Style.textColorSecondary)
               : null,
           borderRadius: BorderRadius.circular(8),
         ),
