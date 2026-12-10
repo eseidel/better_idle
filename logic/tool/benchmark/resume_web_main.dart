@@ -30,6 +30,11 @@ class _GlobalsCache implements Cache {
   Future<Map<String, dynamic>> ensureFullData() async =>
       jsonDecode(_fullJson) as Map<String, dynamic>;
 
+  // The benchmark only loads the base game, never an expansion.
+  @override
+  Future<Map<String, dynamic>> ensureExpansionData(Expansion expansion) =>
+      throw UnsupportedError('The benchmark does not load $expansion data.');
+
   @override
   void close() {}
 }
