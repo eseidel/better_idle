@@ -166,14 +166,6 @@ void main() {
     final effects = registries.combatEffects;
     // ~390 effects across the base game and all three expansions.
     expect(effects.effects.length, greaterThan(380));
-    expect(
-      effects.effects
-          .expand((e) => e.behaviors)
-          .whereType<UnsupportedBehavior>()
-          .map((b) => b.type)
-          .toSet(),
-      {'ApplyCorruption'},
-    );
   });
 
   group('parseCombatEffects', () {

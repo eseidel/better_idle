@@ -549,6 +549,21 @@ class StateUpdateBuilder {
     _unlockedActionsCache.removeWhere((key, _) => key.$1 == skill);
   }
 
+  /// Unlocks the locked corruptions among [effects], those of a monster
+  /// that died carrying them (`CorruptionEffectTable.onEffectRemoval`).
+  void unlockCorruptions(Iterable<ActiveEffect> effects) {
+    final corruption = registries.corruption;
+    final unlocked = _state.unlockedCorruptions;
+    final added = {
+      for (final effect in effects)
+        if (corruption.rowFor(effect.effectId) case final row?
+            when !corruption.isUnlocked(row, unlocked))
+          row.effectId,
+    };
+    if (added.isEmpty) return;
+    _state = _state.copyWith(unlockedCorruptions: {...unlocked, ...added});
+  }
+
   /// Adds [amount] abyssal XP to [skill].
   void addSkillAbyssalXp(Skill skill, int amount) {
     final old = _state.skillState(skill);

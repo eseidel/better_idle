@@ -7,6 +7,7 @@ import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_rules.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/corruption.dart';
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
@@ -85,6 +86,7 @@ class Registries {
     required this.slayer,
     required this.pets,
     required this.prayers,
+    required this.corruption,
     required this.attackStyles,
     required this.gameModes,
     required this.itemSynergies,
@@ -129,6 +131,7 @@ class Registries {
     SkillLevelCapIncreaseRegistry? levelCapIncreases,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
+    CorruptionData? corruption,
     AttackStyleRegistry? attackStyles,
     CombatEffectRegistry? combatEffects,
     AchievementRegistry? achievements,
@@ -196,6 +199,7 @@ class Registries {
       levelCapIncreases: levelCapIncreases,
       itemSynergies: itemSynergies,
       prayers: prayers,
+      corruption: corruption,
       attackStyles: attackStyles,
       combatEffects: combatEffects,
       expansions: expansions,
@@ -235,6 +239,7 @@ class Registries {
     SkillLevelCapIncreaseRegistry? levelCapIncreases,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
+    CorruptionData? corruption,
     AttackStyleRegistry? attackStyles,
     CombatEffectRegistry? combatEffects,
     this.expansions = const {},
@@ -258,6 +263,7 @@ class Registries {
        cartography = cartography ?? const CartographyRegistry.empty(),
        achievements = achievements ?? const AchievementRegistry.empty(),
        prayers = prayers ?? const PrayerRegistry.empty(),
+       corruption = corruption ?? CorruptionData.empty,
        attackStyles = attackStyles ?? const AttackStyleRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
        ancientRelics = ancientRelics ?? const AncientRelicRegistry.empty(),
@@ -344,6 +350,9 @@ class Registries {
   final SpellRegistry spells;
   final PetRegistry pets;
   final PrayerRegistry prayers;
+
+  /// Into the Abyss's Corruption skill: its corruptions and applicators.
+  final CorruptionData corruption;
 
   /// What each attack style gives the player while selected.
   final AttackStyleRegistry attackStyles;

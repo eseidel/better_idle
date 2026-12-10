@@ -32,7 +32,12 @@ class SkillUnlockPanel extends StatelessWidget {
         const SizedBox(height: 12),
         Text('${skill.name} is locked', style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
-        if (cost == null)
+        if (skill == Skill.corruption)
+          const Text(
+            'Complete the Into the Abyss dungeon to unlock it.',
+            textAlign: TextAlign.center,
+          )
+        else if (cost == null)
           Text(
             '${state.gameMode.name} does not let you unlock skills.',
             textAlign: TextAlign.center,

@@ -85,6 +85,7 @@ class MonsterLevels {
     required this.defense,
     required this.ranged,
     required this.magic,
+    this.corruption = 0,
   });
 
   factory MonsterLevels.fromJson(Map<String, dynamic> json) {
@@ -96,6 +97,7 @@ class MonsterLevels {
       defense: json['Defence'] as int, // cspell:disable-line
       ranged: json['Ranged'] as int,
       magic: json['Magic'] as int,
+      corruption: json['Corruption'] as int? ?? 0,
     );
   }
 
@@ -106,6 +108,11 @@ class MonsterLevels {
   final int ranged;
   final int magic;
 
+  /// How readily the monster corrupts itself (Into the Abyss); 0 for a
+  /// monster that never does. It is the monster's abyssal Corruption level
+  /// (`Enemy.computeAbyssalLevels`).
+  final int corruption;
+
   /// The levels in the same shape [MonsterLevels.fromJson] reads.
   Map<String, dynamic> toJson() => {
     'Hitpoints': hitpoints,
@@ -114,6 +121,7 @@ class MonsterLevels {
     'Defence': defense, // cspell:disable-line
     'Ranged': ranged,
     'Magic': magic,
+    if (corruption != 0) 'Corruption': corruption,
   };
 
   /// A level by Melvor's skill name (`Hitpoints`, `Defence`, ...); 0 for a
@@ -125,6 +133,7 @@ class MonsterLevels {
     'Defence' => defense, // cspell:disable-line
     'Ranged' => ranged,
     'Magic' => magic,
+    'Corruption' => corruption,
     _ => 0,
   };
 

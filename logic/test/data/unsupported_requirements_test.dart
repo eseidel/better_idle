@@ -61,8 +61,6 @@ void main() {
       // Only Astrology asks for a mastery level, and it reads it by hand
       // (AstrologyModifier.unlockMasteryLevel).
       'MasteryLevel melvorD:Astrology',
-      // Corruption is not a skill here yet.
-      'AbyssalLevel melvorItA:Corruption',
     });
   });
 

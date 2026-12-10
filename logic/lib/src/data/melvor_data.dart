@@ -7,6 +7,7 @@ import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_rules.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/corruption.dart';
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/data_packages.dart';
 import 'package:logic/src/data/game_mode.dart';
@@ -318,6 +319,9 @@ class MelvorData {
     _pets = parsePets(dataFiles);
 
     _prayers = parsePrayers(dataFiles);
+    _corruption = CorruptionData.fromSkillData(
+      skillDataById['melvorItA:Corruption'] ?? const [],
+    );
     _attackStyles = parseAttackStyles(dataFiles);
 
     _gameModes = parseGameModes(dataFiles);
@@ -420,6 +424,7 @@ class MelvorData {
   late final SlayerRegistry _slayer;
   late final PetRegistry _pets;
   late final PrayerRegistry _prayers;
+  late final CorruptionData _corruption;
   late final AttackStyleRegistry _attackStyles;
   late final GameModeRegistry _gameModes;
   late final AncientRelicRegistry _ancientRelics;
@@ -473,6 +478,7 @@ class MelvorData {
       slayer: _slayer,
       pets: _pets,
       prayers: _prayers,
+      corruption: _corruption,
       attackStyles: _attackStyles,
       gameModes: _gameModes,
       ancientRelics: _ancientRelics,

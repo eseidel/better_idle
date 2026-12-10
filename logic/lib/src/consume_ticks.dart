@@ -951,6 +951,27 @@ XpPerAction _xpPerAction(
   );
 }
 
+/// Corruption abyssal XP for killing [monster] while it was corrupted,
+/// unless the player deals Eternal damage
+/// (`CombatManager.rewardForEnemyDeath`): 400 plus its Hitpoints level
+/// times its Corruption level over 25.
+void _grantCorruptionXp(
+  StateUpdateBuilder builder,
+  CombatAction monster,
+  ModifierAccessors modifiers,
+) {
+  final state = builder.state;
+  // Skill.addAbyssalXP gives nothing while the skill is locked.
+  if (!state.isCorruptionUnlocked) return;
+  if (state.playerDamageType == DamageType.eternal) return;
+  final levels = monster.levels;
+  builder.addModifiedSkillAbyssalXp(
+    Skill.corruption,
+    (400 + levels.hitpoints * levels.corruption / 25).floorToDouble(),
+    modifiers,
+  );
+}
+
 /// The abyssal XP one completion of [action] grants: its base abyssal XP,
 /// raised by a burning bonfire's abyssal XP bonus for Firemaking
 /// (`Firemaking.actionRewards`: `baseAbyssalExperience * (1 +
@@ -3847,6 +3868,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       CombatSide.monster,
       EffectGroupIds.debuff,
     );
+    // The corruptions the monster dies with, before its effects go.
+    final corrupted = round.battle.hasGroup(
+      CombatSide.monster,
+      EffectGroupIds.corruption,
+    );
+    if (corrupted) {
+      builder.unlockCorruptions(round.battle.state.monster.effects);
+    }
     round.endFight(monsterHp);
     final carriedEffects = round.battle.state;
     // Detect dungeon/stronghold context early — it affects drop behavior.
@@ -3877,6 +3906,10 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     builder
       ..addPrayerPoints(max(0, combatModifiers.flatPrayerPointsPerMonsterKill))
       ..addSoulPoints(max(0, combatModifiers.flatSoulPointsPerMonsterKill));
+
+    if (corrupted && !isEvent) {
+      _grantCorruptionXp(builder, action, combatModifiers);
+    }
 
     if (!isEvent) {
       _dropKillRewards(

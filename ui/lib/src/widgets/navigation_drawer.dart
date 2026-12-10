@@ -203,9 +203,9 @@ class SkillTile extends StatelessWidget {
       visualDensity: VisualDensity.compact,
       leading: SkillImage(skill: skill, size: 24),
       title: titleWidget,
-      // Harvesting has only abyssal levels (#553).
+      // Harvesting and Corruption have only abyssal levels.
       trailing: Text(
-        skillLevelLabel(skillState, abyssal: skill == Skill.harvesting),
+        skillLevelLabel(skillState, abyssal: skill.onlyAbyssalLevels),
       ),
       selected: isSelected,
       tileColor: isActiveSkill && !isSelected ? Style.activeColorLight : null,
@@ -301,6 +301,8 @@ class NavigationContent extends StatelessWidget {
           const SkillTile(skill: Skill.magic),
           const SkillTile(skill: Skill.prayer),
           const SkillTile(skill: Skill.slayer),
+          if (state.registries.hasSkill(Skill.corruption))
+            const SkillTile(skill: Skill.corruption),
           _NavTile(
             routeName: 'golbin_raid',
             leading: const Icon(Icons.groups),

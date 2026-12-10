@@ -170,6 +170,10 @@ class RaidPlayerView with CombatantStatsView {
   @override
   num level(String skill) =>
       _state.raidPlayerLevels(_run.wave).byMelvorName(skill);
+
+  /// The raid has no abyssal levels.
+  @override
+  num abyssalLevel(String skill) => 0;
 }
 
 /// A golbin with its passives and active effects, read from the run at the
@@ -206,4 +210,7 @@ class GolbinView with CombatantStatsView {
 
   @override
   num level(String skill) => golbin.levels.byMelvorName(skill);
+
+  @override
+  num abyssalLevel(String skill) => 0;
 }

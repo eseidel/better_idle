@@ -92,6 +92,8 @@ class CombatRound extends EffectRound {
         ),
       },
       onDamage: (damage) => _onEffectDamage(builder, player, damage),
+      drawCorruptions: (side, count, random) =>
+          state.drawCorruptions(side, count, random, monster: action),
     );
     return CombatRound._(
       builder,
@@ -141,7 +143,8 @@ class CombatRound extends EffectRound {
   /// table), plus the summoning synergy, the attack spell when attacking
   /// with magic, the active aura, the active prayers and the combat
   /// potion while it is in effect (PotionManager's provided stats; only
-  /// combat potions carry effects).
+  /// combat potions carry effects), and the Corruption skill's
+  /// applicators.
   ///
   /// Reused while those sources are the same objects, so an attack costs
   /// a few lookups, not a merge. Food, attack styles and game modes also
@@ -156,6 +159,7 @@ class CombatRound extends EffectRound {
       state.prayer.active,
       state.registries.prayers,
       state.activePotionForSkill(Skill.combat.id),
+      state.corruptionApplicators,
     );
     final cached = _withLiveSources[table];
     if (cached != null && cached.sameSources(sources)) return cached.merged;
@@ -301,6 +305,7 @@ class _PlayerApplicators {
     this.prayerIds,
     this._prayers,
     this.potion,
+    this.corruption,
   );
 
   final List<MergedApplicator> table;
@@ -310,6 +315,7 @@ class _PlayerApplicators {
   final Set<MelvorId> prayerIds;
   final PrayerRegistry _prayers;
   final Item? potion;
+  final List<EffectApplicator> corruption;
 
   late final List<MergedApplicator> merged = () {
     final extra = [
@@ -318,6 +324,7 @@ class _PlayerApplicators {
       ...?aura?.combatEffects,
       for (final id in prayerIds) ...?_prayers.maybeById(id)?.combatEffects,
       ...?potion?.combatEffects,
+      ...corruption,
     ];
     return extra.isEmpty
         ? table
@@ -329,5 +336,6 @@ class _PlayerApplicators {
       identical(spell, other.spell) &&
       identical(aura, other.aura) &&
       identical(prayerIds, other.prayerIds) &&
-      identical(potion, other.potion);
+      identical(potion, other.potion) &&
+      identical(corruption, other.corruption);
 }

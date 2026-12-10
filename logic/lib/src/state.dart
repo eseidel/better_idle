@@ -4,8 +4,8 @@ import 'package:logic/src/action_state.dart';
 import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/activity/mining_persistent_state.dart';
-import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/agility_modifiers.dart';
+import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/ancient_relics_state.dart';
 import 'package:logic/src/archaeology.dart';
 import 'package:logic/src/archaeology_state.dart';
@@ -26,7 +26,7 @@ import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
-    show CombatPassive;
+    show CombatPassive, EffectApplicator;
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/expansion.dart';
@@ -545,6 +545,7 @@ class GlobalState {
     this.gravestone,
     this.purchasedSkills = const {},
     this.abyssalLevelCapsBought = const {},
+    this.unlockedCorruptions = const {},
     this.combatEvent,
   });
 
@@ -664,6 +665,7 @@ class GlobalState {
     Gravestone? gravestone,
     Set<Skill> purchasedSkills = const {},
     Map<Skill, int> abyssalLevelCapsBought = const {},
+    Set<MelvorId> unlockedCorruptions = const {},
     CombatEventState? combatEvent,
   }) {
     // Support both gp parameter (for existing tests) and currencies map
@@ -734,6 +736,7 @@ class GlobalState {
       gravestone: gravestone,
       purchasedSkills: purchasedSkills,
       abyssalLevelCapsBought: abyssalLevelCapsBought,
+      unlockedCorruptions: unlockedCorruptions,
       combatEvent: combatEvent,
       levelCaps: levelCaps,
     ).withLevelCapsApplied();
@@ -764,6 +767,10 @@ class GlobalState {
       abyssalLevelCapsBought = _abyssalLevelCapsBoughtFromJson(
         json['abyssalLevelCapsBought'],
       ),
+      unlockedCorruptions = {
+        for (final id in json['unlockedCorruptions'] as List<dynamic>? ?? [])
+          MelvorId.fromJson(id as String),
+      },
       updatedAt = DateTime.parse(json['updatedAt'] as String),
       inventory = Inventory.fromJson(
         registries.items,
@@ -1192,6 +1199,10 @@ class GlobalState {
           for (final MapEntry(:key, :value) in abyssalLevelCapsBought.entries)
             key.name: value,
         },
+      if (unlockedCorruptions.isNotEmpty)
+        'unlockedCorruptions': [
+          for (final id in unlockedCorruptions) id.toJson(),
+        ],
       if (combatEvent != null) 'combatEvent': combatEvent!.toJson(),
     };
   }
@@ -1499,6 +1510,10 @@ class GlobalState {
   /// that sells them (`GameMode.abyssalLevelCapCost`).
   final Map<Skill, int> abyssalLevelCapsBought;
 
+  /// The corruptions (by effect) the player has unlocked by killing a
+  /// monster that carried them, beyond those every player starts with.
+  final Set<MelvorId> unlockedCorruptions;
+
   /// The combat event (Impending Darkness) in progress, or null.
   final CombatEventState? combatEvent;
 
@@ -1509,6 +1524,7 @@ class GlobalState {
   /// never locked.
   bool isSkillUnlocked(Skill skill) {
     if (!registries.hasSkill(skill)) return false;
+    if (skill == Skill.corruption) return isCorruptionUnlocked;
     final starting = gameMode.startingSkills;
     if (starting == null || skill == Skill.combat) return true;
     final leveled = skill == Skill.altMagic ? Skill.magic : skill;
@@ -1518,6 +1534,35 @@ class GlobalState {
     final requirements = gameMode.skillUnlockRequirements[leveled];
     return requirements != null && requirements.every((r) => r.isMet(this));
   }
+
+  /// Whether the player has unlocked the Corruption skill by completing
+  /// Into the Abyss (its `unlockRequirements`).
+  bool get isCorruptionUnlocked {
+    final requirements = registries.corruption.unlockRequirements;
+    return requirements.isNotEmpty && requirements.every((r) => r.isMet(this));
+  }
+
+  /// The player's Corruption applicators: the one that lets monsters
+  /// corrupt themselves, and with Corruption unlocked the player's own
+  /// (`Corruption.addProvidedStats`).
+  List<EffectApplicator> get corruptionApplicators => isCorruptionUnlocked
+      ? registries.corruption.unlockedSkillApplicators
+      : registries.corruption.lockedSkillApplicators;
+
+  /// The effects of [count] corruptions for [side] fighting [monster]
+  /// (combatEffects.js `ApplyCorruption`): a monster may roll a locked one its
+  /// combat level allows, the player only unlocked ones.
+  List<MelvorId> drawCorruptions(
+    CombatSide side,
+    int count,
+    Random random, {
+    required CombatAction monster,
+  }) => registries.corruption.draw(
+    count,
+    unlocked: unlockedCorruptions,
+    random: random,
+    monsterLevel: side == CombatSide.monster ? monster.combatLevel : null,
+  );
 
   /// The GP cost to unlock one more skill, or null if this mode does not
   /// sell skill unlocks. Each unlock costs more than the last
@@ -7812,6 +7857,7 @@ class GlobalState {
     Gravestone? gravestone,
     Set<Skill>? purchasedSkills,
     Map<Skill, int>? abyssalLevelCapsBought,
+    Set<MelvorId>? unlockedCorruptions,
     DateTime? updatedAt,
     CombatEventState? combatEvent,
     bool clearCombatEvent = false,
@@ -7889,6 +7935,7 @@ class GlobalState {
       purchasedSkills: purchasedSkills ?? this.purchasedSkills,
       abyssalLevelCapsBought:
           abyssalLevelCapsBought ?? this.abyssalLevelCapsBought,
+      unlockedCorruptions: unlockedCorruptions ?? this.unlockedCorruptions,
       combatEvent: clearCombatEvent ? null : (combatEvent ?? this.combatEvent),
     );
   }
