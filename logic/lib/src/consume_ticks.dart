@@ -2853,6 +2853,9 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     final dungeon = isDungeon
         ? builder.registries.dungeons.byId(seqContext!.sequenceId)
         : null;
+    // Combat event kills give no GP, bones or loot: Melvor skips
+    // rewardForEnemyDeath for them (CombatManager.onEnemyDeath).
+    final isEvent = seqContext?.sequenceType == SequenceType.event;
 
     // Create combat modifier provider early -- used for GP, looting, etc.
     final combatModifiers = builder.state.createCombatModifierProvider(
@@ -2864,123 +2867,20 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     final isOnSlayerTask =
         slayerTask != null && slayerTask.monsterId == action.id.localId;
 
-    // Grant GP drop with combat currency modifiers applied. A dungeon pays
-    // only its last monster's drop, on completion (Melvor: a Dungeon's
-    // dropsCurrency is false; increaseDungeonProgress calls
-    // dropEnemyCurrency).
-    if (!isDungeon || seqContext!.isLastMonster) {
-      final gp = _monsterCurrencyDrop(
-        combatModifiers,
-        Currency.gp,
-        action.rollGpDrop(random),
-        isOnSlayerTask: isOnSlayerTask,
-      );
-      if (gp > 0) builder.addCurrency(Currency.gp, gp);
-    }
-    // Player.rewardCurrencyForKill: a percent of the monster's best evasion.
-    if (combatModifiers.anyCurrencyModifier(
-          'currencyGainOnMonsterKillBasedOnEvasion',
-        ) !=
-        0) {
-      final stats = round.monster.stats;
-      final maxEvasion = max(
-        stats.meleeEvasion,
-        max(stats.rangedEvasion, stats.magicEvasion),
-      );
-      _payCurrencies(
+    if (!isEvent) {
+      _dropKillRewards(
         builder,
-        (currency) =>
-            maxEvasion *
-            combatModifiers.currencyModifier(
-              'currencyGainOnMonsterKillBasedOnEvasion',
-              currency,
-            ) /
-            100,
+        action,
+        random,
+        dungeon: dungeon,
+        // A dungeon pays only its last monster's drop, on completion
+        // (Melvor: a Dungeon's dropsCurrency is false;
+        // increaseDungeonProgress calls dropEnemyCurrency).
+        paysCurrency: !isDungeon || seqContext!.isLastMonster,
+        combatModifiers: combatModifiers,
+        isOnSlayerTask: isOnSlayerTask,
+        monsterStats: round.monster.stats,
       );
-    }
-
-    // Check if the player has the Amulet of Looting equipped.
-    // When active, drops go directly to inventory instead of loot.
-    // If inventory is full, items fall back to the loot container.
-    final hasAutoLooting = combatModifiers.autoLooting > 0;
-
-    // Ordinary drops share a loot slot only with this modifier
-    // (CombatManager.dropEnemyLoot).
-    final stackLoot = combatModifiers.allowLootContainerStacking > 0;
-
-    final combatDoublingChance =
-        combatLootDoublingPercent(combatModifiers) / 100.0;
-
-    // Helper to apply combat loot doubling to an item stack.
-    ItemStack applyLootDoubling(ItemStack stack) {
-      if (combatDoublingChance > 0 &&
-          random.nextDouble() < combatDoublingChance) {
-        return ItemStack(stack.item, count: stack.count * 2);
-      }
-      return stack;
-    }
-
-    // Drop bones if the monster has them (bones stack in loot).
-    // In dungeons, bones only drop when the dungeon's dropBones flag is true.
-    final bones = action.bones;
-    if (bones != null && (dungeon?.dropBones ?? true)) {
-      // convertBoneDropsIntoCake swaps the bones for cake before they are
-      // buried or looted (CombatManager.dropEnemyBones).
-      final item = builder.registries.items.byId(
-        combatModifiers.convertBoneDropsIntoCake > 0
-            ? _birthdayCakeSliceId
-            : bones.itemId,
-      );
-      var stack = ItemStack(item, count: bones.quantity);
-      stack = applyLootDoubling(stack);
-      final autoBurying = combatModifiers.autoBurying;
-      if (autoBurying > 0 && item.isBone) {
-        // Auto-buried bones never reach the loot
-        // (CombatManager.dropEnemyBones).
-        builder.addPrayerPoints(
-          builder.state.autoBuryPoints(stack, autoBurying: autoBurying),
-        );
-      } else if (hasAutoLooting) {
-        if (!builder.tryAddToInventory(stack)) {
-          builder.addToLoot(stack, merge: true);
-        }
-      } else {
-        builder.addToLoot(stack, merge: true);
-      }
-    }
-
-    // Roll loot table if present (regular loot does NOT stack).
-    // Dungeon monsters never drop their personal loot tables.
-    if (!isDungeon) {
-      final lootTable = action.lootTable;
-      if (lootTable != null) {
-        var loot = lootTable.roll(builder.registries.items, random);
-        if (loot != null) {
-          // CombatManager.dropEnemyLoot fires MonsterDrop, noting whether
-          // the drop was a herb seed.
-          builder.consumeCombatPotionCharge(
-            ConsumesOnType.monsterDrop,
-            random,
-            herbSeedDrop:
-                builder.registries.farming.herbForSeed(loot.item.id) != null,
-            modifiers: combatModifiers,
-          );
-          loot = applySeedConversion(
-            builder.registries,
-            loot,
-            combatModifiers,
-            random,
-          );
-          loot = applyLootDoubling(loot);
-          if (hasAutoLooting) {
-            if (!builder.tryAddToInventory(loot)) {
-              builder.addToLoot(loot, merge: stackLoot);
-            }
-          } else {
-            builder.addToLoot(loot, merge: stackLoot);
-          }
-        }
-      }
     }
 
     // Track monster kill for task progress
@@ -2996,10 +2896,16 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         },
       );
 
-    // Handle dungeon/stronghold sequence progression
+    // Handle dungeon/stronghold/event area sequence progression
     if (seqContext != null) {
       if (seqContext.isLastMonster) {
         builder.completeSequence(seqContext, random);
+        // An event area ends with its last monster
+        // (CombatManager.onEnemyDeath stops combat).
+        if (isEvent) {
+          builder.stopAction(ActionStopReason.combatEventAreaComplete);
+          return (ForegroundResult.stopped, ticksConsumed);
+        }
         if (!sequenceRestarts(builder.state.settings, seqContext.sequenceId)) {
           builder.stopAction(ActionStopReason.sequenceComplete);
           return (ForegroundResult.stopped, ticksConsumed);
@@ -3015,6 +2921,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           SequenceType.dungeon => dungeon!.monsterIds,
           SequenceType.stronghold =>
             combat.strongholds.byId(seqContext.sequenceId).monsterIds,
+          SequenceType.event => throw StateError('Event areas do not repeat'),
         };
         nextContext = nextContext.copyWith(
           monsterIds: combat.rollMonsterIds(definition, random),
@@ -3026,6 +2933,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         Duration(milliseconds: (nextMonster.attackSpeed * 1000).round()),
       );
       // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
+      builder.advanceSequence(nextContext, remainingTicks: resetPlayerTicks);
       final respawnCtx = builder.state.buildCombatConditionContext(
         enemyAction: nextMonster,
         enemyCurrentHp: builder.state.enemyMaxHitpoints(nextMonster),
@@ -3046,10 +2954,8 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         dungeonMonsterIndex: nextContext.currentMonsterIndex,
         effects: carriedEffects,
       );
-      // Update to the next monster's action and its combat state
-      builder
-        ..advanceSequence(nextContext, remainingTicks: resetPlayerTicks)
-        ..updateCombatState(nextMonster.id, currentCombat);
+      // Update to the next monster's combat state
+      builder.updateCombatState(nextMonster.id, currentCombat);
       return (ForegroundResult.continued, ticksConsumed);
     }
 
@@ -4114,4 +4020,134 @@ ItemStack _rollFishingEasterEgg(
     state.registries.items.byId(egg.rewardId),
     count: catch_.count,
   );
+}
+
+/// Drops what killing [action] gives outside a combat event: GP, bones and
+/// (outside dungeons) its loot table. Melvor: `rewardForEnemyDeath`.
+void _dropKillRewards(
+  StateUpdateBuilder builder,
+  CombatAction action,
+  Random random, {
+  required Dungeon? dungeon,
+  required bool paysCurrency,
+  required ModifierProvider combatModifiers,
+  required bool isOnSlayerTask,
+  required MonsterCombatStats monsterStats,
+}) {
+  final isDungeon = dungeon != null;
+
+  // Grant GP drop with combat currency modifiers applied.
+  if (paysCurrency) {
+    final gp = _monsterCurrencyDrop(
+      combatModifiers,
+      Currency.gp,
+      action.rollGpDrop(random),
+      isOnSlayerTask: isOnSlayerTask,
+    );
+    if (gp > 0) builder.addCurrency(Currency.gp, gp);
+  }
+  // Player.rewardCurrencyForKill: a percent of the monster's best evasion.
+  if (combatModifiers.anyCurrencyModifier(
+        'currencyGainOnMonsterKillBasedOnEvasion',
+      ) !=
+      0) {
+    final maxEvasion = max(
+      monsterStats.meleeEvasion,
+      max(monsterStats.rangedEvasion, monsterStats.magicEvasion),
+    );
+    _payCurrencies(
+      builder,
+      (currency) =>
+          maxEvasion *
+          combatModifiers.currencyModifier(
+            'currencyGainOnMonsterKillBasedOnEvasion',
+            currency,
+          ) /
+          100,
+    );
+  }
+
+  // Check if the player has the Amulet of Looting equipped.
+  // When active, drops go directly to inventory instead of loot.
+  // If inventory is full, items fall back to the loot container.
+  final hasAutoLooting = combatModifiers.autoLooting > 0;
+
+  // Ordinary drops share a loot slot only with this modifier
+  // (CombatManager.dropEnemyLoot).
+  final stackLoot = combatModifiers.allowLootContainerStacking > 0;
+
+  final combatDoublingChance =
+      combatLootDoublingPercent(combatModifiers) / 100.0;
+
+  // Helper to apply combat loot doubling to an item stack.
+  ItemStack applyLootDoubling(ItemStack stack) {
+    if (combatDoublingChance > 0 &&
+        random.nextDouble() < combatDoublingChance) {
+      return ItemStack(stack.item, count: stack.count * 2);
+    }
+    return stack;
+  }
+
+  // Drop bones if the monster has them (bones stack in loot).
+  // In dungeons, bones only drop when the dungeon's dropBones flag is true.
+  final bones = action.bones;
+  if (bones != null && (dungeon?.dropBones ?? true)) {
+    // convertBoneDropsIntoCake swaps the bones for cake before they are
+    // buried or looted (CombatManager.dropEnemyBones).
+    final item = builder.registries.items.byId(
+      combatModifiers.convertBoneDropsIntoCake > 0
+          ? _birthdayCakeSliceId
+          : bones.itemId,
+    );
+    var stack = ItemStack(item, count: bones.quantity);
+    stack = applyLootDoubling(stack);
+    final autoBurying = combatModifiers.autoBurying;
+    if (autoBurying > 0 && item.isBone) {
+      // Auto-buried bones never reach the loot
+      // (CombatManager.dropEnemyBones).
+      builder.addPrayerPoints(
+        builder.state.autoBuryPoints(stack, autoBurying: autoBurying),
+      );
+    } else if (hasAutoLooting) {
+      if (!builder.tryAddToInventory(stack)) {
+        builder.addToLoot(stack, merge: true);
+      }
+    } else {
+      builder.addToLoot(stack, merge: true);
+    }
+  }
+
+  // Roll loot table if present (regular loot does NOT stack).
+  // Dungeon monsters never drop their personal loot tables.
+  if (!isDungeon) {
+    final lootTable = action.lootTable;
+    if (lootTable != null) {
+      var loot = lootTable.roll(builder.registries.items, random);
+      if (loot != null) {
+        // CombatManager.dropEnemyLoot fires MonsterDrop, noting whether
+        // the drop was a herb seed.
+        builder.consumeCombatPotionCharge(
+          ConsumesOnType.monsterDrop,
+          random,
+          herbSeedDrop:
+              builder.registries.farming.herbForSeed(loot.item.id) != null,
+          modifiers: combatModifiers,
+        );
+        loot = applySeedConversion(
+          builder.registries,
+          loot,
+          combatModifiers,
+          random,
+        );
+        loot = applyLootDoubling(loot);
+        if (hasAutoLooting) {
+          if (!builder.tryAddToInventory(loot)) {
+            builder.addToLoot(loot, merge: stackLoot);
+          }
+        } else {
+          builder.addToLoot(loot, merge: stackLoot);
+        }
+      }
+    }
+  }
 }

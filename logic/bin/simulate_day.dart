@@ -116,6 +116,7 @@ void printTimeAway(TimeAway timeAway) {
       ActionStopReason.inventoryFull => 'Inventory full',
       ActionStopReason.playerDied => 'Player died',
       ActionStopReason.slayerTaskComplete => 'Slayer task complete',
+      ActionStopReason.combatEventAreaComplete => 'Event area cleared',
       ActionStopReason.outOfRunes => 'Ran out of runes',
       ActionStopReason.stunned => 'Stunned while thieving',
       ActionStopReason.sequenceComplete => 'Dungeon complete',

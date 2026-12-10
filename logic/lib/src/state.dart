@@ -48,6 +48,7 @@ import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_state.dart';
 import 'package:logic/src/township_update.dart';
 import 'package:logic/src/types/bank_tabs.dart';
+import 'package:logic/src/types/combat_event_state.dart';
 import 'package:logic/src/types/drop.dart' show MasteryTokenDrop;
 import 'package:logic/src/types/enemy_modifiers.dart';
 import 'package:logic/src/types/equipment.dart';
@@ -516,6 +517,7 @@ class GlobalState {
     this.gameMode = GameMode.defaultStandard,
     this.gravestone,
     this.purchasedSkills = const {},
+    this.combatEvent,
   });
 
   /// A brand new save playing [gameMode] (Standard if omitted), with the
@@ -616,6 +618,7 @@ class GlobalState {
     GameMode? gameMode,
     Gravestone? gravestone,
     Set<Skill> purchasedSkills = const {},
+    CombatEventState? combatEvent,
   }) {
     // Support both gp parameter (for existing tests) and currencies map
     final currenciesMap = currencies ?? (gp > 0 ? {Currency.gp: gp} : const {});
@@ -672,6 +675,7 @@ class GlobalState {
       gameMode: gameMode ?? registries.gameModes.standard,
       gravestone: gravestone,
       purchasedSkills: purchasedSkills,
+      combatEvent: combatEvent,
     );
   }
 
@@ -695,6 +699,7 @@ class GlobalState {
   GlobalState._fromJson(this.registries, Map<String, dynamic> json)
     : gameMode = _gameModeFromJson(registries, json['gameMode']),
       gravestone = Gravestone.maybeFromJson(json['gravestone']),
+      combatEvent = CombatEventState.maybeFromJson(json['combatEvent']),
       purchasedSkills = _purchasedSkillsFromJson(json['purchasedSkills']),
       updatedAt = DateTime.parse(json['updatedAt'] as String),
       inventory = Inventory.fromJson(
@@ -1051,6 +1056,7 @@ class GlobalState {
       'gameMode': gameMode.id.toJson(),
       'gravestone': gravestone?.toJson(),
       'purchasedSkills': purchasedSkills.map((s) => s.name).toList(),
+      if (combatEvent != null) 'combatEvent': combatEvent!.toJson(),
     };
   }
 
@@ -1314,6 +1320,9 @@ class GlobalState {
 
   /// Skills bought with GP in a mode where skills start locked.
   final Set<Skill> purchasedSkills;
+
+  /// The combat event (Impending Darkness) in progress, or null.
+  final CombatEventState? combatEvent;
 
   /// Whether [skill] can be trained. In modes with skill locks only the
   /// mode's starting skills and the ones bought since are; elsewhere every
@@ -2286,7 +2295,12 @@ class GlobalState {
   /// - a stronghold's tier passives for every monster, and its
   ///   `bossOnlyPassives` for its boss;
   /// - an enemy-targeting slayer area effect, as one passive at its
-  ///   magnitude after the player's negation (`BaseManager.addAreaEffect`).
+  ///   magnitude after the player's negation (`BaseManager.addAreaEffect`);
+  /// - in a combat event area, the slayer area's effect plus the event's
+  ///   passives (`CombatManager.computePassivesForEnemy`): every picked
+  ///   passive, the event's enemy passives for all but its bosses, and its
+  ///   boss passives for the monster just before the boss (or the last
+  ///   monster, in an area the boss doesn't close).
   List<CombatPassive> enemyAreaPassives(CombatAction monster) {
     final activity = activeActivity;
     if (activity is! CombatActivity) return const [];
@@ -2297,11 +2311,29 @@ class GlobalState {
       case MonsterCombatContext():
         return const [];
       case SlayerAreaCombatContext():
-        final active = _activeSlayerAreaEffect();
-        if (active == null) return const [];
-        final (:area, :effect, :magnitude) = active;
-        if (effect.target != AreaEffectTarget.enemy) return const [];
-        return [effect.enemyPassive(area, magnitude)];
+        return _enemySlayerAreaEffectPassives();
+      case SequenceCombatContext(
+        sequenceType: SequenceType.event,
+        :final currentMonsterIndex,
+        :final monsterIds,
+      ):
+        final eventState = combatEvent;
+        if (eventState == null) return _enemySlayerAreaEffectPassives();
+        final event = registries.combat.eventById(eventState.eventId);
+        final bossPassiveIndex =
+            monsterIds.length - (eventState.atLastArea ? 2 : 1);
+        return [
+          ...resolve(eventState.passiveIds),
+          if (!event.isBoss(monster.id.localId))
+            for (final id in event.enemyPassiveIds)
+              if (id == CombatEvent.controlledAfflictionId)
+                CombatEvent.controlledAffliction(eventState.stage)
+              else
+                registries.combatEffects.passive(id),
+          if (currentMonsterIndex == bossPassiveIndex)
+            ...resolve(event.bossPassiveIds),
+          ..._enemySlayerAreaEffectPassives(),
+        ];
       case SequenceCombatContext(
         sequenceType: SequenceType.dungeon,
         :final sequenceId,
@@ -2325,24 +2357,39 @@ class GlobalState {
     }
   }
 
+  /// The current fight's enemy-targeting slayer area effect as a passive,
+  /// or nothing.
+  List<CombatPassive> _enemySlayerAreaEffectPassives() {
+    final active = _activeSlayerAreaEffect();
+    if (active == null) return const [];
+    final (:area, :effect, :magnitude) = active;
+    if (effect.target != AreaEffectTarget.enemy) return const [];
+    return [effect.enemyPassive(area, magnitude)];
+  }
+
   /// The current fight's slayer area effect, if it does anything at the
   /// magnitude left after the player's flatSlayerAreaEffectNegation.
+  ///
+  /// During a combat event with its stronger-area-effects passive picked,
+  /// the magnitude is raised first (`CombatManager.getAreaEffectMagnitude`).
   ({SlayerArea area, SlayerAreaEffect effect, int magnitude})?
   _activeSlayerAreaEffect() {
-    final activity = activeActivity;
-    if (activity is! CombatActivity) return null;
-    final context = activity.context;
-    if (context is! SlayerAreaCombatContext) return null;
+    final areaId = activeSlayerAreaId;
+    if (areaId == null) return null;
 
-    final area = registries.slayer.areas.byId(context.slayerAreaId);
+    final area = registries.slayer.areas.byId(areaId);
     if (area == null) return null;
 
     final effect = area.areaEffect;
     if (effect == null || effect.isEmpty) return null;
 
     // Compute negation from equipment/shop/etc (without area effect itself).
+    final strongerEffects =
+        combatEvent?.hasPassive(CombatEvent.strongerAreaEffectsPassiveId) ??
+        false;
     final magnitude = effect.magnitudeAfter(
       _baseModifierProvider().flatSlayerAreaEffectNegation,
+      bonus: strongerEffects ? CombatEvent.strongerAreaEffectsBonus : 0,
     );
     if (magnitude == 0) return null;
     return (area: area, effect: effect, magnitude: magnitude);
@@ -2611,11 +2658,19 @@ class GlobalState {
 
   /// Starts a dungeon run, fighting monsters in order.
   ///
-  /// [random] fills any random monster slots (e.g. Into the Mist).
+  /// [random] fills any random monster slots (e.g. Into the Mist). A
+  /// dungeon with an event (Impending Darkness) starts that event instead
+  /// ([startCombatEvent]), as `CombatManager.selectDungeon` does.
   ///
   /// Throws [StateError] if [dungeon]'s entry requirements aren't met.
   GlobalState startDungeon(Dungeon dungeon, {required Random random}) {
     _requireEntryRequirements(dungeon);
+    if (dungeon.eventId case final eventId?) {
+      return startCombatEvent(
+        registries.combat.eventById(eventId),
+        random: random,
+      );
+    }
     return _startSequence(
       type: SequenceType.dungeon,
       id: dungeon.id,
@@ -2934,6 +2989,12 @@ class GlobalState {
         :final sequenceId,
       ) =>
         registries.combat.strongholds.byId(sequenceId),
+      // An event area is a slayer area (startCombatEventArea).
+      SequenceCombatContext(
+        sequenceType: SequenceType.event,
+        :final sequenceId,
+      ) =>
+        registries.slayer.areas.byId(sequenceId),
     };
   }
 
@@ -2954,13 +3015,81 @@ class GlobalState {
   }
 
   /// Returns the active slayer area ID if the player is in one, or null.
-  MelvorId? get activeSlayerAreaId {
-    if (activeActivity case CombatActivity(
-      :final context,
-    ) when context is SlayerAreaCombatContext) {
-      return context.slayerAreaId;
+  /// A combat event area is a slayer area.
+  MelvorId? get activeSlayerAreaId => switch (activeActivity) {
+    CombatActivity(context: SlayerAreaCombatContext(:final slayerAreaId)) =>
+      slayerAreaId,
+    CombatActivity(
+      context: SequenceCombatContext(
+        sequenceType: SequenceType.event,
+        :final sequenceId,
+      ),
+    ) =>
+      sequenceId,
+    _ => null,
+  };
+
+  /// Starts [event] at its first stage: every event area opens and the
+  /// player is offered passives to pick from. Restarts it if it is already
+  /// running. Starts no fight (`CombatManager.startEvent`).
+  GlobalState startCombatEvent(CombatEvent event, {required Random random}) =>
+      copyWith(combatEvent: CombatEventState.start(event, random));
+
+  /// Picks [passiveId], one of the passives the running combat event
+  /// offers (`CombatManager.onPassiveSelection`).
+  ///
+  /// Throws [StateError] if no event is running and [ArgumentError] if
+  /// [passiveId] isn't on offer.
+  GlobalState chooseCombatEventPassive(MelvorId passiveId) {
+    final eventState = combatEvent;
+    if (eventState == null) throw StateError('No combat event is running');
+    return copyWith(combatEvent: eventState.choosePassive(passiveId));
+  }
+
+  /// Gives up the running combat event, with no further rewards, and
+  /// leaves any event fight (`CombatManager.showStopEventModal`).
+  GlobalState stopCombatEvent() {
+    final inEventFight = switch (activeActivity) {
+      CombatActivity(
+        context: SequenceCombatContext(sequenceType: SequenceType.event),
+      ) =>
+        true,
+      _ => false,
+    };
+    final stopped = inEventFight ? clearAction() : this;
+    return stopped.copyWith(clearCombatEvent: true);
+  }
+
+  /// Starts fighting through [area], an active area of the running combat
+  /// event: its rolled number of monsters drawn from the area, then the
+  /// stage's boss if it is the last area left
+  /// (`CombatManager.selectEventArea`).
+  ///
+  /// Throws [StateError] if no event is running, a passive is still to be
+  /// picked, [area] isn't active this stage, or its entry requirements
+  /// aren't met.
+  GlobalState startCombatEventArea(SlayerArea area, {required Random random}) {
+    final eventState = combatEvent;
+    if (eventState == null) throw StateError('No combat event is running');
+    if (eventState.isChoosingPassive) {
+      throw StateError('Pick an event passive before fighting');
     }
-    return null;
+    if (!eventState.isAreaActive(area.id)) {
+      throw StateError('${area.name} is not active in this event stage');
+    }
+    _requireSkillUnlocked(Skill.slayer);
+    _requireEntryRequirements(area);
+    final event = registries.combat.eventById(eventState.eventId);
+    return _startSequence(
+      type: SequenceType.event,
+      id: area.id,
+      monsterIds: eventState.rollAreaMonsters(
+        event,
+        area.id,
+        area.monsterIds,
+        random,
+      ),
+    );
   }
 
   /// Starts combat with a monster in a slayer area.
@@ -6068,6 +6197,8 @@ class GlobalState {
     Gravestone? gravestone,
     Set<Skill>? purchasedSkills,
     DateTime? updatedAt,
+    CombatEventState? combatEvent,
+    bool clearCombatEvent = false,
   }) {
     if (clearActiveActivity && activeActivity != null) {
       throw StateError('Cannot both set and clear activeActivity');
@@ -6077,6 +6208,9 @@ class GlobalState {
     }
     if (clearTimeAway && timeAway != null) {
       throw StateError('Cannot both set and clear timeAway');
+    }
+    if (clearCombatEvent && combatEvent != null) {
+      throw StateError('Cannot both set and clear combatEvent');
     }
     return GlobalState(
       registries: registries,
@@ -6130,6 +6264,7 @@ class GlobalState {
       gameMode: gameMode,
       gravestone: gravestone ?? this.gravestone,
       purchasedSkills: purchasedSkills ?? this.purchasedSkills,
+      combatEvent: clearCombatEvent ? null : (combatEvent ?? this.combatEvent),
     );
   }
 

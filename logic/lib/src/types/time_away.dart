@@ -35,6 +35,10 @@ enum ActionStopReason {
   /// A dungeon or stronghold was cleared and won't restart (Into the Mist,
   /// or [GameplaySetting.autoRestartDungeon] off).
   sequenceComplete,
+
+  /// Cleared a combat event area; Melvor stops combat after its last
+  /// monster.
+  combatEventAreaComplete,
 }
 
 class LevelChange {

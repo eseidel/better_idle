@@ -10,6 +10,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ItemCost, ShopRequirement;
 import 'package:logic/src/state.dart' show CombatType;
 import 'package:logic/src/types/drop.dart';
+import 'package:logic/src/types/modifier.dart' show ModifierDataSet;
 import 'package:meta/meta.dart';
 
 /// Combat stats for a player or monster.
@@ -588,6 +589,7 @@ class Dungeon implements CombatZone {
     this.entryRequirements = const [],
     this.bossOnlyPassiveIds = const [],
     this.nonBossPassiveIds = const [],
+    this.eventId,
   });
 
   factory Dungeon.fromJson(
@@ -663,6 +665,13 @@ class Dungeon implements CombatZone {
             defaultNamespace: namespace,
           ),
       ],
+      eventId: switch (json['eventID']) {
+        final String raw => MelvorId.fromJsonWithNamespace(
+          raw,
+          defaultNamespace: namespace,
+        ),
+        _ => null,
+      },
     );
   }
 
@@ -705,6 +714,129 @@ class Dungeon implements CombatZone {
   /// Whether the run waits before each boss until the player resumes it
   /// (Melvor: `Dungeon.pauseOnBosses`, `CombatManager.spawnEnemy`).
   final bool pauseOnBosses;
+
+  /// The [CombatEvent] selecting this dungeon starts instead of a run, e.g.
+  /// Impending Darkness. Melvor: `Dungeon.event`, which
+  /// `CombatManager.selectDungeon` starts in place of the fight.
+  final MelvorId? eventId;
+}
+
+/// A multi-stage combat event fought across slayer areas: Impending
+/// Darkness, the only one. Melvor: `CombatEvent` (combatManager.js).
+@immutable
+class CombatEvent {
+  const CombatEvent({
+    required this.id,
+    required this.itemRewardIds,
+    required this.petId,
+    required this.slayerAreaIds,
+    required this.passiveSelectionIds,
+    required this.enemyPassiveIds,
+    required this.bossPassiveIds,
+    required this.firstBossMonsterId,
+    required this.finalBossMonsterId,
+  });
+
+  factory CombatEvent.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    MelvorId id(dynamic raw) => MelvorId.fromJsonWithNamespace(
+      raw as String,
+      defaultNamespace: namespace,
+    );
+    List<MelvorId> ids(String key) => [
+      for (final raw in json[key] as List<dynamic>? ?? const []) id(raw),
+    ];
+    return CombatEvent(
+      id: id(json['id']),
+      itemRewardIds: ids('itemRewardIDs'),
+      petId: id(json['petID']),
+      slayerAreaIds: ids('slayerAreaIDs'),
+      passiveSelectionIds: ids('passiveSelectionIDs'),
+      enemyPassiveIds: ids('enemyPassives'),
+      bossPassiveIds: ids('bossPassives'),
+      firstBossMonsterId: id(json['firstBossMonster']),
+      finalBossMonsterId: id(json['finalBossMonster']),
+    );
+  }
+
+  /// The passive that makes slayer area effects stronger during the event
+  /// (`CombatManager.getAreaEffectMagnitude`).
+  static const strongerAreaEffectsPassiveId = MelvorId(
+    'melvorF:EventPassive12',
+  );
+
+  /// How much [strongerAreaEffectsPassiveId] adds to an area effect's
+  /// magnitude.
+  static const strongerAreaEffectsBonus = 5;
+
+  final MelvorId id;
+
+  /// The item each stage grants when its last area is cleared, in stage
+  /// order. The event has one stage per reward.
+  final List<MelvorId> itemRewardIds;
+
+  /// The pet unlocked by finishing the last stage.
+  final MelvorId petId;
+
+  /// The slayer areas every stage is fought across.
+  final List<MelvorId> slayerAreaIds;
+
+  /// The combat passives the player picks enemy buffs from, one per stage.
+  final List<MelvorId> passiveSelectionIds;
+
+  /// Passives every event monster gets except the two bosses.
+  final List<MelvorId> enemyPassiveIds;
+
+  /// Passives the last regular monster of each area gets.
+  final List<MelvorId> bossPassiveIds;
+
+  /// The boss that ends every stage but the last.
+  final MelvorId firstBossMonsterId;
+
+  /// The boss that ends the last stage.
+  final MelvorId finalBossMonsterId;
+
+  /// The enemy passive Melvor builds in code rather than data, because it
+  /// grows with the event's stage.
+  static const controlledAfflictionId = MelvorId(
+    'melvorF:ControlledAffliction',
+  );
+
+  /// Controlled Affliction at [stage]: +50 flat max hitpoints and a 30%
+  /// chance to inflict Affliction, growing by 50 and 5% each stage.
+  /// Melvor: `ControlledAffliction` (passives.js).
+  static CombatPassive controlledAffliction(int stage) =>
+      _controlledAffliction[stage] ??= CombatPassive(
+        id: controlledAfflictionId,
+        name: 'Controlled Affliction',
+        modifiers: ModifierDataSet.fromJson({
+          'flatMaxHitpoints': 50 * (stage + 1),
+        }, namespace: 'melvorD'),
+        applicators: [
+          EffectApplicator.fromJson({
+            'effectID': 'melvorD:Affliction',
+            'chance': 30 + 5 * stage,
+          }, namespace: 'melvorD'),
+        ],
+      );
+
+  // Memoized so every fight at a stage sees the same passive object, and
+  // monster stats cached by passive stay cached.
+  static final _controlledAffliction = <int, CombatPassive>{};
+
+  /// How many stages the event has.
+  int get stageCount => itemRewardIds.length;
+
+  /// Whether [monsterId] is one of the event's bosses.
+  bool isBoss(MelvorId monsterId) =>
+      monsterId == firstBossMonsterId || monsterId == finalBossMonsterId;
+
+  /// The boss closing [stage]: [finalBossMonsterId] on the last stage,
+  /// [firstBossMonsterId] before it (`CombatManager.loadNextEnemy`).
+  MelvorId bossForStage(int stage) =>
+      stage == stageCount - 1 ? finalBossMonsterId : firstBossMonsterId;
 }
 
 /// Registry for dungeons.
@@ -930,8 +1062,10 @@ class CombatRegistry {
     required this.strongholds,
     this.randomMonsterPools = const {},
     CombatAreaCategories? areaCategories,
+    List<CombatEvent> events = const [],
   }) : _monsters = monsters,
-       areaCategories = areaCategories ?? CombatAreaCategories.none {
+       areaCategories = areaCategories ?? CombatAreaCategories.none,
+       _events = {for (final event in events) event.id: event} {
     _byId = {for (final m in _monsters) m.id.localId: m};
   }
 
@@ -984,6 +1118,21 @@ class CombatRegistry {
   /// The category each combat area, slayer area, dungeon and stronghold is
   /// listed under.
   final CombatAreaCategories areaCategories;
+
+  final Map<MelvorId, CombatEvent> _events;
+
+  /// All combat events.
+  Iterable<CombatEvent> get events => _events.values;
+
+  /// Looks up a combat event by ID.
+  /// Throws [StateError] if the event is not found.
+  CombatEvent eventById(MelvorId id) =>
+      _events[id] ?? (throw StateError('Missing combat event with id: $id'));
+
+  /// The dungeon that starts [event], whose completion count finishing the
+  /// event raises (`CombatManager.increaseEventProgress`), or null.
+  Dungeon? dungeonForEvent(CombatEvent event) =>
+      dungeons.all.where((dungeon) => dungeon.eventId == event.id).firstOrNull;
 
   /// All monsters.
   List<CombatAction> get monsters => _monsters;

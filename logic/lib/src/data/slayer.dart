@@ -191,8 +191,10 @@ class SlayerAreaEffect {
   /// Whether the effect does anything.
   bool get isEmpty => modifiers.modifiers.isEmpty && applicator == null;
 
-  /// The magnitude once the player's [negation] is taken off, never below 0.
-  int magnitudeAfter(num negation) => max(0, magnitude - negation.toInt());
+  /// The magnitude, raised by [bonus], once the player's [negation] is
+  /// taken off, never below 0 (`CombatManager.getAreaEffectMagnitude`).
+  int magnitudeAfter(num negation, {int bonus = 0}) =>
+      max(0, magnitude + bonus - negation.toInt());
 
   /// This effect at [magnitude] as a passive for the enemies in [area].
   ///
