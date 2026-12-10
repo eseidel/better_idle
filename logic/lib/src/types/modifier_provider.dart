@@ -490,11 +490,8 @@ class ModifierProvider with ModifierAccessors {
 
     // --- Slayer area effect modifiers ---
     // Applied when fighting in a slayer area with a player-targeting effect.
-    if (slayerAreaEffect != null) {
-      final sign = slayerAreaEffect!.modifiers[name];
-      if (sign != null) {
-        total += sign * slayerAreaEffect!.magnitude;
-      }
+    if (slayerAreaEffect case final effect?) {
+      total += sumOf(effect.modifiers) * effect.magnitude;
     }
 
     return total;

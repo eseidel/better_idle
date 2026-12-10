@@ -560,11 +560,28 @@ class MonsterCombatStats extends Stats {
   ///
   /// The result depends only on immutable monster data, so it is computed
   /// once per monster and cached; the combat loop calls this every attack.
-  factory MonsterCombatStats.fromAction(CombatAction action) =>
-      _cache[action] ??= MonsterCombatStats._compute(
+  ///
+  /// [areaPassives] are the passives the fight's area adds
+  /// ([GlobalState.enemyAreaPassives]); stats are cached per monster and
+  /// set of area passives.
+  factory MonsterCombatStats.fromAction(
+    CombatAction action, {
+    List<CombatPassive> areaPassives = const [],
+  }) {
+    if (areaPassives.isEmpty) {
+      return _cache[action] ??= MonsterCombatStats._compute(
         action,
         MonsterModifiers(action.passives).call,
       );
+    }
+    return _areaCache[_MonsterKey(
+      action,
+      areaPassives,
+    )] ??= MonsterCombatStats._compute(
+      action,
+      MonsterModifiers([...action.passives, ...areaPassives]).call,
+    );
+  }
 
   /// Stats of [action] with the modifiers of its active [effects] too.
   ///
@@ -572,13 +589,19 @@ class MonsterCombatStats extends Stats {
   /// effects do, so stats are not recomputed every attack.
   factory MonsterCombatStats.withEffects(
     CombatAction action,
-    EffectContributions effects,
-  ) {
-    if (effects.modifiers.isEmpty) return MonsterCombatStats.fromAction(action);
-    final byAction = _effectCache[effects] ??= {};
-    return byAction[action] ??= MonsterCombatStats._compute(
+    EffectContributions effects, {
+    List<CombatPassive> areaPassives = const [],
+  }) {
+    if (effects.modifiers.isEmpty) {
+      return MonsterCombatStats.fromAction(action, areaPassives: areaPassives);
+    }
+    final byMonster = _effectCache[effects] ??= {};
+    return byMonster[_MonsterKey(
       action,
-      MonsterModifiers(action.passives, effects).call,
+      areaPassives,
+    )] ??= MonsterCombatStats._compute(
+      action,
+      MonsterModifiers([...action.passives, ...areaPassives], effects).call,
     );
   }
 
@@ -703,7 +726,8 @@ class MonsterCombatStats extends Stats {
   }
 
   static final _cache = Expando<MonsterCombatStats>('MonsterCombatStats');
-  static final _effectCache = Expando<Map<CombatAction, MonsterCombatStats>>(
+  static final _areaCache = <_MonsterKey, MonsterCombatStats>{};
+  static final _effectCache = Expando<Map<_MonsterKey, MonsterCombatStats>>(
     'MonsterCombatStats.withEffects',
   );
 
@@ -728,6 +752,36 @@ class MonsterCombatStats extends Stats {
   /// The mean of the three evasion ratings (Character.computeEvasion).
   double get averageEvasion =>
       (meleeEvasion + rangedEvasion + magicEvasion) / 3;
+}
+
+/// A monster and the passives its area adds, as a stats cache key. Area
+/// passives come from the registry or are memoized, so they compare by
+/// identity.
+@immutable
+class _MonsterKey {
+  const _MonsterKey(this.action, this.areaPassives);
+
+  final CombatAction action;
+  final List<CombatPassive> areaPassives;
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! _MonsterKey || !identical(action, other.action)) {
+      return false;
+    }
+    final theirs = other.areaPassives;
+    if (areaPassives.length != theirs.length) return false;
+    for (var i = 0; i < areaPassives.length; i++) {
+      if (!identical(areaPassives[i], theirs[i])) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    identityHashCode(action),
+    Object.hashAll(areaPassives.map(identityHashCode)),
+  );
 }
 
 /// A monster's modifiers: its passives' plus its active effects'.

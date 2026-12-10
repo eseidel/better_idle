@@ -386,7 +386,9 @@ void main() {
     test('reduces slayer area effect magnitude', () {
       // Find a slayer area with a player-targeting effect.
       final area = testRegistries.slayer.areas.all.firstWhere(
-        (a) => a.areaEffect != null && a.areaEffect!.target == 'Player',
+        (a) =>
+            a.areaEffect != null &&
+            a.areaEffect!.target == AreaEffectTarget.player,
       );
       final effect = area.areaEffect!;
       expect(effect.magnitude, greaterThan(0));
@@ -428,7 +430,7 @@ void main() {
       );
 
       // Check one of the area effect modifier names.
-      final effectModName = effect.modifiers.keys.first;
+      final effectModName = effect.modifiers.modifiers.first.name;
 
       final contextWithout = stateWithout.buildCombatConditionContext(
         enemyAction: monster,

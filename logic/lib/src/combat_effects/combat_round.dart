@@ -29,11 +29,15 @@ class CombatRound {
     required int monsterHp,
     required Random random,
   }) {
+    final state = builder.state;
+    final areaPassives = state.enemyAreaPassives(action);
+    _passives = areaPassives.isEmpty
+        ? action.passives
+        : [...action.passives, ...areaPassives];
     _quiet =
         effects.isEmpty &&
-        action.passives.every((passive) => passive.applicators.isEmpty);
+        _passives.every((passive) => passive.applicators.isEmpty);
     final registry = builder.registries.combatEffects;
-    final state = builder.state;
     _playerEffects = EffectContributions.of(effects.player, registry);
     player = PlayerCombatant(
       state,
@@ -45,9 +49,10 @@ class CombatRound {
     monster = MonsterCombatant(
       action,
       MonsterModifiers(
-        action.passives,
+        _passives,
         EffectContributions.of(effects.monster, registry),
       ),
+      areaPassives: areaPassives,
     );
     battle = EffectBattle(
       registry: registry,
@@ -72,6 +77,9 @@ class CombatRound {
   late final MonsterCombatant monster;
   late final EffectBattle battle;
   late final EffectContributions _playerEffects;
+
+  /// The monster's own passives and those its area adds.
+  late final List<CombatPassive> _passives;
 
   /// No effects are active and nothing can apply one this round.
   late final bool _quiet;
@@ -117,7 +125,7 @@ class CombatRound {
     EffectSource source = otherSource,
   }) {
     if (side == CombatSide.monster) {
-      for (final passive in action.passives) {
+      for (final passive in _passives) {
         for (final applicator in passive.applicators) {
           if (applicator.appliesWhen != trigger) continue;
           battle.processApplicator(side, applicator, source: source);

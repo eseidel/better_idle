@@ -346,6 +346,18 @@ class ModifierDataSet extends Equatable {
 
   final List<ModifierData> modifiers;
 
+  /// Every entry's value times [multiplier], scopes kept.
+  ModifierDataSet scaled(num multiplier) => ModifierDataSet([
+    for (final modifier in modifiers)
+      ModifierData(
+        name: modifier.name,
+        entries: [
+          for (final entry in modifier.entries)
+            ModifierEntry(value: entry.value * multiplier, scope: entry.scope),
+        ],
+      ),
+  ]);
+
   /// Get modifier by name, or null if not found.
   ModifierData? byName(String name) {
     for (final mod in modifiers) {

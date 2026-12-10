@@ -829,6 +829,18 @@ class EffectApplicator {
     );
   }
 
+  /// This applicator with its [chance] times [multiplier], as Melvor merges
+  /// one onto a character (`EffectApplicator.clone`).
+  EffectApplicator scaled(num multiplier) => EffectApplicator(
+    selection: selection,
+    chance: chance * multiplier,
+    condition: condition,
+    appliesWhen: appliesWhen,
+    targetOverride: targetOverride,
+    bypassBarrier: bypassBarrier,
+    applyEffectWhenMerged: applyEffectWhenMerged,
+  );
+
   final EffectSelection selection;
 
   /// Percent chance to apply.
