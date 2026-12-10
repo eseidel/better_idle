@@ -126,6 +126,22 @@ class EffectContributions {
   bool get isEmpty =>
       modifiers.isEmpty && applicators.isEmpty && prayerMultiplier == 0;
 
+  /// Whether [other] gives the same [modifiers] in the same [groups].
+  /// Effects whose turns or stacks change without changing what they add
+  /// give new contributions that are the same in this sense.
+  bool sameModifiersAs(EffectContributions other) {
+    if (identical(this, other)) return true;
+    if (modifiers.length != other.modifiers.length ||
+        groups.length != other.groups.length ||
+        !groups.containsAll(other.groups)) {
+      return false;
+    }
+    for (var i = 0; i < modifiers.length; i++) {
+      if (modifiers[i] != other.modifiers[i]) return false;
+    }
+    return true;
+  }
+
   /// Sum of modifier [name]'s entries that are unscoped or scoped to one of
   /// [effectGroups] and to [damageType].
   num modifier(

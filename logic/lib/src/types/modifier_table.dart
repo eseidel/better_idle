@@ -131,6 +131,39 @@ class ModifierQuery {
 
     return true;
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ModifierQuery &&
+      other.skillId == skillId &&
+      other.actionId == actionId &&
+      other.itemId == itemId &&
+      other.categoryId == categoryId &&
+      other.currencyId == currencyId &&
+      other.anyCurrency == anyCurrency &&
+      other.realm == realm &&
+      other.damageType == damageType &&
+      _sameSet(other.subcategoryIds, subcategoryIds) &&
+      _sameSet(other.effectGroups, effectGroups);
+
+  @override
+  int get hashCode => Object.hash(
+    skillId,
+    actionId,
+    itemId,
+    categoryId,
+    currencyId,
+    anyCurrency,
+    realm,
+    damageType,
+    subcategoryIds.length,
+    effectGroups.length,
+  );
+
+  // The sets nearly always come from the registries, so identity settles
+  // most comparisons.
+  static bool _sameSet(Set<MelvorId> a, Set<MelvorId> b) =>
+      identical(a, b) || (a.length == b.length && a.containsAll(b));
 }
 
 /// The entries for one modifier name: unscoped values pre-summed, scoped
@@ -167,7 +200,8 @@ class _Bucket {
 /// query or on live state and stay in the provider: mastery and the mastery
 /// pool (which action, and its level), the potion for the skill, summoning
 /// tablets and synergies (relevance to the skill or combat style), agility
-/// obstacles (halving their negatives depends on obstacle mastery), prayers,
+/// obstacles (halving their negatives depends on obstacle mastery, so they
+/// are indexed here but summed by the provider), prayers,
 /// auras, the slayer area effect, and every conditional modifier, gear's
 /// included, so HP% and enemy HP% conditions are evaluated on each lookup.
 ///
@@ -180,7 +214,8 @@ class ModifierTable {
     this.itemSynergies,
     this.enemyModifiers,
     this.applicators,
-  );
+    this._obstacleEntries,
+  ) : _conditionalsByName = _indexByName(gearConditionalModifiers);
 
   /// Builds the table from the main player's [sources].
   factory ModifierTable.build(Registries registries, ModifierSources sources) {
@@ -271,6 +306,7 @@ class ModifierTable {
           ...registries.pets.byId(petId).combatEffects,
       ],
       gearSlots: gearSlots,
+      obstacleEntries: _activeObstacleEntries(registries, agility),
     );
   }
 
@@ -288,6 +324,7 @@ class ModifierTable {
     Iterable<ModifierData> enemyModifiers = const [],
     Iterable<EffectApplicator> applicators = const [],
     Iterable<ConditionalModifier> conditionalModifiers = const [],
+    Map<String, List<ObstacleModifierEntry>> obstacleEntries = const {},
   }) {
     final buckets = <String, _Bucket>{};
     void addAll(Iterable<ModifierData> modifiers) {
@@ -342,7 +379,55 @@ class ModifierTable {
       synergies,
       List.unmodifiable(enemy),
       MergedApplicator.mergeAll(allApplicators),
+      obstacleEntries,
     );
+  }
+
+  /// The entries of every active agility obstacle, by modifier name. An
+  /// obstacle is active when it and every slot before it are built
+  /// (Melvor: agility.js forEachActiveObstacle), in every realm's course.
+  static Map<String, List<ObstacleModifierEntry>> _activeObstacleEntries(
+    Registries registries,
+    AgilityState agility,
+  ) {
+    final index = <String, List<ObstacleModifierEntry>>{};
+    for (final course in agility.courses.values) {
+      final activeObstacles = course.activeObstacleCount;
+      for (var slot = 0; slot < activeObstacles; slot++) {
+        final obstacleId = course.obstacleInSlot(slot)!.localId;
+        final obstacle = registries.agility.byId(obstacleId);
+        if (obstacle == null) continue;
+        for (final modifier in obstacle.modifiers.modifiers) {
+          final definition = registries.modifierMetadata.byId(modifier.name);
+          final entries = index[modifier.name] ??= [];
+          for (final entry in modifier.entries) {
+            entries.add((
+              obstacleId: obstacleId,
+              entry: entry,
+              // Melvor (agility.js, obstacle negative multiplier) halves
+              // the entries that hurt the player (`isNegative`), whatever
+              // their sign.
+              harmful: definition?.isHarmful(entry.value) ?? entry.value < 0,
+            ));
+          }
+        }
+      }
+    }
+    return index;
+  }
+
+  static Map<String, List<ConditionalModifier>> _indexByName(
+    List<ConditionalModifier> conditionals,
+  ) {
+    final index = <String, List<ConditionalModifier>>{};
+    for (final conditional in conditionals) {
+      for (final name in {
+        for (final modifier in conditional.modifiers.modifiers) modifier.name,
+      }) {
+        (index[name] ??= []).add(conditional);
+      }
+    }
+    return index;
   }
 
   final Map<String, _Bucket> _buckets;
@@ -366,7 +451,30 @@ class ModifierTable {
 
   /// The total of modifier [name] that applies to [query].
   num sum(String name, ModifierQuery query) => _buckets[name]?.sum(query) ?? 0;
+
+  final Map<String, List<ConditionalModifier>> _conditionalsByName;
+
+  /// Those of [gearConditionalModifiers] that give modifier [name].
+  List<ConditionalModifier> conditionalModifiersGiving(String name) =>
+      _conditionalsByName[name] ?? const [];
+
+  final Map<String, List<ObstacleModifierEntry>> _obstacleEntries;
+
+  /// The entries for modifier [name] of the active agility obstacles. They
+  /// are not summed in [sum] because a harmful one is halved by
+  /// `halveAgilityObstacleNegatives`, which comes from the obstacle's
+  /// mastery; the provider resolves that.
+  List<ObstacleModifierEntry> obstacleEntries(String name) =>
+      _obstacleEntries[name] ?? const [];
 }
+
+/// One entry of an active agility obstacle's modifiers: the obstacle (its
+/// local id), the entry, and whether it hurts the player.
+typedef ObstacleModifierEntry = ({
+  MelvorId obstacleId,
+  ModifierEntry entry,
+  bool harmful,
+});
 
 /// What the main player's [ModifierTable] is built from: the parts of the
 /// game state that give global modifiers.
