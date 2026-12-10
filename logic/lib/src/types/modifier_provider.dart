@@ -411,9 +411,12 @@ class ModifierProvider with ModifierAccessors {
     }
 
     // --- Potion modifiers ---
-    if (skillId != null) {
-      final potion = _activePotionModifiers(skillId);
-      if (potion != null) total += sumOf(potion);
+    // Every active potion applies, whatever the query's skill: Melvor's
+    // PotionManager.computeProvidedStats adds them all to the player, and
+    // each potion's entries carry their own scopes. So a combat potion,
+    // selected for Combat, applies to the fight's unscoped queries.
+    for (final potion in _activePotionModifiers) {
+      total += sumOf(potion);
     }
 
     // --- Agility obstacle modifiers ---
@@ -560,25 +563,15 @@ class ModifierProvider with ModifierAccessors {
     return _tablets = tablets;
   }
 
-  bool _potionResolved = false;
-  MelvorId? _potionKey;
-  ModifierDataSet? _potion;
-
-  /// The modifiers of the potion selected for [skillId], while it has
-  /// charges or potions left.
-  ModifierDataSet? _activePotionModifiers(MelvorId skillId) {
-    if (_potionResolved && _potionKey == skillId) return _potion;
-    ModifierDataSet? potion;
-    final potionId = selectedPotions[skillId];
-    if (potionId != null &&
-        (inventory.countById(potionId) > 0 ||
-            (potionChargesUsed[skillId] ?? 0) > 0)) {
-      potion = registries.items.byId(potionId).modifiers;
-    }
-    _potionResolved = true;
-    _potionKey = skillId;
-    return _potion = potion;
-  }
+  /// The modifiers of every selected potion that still has charges or
+  /// bottles left, resolved once per provider.
+  late final List<ModifierDataSet> _activePotionModifiers = [
+    for (final MapEntry(key: skillId, value: potionId)
+        in selectedPotions.entries)
+      if (inventory.countById(potionId) > 0 ||
+          (potionChargesUsed[skillId] ?? 0) > 0)
+        registries.items.byId(potionId).modifiers,
+  ];
 
   /// Halves a negative modifier value if halveAgilityObstacleNegatives is
   /// active for the given obstacle. Uses a separate getModifier call; since

@@ -1531,6 +1531,12 @@ class GlobalState {
     };
   }
 
+  /// The skill whose potion the current activity drinks: Combat for any
+  /// fight, since Melvor keys combat potions to the Combat action rather
+  /// than a combat skill, otherwise [activeSkill].
+  Skill? potionSkill() =>
+      activeActivity is CombatActivity ? Skill.combat : activeSkill();
+
   /// Returns the number of unique item types (slots) used in inventory.
   int get inventoryUsed => inventory.items.length;
 
