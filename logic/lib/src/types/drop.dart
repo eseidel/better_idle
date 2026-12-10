@@ -152,6 +152,19 @@ class FishingSpecialDrop extends DropChance {
   const FishingSpecialDrop(super.child, {required super.rate});
 }
 
+/// The random gem roll of a mining swing, tagged for modifier handling.
+///
+/// Wraps the global random gem table with the base chance (1%). The
+/// miningGemChance and offItemChance modifiers raise the effective rate
+/// (Melvor: `Mining.getRockGemChance`).
+@immutable
+class MiningGemDrop extends DropChance {
+  const MiningGemDrop(super.child, {super.rate = baseRate});
+
+  /// Base chance of a gem per swing, before modifiers.
+  static const double baseRate = 0.01;
+}
+
 /// Calculates drop chance based on player progress.
 ///
 /// Different implementations handle fixed chances vs scaling with level/mastery.

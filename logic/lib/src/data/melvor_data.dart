@@ -1712,10 +1712,6 @@ DropsRegistry buildDropsRegistry(
   }
   final skillDrops = parseSkillDrops(skillDataById);
 
-  // Mining gems: 1% chance to roll the gem table, only for rocks with
-  // giveGems: true (ores give gems, essence does not).
-  final miningGems = DropChance(randomGems, rate: 0.01);
-
   // Fishing junk and special drop tables (shared across all areas).
   final fishingEntries = skillDataById['melvorD:Fishing'];
   final fishingJunk = parseFishingJunk(fishingEntries);
@@ -1723,7 +1719,7 @@ DropsRegistry buildDropsRegistry(
 
   return DropsRegistry(
     skillDrops,
-    miningGems: miningGems,
+    randomGems: randomGems,
     fishingJunk: fishingJunk,
     fishingSpecial: fishingSpecial,
   );

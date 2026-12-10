@@ -119,12 +119,28 @@ class SmithingRegistry {
        _categories = categories {
     _byId = {for (final a in _actions) a.id.localId: a};
     _categoryById = {for (final c in _categories) c.id: c};
+    // Smelting recipes (the bar categories) tell which bar an ore becomes.
+    _barForOre = {};
+    for (final action in _actions) {
+      if (!_barCategories.contains(action.categoryId)) continue;
+      for (final inputId in action.inputs.keys) {
+        if (inputId == _coalOre || !inputId.localId.contains('_Ore')) continue;
+        _barForOre.putIfAbsent(inputId, () => action.productId);
+      }
+    }
   }
+
+  static final _barCategories = {
+    const MelvorId('melvorD:Bars'),
+    const MelvorId('melvorItA:AbyssalBars'),
+  };
+  static const _coalOre = MelvorId('melvorD:Coal_Ore');
 
   final List<SmithingAction> _actions;
   final List<SmithingCategory> _categories;
   late final Map<MelvorId, SmithingAction> _byId;
   late final Map<MelvorId, SmithingCategory> _categoryById;
+  late final Map<MelvorId, MelvorId> _barForOre;
 
   /// All smithing actions.
   List<SmithingAction> get actions => _actions;
@@ -134,6 +150,10 @@ class SmithingRegistry {
 
   /// Look up a smithing action by its local ID.
   SmithingAction? byId(MelvorId localId) => _byId[localId];
+
+  /// The bar smelted from [oreId] (never coal), or null when the item is not
+  /// an ore with a bar. Melvor keeps the same ore to bar map.
+  MelvorId? barForOre(MelvorId oreId) => _barForOre[oreId];
 
   /// Returns a smithing category by ID, or null if not found.
   SmithingCategory? categoryById(MelvorId id) => _categoryById[id];

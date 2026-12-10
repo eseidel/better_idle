@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/farming_background.dart';
+import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/passive_cooking.dart';
 import 'package:meta/meta.dart';
 
@@ -871,6 +872,12 @@ bool rollAndCollectDrops(
       if (random.nextDouble() < effectiveRate) {
         itemStack = drop.child.roll(registries.items, random);
       }
+    } else if (drop is MiningGemDrop) {
+      // miningGemChance adds percentage points to the 1% gem chance.
+      final gemRate = drop.rate + modifiers.miningGemChance / 100.0;
+      if (random.nextDouble() < gemRate) {
+        itemStack = drop.child.roll(registries.items, random);
+      }
     } else {
       // For other Droppable types (DropTable, DropChance), use base roll
       itemStack = drop.roll(registries.items, random);
@@ -913,6 +920,11 @@ bool rollAndCollectDrops(
         allItemsAdded = false;
       }
     }
+  }
+
+  // Items that modifiers add on top of the action's own drops.
+  if (!rollModifierRewards(builder, action, modifiers, random)) {
+    allItemsAdded = false;
   }
 
   // Roll mastery token drop (separate from other drops, not affected by
