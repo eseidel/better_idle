@@ -183,6 +183,17 @@ void main() {
       );
     });
 
+    test("a producer's level does not starve its consumer (#874)", () {
+      // Fishing runs first each round and reached each Fishing level with
+      // its share; ending the round there left cooking unrun, so the
+      // controller fished twice the plan's Raw Sardine and ran 18% long.
+      const goal = ReachSkillLevelGoal(Skill.cooking, 30);
+      final run = runStrategy(fresh, goal, random: Random(42));
+      expect(run.goalReached, isTrue, reason: run.failure);
+      final planned = run.plan!.projection.ticks;
+      expect(run.ticks, closeTo(planned, planned * 0.08));
+    });
+
     test('buys inputs the shop sells and earns the GP for them (#787)', () {
       const goal = ReachSkillLevelGoal(Skill.crafting, 10);
       final run = runStrategy(fresh, goal, random: Random(1));

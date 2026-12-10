@@ -4,13 +4,13 @@
 /// The policy comes from the stage LP. Each round solves the LP from the
 /// current state and plays its actions in turn on the engine, each for its
 /// time share of a round (producers before the actions that use their
-/// output). A round ends early at an event that changes rates: a trained
-/// skill reaching an unlock level, or the next planned investment becoming
-/// affordable once the surplus is sold. Then the controller sells, buys and
-/// solves again. An investment that costs items (agility obstacles) gets a
-/// round of its own that makes them, from the stage LP for those items.
-/// Inventory pressure and deaths are handled by the policy (sell
-/// the surplus, restart the action), not by replanning.
+/// output). A trained skill reaching an unlock level stops its own actions
+/// while the others finish their shares; the round ends early when the next
+/// planned investment becomes affordable once the surplus is sold. Then the
+/// controller sells, buys and solves again. An investment that costs items
+/// (agility obstacles) gets a round of its own that makes them, from the
+/// stage LP for those items. Inventory pressure and deaths are handled by
+/// the policy (sell the surplus, restart the action), not by replanning.
 library;
 
 import 'dart:math';
@@ -205,15 +205,20 @@ StrategicRun runStrategy(
     ].reduce(min);
     final boundaries = _boundaries(s, goal, solution, pending);
     next = cheapestEligible(s, pending);
-    bool stop(GlobalState now) =>
-        boundaries.entries.any(
-          (b) => now.skillState(b.key).skillLevel >= b.value,
-        ) ||
-        (making.isNotEmpty
-            ? _holds(now, making)
-            : next != null &&
-                  next.purchase != waiting &&
-                  now.gp + _surplusValue(now, keep) >= next.cost);
+    // A level that changes a skill's rates stops that skill's actions; the
+    // rest still run their shares. Ending the round there instead starved
+    // a consumer behind its producer: fishing reached each Fishing level
+    // before cooking ran, round after round (#874).
+    bool levelReached(GlobalState now, Skill skill) {
+      final level = boundaries[skill];
+      return level != null && now.skillState(skill).skillLevel >= level;
+    }
+
+    bool ready(GlobalState now) => making.isNotEmpty
+        ? _holds(now, making)
+        : next != null &&
+              next.purchase != waiting &&
+              now.gp + _surplusValue(now, keep) >= next.cost;
 
     var progressed = false;
     for (final MapEntry(key: action, value: share) in _producersFirst(
@@ -226,6 +231,9 @@ StrategicRun runStrategy(
         2 * s.meanDurationWithModifiers(action),
         (share / solution.ticks * round).round(),
       );
+      if (levelReached(s, action.skill)) continue;
+      bool stop(GlobalState now) =>
+          levelReached(now, action.skill) || ready(now);
       s = _buyInputs(s, action, budget, solution.bought, keep);
       final ran = _run(s, action, budget, stop, random);
       if (ran == null) continue;
@@ -240,7 +248,7 @@ StrategicRun runStrategy(
       ticks += ran.ticks;
       if (ran.ticks > 0) progressed = true;
       if (s.inventoryUsed >= s.inventoryCapacity - 1) s = _sell(s, keep);
-      if (stop(s)) break;
+      if (ready(s)) break;
     }
     idleRounds = progressed ? 0 : idleRounds + 1;
     if (idleRounds >= 3) {
