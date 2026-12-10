@@ -121,6 +121,8 @@ class ModifierTable {
       if (entry.value <= 0) continue;
       final purchase = registries.shop.byId(entry.key);
       if (purchase == null) continue;
+      // Raid upgrades belong to the raid player only.
+      if (registries.shop.isGolbinRaidPurchase(purchase)) continue;
       addAll(purchase.contains.modifiers.modifiers);
     }
 

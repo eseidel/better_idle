@@ -38,7 +38,10 @@ num _naiveSum(GlobalState s, String name, ModifierQuery q) {
   }
 
   for (final MapEntry(:key, :value) in s.shop.purchaseCounts.entries) {
-    if (value > 0) add(r.shop.byId(key)!.contains.modifiers.modifiers);
+    final purchase = r.shop.byId(key)!;
+    if (value > 0 && !r.shop.isGolbinRaidPurchase(purchase)) {
+      add(purchase.contains.modifiers.modifiers);
+    }
   }
   for (final id in s.unlockedPets) {
     add(r.pets.byId(id).modifiers.modifiers);
@@ -244,6 +247,26 @@ void main() {
           );
         }
       }
+    });
+  });
+
+  group('Golbin Raid purchases', () {
+    test('do not apply to the main player', () {
+      // Faster Spawns is a raid upgrade: Shop.computeProvidedStats keeps
+      // raid categories in raidStats, so main combat respawns are unchanged.
+      final state = GlobalState.test(
+        testRegistries,
+        shop: ShopState(
+          purchaseCounts: {const MelvorId('melvorD:FasterSpawns'): 5},
+        ),
+      );
+      expect(
+        state.modifierTable.sum(
+          'flatMonsterRespawnInterval',
+          const ModifierQuery(),
+        ),
+        0,
+      );
     });
   });
 
