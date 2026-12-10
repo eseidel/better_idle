@@ -85,4 +85,48 @@ void main() {
     consumeTicks(builder, 300, random: FixedRandom(0));
     expect(builder.state.summoning.marksFor(golbinThief.productId), 1);
   });
+
+  // Thieving.actionRewards calls addCommonRewards, which rolls marks, only
+  // for a successful pickpocket.
+  group('pickpocketing the Man', () {
+    int marksAfterOneAttempt(Random random) {
+      final man = testRegistries.thievingAction('Man');
+      final state = GlobalState.test(
+        testRegistries,
+        skillStates: summoning99,
+      ).startAction(man, random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, ticksFromDuration(man.minDuration), random: random);
+      final leprechaun = testRegistries.summoning.byId(
+        const MelvorId('melvorF:Leprechaun'),
+      )!;
+      return builder.state.summoning.marksFor(leprechaun.productId);
+    }
+
+    test('a success can find a Leprechaun mark', () {
+      expect(marksAfterOneAttempt(FixedRandom(0)), 1);
+    });
+
+    test('a failure finds none, even on a lucky roll', () {
+      expect(marksAfterOneAttempt(_FailsFirstRoll()), 0);
+    });
+  });
+}
+
+/// Fails the first roll (the pickpocket), then rolls as low as possible.
+class _FailsFirstRoll implements Random {
+  var _first = true;
+
+  @override
+  double nextDouble() {
+    if (!_first) return 0;
+    _first = false;
+    return 0.999;
+  }
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
 }

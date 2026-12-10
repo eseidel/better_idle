@@ -1494,11 +1494,22 @@ ItemStack _rollEnchantedUrn(
   return ItemStack(enchanted, count: product.count);
 }
 
+/// How a pickpocket attempt ended.
+enum ThievingOutcome {
+  /// The pickpocket succeeded and paid out.
+  succeeded,
+
+  /// It failed: the player was stunned, or avoided the stun.
+  failed,
+
+  /// It failed and the stun damage killed the player.
+  died,
+}
+
 /// Completes a thieving action with success/fail mechanics.
 /// On success: grants XP, each of the NPC's currencies, and rolls for drops.
 /// On failure: deals 1-maxHit damage and stuns the player.
-/// Returns true if the player is still alive (action can continue).
-bool completeThievingAction(
+ThievingOutcome completeThievingAction(
   StateUpdateBuilder builder,
   ThievingAction action,
   Random random,
@@ -1572,14 +1583,14 @@ bool completeThievingAction(
     );
     _rollThievingEasterEgg(builder, action, random);
 
-    return true;
+    return ThievingOutcome.succeeded;
   } else {
     builder.stats.addSkill(action.skill, SkillStat.failures, 1);
 
     // thievingStunAvoidanceChance: the failed attempt does nothing at all.
     final avoidChance = modifierProvider.thievingStunAvoidanceChance;
     if (avoidChance > 0 && random.nextDouble() * 100 < avoidChance) {
-      return true;
+      return ThievingOutcome.failed;
     }
 
     // ignoreThievingDamage, or a roll of ignoreThievingDamageChance: the
@@ -1602,7 +1613,7 @@ bool completeThievingAction(
       // Check if player died (after auto-eat attempt)
       if (builder.state.playerHp <= 0) {
         builder.killPlayer(random, killedBy: Skill.thieving.name);
-        return false;
+        return ThievingOutcome.died;
       }
     }
 
@@ -1613,7 +1624,7 @@ bool completeThievingAction(
       ),
     );
 
-    return true;
+    return ThievingOutcome.failed;
   }
 }
 
@@ -2113,15 +2124,18 @@ ForegroundResult _completeThievingForeground(
     builder.stopAction(ActionStopReason.wrongDamageType);
     return ForegroundResult.stopped;
   }
-  final playerAlive = completeThievingAction(builder, action, random);
-  if (!playerAlive) {
+  final outcome = completeThievingAction(builder, action, random);
+  if (outcome == ThievingOutcome.died) {
     builder.stopAction(ActionStopReason.playerDied);
     return ForegroundResult.stopped;
   }
 
-  // Roll for summoning mark discovery (regardless of success/failure/stun).
-  _rollMarkDiscovery(builder, action, random);
-  _onActionCompleted(builder, action, random);
+  // Marks, pets and relics come only with a successful pickpocket
+  // (Thieving.actionRewards calls addCommonRewards on success); charges
+  // are spent either way.
+  final succeeded = outcome == ThievingOutcome.succeeded;
+  if (succeeded) _rollMarkDiscovery(builder, action, random);
+  _onActionCompleted(builder, action, random, rewarded: succeeded);
 
   if (builder.state.isStunned) {
     // Failed - leave at remainingTicks=0. The foreground will handle
