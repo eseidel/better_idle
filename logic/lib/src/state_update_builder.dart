@@ -807,6 +807,18 @@ class StateUpdateBuilder {
   }
 
   /// Adds [hp] to the vein [rock] (see [MiningAction.isVein]).
+  /// Adds [hp] to the vein [rock] that [skill] located (a gem vein while
+  /// mining, a meteorite or starfall while studying the stars): counted in
+  /// [skill]'s statistics and in the changes, which notify the player
+  /// (Melvor: `Mining.rollForRandomGemVein` and `addMeteoriteVein`).
+  void findVein(MiningAction rock, int hp, {required Skill skill}) {
+    addVeinHp(rock, hp);
+    _changes.recordingVeinFound(rock.id.localId, hp);
+    _stats
+      ..addSkill(skill, SkillStat.veinsFound, 1)
+      ..addSkill(skill, SkillStat.veinHpFound, hp);
+  }
+
   void addVeinHp(MiningAction rock, int hp) {
     final current = _state.miningState.rockState(rock.id.localId);
     updateMiningState(rock.id, current.copyWith(veinHp: current.veinHp + hp));

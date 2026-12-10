@@ -30,6 +30,15 @@ enum SkillStat {
 
   /// GP the skill earned directly, such as GP stolen while thieving.
   gpEarned,
+
+  /// Veins the skill located: gem veins while mining, meteorites and
+  /// starfalls while studying the stars (Melvor `MiningStats.*GemNodesFound`,
+  /// `AstrologyStats.MeteoritesLocated`).
+  veinsFound,
+
+  /// Rock HP those veins held (Melvor `MiningStats.Total*GemNodeHPFound`,
+  /// `AstrologyStats.TotalMeteoriteHP`).
+  veinHpFound,
 }
 
 /// A lifetime counter that is not tied to one skill.

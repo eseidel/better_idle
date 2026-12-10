@@ -41,6 +41,21 @@ void main() {
     expect(find.text('Failed pickpockets'), findsNothing);
   });
 
+  testScreen('Mining counts the veins it located', (t) async {
+    final state = _withStats(
+      t,
+      StatisticsTally()
+        ..addSkill(Skill.mining, SkillStat.veinsFound, 3)
+        ..addSkill(Skill.mining, SkillStat.veinHpFound, 87),
+    );
+    await t.pumpRoute('/statistics', state);
+    await t.tap(find.widgetWithText(ChoiceChip, 'Mining'));
+
+    expect(find.text('Veins located'), findsOneWidget);
+    expect(find.text('Vein HP located'), findsOneWidget);
+    expect(find.text('87'), findsOneWidget);
+  });
+
   testScreen('combat page shows kills and accuracy', (t) async {
     final state = _withStats(
       t,

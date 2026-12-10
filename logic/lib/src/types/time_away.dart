@@ -550,6 +550,7 @@ class Changes {
     this.tabletsUsed = const Counts<MelvorId>.empty(),
     this.foodEaten = const Counts<MelvorId>.empty(),
     this.lostFromLoot = const Counts<MelvorId>.empty(),
+    this.veinHpFound = const Counts<MelvorId>.empty(),
     this.petsUnlocked = const {},
   });
   // We don't bother tracking mastery XP changes since they're not displayed
@@ -572,6 +573,7 @@ class Changes {
         tabletsUsed: const Counts<MelvorId>.empty(),
         foodEaten: const Counts<MelvorId>.empty(),
         lostFromLoot: const Counts<MelvorId>.empty(),
+        veinHpFound: const Counts<MelvorId>.empty(),
         petsUnlocked: const {},
       );
 
@@ -617,6 +619,9 @@ class Changes {
       ),
       lostFromLoot: Counts<MelvorId>.fromJson(
         json['lostFromLoot'] as Map<String, dynamic>? ?? {},
+      ),
+      veinHpFound: Counts<MelvorId>.fromJson(
+        json['veinHpFound'] as Map<String, dynamic>? ?? {},
       ),
       petsUnlocked:
           (json['petsUnlocked'] as List<dynamic>?)
@@ -667,6 +672,10 @@ class Changes {
   /// Items lost due to loot container overflow (FIFO eviction).
   final Counts<MelvorId> lostFromLoot;
 
+  /// Rock HP found in veins (gem veins, meteorites, starfalls), keyed by
+  /// rock ID.
+  final Counts<MelvorId> veinHpFound;
+
   /// Pets unlocked during this time period.
   final Set<MelvorId> petsUnlocked;
 
@@ -704,6 +713,7 @@ class Changes {
       tabletsUsed: tabletsUsed.add(other.tabletsUsed),
       foodEaten: foodEaten.add(other.foodEaten),
       lostFromLoot: lostFromLoot.add(other.lostFromLoot),
+      veinHpFound: veinHpFound.add(other.veinHpFound),
       petsUnlocked: {...petsUnlocked, ...other.petsUnlocked},
     );
   }
@@ -724,6 +734,7 @@ class Changes {
       tabletsUsed.isEmpty &&
       foodEaten.isEmpty &&
       lostFromLoot.isEmpty &&
+      veinHpFound.isEmpty &&
       petsUnlocked.isEmpty;
 
   Changes copyWith({
@@ -742,6 +753,7 @@ class Changes {
     Counts<MelvorId>? tabletsUsed,
     Counts<MelvorId>? foodEaten,
     Counts<MelvorId>? lostFromLoot,
+    Counts<MelvorId>? veinHpFound,
     Set<MelvorId>? petsUnlocked,
   }) {
     return Changes(
@@ -760,6 +772,7 @@ class Changes {
       tabletsUsed: tabletsUsed ?? this.tabletsUsed,
       foodEaten: foodEaten ?? this.foodEaten,
       lostFromLoot: lostFromLoot ?? this.lostFromLoot,
+      veinHpFound: veinHpFound ?? this.veinHpFound,
       petsUnlocked: petsUnlocked ?? this.petsUnlocked,
     );
   }
@@ -883,6 +896,7 @@ class Changes {
       'tabletsUsed': tabletsUsed.toJson(),
       'foodEaten': foodEaten.toJson(),
       'lostFromLoot': lostFromLoot.toJson(),
+      'veinHpFound': veinHpFound.toJson(),
       'petsUnlocked': petsUnlocked.map((e) => e.toJson()).toList(),
     };
   }
@@ -911,6 +925,7 @@ class ChangesTally {
   final Map<MelvorId, int> _tablets = {};
   final Map<MelvorId, int> _food = {};
   final Map<MelvorId, int> _lostFromLoot = {};
+  final Map<MelvorId, int> _veinHp = {};
   final Set<MelvorId> _pets = {};
 
   /// The cached result of [toChanges], dropped by every recording.
@@ -973,6 +988,9 @@ class ChangesTally {
   void losingFromLoot(ItemStack stack) =>
       _count(_lostFromLoot, stack.item.id, stack.count);
 
+  void recordingVeinFound(MelvorId rockId, int hp) =>
+      _count(_veinHp, rockId, hp);
+
   void recordingPetUnlocked(MelvorId petId) {
     _snapshot = null;
     _pets.add(petId);
@@ -995,6 +1013,7 @@ class ChangesTally {
     tabletsUsed: Counts(counts: Map.of(_tablets)),
     foodEaten: Counts(counts: Map.of(_food)),
     lostFromLoot: Counts(counts: Map.of(_lostFromLoot)),
+    veinHpFound: Counts(counts: Map.of(_veinHp)),
     petsUnlocked: Set.of(_pets),
   );
 }
