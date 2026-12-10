@@ -742,6 +742,7 @@ class _BatchPlan {
       pets: state.skillPetChances(
         action.skill,
         intervalSeconds: state.displayDurationSeconds(action),
+        realm: action.placement.realm,
       ),
       modifiers: modifiers,
     );
