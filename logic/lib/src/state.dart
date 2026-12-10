@@ -4203,14 +4203,15 @@ class GlobalState {
   /// The most GP skipping a casual task can cost.
   static const int maxCasualTaskSkipCost = 10000000;
 
-  /// GP cost to skip a casual task: the XP still needed to reach the next
-  /// Township level, capped at [maxCasualTaskSkipCost] (which is also the
-  /// cost once there is no next level).
+  /// GP cost to skip a casual task: the total XP of the next Township
+  /// level (not the XP still needed), capped at [maxCasualTaskSkipCost],
+  /// which is also the cost once there is no next level (Melvor:
+  /// `TownshipTasks.gpCostToSkip`).
   int get casualTaskSkipCost {
     final town = skillState(Skill.town);
     final level = town.skillLevel;
     if (level >= town.levelCap) return maxCasualTaskSkipCost;
-    return min(startXpForLevel(level + 1) - town.xp, maxCasualTaskSkipCost);
+    return min(startXpForLevel(level + 1), maxCasualTaskSkipCost);
   }
 
   /// Discards an assigned casual task for [casualTaskSkipCost] GP.
