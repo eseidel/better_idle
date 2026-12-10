@@ -3449,6 +3449,7 @@ class GlobalState {
       maxStoragePercent: modifiers.townshipMaxStorage,
       gpProductionPercent: modifiers.townshipGPProduction,
       taxPerCitizen: modifiers.townshipTaxPerCitizen,
+      minimumEfficiency: modifiers.minimumTownshipBuildingEfficiency,
       repairCostPercent: modifiers.townshipRepairCost,
       resourceProductionPercent: {
         for (final resource in registries.township.resources)
@@ -3477,11 +3478,8 @@ class GlobalState {
   );
 
   /// Township stats with player modifiers applied.
-  TownshipStats get townshipStats => TownshipStats.calculate(
-    township,
-    township.registry,
-    modifiers: townshipModifiers,
-  );
+  TownshipStats get townshipStats =>
+      TownshipStats.calculate(township, modifiers: townshipModifiers);
 
   // ---------------------------------------------------------------------------
   // Township Trading Methods
