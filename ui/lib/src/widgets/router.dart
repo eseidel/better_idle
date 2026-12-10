@@ -103,7 +103,19 @@ final GoRouter router = GoRouter(
         _route('alt_magic', const AltMagicPage()),
         _route('archaeology', const ArchaeologyPage()),
         _route('cartography', const CartographyPage()),
-        _route('shop', const ShopPage()),
+        GoRoute(
+          path: '/shop',
+          name: 'shop',
+          // `?purchase=<id>` opens the shop at that purchase (item sheets
+          // link here).
+          builder: (context, state) {
+            final purchase = state.uri.queryParameters['purchase'];
+            return ShopPage(
+              key: ValueKey(purchase),
+              focus: purchase == null ? null : MelvorId.fromJson(purchase),
+            );
+          },
+        ),
         _route('golbin_raid', const GolbinRaidPage()),
         _route('debug', const DebugPage()),
         _route('statistics', const StatisticsPage()),

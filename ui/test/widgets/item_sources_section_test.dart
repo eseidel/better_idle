@@ -22,7 +22,7 @@ void main() {
 
     expect(find.text('Comes from'), findsOneWidget);
     expect(find.text('Oak Tree'), findsOneWidget);
-    expect(find.textContaining('Found in Pile of Logs'), findsOneWidget);
+    expect(find.text('Pile of Logs'), findsOneWidget);
     expect(find.text('Used in'), findsOneWidget);
   });
 
@@ -55,5 +55,47 @@ void main() {
 
     await t.tap(find.text('Show ${uses.length - 4} more'));
     expect(find.text(uses[4].name), findsOneWidget);
+  });
+
+  GlobalState withFeathers(UiTester t) {
+    final items = t.registries.items;
+    return t.state(
+      inventory: Inventory.fromItems(items, [
+        ItemStack(items.byName('Feathers'), count: 5),
+      ]),
+    );
+  }
+
+  /// Opens the Feathers sheet with every source shown.
+  Future<void> openFeathers(UiTester t) async {
+    await t.pumpRoute('/bank', withFeathers(t));
+    await t.tap(find.byTooltip('Feathers'));
+    final more = find.textContaining(RegExp(r'^Show \d+ more$'));
+    if (more.evaluate().isNotEmpty) await t.tap(more.first);
+  }
+
+  testScreen('a monster source becomes the one-tap fight', (t) async {
+    await openFeathers(t);
+    await t.tap(find.text('Chicken'));
+
+    expect(router.state.uri.path, '/combat');
+    final chicken = t.registries.combat.monsters.firstWhere(
+      (m) => m.name == 'Chicken',
+    );
+    expect(t.store.state.selectedSkillAction(Skill.combat), chicken.id.localId);
+    expect(find.text('Fight Chicken'), findsOneWidget);
+  });
+
+  testScreen('a shop source opens the shop at that purchase', (t) async {
+    final feathers = t.registries.items.byName('Feathers');
+    final purchase = ItemSources.of(
+      t.registries,
+    ).shopPurchasesOf(feathers.id).first;
+    await openFeathers(t);
+    await t.tap(find.text(purchase.name).last);
+
+    expect(router.state.uri.path, '/shop');
+    expect(router.state.uri.queryParameters['purchase'], purchase.id.toJson());
+    expect(find.text(purchase.name), findsOneWidget);
   });
 }

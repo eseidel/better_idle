@@ -344,7 +344,8 @@ class PurchaseShopItemAction extends ReduxAction<GlobalState> {
 
 /// Starts combat with a monster using the action system.
 /// The `GlobalState.selectedSkillActions` slot remembering the monster the
-/// player last started a fight with.
+/// player last started a fight with, or picked from an item sheet: the
+/// combat page offers it as a one-tap fight.
 const Skill lastMonsterSkill = Skill.combat;
 
 class StartCombatAction extends ReduxAction<GlobalState> {
