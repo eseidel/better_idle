@@ -1455,7 +1455,7 @@ bool completeAction(
   builder
     ..addActionXp(action, perAction)
     ..consumeSummonChargesForSkill(action, random)
-    ..consumePotionCharge(action, random);
+    ..consumePotionCharge(action, random, modifiers: modifierProvider);
 
   // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
   if (action.skill == Skill.woodcutting) {

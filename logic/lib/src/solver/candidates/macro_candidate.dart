@@ -6,6 +6,7 @@ library;
 
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:equatable/equatable.dart';
 import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/data/action_id.dart';
@@ -13,6 +14,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/next_decision_delta.dart';
 import 'package:logic/src/solver/analysis/replan_boundary.dart';
 import 'package:logic/src/solver/analysis/unlock_boundaries.dart';
@@ -333,33 +335,23 @@ class TrainSkillUntil extends MacroCandidate {
         ? waitConditions.first
         : WaitForAnyOf(waitConditions);
 
-    // Estimate ticks until ANY stop condition triggers (use minimum)
-    final rates = estimateRates(currentState);
-    final ticksUntilStop = compositeWaitFor.estimateTicks(currentState, rates);
-
-    if (ticksUntilStop <= 0) {
+    if (compositeWaitFor.isSatisfied(currentState)) {
       return MacroAlreadySatisfied(
         'Stop condition already satisfied for ${skill.name}',
       );
     }
-    if (ticksUntilStop >= infTicks) {
+
+    // Project forward with rates re-measured as levels and mastery grow.
+    final advanceResult = advanceUntil(currentState, compositeWaitFor);
+    if (advanceResult == null) {
       return MacroCannotPlan(
         'No progress possible for ${skill.name} (infinite ticks)',
       );
     }
-
-    // Find which condition triggered first (has minimum ticks)
-    String? triggeringCondition;
-    for (var i = 0; i < waitConditions.length; i++) {
-      final ticks = waitConditions[i].estimateTicks(currentState, rates);
-      if (ticks == ticksUntilStop) {
-        triggeringCondition = waitConditions[i].shortDescription;
-        break;
-      }
-    }
-
-    // Use expected-value advance (deterministic for planning)
-    final advanceResult = advanceDeterministic(currentState, ticksUntilStop);
+    final ticksUntilStop = advanceResult.ticks;
+    final triggeringCondition = waitConditions
+        .firstWhereOrNull((w) => w.isSatisfied(advanceResult.state))
+        ?.shortDescription;
 
     // Create enriched macro with the specific action we chose
     final enrichedMacro = TrainSkillUntil(
@@ -540,12 +532,10 @@ class AcquireItem extends MacroCandidate {
     final startCount = context.countItem(state, itemId);
 
     // Calculate ticks to produce the quantity
-    final ticksPerAction = ticksFromDuration(producerAction.meanDuration);
-    final actionsNeeded = producerAction.actionsNeededForOutput(
-      itemId,
-      quantity,
-    );
-    final ticksNeeded = actionsNeeded * ticksPerAction;
+    final ticksNeeded = ticksToProduce(state, producer, itemId, quantity);
+    if (ticksNeeded >= infTicks) {
+      return MacroCannotPlan('${producerAction.name} makes no $itemId');
+    }
 
     // Project state forward (deterministic for planning)
     final advanceResult = advanceDeterministic(newState, ticksNeeded);
@@ -1421,36 +1411,39 @@ class TrainConsumingSkillUntil extends MacroCandidate {
       SwitchActivity(producerAction),
     );
 
-    // Build stop condition
-    final waitFor = primaryStop.toWaitFor(producerState, context.boundaries);
+    // Stop at the first stop rule to trigger; for XP stops that is the
+    // lowest target (the goal can come before the next boundary).
+    final stopWaits = [
+      for (final rule in allStops)
+        rule.toWaitFor(producerState, context.boundaries),
+    ];
+    final xpStops = stopWaits.whereType<WaitForSkillXp>().where(
+      (w) => w.skill == consumingSkill,
+    );
+    final waitFor = xpStops.isEmpty
+        ? stopWaits.first
+        : xpStops.reduce((a, b) => a.targetXp <= b.targetXp ? a : b);
 
-    // Calculate sustainable XP rate
-    final consumeTicksPerAction = ticksFromDuration(
-      consumeAction.meanDuration,
-    ).toDouble();
-
-    // One cycle: produce every input through its whole chain (ore -> bar),
-    // then consume. XP the chain earns in the consuming skill (smelting
-    // trains Smithing) speeds it up; the rest goes to producer skills.
-    final cycle = _ChainCost.ofInputs(state, consumeAction.recipe.inputs);
-    final totalTicksPerCycle = cycle.ticks + consumeTicksPerAction;
-    final consumeXpPerAction = consumeAction.xp.toDouble();
-    final sustainableXpPerTick =
-        (consumeXpPerAction + (cycle.xp[consumingSkill] ?? 0)) /
-        totalTicksPerCycle;
-
-    // Calculate ticks needed
-    final currentXp = state.skillState(consumingSkill).xp;
-    int ticksUntilStop;
-
+    final GlobalState projected;
+    final int ticksUntilStop;
     if (waitFor is WaitForSkillXp) {
-      final xpNeeded = (waitFor.targetXp - currentXp).toDouble();
-      if (xpNeeded <= 0) {
+      if (waitFor.isSatisfied(state)) {
         return MacroAlreadySatisfied(
           'XP goal already satisfied for ${consumingSkill.name}',
         );
       }
-      ticksUntilStop = (xpNeeded / sustainableXpPerTick).ceil();
+      final result = _projectConsuming(
+        state,
+        bestConsumeAction,
+        consumingSkill,
+        waitFor.targetXp,
+      );
+      if (result == null) {
+        return MacroCannotPlan(
+          '${consumeAction.name} gives no ${consumingSkill.name} XP',
+        );
+      }
+      (state: projected, ticks: ticksUntilStop) = result;
     } else {
       final estimatedTicks = estimateTicksForActionWait(
         producerState,
@@ -1467,40 +1460,17 @@ class TrainConsumingSkillUntil extends MacroCandidate {
           'No progress possible for ${consumingSkill.name} (infinite ticks)',
         );
       }
-      final consumeXpPerTick = consumeAction.xp / consumeTicksPerAction;
-      final slowdownFactor = sustainableXpPerTick / consumeXpPerTick;
-      ticksUntilStop = (estimatedTicks / slowdownFactor).ceil();
+      // The estimate is for consuming alone; making the inputs stretches it
+      // by the cycle's length.
+      final cycle = _Cycle.of(state, bestConsumeAction);
+      ticksUntilStop = (estimatedTicks * cycle.ticks).ceil();
+      projected = cycle.apply(state, ticksUntilStop);
     }
-
-    // Calculate projected XP
-    final consumingSkillXp =
-        currentXp + (sustainableXpPerTick * ticksUntilStop).floor();
-
-    // Calculate producer skill XP gains
-    final numCycles = ticksUntilStop / totalTicksPerCycle;
-    final producerSkillXpGains = <Skill, int>{
-      for (final MapEntry(key: skill, value: xp) in cycle.xp.entries)
-        if (skill != consumingSkill) skill: (numCycles * xp).floor(),
-    };
 
     // Build projected state
     final produceAction_ =
         state.registries.actionById(producerAction) as SkillAction;
-    final projectedState = state.copyWith(
-      skillStates: {
-        for (final skill in Skill.values)
-          skill: skill == consumingSkill
-              ? state.skillState(skill).copyWith(xp: consumingSkillXp)
-              : producerSkillXpGains.containsKey(skill)
-              ? state
-                    .skillState(skill)
-                    .copyWith(
-                      xp:
-                          state.skillState(skill).xp +
-                          producerSkillXpGains[skill]!,
-                    )
-              : state.skillState(skill),
-      },
+    final projectedState = projected.copyWith(
       activeActivity: SkillActivity(
         skill: produceAction_.skill,
         actionId: producerAction.localId,
@@ -1882,45 +1852,148 @@ class MacroNeedsBoundary extends MacroPlanOutcome {
   final String? message;
 }
 
-/// Ticks and XP to make a set of items from nothing, following each item's
-/// producer chain (ore -> bar) with the state's current producers.
-class _ChainCost {
-  const _ChainCost(this.ticks, this.xp);
-
-  factory _ChainCost.ofInputs(
-    GlobalState state,
-    Map<MelvorId, int> items, {
-    int depth = 0,
-  }) {
-    var ticks = 0.0;
-    final xp = <Skill, double>{};
-    if (depth >= _maxDepth) return _ChainCost(ticks, xp);
-    for (final MapEntry(key: itemId, value: count) in items.entries) {
-      final producerId = findProducerActionForItem(state, itemId);
-      if (producerId == null) continue;
-      final producer = state.registries.actionById(producerId);
-      if (producer is! SkillAction) continue;
-      final runs = count / (producer.recipe.outputs[itemId] ?? 1);
-      ticks += runs * ticksFromDuration(producer.meanDuration);
-      xp[producer.skill] = (xp[producer.skill] ?? 0) + runs * producer.xp;
-      final sub = _ChainCost.ofInputs(
-        state,
-        producer.recipe.inputs,
-        depth: depth + 1,
-      );
-      ticks += runs * sub.ticks;
-      for (final MapEntry(key: skill, value: x) in sub.xp.entries) {
-        xp[skill] = (xp[skill] ?? 0) + runs * x;
+/// Projects training [skill] on the consuming [actionId] (making its inputs
+/// along the way) until the skill has [targetXp], re-measuring the cycle
+/// each time the skill levels or the action's mastery enters a new band.
+///
+/// Returns null if the cycle earns no XP in [skill].
+({GlobalState state, int ticks})? _projectConsuming(
+  GlobalState state,
+  ActionId actionId,
+  Skill skill,
+  int targetXp,
+) {
+  var projected = state;
+  var ticks = 0;
+  for (var segment = 0; ; segment++) {
+    final cycle = _Cycle.of(projected, actionId);
+    final xpPerTick = (cycle.xp[skill] ?? 0) / cycle.ticks;
+    if (xpPerTick <= 0) return null;
+    final skillState = projected.skillState(skill);
+    final xpNeeded = targetXp - skillState.xp;
+    if (xpNeeded <= 0) break;
+    var step = (xpNeeded / xpPerTick).ceil();
+    final remaining = step;
+    if (segment + 1 < maxAdvanceSegments) {
+      final nextLevelXp = startXpForLevel(skillState.skillLevel + 1);
+      step = min(step, ((nextLevelXp - skillState.xp) / xpPerTick).ceil());
+      final masteryPerTick = (cycle.mastery[actionId] ?? 0) / cycle.ticks;
+      final mastery = projected.actionState(actionId);
+      final bandXp = RateKey.nextMasteryBandXp(mastery.masteryLevel);
+      if (masteryPerTick > 0 && bandXp != null) {
+        final needed = bandXp - mastery.masteryXp;
+        step = min(step, (needed / masteryPerTick).ceil());
       }
+      step = max(1, step);
     }
-    return _ChainCost(ticks, xp);
+    projected = cycle.apply(projected, step);
+    ticks += step;
+    if (step == remaining) break;
+  }
+  // Rounding in apply can leave the last XP point short of the target.
+  final skillState = projected.skillState(skill);
+  if (skillState.xp < targetXp) {
+    projected = projected.copyWith(
+      skillStates: {
+        ...projected.skillStates,
+        skill: skillState.copyWith(xp: targetXp),
+      },
+    );
+  }
+  return (state: projected, ticks: ticks);
+}
+
+/// One cycle of a consuming action: a tick of consuming plus the producer
+/// time to make what that tick consumes, through each input's whole chain
+/// (ore -> bar), at the state's measured rates.
+class _Cycle {
+  _Cycle._(this.ticks, this.xp, this.mastery);
+
+  factory _Cycle.of(GlobalState state, ActionId actionId) {
+    final rates = estimateRatesForAction(state, actionId);
+    final xp = {...rates.xpPerTickBySkill};
+    final mastery = {actionId: rates.masteryXpPerTick};
+    final producerTicks = _addInputs(
+      state,
+      rates.itemsConsumedPerTick,
+      xp,
+      mastery,
+      depth: 0,
+    );
+    return _Cycle._(1 + producerTicks, xp, mastery);
   }
 
-  /// Mean ticks to make every item in the set.
+  /// Ticks in one cycle.
   final double ticks;
 
-  /// XP earned per skill while making them.
+  /// XP per skill earned in one cycle.
   final Map<Skill, double> xp;
 
+  /// Mastery XP per action earned in one cycle.
+  final Map<ActionId, double> mastery;
+
   static const _maxDepth = 4;
+
+  /// Adds the producers of [perTick] (item -> units) to [xp] and [mastery],
+  /// returning the ticks they take.
+  static double _addInputs(
+    GlobalState state,
+    Map<MelvorId, double> perTick,
+    Map<Skill, double> xp,
+    Map<ActionId, double> mastery, {
+    required int depth,
+  }) {
+    if (depth >= _maxDepth) return 0;
+    var ticks = 0.0;
+    for (final MapEntry(key: itemId, value: units) in perTick.entries) {
+      final producerId = findProducerActionForItem(state, itemId);
+      if (producerId == null) continue;
+      final rates = estimateRatesForAction(state, producerId);
+      final output = rates.itemFlowsPerTick[itemId] ?? 0;
+      if (output <= 0) continue;
+      final producerTicks = units / output;
+      ticks += producerTicks;
+      for (final MapEntry(key: skill, value: x)
+          in rates.xpPerTickBySkill.entries) {
+        xp[skill] = (xp[skill] ?? 0) + producerTicks * x;
+      }
+      mastery[producerId] =
+          (mastery[producerId] ?? 0) + producerTicks * rates.masteryXpPerTick;
+      ticks += _addInputs(
+        state,
+        {
+          for (final MapEntry(:key, :value)
+              in rates.itemsConsumedPerTick.entries)
+            key: value * producerTicks,
+        },
+        xp,
+        mastery,
+        depth: depth + 1,
+      );
+    }
+    return ticks;
+  }
+
+  /// [state] after [elapsed] ticks of cycling: the XP and mastery earned.
+  /// Inventory is left alone; the cycle makes what it consumes.
+  GlobalState apply(GlobalState state, int elapsed) {
+    final cycles = elapsed / ticks;
+    int gain(double perCycle) => (perCycle * cycles + 1e-6).floor();
+    return state.copyWith(
+      skillStates: {
+        ...state.skillStates,
+        for (final MapEntry(key: skill, value: x) in xp.entries)
+          skill: state
+              .skillState(skill)
+              .copyWith(xp: state.skillState(skill).xp + gain(x)),
+      },
+      actionStates: {
+        ...state.actionStates,
+        for (final MapEntry(key: id, value: m) in mastery.entries)
+          id: state
+              .actionState(id)
+              .copyWith(masteryXp: state.actionState(id).masteryXp + gain(m)),
+      },
+    );
+  }
 }

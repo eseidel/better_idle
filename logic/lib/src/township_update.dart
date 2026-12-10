@@ -37,6 +37,7 @@ class TownshipModifiers {
     this.taxPerCitizen = 0,
     this.repairCostPercent = 0,
     this.resourceProductionPercent = const {},
+    this.minimumEfficiency = 0,
   });
 
   /// No modifiers.
@@ -66,6 +67,10 @@ class TownshipModifiers {
   /// (`townshipResourceProduction`). It adds to education.
   final Map<MelvorId, int> resourceProductionPercent;
 
+  /// Points added to the 20% floor that decay cannot take a building below
+  /// (`minimumTownshipBuildingEfficiency`).
+  final int minimumEfficiency;
+
   /// What multiplies [resourceId]'s production: education and the resource's
   /// own production modifier add up, as a percentage (Melvor:
   /// `Township.getResourceGainModifier`).
@@ -86,60 +91,40 @@ class TownshipStats {
     this.gpProductionPercent = 0,
   });
 
-  /// Calculates stats from current state and registry.
+  /// Calculates stats from the town's buildings and the player's modifiers.
   factory TownshipStats.calculate(
-    TownshipState state,
-    TownshipRegistry registry, {
+    TownshipState state, {
     TownshipModifiers modifiers = TownshipModifiers.none,
   }) {
-    var population = basePopulation;
+    // Melvor: computeTownHappiness, computeTownPopulation,
+    // computeTownEducation and computeBuildingStorage. What each building
+    // provides is scaled by the efficiency of its upgrade chain.
+    var basePopulation = 0.0;
     var happiness = 0.0;
     var education = 0.0;
-    // Use stored health from state (persisted value that can decrease/increase)
-    var health = state.health;
-    var storage = TownshipState.baseStorage;
-
-    // Sum up bonuses from all buildings in all biomes
-    for (final biomeEntry in state.biomes.entries) {
-      final biomeId = biomeEntry.key;
-      final biomeState = biomeEntry.value;
-
-      for (final buildingEntry in biomeState.buildings.entries) {
-        final building = registry.buildingById(buildingEntry.key);
-        if (building == null) continue;
-
-        // Get biome-specific data for this building
-        final biomeData = building.dataForBiome(biomeId);
-        if (biomeData == null) continue;
-
-        final buildingState = buildingEntry.value;
-        final count = buildingState.count;
-        final efficiencyMultiplier = buildingState.efficiency / 100.0;
-
-        // Population bonus is not affected by efficiency
-        population += biomeData.population * count;
-
-        // Other bonuses are scaled by efficiency
-        happiness += biomeData.happiness * count * efficiencyMultiplier;
-        education += biomeData.education * count * efficiencyMultiplier;
-
-        // Storage bonus is not affected by efficiency
-        storage += biomeData.storage * count;
-      }
+    var buildingStorage = 0.0;
+    for (final built in state.builtBuildings) {
+      final scale = built.count * built.efficiency / 100;
+      basePopulation += built.provides.population * scale;
+      happiness += built.provides.happiness * scale;
+      education += built.provides.education * scale;
+      buildingStorage += built.provides.storage * scale;
     }
 
-    // Apply season modifiers
     happiness += state.season.happinessModifier + modifiers.flatHappiness;
     education += state.season.educationModifier + modifiers.flatEducation;
-    storage = max(
-      1,
-      (storage * (1 + modifiers.maxStoragePercent / 100)).floor(),
-    );
+    education = max(0, education.floorToDouble());
 
-    // Clamp values
-    happiness = happiness.clamp(0, double.infinity);
-    education = education.clamp(0, double.infinity);
-    health = health.clamp(minHealth, maxHealth);
+    // Happiness scales the population, and can shrink it when negative.
+    final population = max(0, (basePopulation * (1 + happiness / 100)).floor());
+
+    final storage = max(
+      1,
+      ((TownshipState.baseStorage + buildingStorage.floor()) *
+              (1 + modifiers.maxStoragePercent / 100))
+          .floor(),
+    );
+    final health = state.health.clamp(minHealth, maxHealth);
 
     // Township.taxRate: buildings (the Town Hall) plus the player's own
     // townshipTaxPerCitizen, capped.
@@ -167,17 +152,17 @@ class TownshipStats {
   /// The tax rate never goes above this percentage (`Township.taxRate`).
   static const int maxTaxRate = 80;
 
-  /// Base population when Township starts (matches Melvor Idle).
-  static const int basePopulation = 7;
-
   /// Minimum health percentage (health can never fall below this).
   static const double minHealth = TownshipState.minHealth;
 
   /// Maximum health percentage.
   static const double maxHealth = TownshipState.maxHealth;
 
+  /// Citizens the buildings house, scaled by happiness.
   final int population;
-  final double happiness; // Can exceed 100%
+
+  /// Percent; above 100 or below 0 scales [population] the same way.
+  final double happiness;
   final double education; // Can exceed 100%
   final double health; // 0-100%
   final int storage;
@@ -199,110 +184,55 @@ class TownshipStats {
     return max(0, (gain * (1 + gpProductionPercent / 100)).floor());
   }
 
-  /// Happiness modifier for XP (1% bonus per 1% happiness).
-  double get happinessXpMultiplier => 1.0 + (happiness / 100.0);
-
   /// Education modifier for resource production (1% bonus per 1% education).
   double get educationProductionMultiplier => 1.0 + (education / 100.0);
 
-  /// Health modifier for population (reduces if below maxHealth%).
-  double get healthPopulationMultiplier => health / maxHealth;
-
-  /// Effective population after health modifier.
-  int get effectivePopulation =>
-      (population * healthPopulationMultiplier).floor();
+  /// Citizens who work and pay taxes: [population] at the town's health
+  /// (Melvor: `currentPopulation`). It is also the XP each update gives.
+  int get effectivePopulation => (population * health / 100).floor();
 }
 
-/// Processes building degradation for a single biome.
-BiomeState _degradeBuildings(
-  BiomeState biomeState,
-  TownshipRegistry registry,
-  Random random,
-) {
-  final newBuildings = <MelvorId, BuildingState>{};
+/// Chance per update that each built building loses efficiency.
+const double _decayChance = 0.25;
 
-  for (final entry in biomeState.buildings.entries) {
-    final building = registry.buildingById(entry.key);
-    final buildingState = entry.value;
+/// Lowest efficiency decay leaves a building at, before modifiers.
+const double _minimumEfficiency = 20;
 
-    // Storage buildings don't degrade (canDegrade = false)
-    if (building == null || !building.canDegrade) {
-      newBuildings[entry.key] = buildingState;
-      continue;
-    }
-
-    // Each building has a 25% chance to lose 1% efficiency (min 20%)
-    var newEfficiency = buildingState.efficiency;
-    for (var i = 0; i < buildingState.count; i++) {
-      if (random.nextDouble() < 0.25) {
-        newEfficiency = (newEfficiency - 1).clamp(20.0, 100.0);
-      }
-    }
-
-    newBuildings[entry.key] = buildingState.copyWith(efficiency: newEfficiency);
-  }
-
-  return biomeState.copyWith(buildings: newBuildings);
-}
-
-/// Calculates resource production from all buildings.
-Map<MelvorId, int> _calculateProduction(
+/// Each building type in each biome has one chance to lose 1% efficiency,
+/// unless it cannot degrade or its upgrade has taken over (Melvor:
+/// `reduceAllBuildingEfficiency`).
+Map<MelvorId, BiomeState> _decayBuildings(
   TownshipState state,
-  TownshipRegistry registry,
-  TownshipStats stats,
+  Random random,
   TownshipModifiers modifiers,
 ) {
-  final production = <MelvorId, int>{};
+  final floor = _minimumEfficiency + modifiers.minimumEfficiency;
+  return {
+    for (final MapEntry(key: biomeId, value: biome) in state.biomes.entries)
+      biomeId: BiomeState(
+        buildings: {
+          for (final MapEntry(key: id, value: building)
+              in biome.buildings.entries)
+            id: _decays(state, biomeId, id, random)
+                ? building.copyWith(
+                    efficiency: max(floor, building.efficiency - 1),
+                  )
+                : building,
+        },
+      ),
+  };
+}
 
-  for (final biomeEntry in state.biomes.entries) {
-    final biomeId = biomeEntry.key;
-    final biomeState = biomeEntry.value;
-
-    // Get deity production modifier for this biome (e.g., 25 = +25%)
-    final deityModifier = state.getProductionModifierForBiome(biomeId);
-    final deityMultiplier = 1.0 + (deityModifier / 100.0);
-
-    for (final buildingEntry in biomeState.buildings.entries) {
-      final building = registry.buildingById(buildingEntry.key);
-      if (building == null) continue;
-
-      // Get biome-specific data for this building
-      final biomeData = building.dataForBiome(biomeId);
-      if (biomeData == null) continue;
-
-      final buildingState = buildingEntry.value;
-      final count = buildingState.count;
-      final efficiencyMultiplier = buildingState.efficiency / 100.0;
-
-      // Calculate production for each resource this building produces
-      // Currencies (GP) are never produced; the town pays GP in taxes.
-      for (final prodEntry in biomeData.production.entries) {
-        final resourceId = prodEntry.key;
-        if (registry.resourceById(resourceId).depositsToBank) continue;
-        final baseAmount = prodEntry.value;
-
-        // Production is scaled by:
-        // - Building count
-        // - Building efficiency
-        // - Education bonus
-        // - Deity worship bonus (per-biome)
-        final amount =
-            (baseAmount *
-                    count *
-                    efficiencyMultiplier *
-                    modifiers.productionMultiplier(
-                      resourceId,
-                      stats.education,
-                    ) *
-                    deityMultiplier)
-                .floor();
-
-        production[resourceId] = (production[resourceId] ?? 0) + amount;
-      }
-    }
-  }
-
-  return production;
+bool _decays(
+  TownshipState state,
+  MelvorId biomeId,
+  MelvorId buildingId,
+  Random random,
+) {
+  final building = state.registry.buildingById(buildingId);
+  if (building == null || !building.canDegrade) return false;
+  if (state.hasBeenUpgraded(biomeId, buildingId)) return false;
+  return random.nextDouble() < _decayChance;
 }
 
 /// Processes a single Township update (called hourly).
@@ -317,16 +247,13 @@ TownshipUpdateResult processTownUpdate(
   TownshipModifiers modifiers = TownshipModifiers.none,
 }) {
   // 1. Calculate current stats before degradation
-  final stats = TownshipStats.calculate(state, registry, modifiers: modifiers);
+  final stats = TownshipStats.calculate(state, modifiers: modifiers);
 
-  // 2. Apply building degradation
-  final newBiomes = <MelvorId, BiomeState>{};
-  for (final entry in state.biomes.entries) {
-    newBiomes[entry.key] = _degradeBuildings(entry.value, registry, random);
-  }
+  // 2. Apply building decay
+  final newBiomes = _decayBuildings(state, random, modifiers);
 
   // 3. Calculate resource production
-  final production = _calculateProduction(state, registry, stats, modifiers);
+  final production = state.productionRatesPerHour(modifiers: modifiers);
 
   // 4. Add produced resources to storage. The town's tax pays the player
   // GP (Melvor: `Township.addResources`).
@@ -336,15 +263,15 @@ TownshipUpdateResult processTownUpdate(
 
   for (final entry in production.entries) {
     final spaceAvailable = stats.storage - totalStoredResources;
-    final amountToAdd = entry.value.clamp(0, spaceAvailable);
+    final amountToAdd = entry.value.floor().clamp(0, spaceAvailable);
     if (amountToAdd > 0) {
       newResources[entry.key] = (newResources[entry.key] ?? 0) + amountToAdd;
       totalStoredResources += amountToAdd;
     }
   }
 
-  // 5. Calculate XP gained (1 XP per effective citizen, modified by happiness)
-  final xpGained = stats.effectivePopulation * stats.happinessXpMultiplier;
+  // 5. One XP per current citizen (Melvor: `baseXPRate`).
+  final xpGained = stats.effectivePopulation.toDouble();
 
   // 6. Health decrease chance (25% chance to lose 1% at level 15+)
   var newHealth = state.health;
@@ -379,9 +306,6 @@ TownshipUpdateResult processTownUpdate(
   TownshipRegistry registry, {
   TownshipModifiers modifiers = TownshipModifiers.none,
 }) {
-  final stats = TownshipStats.calculate(state, registry, modifiers: modifiers);
-  return (
-    gp: stats.gpPerUpdate,
-    xp: stats.effectivePopulation * stats.happinessXpMultiplier,
-  );
+  final stats = TownshipStats.calculate(state, modifiers: modifiers);
+  return (gp: stats.gpPerUpdate, xp: stats.effectivePopulation.toDouble());
 }
