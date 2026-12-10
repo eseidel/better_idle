@@ -22,14 +22,18 @@ double masteryXpGlobalPercentIncrease(
   return levelsAdded / currentTotal * 100;
 }
 
-/// Returns the amount of mastery XP gained per action.
+/// Returns the base amount of mastery XP gained per action, before modifiers.
 /// For hot-path usage during tick processing, use the builder overload
 /// which caches totalMasteryLevel and unlockedActionsCount.
 int masteryXpPerAction(GlobalState state, SkillAction action) =>
     state.masteryXpPerAction(action);
 
 /// Cached version of [masteryXpPerAction] using the builder's caches.
-int _masteryXpPerActionCached(StateUpdateBuilder builder, SkillAction action) {
+int _masteryXpPerActionCached(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  ModifierAccessors modifiers,
+) {
   final realm = action.placement.realm;
   return calculateMasteryXpPerAction(
     registries: builder.registries,
@@ -40,7 +44,7 @@ int _masteryXpPerActionCached(StateUpdateBuilder builder, SkillAction action) {
       realm: realm,
     ),
     itemMasteryLevel: builder.state.actionState(action.id).masteryLevel,
-    bonus: 0,
+    bonus: builder.state.masteryXpBonusPercent(action, modifiers) / 100,
   );
 }
 
@@ -717,7 +721,7 @@ XpPerAction xpPerAction(
     state,
     action,
     modifiers,
-    masteryXp: masteryXpPerAction(state, action),
+    masteryXp: state.masteryXpPerAction(action, modifiers: modifiers),
   );
 }
 
@@ -732,7 +736,7 @@ XpPerAction _xpPerActionCached(
     builder.state,
     action,
     modifiers,
-    masteryXp: _masteryXpPerActionCached(builder, action),
+    masteryXp: _masteryXpPerActionCached(builder, action, modifiers),
     baseXp: baseXp,
   );
 }
