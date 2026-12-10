@@ -2013,9 +2013,10 @@ int _adjustedCombatCurrency(
   if (spawnTicks != null) {
     if (remainingTicks >= spawnTicks) {
       // Monster spawns - preserve dungeon info if in a dungeon
+      final spawnHp = builder.state.enemyMaxHitpoints(action);
       final context = builder.state.buildCombatConditionContext(
         enemyAction: action,
-        enemyCurrentHp: action.maxHp,
+        enemyCurrentHp: spawnHp,
       );
       final pStats = computePlayerStats(
         builder.state,
@@ -2029,10 +2030,10 @@ int _adjustedCombatCurrency(
         builder,
         action,
         effects,
-        monsterHp: action.maxHp,
+        monsterHp: spawnHp,
         random: random,
       );
-      final monsterHp = round.run(action.maxHp, (_) {
+      final monsterHp = round.run(spawnHp, (_) {
         round
           ..applicators(CombatSide.player, ApplicatorTrigger.startOfFight)
           ..applicators(CombatSide.monster, ApplicatorTrigger.startOfFight);
@@ -2218,18 +2219,21 @@ int _adjustedCombatCurrency(
           ? 1.0
           : _playerHitChance(round, pStats, playerCombatType);
 
-      // attackRolls are extra chances for this one attack to hit.
-      final hit = CombatCalculator.rollHit(
-        random,
-        CombatCalculator.withAttackRolls(
-          hitChance,
-          combatModifiers.attackRolls,
-        ),
-      );
+      // attackRolls are extra chances for this one attack to hit. A
+      // monster immune to the player's style is never hit.
+      final hit =
+          !round.monster.isImmuneToOpponent &&
+          CombatCalculator.rollHit(
+            random,
+            CombatCalculator.withAttackRolls(
+              hitChance,
+              combatModifiers.attackRolls,
+            ),
+          );
       var totalDamage = 0;
       // disableAttackDamage: the attack hits but deals no damage, so no XP.
       if (hit && combatModifiers.disableAttackDamage <= 0) {
-        final baseDamage = attack.isNormal
+        final rolledDamage = attack.isNormal
             ? pStats.rollDamage(random)
             : round.rollAttackDamage(
                 CombatSide.player,
@@ -2237,6 +2241,18 @@ int _adjustedCombatCurrency(
                 hitIndex,
                 monsterHp,
               );
+        final baseDamage = _rollCrit(
+          rolledDamage,
+          chance:
+              combatModifiers.critChance +
+              switch (playerCombatType) {
+                CombatType.melee => combatModifiers.meleeCritChance,
+                CombatType.ranged => combatModifiers.rangedCritChance,
+                CombatType.magic => combatModifiers.magicCritChance,
+              },
+          multiplier: combatModifiers.critMultiplier,
+          random: random,
+        );
         // damageDealt, damageDealtToAllMonsters, damageDealtToBosses and
         // damageDealtToSlayerTasks, plus the monster's damageTaken (a
         // stun's +30%).
@@ -2270,11 +2286,25 @@ int _adjustedCombatCurrency(
         builder.stats
           ..addGeneral(GeneralStat.attacksHit, 1)
           ..addGeneral(GeneralStat.damageDealt, damage);
+        final first = firstHit || (attacks.player?.hitsLanded ?? 0) == 0;
+        if (first) {
+          final reflected = _monsterReflect(
+            round,
+            damage: damage,
+            rawDamage: baseDamage,
+            playerResistance: pStats.damageReduction,
+            playerHp: builder.state.playerHp,
+            random: random,
+          );
+          if (reflected > 0) {
+            builder.setHealth(builder.state.health.takeDamage(reflected));
+          }
+        }
         monsterHp = round.onHit(
           CombatSide.player,
           monsterHp,
           damage: damage,
-          first: firstHit || (attacks.player?.hitsLanded ?? 0) == 0,
+          first: first,
           attack: attack,
         );
 
@@ -2359,6 +2389,15 @@ int _adjustedCombatCurrency(
         : ticksFromDuration(
             Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
           );
+  }
+
+  // A monster with rebirthChance may come back at full health
+  // (Character.damage).
+  if (monsterHp <= 0) {
+    final rebirth = round.monster.modifier('rebirthChance');
+    if (rebirth > 0 && random.nextDouble() * 100 < rebirth) {
+      monsterHp = round.monster.maxHitpoints;
+    }
   }
 
   // Check if monster died
@@ -2497,7 +2536,7 @@ int _adjustedCombatCurrency(
       // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
       final respawnCtx = builder.state.buildCombatConditionContext(
         enemyAction: nextMonster,
-        enemyCurrentHp: nextMonster.maxHp,
+        enemyCurrentHp: builder.state.enemyMaxHitpoints(nextMonster),
       );
       final modifiers = builder.state.createCombatModifierProvider(
         conditionContext: respawnCtx,
@@ -2539,12 +2578,12 @@ int _adjustedCombatCurrency(
     //   Off-task, outside area:   0% XP,  0% SC
     if (isOnSlayerTask || isInSlayerArea) {
       final xpPercent = (isOnSlayerTask ? 10 : 0) + (isInSlayerArea ? 5 : 0);
-      final slayerXp = action.maxHp * xpPercent ~/ 100;
+      final slayerXp = round.monster.maxHitpoints * xpPercent ~/ 100;
       builder.addSkillXp(Skill.slayer, slayerXp);
     }
     if (isOnSlayerTask) {
       // SC = 10% of monster max HP per on-task kill, with currency modifiers.
-      final baseSc = action.maxHp * 10 ~/ 100;
+      final baseSc = round.monster.maxHitpoints * 10 ~/ 100;
       final sc = _adjustedCombatCurrency(
         baseSc,
         combatModifiers,
@@ -2587,7 +2626,7 @@ int _adjustedCombatCurrency(
     // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
     final regularRespawnCtx = builder.state.buildCombatConditionContext(
       enemyAction: action,
-      enemyCurrentHp: action.maxHp,
+      enemyCurrentHp: round.monster.maxHitpoints,
     );
     final modifiers = builder.state.createCombatModifierProvider(
       conditionContext: regularRespawnCtx,
@@ -2684,14 +2723,22 @@ int _adjustedCombatCurrency(
       // No attack this turn.
     } else if (CombatCalculator.rollHit(random, hitChance)) {
       landed = true;
-      final baseDamage = attack.isNormal
-          ? mStats.rollDamage(random)
-          : round.rollAttackDamage(
-              CombatSide.monster,
-              attack,
-              hitIndex,
-              monsterHp,
-            );
+      final style = action.attackType.combatType.name;
+      final baseDamage = _rollCrit(
+        attack.isNormal
+            ? mStats.rollDamage(random)
+            : round.rollAttackDamage(
+                CombatSide.monster,
+                attack,
+                hitIndex,
+                monsterHp,
+              ),
+        chance:
+            round.monster.modifier('critChance') +
+            round.monster.modifier('${style}CritChance'),
+        multiplier: round.monster.modifier('critMultiplier'),
+        random: random,
+      );
       // Type-specific damage reduction includes flatResistanceAgainst* and
       // flatResistanceAgainstSlayerTasks.
       final reducedDamage = CombatCalculator.enemyHitDamage(
@@ -2708,14 +2755,13 @@ int _adjustedCombatCurrency(
         min(reducedDamage, max(builder.state.playerHp, 0)),
         attack.lifesteal +
             round.monster.modifier('lifesteal') +
-            round.monster.modifier(
-              '${action.attackType.combatType.name}'
-              'Lifesteal',
-            ),
+            round.monster.modifier('${style}Lifesteal'),
         disabled: round.monster.modifier('disableLifesteal') > 0,
         doubled: round.monster.modifier('doubleLifesteal') > 0,
       );
-      if (healing > 0) monsterHp = min(action.maxHp, monsterHp + healing);
+      if (healing > 0) {
+        monsterHp = min(round.monster.maxHitpoints, monsterHp + healing);
+      }
       health = health.takeDamage(reducedDamage);
       builder
         ..setHealth(health)
@@ -2943,6 +2989,44 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
     continues: continues,
   );
   return (attacks.withSide(side, progress), continues);
+}
+
+/// A critical hit (Character.attack): with [chance] percent, [damage]
+/// times (150 + [multiplier]) / 100. Rolls only when a crit is possible.
+int _rollCrit(
+  int damage, {
+  required num chance,
+  required num multiplier,
+  required Random random,
+}) {
+  if (chance <= 0 || random.nextDouble() * 100 >= chance) return damage;
+  return (damage * (150 + multiplier) / 100).floor();
+}
+
+/// Damage the monster reflects onto the player for the first hit of an
+/// attack that lands (Character.attack): `reflectDamage` percent of
+/// [damage], ten times `flatReflectDamage`, a roll up to ten times
+/// `rolledReflectDamage`, and `rawReflectDamage` percent of [rawDamage];
+/// then the monster's damage dealt and the player's [playerResistance].
+/// Never kills: it leaves the player at least 1 hitpoint.
+int _monsterReflect(
+  CombatRound round, {
+  required int damage,
+  required int rawDamage,
+  required double playerResistance,
+  required int playerHp,
+  required Random random,
+}) {
+  final monster = round.monster;
+  final rolled = (10 * monster.modifier('rolledReflectDamage')).floor();
+  num reflect =
+      damage * monster.modifier('reflectDamage') / 100 +
+      10 * monster.modifier('flatReflectDamage') +
+      (rolled > 0 ? random.nextInt(rolled + 1) : 0) +
+      rawDamage * monster.modifier('rawReflectDamage') / 100;
+  if (reflect <= 0) return 0;
+  reflect = monster.applyDamageModifiers(reflect) * (1 - playerResistance);
+  return min(reflect.floor(), playerHp - 1);
 }
 
 /// Ticks between the hits of a multi-hit [attack], at least one.

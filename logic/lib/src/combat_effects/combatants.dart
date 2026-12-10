@@ -83,7 +83,12 @@ class PlayerCombatant implements CombatantView {
 
 /// A monster with its passives and active effects.
 class MonsterCombatant implements CombatantView {
-  MonsterCombatant(this.action, this.modifiers, {this.areaPassives = const []});
+  MonsterCombatant(
+    this.action,
+    this.modifiers, {
+    required this.opponentType,
+    this.areaPassives = const [],
+  });
 
   final CombatAction action;
 
@@ -94,6 +99,9 @@ class MonsterCombatant implements CombatantView {
   /// Passives the fight's area adds to the monster's own.
   final List<CombatPassive> areaPassives;
 
+  /// The player's attack style, which the monster may be immune to.
+  final CombatType opponentType;
+
   late final MonsterCombatStats stats = MonsterCombatStats.withEffects(
     action,
     modifiers.effects,
@@ -101,13 +109,19 @@ class MonsterCombatant implements CombatantView {
   );
 
   @override
-  int get maxHitpoints => action.maxHp;
+  int get maxHitpoints => stats.maxHitpoints;
 
   @override
   bool get isBoss => action.isBoss;
 
+  /// Character.isImmuneTo: immune to the player's style
+  /// (`meleeImmunity`, ...), or to every style but its own
+  /// (`otherStyleImmunity`). Blocks the player's attacks and effects.
   @override
-  bool get isImmuneToOpponent => false;
+  late final bool isImmuneToOpponent =
+      modifiers('${opponentType.name}Immunity') > 0 ||
+      (modifiers('otherStyleImmunity') > 0 &&
+          opponentType != action.attackType.combatType);
 
   @override
   num modifier(String name, {Set<MelvorId> effectGroups = const {}}) =>

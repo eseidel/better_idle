@@ -1744,7 +1744,7 @@ class GlobalState {
   }) {
     final maxHp = maxPlayerHp;
     final playerHpPct = maxHp > 0 ? (playerHp * 100 ~/ maxHp) : 100;
-    final enemyMaxHp = enemyAction.maxHp;
+    final enemyMaxHp = enemyMaxHitpoints(enemyAction);
     final enemyHpPct = enemyMaxHp > 0
         ? (enemyCurrentHp * 100 ~/ enemyMaxHp)
         : 100;
@@ -1932,6 +1932,13 @@ class GlobalState {
       modifiers: effect.modifiers,
     );
   }
+
+  /// [monster]'s max hitpoints in this fight, with its passives' and its
+  /// area's `maxHitpoints` and `flatMaxHitpoints` (Enemy.computeMaxHP).
+  int enemyMaxHitpoints(CombatAction monster) => MonsterCombatStats.fromAction(
+    monster,
+    areaPassives: enemyAreaPassives(monster),
+  ).maxHitpoints;
 
   /// Combat passives the current fight's area gives [monster], on top of
   /// its own (`CombatManager.getPassivesForMonster` and
