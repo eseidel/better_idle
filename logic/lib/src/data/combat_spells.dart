@@ -1,4 +1,6 @@
 import 'package:equatable/equatable.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -201,6 +203,7 @@ class AttackSpell extends CombatSpell {
     required this.maxHit,
     required this.spellbookId,
     this.specialAttackId,
+    this.combatEffects = const [],
     super.media,
     super.combinationRunes,
     super.requiredItemId,
@@ -233,8 +236,15 @@ class AttackSpell extends CombatSpell {
         ),
         _ => null,
       },
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
+        namespace: namespace,
+      ),
     );
   }
+
+  /// Effects the player applies while attacking with this spell.
+  final List<EffectApplicator> combatEffects;
 
   /// Base max hit, before the x10 number multiplier and any bonuses.
   final double maxHit;
@@ -303,6 +313,7 @@ class AuraSpell extends CombatSpell {
     required super.level,
     required super.runes,
     required this.modifiers,
+    this.combatEffects = const [],
     super.media,
     super.combinationRunes,
     super.requiredItemId,
@@ -327,11 +338,18 @@ class AuraSpell extends CombatSpell {
         json['modifiers'] as Map<String, dynamic>? ?? const {},
         namespace: namespace,
       ),
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
+        namespace: namespace,
+      ),
     );
   }
 
   /// Modifiers the aura grants while active.
   final ModifierDataSet modifiers;
+
+  /// Effects the player applies while the aura is active.
+  final List<EffectApplicator> combatEffects;
 
   @override
   List<Object?> get props => [...super.props, modifiers];

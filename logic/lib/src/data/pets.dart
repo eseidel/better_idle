@@ -1,3 +1,5 @@
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -21,6 +23,7 @@ class Pet {
     required this.modifiers,
     this.enemyModifiers = const ModifierDataSet([]),
     this.scaleChanceWithMasteryPool = false,
+    this.combatEffects = const [],
   });
 
   factory Pet.fromJson(Map<String, dynamic> json, {required String namespace}) {
@@ -40,6 +43,10 @@ class Pet {
       ),
       scaleChanceWithMasteryPool:
           json['scaleChanceWithMasteryPool'] as bool? ?? false,
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
+        namespace: namespace,
+      ),
     );
   }
 
@@ -58,6 +65,10 @@ class Pet {
   /// Whether the chance to find this pet grows with the skill's mastery pool
   /// progress (Ty).
   final bool scaleChanceWithMasteryPool;
+
+  /// Effects the player applies in combat once this pet is found
+  /// (Into the Abyss: one pet's fear on hit).
+  final List<EffectApplicator> combatEffects;
 
   /// Larry rolls ten times as often as other skill pets.
   static const larryTheLonelyLizard = MelvorId('melvorD:LarryTheLonelyLizard');

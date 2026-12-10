@@ -184,9 +184,12 @@ fights without effects cost what they did.
   second cache keyed by the `EffectContributions` instance, so a stable
   effect set computes stats once, not per attack. This is also where #334's
   enemy modifiers will plug in.
-- Applicators come from the monster's passives and both sides' effect stat
-  groups; each is tried on its own (Melvor merges equal applicators' chances
-  first, which changes little).
+- Applicators come from the monster's passives and area, both sides'
+  effect stat groups, and the player's gear, item synergies, found pets,
+  summoning synergy, attack spell (when casting), aura and prayers. The
+  player's are merged once per change of those sources
+  (`CombatRound.playerApplicators`); equal applicators roll once with
+  their chances added.
 
 ### Event-jumping
 
