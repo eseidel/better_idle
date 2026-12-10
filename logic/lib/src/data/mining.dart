@@ -21,6 +21,39 @@ RockType parseRockType(String? category) {
   return RockType.ore;
 }
 
+/// A Melvor mining category (Ore, Essence, Gem, and the abyssal ones), with
+/// whether mining its rocks can turn up gem veins (Melvor: `MiningCategory`).
+@immutable
+class MiningCategory {
+  const MiningCategory({
+    required this.id,
+    this.givesGemVeins = false,
+    this.givesAbyssalGemVeins = false,
+  });
+
+  factory MiningCategory.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) => MiningCategory(
+    id: MelvorId.fromJsonWithNamespace(
+      json['id'] as String,
+      defaultNamespace: namespace,
+    ),
+    givesGemVeins: json['givesGemVeins'] as bool? ?? false,
+    givesAbyssalGemVeins: json['givesAbyssalGemVeins'] as bool? ?? false,
+  );
+
+  final MelvorId id;
+
+  /// Whether mining a level 100+ rock of this category rolls for a gem vein
+  /// (Melvor: `Mining.rollForRandomGemVein`).
+  final bool givesGemVeins;
+
+  /// Whether mining a rock of this category rolls for an abyssal gem vein
+  /// (Melvor: `Mining.rollForRandomAbyssalGemVein`).
+  final bool givesAbyssalGemVeins;
+}
+
 /// A mining rock action parsed from Melvor data.
 ///
 /// Mining actions have rock HP and respawn mechanics.
@@ -34,6 +67,7 @@ class MiningAction extends SkillAction {
     required super.recipe,
     required int respawnSeconds,
     required this.rockType,
+    required this.category,
     required this.productId,
     required this.baseQuantity,
     required this.hasPassiveRegen,
@@ -42,6 +76,9 @@ class MiningAction extends SkillAction {
     this.superiorGemChancePercent,
     this.gemReplacementId,
     this.totalMasteryRequired = 0,
+    this.isVeinRock = false,
+    this.gemVeinWeight,
+    this.abyssalGemVeinWeight,
     super.placement,
   }) : respawnTime = Duration(seconds: respawnSeconds),
        super(skill: Skill.mining, duration: _miningSwingDuration);
@@ -49,6 +86,7 @@ class MiningAction extends SkillAction {
   factory MiningAction.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
+    required MiningCategory Function(MelvorId categoryId) categoryById,
     MelvorId? gemReplacementId,
   }) {
     final productId = MelvorId.fromJsonWithNamespace(
@@ -58,6 +96,10 @@ class MiningAction extends SkillAction {
     final baseRespawnInterval = json['baseRespawnInterval'] as int;
     final baseQuantity = json['baseQuantity'] as int? ?? 1;
     final category = json['category'] as String?;
+    // Demo-era rocks name their category by `type` (Melvor: `MiningRock`).
+    final categoryId = category != null
+        ? MelvorId.fromJsonWithNamespace(category, defaultNamespace: namespace)
+        : MelvorId('melvorD:${json['type'] as String? ?? 'Ore'}');
 
     final localId = MelvorId.fromJsonWithNamespace(
       json['id'] as String,
@@ -71,6 +113,7 @@ class MiningAction extends SkillAction {
       recipe: Recipe(outputs: {productId: baseQuantity}),
       respawnSeconds: baseRespawnInterval ~/ 1000,
       rockType: parseRockType(category),
+      category: categoryById(categoryId),
       productId: productId,
       baseQuantity: baseQuantity,
       hasPassiveRegen: json['hasPassiveRegen'] as bool? ?? true,
@@ -79,12 +122,40 @@ class MiningAction extends SkillAction {
       superiorGemChancePercent: (json['superiorGemChance'] as num?)?.toDouble(),
       gemReplacementId: gemReplacementId,
       totalMasteryRequired: json['totalMasteryRequired'] as int? ?? 0,
+      isVeinRock: json['fixedMaxHP'] != null,
+      gemVeinWeight: json['gemVeinWeight'] as int?,
+      abyssalGemVeinWeight: json['abyssalGemVeinWeight'] as int?,
       placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
 
   /// The type of rock (ore or essence).
   final RockType rockType;
+
+  /// The Melvor mining category this rock belongs to.
+  final MiningCategory category;
+
+  /// Whether this rock's HP comes only from veins: gem veins (Onyx, Oricha,
+  /// Cerulean and the abyssal gems) and astrology finds (Meteorite and the
+  /// starfall ores). It starts empty, never regenerates or respawns, and
+  /// each swing spends one HP (Melvor: rocks with `fixedMaxHP`).
+  final bool isVeinRock;
+
+  /// This rock's weight when a gem vein is found, or null when gem veins
+  /// never land on it (Melvor: `MiningRock.gemVeinWeight`).
+  final int? gemVeinWeight;
+
+  /// This rock's weight when an abyssal gem vein is found, or null when
+  /// they never land on it (Melvor: `MiningRock.abyssalGemVeinWeight`).
+  final int? abyssalGemVeinWeight;
+
+  /// Whether mining this rock rolls for a gem vein: a level 100+ rock in a
+  /// category that gives them (Melvor: `Mining.rollForRandomGemVein`).
+  bool get rollsGemVeins => unlockLevel >= 100 && category.givesGemVeins;
+
+  /// Whether mining this rock rolls for an abyssal gem vein (Melvor:
+  /// `Mining.rollForRandomAbyssalGemVein`).
+  bool get rollsAbyssalGemVeins => category.givesAbyssalGemVeins;
 
   /// Time for the rock to respawn after being depleted.
   final Duration respawnTime;
@@ -140,10 +211,7 @@ class MiningAction extends SkillAction {
   /// The Melvor mining category this rock belongs to, for category-scoped
   /// modifiers such as `noMiningNodeDamageChance`.
   @override
-  MelvorId get categoryId => switch (rockType) {
-    RockType.essence => const MelvorId('melvorD:Essence'),
-    RockType.ore => const MelvorId('melvorD:Ore'),
-  };
+  MelvorId get categoryId => category.id;
 
   /// The most HP this rock can have: [baseHp] plus `flatMiningNodeHP`, which
   /// carries the +1 per mastery level bonus, the Mining Skillcape, pets and
@@ -179,6 +247,34 @@ class MiningRegistry {
 
   /// Look up a mining action by its local ID.
   MiningAction? byId(MelvorId localId) => _actionMap[localId];
+
+  /// The rock a gem vein lands on, picked by `gemVeinWeight` (Melvor:
+  /// `Mining.getRandomGemVein`), or null when no rock takes gem veins.
+  MiningAction? pickGemVeinRock(Random random) =>
+      _pickWeighted(random, (rock) => rock.gemVeinWeight);
+
+  /// The rock an abyssal gem vein lands on, picked by
+  /// `abyssalGemVeinWeight` (Melvor: `Mining.getRandomAbyssalGemVein`).
+  MiningAction? pickAbyssalGemVeinRock(Random random) =>
+      _pickWeighted(random, (rock) => rock.abyssalGemVeinWeight);
+
+  MiningAction? _pickWeighted(
+    Random random,
+    int? Function(MiningAction rock) weightOf,
+  ) {
+    var total = 0;
+    for (final rock in actions) {
+      total += weightOf(rock) ?? 0;
+    }
+    if (total <= 0) return null;
+    var roll = random.nextInt(total);
+    for (final rock in actions) {
+      final weight = weightOf(rock) ?? 0;
+      if (roll < weight) return rock;
+      roll -= weight;
+    }
+    throw StateError('unreachable: weighted roll out of range');
+  }
 
   /// Create a cached version for faster lookups.
   MiningRegistry withCache() {

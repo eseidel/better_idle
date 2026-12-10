@@ -1694,16 +1694,18 @@ class GlobalState {
   );
 
   /// The HP the mining rock [action] has left right now.
-  int miningRockCurrentHp(MiningAction action) => miningState
-      .rockState(action.id.localId)
-      .currentHp(
-        action,
-        createActionModifierProvider(
-          action,
-          conditionContext: ConditionContext.empty,
-          consumesOnType: null,
-        ),
-      );
+  int miningRockCurrentHp(MiningAction action) => action.isVeinRock
+      ? miningState.veinHpOf(action.id.localId)
+      : miningState
+            .rockState(action.id.localId)
+            .currentHp(
+              action,
+              createActionModifierProvider(
+                action,
+                conditionContext: ConditionContext.empty,
+                consumesOnType: null,
+              ),
+            );
 
   /// Returns true if all required inputs for the action are available.
   bool canStartAction(Action action) => cannotStartReason(action) == null;
@@ -1817,6 +1819,12 @@ class GlobalState {
     if (action is SkillAction) {
       final locked = unmetLevelRequirement(action);
       if (locked != null) return locked;
+
+      if (action is MiningAction &&
+          action.isVeinRock &&
+          miningState.veinHpOf(action.id.localId) <= 0) {
+        return '${action.name} has no HP left';
+      }
 
       final inputs = effectiveInputs(action);
 

@@ -14,9 +14,12 @@ import 'package:meta/meta.dart';
 /// while performing other activities.
 @immutable
 class MiningPersistentState {
-  const MiningPersistentState({this.rockStates = const {}});
+  const MiningPersistentState({
+    this.rockStates = const {},
+    this.veinHp = const {},
+  });
 
-  const MiningPersistentState.empty() : rockStates = const {};
+  const MiningPersistentState.empty() : this();
 
   factory MiningPersistentState.fromJson(Map<String, dynamic> json) {
     final rockStatesJson = json['rockStates'] as Map<String, dynamic>? ?? {};
@@ -26,11 +29,37 @@ class MiningPersistentState {
         entry.value as Map<String, dynamic>,
       );
     }
-    return MiningPersistentState(rockStates: rockStates);
+    final veinHpJson = json['veinHp'] as Map<String, dynamic>? ?? const {};
+    return MiningPersistentState(
+      rockStates: rockStates,
+      veinHp: {
+        for (final entry in veinHpJson.entries)
+          MelvorId.fromJson(entry.key): entry.value as int,
+      },
+    );
   }
+
+  /// The most HP a vein rock holds (Melvor: `fixedMaxHP`).
+  static const int maxVeinHp = 69696969;
 
   /// State for each mining rock, keyed by action ID (local part).
   final Map<MelvorId, MiningState> rockStates;
+
+  /// HP of each vein rock ([MiningAction.isVeinRock]), keyed by action ID
+  /// (local part). Vein rocks never regenerate or respawn, so they keep
+  /// only a count, apart from [rockStates].
+  final Map<MelvorId, int> veinHp;
+
+  /// The HP vein rock [actionId] has left.
+  int veinHpOf(MelvorId actionId) => veinHp[actionId] ?? 0;
+
+  /// Returns a copy with vein rock [actionId] at [hp], capped at
+  /// [maxVeinHp] (Melvor: `Mining.updateRockMaxHP`).
+  MiningPersistentState withVeinHp(MelvorId actionId, int hp) =>
+      MiningPersistentState(
+        rockStates: rockStates,
+        veinHp: {...veinHp, actionId: min(max(hp, 0), maxVeinHp)},
+      );
 
   /// Gets the state for a specific rock, or creates empty state if not found.
   MiningState rockState(MelvorId actionId) {
@@ -39,7 +68,10 @@ class MiningPersistentState {
 
   /// Returns a copy with updated state for a specific rock.
   MiningPersistentState withRockState(MelvorId actionId, MiningState state) {
-    return MiningPersistentState(rockStates: {...rockStates, actionId: state});
+    return MiningPersistentState(
+      rockStates: {...rockStates, actionId: state},
+      veinHp: veinHp,
+    );
   }
 
   Map<String, dynamic> toJson() {
@@ -47,7 +79,13 @@ class MiningPersistentState {
     for (final entry in rockStates.entries) {
       rockStatesJson[entry.key.toJson()] = entry.value.toJson();
     }
-    return {'rockStates': rockStatesJson};
+    return {
+      'rockStates': rockStatesJson,
+      if (veinHp.isNotEmpty)
+        'veinHp': {
+          for (final entry in veinHp.entries) entry.key.toJson(): entry.value,
+        },
+    };
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/farming_background.dart';
+import 'package:logic/src/gem_veins.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/thieving_modifiers.dart';
 import 'package:meta/meta.dart';
@@ -1469,8 +1470,9 @@ bool completeAction(
 
   // Apply mining swing damage/depletion. Depletion does not short-circuit
   // here; _processMiningForeground handles the respawn wait.
-  if (action is MiningAction) {
-    _completeMiningSwing(builder, action, modifierProvider, random);
+  if (action is MiningAction &&
+      !_completeMiningSwing(builder, action, modifierProvider, random)) {
+    canRepeatAction = false;
   }
 
   return canRepeatAction;
@@ -3492,14 +3494,16 @@ int _lifestealHealing(
   return _processSkillForeground(builder, action, ticksAvailable, random);
 }
 
-/// Applies mining swing damage. If the node's HP reaches zero, depletes
-/// it and sets the respawn timer. [_processMiningForeground] handles the
-/// respawn wait on the next iteration.
+/// Applies mining swing damage, then rolls for gem veins. If a regular
+/// rock's HP reaches zero, depletes it and sets the respawn timer;
+/// [_processMiningForeground] handles the respawn wait on the next
+/// iteration. Returns false when [action] is a vein rock left empty, which
+/// ends the action: vein rocks never respawn.
 ///
 /// noMiningNodeDamageChance spares the node the swing's damage entirely
 /// (Melvor: `Mining.postAction`). The roll only happens when the chance is
 /// positive, so runs without the modifier keep their random sequence.
-void _completeMiningSwing(
+bool _completeMiningSwing(
   StateUpdateBuilder builder,
   MiningAction action,
   ModifierAccessors modifiers,
@@ -3508,10 +3512,34 @@ void _completeMiningSwing(
   final noDamageChance = modifiers.noMiningNodeDamageChance(
     categoryId: action.categoryId,
   );
-  if (noDamageChance > 0 && random.nextDouble() * 100 < noDamageChance) {
-    return;
+  final spared =
+      noDamageChance > 0 && random.nextDouble() * 100 < noDamageChance;
+  if (!spared) _damageMiningNode(builder, action, modifiers);
+
+  for (final vein in rollGemVeins(
+    action,
+    builder.registries.mining,
+    random,
+    gemVeinChance: modifiers.gemVeinChance,
+    abyssalGemVeinChance: modifiers.abyssalGemVeinChanceIncrease,
+  )) {
+    builder.addVeinHp(vein.rock, vein.hp);
   }
 
+  return !action.isVeinRock ||
+      builder.state.miningState.veinHpOf(action.id.localId) > 0;
+}
+
+/// Takes one HP from the node [action] was mined from.
+void _damageMiningNode(
+  StateUpdateBuilder builder,
+  MiningAction action,
+  ModifierAccessors modifiers,
+) {
+  if (action.isVeinRock) {
+    builder.addVeinHp(action, -1);
+    return;
+  }
   final miningState = builder.state.miningState.rockState(action.id.localId);
   final newTotalHpLost = miningState.totalHpLost + 1;
   final newMiningState = miningState.copyWith(totalHpLost: newTotalHpLost);

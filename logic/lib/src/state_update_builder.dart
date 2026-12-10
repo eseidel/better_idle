@@ -809,6 +809,15 @@ class StateUpdateBuilder {
     );
   }
 
+  /// Adds [hp] (negative to spend it) to vein rock [rock]'s HP.
+  void addVeinHp(MiningAction rock, int hp) {
+    final mining = _state.miningState;
+    final id = rock.id.localId;
+    _state = _state.copyWith(
+      miningState: mining.withVeinHp(id, mining.veinHpOf(id) + hp),
+    );
+  }
+
   /// Attempts auto-eat if player has the modifier and HP is below threshold.
   ///
   /// Auto-eat triggers when:

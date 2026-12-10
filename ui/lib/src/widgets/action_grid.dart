@@ -389,6 +389,10 @@ class MiningActionCell extends StatelessWidget {
               backgroundColor: Style.progressBackgroundColor,
               color: Style.progressForegroundColorMuted,
             ),
+          ] else if (action.isVeinRock) ...[
+            // Vein rocks hold only the HP that veins found, with no cap
+            // worth showing.
+            Text('$currentHp HP'),
           ] else ...[
             Text('$currentHp / $maxHp'),
             LinearProgressIndicator(

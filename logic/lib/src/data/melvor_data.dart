@@ -471,12 +471,26 @@ MiningRegistry parseMining(List<SkillDataEntry>? entries) {
   }
   const pureEssence = MelvorId('melvorTotH:Pure_Essence');
 
+  final categories = <MelvorId, MiningCategory>{};
+  for (final SkillDataEntry(:namespace, :data) in entries) {
+    for (final json in data['categories'] as List<dynamic>? ?? const []) {
+      final category = MiningCategory.fromJson(
+        json as Map<String, dynamic>,
+        namespace: namespace,
+      );
+      categories[category.id] = category;
+    }
+  }
+  MiningCategory categoryById(MelvorId id) =>
+      categories[id] ?? MiningCategory(id: id);
+
   final actions = <MiningAction>[
     for (final entry in entries)
       for (final json in entry.data['rockData'] as List<dynamic>? ?? const [])
         MiningAction.fromJson(
           json as Map<String, dynamic>,
           namespace: entry.namespace,
+          categoryById: categoryById,
           gemReplacementId:
               MelvorId.fromJsonWithNamespace(
                     json['id'] as String,
