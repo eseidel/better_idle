@@ -2590,39 +2590,50 @@ class GlobalState {
     Skill skill, {
     required double intervalSeconds,
     required Random random,
+    Realm? realm,
   }) {
     return [
       for (final (petId, chance) in skillPetChances(
         skill,
         intervalSeconds: intervalSeconds,
+        realm: realm,
       ))
         if (random.nextDouble() < chance) petId,
     ];
   }
 
   /// The undiscovered pets of [skill] one completed action with the given
-  /// [intervalSeconds] can find, with each one's chance.
+  /// [intervalSeconds] can find, with each one's chance. An action in
+  /// [realm] finds only the pets of that realm; a null [realm] (no action)
+  /// finds any (Skill.rollForPets).
   List<(MelvorId petId, double chance)> skillPetChances(
     Skill skill, {
     required double intervalSeconds,
+    Realm? realm,
   }) {
     final skillState = this.skillState(skill);
     final locationChance = _baseModifierProvider().skillPetLocationChance;
+    // Harvesting's pet chance uses its abyssal level; its level stays 1
+    // (PetManager.rollForSkillPet).
+    final level = skill == Skill.harvesting
+        ? skillState.abyssalLevel
+        : skillState.skillLevel;
     return [
       for (final pet in lockedSkillPets(skill))
-        (
-          pet.id,
-          pet.skillChance(
-            intervalSeconds: pet.scaleChanceWithMasteryPool
-                ? intervalSeconds *
-                      (1 +
-                          skillState.masteryPoolPercent(registries, skill) /
-                              100)
-                : intervalSeconds,
-            level: skillState.skillLevel,
-            locationChancePercent: locationChance.toDouble(),
+        if (realm == null || pet.dropsInRealm(realm))
+          (
+            pet.id,
+            pet.skillChance(
+              intervalSeconds: pet.scaleChanceWithMasteryPool
+                  ? intervalSeconds *
+                        (1 +
+                            skillState.masteryPoolPercent(registries, skill) /
+                                100)
+                  : intervalSeconds,
+              level: level,
+              locationChancePercent: locationChance.toDouble(),
+            ),
           ),
-        ),
     ];
   }
 
@@ -5972,6 +5983,7 @@ class GlobalState {
       Skill.farming,
       intervalSeconds: growthSeconds,
       random: random,
+      realm: crop.placement.realm,
     );
     if (pets.isNotEmpty) {
       newState = newState.copyWith(

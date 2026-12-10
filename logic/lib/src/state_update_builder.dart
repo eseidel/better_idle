@@ -1211,14 +1211,20 @@ class StateUpdateBuilder {
   }
 
   /// Rolls for the undiscovered pets of [skill] after one completed action
-  /// with the given [intervalSeconds].
+  /// with the given [intervalSeconds], in [realm] when it has one.
   void rollSkillPets(
     Skill skill, {
     required double intervalSeconds,
     required Random random,
+    Realm? realm,
   }) {
     _state
-        .rollSkillPets(skill, intervalSeconds: intervalSeconds, random: random)
+        .rollSkillPets(
+          skill,
+          intervalSeconds: intervalSeconds,
+          random: random,
+          realm: realm,
+        )
         .forEach(_unlockPet);
   }
 

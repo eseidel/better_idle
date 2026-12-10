@@ -1,7 +1,8 @@
-// cspell:words asura
+// cspell:words asura esme
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -318,6 +319,59 @@ void main() {
       final state = GlobalState.empty(testRegistries);
       expect(state.rollTownshipPets(_FixedRandom(0.0083)), [_townshipPet]);
       expect(state.rollTownshipPets(_FixedRandom(0.0084)), isEmpty);
+    });
+  });
+
+  group('Into the Abyss pets', () {
+    late Registries abyss;
+
+    setUpAll(() async {
+      abyss = await loadCachedRegistries(expansions: {Expansion.intoTheAbyss});
+    });
+
+    // Skill.rollForPets rolls a pet only if
+    // pet.isCorrectRealmForPetDrop(action.realm): Esme lists only the
+    // Abyssal realm.
+    test('Esme is found only by abyssal Herblore', () {
+      const esme = MelvorId('melvorItA:Esme');
+      expect(abyss.pets.byId(esme).realms, {Realm.abyssal});
+      expect(abyss.pets.byId(const MelvorId('melvorD:Beavis')).realms, isEmpty);
+
+      final state = GlobalState.test(abyss);
+      List<MelvorId> petsIn(Realm? realm) => [
+        for (final (id, _) in state.skillPetChances(
+          Skill.herblore,
+          intervalSeconds: 3,
+          realm: realm,
+        ))
+          id,
+      ];
+      expect(petsIn(Realm.melvor), isNot(contains(esme)));
+      expect(petsIn(Realm.abyssal), contains(esme));
+      expect(petsIn(null), contains(esme), reason: 'no action: any realm');
+    });
+
+    // PetManager.rollForSkillPet: Harvesting's chance uses its abyssal level.
+    test("Harvesting's pet chance uses the abyssal level", () {
+      final state = GlobalState.test(
+        abyss,
+        skillStates: {
+          Skill.harvesting: SkillState(
+            xp: 0,
+            masteryPoolXp: 0,
+            abyssalXp: startXpForAbyssalLevel(40),
+          ),
+        },
+      );
+      final (_, chance) = state
+          .skillPetChances(
+            Skill.harvesting,
+            intervalSeconds: 3,
+            realm: Realm.abyssal,
+          )
+          .single;
+      final pet = abyss.pets.byId(const MelvorId('melvorItA:Harvesting'));
+      expect(chance, pet.skillChance(intervalSeconds: 3, level: 40));
     });
   });
 }

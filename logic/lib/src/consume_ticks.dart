@@ -1530,6 +1530,7 @@ void _rollSkillPets(
     skill,
     intervalSeconds: builder.state.displayDurationSeconds(action),
     random: random,
+    realm: action.placement.realm,
   );
 }
 

@@ -1,6 +1,7 @@
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
@@ -24,6 +25,7 @@ class Pet {
     this.enemyModifiers = const ModifierDataSet([]),
     this.scaleChanceWithMasteryPool = false,
     this.combatEffects = const [],
+    this.realms = const {},
   });
 
   factory Pet.fromJson(Map<String, dynamic> json, {required String namespace}) {
@@ -47,8 +49,21 @@ class Pet {
         json['combatEffects'],
         namespace: namespace,
       ),
+      realms: {
+        for (final id in json['realms'] as List<dynamic>? ?? const [])
+          Realm.fromJsonField(id, namespace: namespace),
+      },
     );
   }
+
+  /// The realms whose actions can find this pet; empty means any realm
+  /// (Esme, Into the Abyss's Herblore pet, is found only by abyssal
+  /// Herblore).
+  final Set<Realm> realms;
+
+  /// Whether an action in [realm] can find this pet
+  /// (`Pet.isCorrectRealmForPetDrop`).
+  bool dropsInRealm(Realm realm) => realms.isEmpty || realms.contains(realm);
 
   final MelvorId id;
   final String name;
