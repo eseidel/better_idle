@@ -2,10 +2,12 @@ import 'dart:convert';
 
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/expression.dart';
+import 'package:logic/src/data/combat_effects/special_attack.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
-/// Every combat effect, effect group, effect table and monster passive.
+/// Every combat effect, effect group, effect table, monster passive and
+/// special attack.
 @immutable
 class CombatEffectRegistry {
   CombatEffectRegistry({
@@ -13,10 +15,12 @@ class CombatEffectRegistry {
     List<CombatEffectGroup> groups = const [],
     List<CombatEffectTable> tables = const [],
     List<CombatPassive> passives = const [],
+    List<SpecialAttack> attacks = const [],
   }) : _effects = {for (final effect in effects) effect.id: effect},
        _groups = {for (final group in groups) group.id: group},
        _tables = {for (final table in tables) table.id: table},
-       _passives = {for (final passive in passives) passive.id: passive};
+       _passives = {for (final passive in passives) passive.id: passive},
+       _attacks = {for (final attack in attacks) attack.id: attack};
 
   /// A registry with nothing in it, for test fixtures.
   static final empty = CombatEffectRegistry();
@@ -25,11 +29,13 @@ class CombatEffectRegistry {
   final Map<MelvorId, CombatEffectGroup> _groups;
   final Map<MelvorId, CombatEffectTable> _tables;
   final Map<MelvorId, CombatPassive> _passives;
+  final Map<MelvorId, SpecialAttack> _attacks;
 
   Iterable<CombatEffect> get effects => _effects.values;
   Iterable<CombatEffectGroup> get groups => _groups.values;
   Iterable<CombatEffectTable> get tables => _tables.values;
   Iterable<CombatPassive> get passives => _passives.values;
+  Iterable<SpecialAttack> get attacks => _attacks.values;
 
   /// The effect with [id]; throws if unknown.
   CombatEffect effect(MelvorId id) =>
@@ -45,10 +51,14 @@ class CombatEffectRegistry {
   /// The passive with [id]; throws if unknown.
   CombatPassive passive(MelvorId id) =>
       _passives[id] ?? (throw ArgumentError('Unknown combat passive: $id'));
+
+  /// The special attack with [id]; throws if unknown.
+  SpecialAttack attack(MelvorId id) =>
+      _attacks[id] ?? (throw ArgumentError('Unknown special attack: $id'));
 }
 
-/// Parses combat effects, groups, tables and passives from every data file,
-/// merging each effect's templates (combatEffects.js
+/// Parses combat effects, groups, tables, passives and special attacks from
+/// every data file, merging each effect's templates (combatEffects.js
 /// `CombatEffectTemplate.mergeBaseEffectData`) and checking that every
 /// expression only names parameters, stat groups and damage groups the
 /// effect has.
@@ -58,6 +68,7 @@ CombatEffectRegistry parseCombatEffects(List<Map<String, dynamic>> dataFiles) {
   final rawEffects = <(String, Map<String, dynamic>)>[];
   final tables = <CombatEffectTable>[];
   final passives = <CombatPassive>[];
+  final attacks = <SpecialAttack>[];
 
   List<Map<String, dynamic>> list(Map<String, dynamic> data, String key) => [
     for (final entry in data[key] as List<dynamic>? ?? const [])
@@ -86,6 +97,9 @@ CombatEffectRegistry parseCombatEffects(List<Map<String, dynamic>> dataFiles) {
     }
     for (final json in list(data, 'combatPassives')) {
       passives.add(CombatPassive.fromJson(json, namespace: namespace));
+    }
+    for (final json in list(data, 'attacks')) {
+      attacks.add(SpecialAttack.fromJson(json, namespace: namespace));
     }
   }
 
@@ -127,6 +141,7 @@ CombatEffectRegistry parseCombatEffects(List<Map<String, dynamic>> dataFiles) {
     groups: groups,
     tables: tables,
     passives: passives,
+    attacks: attacks,
   );
 }
 

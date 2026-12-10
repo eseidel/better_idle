@@ -321,7 +321,7 @@ class EffectBattle {
   /// Rolls the sum of [damage] terms, read from [attacker] and its opponent
   /// (attacks.js `damageReducer`).
   num rollDamage(
-    List<DamageRoll> damage, {
+    Iterable<DamageRoll> damage, {
     required CombatSide attacker,
     num damageDealt = 0,
     num damageTaken = 0,
@@ -546,8 +546,9 @@ class EffectBattle {
     return '${base[0].toLowerCase()}${base.substring(1)}Lifesteal';
   }
 
-  /// attacks.js `getDamageRoll`, for the roll types effects use. Types only
-  /// special attacks use are filled in with them (A3) and read 0 until then.
+  /// attacks.js `getDamageRoll`: the value [type] scales from on [side],
+  /// times [percent] / 100 and floored, except where Melvor returns a
+  /// fixed amount.
   num _rollValue(
     CombatSide side,
     DamageRollType type,
@@ -556,37 +557,104 @@ class EffectBattle {
     num damageTaken,
   ) {
     final character = view(side);
-    num scaled(num value) => value * percent / 100;
-    bool has(MelvorId group) => _live[side.index].any(
+    final hp = _hp[side.index];
+    num hpPercent() => 100 * hp / character.maxHitpoints;
+    bool has(CombatSide side, MelvorId group) => _live[side.index].any(
       (effect) => effect.def.effectGroups.contains(group),
     );
+    bool targetHas(MelvorId group) => has(side.opponent, group);
+    num doubledIf(bool condition) =>
+        _numberMultiplier * percent * (condition ? 2 : 1);
+    final maxHit = character.stat('maxHit');
+    // Most types floor value * percent / 100; some are fixed amounts.
+    int scaled(num value, num scale) => (value * scale / 100).floor();
     return switch (type) {
-      DamageRollType.currentHP => scaled(_hp[side.index]),
-      DamageRollType.currentHPCapped200 => scaled(
-        min(_hp[side.index], 200 * _numberMultiplier),
-      ),
-      DamageRollType.maxHP ||
-      DamageRollType.baseMaxHP => scaled(character.maxHitpoints),
-      DamageRollType.damageDealt => scaled(damageDealt),
-      DamageRollType.damageTaken => scaled(damageTaken),
-      DamageRollType.maxHit => scaled(character.stat('maxHit')),
-      DamageRollType.minHit => scaled(character.stat('minHit')),
       DamageRollType.fixed => percent * _numberMultiplier,
-      DamageRollType.magicScaling => scaled(
-        (character.level('Magic') + 1) * _numberMultiplier,
-      ),
       DamageRollType.one => 1,
       DamageRollType.poisoned =>
-        has(const MelvorId('melvorD:PoisonDOT'))
-            ? _numberMultiplier * percent
-            : 0,
+        has(side, _poisonGroup) ? _numberMultiplier * percent : 0,
       DamageRollType.bleeding =>
-        has(const MelvorId('melvorD:BleedDOT'))
-            ? _numberMultiplier * percent
-            : 0,
-      _ => 0,
+        has(side, _bleedGroup) ? _numberMultiplier * percent : 0,
+      DamageRollType.poisonFixed100 => doubledIf(targetHas(_poisonGroup)),
+      DamageRollType.burnFixed100 => doubledIf(targetHas(_burnGroup)),
+      DamageRollType.cursedFixed100 => doubledIf(
+        targetHas(EffectGroupIds.curse),
+      ),
+      DamageRollType.fixedPlusMaxHit50 =>
+        _numberMultiplier * percent + maxHit / 2,
+      DamageRollType.hpUnder90 =>
+        hpPercent() <= 90 ? _numberMultiplier * percent : 0,
+      DamageRollType.currentHP => scaled(hp, percent),
+      DamageRollType.currentHPCapped200 => scaled(
+        min(hp, 200 * _numberMultiplier),
+        percent,
+      ),
+      DamageRollType.maxHP => scaled(character.maxHitpoints, percent),
+      DamageRollType.baseMaxHP => scaled(
+        character.level('Hitpoints') * _numberMultiplier,
+        percent,
+      ),
+      DamageRollType.damageDealt => scaled(damageDealt, percent),
+      DamageRollType.damageTaken => scaled(damageTaken, percent),
+      DamageRollType.maxHit => scaled(maxHit, percent),
+      DamageRollType.minHit => scaled(character.stat('minHit'), percent),
+      DamageRollType.magicScaling => scaled(
+        (character.level('Magic') + 1) * _numberMultiplier,
+        percent,
+      ),
+      DamageRollType.rend => scaled(
+        damageDealt,
+        _hp[side.opponent.index] != view(side.opponent).maxHitpoints
+            ? 250
+            : percent,
+      ),
+      DamageRollType.poisonMin35 => scaled(
+        character.stat('minHit'),
+        percent + (targetHas(_poisonGroup) ? 35 : 0),
+      ),
+      DamageRollType.poisonMax35 => scaled(
+        maxHit,
+        percent + (targetHas(_poisonGroup) ? 35 : 0),
+      ),
+      DamageRollType.burnMaxHit100 => scaled(
+        maxHit,
+        percent + (targetHas(_burnGroup) ? 100 : 0),
+      ),
+      DamageRollType.maxHitDR => scaled(maxHit, percent + character.resistance),
+      DamageRollType.maxHitScaledByHP => scaled(
+        maxHit * hpPercent() / 100,
+        percent,
+      ),
+      DamageRollType.maxHitScaledByHP2x => scaled(
+        maxHit * hpPercent() * 2 / 100,
+        percent,
+      ),
+      DamageRollType.poisonedMaxHit => scaled(
+        targetHas(_poisonGroup) ? maxHit : 0,
+        percent,
+      ),
+      DamageRollType.reflection => scaled(
+        (character.level('Attack') +
+                character.level('Ranged') +
+                character.level('Magic')) *
+            _numberMultiplier,
+        percent,
+      ),
+      DamageRollType.defenceLevel => scaled(
+        character.level('Defence') * _numberMultiplier,
+        percent,
+      ),
+      DamageRollType.crystallize => scaled(
+        has(side, _crystallizeGroup) ? maxHit : (maxHit / 2).floor(),
+        percent,
+      ),
     };
   }
+
+  static const _poisonGroup = MelvorId('melvorD:PoisonDOT');
+  static const _bleedGroup = MelvorId('melvorD:BleedDOT');
+  static const _burnGroup = MelvorId('melvorD:BurnDOT');
+  static const _crystallizeGroup = MelvorId('melvorD:Crystallize');
 }
 
 /// A mutable working copy of one [ActiveEffect].
