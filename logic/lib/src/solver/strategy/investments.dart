@@ -137,7 +137,7 @@ StrategicPlan? planInvestments(
   for (var i = 0; i < maxPurchases; i++) {
     final plan = [for (final c in chosen) c.purchase];
     final scored = <ScoredInvestment>[];
-    Projection? bestWith;
+    final projections = <Investment, Projection>{};
     for (final candidate in _candidates(state, best.end, skills, plan)) {
       final projection = projectGoal(
         state,
@@ -152,18 +152,32 @@ StrategicPlan? planInvestments(
           ? best.ticks - projection.ticks
           : 0.0;
       scored.add(ScoredInvestment(candidate, payback));
-      if (payback > 0 &&
-          (bestWith == null || projection.ticks < bestWith.ticks)) {
-        bestWith = projection;
-      }
+      projections[candidate] = projection;
     }
     scored.sort((a, b) => b.paybackTicks.compareTo(a.paybackTicks));
-    if (bestWith == null) {
+    // The best that pays back and beats its placebo: one whose payback is
+    // only the stage it splits is no investment.
+    ScoredInvestment? pick;
+    for (var k = 0; k < scored.length && scored[k].paybackTicks > 0; k++) {
+      final candidate = scored[k].purchase;
+      final control = projectGoal(
+        state,
+        goal,
+        purchases: [...plan, PlaceboInvestment(candidate)],
+        noBuy: noBuy,
+      );
+      if (control == null || control.ticks > projections[candidate]!.ticks) {
+        pick = scored[k];
+        break;
+      }
+      scored[k] = ScoredInvestment(candidate, 0);
+    }
+    if (pick == null) {
       rejected = scored;
       break;
     }
-    chosen.add(scored.first);
-    best = bestWith;
+    chosen.add(pick);
+    best = projections[pick.purchase]!;
   }
   return StrategicPlan(
     goal: goal,

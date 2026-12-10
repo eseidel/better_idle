@@ -219,6 +219,52 @@ class CourseInvestment extends Investment {
   int get hashCode => Object.hash(firstSlot, Object.hashAll(obstacles));
 }
 
+/// The control for scoring [inner]: costs the same and is made at the same
+/// point, but changes nothing. A projection that makes it differs from one
+/// that makes [inner] only by [inner]'s effect on rates. Each purchase also
+/// splits a stage, and re-solving there alone can shave a projection by a
+/// percent (mastery moves rates only between stages); without the control,
+/// that passed for a payback.
+@immutable
+class PlaceboInvestment extends Investment {
+  const PlaceboInvestment(this.inner);
+
+  final Investment inner;
+
+  @override
+  String get name => 'placebo for ${inner.name}';
+
+  @override
+  int? gpCost(GlobalState state) => inner.gpCost(state);
+
+  @override
+  Map<MelvorId, int> itemCost(GlobalState state) => inner.itemCost(state);
+
+  @override
+  Iterable<SkillLevelRequirement> levelRequirements(GlobalState state) =>
+      inner.levelRequirements(state);
+
+  @override
+  bool isEligible(GlobalState state) => inner.isEligible(state);
+
+  @override
+  GlobalState apply(GlobalState state) => state;
+
+  @override
+  GlobalState buy(GlobalState state) =>
+      throw UnsupportedError('A placebo is only projected');
+
+  @override
+  bool touches(Skill skill) => inner.touches(skill);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlaceboInvestment && other.inner == inner;
+
+  @override
+  int get hashCode => Object.hash(PlaceboInvestment, inner);
+}
+
 /// Modifiers that move every skill's rates when they have no skill scope.
 const _unscopedSkillingModifiers = {
   'skillXP',
