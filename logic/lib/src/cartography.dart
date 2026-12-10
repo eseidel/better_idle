@@ -5,6 +5,7 @@ import 'package:logic/src/archaeology.dart';
 import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/cartography_state.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
@@ -102,6 +103,19 @@ const hexPetId = MelvorId('melvorAoD:Hex');
 /// The world map whose full survey gives [hexPetId]
 /// (`CartographyWorldMapIDs.Melvor`).
 const melvorWorldMapId = MelvorId('melvorAoD:Melvor');
+
+/// The combat effects the point of interest the player stands on applies
+/// (Molten Peak's chance to Burn). Carthulu's doubling scales each one's
+/// chance, as `Cartography.addProvidedStats` adds the point's activeStats
+/// with its multiplier (`EffectApplicator.clone`).
+List<EffectApplicator> standingOnCombatEffects(
+  PointOfInterest? standingOn, {
+  required bool doubled,
+}) => [
+  for (final applicator
+      in standingOn?.activeCombatEffects ?? const <EffectApplicator>[])
+    if (doubled) applicator.scaled(2) else applicator,
+];
 
 /// The modifiers Cartography gives the player
 /// (`Cartography.addProvidedStats`): the point of interest they stand on

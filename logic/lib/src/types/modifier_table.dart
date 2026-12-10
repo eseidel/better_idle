@@ -311,6 +311,10 @@ class ModifierTable {
         for (final petId in unlockedPets)
           ...registries.pets.byId(petId).combatEffects,
         ...?townshipSeason?.combatEffects,
+        ...standingOnCombatEffects(
+          standingOnPoi,
+          doubled: unlockedPets.contains(carthuluPetId),
+        ),
       ],
       gearSlots: gearSlots,
       obstacleEntries: _activeObstacleEntries(registries, agility),
