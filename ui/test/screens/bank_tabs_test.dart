@@ -114,4 +114,38 @@ void main() {
     expect(state.salePrice(ItemStack(logs, count: 7)), doubled);
     expect(find.text(approximateCreditString(doubled)), findsOneWidget);
   });
+
+  testScreen('sorts by stack value and ticks that order next time (#311)', (
+    t,
+  ) async {
+    final logs = logsOf(t);
+    final lobster = lobsterOf(t);
+    // Logs 1000 x 1gp, Lobster 1 x 108gp: stack value puts the logs first.
+    final state = t.state(
+      inventory: Inventory.fromItems(t.registries.items, [
+        ItemStack(lobster, count: 1),
+        ItemStack(logs, count: 1000),
+      ]),
+    );
+    final store = await t.pump(const BankPage(), state);
+    // A checked menu item's label ignores pointers; the item takes the tap.
+    Finder entry(String label) =>
+        find.widgetWithText(CheckedPopupMenuItem<BankSortOrder>, label);
+
+    await t.tap(find.byTooltip('Sort inventory'));
+    await t.tap(entry('Stack value: high to low'));
+    expect(store.state.inventory.items.map((s) => s.item), [logs, lobster]);
+
+    await t.tap(find.byTooltip('Sort inventory'));
+    await t.tap(entry('Item value: high to low'));
+    expect(store.state.inventory.items.map((s) => s.item), [lobster, logs]);
+
+    // A fresh bank page opens the menu with the last order ticked.
+    await t.pump(const BankPage(), store.state);
+    await t.tap(find.byTooltip('Sort inventory'));
+    final checked = t.tester.widget<CheckedPopupMenuItem<BankSortOrder>>(
+      entry('Item value: high to low'),
+    );
+    expect(checked.checked, isTrue);
+  });
 }

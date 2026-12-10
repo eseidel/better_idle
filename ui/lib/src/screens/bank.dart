@@ -297,11 +297,7 @@ class _BankPageState extends State<BankPage> {
                           ? _exitSearchMode
                           : _enterSearchMode,
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.sort),
-                      tooltip: 'Sort inventory',
-                      onPressed: () => context.dispatch(SortInventoryAction()),
-                    ),
+                    const _SortMenu(),
                   ],
                 ),
                 if (_isSearchMode)
@@ -2219,6 +2215,48 @@ class _TabActionsMenu extends StatelessWidget {
     if (confirmed ?? false) {
       context.dispatch(SellUnlockedInTabAction(tab));
     }
+  }
+}
+
+/// Sorts the bank in the chosen order. The order last used is ticked and
+/// remembered, so the menu opens on the player's usual choice.
+class _SortMenu extends StatefulWidget {
+  const _SortMenu();
+
+  /// Where the last sort order is remembered.
+  static const preferenceKey = 'bankSortOrder';
+
+  @override
+  State<_SortMenu> createState() => _SortMenuState();
+}
+
+class _SortMenuState extends State<_SortMenu> {
+  late BankSortOrder _order =
+      uiPreferences.getEnum(_SortMenu.preferenceKey, BankSortOrder.values) ??
+      BankSortOrder.standard;
+
+  void _sort(BankSortOrder order) {
+    setState(() => _order = order);
+    uiPreferences.setEnum(_SortMenu.preferenceKey, order);
+    context.dispatch(SortInventoryAction(order));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<BankSortOrder>(
+      icon: const Icon(Icons.sort),
+      tooltip: 'Sort inventory',
+      initialValue: _order,
+      onSelected: _sort,
+      itemBuilder: (_) => [
+        for (final order in BankSortOrder.values)
+          CheckedPopupMenuItem(
+            value: order,
+            checked: order == _order,
+            child: Text(order.label),
+          ),
+      ],
+    );
   }
 }
 

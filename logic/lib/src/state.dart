@@ -6592,9 +6592,33 @@ class GlobalState {
     return (state, PotionUpgradeResult(totalUpgradesMade: totalUpgrades));
   }
 
-  /// Sorts the inventory by bank sort order.
-  GlobalState sortInventory() {
-    return copyWith(inventory: inventory.sorted(registries.compareBankItems));
+  /// Sorts the bank in [order] (Melvor: `Bank.sortButtonOnClick`). Each tab
+  /// shows its items in inventory order, so every tab ends up sorted.
+  GlobalState sortInventory([BankSortOrder order = BankSortOrder.standard]) {
+    if (order == BankSortOrder.standard) {
+      return copyWith(inventory: inventory.sorted(registries.compareBankItems));
+    }
+    // One sale price per item, worked out before sorting rather than once
+    // per comparison.
+    final values = <Item, int>{
+      for (final stack in inventory.items)
+        stack.item: salePrice(
+          order.byStack ? stack : ItemStack(stack.item, count: 1),
+        ),
+    };
+    int compare(Item a, Item b) {
+      // GP first, then the other currencies in a fixed order.
+      final byCurrency = a.sellsForCurrency.index.compareTo(
+        b.sellsForCurrency.index,
+      );
+      if (byCurrency != 0) return byCurrency;
+      final byValue = order.ascending
+          ? values[a]!.compareTo(values[b]!)
+          : values[b]!.compareTo(values[a]!);
+      return byValue != 0 ? byValue : registries.compareBankItems(a, b);
+    }
+
+    return copyWith(inventory: inventory.sorted(compare));
   }
 
   // =========================================================================
