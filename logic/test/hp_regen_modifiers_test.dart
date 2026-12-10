@@ -39,6 +39,12 @@ void main() {
       expect(params({'flatHPRegen': 1}).healAmount(1000), 10 + 10);
     });
 
+    test('hPRegenBasedOnMaxHP adds that percent of max HP', () {
+      // 1% + 2% of 1000.
+      expect(params({'hPRegenBasedOnMaxHP': 2}).healAmount(1000), 30);
+      expect(params({'hPRegenBasedOnMaxHP': -1}).healAmount(1000), 10);
+    });
+
     test('hitpointRegeneration scales the whole regen, flat part too', () {
       // floor((10 + 20) * 1.5) = 45.
       expect(

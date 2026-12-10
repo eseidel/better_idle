@@ -161,6 +161,7 @@ typedef PlayerHpRegenResult = ({
 class HpRegenParams {
   const HpRegenParams({
     this.flatHeal = 0,
+    this.maxHpPercent = 1,
     this.healPercent = 0,
     this.flatRegenerationInterval = 0,
   });
@@ -186,6 +187,7 @@ class HpRegenParams {
       flatHeal:
           numberMultiplier * modifiers.flatHPRegen +
           maxHitPercent * maxHit / 100,
+      maxHpPercent: 1 + max(0, modifiers.hPRegenBasedOnMaxHP),
       healPercent:
           modifiers.hitpointRegeneration +
           (enemyHasMoreEvasion ? modifiers.hpRegenWhenEnemyHasMoreEvasion : 0) +
@@ -213,6 +215,10 @@ class HpRegenParams {
   /// `flatHPRegenBasedOn*MaxHit` share of max hit.
   final double flatHeal;
 
+  /// Percent of max HP each regeneration heals before [healPercent]: 1, plus
+  /// `hPRegenBasedOnMaxHP` when positive.
+  final double maxHpPercent;
+
   /// Percentage change to each regeneration: `hitpointRegeneration`, plus
   /// `hpRegenWhenEnemyHasMoreEvasion` and
   /// `hitpointRegenerationAgainstSlayerTasks` when they apply.
@@ -222,9 +228,12 @@ class HpRegenParams {
   final int flatRegenerationInterval;
 
   /// Hit points one regeneration heals for a player with [maxHp]:
-  /// floor((maxHp / 100 + [flatHeal]) * (1 + [healPercent] / 100)).
-  int healAmount(int maxHp) =>
-      max(0, ((maxHp / 100 + flatHeal) * (1 + healPercent / 100)).floor());
+  /// floor((maxHp * [maxHpPercent] / 100 + [flatHeal]) *
+  /// (1 + [healPercent] / 100)).
+  int healAmount(int maxHp) => max(
+    0,
+    ((maxHp * maxHpPercent / 100 + flatHeal) * (1 + healPercent / 100)).floor(),
+  );
 
   /// Ticks between regenerations.
   Tick get interval => max(
