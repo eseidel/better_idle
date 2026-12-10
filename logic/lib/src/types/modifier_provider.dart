@@ -498,8 +498,8 @@ class ModifierProvider with ModifierAccessors {
       if (obstacle == null) continue;
       for (final mod in obstacle.modifiers.modifiers) {
         if (mod.name != name) continue;
-        // Agility.getObstacleNegMult halves the entries that hurt the
-        // player (`isNegative`), whatever their sign.
+        // Melvor (agility.js, obstacle negative multiplier) halves the
+        // entries that hurt the player (`isNegative`), whatever their sign.
         final definition = registries.modifierMetadata.byId(name);
         for (final entry in mod.entries) {
           if (!scope.matches(entry.scope)) continue;
