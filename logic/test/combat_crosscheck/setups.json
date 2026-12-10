@@ -1,0 +1,246 @@
+[
+  {
+    "id": "melee_unarmed_vs_chicken",
+    "levels": {},
+    "attackStyle": "melvorD:Stab",
+    "monster": "melvorD:Chicken"
+  },
+  {
+    "id": "melee_bronze_slash_vs_cow",
+    "levels": { "Attack": 10, "Strength": 10, "Defence": 10, "Hitpoints": 15 },
+    "equipment": {
+      "Weapon": "melvorD:Bronze_Sword",
+      "Helmet": "melvorD:Bronze_Helmet",
+      "Platebody": "melvorD:Bronze_Platebody"
+    },
+    "attackStyle": "melvorD:Slash",
+    "monster": "melvorD:Cow"
+  },
+  {
+    "id": "melee_mithril_block_prayers_vs_ranged_golbin",
+    "levels": { "Attack": 40, "Strength": 40, "Defence": 40, "Hitpoints": 40, "Prayer": 40 },
+    "equipment": {
+      "Weapon": "melvorD:Mithril_Scimitar",
+      "Helmet": "melvorD:Mithril_Helmet",
+      "Platebody": "melvorD:Mithril_Platebody",
+      "Platelegs": "melvorD:Mithril_Platelegs",
+      "Shield": "melvorD:Mithril_Shield"
+    },
+    "attackStyle": "melvorD:Block",
+    "prayers": ["melvorF:Burst_of_Strength", "melvorF:Thick_Skin"],
+    "monster": "melvorD:RangedGolbin"
+  },
+  {
+    "id": "melee_dragon_potion_vs_magic_eye",
+    "levels": { "Attack": 70, "Strength": 70, "Defence": 70, "Hitpoints": 70 },
+    "equipment": {
+      "Weapon": "melvorD:Dragon_Scimitar",
+      "Helmet": "melvorD:Dragon_Helmet",
+      "Platebody": "melvorD:Dragon_Platebody",
+      "Platelegs": "melvorD:Dragon_Platelegs",
+      "Boots": "melvorD:Dragon_Boots",
+      "Gloves": "melvorD:Dragon_Gloves",
+      "Shield": "melvorD:Dragon_Shield"
+    },
+    "attackStyle": "melvorD:Stab",
+    "potion": "melvorF:Melee_Accuracy_Potion_III",
+    "monster": "melvorD:TheEye"
+  },
+  {
+    "id": "melee_2h_vs_black_knight",
+    "levels": { "Attack": 60, "Strength": 75, "Defence": 50, "Hitpoints": 60 },
+    "equipment": {
+      "Weapon": "melvorD:Dragon_2H_Sword",
+      "Helmet": "melvorD:Rune_Helmet",
+      "Platebody": "melvorD:Rune_Platebody"
+    },
+    "attackStyle": "melvorD:Slash",
+    "prayers": ["melvorF:Superhuman_Strength", "melvorF:Improved_Reflexes"],
+    "monster": "melvorD:BlackKnight"
+  },
+  {
+    "id": "melee_ancient_piety_vs_valkyrie",
+    "levels": { "Attack": 99, "Strength": 99, "Defence": 99, "Hitpoints": 99, "Prayer": 99 },
+    "equipment": {
+      "Weapon": "melvorF:Ancient_2H_Sword",
+      "Helmet": "melvorD:Ancient_Helmet",
+      "Platebody": "melvorD:Ancient_Platebody",
+      "Platelegs": "melvorD:Ancient_Platelegs"
+    },
+    "attackStyle": "melvorD:Stab",
+    "prayers": ["melvorF:Piety", "melvorF:Stone_Skin"],
+    "monster": "melvorF:Valkyrie"
+  },
+  {
+    "id": "melee_divine_toth_vs_manticore",
+    "levels": { "Attack": 120, "Strength": 120, "Defence": 120, "Hitpoints": 120, "Prayer": 120 },
+    "equipment": {
+      "Weapon": "melvorTotH:Divine_Scimitar",
+      "Helmet": "melvorTotH:Divine_Helmet",
+      "Platebody": "melvorTotH:Divine_Platebody",
+      "Platelegs": "melvorTotH:Divine_Platelegs",
+      "Boots": "melvorTotH:Divine_Boots",
+      "Gloves": "melvorTotH:Divine_Gloves",
+      "Shield": "melvorTotH:Divine_Shield"
+    },
+    "attackStyle": "melvorD:Slash",
+    "prayers": ["melvorTotH:Valor", "melvorTotH:HolyAegis"],
+    "monster": "melvorTotH:Manticore"
+  },
+  {
+    "id": "ranged_shortbow_accurate_vs_chicken",
+    "levels": { "Ranged": 1 },
+    "equipment": {
+      "Weapon": "melvorD:Normal_Shortbow",
+      "Quiver": "melvorD:Bronze_Arrows"
+    },
+    "attackStyle": "melvorD:Accurate",
+    "monster": "melvorD:Chicken"
+  },
+  {
+    "id": "ranged_magic_longbow_rapid_vs_hill_giant",
+    "levels": { "Ranged": 50, "Defence": 40, "Hitpoints": 45, "Prayer": 30 },
+    "equipment": {
+      "Weapon": "melvorD:Magic_Longbow",
+      "Quiver": "melvorD:Mithril_Arrows"
+    },
+    "attackStyle": "melvorD:Rapid",
+    "prayers": ["melvorF:Sharp_Eye"],
+    "monster": "melvorD:HillGiant"
+  },
+  {
+    "id": "ranged_ancient_dhide_longrange_potion_vs_angel",
+    "levels": { "Ranged": 90, "Defence": 80, "Hitpoints": 85, "Prayer": 70 },
+    "equipment": {
+      "Weapon": "melvorF:Ancient_Crossbow",
+      "Quiver": "melvorF:Diamond_Bolts",
+      "Platebody": "melvorF:Ancient_Dhide_Body",
+      "Platelegs": "melvorF:Ancient_Dhide_Chaps",
+      "Gloves": "melvorF:Ancient_Dhide_Vambraces",
+      "Shield": "melvorF:Ancient_Dhide_Shield"
+    },
+    "attackStyle": "melvorD:Longrange",
+    "potion": "melvorF:Ranged_Assistance_Potion_III",
+    "prayers": ["melvorF:Eagle_Eye"],
+    "monster": "melvorF:Angel"
+  },
+  {
+    "id": "ranged_carrion_toth_vs_lightning_golem",
+    "levels": { "Ranged": 120, "Defence": 110, "Hitpoints": 115, "Prayer": 120 },
+    "equipment": {
+      "Weapon": "melvorTotH:Carrion_Longbow",
+      "Quiver": "melvorTotH:Divine_Arrows",
+      "Platebody": "melvorTotH:Carrion_Body",
+      "Platelegs": "melvorTotH:Carrion_Chaps",
+      "Gloves": "melvorTotH:Carrion_Vambraces"
+    },
+    "attackStyle": "melvorD:Accurate",
+    "prayers": ["melvorTotH:Avidity", "melvorTotH:Battleborn"],
+    "monster": "melvorTotH:LightningGolem"
+  },
+  {
+    "id": "magic_staff_wind_strike_vs_chicken",
+    "levels": { "Magic": 1 },
+    "equipment": { "Weapon": "melvorF:Staff_of_Air" },
+    "attackStyle": "melvorD:Magic",
+    "spell": "melvorD:WindStrike",
+    "monster": "melvorD:Chicken"
+  },
+  {
+    "id": "magic_battlestaff_fire_bolt_prayer_vs_moss_giant",
+    "levels": { "Magic": 45, "Defence": 30, "Hitpoints": 40, "Prayer": 45 },
+    "equipment": { "Weapon": "melvorD:Fire_Battlestaff" },
+    "attackStyle": "melvorD:Magic",
+    "spell": "melvorD:FireBolt",
+    "prayers": ["melvorF:Mystic_Lore"],
+    "monster": "melvorD:MossGiant"
+  },
+  {
+    "id": "magic_wizard_defensive_potion_vs_frozen_archer",
+    "levels": { "Magic": 80, "Defence": 60, "Hitpoints": 70 },
+    "equipment": {
+      "Weapon": "melvorF:Mystic_Fire_Staff",
+      "Helmet": "melvorD:Ancient_Wizard_Hat",
+      "Platebody": "melvorD:Ancient_Wizard_Robes",
+      "Platelegs": "melvorD:Ancient_Wizard_Bottoms",
+      "Boots": "melvorD:Ancient_Wizard_Boots"
+    },
+    "attackStyle": "melvorD:Defensive",
+    "spell": "melvorD:FireWave",
+    "potion": "melvorF:Magic_Assistance_Potion_III",
+    "monster": "melvorD:FrozenArcher"
+  },
+  {
+    "id": "magic_ancient_magicks_vs_griffin",
+    "levels": { "Magic": 99, "Defence": 70, "Hitpoints": 80, "Prayer": 80 },
+    "dungeonCompletions": { "melvorF:Fire_God_Dungeon": 100 },
+    "equipment": { "Weapon": "melvorF:Mystic_Fire_Staff" },
+    "attackStyle": "melvorD:Magic",
+    "spell": "melvorF:Incinerate",
+    "prayers": ["melvorF:Augury"],
+    "monster": "melvorF:Griffin"
+  },
+  {
+    "id": "magic_archaic_toth_vs_frost_golem",
+    "dungeonCompletions": { "melvorTotH:Underground_Lava_Lake": 1 },
+    "levels": { "Magic": 120, "Defence": 100, "Hitpoints": 110, "Prayer": 110 },
+    "equipment": { "Weapon": "melvorTotH:Archaic_Wand" },
+    "attackStyle": "melvorD:Magic",
+    "spell": "melvorTotH:GiantFireball",
+    "prayers": ["melvorTotH:Divination"],
+    "monster": "melvorTotH:FrostGolem"
+  },
+  {
+    "id": "ita_normal_player_vs_mutating_chicken",
+    "levels": { "Attack": 99, "Strength": 99, "Defence": 99, "Hitpoints": 99 },
+    "equipment": { "Weapon": "melvorD:Dragon_Scimitar" },
+    "attackStyle": "melvorD:Stab",
+    "monster": "melvorItA:MutatingChicken"
+  },
+  {
+    "id": "ita_normal_player_vs_abyssal_chicken",
+    "levels": { "Attack": 99, "Strength": 99, "Defence": 99, "Hitpoints": 99 },
+    "equipment": { "Weapon": "melvorD:Dragon_Scimitar" },
+    "attackStyle": "melvorD:Stab",
+    "monster": "melvorItA:AbyssalChicken"
+  },
+  {
+    "id": "ita_abyssal_melee_vs_abyssal_cow",
+    "levels": { "Attack": 120, "Strength": 120, "Defence": 120, "Hitpoints": 120 },
+    "equipment": {
+      "Weapon": "melvorItA:Abyssium_Sword",
+      "Helmet": "melvorItA:Abyssium_Helmet",
+      "Platebody": "melvorItA:Abyssium_Platebody",
+      "Platelegs": "melvorItA:Abyssium_Platelegs",
+      "Boots": "melvorItA:Abyssium_Boots"
+    },
+    "attackStyle": "melvorD:Slash",
+    "monster": "melvorItA:AbyssalCow"
+  },
+  {
+    "id": "ita_abyssal_ranged_vs_abyssal_bat",
+    "levels": { "Ranged": 120, "Defence": 120, "Hitpoints": 120 },
+    "equipment": {
+      "Weapon": "melvorItA:Twisted_Shortbow",
+      "Quiver": "melvorItA:Abyssium_Arrows"
+    },
+    "attackStyle": "melvorD:Accurate",
+    "monster": "melvorItA:AbyssalBat"
+  },
+  {
+    "id": "ita_abyssal_magic_vs_abyssal_scarecrow",
+    "levels": { "Magic": 120, "Defence": 120, "Hitpoints": 120 },
+    "equipment": { "Weapon": "melvorItA:Abyssal_Staff" },
+    "attackStyle": "melvorD:Magic",
+    "spell": "melvorItA:AbyssalBlast",
+    "monster": "melvorItA:AbyssalScarecrow"
+  },
+  {
+    "id": "melee_battleheart_vs_pegasus",
+    "levels": { "Attack": 90, "Strength": 90, "Defence": 90, "Hitpoints": 90, "Prayer": 99 },
+    "equipment": { "Weapon": "melvorF:Ragnar_Godsword" },
+    "attackStyle": "melvorD:Slash",
+    "prayers": ["melvorF:Battleheart"],
+    "monster": "melvorF:Pegasus"
+  }
+]
