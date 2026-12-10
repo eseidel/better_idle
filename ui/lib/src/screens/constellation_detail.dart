@@ -16,6 +16,11 @@ import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 import 'package:ui/src/widgets/xp_badges_row.dart';
 
+/// The route of [action]'s detail page. The full id keeps the namespace,
+/// so abyssal constellations (melvorItA) resolve too.
+String constellationPath(AstrologyAction action) =>
+    '/astrology/${Uri.encodeComponent(action.id.localId.fullId)}';
+
 /// Detail page for a constellation, showing study action and modifier shop.
 class ConstellationDetailPage extends StatelessWidget {
   const ConstellationDetailPage({required this.constellationId, super.key});
