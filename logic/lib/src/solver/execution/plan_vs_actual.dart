@@ -175,6 +175,9 @@ final List<PlanVsActualCase> standardPlanVsActualCases = [
   // Crafting's inputs come from the shop, which only the strategic layer
   // buys from (#787).
   _skill('Craft 20', Skill.crafting, 20),
+  // Crops grow in plots beside the actions; only the strategic layer plans
+  // them (#443).
+  _skill('Farming 30', Skill.farming, 30),
 ];
 
 /// Long-horizon milestones toward "fastest path to 100% completion"

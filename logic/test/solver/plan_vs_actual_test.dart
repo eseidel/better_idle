@@ -91,6 +91,8 @@ final Map<String, _Expectation> _expectations = {
   'Thieving 4 + Fletch 3 + Herb 5': const _FailsFast('Garum Herb'),
   // The A* doesn't buy inputs from the shop; the strategic layer does.
   'Craft 20': const _FailsFast('Leather'),
+  // The A* has no farming model; the strategic layer plans crops (#443).
+  'Farming 30': const _FailsFast('Farming'),
 };
 
 void main() {
