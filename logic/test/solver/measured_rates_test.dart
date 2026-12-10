@@ -6,6 +6,7 @@ import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/wait_for.dart';
 import 'package:logic/src/solver/execution/state_advance.dart';
 import 'package:logic/src/solver/interactions/interaction.dart';
+import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -181,6 +182,31 @@ void main() {
       );
       expect(RateKey(bought, tree), RateKey(again, tree));
       expect(RateKey(bought, tree), isNot(RateKey(fresh, tree)));
+    });
+
+    test('key equality covers astrology and the courses by value', () {
+      // Each projection that buys an investment makes its own copy of the
+      // state it changes; keyed by identity, every rate after the purchase
+      // was measured again in each one.
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final deedree = testRegistries.astrology.actions.firstWhere(
+        (a) => a.name == 'Deedree',
+      );
+      final constellation = AstrologyInvestment(
+        deedree,
+        AstrologyModifierType.standard,
+        0,
+        1,
+      );
+      final studied = constellation.apply(fresh);
+      expect(RateKey(studied, tree), RateKey(constellation.apply(fresh), tree));
+      expect(RateKey(studied, tree), isNot(RateKey(fresh, tree)));
+
+      final obstacle = testRegistries.agility.obstacles.first;
+      final course = CourseInvestment(0, [obstacle]);
+      final built = course.apply(fresh);
+      expect(RateKey(built, tree), RateKey(course.apply(fresh), tree));
+      expect(RateKey(built, tree), isNot(RateKey(fresh, tree)));
     });
 
     test('a purchase for another skill keeps the key (#788)', () {

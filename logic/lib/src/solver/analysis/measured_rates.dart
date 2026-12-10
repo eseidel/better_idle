@@ -14,9 +14,12 @@
 /// ask for the same rates many times at the cost of a map lookup.
 library;
 
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
+import 'package:logic/src/agility_state.dart';
+import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/consume_ticks.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
@@ -43,11 +46,15 @@ import 'package:meta/meta.dart';
 /// with it (`includeLevel`); most skills' rates don't (Woodcutting,
 /// Fishing, Firemaking), and leaving it out lets one measurement serve a
 /// whole skill from 1 to 99 (#586). Levels and the pool checkpoint are
-/// values; the collections that build modifiers (gear, pets, astrology,
-/// agility, potions, summoning) are compared by identity, since solver
-/// states share them until one changes. An identity miss only costs a
-/// re-measurement, never a wrong answer. Township is not in the key: a
-/// measurement runs without it, and its income is added analytically.
+/// values. So are astrology and the agility courses, which the strategic
+/// layer's investments change: every projection that buys a constellation
+/// level makes its own copy, and comparing those by identity re-measured
+/// three of every four rates in planning. The other collections that build
+/// modifiers (gear, pets, potions, summoning) are compared by identity,
+/// since solver states share them until one changes. An identity miss only
+/// costs a re-measurement, never a wrong answer. Township is not in the
+/// key: a measurement runs without it, and its income is added
+/// analytically.
 @immutable
 class RateKey {
   RateKey(GlobalState state, Action action, {bool includeLevel = true})
@@ -61,14 +68,34 @@ class RateKey {
       ),
       poolCheckpoints = _poolCheckpointsReached(state, action.skill),
       shopPurchases = _purchasesFor(state, action.skill),
+      astrology = _astrologyKey(state.astrology),
+      courses = _coursesKey(state.agility),
       _identities = [
         state.equipment.gearSlots,
         state.unlockedPets,
-        state.astrology,
-        state.agility,
         state.selectedPotions,
         state.summoning,
       ];
+
+  /// The constellation modifiers bought, as a value.
+  final String astrology;
+
+  /// What each agility course has built, as a value.
+  final String courses;
+
+  // Each state's value key, worked out once per instance.
+  static final _astrologyKeys = Expando<String>();
+  static final _coursesKeys = Expando<String>();
+
+  static String _astrologyKey(AstrologyState astrology) =>
+      _astrologyKeys[astrology] ??= jsonEncode(astrology.toJson());
+
+  static String _coursesKey(AgilityState agility) =>
+      _coursesKeys[agility] ??= jsonEncode({
+        for (final MapEntry(key: realm, value: course)
+            in agility.courses.entries)
+          realm.id.toJson(): course.toJson(),
+      });
 
   final ActionId actionId;
   final int? recipeIndex;
@@ -153,6 +180,8 @@ class RateKey {
         skillLevel != other.skillLevel ||
         masteryLevel != other.masteryLevel ||
         poolCheckpoints != other.poolCheckpoints ||
+        astrology != other.astrology ||
+        courses != other.courses ||
         !_mapEquality.equals(shopPurchases, other.shopPurchases)) {
       return false;
     }
@@ -169,6 +198,8 @@ class RateKey {
     skillLevel,
     masteryLevel,
     poolCheckpoints,
+    astrology,
+    courses,
     _mapEquality.hash(shopPurchases),
     Object.hashAll(_identities.map(identityHashCode)),
   );
