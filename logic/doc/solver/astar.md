@@ -76,12 +76,15 @@ It overestimates in two ways:
 
 ### Admissible Lower Bound
 
-`SkillGoalBound` (`analysis/skill_goal_bound.dart`) is a true lower bound for
-skill goals: best rates among actions unlocked below each target level, with
-every tool the target level allows, inputs from their fastest producers, and
-for multi-skill goals the weighted bound
-`sum_i(R_i / r_i) / max_a sum_i(x_ai / r_i)`, which does not double-count
-shared activities. `bin/solver_e2e.dart` prints it next to each plan, and the
+`SkillGoalLp` (`analysis/skill_goal_lp.dart`) is a true lower bound for
+skill goals: a linear program over time spent on each action, with
+optimistic rates (`analysis/optimistic_rates.dart`: every tool the target
+level allows, best Thieving odds) for actions unlocked below each target and
+the producers of their inputs. XP rows need the remaining XP; item rows make
+inputs come from producers or the bank, so shared activities (cutting logs
+to burn) count once. It replaced the closed-form `SkillGoalBound`, which it
+matches on single-skill goals and beats on multi-skill ones (WC 50 + FM 50:
+172,749 vs 143,260 ticks). `bin/solver_e2e.dart` prints it next to each plan, and the
 end-to-end test checks no plan or run beats it.
 
 It is not the search heuristic. Searching with it was tried, plain and as

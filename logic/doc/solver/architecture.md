@@ -244,7 +244,7 @@ State bucketing only tracks skills/resources relevant to the current goal. This 
 
 ### 4. Fast, Inadmissible Heuristic
 
-The search heuristic uses the best rate unlocked *now*, accounting for producer throughput for consuming skills. It can overestimate remaining time, so plans are good but not guaranteed optimal. `SkillGoalBound` gives an admissible lower bound that `bin/solver_e2e.dart` reports next to each plan; see [astar.md](astar.md#heuristic-function).
+The search heuristic uses the best rate unlocked *now*, accounting for producer throughput for consuming skills. It can overestimate remaining time, so plans are good but not guaranteed optimal. `SkillGoalLp` gives an admissible lower bound that `bin/solver_e2e.dart` reports next to each plan; see [astar.md](astar.md#heuristic-function).
 
 ### 5. Macro-Level Planning
 
