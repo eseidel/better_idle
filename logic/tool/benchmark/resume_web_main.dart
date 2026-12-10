@@ -18,6 +18,9 @@ external String get _demoJson;
 @JS('benchMelvorFull')
 external String get _fullJson;
 
+@JS('benchMelvorLanguage')
+external String get _languageJson;
+
 @JS('benchArgs')
 external JSArray<JSString> get _args;
 
@@ -35,10 +38,9 @@ class _GlobalsCache implements Cache {
   Future<Map<String, dynamic>> ensureExpansionData(Expansion expansion) =>
       throw UnsupportedError('The benchmark does not load $expansion data.');
 
-  // The benchmark never reads translated text.
   @override
-  Future<Map<String, dynamic>> ensureLanguageData() =>
-      throw UnsupportedError('The benchmark does not load language data.');
+  Future<Map<String, dynamic>> ensureLanguageData() async =>
+      jsonDecode(_languageJson) as Map<String, dynamic>;
 
   @override
   void close() {}

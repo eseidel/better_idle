@@ -20,9 +20,10 @@ import path from 'node:path';
 import vm from 'node:vm';
 import {pathToFileURL} from 'node:url';
 
-const [target, dir, demo, full, ...args] = process.argv.slice(2);
+const [target, dir, demo, full, language, ...args] = process.argv.slice(2);
 globalThis.benchMelvorDemo = fs.readFileSync(demo, 'utf8');
 globalThis.benchMelvorFull = fs.readFileSync(full, 'utf8');
+globalThis.benchMelvorLanguage = fs.readFileSync(language, 'utf8');
 globalThis.benchArgs = args;
 if (target === 'js') {
   globalThis.self = globalThis;
@@ -48,7 +49,8 @@ Future<void> main(List<String> args) async {
   final data = p.join(defaultCacheDir.path, 'assets', 'data');
   final demo = p.join(data, 'melvorDemo.json');
   final full = p.join(data, 'melvorFull.json');
-  if (!File(full).existsSync()) {
+  final language = p.join(defaultCacheDir.path, languageDataPath);
+  if (!File(full).existsSync() || !File(language).existsSync()) {
     print('No game data in $data: run dart run tool/warm_cache.dart first.');
     exit(1);
   }
@@ -83,6 +85,7 @@ Future<void> main(List<String> args) async {
         dir.path,
         demo,
         full,
+        language,
         ...benchArgs,
       ], mode: ProcessStartMode.inheritStdio);
       final code = await node.exitCode;
