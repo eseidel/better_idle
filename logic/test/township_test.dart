@@ -181,7 +181,7 @@ void main() {
           },
         );
 
-        expect(state.totalRepairCosts, isEmpty);
+        expect(state.totalRepairCosts(), isEmpty);
       });
 
       test('returns repair costs for single damaged building', () {
@@ -216,7 +216,7 @@ void main() {
           },
         );
 
-        final costs = state.totalRepairCosts;
+        final costs = state.totalRepairCosts();
         expect(costs[gpId], 167);
       });
 
@@ -260,7 +260,7 @@ void main() {
           },
         );
 
-        final costs = state.totalRepairCosts;
+        final costs = state.totalRepairCosts();
         expect(costs[gpId], 90); // 50 + 40
       });
 
@@ -301,7 +301,7 @@ void main() {
           },
         );
 
-        final costs = state.totalRepairCosts;
+        final costs = state.totalRepairCosts();
         expect(costs[gpId], 100);
         expect(costs[woodId], 50);
       });
@@ -625,6 +625,104 @@ void main() {
         );
         expect(healed.resourceAmount(herbsId), 1000 - 16 * 10);
         expect(healed.health, 60);
+      });
+
+      // Melvor (township.js `getResourceGainModifier`): the resource's own
+      // townshipResourceProduction adds to education.
+      test('townshipResourceProduction adds to education for its resource', () {
+        final state = herbTown();
+        final herbs = TownshipModifiers(
+          resourceProductionPercent: {herbsId: 25},
+        );
+        // Education 50% + 25% -> x1.75.
+        expect(
+          state.productionRatesPerHour(modifiers: herbs)[herbsId],
+          closeTo(175, 1e-9),
+        );
+        final other = TownshipModifiers(
+          resourceProductionPercent: {const MelvorId('melvorF:Wood'): 25},
+        );
+        expect(
+          state.productionRatesPerHour(modifiers: other)[herbsId],
+          closeTo(150, 1e-9),
+        );
+      });
+
+      // Melvor (`Township.getGPGainRate`, `taxRate`): population * 15 GP at
+      // the tax rate (capped at 80%), changed by townshipGPProduction.
+      test('tax pays GP per citizen, scaled by townshipGPProduction', () {
+        const tax = TownshipModifiers(taxPerCitizen: 10);
+        expect(TownshipModifiers.none.taxIncome(100), 0);
+        // 100 * 15 * 10% = 150.
+        expect(tax.taxIncome(100), 150);
+        // +50% GP production.
+        expect(
+          const TownshipModifiers(
+            taxPerCitizen: 10,
+            gpProductionPercent: 50,
+          ).taxIncome(100),
+          225,
+        );
+        // Capped at an 80% tax rate: 100 * 15 * 80% = 1200.
+        expect(
+          const TownshipModifiers(taxPerCitizen: 200).taxIncome(100),
+          1200,
+        );
+      });
+
+      test('the hourly update pays the tax to the player', () {
+        final state = herbTown();
+        final registry = state.registry;
+        const tax = TownshipModifiers(taxPerCitizen: 10);
+        final stats = TownshipStats.calculate(state, registry);
+        final result = processTownUpdate(
+          state,
+          registry,
+          Random(1),
+          townshipLevel: 1,
+          modifiers: tax,
+        );
+        expect(result.gpProduced, tax.taxIncome(stats.effectivePopulation));
+        expect(result.gpProduced, greaterThan(0));
+        expect(
+          townshipIncomePerUpdate(state, registry, modifiers: tax).gp,
+          result.gpProduced,
+        );
+      });
+
+      // Melvor (`getSingleResourceRepairCostForBuilding`): townshipRepairCost
+      // scales the cost.
+      test('townshipRepairCost scales repair costs', () {
+        const gp = MelvorId('melvorF:GP');
+        final building = testBuilding(
+          id: buildingId,
+          name: 'Test Building',
+          validBiomes: {biomeId},
+          costs: {gp: 600},
+        );
+        final registry = TownshipRegistry(
+          buildings: [building],
+          biomes: const [
+            TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1),
+          ],
+        );
+        final state = TownshipState(
+          registry: registry,
+          biomes: {
+            biomeId: BiomeState(
+              buildings: {
+                buildingId: const BuildingState(count: 1, efficiency: 50),
+              },
+            ),
+          },
+        );
+        // 600 / 3 * 50% = 100.
+        expect(state.repairCosts(biomeId, buildingId)[gp], 100);
+        expect(
+          state.repairCosts(biomeId, buildingId, repairCostPercent: -25)[gp],
+          75,
+        );
+        expect(state.totalRepairCosts(repairCostPercent: -25)[gp], 75);
       });
     });
 

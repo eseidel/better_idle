@@ -513,7 +513,10 @@ class TownshipState {
               baseAmount *
               count *
               efficiencyMultiplier *
-              currentStats.educationProductionMultiplier *
+              modifiers.productionMultiplier(
+                resourceId,
+                currentStats.education,
+              ) *
               deityMultiplier;
 
           production[resourceId] = (production[resourceId] ?? 0) + amount;
@@ -653,7 +656,14 @@ class TownshipState {
   /// Returns a map of resourceId -> cost.
   /// Formula: (Base Cost / 3) × Buildings Built × (1 - Efficiency%)
   /// Minimum cost is 1 per resource.
-  Map<MelvorId, int> repairCosts(MelvorId biomeId, MelvorId buildingId) {
+  ///
+  /// [repairCostPercent] is the player's `townshipRepairCost` (-25 makes it
+  /// 25% cheaper), applied to the cost before the minimum.
+  Map<MelvorId, int> repairCosts(
+    MelvorId biomeId,
+    MelvorId buildingId, {
+    double repairCostPercent = 0,
+  }) {
     final building = registry.buildingById(buildingId);
     if (building == null) return {};
 
@@ -671,8 +681,13 @@ class TownshipState {
 
     for (final entry in biomeData.costs.entries) {
       // Repair cost = (base cost / 3) × buildings built × damage%
-      final repairCost = (entry.value / 3 * bState.count * damagePercent)
-          .ceil();
+      final repairCost =
+          (entry.value *
+                  (1 + repairCostPercent / 100) /
+                  3 *
+                  bState.count *
+                  damagePercent)
+              .ceil();
       // Minimum cost is 1
       costs[entry.key] = repairCost < 1 ? 1 : repairCost;
     }
@@ -682,7 +697,7 @@ class TownshipState {
 
   /// Calculates the total repair costs for all buildings across all biomes.
   /// Returns a map of resourceId -> total cost.
-  Map<MelvorId, int> get totalRepairCosts {
+  Map<MelvorId, int> totalRepairCosts({double repairCostPercent = 0}) {
     final costs = <MelvorId, int>{};
 
     for (final biomeEntry in biomes.entries) {
@@ -690,7 +705,11 @@ class TownshipState {
       final biomeState = biomeEntry.value;
 
       for (final buildingId in biomeState.buildings.keys) {
-        final buildingCosts = repairCosts(biomeId, buildingId);
+        final buildingCosts = repairCosts(
+          biomeId,
+          buildingId,
+          repairCostPercent: repairCostPercent,
+        );
         for (final costEntry in buildingCosts.entries) {
           costs[costEntry.key] = (costs[costEntry.key] ?? 0) + costEntry.value;
         }

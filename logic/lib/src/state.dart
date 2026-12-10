@@ -3328,8 +3328,34 @@ class GlobalState {
       flatHappiness: modifiers.flatTownshipHappiness,
       flatEducation: modifiers.flatTownshipEducation,
       maxStoragePercent: modifiers.townshipMaxStorage,
+      gpProductionPercent: modifiers.townshipGPProduction,
+      taxPerCitizen: modifiers.townshipTaxPerCitizen,
+      repairCostPercent: modifiers.townshipRepairCost,
+      resourceProductionPercent: {
+        for (final resource in registries.township.resources)
+          if (modifiers.townshipResourceProduction(actionId: resource.id) != 0)
+            resource.id: modifiers.townshipResourceProduction(
+              actionId: resource.id,
+            ),
+      },
     );
   }
+
+  /// What repairing [buildingId] in [biomeId] costs, with the player's
+  /// `townshipRepairCost`.
+  Map<MelvorId, int> townshipRepairCosts(
+    MelvorId biomeId,
+    MelvorId buildingId,
+  ) => township.repairCosts(
+    biomeId,
+    buildingId,
+    repairCostPercent: townshipModifiers.repairCostPercent,
+  );
+
+  /// What repairing every building costs, with `townshipRepairCost`.
+  Map<MelvorId, int> get totalTownshipRepairCosts => township.totalRepairCosts(
+    repairCostPercent: townshipModifiers.repairCostPercent,
+  );
 
   /// Township stats with player modifiers applied.
   TownshipStats get townshipStats => TownshipStats.calculate(
@@ -3617,7 +3643,7 @@ class GlobalState {
     }
 
     // Get repair costs and deduct them
-    final repairCosts = township.repairCosts(biomeId, buildingId);
+    final repairCosts = townshipRepairCosts(biomeId, buildingId);
     var state = this;
     var newTownship = township;
 
@@ -3674,7 +3700,7 @@ class GlobalState {
 
   /// Returns true if the player can afford all repair costs for a building.
   bool canAffordTownshipRepair(MelvorId biomeId, MelvorId buildingId) =>
-      canAffordTownshipCosts(township.repairCosts(biomeId, buildingId));
+      canAffordTownshipCosts(townshipRepairCosts(biomeId, buildingId));
 
   /// Returns true if the player can afford the building costs (ignoring level
   /// requirements). Returns false if building/biome data is invalid.
@@ -3691,7 +3717,7 @@ class GlobalState {
 
   /// Returns true if the player can afford all repair costs for all buildings.
   bool canAffordAllTownshipRepairs() =>
-      canAffordTownshipCosts(township.totalRepairCosts);
+      canAffordTownshipCosts(totalTownshipRepairCosts);
 
   /// Repairs all Township buildings across all biomes, restoring efficiency
   /// to 100%. Throws if no buildings need repair or player can't afford costs.
@@ -3699,7 +3725,7 @@ class GlobalState {
     if (!township.hasAnyBuildingNeedingRepair) {
       throw StateError('No buildings need repair');
     }
-    final totalCosts = township.totalRepairCosts;
+    final totalCosts = totalTownshipRepairCosts;
     if (!canAffordTownshipCosts(totalCosts)) {
       throw StateError('Cannot afford repair costs');
     }
