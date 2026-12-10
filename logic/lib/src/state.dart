@@ -1500,6 +1500,13 @@ class GlobalState {
     final actionStateVal = actionState(action.id);
     final selection = actionStateVal.recipeSelection(action);
     var inputs = action.recipe.inputsFor(selection);
+    if (action is MapUpgradeAction) {
+      final site = action.site;
+      inputs = mapUpgradeInputs(
+        site,
+        archaeology.digSite(site.id.localId).upgradeMap,
+      );
+    }
     final modifiers = createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty,
@@ -1607,6 +1614,10 @@ class GlobalState {
 
       if (action is DigSite) {
         final reason = cannotExcavateReason(action);
+        if (reason != null) return reason;
+      }
+      if (action is MapUpgradeAction) {
+        final reason = cannotUpgradeMapReason(action);
         if (reason != null) return reason;
       }
 
