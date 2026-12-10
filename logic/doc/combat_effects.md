@@ -85,6 +85,11 @@ Rules from `character.js` and `combatEffects.js` that the engine keeps:
   type (#242).
 - Monster death removes all its effects (`EffectRemoved` fires). Leaving a
   fight fires `EndOfFight`; player death removes all player effects.
+- Changing gear mid-fight (equip, unequip, set switch) runs
+  `EquipmentChanged` on both sides and applies the player's
+  `applyEffectWhenMerged` applicators at once
+  (`Character.checkEffectApplicators`), as Big Ron and Absorbing Shield
+  need; during a spawn they wait for `StartOfFight`.
 
 ## Design
 
