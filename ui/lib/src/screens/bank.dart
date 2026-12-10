@@ -12,6 +12,7 @@ import 'package:ui/src/widgets/equipment_stats_dialog.dart';
 import 'package:ui/src/widgets/game_app_bar.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/item_sources_section.dart';
 import 'package:ui/src/widgets/navigation_drawer.dart';
 import 'package:ui/src/widgets/onboarding.dart';
 import 'package:ui/src/widgets/open_result_dialog.dart';
@@ -791,6 +792,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               amount: context.state.salePrice(ItemStack(itemData, count: 1)),
             ),
             ItemHistory(itemId: itemData.id),
+            ItemSourcesSection(item: itemData, onClose: widget.onClose),
             // Show Claim button for mastery tokens
             if (itemData.masteryTokenSkillId != null) ...[
               const SizedBox(height: 32),

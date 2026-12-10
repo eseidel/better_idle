@@ -46,6 +46,7 @@ export 'src/data/damage_type.dart';
 export 'src/data/farming.dart';
 export 'src/data/fishing.dart';
 export 'src/data/game_mode.dart';
+export 'src/data/item_sources.dart';
 export 'src/data/item_synergies.dart';
 export 'src/data/item_upgrades.dart';
 export 'src/data/items.dart';
