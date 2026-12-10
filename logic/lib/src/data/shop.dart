@@ -883,6 +883,12 @@ class ShopRegistry {
     return null;
   }
 
+  /// Whether [purchase] belongs to the Golbin Raid shop, whose upgrades
+  /// apply only to the raid player (Shop.computeProvidedStats keeps them in
+  /// `raidStats`, apart from the main player's `providedStats`).
+  bool isGolbinRaidPurchase(ShopPurchase purchase) =>
+      categoryFor(purchase)?.isGolbinRaid ?? false;
+
   /// Returns the purchase by ID, or null if not found.
   ShopPurchase? byId(MelvorId id) => _byId[id];
 
