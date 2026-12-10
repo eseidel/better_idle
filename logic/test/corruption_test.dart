@@ -198,6 +198,17 @@ void main() {
       expect(builder.state.combatProgress!.monsterHp, isNot(1));
     }
 
+    test('attacking it rolls the Corruption pet '
+        '(Player.rewardXPAndPetsForDamage)', () {
+      const pet = MelvorId('melvorItA:Corruption');
+      final corrupted = nearlyDead(player(), [corruption0]);
+      killIt(corrupted);
+      expect(corrupted.state.unlockedPets, contains(pet));
+      final plain = nearlyDead(player(), const []);
+      killIt(plain);
+      expect(plain.state.unlockedPets, isNot(contains(pet)));
+    });
+
     test('trains Corruption (CombatManager.rewardForEnemyDeath)', () {
       final builder = nearlyDead(player(), [corruption0]);
       killIt(builder);

@@ -3056,13 +3056,16 @@ void _grantCombatXp(
 /// Rolls the summoning marks, pets and Ancient Relics of every skill a
 /// damaging player attack trains (Player.rewardXPAndPetsForDamage): the
 /// attack style's skills and Hitpoints, Prayer while a prayer is active,
-/// and Slayer on a slayer task, each with the player's attack interval.
+/// Slayer on a slayer task, and Corruption (marks and pets only) against a
+/// [targetCorrupted] monster when the game has Corruption, each with the
+/// player's attack interval.
 void _rollCombatMarksAndPets(
   StateUpdateBuilder builder,
   int damage, {
   required double intervalSeconds,
   required bool onSlayerTask,
   required ModifierAccessors modifiers,
+  required bool targetCorrupted,
   required Random random,
 }) {
   final state = builder.state;
@@ -3074,6 +3077,8 @@ void _rollCombatMarksAndPets(
     ).xpGrants.keys,
     if (state.activePrayers.isNotEmpty) Skill.prayer,
     if (onSlayerTask) Skill.slayer,
+    if (targetCorrupted && state.registries.hasSkill(Skill.corruption))
+      Skill.corruption,
   ];
   // Marks and relics roll in the fight's area realm (manager.areaRealm).
   final realm = state.fightRealm;
@@ -3092,7 +3097,10 @@ void _rollCombatMarksAndPets(
         random: random,
       );
     }
-    if (!builder.state.findsAncientRelics) continue;
+    // Corruption's relics (rolled at its abyssal level) are not rolled.
+    if (skill == Skill.corruption || !builder.state.findsAncientRelics) {
+      continue;
+    }
     builder.rollAncientRelic(
       skill,
       realm,
@@ -3742,6 +3750,10 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           intervalSeconds: pStats.attackSpeed,
           onSlayerTask: combatContext.isFightingSlayerTask,
           modifiers: combatModifiers,
+          targetCorrupted: round.battle.hasGroup(
+            CombatSide.monster,
+            EffectGroupIds.corruption,
+          ),
           random: random,
         );
       }
