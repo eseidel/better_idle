@@ -57,6 +57,31 @@ Inspired by Melvor Idle, built with Flutter for mobile. Two packages:
 - `GlobalState.test()` factory for test fixtures with custom registries
 - `test_helper.dart` for common utilities
 
+### UI tests
+
+`ui/test/helpers/ui_harness.dart` pumps real screens against a real `Store`,
+real registries and the real router, offline (images show their fallback,
+preferences live in memory). Run `dart run ../logic/tool/warm_cache.dart
+.cache` from `ui/` first. See `ui/test/screens/harness_examples_test.dart`.
+
+```dart
+testScreen('tapping a tree starts it', (t) async {
+  await t.pumpRoute('/woodcutting', t.state()); // or t.pump(widget, state)
+  await t.tap(find.text('Normal Tree'));        // taps, then pumpAndSettle
+  expect(t.store.state.isActive, isTrue);       // assert on the real state
+});
+```
+
+- `t.state(...)` wraps `GlobalState.test`; call that with `t.registries` for
+  anything it does not expose.
+- `t.goTo('/bank')` navigates with the same store: use it to test that a
+  screen remembers selections, sorts and filters when the player leaves and
+  comes back (the game should remember, unlike Melvor).
+- `size: UiTester.wide` gives the desktop layout (sidebar, details panels).
+- Layout overflows are ignored (the test font is wider than the real one);
+  pass `strictLayout: true` to make them fail.
+- Finders match on visible text, so prefer `find.text` / `find.widgetWithText`.
+
 ## Rules
 
 - Create tools in the `tool` directory so they can use package: imports.
