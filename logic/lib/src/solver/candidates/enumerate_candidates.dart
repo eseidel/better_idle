@@ -958,8 +958,10 @@ Candidates enumerateCandidates(
   final inventoryUsedFraction = state.inventoryCapacity > 0
       ? state.inventoryUsed / state.inventoryCapacity
       : 0.0;
-  final shouldEmitSellCandidate =
-      goal.isSellRelevant && inventoryUsedFraction > inventoryThreshold;
+  // Skill goals sell when that pays for an upgrade worth buying (#399).
+  final shouldEmitSellCandidate = goal.isSellRelevant
+      ? inventoryUsedFraction > inventoryThreshold
+      : _sellFundsUpgrade(state, upgradeResult.candidates, effectiveSellPolicy);
 
   return Candidates(
     switchToActivities: switchToActivities,
@@ -1756,6 +1758,41 @@ double _currentXpRateForSkill(List<ActionSummary> summaries, Skill skill) {
   return forSkill.map((s) => s.xpRatePerTick).reduce((a, b) => a > b ? a : b);
 }
 
+/// XP [goal] still needs in [skill] from [state]; zero if it has no target
+/// there.
+double _remainingXp(Goal goal, GlobalState state, Skill skill) {
+  final subgoals = switch (goal) {
+    ReachSkillLevelGoal() => [goal],
+    MultiSkillGoal(:final subgoals) => subgoals,
+    ReachGpGoal() => const <ReachSkillLevelGoal>[],
+  };
+  return subgoals
+      .where((g) => g.skill == skill)
+      .fold(0, (sum, g) => sum + g.remaining(state));
+}
+
+/// Whether selling under [policy] would let [state] buy one of [upgrades]
+/// it can't afford with its GP alone.
+bool _sellFundsUpgrade(
+  GlobalState state,
+  List<MelvorId> upgrades,
+  SellPolicy policy,
+) {
+  final credits = effectiveCredits(state, policy);
+  for (final id in upgrades) {
+    final purchase = state.registries.shop.byId(id);
+    if (purchase == null) continue;
+    final costs = purchase.cost.currencyCosts(
+      bankSlotsPurchased: state.shop.bankSlotsPurchased,
+      hasMerchantsPermit: state.hasMerchantsPermit,
+    );
+    if (costs.length != 1 || costs.first.$1 != Currency.gp) continue;
+    final cost = costs.first.$2;
+    if (state.gp < cost && credits >= cost) return true;
+  }
+  return false;
+}
+
 /// Result of upgrade candidate selection.
 class _UpgradeResult {
   const _UpgradeResult({required this.candidates, required this.toWatch});
@@ -1763,7 +1800,8 @@ class _UpgradeResult {
   final List<MelvorId> toWatch;
 }
 
-/// Selects top M upgrades by smallest paybackTicks.
+/// Selects top M upgrades: for GP goals by smallest payback ticks, for skill
+/// goals by most ticks saved over the rest of the goal.
 ///
 /// Only includes upgrades that improve rate for at least one of the
 /// candidate activities AND would make that activity competitive with or
@@ -1855,8 +1893,18 @@ _UpgradeResult _selectUpgradeCandidates(
     );
     // TODO(eseidel): Support non-GP purchases (e.g. slayer coins, item costs).
     if (costs.length != 1 || costs.first.$1 != Currency.gp) continue;
-    final paybackTicks = costs.first.$2 / gain;
-    candidates.add((purchase.id, paybackTicks));
+    if (goal.isSellRelevant) {
+      // GP goals: ticks for the gain to repay the cost.
+      candidates.add((purchase.id, costs.first.$2 / gain));
+      continue;
+    }
+    // Skill goals: GP and XP don't compare, so rank by the ticks the faster
+    // rate saves over the XP the goal still needs in this skill (#399). The
+    // GP comes from selling what training makes anyway.
+    final remainingXp = _remainingXp(goal, state, skill);
+    final ticksSaved = remainingXp / baseRate - remainingXp / newRate;
+    if (ticksSaved <= 0) continue;
+    candidates.add((purchase.id, -ticksSaved));
   }
 
   // Sort by smallest paybackTicks

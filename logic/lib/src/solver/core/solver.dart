@@ -516,6 +516,9 @@ class _SolverContext {
   final credits = effectiveCredits(state, const SellAllPolicy());
   final goldBucket = credits ~/ _goldBucketSize;
   buffer.write('gb:$goldBucket|');
+  // Skill goals only sell to buy an upgrade, so a sold state (GP in hand)
+  // must not merge with its unsold parent (#399).
+  if (!goal.isSellRelevant) buffer.write('gp:${state.gp ~/ _goldBucketSize}|');
 
   // Active action (always tracked for state deduplication)
   final actionId = state.currentActionId;
@@ -946,12 +949,17 @@ int _expandInteractionEdges(
       final newProgress = ctx.goal.progress(newState);
       final newBucketKey = _BucketKey.fromState(newState, ctx.goal);
 
-      // Dominance pruning: skip if dominated by existing frontier point
-      if (ctx.frontier.isDominatedOrInsert(
-        newBucketKey,
-        node.ticks,
-        newProgress,
-      )) {
+      // Dominance pruning: skip if dominated by existing frontier point.
+      // Under a skill goal a sale only matters for the upgrade it pays for,
+      // and the sold state looks like its parent to the frontier, so it is
+      // exempt; the purchase after it changes the tool tier (#399).
+      final fundsUpgrade = interaction is SellItems && !ctx.goal.isSellRelevant;
+      if (!fundsUpgrade &&
+          ctx.frontier.isDominatedOrInsert(
+            newBucketKey,
+            node.ticks,
+            newProgress,
+          )) {
         ctx.profileBuilder.dominatedSkipped++;
         continue;
       }
