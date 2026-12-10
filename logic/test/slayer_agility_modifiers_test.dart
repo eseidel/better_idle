@@ -320,17 +320,26 @@ void main() {
     late ModifierData negMod;
     late ModifierEntry negEntry;
 
+    // Melvor halves the entries that hurt the player (`isNegative`), not
+    // the ones below zero: skillInterval -4 helps.
+    // A modifier with one entry, so its total is that entry.
+    bool harmful(ModifierData m, ModifierEntry e) =>
+        m.entries.length == 1 &&
+        (testRegistries.modifierMetadata.byId(m.name)?.isHarmful(e.value) ??
+            false);
+
     setUpAll(() {
       obstacle = testRegistries.agility.obstacles.firstWhere(
-        (o) =>
-            o.modifiers.modifiers.any((m) => m.entries.any((e) => e.value < 0)),
+        (o) => o.modifiers.modifiers.any(
+          (m) => m.entries.any((e) => harmful(m, e)),
+        ),
         orElse: () =>
             throw StateError('No obstacle with negative modifiers found'),
       );
       negMod = obstacle.modifiers.modifiers.firstWhere(
-        (m) => m.entries.any((e) => e.value < 0),
+        (m) => m.entries.any((e) => harmful(m, e)),
       );
-      negEntry = negMod.entries.firstWhere((e) => e.value < 0);
+      negEntry = negMod.entries.firstWhere((e) => harmful(negMod, e));
     });
 
     /// Builds [obstacle] at [obstacleMasteryLevel] mastery and returns the
@@ -378,6 +387,26 @@ void main() {
         negativeModifierWith(obstacleMasteryLevel: 99),
         equals(negEntry.value / 2),
       );
+    });
+
+    test('a helpful entry below zero is not halved', () {
+      // Monkey Bars: skillInterval -4 for Firemaking.
+      final monkeyBars = testRegistries.agility.byId(
+        const MelvorId('melvorF:MonkeyBars'),
+      )!;
+      var state = GlobalState.test(
+        testRegistries,
+        actionStates: {
+          monkeyBars.id: ActionState(masteryXp: startXpForLevel(99)),
+        },
+      );
+      state = state.withObstacleBuilt(monkeyBars);
+      final value = state
+          .createGlobalModifierProvider(
+            conditionContext: ConditionContext.empty,
+          )
+          .skillInterval(skillId: Skill.firemaking.id, actionId: null);
+      expect(value, -4);
     });
   });
 

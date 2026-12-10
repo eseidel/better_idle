@@ -3595,7 +3595,26 @@ class GlobalState {
       );
       if (value > 0) percent += value * maxed;
     }
+    // Agility.getMasteryXPModifier: obstacles with a harmful modifier.
+    if (action is AgilityObstacle && agilityObstacleHasNegatives(action)) {
+      percent += modifiers.masteryXPFromNegativeObstacles;
+    }
     return percent;
+  }
+
+  /// Whether [obstacle] has a modifier that hurts its holder
+  /// (`AgilityObstacle.hasNegativeModifiers`, agility.js), which the
+  /// `...FromNegativeObstacles` modifiers reward.
+  bool agilityObstacleHasNegatives(AgilityObstacle obstacle) {
+    final metadata = registries.modifierMetadata;
+    for (final modifier in obstacle.modifiers.modifiers) {
+      final definition = metadata.byId(modifier.name);
+      if (definition == null) continue;
+      if (modifier.entries.any((e) => definition.isHarmful(e.value))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Returns the sum of mastery levels over [realm]'s actions in a skill.
