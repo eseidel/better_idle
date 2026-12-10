@@ -16,6 +16,12 @@ void showQuickEquipDialog(BuildContext context, Skill skill) {
   );
 }
 
+/// Whether [item] helps [skill], so Quick Equip lists it first: for Combat,
+/// any item with combat stats; otherwise one with modifiers for the skill.
+bool _helpsSkill(Item item, Skill skill) => skill == Skill.combat
+    ? item.equipmentStats != EquipmentStats.empty
+    : item.hasModifiersForSkill(skill.id);
+
 /// Items the player pinned to one skill's Quick Equip (Melvor's
 /// `Minibar.customItems`), shown first in their slot.
 ///
@@ -80,7 +86,6 @@ class _QuickEquipDialogState extends State<QuickEquipDialog> {
   Widget build(BuildContext context) {
     final state = context.state;
     final equipment = state.equipment;
-    final skillId = skill.id;
 
     // Gather equippable items from inventory, grouped by slot.
     final itemsBySlot = <EquipmentSlot, List<Item>>{};
@@ -102,8 +107,8 @@ class _QuickEquipDialogState extends State<QuickEquipDialog> {
       items.sort((a, b) {
         final aPinned = _pins.contains(a.id);
         if (aPinned != _pins.contains(b.id)) return aPinned ? -1 : 1;
-        final aRelevant = a.hasModifiersForSkill(skillId);
-        final bRelevant = b.hasModifiersForSkill(skillId);
+        final aRelevant = _helpsSkill(a, skill);
+        final bRelevant = _helpsSkill(b, skill);
         if (aRelevant != bRelevant) return aRelevant ? -1 : 1;
         return a.name.compareTo(b.name);
       });
@@ -198,7 +203,7 @@ class _SlotSection extends StatelessWidget {
     final slotDef = context.state.registries.equipmentSlots[slot];
     final slotName = slotDef?.emptyName ?? slot.jsonName;
     final hasRelevantItems = bankItems.any(
-      (item) => pins.contains(item.id) || item.hasModifiersForSkill(skill.id),
+      (item) => pins.contains(item.id) || _helpsSkill(item, skill),
     );
 
     return ExpansionTile(
@@ -271,7 +276,7 @@ class _EquippableItemTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.state;
     final unmetReqs = state.unmetEquipRequirements(item);
-    final isRelevant = item.hasModifiersForSkill(skill.id);
+    final isRelevant = _helpsSkill(item, skill);
 
     // Outside the ListTile, which ignores gestures while disabled, so an
     // equipped item can be pinned too.
