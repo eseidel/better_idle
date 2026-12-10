@@ -2121,13 +2121,13 @@ class GlobalState {
       isFightingSlayerTask: isFightingSlayer,
       isFightingBoss: enemyAction.isBoss,
       activeEffectGroups: activity is CombatActivity
-          ? _activeEffectGroupKeys(activity.progress.effects)
+          ? activeEffectGroupKeys(activity.progress.effects)
           : const {},
     );
   }
 
   /// [ConditionContext.activeEffectGroups] keys for [effects].
-  Set<String> _activeEffectGroupKeys(CombatEffectsState effects) {
+  Set<String> activeEffectGroupKeys(CombatEffectsState effects) {
     if (effects.isEmpty) return const {};
     final registry = registries.combatEffects;
     return {
