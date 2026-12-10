@@ -1,5 +1,6 @@
 import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/activity/combat_context.dart';
+import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -41,6 +42,7 @@ class CombatActionState {
     this.spawnTicksRemaining,
     this.dungeonId,
     this.dungeonMonsterIndex,
+    this.effects = CombatEffectsState.none,
   });
 
   /// Start a new combat against a monster, beginning with a spawn timer.
@@ -99,6 +101,7 @@ class CombatActionState {
       spawnTicksRemaining: progress.spawnTicksRemaining,
       dungeonId: sequence?.sequenceId,
       dungeonMonsterIndex: sequence?.currentMonsterIndex,
+      effects: progress.effects,
     );
   }
 
@@ -115,6 +118,9 @@ class CombatActionState {
   /// Current monster index in the dungeon (0-based). Null for regular combat.
   final int? dungeonMonsterIndex;
 
+  /// Combat effects active on the player and the monster.
+  final CombatEffectsState effects;
+
   bool get isSpawning => spawnTicksRemaining != null;
 
   /// Returns true if currently in a dungeon run.
@@ -128,6 +134,7 @@ class CombatActionState {
     int? spawnTicksRemaining,
     MelvorId? dungeonId,
     int? dungeonMonsterIndex,
+    CombatEffectsState? effects,
   }) {
     return CombatActionState(
       monsterId: monsterId ?? this.monsterId,
@@ -139,6 +146,7 @@ class CombatActionState {
       spawnTicksRemaining: spawnTicksRemaining ?? this.spawnTicksRemaining,
       dungeonId: dungeonId ?? this.dungeonId,
       dungeonMonsterIndex: dungeonMonsterIndex ?? this.dungeonMonsterIndex,
+      effects: effects ?? this.effects,
     );
   }
 }

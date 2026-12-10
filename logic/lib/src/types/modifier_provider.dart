@@ -1,5 +1,6 @@
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/agility_state.dart';
+import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
@@ -190,6 +191,7 @@ class ModifierProvider with ModifierAccessors {
     this.slayerAreaEffect,
     this.activePrayers = const [],
     this.aura,
+    this.combatEffects = EffectContributions.none,
   });
 
   final Registries registries;
@@ -231,6 +233,9 @@ class ModifierProvider with ModifierAccessors {
   /// is selected.
   final AuraSpell? aura;
 
+  /// What the player's active combat effects add.
+  final EffectContributions combatEffects;
+
   /// The current action being performed, used for mastery bonus lookups.
   /// This is separate from the actionId scope parameter because mastery
   /// lookups need the full ActionId, not just the local MelvorId.
@@ -256,13 +261,29 @@ class ModifierProvider with ModifierAccessors {
     MelvorId? actionId,
     MelvorId? itemId,
     MelvorId? categoryId,
-  }) {
-    final scope = ModifierQuery(
+  }) => _total(
+    name,
+    ModifierQuery(
       skillId: skillId,
       actionId: actionId,
       itemId: itemId,
       categoryId: categoryId,
-    );
+      // Entries scoped to an effect group apply while the player has an
+      // effect in it (Ice Prison's damage taken while stunned).
+      effectGroups: combatEffects.groups,
+    ),
+  );
+
+  /// Modifier [name] as it applies to an effect in [effectGroups]: global
+  /// entries plus those scoped to one of the groups (`effectImmunity`,
+  /// `effectIgnoreChance`).
+  num effectGroupModifier(String name, Set<MelvorId> effectGroups) =>
+      _total(name, ModifierQuery(effectGroups: effectGroups));
+
+  num _total(String name, ModifierQuery scope) {
+    final skillId = scope.skillId;
+    final actionId = scope.actionId;
+    final categoryId = scope.categoryId;
 
     // Shop, pets, astrology and non-tablet gear.
     var total = table.sum(name, scope);
@@ -436,6 +457,14 @@ class ModifierProvider with ModifierAccessors {
     final auraSpell = aura;
     if (auraSpell != null) {
       total += sumOf(auraSpell.modifiers);
+    }
+
+    // --- Combat effect modifiers ---
+    for (final modifier in combatEffects.modifiers) {
+      if (modifier.name != name) continue;
+      for (final entry in modifier.entries) {
+        if (scope.matches(entry.scope)) total += entry.value;
+      }
     }
 
     // --- Slayer area effect modifiers ---

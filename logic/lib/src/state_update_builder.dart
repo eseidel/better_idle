@@ -644,6 +644,7 @@ class StateUpdateBuilder {
         playerAttackTicksRemaining: newCombat.playerAttackTicksRemaining,
         monsterAttackTicksRemaining: newCombat.monsterAttackTicksRemaining,
         spawnTicksRemaining: newCombat.spawnTicksRemaining,
+        effects: newCombat.effects,
       );
 
       // Update context if dungeon monster index changed

@@ -112,6 +112,10 @@ class EffectBattle {
   /// Current hitpoints of [side].
   int hp(CombatSide side) => _hp[side.index];
 
+  /// Sets [side]'s hitpoints, after the combat loop changed them (an attack
+  /// landed between effect events).
+  void setHp(CombatSide side, int hp) => _hp[side.index] = hp;
+
   /// Whether an effect interrupted [side]'s turn (its attack timer should
   /// restart).
   bool wasInterrupted(CombatSide side) => _interrupted[side.index];

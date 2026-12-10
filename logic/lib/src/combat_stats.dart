@@ -1,8 +1,11 @@
 import 'dart:math';
 
+import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/game_mode.dart';
+import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -360,26 +363,30 @@ class PlayerCombatStats extends Stats {
         accuracyModifier = bonuses.magicAccuracyRating;
     }
 
+    // Character.getAccuracyModifier: the global accuracyRating plus the
+    // attack type's.
     final accuracy = _computeAccuracyOrEvasion(
       effectiveLevel: accuracyLevel,
       bonus: accuracyBonus,
-      modifier: accuracyModifier,
+      modifier: bonuses.accuracyRating + accuracyModifier,
     );
 
     // --- Evasion Ratings ---
-    // Formula: floor((EffLevel + 9) * (Bonus + 64) * (1 + Mod/100))
+    // Formula: floor((EffLevel + 9) * (Bonus + 64) * (1 + Mod/100)), with
+    // the global evasion modifier added to each (getEvasionModifiers).
     final effectiveDefence = defenceLevel;
+    final evasion = bonuses.evasion;
 
     final meleeEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: effectiveDefence,
       bonus: bonuses.flatMeleeDefenceBonus,
-      modifier: bonuses.meleeEvasion,
+      modifier: evasion + bonuses.meleeEvasion,
     );
 
     final rangedEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: effectiveDefence,
       bonus: bonuses.flatRangedDefenceBonus,
-      modifier: bonuses.rangedEvasion,
+      modifier: evasion + bonuses.rangedEvasion,
     );
 
     // Magic evasion uses 30% Defence + 70% Magic level per Melvor formula
@@ -390,7 +397,7 @@ class PlayerCombatStats extends Stats {
     final magicEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: effectiveMagicDefence,
       bonus: bonuses.flatMagicDefenceBonus,
-      modifier: bonuses.magicEvasion,
+      modifier: evasion + bonuses.magicEvasion,
     );
 
     return PlayerCombatStats(
@@ -482,11 +489,12 @@ class MonsterCombatStats extends Stats {
     required this.magicEvasion,
   });
 
-  /// Computes monster stats from its levels and equipment stats.
+  /// Computes monster stats from its levels, equipment stats and passives.
   ///
   /// Mirrors Melvor's `Enemy` stat computation (character.js
-  /// `computeAccuracy`, `computeEvasion`, `computeMaxHit`, `computeMinHit`
-  /// and `computeResistance`), without enemy modifiers.
+  /// `computeAccuracy`, `computeEvasion`, `computeMaxHit`, `computeMinHit`,
+  /// `computeAttackInterval` and `computeResistance`) with the passives'
+  /// modifiers; [MonsterCombatStats.withEffects] adds active effects.
   ///
   /// Monsters with a `random` attack type are treated as melee until the
   /// per-spawn roll is modeled.
@@ -494,9 +502,31 @@ class MonsterCombatStats extends Stats {
   /// The result depends only on immutable monster data, so it is computed
   /// once per monster and cached; the combat loop calls this every attack.
   factory MonsterCombatStats.fromAction(CombatAction action) =>
-      _cache[action] ??= MonsterCombatStats._compute(action);
+      _cache[action] ??= MonsterCombatStats._compute(
+        action,
+        MonsterModifiers(action.passives),
+      );
 
-  factory MonsterCombatStats._compute(CombatAction action) {
+  /// Stats of [action] with the modifiers of its active [effects] too.
+  ///
+  /// Cached per [effects] instance, which changes only when the monster's
+  /// effects do, so stats are not recomputed every attack.
+  factory MonsterCombatStats.withEffects(
+    CombatAction action,
+    EffectContributions effects,
+  ) {
+    if (effects.modifiers.isEmpty) return MonsterCombatStats.fromAction(action);
+    final byAction = _effectCache[effects] ??= {};
+    return byAction[action] ??= MonsterCombatStats._compute(
+      action,
+      MonsterModifiers(action.passives, effects),
+    );
+  }
+
+  factory MonsterCombatStats._compute(
+    CombatAction action,
+    MonsterModifiers modifier,
+  ) {
     final levels = action.levels;
     final equipment = action.equipmentStats;
     int stat(EquipmentStatModifier modifier) => equipment.valueOf(modifier);
@@ -504,6 +534,10 @@ class MonsterCombatStats extends Stats {
     final attackType = action.attackType == AttackType.random
         ? AttackType.melee
         : action.attackType;
+    // The modifier for this monster's attack type: meleeAccuracyRating,
+    // rangedMaxHit, flatMagicMaxHit, ...
+    final style = attackType.name;
+    final styleCap = '${style[0].toUpperCase()}${style.substring(1)}';
 
     // Enemy.getAccuracyValues: melee always uses the stab bonus.
     final (accuracyLevel, accuracyBonus) = switch (attackType) {
@@ -523,10 +557,10 @@ class MonsterCombatStats extends Stats {
     final accuracy = _computeAccuracyOrEvasion(
       effectiveLevel: accuracyLevel,
       bonus: accuracyBonus,
-      modifier: 0,
+      modifier: modifier('accuracyRating') + modifier('${style}AccuracyRating'),
     );
 
-    final maxHit = switch (attackType) {
+    final baseMaxHit = switch (attackType) {
       AttackType.ranged => _computeBaseMaxHit(
         effectiveLevel: levels.ranged,
         bonus: stat(EquipmentStatModifier.flatRangedStrengthBonus),
@@ -541,16 +575,34 @@ class MonsterCombatStats extends Stats {
         bonus: stat(EquipmentStatModifier.flatMeleeStrengthBonus),
       ),
     };
+    // Character.modifyMaxHit.
+    final maxHitPercent = modifier('maxHit') + modifier('${style}MaxHit');
+    final flatMaxHit =
+        modifier('flatMaxHit') + modifier('flat${styleCap}MaxHit');
+    final maxHit =
+        (baseMaxHit * (1 + maxHitPercent / 100)).floor() +
+        (10 * flatMaxHit).floor();
 
+    // Character.modifyAttackInterval, then computeAttackInterval's rounding
+    // to Melvor's 50 ms tick and 250 ms floor.
+    final intervalPercent =
+        modifier('attackInterval') + modifier('${style}AttackInterval');
+    var interval =
+        (action.attackSpeed * 1000 * (1 + intervalPercent / 100)).floor() +
+        modifier('flatAttackInterval');
+    if (modifier('halveAttackInterval') > 0) interval /= 2;
+    final attackInterval = max((interval / 50).floor() * 50, 250);
+
+    final evasion = modifier('evasion');
     final meleeEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: levels.defense,
       bonus: stat(EquipmentStatModifier.flatMeleeDefenceBonus),
-      modifier: 0,
+      modifier: evasion + modifier('meleeEvasion'),
     );
     final rangedEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: levels.defense,
       bonus: stat(EquipmentStatModifier.flatRangedDefenceBonus),
-      modifier: 0,
+      modifier: evasion + modifier('rangedEvasion'),
     );
     final magicEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: _magicEvasionLevel(
@@ -558,19 +610,24 @@ class MonsterCombatStats extends Stats {
         magicLevel: levels.magic,
       ),
       bonus: stat(EquipmentStatModifier.flatMagicDefenceBonus),
-      modifier: 0,
+      modifier: evasion + modifier('magicEvasion'),
     );
 
     // Melvor data's `damageReduction` key is normal-damage resistance in
     // percent, capped at 95 (game.js normalDamage resistanceCap).
-    final resistance = stat(EquipmentStatModifier.flatResistance);
+    // Character.modifyResistance adds flat and percent modifiers.
+    var resistance =
+        (stat(EquipmentStatModifier.flatResistance) +
+            modifier('flatResistance')) *
+        (1 + modifier('resistance') / 100);
+    if (modifier('halveResistance') > 0) resistance *= 0.5;
     final damageReduction = (resistance / 100).clamp(0.0, 0.95);
 
     return MonsterCombatStats._(
       minHit: 1,
       maxHit: max(maxHit, 1),
       damageReduction: damageReduction,
-      attackSpeed: action.attackSpeed,
+      attackSpeed: attackInterval / 1000,
       accuracy: accuracy,
       meleeEvasion: meleeEvasion,
       rangedEvasion: rangedEvasion,
@@ -579,6 +636,9 @@ class MonsterCombatStats extends Stats {
   }
 
   static final _cache = Expando<MonsterCombatStats>('MonsterCombatStats');
+  static final _effectCache = Expando<Map<CombatAction, MonsterCombatStats>>(
+    'MonsterCombatStats.withEffects',
+  );
 
   /// Reduces [damage] by this monster's damage reduction.
   ///
@@ -597,6 +657,33 @@ class MonsterCombatStats extends Stats {
 
   /// Monster's magic evasion rating.
   final int magicEvasion;
+}
+
+/// A monster's modifiers: its passives' plus its active effects'.
+@immutable
+class MonsterModifiers {
+  const MonsterModifiers(
+    this.passives, [
+    this.effects = EffectContributions.none,
+  ]);
+
+  final List<CombatPassive> passives;
+  final EffectContributions effects;
+
+  /// Total of modifier [name], counting entries scoped to [effectGroups]:
+  /// by default, the groups of the monster's own active effects.
+  num call(String name, {Set<MelvorId>? effectGroups}) {
+    final groups = effectGroups ?? effects.groups;
+    var total = effects.modifier(name, effectGroups: groups);
+    for (final passive in passives) {
+      total += sumModifier(
+        passive.modifiers.modifiers,
+        name,
+        effectGroups: groups,
+      );
+    }
+    return total;
+  }
 }
 
 /// Utility class for combat calculations.
