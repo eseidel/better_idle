@@ -1158,6 +1158,19 @@ bool rollAndCollectDrops(
       itemStack = pickpocket.apply(itemStack);
     }
 
+    if (itemStack != null &&
+        action is ThievingAction &&
+        (drop is ThievingAreaDrop || drop is ThievingUniqueDrop)) {
+      final gp = jesterHatGp(
+        builder,
+        action,
+        itemStack.item,
+        modifiers,
+        random,
+      );
+      if (gp > 0) builder.addCurrency(Currency.gp, gp);
+    }
+
     if (itemStack != null && action.skill == Skill.woodcutting) {
       itemStack = applyNestJewelry(builder, itemStack, modifiers, random);
     }

@@ -154,6 +154,63 @@ void main() {
     });
   });
 
+  // Thieving.addJesterHatGP: with the Jester's Hat worn, each area or NPC
+  // unique drop also pays rollInteger(50, 300)% of its GP sale price.
+  group("Jester's Hat", () {
+    test('pays GP for each unique drop', () {
+      final hat = testItems.byId(jestersHatId);
+      // Without the hat, a ring gives the same -75 stealth, so only the
+      // hat's GP differs.
+      final sameStealth = ringWithModifier('thievingStealth', -75);
+      GlobalState thief({required bool wearsHat}) => GlobalState.test(
+        testRegistries,
+        skillStates: thieving99,
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: wearsHat
+              ? {EquipmentSlot.helmet: hat}
+              : sameStealth.gearSlots,
+        ),
+      );
+      // Every draw is 0: the pickpocket succeeds, every unique drops and
+      // the hat's roll is its lowest, 50%.
+      final without = pickpocket(man, thief(wearsHat: false), 0).state.gp;
+      final withHat = pickpocket(man, thief(wearsHat: true), 0).state.gp;
+      final uniques = testRegistries.drops
+          .allDropsForAction(man, const NoSelectedRecipe())
+          .map(
+            (drop) => switch (drop) {
+              ThievingAreaDrop(:final itemId) => itemId,
+              ThievingUniqueDrop(:final itemId) => itemId,
+              _ => null,
+            },
+          )
+          .nonNulls
+          .map(testItems.byId)
+          .where((item) => item.sellsForCurrency == Currency.gp);
+      // Each payout goes through Thieving.modifyCurrencyReward.
+      final modifiers = thief(wearsHat: true).createActionModifierProvider(
+        man,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      );
+      final expected = uniques.fold(
+        0,
+        (sum, item) =>
+            sum +
+            thievingCurrencyReward(
+              modifiers,
+              man,
+              item.sellsFor * 50 ~/ 100,
+              currency: Currency.gp,
+            ),
+      );
+      expect(expected, greaterThan(0));
+      expect(withHat - without, expected);
+    });
+  });
+
   // Melvor (Thieving.actionRewards, stunned): damage is zeroed but the player
   // is still stunned.
   group('ignoreThievingDamage', () {
