@@ -37,22 +37,53 @@ Equipment ringWithModifier(
   String name,
   num value, {
   ModifierScope scope = const ModifierScope(),
-}) {
+}) => ringWithModifiers([
+  ModifierData(
+    name: name,
+    entries: [ModifierEntry(value: value, scope: scope)],
+  ),
+]);
+
+/// Gear worn in the ring slot that grants every one of [modifiers], like
+/// [ringWithModifier] for several at once.
+Equipment ringWithModifiers(List<ModifierData> modifiers) {
+  final name = modifiers.map((m) => m.name).join('_');
   final item = Item(
     id: MelvorId('test:${name}_ring'),
     name: '$name ring',
     itemType: 'Equipment',
     sellsFor: 1,
     validSlots: const [EquipmentSlot.ring],
-    modifiers: ModifierDataSet([
-      ModifierData(
-        name: name,
-        entries: [ModifierEntry(value: value, scope: scope)],
-      ),
-    ]),
+    modifiers: ModifierDataSet(modifiers),
   );
   return const Equipment.empty().equipGear(item, EquipmentSlot.ring).$1;
 }
+
+/// A ring granting woodcuttingXPAddedAsFiremakingXP [share], plus [wcXp]
+/// percent skillXP scoped to Woodcutting and [fmXp] to Firemaking.
+Equipment woodcuttingToFiremakingRing({
+  required int share,
+  int wcXp = 0,
+  int fmXp = 0,
+}) => ringWithModifiers([
+  ModifierData(
+    name: 'woodcuttingXPAddedAsFiremakingXP',
+    entries: [ModifierEntry(value: share, scope: const ModifierScope())],
+  ),
+  ModifierData(
+    name: 'skillXP',
+    entries: [
+      ModifierEntry(
+        value: wcXp,
+        scope: ModifierScope(skillId: Skill.woodcutting.id),
+      ),
+      ModifierEntry(
+        value: fmXp,
+        scope: ModifierScope(skillId: Skill.firemaking.id),
+      ),
+    ],
+  ),
+]);
 
 /// Creates a test compost item with the given compost value and optional
 /// harvest bonus. Use this when tests need to create PlotState with compost.

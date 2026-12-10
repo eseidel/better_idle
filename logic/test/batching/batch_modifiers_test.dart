@@ -96,6 +96,36 @@ void main() {
       });
     }
 
+    // Woodcutting.actionRewards: Firemaking gains that percent of the tree's
+    // base XP, after Firemaking's own XP modifiers (Skill.modifyXP).
+    test('woodcuttingXPAddedAsFiremakingXP batched matches stepped', () {
+      final state = saveFor(tree, BenchSave.empty).copyWith(
+        equipment: woodcuttingToFiremakingRing(share: 50, wcXp: 20, fmXp: 10),
+      );
+      const away = Duration(hours: 2);
+      final stepped = resumes(state, away, batch: false, runs: 1).single;
+      final refusals = <String>[];
+      debugOnBatchRefused = refusals.add;
+      addTearDown(() => debugOnBatchRefused = null);
+      final batched = resumes(state, away, batch: true, runs: 1).single;
+      expect(
+        refusals,
+        isNot(contains(contains('woodcuttingXPAddedAsFiremakingXP'))),
+      );
+      final cuts = stepped.after.skillState(Skill.woodcutting).xp / 12;
+      expect(
+        stepped.after.skillState(Skill.firemaking).xp,
+        closeTo(cuts * 5.5, 1e-6),
+      );
+      expect(
+        batched.after.skillState(Skill.firemaking).xp,
+        closeTo(
+          batched.after.skillState(Skill.woodcutting).xp / 12 * 5.5,
+          1e-6,
+        ),
+      );
+    });
+
     // Woodcutting.actionRewards: Firemaking gains that percent of an
     // abyssal tree's base abyssal XP.
     group('woodcuttingAXPAddedAsFiremakingAXP', () {

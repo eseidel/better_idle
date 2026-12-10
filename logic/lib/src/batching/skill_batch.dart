@@ -1049,10 +1049,9 @@ class _BatchPlan {
     }
 
     final xp = xpPerAction(state, action, modifiers);
-    final fmPercent = action is WoodcuttingTree
-        ? modifiers.woodcuttingXPAddedAsFiremakingXP
-        : 0;
-    final firemakingXp = fmPercent > 0 ? xp.xp * fmPercent / 100.0 : 0.0;
+    final firemakingXp = action is WoodcuttingTree
+        ? firemakingXpPerCut(action, modifiers)
+        : 0.0;
     final fmAbyssalPercent = action is WoodcuttingTree
         ? modifiers.woodcuttingAXPAddedAsFiremakingAXP
         : 0;
