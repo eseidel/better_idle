@@ -94,6 +94,27 @@ void main() {
   });
 
   group('GlobalState bank tabs', () {
+    // Melvor: new Bank(game, 12, 20) starts with 12 tabs; each Extra Bank
+    // Tab purchase adds one (Bank.addTabs).
+    test('12 tabs, plus one per Extra Bank Tab bought', () {
+      var state = stateWith(const []);
+      expect(state.maxBankTabs, 12);
+      for (var i = 1; i < 12; i++) {
+        state = state.addBankTab();
+      }
+      expect(state.bankTabs.tabCount, 12);
+      expect(state.canAddBankTab, isFalse);
+      expect(state.addBankTab().bankTabs.tabCount, 12);
+
+      const extraTab = MelvorId('melvorF:ExtraBankTab');
+      expect(testRegistries.shop.byId(extraTab)!.contains.bankTab, isTrue);
+      state = state
+          .addCurrency(Currency.gp, 100000000)
+          .purchaseShopItem(extraTab);
+      expect(state.maxBankTabs, 13);
+      expect(state.addBankTab().bankTabs.tabCount, 13);
+    });
+
     test('survive a GlobalState JSON round trip', () {
       var state = stateWith([ItemStack(normalLogs, count: 3)]);
       state = state

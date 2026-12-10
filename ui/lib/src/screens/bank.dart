@@ -2168,7 +2168,7 @@ class _TabActionsMenu extends StatelessWidget {
       tooltip: 'Tab actions',
       onSelected: (action) => action(),
       itemBuilder: (_) => [
-        if (tabs.canAddTab)
+        if (state.canAddBankTab)
           PopupMenuItem(
             value: () => context.dispatch(AddBankTabAction()),
             child: const Text('Add tab'),

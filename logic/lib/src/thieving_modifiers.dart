@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/items.dart';
+import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/thieving.dart';
 import 'package:logic/src/modifier_rewards.dart' show skillCurrencyReward;
 import 'package:logic/src/state_update_builder.dart';
@@ -26,6 +28,28 @@ int thievingCurrencyReward(
     currency: currency,
   );
   return (flat * (1.0 + gain / 100.0)).round().clamp(1, max(1, flat * 10));
+}
+
+/// The Jester's Hat, which pays GP for each rare item a pickpocket finds.
+const jestersHatId = MelvorId('melvorF:Jesters_Hat');
+
+/// GP the worn Jester's Hat pays for finding [item], an area or NPC unique
+/// drop of [action] (Thieving.addJesterHatGP): 50% to 300% of the item's GP
+/// sale price, rounded down, through [thievingCurrencyReward]. 0 without
+/// the hat, or for an item that doesn't sell for GP.
+int jesterHatGp(
+  StateUpdateBuilder builder,
+  ThievingAction action,
+  Item item,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  if (item.sellsForCurrency != Currency.gp || item.sellsFor <= 0) return 0;
+  if (!builder.state.equipment.hasItemEquipped(jestersHatId)) return 0;
+  final percent = 50 + random.nextInt(251);
+  final base = item.sellsFor * percent ~/ 100;
+  if (base <= 0) return 0;
+  return thievingCurrencyReward(modifiers, action, base, currency: Currency.gp);
 }
 
 /// How the Leprechaun synergies shape one successful pickpocket

@@ -839,11 +839,9 @@ XpPerAction _xpPerAction(
   required int masteryXp,
   int? baseXp,
 }) {
-  var xpModifier = skillXpModifierPercent(modifiers, action.skill);
-  // Agility.getXPModifier: obstacles with a harmful modifier.
-  if (action is AgilityObstacle && state.agilityObstacleHasNegatives(action)) {
-    xpModifier += modifiers.xpFromNegativeObstacles;
-  }
+  // An agility obstacle's provider already holds Agility.getXPModifier's
+  // bonuses (agilityObstacleModifiers).
+  final xpModifier = skillXpModifierPercent(modifiers, action.skill);
 
   var base = (baseXp ?? action.xp).toDouble();
   // A lit bonfire raises a log's base XP, which the XP modifiers then
@@ -1176,6 +1174,19 @@ bool rollAndCollectDrops(
 
     if (itemStack != null && isPickpocketDrop) {
       itemStack = pickpocket.apply(itemStack);
+    }
+
+    if (itemStack != null &&
+        action is ThievingAction &&
+        (drop is ThievingAreaDrop || drop is ThievingUniqueDrop)) {
+      final gp = jesterHatGp(
+        builder,
+        action,
+        itemStack.item,
+        modifiers,
+        random,
+      );
+      if (gp > 0) builder.addCurrency(Currency.gp, gp);
     }
 
     if (itemStack != null && action.skill == Skill.woodcutting) {
@@ -1774,6 +1785,16 @@ bool completeAction(
   );
 
   builder.addActionXp(action, perAction);
+
+  // Barbarian Fishing: the fish also trains Strength, after Strength's own
+  // XP modifiers (Fishing.actionRewards, rewards.addXP(game.strength)).
+  if (action is FishingAction && action.strengthXP > 0) {
+    builder.addModifiedSkillXp(
+      Skill.strength,
+      action.strengthXP.toDouble(),
+      modifierProvider,
+    );
+  }
 
   if (action.skill == Skill.woodcutting) {
     _addWoodcuttingXpToFiremaking(
@@ -4273,31 +4294,17 @@ int _dragonbreath(int damage, num modifier) =>
 
     builder.addActionXp(obstacle, perAction);
 
-    // Award currency rewards (e.g., GP from obstacle)
-    // Agility.getCurrencyModifier: currencyGain, plus the negative-obstacle
-    // bonus and a bonus per active obstacle of the obstacle's own course.
-    final negative = builder.state.agilityObstacleHasNegatives(obstacle);
-    final activeObstacles = builder.state.agility
-        .course(obstacle.placement.realm)
-        .activeObstacleCount;
+    // The obstacle's currency through Skill.modifyCurrencyReward. Its
+    // provider already holds Agility.getCurrencyModifier's negative-obstacle
+    // and per-active-obstacle bonuses (agilityObstacleModifiers).
     for (final reward in obstacle.currencyRewards) {
-      final currency = reward.currency;
-      final currencyGainMod =
-          modifiers.currencyGain(
-            skillId: Skill.agility.id,
-            actionId: obstacle.id.localId,
-            currency: currency,
-          ) +
-          (negative
-              ? modifiers.currencyGainFromNegativeObstacles(currency: currency)
-              : 0) +
-          activeObstacles *
-              modifiers.currencyGainFromAgilityPerActiveObstacle(
-                currency: currency,
-              );
-      final adjustedAmount = (reward.amount * (1.0 + currencyGainMod / 100.0))
-          .round();
-      builder.addCurrency(reward.currency, adjustedAmount);
+      final amount = skillCurrencyReward(
+        modifiers,
+        obstacle,
+        reward.amount,
+        currency: reward.currency,
+      );
+      if (amount > 0) builder.addCurrency(reward.currency, amount);
     }
 
     // Roll for summoning mark discovery
