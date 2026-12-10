@@ -1061,9 +1061,7 @@ bool _rollFishingSpecialExtras(
   final items = builder.registries.items;
   var allAdded = true;
   void give(Item item) {
-    if (builder.addInventory(ItemStack(item, count: 1))) {
-      builder.stats.addSkill(action.skill, SkillStat.itemsGained, 1);
-    } else {
+    if (!builder.addSkillProduct(action.skill, ItemStack(item, count: 1))) {
       allAdded = false;
     }
   }
@@ -1401,14 +1399,7 @@ bool rollAndCollectDrops(
           }
         }
       }
-      final success = builder.addInventory(itemStack);
-      if (success) {
-        builder.stats.addSkill(
-          action.skill,
-          SkillStat.itemsGained,
-          itemStack.count,
-        );
-      } else {
+      if (!builder.addSkillProduct(action.skill, itemStack)) {
         allItemsAdded = false;
       }
       if (drop is FishingCatchDrop &&
@@ -1499,13 +1490,7 @@ bool completeThievingAction(
         builder.registries.items.byId(birdNestItemId),
         count: pickpocket.birdNests,
       );
-      if (builder.addInventory(nests)) {
-        builder.stats.addSkill(
-          action.skill,
-          SkillStat.itemsGained,
-          nests.count,
-        );
-      }
+      builder.addSkillProduct(action.skill, nests);
     }
     // Each currency: rolled between its minThievingCurrencyGain floor and
     // the NPC's maximum, then raised by flatThievingCurrencyGain and
@@ -1622,21 +1607,12 @@ bool completeCookingAction(
   );
 
   final preserved = !isPassive && _rollPreservation(action, modifiers, random);
-  final inputs = builder.state.effectiveInputs(action);
-  for (final requirement in inputs.entries) {
-    final item = registries.items.byId(requirement.key);
-    if (preserved) {
-      builder.stats.addSkill(
-        action.skill,
-        SkillStat.itemsPreserved,
-        requirement.value,
-      );
-    } else {
-      builder
-        ..removeInventory(ItemStack(item, count: requirement.value))
-        ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
-    }
-  }
+  _spendInputs(
+    builder,
+    action,
+    builder.state.effectiveInputs(action),
+    preserved: preserved,
+  );
 
   if (isPassive) {
     final product = registries.items.byId(action.productId);
@@ -1887,6 +1863,27 @@ double preservationChance(SkillAction action, ModifierAccessors modifiers) {
   return chance.clamp(0, cap).toDouble() / 100.0;
 }
 
+/// Spends [inputs] for one completion of [action], counting them as used;
+/// with [preserved] keeps them and counts them as preserved.
+void _spendInputs(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  Map<MelvorId, int> inputs, {
+  required bool preserved,
+}) {
+  for (final MapEntry(key: id, value: count) in inputs.entries) {
+    if (preserved) {
+      builder.stats.addSkill(action.skill, SkillStat.itemsPreserved, count);
+    } else {
+      builder
+        ..removeInventory(
+          ItemStack(builder.registries.items.byId(id), count: count),
+        )
+        ..stats.addSkill(action.skill, SkillStat.itemsUsed, count);
+    }
+  }
+}
+
 /// Rolls the skill preservation chance to determine if inputs are preserved.
 /// Returns true if inputs should be preserved (not consumed).
 bool _rollPreservation(
@@ -1941,9 +1938,12 @@ bool completeAction(
   final preserved = _rollPreservation(action, modifierProvider, random);
 
   if (preserved) {
-    for (final count in builder.state.effectiveInputs(action).values) {
-      builder.stats.addSkill(action.skill, SkillStat.itemsPreserved, count);
-    }
+    _spendInputs(
+      builder,
+      action,
+      builder.state.effectiveInputs(action),
+      preserved: true,
+    );
   } else {
     // Rune preservation keeps an Alt. Magic spell's runes, never the items
     // it converts (AltMagic.action).
@@ -1953,12 +1953,7 @@ bool completeAction(
         builder.state.altMagicItemCosts(action),
       _ => builder.state.effectiveInputs(action),
     };
-    for (final requirement in inputs.entries) {
-      final item = registries.items.byId(requirement.key);
-      builder
-        ..removeInventory(ItemStack(item, count: requirement.value))
-        ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
-    }
+    _spendInputs(builder, action, inputs, preserved: false);
     // Melvor's CraftingSkill.action consumes the currency costs with the
     // items, so a preserved action keeps both.
     for (final cost in builder.state.effectiveCurrencyCosts(action).costs) {
@@ -2422,16 +2417,8 @@ bool completeHarvest(
       stack = ItemStack(stack.item, count: stack.count * 2);
     }
     stack = withConsumablesDoubled(stack, modifiers);
-    if (builder.addInventory(stack)) {
-      builder.stats.addSkill(site.skill, SkillStat.itemsGained, stack.count);
-    } else {
-      allItemsAdded = false;
-    }
-    final perAction = _xpPerActionCached(builder, site, modifiers);
-    builder
-      ..addSkillXp(site.skill, perAction.xp)
-      ..addActionMasteryXp(site.id, perAction.masteryXp)
-      ..addSkillMasteryXp(site.skill, perAction.masteryPoolXp);
+    if (!builder.addSkillProduct(site.skill, stack)) allItemsAdded = false;
+    builder.addActionXp(site, _xpPerActionCached(builder, site, modifiers));
     // Rare drops and mastery tokens come with a find
     // (`Skill.addCommonRewards`); the site itself has no fixed outputs.
     if (!rollAndCollectDrops(
@@ -2570,9 +2557,7 @@ void _completeSecondaryWoodcutting(
 
   void give(ItemStack? stack) {
     if (stack == null || stack.count <= 0) return;
-    if (builder.addInventory(stack)) {
-      builder.stats.addSkill(tree.skill, SkillStat.itemsGained, stack.count);
-    }
+    builder.addSkillProduct(tree.skill, stack);
   }
 
   // The logs: Skill.modifyPrimaryProductQuantity, then the multiplier.

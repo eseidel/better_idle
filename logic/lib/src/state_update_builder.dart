@@ -329,6 +329,14 @@ class StateUpdateBuilder {
     return true;
   }
 
+  /// [addInventory] for an item [skill] produced: when it fits, it also
+  /// counts towards [skill]'s items gained. Returns whether it fit.
+  bool addSkillProduct(Skill skill, ItemStack stack) {
+    final added = addInventory(stack);
+    if (added) stats.addSkill(skill, SkillStat.itemsGained, stack.count);
+    return added;
+  }
+
   /// Equips freshly made food straight into a food slot, so it never takes a
   /// bank slot (`Player.autoEquipFood`). The slot is the one already holding
   /// that food, else the first empty one. Returns false, changing nothing,
