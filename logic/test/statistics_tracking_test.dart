@@ -435,6 +435,16 @@ void main() {
       expect(gained.statistics.generalStat(GeneralStat.gpSpent), inShop + 500);
     });
 
+    test('GP paid with items, as in Cartography, counts as GP spent', () {
+      final state = GlobalState.test(testRegistries, gp: 1000).paying(
+        const ItemCurrencyCosts(
+          currencies: CurrencyCosts([CurrencyStack(Currency.gp, 300)]),
+        ),
+      );
+      expect(state.gp, 700);
+      expect(state.statistics.generalStat(GeneralStat.gpSpent), 300);
+    });
+
     test('eating food counts food eaten', () {
       final shrimp = testRegistries.items.byName('Shrimp');
       final state = GlobalState.test(

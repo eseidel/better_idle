@@ -49,7 +49,9 @@ extension ItemCurrencyPayments on GlobalState {
     return null;
   }
 
-  /// This state having paid [costs].
+  /// This state having paid [costs]. Currencies go through
+  /// [GlobalState.addCurrency], so GP paid counts as GP spent (Melvor's
+  /// `Currency.remove` records every removal).
   GlobalState paying(ItemCurrencyCosts costs) {
     var newInventory = inventory;
     for (final MapEntry(key: id, value: count) in costs.items.entries) {
@@ -57,12 +59,11 @@ extension ItemCurrencyPayments on GlobalState {
         ItemStack(registries.items.byId(id), count: count),
       );
     }
-    final newCurrencies = Map<Currency, int>.from(currencies);
+    var state = copyWith(inventory: newInventory);
     for (final cost in costs.currencies.costs) {
-      newCurrencies[cost.currency] =
-          (newCurrencies[cost.currency] ?? 0) - cost.amount;
+      state = state.addCurrency(cost.currency, -cost.amount);
     }
-    return copyWith(inventory: newInventory, currencies: newCurrencies);
+    return state;
   }
 
   /// This state having been given [rewards]; like Melvor's rewards, items
