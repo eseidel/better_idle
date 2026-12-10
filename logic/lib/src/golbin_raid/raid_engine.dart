@@ -719,11 +719,19 @@ extension GolbinRaid on GlobalState {
           history: history.sublist(
             max(0, history.length - GolbinRaidState.historyLength),
           ),
-          mostWavesCompleted: max(golbinRaid.mostWavesCompleted, run.wave),
         )
         .withRun(null);
     final paid = coins > 0 ? addCurrency(Currency.raidCoins, coins) : this;
-    return paid.copyWith(golbinRaid: raid);
+    return paid.copyWith(
+      golbinRaid: raid,
+      statistics: paid.statistics.recordingRaid(
+        kills: run.kills,
+        waves: run.wave,
+        ticks: run.ticks,
+        coins: coins,
+        died: died,
+      ),
+    );
   }
 
   /// Runs the next event of [run] within [ticks]: returns the new state and
