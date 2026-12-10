@@ -2084,21 +2084,13 @@ class GlobalState {
   List<Prayer> get activePrayers =>
       prayer.active.map(registries.prayers.maybeById).nonNulls.toList();
 
-  /// Computes the set of active herblore recipe IDs from selected potions.
-  Set<MelvorId> _activePotionRecipeIds() {
-    final result = <MelvorId>{};
-    for (final potionItemId in selectedPotions.values) {
-      final recipeId = registries.herblore.recipeIdForPotionItem(potionItemId);
-      if (recipeId != null) result.add(recipeId);
-    }
-    return result;
-  }
-
   /// Fills in the parts of a condition context that come from the saved
   /// state: active potions and item charges.
   ConditionContext _withStateContext(ConditionContext context) =>
       context.copyWith(
-        activePotionRecipes: _activePotionRecipeIds(),
+        activePotionRecipes: registries.herblore.activeRecipeIds(
+          selectedPotions,
+        ),
         itemCharges: itemCharges,
       );
 
