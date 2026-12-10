@@ -2136,14 +2136,17 @@ int _adjustedCombatCurrency(
 
       final hitChance = _playerHitChance(round, pStats, playerCombatType);
 
-      // attackRolls are extra chances for this one attack to hit.
-      final hit = CombatCalculator.rollHit(
-        random,
-        CombatCalculator.withAttackRolls(
-          hitChance,
-          combatModifiers.attackRolls,
-        ),
-      );
+      // attackRolls are extra chances for this one attack to hit. Every
+      // attack misses while the area's requirements are unmet.
+      final hit =
+          builder.state.fightAreaRequirementsMet &&
+          CombatCalculator.rollHit(
+            random,
+            CombatCalculator.withAttackRolls(
+              hitChance,
+              combatModifiers.attackRolls,
+            ),
+          );
       var totalDamage = 0;
       // disableAttackDamage: the attack hits but deals no damage, so no XP.
       if (hit && combatModifiers.disableAttackDamage <= 0) {
@@ -2689,6 +2692,7 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
 
   var hpLeft = monsterHp;
   if (maxHit > 0 &&
+      state.fightAreaRequirementsMet &&
       CombatCalculator.rollHit(
         random,
         _playerHitChance(round, pStats, combatType),

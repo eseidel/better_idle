@@ -2193,6 +2193,7 @@ class GlobalState {
       // A monster is fought in its area (Melvor: `CombatManager.selectMonster`
       // with `Game.getMonsterArea`), so that area's requirements apply.
       final area = registries.monsterArea(action.id.localId);
+      if (area is SlayerArea) _requireSkillUnlocked(Skill.slayer);
       if (area != null) _requireEntryRequirements(area);
     }
 
@@ -2276,41 +2277,9 @@ class GlobalState {
         ),
       );
     } else if (action is CombatAction) {
-      // Combat actions don't have inputs or duration-based completion.
-      // The tick represents the time until the first player attack.
-      final pStats = computePlayerStats(
-        prepared,
-        conditionContext: ConditionContext.empty, // Combat not yet started.
-      );
-      totalTicks = ticksFromDuration(
-        Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
-      );
-      // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
-      final modifiers = prepared.createCombatModifierProvider(
-        conditionContext: ConditionContext.empty, // Combat not yet started.
-      );
-      final spawnTicks = calculateMonsterSpawnTicks(
-        modifiers.flatMonsterRespawnInterval,
-      );
-      // Initialize combat state with the combat action, starting with respawn
-      final combatState = CombatActionState.start(
+      return prepared._withCombatStarted(
         action,
-        pStats,
-        spawnTicks: spawnTicks,
-      );
-      return prepared.copyWith(
-        activeActivity: CombatActivity(
-          context: MonsterCombatContext(monsterId: action.id.localId),
-          progress: CombatProgressState(
-            monsterHp: combatState.monsterHp,
-            playerAttackTicksRemaining: combatState.playerAttackTicksRemaining,
-            monsterAttackTicksRemaining:
-                combatState.monsterAttackTicksRemaining,
-            spawnTicksRemaining: combatState.spawnTicksRemaining,
-          ),
-          progressTicks: 0,
-          totalTicks: totalTicks,
-        ),
+        area: registries.monsterArea(action.id.localId),
       );
     } else {
       throw Exception('Unknown action type: ${action.runtimeType}');
@@ -2599,6 +2568,42 @@ class GlobalState {
   List<ShopRequirement> unmetEntryRequirements(CombatZone zone) =>
       zone.entryRequirements.where((req) => !req.isMet(this)).toList();
 
+  /// Whether the player still meets the entry requirements of the area the
+  /// current fight is in, and for a stronghold still wears its tier's items.
+  /// True when not fighting.
+  ///
+  /// Requirements can stop being met mid-fight (a bypass modifier from a
+  /// potion or Astrology goes away); while they are, every player and
+  /// familiar attack misses (Melvor: `CombatManager.areaRequirementsMet`,
+  /// checked in `Player.rollToHit` and `Player.summonAttack`).
+  bool get fightAreaRequirementsMet {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return true;
+    final CombatZone? zone;
+    switch (activity.context) {
+      case MonsterCombatContext(:final monsterId):
+        zone = registries.monsterArea(monsterId);
+      case SlayerAreaCombatContext(:final slayerAreaId):
+        zone = registries.slayer.areas.byId(slayerAreaId);
+      case SequenceCombatContext(
+        sequenceType: SequenceType.dungeon,
+        :final sequenceId,
+      ):
+        zone = registries.combat.dungeons.byId(sequenceId);
+      case SequenceCombatContext(
+        sequenceType: SequenceType.stronghold,
+        :final sequenceId,
+        :final strongholdTier,
+      ):
+        final stronghold = registries.combat.strongholds.byId(sequenceId);
+        if (missingStrongholdTierItems(stronghold, strongholdTier).isNotEmpty) {
+          return false;
+        }
+        zone = stronghold;
+    }
+    return zone == null || meetsEntryRequirements(zone);
+  }
+
   /// Throws [StateError] unless the player meets [zone]'s entry
   /// requirements.
   void _requireEntryRequirements(CombatZone zone) {
@@ -2634,35 +2639,46 @@ class GlobalState {
       throw ArgumentError('${monster.name} is not in slayer area ${area.name}');
     }
 
-    final prepared = _prepareForActivitySwitch(stayingInCooking: false);
+    return _prepareForActivitySwitch(
+      stayingInCooking: false,
+    )._withCombatStarted(monster, area: area);
+  }
 
+  /// This state with a fight against [monster] begun in [area], waiting for
+  /// the monster to spawn.
+  ///
+  /// A fight in a [SlayerArea] runs in a [SlayerAreaCombatContext], so the
+  /// area's effect, gear lock and slayer XP apply; anywhere else it is a
+  /// plain [MonsterCombatContext].
+  GlobalState _withCombatStarted(CombatAction monster, {CombatZone? area}) {
+    // The tick represents the time until the first player attack.
     final pStats = computePlayerStats(
-      prepared,
+      this,
       conditionContext: ConditionContext.empty, // Combat not yet started.
     );
     final totalTicks = ticksFromDuration(
       Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
     );
-
-    final modifiers = prepared.createCombatModifierProvider(
+    // Spawn time with modifiers (e.g., Monster Hunter Scroll).
+    final modifiers = createCombatModifierProvider(
       conditionContext: ConditionContext.empty, // Combat not yet started.
     );
-    final spawnTicks = calculateMonsterSpawnTicks(
-      modifiers.flatMonsterRespawnInterval,
-    );
-
     final combatState = CombatActionState.start(
       monster,
       pStats,
-      spawnTicks: spawnTicks,
+      spawnTicks: calculateMonsterSpawnTicks(
+        modifiers.flatMonsterRespawnInterval,
+      ),
     );
-
-    return prepared.copyWith(
+    final monsterId = monster.id.localId;
+    return copyWith(
       activeActivity: CombatActivity(
-        context: SlayerAreaCombatContext(
-          slayerAreaId: area.id,
-          monsterId: monster.id.localId,
-        ),
+        context: area is SlayerArea
+            ? SlayerAreaCombatContext(
+                slayerAreaId: area.id,
+                monsterId: monsterId,
+              )
+            : MonsterCombatContext(monsterId: monsterId),
         progress: CombatProgressState(
           monsterHp: combatState.monsterHp,
           playerAttackTicksRemaining: combatState.playerAttackTicksRemaining,
