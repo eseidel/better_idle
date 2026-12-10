@@ -47,6 +47,7 @@ class CombatActionState {
     this.dungeonId,
     this.dungeonMonsterIndex,
     this.effects = CombatEffectsState.none,
+    this.summonAttackTicksRemaining,
   });
 
   /// Start a new combat against a monster, beginning with a spawn timer.
@@ -106,6 +107,7 @@ class CombatActionState {
       dungeonId: sequence?.sequenceId,
       dungeonMonsterIndex: sequence?.currentMonsterIndex,
       effects: progress.effects,
+      summonAttackTicksRemaining: progress.summonAttackTicksRemaining,
     );
   }
 
@@ -124,6 +126,11 @@ class CombatActionState {
 
   /// Combat effects active on the player and the monster.
   final CombatEffectsState effects;
+
+  /// Ticks until the player's familiar attacks, or null while no familiar
+  /// attacks (none equipped, or the fight has just started and its timer
+  /// is yet to be started).
+  final int? summonAttackTicksRemaining;
 
   bool get isSpawning => spawnTicksRemaining != null;
 
@@ -151,8 +158,22 @@ class CombatActionState {
       dungeonId: dungeonId ?? this.dungeonId,
       dungeonMonsterIndex: dungeonMonsterIndex ?? this.dungeonMonsterIndex,
       effects: effects ?? this.effects,
+      summonAttackTicksRemaining: summonAttackTicksRemaining,
     );
   }
+
+  /// A copy whose familiar attacks in [ticks], or never when null.
+  CombatActionState withSummonAttackTicks(int? ticks) => CombatActionState(
+    monsterId: monsterId,
+    monsterHp: monsterHp,
+    playerAttackTicksRemaining: playerAttackTicksRemaining,
+    monsterAttackTicksRemaining: monsterAttackTicksRemaining,
+    spawnTicksRemaining: spawnTicksRemaining,
+    dungeonId: dungeonId,
+    dungeonMonsterIndex: dungeonMonsterIndex,
+    effects: effects,
+    summonAttackTicksRemaining: ticks,
+  );
 }
 
 @immutable

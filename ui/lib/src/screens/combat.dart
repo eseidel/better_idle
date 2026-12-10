@@ -129,6 +129,17 @@ class CombatPage extends StatelessWidget {
                 equipment: state.equipment,
                 animateAttack: state.isPlayerActive,
                 attackTicksRemaining: combatState?.playerAttackTicksRemaining,
+                familiarAttack: state.hasAttackingFamiliar
+                    ? (
+                        ticksRemaining: combatState?.summonAttackTicksRemaining,
+                        totalTicks: state.familiarAttackTicks(
+                          state.createCombatModifierProvider(
+                            // UI display only.
+                            conditionContext: ConditionContext.empty,
+                          ),
+                        ),
+                      )
+                    : null,
                 totalAttackTicks: activeMonster != null
                     ? secondsToTicks(
                         computePlayerStats(
@@ -882,6 +893,7 @@ class _PlayerStatsCard extends StatelessWidget {
     required this.animateAttack,
     this.attackTicksRemaining,
     this.totalAttackTicks,
+    this.familiarAttack,
     this.showAutoEat = false,
     this.autoEatThresholdPercent = 0,
     this.effects = CombatantEffects.none,
@@ -892,6 +904,9 @@ class _PlayerStatsCard extends StatelessWidget {
   final Equipment equipment;
   final int? attackTicksRemaining;
   final int? totalAttackTicks;
+
+  /// The familiar's attack timer, when a familiar attacks.
+  final ({int? ticksRemaining, int totalTicks})? familiarAttack;
   final bool animateAttack;
   final bool showAutoEat;
   final int autoEatThresholdPercent;
@@ -931,6 +946,16 @@ class _PlayerStatsCard extends StatelessWidget {
               totalTicks: totalAttackTicks,
               animate: animateAttack,
             ),
+            if (familiarAttack case final familiar?) ...[
+              const SizedBox(height: 8),
+              const Text('Familiar', style: TextStyle(fontSize: 12)),
+              AttackBar(
+                ticksRemaining: familiar.ticksRemaining,
+                totalTicks: familiar.totalTicks,
+                animate: animateAttack,
+                height: 6,
+              ),
+            ],
             const SizedBox(height: 12),
             const EquipmentSetSelector(),
             // Compact food selector
@@ -1025,6 +1050,11 @@ class _PlayerCombatStatsCard extends StatelessWidget {
               label: 'Accuracy Rating',
               value: '${playerStats.accuracy}',
             ),
+            if (state.hasAttackingFamiliar)
+              _StatRow(
+                label: 'Familiar Max Hit',
+                value: '${state.familiarMaxHit(modifiers)}',
+              ),
             _StatRow(label: 'Crit Chance', value: '$critChance%'),
             const _StatRow(label: 'Crit Multiplier', value: '150%'),
             _StatRow(label: 'Lifesteal', value: '$lifesteal%'),

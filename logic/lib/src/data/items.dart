@@ -72,15 +72,30 @@ class EquipmentStats extends Equatable {
     final values = <String, int>{};
     for (final stat in json.cast<Map<String, dynamic>>()) {
       final key = stat['key'] as String;
-      final value = (stat['value'] as num).toInt();
-      values[key] = value;
+      final value = stat['value'] as num;
+      if (key == _summoningMaxHitKey) {
+        // Only normal damage is modelled; other damage types' familiar hits
+        // belong to the expansions' damage types.
+        final damageType = stat['damageType'] as String?;
+        if (damageType != null && damageType != 'melvorD:Normal') continue;
+        // Character.adjustSummoningMaxHit: round(value * numberMultiplier).
+        values[key] = (value * 10).round();
+      } else {
+        values[key] = value.toInt();
+      }
     }
     return EquipmentStats(values);
   }
 
   static const empty = EquipmentStats({});
 
+  static const _summoningMaxHitKey = 'summoningMaxhit';
+
   final Map<String, int> _values;
+
+  /// The max hit of a familiar's own attacks, already multiplied by the
+  /// number multiplier (5.9 in the data is 59).
+  int get summoningMaxHit => _values[_summoningMaxHitKey] ?? 0;
 
   /// Gets an equipment stat value, or 0 if it isn't present.
   int valueOf(EquipmentStatModifier modifier) => _values[modifier.statKey] ?? 0;

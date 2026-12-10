@@ -690,6 +690,7 @@ class StateUpdateBuilder {
         monsterAttackTicksRemaining: newCombat.monsterAttackTicksRemaining,
         spawnTicksRemaining: newCombat.spawnTicksRemaining,
         effects: newCombat.effects,
+        summonAttackTicksRemaining: newCombat.summonAttackTicksRemaining,
       );
 
       // Update context if dungeon monster index changed
@@ -1039,17 +1040,19 @@ class StateUpdateBuilder {
     _consumeSummonChargesInternal(action, actionTimeSeconds, random);
   }
 
-  /// Consumes charges from equipped summoning tablets relevant to combat.
+  /// Spends a charge of each tablet used by a familiar attack in [action]:
+  /// tablets that consume on PlayerSummonAttack, plus both tablets of a
+  /// synergy that does (Player.consumeItemQuantities,
+  /// consumeSynergyTablets).
   ///
-  /// [attackSpeedSeconds] is the player's attack speed, used for XP calc.
-  ///
-  // TODO(eseidel): Familiars may attack on their own 3s timer, not player's.
-  void consumeSummonChargesForCombat(
+  /// [intervalSeconds] is the familiar's attack interval, which scales the
+  /// Summoning XP (Summoning.addXPForTabletConsumption).
+  void consumeSummonChargesForFamiliarAttack(
     CombatAction action, {
-    required double attackSpeedSeconds,
+    required double intervalSeconds,
     required Random random,
   }) {
-    _consumeSummonChargesInternal(action, attackSpeedSeconds, random);
+    _consumeSummonChargesInternal(action, intervalSeconds, random);
   }
 
   void _consumeSummonChargesInternal(
@@ -1129,12 +1132,11 @@ class StateUpdateBuilder {
     }
 
     if (action is CombatAction) {
-      // Use the player's current combat type to determine relevance
-      final combatTypeSkills = _state.attackStyle.combatType.skills;
-      return registries.summoning.isFamiliarRelevantToCombat(
-        tabletId,
-        combatTypeSkills,
-      );
+      // Combat familiars are used up by their own attacks.
+      return registries.items
+          .byId(tabletId)
+          .consumesOn
+          .any((c) => c.type == ConsumesOnType.playerSummonAttack);
     }
 
     return false;
