@@ -482,4 +482,13 @@ class ConditionalModifier {
 
   /// Localization key for the condition description.
   final String? descriptionLang;
+
+  /// This with every modifier value times [multiplier], as a source bought
+  /// several times gives it (Melvor: `addStatObject`'s multiplier).
+  ConditionalModifier scaled(num multiplier) => ConditionalModifier(
+    condition: condition,
+    modifiers: modifiers.scaled(multiplier),
+    enemyModifiers: enemyModifiers?.scaled(multiplier),
+    descriptionLang: descriptionLang,
+  );
 }

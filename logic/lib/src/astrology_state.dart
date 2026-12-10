@@ -1,6 +1,7 @@
 import 'package:logic/src/data/astrology.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/json.dart';
+import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
@@ -87,6 +88,19 @@ class ConstellationModifierState {
         if (level > 0 && modifiers[i].targetsEnemy == enemy) {
           yield* modifiers[i].modifiersAt(level).modifiers;
         }
+      }
+    }
+  }
+
+  /// The conditional modifiers the purchased levels give.
+  Iterable<ConditionalModifier> activeConditionalModifiers(
+    AstrologyAction constellation,
+  ) sync* {
+    for (final type in AstrologyModifierType.values) {
+      final modifiers = constellation.modifiersOf(type);
+      for (var i = 0; i < modifiers.length; i++) {
+        final level = levelFor(type, i);
+        if (level > 0) yield* modifiers[i].conditionalModifiersAt(level);
       }
     }
   }

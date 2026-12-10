@@ -128,12 +128,14 @@ class AstrologyModifier {
 
   /// Modifiers that apply only while their condition holds, such as an
   /// abyssal modifier that needs the enemy corrupted.
-  // TODO(eseidel): Apply them once the modifier table takes conditional
-  // modifiers from global sources (#525).
   final List<ConditionalModifier> conditionalModifiers;
 
   /// The modifiers [level] purchases give.
   ModifierDataSet modifiersAt(int level) => modifiers.scaled(level);
+
+  /// The conditional modifiers [level] purchases give.
+  Iterable<ConditionalModifier> conditionalModifiersAt(int level) =>
+      conditionalModifiers.map((conditional) => conditional.scaled(level));
 
   /// One display line per stat and scope for the total effect at
   /// [currentLevel] (e.g. "+3% Woodcutting Skill XP").

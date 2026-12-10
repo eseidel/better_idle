@@ -120,6 +120,33 @@ void main() {
     );
   });
 
+  // Astrology.computeProvidedStats adds each modifier's stat object, its
+  // conditional modifiers too, times the levels bought.
+  test("a bought modifier's conditional modifiers join the table", () {
+    final harvesting = abyss.astrology.byId(
+      const MelvorId('melvorItA:Harvesting'),
+    )!;
+    final conditional = harvesting.abyssalModifiers[2];
+    final state = astrologer().copyWith(
+      astrology: AstrologyState(
+        constellationStates: {
+          harvesting.id.localId: const ConstellationModifierState(
+            abyssalLevels: [0, 0, 3],
+          ),
+        },
+      ),
+    );
+    final scaled = state.modifierTable.gearConditionalModifiers.single;
+    expect(scaled.condition, conditional.conditionalModifiers.single.condition);
+    expect(
+      scaled.modifiers.byName('abyssalCombatSkillXP')?.totalValue,
+      3 *
+          conditional.conditionalModifiers.single.modifiers
+              .byName('abyssalCombatSkillXP')!
+              .totalValue,
+    );
+  });
+
   // Astrology.actionRewards rolls only the constellation's randomItems.
   test('each constellation finds only its own stardust', () {
     Set<MelvorId> found(AstrologyAction a) => {
