@@ -754,7 +754,32 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               const SizedBox(height: 32),
               const Divider(),
               const SizedBox(height: 16),
-              _BuryBonesSection(item: itemData, maxCount: maxCount),
+              _SpendForPointsSection(
+                verb: 'Bury',
+                pointsName: 'prayer points',
+                perItem: context.state.prayerPointsPerBone(itemData),
+                points: context.state.prayerPoints,
+                maxCount: maxCount,
+                onSpend: (count) => context.dispatch(
+                  BuryBonesAction(item: itemData, count: count),
+                ),
+              ),
+            ],
+            // Show Release buttons for souls
+            if (itemData.isSoul) ...[
+              const SizedBox(height: 32),
+              const Divider(),
+              const SizedBox(height: 16),
+              _SpendForPointsSection(
+                verb: 'Release',
+                pointsName: 'soul points',
+                perItem: context.state.soulPointsPerSoul(itemData),
+                points: context.state.prayer.soulPoints,
+                maxCount: maxCount,
+                onSpend: (count) => context.dispatch(
+                  ReleaseSoulsAction(item: itemData, count: count),
+                ),
+              ),
             ],
             // Show Equip button for consumable items
             if (itemData.isConsumable) ...[
@@ -1074,26 +1099,43 @@ class _ReadItemSection extends StatelessWidget {
   }
 }
 
-/// Bury one, or the whole stack in one tap, for prayer points.
-class _BuryBonesSection extends StatelessWidget {
-  const _BuryBonesSection({required this.item, required this.maxCount});
+/// Spend one item, or the whole stack in one tap, for points: bury bones
+/// for prayer points, or release souls for soul points.
+class _SpendForPointsSection extends StatelessWidget {
+  const _SpendForPointsSection({
+    required this.verb,
+    required this.pointsName,
+    required this.perItem,
+    required this.points,
+    required this.maxCount,
+    required this.onSpend,
+  });
 
-  final Item item;
+  /// What spending is called: 'Bury', 'Release'.
+  final String verb;
+
+  /// The points it gives, plural: 'prayer points'.
+  final String pointsName;
+
+  /// Points from one item.
+  final int perItem;
+
+  /// The points the player has now.
+  final int points;
+
   final int maxCount;
+  final void Function(int count) onSpend;
 
   @override
   Widget build(BuildContext context) {
-    final perBone = context.state.prayerPointsPerBone(item);
-    void bury(int count) =>
-        context.dispatch(BuryBonesAction(item: item, count: count));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Bury', style: Theme.of(context).textTheme.titleMedium),
+        Text(verb, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          '$perBone prayer points each. '
-          'You have ${preciseNumberString(context.state.prayerPoints)}.',
+          '$perItem $pointsName each. '
+          'You have ${preciseNumberString(points)}.',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 8),
@@ -1101,16 +1143,16 @@ class _BuryBonesSection extends StatelessWidget {
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: maxCount > 0 ? () => bury(1) : null,
-                child: const Text('Bury 1'),
+                onPressed: maxCount > 0 ? () => onSpend(1) : null,
+                child: Text('$verb 1'),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: ElevatedButton(
-                onPressed: maxCount > 0 ? () => bury(maxCount) : null,
+                onPressed: maxCount > 0 ? () => onSpend(maxCount) : null,
                 child: Text(
-                  'Bury all (+${preciseNumberString(perBone * maxCount)})',
+                  '$verb all (+${preciseNumberString(perItem * maxCount)})',
                 ),
               ),
             ),

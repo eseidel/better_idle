@@ -33,7 +33,8 @@ import 'package:ui/src/widgets/toast_overlay.dart';
 /// `strictLayout: true` for a test that guards against them, and use a real
 /// width (not too narrow) so the placeholder font is not the cause.
 ///
-/// Everything runs offline: registries come from the cache that
+/// Registries are the base game plus [expansions]. Everything runs
+/// offline: registries come from the cache that
 /// `dart run ../logic/tool/warm_cache.dart .cache` fills (run from ui/), images
 /// never fetch (every CachedImage shows its fallback), and UI preferences are
 /// kept in memory.
@@ -42,10 +43,11 @@ void testScreen(
   Future<void> Function(UiTester t) body, {
   Size size = UiTester.phone,
   bool strictLayout = false,
+  Set<Expansion> expansions = const {},
 }) {
   testWidgets(description, (tester) async {
     // Real file IO does not complete inside the test's fake-async zone.
-    final registries = (await tester.runAsync(_registries))!;
+    final registries = (await tester.runAsync(() => _registries(expansions)))!;
     final t = UiTester._(tester, registries, size);
     if (!strictLayout) _ignoreOverflow();
     await runScoped(
@@ -75,11 +77,17 @@ void _ignoreOverflow() {
   };
 }
 
-Registries? _loaded;
+final _loaded = <String, Registries>{};
 
-/// Loaded once per test file (each file runs in its own isolate).
-Future<Registries> _registries() async =>
-    _loaded ??= await loadCachedRegistries(cacheDir: Directory('.cache'));
+/// Loaded once per test file and set of [expansions] (each file runs in its
+/// own isolate).
+Future<Registries> _registries(Set<Expansion> expansions) async {
+  final key = (expansions.map((e) => e.name).toList()..sort()).join(',');
+  return _loaded[key] ??= await loadCachedRegistries(
+    cacheDir: Directory('.cache'),
+    expansions: expansions,
+  );
+}
 
 /// Drives one screen under test. Created by [testScreen].
 class UiTester {

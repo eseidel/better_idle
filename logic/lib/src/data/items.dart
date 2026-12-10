@@ -520,6 +520,7 @@ class Item {
     this.masteryTokenSkillId,
     this.ignoreCompletion = false,
     this.prayerPoints,
+    this.soulPoints,
     this.providedRunes = const {},
     this.ammoType,
     this.golbinRaidExclusive = false,
@@ -552,6 +553,7 @@ class Item {
     this.enemyModifiers = const ModifierDataSet([]),
     this.ignoreCompletion = false,
     this.prayerPoints,
+    this.soulPoints,
     this.providedRunes = const {},
     this.ammoType,
     this.golbinRaidExclusive = false,
@@ -731,6 +733,9 @@ class Item {
       prayerPoints: json['itemType'] == 'Bone'
           ? json['prayerPoints'] as int?
           : null,
+      soulPoints: json['itemType'] == 'Soul'
+          ? json['soulPoints'] as int?
+          : null,
       providedRunes: {
         for (final rune
             in (json['providedRunes'] as List<dynamic>? ?? const [])
@@ -902,8 +907,15 @@ class Item {
   /// `combatEffects`), such as the Poison Virulence Ring's poison.
   final List<EffectApplicator> combatEffects;
 
+  /// Soul points gained from releasing one of these, before modifiers.
+  /// Null for items that aren't souls.
+  final int? soulPoints;
+
   /// Whether this item is a bone, which can be buried for prayer points.
   bool get isBone => prayerPoints != null;
+
+  /// Whether this item is a soul, which can be released for soul points.
+  bool get isSoul => soulPoints != null;
 
   /// Whether this item runs on charges (see [consumesChargesOn]).
   bool get usesCharges => consumesChargesOn.isNotEmpty;

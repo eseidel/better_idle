@@ -8,10 +8,12 @@ import 'package:meta/meta.dart';
 /// Why a prayer can't be turned on right now.
 enum PrayerBlocker {
   levelTooLow('Prayer level too low'),
+  abyssalLevelTooLow('Abyssal Prayer level too low'),
   tooManyActive('Only two prayers can be active at once'),
   mixedBooks("Can't mix prayers from different books"),
-  unsupportedBook('Unholy and abyssal prayers are not supported yet'),
+  unsupportedBook('Unholy prayers are not supported yet'),
   notEnoughPoints('Not enough prayer points'),
+  notEnoughSoulPoints('Not enough soul points'),
   raidLocked('Buy Prayer in the Golbin Raid shop first');
 
   const PrayerBlocker(this.message);
@@ -20,19 +22,21 @@ enum PrayerBlocker {
   final String message;
 }
 
-/// The player's prayer points and which prayers are on.
+/// The player's prayer and soul points and which prayers are on.
 ///
-/// Mirrors Melvor's `Player.prayerPoints` and the equipment set's
-/// `prayerSelection`. Unlike Melvor, it also remembers the last set of
-/// prayers the player turned on, so a set that ran out of points comes back
-/// with one tap.
+/// Mirrors Melvor's `Player.prayerPoints`, `Player.soulPoints` and the
+/// equipment set's `prayerSelection`. Unlike Melvor, it also remembers the
+/// last set of prayers the player turned on, so a set that ran out of
+/// points comes back with one tap.
 @immutable
 class PrayerState {
   const PrayerState({
     this.points = 0,
+    this.soulPoints = 0,
     this.active = const {},
     this.lastActive = const {},
-  }) : assert(points >= 0, 'Prayer points cannot be negative');
+  }) : assert(points >= 0, 'Prayer points cannot be negative'),
+       assert(soulPoints >= 0, 'Soul points cannot be negative');
 
   const PrayerState.empty() : this();
 
@@ -42,6 +46,7 @@ class PrayerState {
         .toSet();
     return PrayerState(
       points: json['points'] as int? ?? 0,
+      soulPoints: json['soulPoints'] as int? ?? 0,
       active: ids('active'),
       lastActive: ids('lastActive'),
     );
@@ -58,6 +63,9 @@ class PrayerState {
   /// Current prayer points.
   final int points;
 
+  /// Current soul points, which pay for abyssal prayers.
+  final int soulPoints;
+
   /// Prayers that are on.
   final Set<MelvorId> active;
 
@@ -67,6 +75,11 @@ class PrayerState {
 
   bool isActive(MelvorId id) => active.contains(id);
 
+  /// The points that pay for [prayer]: soul points for an abyssal prayer,
+  /// prayer points otherwise.
+  int pointsFor(Prayer prayer) =>
+      prayer.book.usesSoulPoints ? soulPoints : points;
+
   bool get hasActive => active.isNotEmpty;
 
   /// Whether [lastActive] holds prayers that aren't all on.
@@ -75,6 +88,7 @@ class PrayerState {
 
   Map<String, dynamic> toJson() => {
     'points': points,
+    if (soulPoints > 0) 'soulPoints': soulPoints,
     if (active.isNotEmpty) 'active': active.map((id) => id.toJson()).toList(),
     if (lastActive.isNotEmpty)
       'lastActive': lastActive.map((id) => id.toJson()).toList(),
@@ -82,16 +96,25 @@ class PrayerState {
 
   PrayerState copyWith({
     int? points,
+    int? soulPoints,
     Set<MelvorId>? active,
     Set<MelvorId>? lastActive,
   }) => PrayerState(
     points: points ?? this.points,
+    soulPoints: soulPoints ?? this.soulPoints,
     active: active ?? this.active,
     lastActive: lastActive ?? this.lastActive,
   );
 
   PrayerState addPoints(int amount) =>
       amount == 0 ? this : copyWith(points: max(0, points + amount));
+
+  PrayerState addSoulPoints(int amount) =>
+      amount == 0 ? this : copyWith(soulPoints: max(0, soulPoints + amount));
+
+  /// Spends [amount] of the points that pay for [prayer], down to 0.
+  PrayerState _spendFor(Prayer prayer, int amount) =>
+      prayer.book.usesSoulPoints ? addSoulPoints(-amount) : addPoints(-amount);
 
   /// Turns [id] on and remembers the new set.
   PrayerState activate(MelvorId id) {
@@ -104,28 +127,36 @@ class PrayerState {
       copyWith(active: {...active}..remove(id));
 
   /// Why [prayer] can't be turned on by a praying character of Prayer
-  /// [level] whose costs are [costs], or null if it can (or is already on,
-  /// in which case it can always be turned off).
+  /// [level] and abyssal Prayer [abyssalLevel] whose costs are [costs], or
+  /// null if it can (or is already on, in which case it can always be
+  /// turned off).
   ///
   /// Follows `Player.togglePrayer` and `Player.canEnablePrayer`: at most two
-  /// prayers, all from one book, and enough points for the dearest cost.
-  /// Melvor checks the level in its menu; this checks it here.
+  /// prayers, all from one book, and enough of the book's points for the
+  /// dearest cost. Melvor checks the levels in its menu; this checks them
+  /// here.
   PrayerBlocker? blockerFor(
     Prayer prayer, {
     required int level,
     required PrayerCosts costs,
     required PrayerRegistry prayers,
+    int abyssalLevel = 0,
   }) {
     if (isActive(prayer.id)) return null;
-    if (prayer.book != PrayerBook.standard) {
-      return PrayerBlocker.unsupportedBook;
-    }
+    if (prayer.book == PrayerBook.unholy) return PrayerBlocker.unsupportedBook;
     if (level < prayer.level) return PrayerBlocker.levelTooLow;
+    if (abyssalLevel < prayer.abyssalLevel) {
+      return PrayerBlocker.abyssalLevelTooLow;
+    }
     if (_resolve(prayers).any((p) => p.book != prayer.book)) {
       return PrayerBlocker.mixedBooks;
     }
     if (active.length >= maxActive) return PrayerBlocker.tooManyActive;
-    if (costs.maxCost(prayer) > points) return PrayerBlocker.notEnoughPoints;
+    if (costs.maxCost(prayer) > pointsFor(prayer)) {
+      return prayer.book.usesSoulPoints
+          ? PrayerBlocker.notEnoughSoulPoints
+          : PrayerBlocker.notEnoughPoints;
+    }
     return null;
   }
 
@@ -135,7 +166,14 @@ class PrayerState {
     required int level,
     required PrayerCosts costs,
     required PrayerRegistry prayers,
-  }) => activateOnly(lastActive, level: level, costs: costs, prayers: prayers);
+    int abyssalLevel = 0,
+  }) => activateOnly(
+    lastActive,
+    level: level,
+    abyssalLevel: abyssalLevel,
+    costs: costs,
+    prayers: prayers,
+  );
 
   /// Turns off every prayer, then turns on those of [ids] the rules allow
   /// (see [blockerFor]). [lastActive] is kept as it was, so a partly
@@ -145,6 +183,7 @@ class PrayerState {
     required int level,
     required PrayerCosts costs,
     required PrayerRegistry prayers,
+    int abyssalLevel = 0,
   }) {
     var state = deactivateAll();
     for (final id in ids) {
@@ -153,6 +192,7 @@ class PrayerState {
           state.blockerFor(
                 prayer,
                 level: level,
+                abyssalLevel: abyssalLevel,
                 costs: costs,
                 prayers: prayers,
               ) !=
@@ -170,10 +210,10 @@ class PrayerState {
 
   /// Pays for every active prayer's cost for [trigger].
   ///
-  /// Mirrors `Player.consumePrayerPoints`: each prayer is paid for, and
-  /// rolled for preservation, separately, and as soon as the points left
-  /// can't cover the dearest active prayer, every prayer turns off and the
-  /// rest go unpaid.
+  /// Mirrors `Player.consumePrayerPoints` and `Player.consumeSoulPoints`:
+  /// each prayer is paid for, and rolled for preservation, separately, and
+  /// as soon as the points left can't cover the dearest active prayer, every
+  /// prayer turns off and the rest go unpaid.
   PrayerState drain(
     PrayerTrigger trigger, {
     required PrayerRegistry prayers,
@@ -186,21 +226,21 @@ class PrayerState {
       final base = prayer.costFor(trigger);
       if (base <= 0) continue;
       state = state
-          .copyWith(points: max(0, state.points - costs.roll(base, random)))
+          ._spendFor(prayer, costs.roll(prayer, base, random))
           .deactivateIfUnaffordable(prayers: prayers, costs: costs);
     }
     return state;
   }
 
-  /// Turns every prayer off when [points] can't cover the dearest active
-  /// one. A free Protect Item stays on (`Player.disableActivePrayers`).
+  /// Turns every prayer off when the points paying for an active prayer
+  /// can't cover it. A free Protect Item stays on
+  /// (`Player.disableActivePrayers`).
   PrayerState deactivateIfUnaffordable({
     required PrayerRegistry prayers,
     required PrayerCosts costs,
   }) {
     final active = _resolve(prayers);
-    final dearest = active.map(costs.maxCost).fold(0, max);
-    if (points >= dearest) return this;
+    if (active.every((p) => pointsFor(p) >= costs.maxCost(p))) return this;
     return deactivateAll(
       keep: {
         for (final prayer in active)
@@ -211,16 +251,30 @@ class PrayerState {
 
   /// Prayer XP for dealing [damage] with these prayers on.
   ///
-  /// `Player.rewardForDamage` gives a third of the active prayers' summed
-  /// per-attack cost per point of damage. Damage here is in Melvor's
-  /// internal units, so this divides by its numberMultiplier (10), as
-  /// `CombatXpGrant` does. At least 1 XP when any is due.
-  double xpForDamage(int damage, PrayerRegistry prayers) {
+  /// `Player.rewardXPAndPetsForDamage` gives a third of the active
+  /// non-abyssal prayers' summed per-attack cost per point of damage. Damage
+  /// here is in Melvor's internal units, so this divides by its
+  /// numberMultiplier (10), as `CombatXpGrant` does.
+  double xpForDamage(int damage, PrayerRegistry prayers) =>
+      _xpForDamage(damage, prayers, abyssal: false);
+
+  /// Abyssal Prayer XP for dealing [damage] as Abyssal damage: as
+  /// [xpForDamage], from the active abyssal prayers.
+  double abyssalXpForDamage(int damage, PrayerRegistry prayers) =>
+      _xpForDamage(damage, prayers, abyssal: true);
+
+  double _xpForDamage(
+    int damage,
+    PrayerRegistry prayers, {
+    required bool abyssal,
+  }) {
     if (damage <= 0) return 0;
-    final perAttack = _resolve(
-      prayers,
-    ).fold(0, (sum, prayer) => sum + prayer.pointsPerPlayer);
-    if (perAttack <= 0) return 0;
+    var perAttack = 0;
+    for (final prayer in _resolve(prayers)) {
+      if ((prayer.book == PrayerBook.abyssal) == abyssal) {
+        perAttack += prayer.pointsPerPlayer;
+      }
+    }
     return damage * perAttack / 3 / 10;
   }
 
@@ -233,12 +287,14 @@ class PrayerState {
   bool operator ==(Object other) =>
       other is PrayerState &&
       other.points == points &&
+      other.soulPoints == soulPoints &&
       _setEquals(other.active, active) &&
       _setEquals(other.lastActive, lastActive);
 
   @override
   int get hashCode => Object.hash(
     points,
+    soulPoints,
     Object.hashAllUnordered(active),
     Object.hashAllUnordered(lastActive),
   );
@@ -247,57 +303,96 @@ class PrayerState {
       a.length == b.length && a.containsAll(b);
 }
 
-/// The modifiers that change what prayers cost, read once.
+/// The modifiers that change what one kind of point cost costs: prayer
+/// points or soul points.
 @immutable
-class PrayerCosts {
-  const PrayerCosts({
-    this.flatCost = 0,
-    this.costPercent = 0,
+class PointCosts {
+  const PointCosts({
+    this.flat = 0,
+    this.percent = 0,
     this.preservationChance = 0,
-    this.freeProtectItem = false,
   });
 
-  factory PrayerCosts.fromModifiers(ModifierAccessors modifiers) => PrayerCosts(
-    flatCost: modifiers.flatPrayerPointCost,
-    costPercent: modifiers.prayerPointCost,
-    preservationChance: modifiers.prayerPointPreservationChance,
-    freeProtectItem: modifiers.freeProtectItem > 0,
-  );
+  static const none = PointCosts();
 
-  static const none = PrayerCosts();
+  /// Points added to every cost (`flatPrayerPointCost`,
+  /// `flatSoulPointCost`).
+  final int flat;
 
-  /// `flatPrayerPointCost`: points added to every cost.
-  final int flatCost;
+  /// Percent change to every cost (`prayerPointCost`, `soulPointCost`).
+  final int percent;
 
-  /// `prayerPointCost`: percent change to every cost.
-  final int costPercent;
-
-  /// `prayerPointPreservationChance`: percent chance a cost is waived.
+  /// Percent chance a cost is waived, capped at 80 when rolled.
   final int preservationChance;
 
-  /// `freeProtectItem`: Protect Item costs nothing and never turns off.
-  final bool freeProtectItem;
-
-  /// Whether [prayer] costs nothing to keep on.
-  bool isFree(Prayer prayer) => freeProtectItem && prayer.isProtectItem;
-
   /// A base cost after the cost modifiers, at least 1
-  /// (`Player.applyCostModifiersToPrayerCost`).
+  /// (`Player.applyCostModifiersToPrayerCost`,
+  /// `Player.applyCostModifiersToSoulPointCost`).
   int modifiedCost(int base) =>
-      max(((base + flatCost) * (1 + costPercent / 100)).floor(), 1);
-
-  /// The most [prayer] can cost on one event: it stays on only while the
-  /// player has this many points (`Player.computePrayerMaxCost`).
-  int maxCost(Prayer prayer) =>
-      isFree(prayer) ? 0 : modifiedCost(prayer.baseMaxCost);
+      max(((base + flat) * (1 + percent / 100)).floor(), 1);
 
   /// What one payment of [base] actually costs: the modified cost, or 0 if
-  /// preservation (capped at 80%) waives it
-  /// (`Player.applyModifiersToPrayerCost`).
+  /// preservation waives it (`Player.applyPreservationToPrayerCost`,
+  /// `Player.applyPreservationToSoulPointCost`).
   int roll(int base, Random random) {
     final cost = modifiedCost(base);
     final chance = preservationChance.clamp(0, 80);
     if (chance > 0 && random.nextDouble() * 100 < chance) return 0;
     return cost;
   }
+}
+
+/// The modifiers that change what prayers cost, read once.
+@immutable
+class PrayerCosts {
+  const PrayerCosts({
+    this.prayerPoints = PointCosts.none,
+    this.soulPoints = PointCosts.none,
+    this.freeProtectItem = false,
+  });
+
+  factory PrayerCosts.fromModifiers(ModifierAccessors modifiers) => PrayerCosts(
+    prayerPoints: PointCosts(
+      flat: modifiers.flatPrayerPointCost,
+      percent: modifiers.prayerPointCost,
+      preservationChance: modifiers.prayerPointPreservationChance,
+    ),
+    soulPoints: PointCosts(
+      flat: modifiers.flatSoulPointCost,
+      percent: modifiers.soulPointCost,
+      preservationChance:
+          modifiers.soulPointPreservationChance +
+          modifiers.soulPointPreservationChanceBypass,
+    ),
+    freeProtectItem: modifiers.freeProtectItem > 0,
+  );
+
+  static const none = PrayerCosts();
+
+  /// What prayer point costs cost.
+  final PointCosts prayerPoints;
+
+  /// What soul point costs cost (abyssal prayers).
+  final PointCosts soulPoints;
+
+  /// `freeProtectItem`: Protect Item costs nothing and never turns off.
+  final bool freeProtectItem;
+
+  /// The cost modifiers for the points that pay for [prayer].
+  PointCosts of(Prayer prayer) =>
+      prayer.book.usesSoulPoints ? soulPoints : prayerPoints;
+
+  /// Whether [prayer] costs nothing to keep on.
+  bool isFree(Prayer prayer) => freeProtectItem && prayer.isProtectItem;
+
+  /// The most [prayer] can cost on one event: it stays on only while the
+  /// player has this many points (`Player.computePrayerMaxCost`,
+  /// `Player.computeSoulPointMaxCost`).
+  int maxCost(Prayer prayer) =>
+      isFree(prayer) ? 0 : of(prayer).modifiedCost(prayer.baseMaxCost);
+
+  /// What one payment of [base] toward [prayer] actually costs (see
+  /// [PointCosts.roll]).
+  int roll(Prayer prayer, int base, Random random) =>
+      of(prayer).roll(base, random);
 }

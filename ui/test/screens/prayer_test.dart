@@ -83,4 +83,72 @@ void main() {
     expect(_prayerButton('Piety'), findsNothing);
     expect(find.text('Next: Clarity of Thought at level 7'), findsOneWidget);
   });
+
+  group('Into the Abyss', () {
+    GlobalState withAbyssalPrayer(UiTester t, {int soulPoints = 0}) =>
+        GlobalState.test(
+          t.registries,
+          skillStates: {
+            Skill.prayer: SkillState(
+              xp: startXpForLevel(99),
+              abyssalXp: startXpForAbyssalLevel(1),
+              masteryPoolXp: 0,
+            ),
+          },
+          prayer: PrayerState(points: 100, soulPoints: soulPoints),
+        );
+
+    testScreen('abyssal prayers show once unlocked and cost soul points', (
+      t,
+    ) async {
+      await t.pump(
+        const Scaffold(body: PrayerSelector()),
+        withAbyssalPrayer(t, soulPoints: 5),
+      );
+      expect(find.text('100 points, 5 soul points'), findsOneWidget);
+      // Menace needs abyssal level 2.
+      expect(_prayerButton('Menace'), findsNothing);
+
+      await t.tap(_prayerButton('Savagery'));
+      expect(
+        t.store.state.prayer.isActive(const MelvorId('melvorItA:Savagery')),
+        isTrue,
+      );
+    }, expansions: {Expansion.intoTheAbyss});
+
+    testScreen('an abyssal prayer without soul points explains itself', (
+      t,
+    ) async {
+      await t.pump(
+        const Scaffold(body: PrayerSelector()),
+        withAbyssalPrayer(t),
+      );
+      await t.tap(_prayerButton('Savagery'));
+      expect(t.store.state.prayer.active, isEmpty);
+      expect(find.textContaining('Not enough soul points'), findsOneWidget);
+    }, expansions: {Expansion.intoTheAbyss});
+
+    testScreen(
+      'Release all releases the whole stack for soul points',
+      (t) async {
+        final soul = t.registries.items.byId(
+          const MelvorId('melvorItA:Weak_Soul'),
+        );
+        await t.pumpRoute(
+          '/bank',
+          t.state(
+            inventory: Inventory.fromItems(t.registries.items, [
+              ItemStack(soul, count: 3),
+            ]),
+          ),
+        );
+        await t.tap(find.byTooltip('Weak Soul'));
+        await t.tap(find.text('Release all (+6)'));
+        expect(t.store.state.prayer.soulPoints, 6);
+        expect(t.store.state.inventory.countOfItem(soul), 0);
+      },
+      size: UiTester.wide,
+      expansions: {Expansion.intoTheAbyss},
+    );
+  });
 }
