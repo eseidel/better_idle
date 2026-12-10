@@ -21,6 +21,7 @@ import 'package:logic/src/types/mastery.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_table.dart';
+import 'package:logic/src/types/modifier_value_cache.dart';
 
 /// Context for evaluating conditional modifier conditions.
 ///
@@ -230,9 +231,12 @@ class ConditionContext {
 ///
 /// Created fresh for each query context. Sources that don't depend on the
 /// query come pre-indexed in [table], including every reached mastery pool
-/// checkpoint; the rest (the mastery level bonuses of the action asked about,
-/// potions, summoning tablets and synergies, the slayer area effect and all
-/// conditional modifiers) are resolved on each lookup.
+/// checkpoint. The total of every source that holds no condition (see
+/// [FixedModifierSources]) is worked out once per modifier and query and
+/// shared, through [Registries.modifierValues], with every provider built
+/// from the same sources. The mastery level bonuses of the action asked
+/// about, agility obstacles and whether each conditional modifier's
+/// condition holds are resolved on each lookup.
 ///
 /// Usage:
 /// ```dart
@@ -361,7 +365,7 @@ class ModifierProvider with ModifierAccessors {
                 : const {}),
         // Entries scoped to an effect group apply while the player has an
         // effect in it (Ice Prison's damage taken while stunned).
-        effectGroups: combatEffects.groups,
+        effectGroups: _values.effectGroups,
         realm: realm,
         damageType: damageType,
       ),
@@ -375,7 +379,7 @@ class ModifierProvider with ModifierAccessors {
     final value = _total(
       name,
       ModifierQuery(
-        effectGroups: combatEffects.groups,
+        effectGroups: _values.effectGroups,
         realm: realm,
         damageType: damageType,
       ),
@@ -400,7 +404,7 @@ class ModifierProvider with ModifierAccessors {
     name,
     ModifierQuery(
       currencyId: currency.id,
-      effectGroups: combatEffects.groups,
+      effectGroups: _values.effectGroups,
       realm: realm,
       damageType: damageType,
     ),
@@ -412,7 +416,7 @@ class ModifierProvider with ModifierAccessors {
     name,
     ModifierQuery(
       anyCurrency: true,
-      effectGroups: combatEffects.groups,
+      effectGroups: _values.effectGroups,
       realm: realm,
     ),
   );
@@ -430,69 +434,63 @@ class ModifierProvider with ModifierAccessors {
   );
 
   num _total(String name, ModifierQuery scope) {
-    final skillId = scope.skillId;
-    final actionId = scope.actionId;
-    final categoryId = scope.categoryId;
+    final values = _values;
+    final resolved =
+        values.lookup(name, scope) ??
+        values.store(name, scope, (
+          fixed: _fixedTotal(name, scope),
+          conditionals: _conditionalsGiving(name, scope.skillId),
+        ));
+    var total =
+        resolved.fixed +
+        _masteryTotal(name, scope) +
+        _obstacleTotal(name, scope);
+    // Conditions are evaluated on each lookup: HP% and the like change
+    // during combat.
+    for (final conditional in resolved.conditionals) {
+      final sum = _sumOf(conditional.modifiers, name, scope);
+      if (sum != 0 && conditionContext.evaluate(conditional.condition)) {
+        total += sum;
+      }
+    }
+    return total;
+  }
 
+  /// The totals of this provider's [FixedModifierSources], shared with
+  /// every provider built from the same ones.
+  late final ModifierValues _values = registries.modifierValues.valuesFor(
+    FixedModifierSources(
+      table: table,
+      gearSlots: equipment.gearSlots,
+      combatTypeSkills: combatTypeSkills,
+      synergy: activeSynergy,
+      potions: _activePotionModifiers,
+      prayers: activePrayers,
+      unholyPrayerMultiplier: unholyPrayerMultiplier,
+      attackStyleModifiers: attackStyleModifiers,
+      aura: aura,
+      combatEffects: combatEffects,
+      actionModifiers: actionModifiers,
+      slayerAreaEffect: slayerAreaEffect,
+      realm: realm,
+      damageType: damageType,
+    ),
+  );
+
+  /// The total of [name] for [scope] from the sources that do not depend on
+  /// the condition context or on mastery: what [FixedModifierSources] holds.
+  num _fixedTotal(String name, ModifierQuery scope) {
     // Shop, pets, astrology and non-tablet gear.
     var total = table.sum(name, scope);
 
-    num sumOf(ModifierDataSet modifiers) {
-      num sum = 0;
-      for (final mod in modifiers.modifiers) {
-        if (mod.name != name) continue;
-        for (final entry in mod.entries) {
-          if (scope.matches(entry.scope)) sum += entry.value;
-        }
-      }
-      return sum;
-    }
-
-    num sumOfConditional(Iterable<ConditionalModifier> modifiers) {
-      num sum = 0;
-      for (final condMod in modifiers) {
-        if (!conditionContext.evaluate(condMod.condition)) continue;
-        sum += sumOf(condMod.modifiers);
-      }
-      return sum;
-    }
-
-    // --- Mastery modifiers ---
-    // A query scoped to a specific action of a skill uses that action's own
-    // mastery (a built agility obstacle keeps its mastery bonuses while some
-    // other action runs). Otherwise fall back to the action being performed.
-    final masteryActionId = skillId != null && actionId != null
-        ? (_masteryActionFor(skillId, actionId))
-        : currentActionId;
-    // Accessors scoped only by action (flatMiningNodeHP, thievingStealth, ...)
-    // pass no skill; the mastery action's skill owns the bonuses then.
-    final masterySkillId = skillId ?? masteryActionId?.skillId;
-    if (masterySkillId != null && masteryActionId != null) {
-      final mastery = _masteryOf(masteryActionId, masterySkillId);
-      for (final bonus in mastery.bonuses) {
-        // Bonuses not scoped to their action are global, in the table.
-        if (!bonus.autoScopeToAction) continue;
-        final count = bonus.countAtLevel(mastery.level);
-        if (count == 0) continue;
-        if (!bonus.matchesCategory(categoryId)) continue;
-
-        for (final mod in bonus.modifiers.modifiers) {
-          if (mod.name != name) continue;
-          for (final entry in mod.entries) {
-            if (scope.matchesMastery(entry.scope)) {
-              total += entry.value * count;
-            }
-          }
-        }
-      }
-    }
+    num sumOf(ModifierDataSet modifiers) => _sumOf(modifiers, name, scope);
 
     // --- Summoning tablets ---
     // When a synergy is active it replaces individual tablet modifiers.
     // Otherwise only familiars relevant to the skill or combat style count.
     if (activeSynergy == null) {
       final statModifier = EquipmentStatModifier.tryFromName(name);
-      for (final tablet in _relevantTablets(skillId)) {
+      for (final tablet in _relevantTablets(scope.skillId)) {
         final item = tablet.item;
         total += sumOf(item.modifiers);
         if (tablet.providesStats && statModifier != null) {
@@ -502,19 +500,11 @@ class ModifierProvider with ModifierAccessors {
             if (scope.matches(entry.scope)) total += entry.value;
           }
         }
-        total += sumOfConditional(item.conditionalModifiers);
       }
     }
 
-    // --- Gear and item synergy conditional modifiers ---
-    // Evaluated live: conditions such as HP% change during combat.
-    total += sumOfConditional(table.gearConditionalModifiers);
-
     // --- Summoning synergy modifiers ---
-    if (activeSynergy != null) {
-      total += sumOf(activeSynergy!.modifiers);
-      total += sumOfConditional(activeSynergy!.conditionalModifiers);
-    }
+    if (activeSynergy case final synergy?) total += sumOf(synergy.modifiers);
 
     // --- Potion modifiers ---
     // Every active potion applies, whatever the query's skill: Melvor's
@@ -523,36 +513,6 @@ class ModifierProvider with ModifierAccessors {
     // selected for Combat, applies to the fight's unscoped queries.
     for (final potion in _activePotionModifiers) {
       total += sumOf(potion);
-    }
-
-    // --- Agility obstacle modifiers ---
-    // Obstacles built from the first slot on without a gap are active
-    // (Melvor: agility.js forEachActiveObstacle). They stay out of the table
-    // because a harmful one is halved by halveAgilityObstacleNegatives,
-    // which comes from the obstacle's mastery. Pillars are in the table.
-    // Every realm's course gives its active obstacles' modifiers.
-    for (final course in agility.courses.values) {
-      final activeObstacles = course.activeObstacleCount;
-      for (var slot = 0; slot < activeObstacles; slot++) {
-        final obstacleId = course.obstacleInSlot(slot)!;
-        final obstacle = registries.agility.byId(obstacleId.localId);
-        if (obstacle == null) continue;
-        for (final mod in obstacle.modifiers.modifiers) {
-          if (mod.name != name) continue;
-          // Melvor (agility.js, obstacle negative multiplier) halves the
-          // entries that hurt the player (`isNegative`), whatever their
-          // sign.
-          final definition = registries.modifierMetadata.byId(name);
-          for (final entry in mod.entries) {
-            if (!scope.matches(entry.scope)) continue;
-            final value = entry.value;
-            final harmful = definition?.isHarmful(value) ?? value < 0;
-            total += harmful
-                ? _halveIfNegated(value, obstacleId.localId)
-                : value;
-          }
-        }
-      }
     }
 
     // --- Prayer modifiers ---
@@ -565,10 +525,7 @@ class ModifierProvider with ModifierAccessors {
     total += sumOf(attackStyleModifiers);
 
     // --- Aura modifiers ---
-    final auraSpell = aura;
-    if (auraSpell != null) {
-      total += sumOf(auraSpell.modifiers);
-    }
+    if (aura case final auraSpell?) total += sumOf(auraSpell.modifiers);
 
     // --- Combat effect modifiers ---
     for (final modifier in combatEffects.modifiers) {
@@ -588,6 +545,91 @@ class ModifierProvider with ModifierAccessors {
     }
 
     return total;
+  }
+
+  /// The mastery level bonuses of the action [scope] asks about that are
+  /// scoped to that action (the rest are global, in [table]).
+  num _masteryTotal(String name, ModifierQuery scope) {
+    final skillId = scope.skillId;
+    final actionId = scope.actionId;
+    // A query scoped to a specific action of a skill uses that action's own
+    // mastery (a built agility obstacle keeps its mastery bonuses while some
+    // other action runs). Otherwise fall back to the action being performed.
+    final masteryActionId = skillId != null && actionId != null
+        ? (_masteryActionFor(skillId, actionId))
+        : currentActionId;
+    // Accessors scoped only by action (flatMiningNodeHP, thievingStealth, ...)
+    // pass no skill; the mastery action's skill owns the bonuses then.
+    final masterySkillId = skillId ?? masteryActionId?.skillId;
+    if (masterySkillId == null || masteryActionId == null) return 0;
+    num total = 0;
+    final mastery = _masteryOf(masteryActionId, masterySkillId);
+    for (final bonus in mastery.bonuses) {
+      // Bonuses not scoped to their action are global, in the table.
+      if (!bonus.autoScopeToAction) continue;
+      final count = bonus.countAtLevel(mastery.level);
+      if (count == 0) continue;
+      if (!bonus.matchesCategory(scope.categoryId)) continue;
+
+      for (final mod in bonus.modifiers.modifiers) {
+        if (mod.name != name) continue;
+        for (final entry in mod.entries) {
+          if (scope.matchesMastery(entry.scope)) {
+            total += entry.value * count;
+          }
+        }
+      }
+    }
+    return total;
+  }
+
+  /// Active agility obstacles' entries for [name] (pillars are in the
+  /// table). They stay out of the fixed total because a harmful one is
+  /// halved by halveAgilityObstacleNegatives, which comes from the
+  /// obstacle's mastery.
+  num _obstacleTotal(String name, ModifierQuery scope) {
+    num total = 0;
+    for (final (:obstacleId, :entry, :harmful) in table.obstacleEntries(name)) {
+      if (!scope.matches(entry.scope)) continue;
+      final value = entry.value;
+      total += harmful ? _halveIfNegated(value, obstacleId) : value;
+    }
+    return total;
+  }
+
+  /// The conditional modifiers that give [name] to a lookup about [skillId]:
+  /// those of the relevant summoning tablets (which an active synergy
+  /// replaces), of gear, the item synergies it completes and the table's
+  /// other sources, and of the summoning synergy.
+  List<ConditionalModifier> _conditionalsGiving(
+    String name,
+    MelvorId? skillId,
+  ) {
+    bool gives(ConditionalModifier conditional) =>
+        conditional.modifiers.modifiers.any((m) => m.name == name);
+    return [
+      if (activeSynergy == null)
+        for (final tablet in _relevantTablets(skillId))
+          ...tablet.item.conditionalModifiers.where(gives),
+      ...table.conditionalModifiersGiving(name),
+      ...?activeSynergy?.conditionalModifiers.where(gives),
+    ];
+  }
+
+  /// The entries of [modifiers] for [name] that apply to [scope].
+  static num _sumOf(
+    ModifierDataSet modifiers,
+    String name,
+    ModifierQuery scope,
+  ) {
+    num sum = 0;
+    for (final mod in modifiers.modifiers) {
+      if (mod.name != name) continue;
+      for (final entry in mod.entries) {
+        if (scope.matches(entry.scope)) sum += entry.value;
+      }
+    }
+    return sum;
   }
 
   // Sources resolved once per provider for the skill or action last asked

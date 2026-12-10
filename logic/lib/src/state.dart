@@ -138,9 +138,9 @@ enum CombatType {
   /// this combat type.
   Set<Skill> get skills {
     return switch (this) {
-      CombatType.melee => {Skill.attack, Skill.strength, Skill.defence},
-      CombatType.ranged => {Skill.ranged},
-      CombatType.magic => {Skill.magic},
+      CombatType.melee => const {Skill.attack, Skill.strength, Skill.defence},
+      CombatType.ranged => const {Skill.ranged},
+      CombatType.magic => const {Skill.magic},
     };
   }
 }
