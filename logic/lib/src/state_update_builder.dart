@@ -1032,15 +1032,18 @@ class StateUpdateBuilder {
     rollDungeonCoal(this, modifiers, random);
   }
 
-  /// Clears the running combat event's area [areaId]. Clearing a stage's
-  /// last area grants the stage's reward item, then starts the next stage,
-  /// or after the last stage unlocks the event's pet, adds a completion to
-  /// its dungeon and ends the event.
+  /// Clears the running combat event's area [areaId], collecting the loot
+  /// container into the bank. Clearing a stage's last area grants the
+  /// stage's reward item, then starts the next stage, or after the last
+  /// stage unlocks the event's pet, adds a completion to its dungeon and
+  /// ends the event.
   ///
-  /// Melvor: `CombatManager.onEnemyDeath` and `increaseEventProgress`.
+  /// Melvor: `CombatManager.onEnemyDeath` (`loot.lootAll()`) and
+  /// `increaseEventProgress`.
   void _completeCombatEventArea(MelvorId areaId, Random random) {
     final eventState = _state.combatEvent;
     if (eventState == null) return;
+    collectAllLoot();
     final event = registries.combat.eventById(eventState.eventId);
     final cleared = eventState.clearArea(areaId);
     if (cleared.areaLengths.isNotEmpty) {

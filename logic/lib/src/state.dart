@@ -2622,7 +2622,7 @@ class GlobalState {
       // with `Game.getMonsterArea`), so that area's requirements apply.
       final area = registries.monsterArea(action.id.localId);
       if (area is SlayerArea) _requireSkillUnlocked(Skill.slayer);
-      if (area != null) _requireEntryRequirements(area);
+      if (area != null) _requireCanEnter(area);
     }
 
     // Prepare state for activity switch (handles cooking cleanup, etc.)
@@ -2725,7 +2725,7 @@ class GlobalState {
   ///
   /// Throws [StateError] if [dungeon]'s entry requirements aren't met.
   GlobalState startDungeon(Dungeon dungeon, {required Random random}) {
-    _requireEntryRequirements(dungeon);
+    _requireCanEnter(dungeon);
     if (dungeon.eventId case final eventId?) {
       return startCombatEvent(
         registries.combat.eventById(eventId),
@@ -2760,7 +2760,7 @@ class GlobalState {
     required Random random,
     StrongholdTier tier = StrongholdTier.standard,
   }) {
-    _requireEntryRequirements(stronghold);
+    _requireCanEnter(stronghold);
     final missing = missingStrongholdTierItems(stronghold, tier);
     if (missing.isNotEmpty) {
       throw StateError(
@@ -3067,11 +3067,25 @@ class GlobalState {
     null => null,
   };
 
+  /// Whether [zone] lets the player fight with the damage their weapon
+  /// deals ([playerDamageType]). Melvor:
+  /// `CombatManager.isCurrentDamageTypeDisallowed`, which every area
+  /// selection checks. An area's `overrideDamageType` (Pure, on
+  /// strongholds) is immune to no damage type, so it never blocks entry.
+  bool allowsPlayerDamageType(CombatZone zone) =>
+      zone.allowedDamageTypes.isEmpty ||
+      zone.allowedDamageTypes.contains(playerDamageType);
+
   /// Throws [StateError] unless the player meets [zone]'s entry
-  /// requirements.
-  void _requireEntryRequirements(CombatZone zone) {
+  /// requirements and may fight there with their damage type.
+  void _requireCanEnter(CombatZone zone) {
     if (!meetsEntryRequirements(zone)) {
       throw StateError('Cannot enter ${zone.name}: requirements not met');
+    }
+    if (!allowsPlayerDamageType(zone)) {
+      throw StateError(
+        'Cannot enter ${zone.name} dealing ${playerDamageType.name} damage',
+      );
     }
   }
 
@@ -3139,7 +3153,7 @@ class GlobalState {
       throw StateError('${area.name} is not active in this event stage');
     }
     _requireSkillUnlocked(Skill.slayer);
-    _requireEntryRequirements(area);
+    _requireCanEnter(area);
     final event = registries.combat.eventById(eventState.eventId);
     return _startSequence(
       type: SequenceType.event,
@@ -3165,7 +3179,7 @@ class GlobalState {
         'Cannot start slayer area combat while stunned',
       );
     }
-    _requireEntryRequirements(area);
+    _requireCanEnter(area);
     if (!area.monsterIds.contains(monster.id.localId)) {
       throw ArgumentError('${monster.name} is not in slayer area ${area.name}');
     }

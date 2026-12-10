@@ -295,6 +295,24 @@ void main() {
       expect(after.statistics.monsterKillCount(_chicken), 2);
     });
 
+    // CombatManager.onEnemyDeath calls loot.lootAll() when an area clears.
+    test('clearing an area collects the loot container', () {
+      final bones = testRegistries.items.byName('Bones');
+      final state = fightingChickens(
+        stateWith(
+          eventAt(areas: {_wastelandId: 1, _peaksId: 5}),
+        ).copyWith(loot: LootState(stacks: [ItemStack(bones, count: 3)])),
+        1,
+      );
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 3000, random: Random(42));
+      final after = builder.build();
+
+      expect(builder.stopReason, ActionStopReason.combatEventAreaComplete);
+      expect(after.loot.stacks, isEmpty);
+      expect(after.inventory.countOfItem(bones), 3);
+    });
+
     test('clearing the last area grants the stage reward and a new stage', () {
       final state = fightingChickens(stateWith(eventAt()), 1);
       final builder = StateUpdateBuilder(state);

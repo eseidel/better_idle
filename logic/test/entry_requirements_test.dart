@@ -218,6 +218,89 @@ void main() {
     });
   });
 
+  // Melvor: CombatManager.isCurrentDamageTypeDisallowed, checked by
+  // selectMonster, selectDungeon, selectStronghold and selectEventArea.
+  group('allowed damage types', () {
+    final abyssalSword = Item(
+      id: id('melvorD:Test_Abyssal_Sword'),
+      name: 'Abyssal Sword',
+      itemType: 'Weapon',
+      sellsFor: 0,
+      validSlots: const [EquipmentSlot.weapon],
+      attackType: AttackType.melee,
+      damageType: DamageType.abyssal,
+      equipmentStats: const EquipmentStats({'attackSpeed': 2400}),
+    );
+
+    GlobalState dealingAbyssal(CombatZone zone) => GlobalState.test(
+      testRegistries,
+      equipment: Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {EquipmentSlot.weapon: abyssalSword},
+      ),
+    ).meetingEntryRequirementsOf(zone);
+
+    test('parse from allowedDamageTypeIDs', () {
+      expect(dungeon('melvorD:Chicken_Coop').allowedDamageTypes, {
+        DamageType.normal,
+      });
+      expect(
+        testRegistries.strongholds
+            .byId(id('melvorF:StrongholdOfTheUndead'))
+            .allowedDamageTypes,
+        {DamageType.normal},
+      );
+      expect(slayerArea('melvorF:Perilous_Peaks').allowedDamageTypes, isEmpty);
+    });
+
+    test('a dungeon refuses a disallowed damage type', () {
+      final coop = dungeon('melvorD:Chicken_Coop');
+      final state = dealingAbyssal(coop);
+      expect(state.playerDamageType, DamageType.abyssal);
+      expect(state.allowsPlayerDamageType(coop), isFalse);
+      expect(
+        () => state.startDungeon(coop, random: Random(0)),
+        throwsStateError,
+      );
+
+      final unarmed = GlobalState.test(
+        testRegistries,
+      ).meetingEntryRequirementsOf(coop);
+      expect(unarmed.allowsPlayerDamageType(coop), isTrue);
+      expect(
+        unarmed.startDungeon(coop, random: Random(0)).activeActivity,
+        isA<CombatActivity>(),
+      );
+    });
+
+    test('the Impending Darkness event needs Normal damage to start', () {
+      final eventDungeon = dungeon('melvorF:Impending_Darkness');
+      expect(
+        () => dealingAbyssal(
+          eventDungeon,
+        ).startDungeon(eventDungeon, random: Random(0)),
+        throwsStateError,
+      );
+    });
+
+    test('a stronghold refuses a disallowed damage type', () {
+      final undead = testRegistries.strongholds.byId(
+        id('melvorF:StrongholdOfTheUndead'),
+      );
+      expect(
+        () => dealingAbyssal(undead).startStronghold(undead, random: Random(0)),
+        throwsStateError,
+      );
+    });
+
+    test('an area allowing any damage type lets every type in', () {
+      final coop = dungeon('melvorD:Chicken_Coop');
+      final peaks = slayerArea('melvorF:Perilous_Peaks');
+      expect(dealingAbyssal(coop).allowsPlayerDamageType(peaks), isTrue);
+    });
+  });
+
   test('unknown requirement types keep the place locked', () {
     final reqs = ShopRequirement.parseEntryRequirements(const [
       {'type': 'ArchaeologyItemsDonated', 'count': 10},

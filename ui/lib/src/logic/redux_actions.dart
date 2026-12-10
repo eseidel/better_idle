@@ -404,14 +404,24 @@ class StartDungeonAction extends ReduxAction<GlobalState> {
   }
 }
 
-/// Whether [state] meets [zone]'s entry requirements; if not, toasts the
-/// first one still to meet.
+/// Whether [state] meets [zone]'s entry requirements and may fight there
+/// with its damage type; if not, toasts why.
 bool _canEnter(GlobalState state, CombatZone zone) {
   final unmet = state.unmetEntryRequirements(zone);
-  if (unmet.isEmpty) return true;
-  final needs = describeRequirement(unmet.first, state.registries);
-  toastService.showError('${zone.name} requires: $needs');
-  return false;
+  if (unmet.isNotEmpty) {
+    final needs = describeRequirement(unmet.first, state.registries);
+    toastService.showError('${zone.name} requires: $needs');
+    return false;
+  }
+  if (!state.allowsPlayerDamageType(zone)) {
+    final damageTypes = state.registries.damageTypes;
+    final allowed = [
+      for (final type in zone.allowedDamageTypes) damageTypes[type].name,
+    ].join(' or ');
+    toastService.showError('${zone.name} only allows $allowed');
+    return false;
+  }
+  return true;
 }
 
 /// Starts a stronghold run at [tier], or toasts which tier item is missing.

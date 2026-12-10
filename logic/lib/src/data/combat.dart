@@ -433,6 +433,11 @@ abstract interface class CombatZone {
   /// What must be met before a fight here starts. Melvor:
   /// `CombatManager.checkAreaEntryRequirements`.
   List<ShopRequirement> get entryRequirements;
+
+  /// The damage types the player may fight here with; empty allows any.
+  /// Melvor: `CombatArea.allowedDamageTypes`, checked by
+  /// `CombatManager.isCurrentDamageTypeDisallowed`.
+  Set<DamageType> get allowedDamageTypes;
 }
 
 /// A combat area containing multiple monsters.
@@ -445,6 +450,7 @@ class CombatArea implements CombatZone {
     this.difficulty = const [],
     this.media,
     this.entryRequirements = const [],
+    this.allowedDamageTypes = const {},
   });
 
   factory CombatArea.fromJson(
@@ -476,6 +482,10 @@ class CombatArea implements CombatZone {
         json['entryRequirements'] as List<dynamic>?,
         namespace: namespace,
       ),
+      allowedDamageTypes: DamageType.setFromJson(
+        json['allowedDamageTypeIDs'],
+        namespace: namespace,
+      ),
     );
   }
 
@@ -490,6 +500,8 @@ class CombatArea implements CombatZone {
   final String? media;
   @override
   final List<ShopRequirement> entryRequirements;
+  @override
+  final Set<DamageType> allowedDamageTypes;
 }
 
 /// Which category each combat area, slayer area, dungeon and stronghold is
@@ -614,6 +626,7 @@ class Dungeon implements CombatZone {
     this.fixedPetClears = false,
     this.pauseOnBosses = false,
     this.entryRequirements = const [],
+    this.allowedDamageTypes = const {},
     this.bossOnlyPassiveIds = const [],
     this.nonBossPassiveIds = const [],
     this.eventId,
@@ -678,6 +691,10 @@ class Dungeon implements CombatZone {
             namespace: namespace,
           ),
       }.toList(),
+      allowedDamageTypes: DamageType.setFromJson(
+        json['allowedDamageTypeIDs'],
+        namespace: namespace,
+      ),
       bossOnlyPassiveIds: [
         for (final raw in json['bossOnlyPassives'] as List<dynamic>? ?? [])
           MelvorId.fromJsonWithNamespace(
@@ -712,6 +729,8 @@ class Dungeon implements CombatZone {
 
   @override
   final List<ShopRequirement> entryRequirements;
+  @override
+  final Set<DamageType> allowedDamageTypes;
 
   /// Items rewarded on dungeon completion (e.g. chests, scrolls).
   final List<MelvorId> rewardItemIds;
@@ -966,6 +985,7 @@ class Stronghold implements CombatZone {
     this.difficulty = const [],
     this.media,
     this.entryRequirements = const [],
+    this.allowedDamageTypes = const {},
     this.tiers = const {StrongholdTier.standard: StrongholdTierInfo()},
     this.bossOnlyPassiveIds = const [],
     this.pet,
@@ -999,6 +1019,10 @@ class Stronghold implements CombatZone {
         json['entryRequirements'] as List<dynamic>?,
         namespace: namespace,
       ),
+      allowedDamageTypes: DamageType.setFromJson(
+        json['allowedDamageTypeIDs'],
+        namespace: namespace,
+      ),
       tiers: {
         for (final MapEntry(:key, :value) in tiersJson.entries)
           StrongholdTier.fromJson(key): StrongholdTierInfo.fromJson(
@@ -1030,6 +1054,8 @@ class Stronghold implements CombatZone {
   final String? media;
   @override
   final List<ShopRequirement> entryRequirements;
+  @override
+  final Set<DamageType> allowedDamageTypes;
 
   /// The tiers this stronghold can be fought at.
   final Map<StrongholdTier, StrongholdTierInfo> tiers;
