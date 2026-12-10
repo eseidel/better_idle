@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
@@ -111,6 +113,43 @@ void main() {
     expect(
       () => noCoins.buildAgilityObstacle(pipeClimb.category, pipeClimb.id),
       throwsStateError,
+    );
+  });
+
+  // #1002: the build cost is paid once; the course runs on nothing.
+  test('an obstacle has no recipe inputs; its items are a build cost', () {
+    expect(pipeClimb.recipe.inputs, isEmpty);
+    expect(pipeClimb.itemCosts, {ironBar.id: 300});
+  });
+
+  test('running the course spends no items', () {
+    final built = richState().buildAgilityObstacle(
+      pipeClimb.category,
+      pipeClimb.id,
+    );
+    final running = built.startAgilityCourse(
+      random: Random(0),
+      realm: Realm.melvor,
+    )!;
+    final builder = StateUpdateBuilder(running);
+    consumeTicks(builder, 1000, random: Random(0));
+    final after = builder.build();
+    expect(after.inventory.countById(ironBar.id), 3000 - 300);
+    expect(after.skillState(Skill.agility).xp, greaterThan(agility99.xp));
+  });
+
+  test('startAction rejects an obstacle: Agility runs the course', () {
+    final built = richState().buildAgilityObstacle(
+      pipeClimb.category,
+      pipeClimb.id,
+    );
+    expect(
+      () => built.startAction(pipeClimb, random: Random(0)),
+      throwsArgumentError,
+    );
+    expect(
+      () => built.startActionDeterministic(pipeClimb),
+      throwsArgumentError,
     );
   });
 }

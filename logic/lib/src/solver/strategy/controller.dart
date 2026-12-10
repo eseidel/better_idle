@@ -20,6 +20,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
+import 'package:logic/src/solver/analysis/agility_course.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/investment.dart';
@@ -168,6 +169,23 @@ StrategicRun runStrategy(
         solves++;
       }
     }
+    if (solution == null && next != null && waiting == null) {
+      // The goal can't train until an investment is made (Agility before
+      // its first obstacle): make it if the bank covers it, else earn what
+      // it costs.
+      final bought = _buyAffordable(s, pending, purchased, const {});
+      if (!identical(bought, s)) {
+        s = bought;
+        continue;
+      }
+      solution = solveStageLp(
+        s,
+        gpNeeded: next.cost,
+        exclude: refused,
+        noBuy: plan.noBuy,
+      );
+      solves++;
+    }
     if (solution == null || solution.ticksByAction.isEmpty) {
       return finish('the stage LP cannot reach the goal from here');
     }
@@ -228,7 +246,7 @@ StrategicRun runStrategy(
       // At least two completions: switching actions loses the one in
       // progress, so slivers of time would make no progress at all.
       final budget = max(
-        2 * s.meanDurationWithModifiers(action),
+        2 * meanPlannedDuration(s, action),
         (share / solution.ticks * round).round(),
       );
       if (levelReached(s, action.skill)) continue;
@@ -271,7 +289,7 @@ StrategicRun runStrategy(
   // A failed steal stuns, and no action starts or stops until it wears off.
   var current = state;
   var waited = 0;
-  if (current.isStunned && current.currentActionId != action.id) {
+  if (current.isStunned && !isDoing(current, action)) {
     final waiting = StateUpdateBuilder(current);
     consumeTicksUntil(
       waiting,
@@ -284,10 +302,13 @@ StrategicRun runStrategy(
   }
   GlobalState started;
   try {
-    started = current.currentActionId == action.id
+    started = isDoing(current, action)
         ? current
-        : (current.activeActivity == null ? current : current.clearAction())
-              .startAction(action, random: random);
+        : startPlannedAction(
+            current.activeActivity == null ? current : current.clearAction(),
+            action,
+            random: random,
+          );
   } on Object {
     return waited > 0 ? (state: current, ticks: waited) : null;
   }
@@ -300,7 +321,7 @@ StrategicRun runStrategy(
       random: random,
       // Once the action stops (its inputs ran out) only HP regenerates;
       // the round's other actions make better use of the time.
-      stopCondition: (s) => stop(s) || s.currentActionId != action.id,
+      stopCondition: (s) => stop(s) || !isDoing(s, action),
       maxTicks: ticks - ran,
     );
     now = builder.build();
@@ -313,7 +334,7 @@ StrategicRun runStrategy(
       break;
     }
     try {
-      now = now.startAction(action, random: random);
+      now = startPlannedAction(now, action, random: random);
     } on Object {
       break;
     }

@@ -25,6 +25,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/xp.dart';
+import 'package:logic/src/solver/analysis/agility_course.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
 import 'package:logic/src/state.dart';
 import 'package:logic/src/state_update_builder.dart';
@@ -325,7 +326,7 @@ class RateOracle {
 
   Rates _measure(GlobalState state, SkillAction action) {
     final random = Random(_seed);
-    final ticksPerCompletion = max(1, state.meanDurationWithModifiers(action));
+    final ticksPerCompletion = max(1, meanPlannedDuration(state, action));
     final chunkTicks = ticksPerCompletion * chunkCompletions;
     final stock = _inputStock(state, action, chunkCompletions + 2);
     final canonical = _canonical(state, action, stock);
@@ -430,7 +431,7 @@ class RateOracle {
       stunned: const StunnedState.fresh(),
     );
     if (probe.activeActivity != null) probe = probe.clearAction();
-    return probe.startAction(action, random: random);
+    return startPlannedAction(probe, action, random: random);
   }
 
   /// Enough of each input for [completions] runs of [action].

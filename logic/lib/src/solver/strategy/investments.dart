@@ -27,6 +27,8 @@ library;
 
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/solver/analysis/agility_course.dart';
+import 'package:logic/src/solver/analysis/stage_lp.dart' show xpNeededFor;
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
@@ -45,10 +47,14 @@ class ScoredInvestment {
   /// than it saves).
   final double paybackTicks;
 
+  /// Whether the goal can't train without it ([enablingInvestments]).
+  bool get isRequired => paybackTicks == double.infinity;
+
   @override
-  String toString() =>
-      '${purchase.name} (${paybackTicks >= 0 ? 'saves' : 'costs'} '
-      '${paybackTicks.abs().round()} ticks)';
+  String toString() => isRequired
+      ? '${purchase.name} (required)'
+      : '${purchase.name} (${paybackTicks >= 0 ? 'saves' : 'costs'} '
+            '${paybackTicks.abs().round()} ticks)';
 }
 
 /// The strategic plan for a goal: purchases chosen, and the projection
@@ -92,9 +98,10 @@ class StrategicPlan {
 /// null when no projection reaches the goal.
 ({Set<MelvorId> noBuy, Projection projection})? shopInputsToSkip(
   GlobalState state,
-  Goal goal,
-) {
-  var best = projectGoal(state, goal);
+  Goal goal, {
+  List<Investment> purchases = const [],
+}) {
+  var best = projectGoal(state, goal, purchases: purchases);
   if (best == null) return null;
   final noBuy = <MelvorId>{};
   final tried = <MelvorId>{};
@@ -106,7 +113,12 @@ class StrategicPlan {
     bought.sort((a, b) => b.value.compareTo(a.value));
     final item = bought.first.key;
     tried.add(item);
-    final without = projectGoal(state, goal, noBuy: {...noBuy, item});
+    final without = projectGoal(
+      state,
+      goal,
+      purchases: purchases,
+      noBuy: {...noBuy, item},
+    );
     if (without != null && without.ticks < best.ticks) {
       noBuy.add(item);
       best = without;
@@ -122,12 +134,15 @@ StrategicPlan? planInvestments(
   Goal goal, {
   int maxPurchases = 30,
 }) {
-  final inputs = shopInputsToSkip(state, goal);
+  final required = enablingInvestments(state, goal);
+  final inputs = shopInputsToSkip(state, goal, purchases: required);
   if (inputs == null) return null;
   final noBuy = inputs.noBuy;
   final baseline = inputs.projection;
   var best = baseline;
-  final chosen = <ScoredInvestment>[];
+  final chosen = <ScoredInvestment>[
+    for (final r in required) ScoredInvestment(r, double.infinity),
+  ];
   var rejected = <ScoredInvestment>[];
   final skills = {
     for (final stage in baseline.stages)
@@ -187,6 +202,23 @@ StrategicPlan? planInvestments(
     baselineTicks: baseline.ticks,
     noBuy: noBuy,
   );
+}
+
+/// The investments [goal] can't train without from [state]: Agility trains
+/// only by running the course, so before anything is built the cheapest
+/// obstacle for its first slot (#1002).
+List<Investment> enablingInvestments(GlobalState state, Goal goal) {
+  final needsAgility = (xpNeededFor(state, goal)[Skill.agility] ?? 0) > 0;
+  if (!needsAgility || courseLead(state) != null) return const [];
+  final firsts = courseInvestments(state, const {Skill.agility}).where(
+    (c) => c.firstSlot == 0 && c.obstacles.length == 1 && c.isEligible(state),
+  );
+  if (firsts.isEmpty) return const [];
+  return [
+    firsts.reduce(
+      (a, b) => courseValue(state, b) < courseValue(state, a) ? b : a,
+    ),
+  ];
 }
 
 /// The investments open once [plan] is made, for [skills]: those the goal

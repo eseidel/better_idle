@@ -14,6 +14,7 @@ import 'dart:math';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/xp.dart';
+import 'package:logic/src/solver/analysis/agility_course.dart';
 import 'package:logic/src/solver/analysis/feasibility.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
@@ -91,6 +92,7 @@ bool canStart(GlobalState state, Skill skill) => state.registries
     .any(
       (action) =>
           _unlocked(state, action) &&
+          isColumn(state, action) &&
           state
               .effectiveInputs(action)
               .keys

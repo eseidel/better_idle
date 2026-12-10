@@ -194,20 +194,23 @@ class CourseInvestment extends Investment {
     return s;
   }
 
-  /// An obstacle touches [skill] with a modifier scoped to it, or with one
-  /// of the unscoped skilling modifiers; unscoped combat modifiers (max
-  /// hit, evasion) don't count.
+  /// Every obstacle touches Agility: the course is how Agility trains, so
+  /// each one built changes its XP rate (#1002). Other skills are touched
+  /// by a modifier scoped to them, or by one of the unscoped skilling
+  /// modifiers; unscoped combat modifiers (max hit, evasion) don't count.
   @override
-  bool touches(Skill skill) => obstacles.any(
-    (o) => o.modifiers.modifiers.any(
-      (m) => m.entries.any(
-        (e) => switch (e.scope?.skillId) {
-          final id? => id == skill.id,
-          null => _unscopedSkillingModifiers.contains(m.name),
-        },
-      ),
-    ),
-  );
+  bool touches(Skill skill) =>
+      skill == Skill.agility ||
+      obstacles.any(
+        (o) => o.modifiers.modifiers.any(
+          (m) => m.entries.any(
+            (e) => switch (e.scope?.skillId) {
+              final id? => id == skill.id,
+              null => _unscopedSkillingModifiers.contains(m.name),
+            },
+          ),
+        ),
+      );
 
   @override
   bool operator ==(Object other) =>
@@ -300,17 +303,8 @@ List<CourseInvestment> courseInvestments(GlobalState state, Set<Skill> skills) {
     if (CourseInvestment(0, [obstacle]).gpCost(state) == null) continue;
     bySlot.putIfAbsent(obstacle.category, () => []).add(obstacle);
   }
-  // The cheapest obstacle per slot, by GP plus what its items sell for.
-  int value(AgilityObstacle o) {
-    final costs = state.agilityObstacleBuildCosts(o);
-    return (costs.currencies[Currency.gp] ?? 0) +
-        costs.items.entries.fold(
-          0,
-          (total, e) =>
-              total + e.value * state.registries.items.byId(e.key).sellsFor,
-        );
-  }
-
+  int value(AgilityObstacle o) => courseValue(state, CourseInvestment(0, [o]));
+  // The cheapest obstacle per slot.
   final filler = <int, AgilityObstacle>{
     for (final MapEntry(key: slot, value: options) in bySlot.entries)
       slot: options.reduce((a, b) => value(b) < value(a) ? b : a),
@@ -328,3 +322,16 @@ List<CourseInvestment> courseInvestments(GlobalState state, Set<Skill> skills) {
   }
   return result;
 }
+
+/// What [investment] costs from [state] in GP, counting its items at what
+/// they sell for.
+int courseValue(GlobalState state, CourseInvestment investment) =>
+    (investment.gpCost(state) ?? 0) +
+    investment
+        .itemCost(state)
+        .entries
+        .fold(
+          0,
+          (total, e) =>
+              total + e.value * state.registries.items.byId(e.key).sellsFor,
+        );

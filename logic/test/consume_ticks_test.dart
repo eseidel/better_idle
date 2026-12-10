@@ -3074,7 +3074,7 @@ void main() {
         xp: 10,
         duration: const Duration(seconds: 4),
         category: 0,
-        recipe: Recipe(inputs: {testItemId: 5}), // Requires 5 test planks
+        itemCosts: {testItemId: 5}, // Requires 5 test planks
       );
 
       // Create registries with custom agility
@@ -3119,7 +3119,7 @@ void main() {
         xp: 10,
         duration: const Duration(seconds: 4),
         category: 0,
-        recipe: Recipe(inputs: {testItemId: 5}), // Requires 5 test planks
+        itemCosts: {testItemId: 5}, // Requires 5 test planks
       );
 
       // Create registries with custom agility

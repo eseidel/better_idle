@@ -61,7 +61,7 @@ void main() {
         currencies: const {Currency.gp: 10000000},
       );
       // Add items needed to build the obstacle.
-      for (final entry in cliffClimb.recipe.inputs.entries) {
+      for (final entry in cliffClimb.itemCosts.entries) {
         final item = testRegistries.items.byId(entry.key);
         stateWith = stateWith.copyWith(
           inventory: stateWith.inventory.adding(
@@ -295,7 +295,7 @@ void main() {
     test('equipment modifier reduces GP cost when building an obstacle', () {
       // Find an obstacle with a GP cost and no item costs (simpler).
       final obstacle = testRegistries.agility.obstacles.firstWhere(
-        (o) => o.currencyCosts.gpCost > 0 && o.recipe.inputs.isEmpty,
+        (o) => o.currencyCosts.gpCost > 0 && o.itemCosts.isEmpty,
       );
       final gpCost = obstacle.currencyCosts.gpCost;
 
@@ -347,16 +347,14 @@ void main() {
     // getObstacleCostModifier, so agilityObstacleCost also discounts items.
     test('equipment modifier reduces item costs when building', () {
       final obstacle = testRegistries.agility.obstacles.firstWhere(
-        (o) =>
-            o.requirements.isEmpty &&
-            o.recipe.inputs.values.any((q) => q >= 20),
+        (o) => o.requirements.isEmpty && o.itemCosts.values.any((q) => q >= 20),
       );
       final cape = _itemWithModifier('agilityObstacleCost');
       final slot = cape.validSlots.first;
 
       int itemsSpent({required bool equipped}) {
         final inventory = Inventory.fromItems(testItems, [
-          for (final entry in obstacle.recipe.inputs.entries)
+          for (final entry in obstacle.itemCosts.entries)
             ItemStack(testItems.byId(entry.key), count: entry.value * 2),
         ]);
         var state = GlobalState.test(
@@ -370,11 +368,11 @@ void main() {
             gearSlots: equipped ? {slot: cape} : const {},
           ),
         );
-        final countBefore = obstacle.recipe.inputs.keys
+        final countBefore = obstacle.itemCosts.keys
             .map((id) => state.inventory.countById(id))
             .reduce((a, b) => a + b);
         state = state.buildAgilityObstacle(obstacle.category, obstacle.id);
-        final countAfter = obstacle.recipe.inputs.keys
+        final countAfter = obstacle.itemCosts.keys
             .map((id) => state.inventory.countById(id))
             .reduce((a, b) => a + b);
         return countBefore - countAfter;
@@ -458,7 +456,7 @@ void main() {
           ),
         },
       );
-      for (final entry in obstacle.recipe.inputs.entries) {
+      for (final entry in obstacle.itemCosts.entries) {
         final item = testRegistries.items.byId(entry.key);
         state = state.copyWith(
           inventory: state.inventory.adding(
