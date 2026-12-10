@@ -51,6 +51,7 @@ class CraftingAction extends SkillAction with ArtisanMasteryTime {
     required this.productId,
     required this.baseQuantity,
     required this.categoryId,
+    super.subcategoryIds,
   }) : super(skill: Skill.crafting, duration: _craftingDuration);
 
   factory CraftingAction.fromJson(
@@ -94,6 +95,7 @@ class CraftingAction extends SkillAction with ArtisanMasteryTime {
       ),
       productId: productId,
       baseQuantity: baseQuantity,
+      subcategoryIds: parseSubcategoryIds(json, namespace: namespace),
       categoryId: json['categoryID'] != null
           ? MelvorId.fromJsonWithNamespace(
               json['categoryID'] as String,

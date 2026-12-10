@@ -20,6 +20,7 @@ class ModifierQuery {
     this.actionId,
     this.itemId,
     this.categoryId,
+    this.subcategoryIds = const {},
     this.effectGroups = const {},
     this.realm = Realm.melvor,
   });
@@ -28,6 +29,10 @@ class ModifierQuery {
   final MelvorId? actionId;
   final MelvorId? itemId;
   final MelvorId? categoryId;
+
+  /// The subcategories of the action: an entry scoped to a subcategory
+  /// applies only when it is one of these.
+  final Set<MelvorId> subcategoryIds;
 
   /// Combat effect groups the query is for: an entry scoped to an effect
   /// group applies only when its group is one of these.
@@ -54,6 +59,10 @@ class ModifierQuery {
     if (scope.categoryId != null && scope.categoryId != categoryId) {
       return false;
     }
+    final subcategory = scope.subcategoryId;
+    if (subcategory != null && !subcategoryIds.contains(subcategory)) {
+      return false;
+    }
 
     return true;
   }
@@ -74,6 +83,10 @@ class ModifierQuery {
 
     // itemId scope still applies (e.g., for item-specific bonuses)
     if (scope.itemId != null && scope.itemId != itemId) return false;
+    final subcategory = scope.subcategoryId;
+    if (subcategory != null && !subcategoryIds.contains(subcategory)) {
+      return false;
+    }
 
     return true;
   }

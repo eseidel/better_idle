@@ -47,6 +47,7 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
     required this.productId,
     required this.baseQuantity,
     required this.categoryId,
+    super.subcategoryIds,
   }) : super(skill: Skill.fletching, duration: _fletchingDuration);
 
   factory FletchingAction.fromJson(
@@ -103,6 +104,7 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
       ),
       productId: productId,
       baseQuantity: baseQuantity,
+      subcategoryIds: parseSubcategoryIds(json, namespace: namespace),
       categoryId: json['categoryID'] != null
           ? MelvorId.fromJsonWithNamespace(
               json['categoryID'] as String,
