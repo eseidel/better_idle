@@ -498,12 +498,7 @@ class _LogCard extends StatelessWidget {
                           children: [
                             const SkillImage(skill: Skill.firemaking, size: 14),
                             const SizedBox(width: 4),
-                            Text(
-                              perAction.abyssalXp > 0
-                                  ? '${perAction.abyssalXp} Abyssal XP'
-                                  : '${fractionalNumberString(perAction.xp)}'
-                                        ' Skill XP',
-                            ),
+                            Text(xpPerActionLabel(perAction)),
                           ],
                         ),
                         const SizedBox(height: 4),

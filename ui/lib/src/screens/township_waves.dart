@@ -38,7 +38,7 @@ class AbyssalWaveCard extends StatelessWidget {
               children: [
                 _Reward(
                   assetPath: Skill.town.assetPath,
-                  label: '${formatCount(state.abyssalWaveXp)} AXP',
+                  label: '${formatCount(state.abyssalWaveXp.floor())} AXP',
                 ),
                 if (state.abyssalWaveAbyssalPieces > 0)
                   _Reward(

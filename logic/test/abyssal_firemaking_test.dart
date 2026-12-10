@@ -68,7 +68,7 @@ void main() {
   // / 100), the bonus of whichever bonfire burns.
   test("an abyssal bonfire raises the burn's abyssal XP", () {
     final state = abyssalBurner();
-    int abyssalXp(GlobalState state) => xpPerAction(
+    double abyssalXp(GlobalState state) => xpPerAction(
       state,
       brumia,
       state.createActionModifierProvider(
@@ -87,7 +87,7 @@ void main() {
         .startBonfire(brumia, Random(1));
     expect(lit.bonfire.abyssalXpBonus, 9);
     expect(lit.bonfire.xpBonus, 0);
-    expect(abyssalXp(lit), (9710 * 1.09).round());
+    expect(abyssalXp(lit), closeTo(9710 * 1.09, 1e-9));
   });
 
   test('the abyssal XP bonus survives a save', () {

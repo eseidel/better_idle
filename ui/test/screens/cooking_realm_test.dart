@@ -46,7 +46,10 @@ void main() {
     // level 99 cook and the rest locked by abyssal level.
     await t.tap(find.text('Select Recipe to Cook').first);
     expect(find.text('1 x Crimson Biter'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^\d+ Abyssal XP$')), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^[\d,.]+ Abyssal XP$')),
+      findsOneWidget,
+    );
     expect(find.text(' Abyssal Level 5'), findsOneWidget);
   });
 }

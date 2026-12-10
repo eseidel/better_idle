@@ -54,6 +54,32 @@ void main() {
         expect(restored.skillLevel, 2);
       });
 
+      // Skill.encode writes abyssal XP as a float64 too.
+      test('round-trips fractional abyssal XP through JSON text', () {
+        final start = startXpForAbyssalLevel(2);
+        final skill = SkillState(
+          xp: 0,
+          masteryPoolXp: 0,
+          abyssalXp: start + 0.25,
+          abyssalLevelCap: 60,
+        );
+        final restored = SkillState.fromJson(
+          jsonDecode(jsonEncode(skill.toJson())) as Map<String, dynamic>,
+          abyssalLevelCap: 60,
+        );
+        expect(restored.abyssalXp, start + 0.25);
+        expect(restored.abyssalLevel, 2);
+      });
+
+      test('loads a whole-number abyssal XP save unchanged', () {
+        final restored = SkillState.fromJson(const {
+          'xp': 0,
+          'masteryPoolXp': 0,
+          'abyssalXp': 1500,
+        });
+        expect(restored.abyssalXp, 1500.0);
+      });
+
       test('loads a whole-number skill XP save unchanged', () {
         final restored = SkillState.fromJson(const {
           'xp': 83,

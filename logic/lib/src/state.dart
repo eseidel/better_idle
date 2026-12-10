@@ -268,18 +268,19 @@ class SkillState {
   const SkillState({
     required num xp,
     required this.masteryPoolXp,
-    this.abyssalXp = 0,
+    num abyssalXp = 0,
     this.otherRealmPoolXp = const {},
     this.levelCap = baseSkillLevelCap,
     this.abyssalLevelCap = 1,
-  }) : _xp = xp;
+  }) : _xp = xp,
+       _abyssalXp = abyssalXp;
 
   const SkillState.empty({
     this.levelCap = baseSkillLevelCap,
     this.abyssalLevelCap = 1,
   }) : _xp = 0.0,
        masteryPoolXp = 0.0,
-       abyssalXp = 0,
+       _abyssalXp = 0.0,
        otherRealmPoolXp = const {};
 
   factory SkillState.fromJson(
@@ -291,7 +292,7 @@ class SkillState {
     return SkillState(
       xp: (json['xp'] as num).toDouble(),
       masteryPoolXp: (json['masteryPoolXp'] as num).toDouble(),
-      abyssalXp: json['abyssalXp'] as int? ?? 0,
+      abyssalXp: (json['abyssalXp'] as num?)?.toDouble() ?? 0.0,
       otherRealmPoolXp: {
         if (pools != null)
           for (final MapEntry(:key, :value) in pools.entries)
@@ -309,8 +310,10 @@ class SkillState {
   final num _xp;
 
   /// Abyssal XP, which determines [abyssalLevel]. Zero for a skill without
-  /// abyssal levels or before Into the Abyss.
-  final int abyssalXp;
+  /// abyssal levels or before Into the Abyss. Fractional, like Melvor's
+  /// (`Skill._abyssalXP`, written with `writeFloat64`).
+  double get abyssalXp => _abyssalXp.toDouble();
+  final num _abyssalXp;
 
   /// The highest level this skill can reach (`Skill.currentLevelCap` in
   /// skill.js): 99, or 120 with Throne of the Herald. Not saved; it follows
@@ -386,7 +389,7 @@ class SkillState {
     return ((poolXp / maxPoolXp) * 100).clamp(0.0, 100.0);
   }
 
-  SkillState copyWith({num? xp, num? masteryPoolXp, int? abyssalXp}) {
+  SkillState copyWith({num? xp, num? masteryPoolXp, num? abyssalXp}) {
     return SkillState(
       xp: xp ?? this.xp,
       masteryPoolXp: masteryPoolXp?.toDouble() ?? this.masteryPoolXp,
@@ -4296,7 +4299,7 @@ class GlobalState {
 
   /// Adds [amount] abyssal XP to [skill]. A skill without abyssal levels,
   /// or a locked one, earns nothing (`Skill.addAbyssalXP`).
-  GlobalState addSkillAbyssalXp(Skill skill, int amount) {
+  GlobalState addSkillAbyssalXp(Skill skill, num amount) {
     final updated = skillStateAddingAbyssalXp(skill, amount);
     if (updated == null) return this;
     return _updateSkillState(skill, updated)._findingRelics(
@@ -4311,13 +4314,15 @@ class GlobalState {
 
   /// The state of [skill] after [addSkillAbyssalXp], or null when it earns
   /// nothing.
-  SkillState? skillStateAddingAbyssalXp(Skill skill, int amount) {
+  SkillState? skillStateAddingAbyssalXp(Skill skill, num amount) {
     if (amount == 0 || !registries.realms.hasAbyssalLevels(skill)) return null;
     if (!isSkillUnlocked(skill)) return null;
     final oldState = skillState(skill);
     var newXp = oldState.abyssalXp + amount;
     final cap = abyssalLevelCapXpLimit(skill);
-    if (cap != null) newXp = max(oldState.abyssalXp, min(newXp, cap));
+    if (cap != null) {
+      newXp = max(oldState.abyssalXp, min(newXp, cap.toDouble()));
+    }
     if (newXp == oldState.abyssalXp) return null;
     return oldState.copyWith(abyssalXp: newXp);
   }

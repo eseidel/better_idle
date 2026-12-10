@@ -6,6 +6,12 @@ import 'package:ui/src/widgets/mastery_pool_xp_badge_cell.dart';
 import 'package:ui/src/widgets/mastery_xp_badge_cell.dart';
 import 'package:ui/src/widgets/xp_badge_cell.dart';
 
+/// The XP one completion grants, as a line of text: its abyssal XP for an
+/// abyssal action, its skill XP otherwise, to two decimals.
+String xpPerActionLabel(XpPerAction perAction) => perAction.abyssalXp > 0
+    ? '${fractionalNumberString(perAction.abyssalXp)} Abyssal XP'
+    : '${fractionalNumberString(perAction.xp)} Skill XP';
+
 /// A row of XP badge cells showing skill XP, mastery XP, and mastery pool XP.
 ///
 /// Computes XP values from the current state and action.

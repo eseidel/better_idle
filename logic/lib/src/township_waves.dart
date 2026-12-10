@@ -40,14 +40,14 @@ extension TownshipAbyssalWaves on GlobalState {
 
   /// Abyssal XP for winning a wave: 100 per point of [abyssalWaveSize],
   /// raised by the town's current fortification percent
-  /// (`getAbyssalXPOnWin`) and then by `abyssalSkillXP`
-  /// (`Skill.modifyAbyssalXP`).
-  int get abyssalWaveXp {
+  /// (`getAbyssalXPOnWin`, which floors) and then by `abyssalSkillXP`
+  /// (`Skill.modifyAbyssalXP`, which doesn't).
+  double get abyssalWaveXp {
     final base =
         (abyssalWaveSize * 100 * (1 + townshipStats.currentFortification / 100))
             .floor();
     final modifier = _modifiers.abyssalSkillXP(skillId: Skill.town.id);
-    return max(0, (base * (1 + modifier / 100)).floor());
+    return max(0, base * (1 + modifier / 100));
   }
 
   /// Abyssal Pieces for a wave: `abyssalWaveAPGain` percent of its size,

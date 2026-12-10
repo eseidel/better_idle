@@ -80,6 +80,6 @@ void main() {
   test("A1 raises a wave's abyssal XP by 5%", () {
     final base = town();
     final unlocked = base.unlockSkillTreeNode(tree, node('NodeA1'));
-    expect(unlocked.abyssalWaveXp, (base.abyssalWaveXp * 1.05).floor());
+    expect(unlocked.abyssalWaveXp, closeTo(base.abyssalWaveXp * 1.05, 1e-6));
   });
 }

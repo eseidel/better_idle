@@ -39,16 +39,16 @@ num abyssalXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
 }
 
 /// [baseAbyssalXp] of [skill] after its abyssal XP modifiers
-/// ([abyssalXpModifierPercent]), rounded to whole XP (Melvor:
+/// ([abyssalXpModifierPercent]), kept fractional (Melvor:
 /// `Skill.addAbyssalXP`, `Skill.modifyAbyssalXP`).
-int modifiedAbyssalXp(
+double modifiedAbyssalXp(
   Skill skill,
   double baseAbyssalXp,
   ModifierAccessors modifiers,
 ) {
   if (baseAbyssalXp <= 0) return 0;
   final percent = abyssalXpModifierPercent(modifiers, skill);
-  return (baseAbyssalXp * (1 + percent / 100)).round();
+  return baseAbyssalXp * (1 + percent / 100);
 }
 
 class StateUpdateBuilder {
@@ -455,7 +455,7 @@ class StateUpdateBuilder {
   }
 
   /// Adds [baseAbyssalXp] to [skill]'s abyssal XP after its abyssal XP
-  /// modifiers ([abyssalXpModifierPercent]), rounded to whole XP (Melvor:
+  /// modifiers ([abyssalXpModifierPercent]), kept fractional (Melvor:
   /// `Skill.addAbyssalXP`, `Skill.modifyAbyssalXP`).
   void addModifiedSkillAbyssalXp(
     Skill skill,
@@ -550,7 +550,7 @@ class StateUpdateBuilder {
   }
 
   /// Adds [amount] abyssal XP to [skill].
-  void addSkillAbyssalXp(Skill skill, int amount) {
+  void addSkillAbyssalXp(Skill skill, num amount) {
     final old = _state.skillState(skill);
     final updated = _state.skillStateAddingAbyssalXp(skill, amount);
     if (updated == null) return;
@@ -1525,7 +1525,7 @@ class StateUpdateBuilder {
         modifiers,
         Skill.summoning,
       );
-      final abyssalPerEvent = (abyssalXp * (1 + abyssalPercent / 100)).round();
+      final abyssalPerEvent = abyssalXp * (1 + abyssalPercent / 100);
       if (abyssalPerEvent > 0) {
         addSkillAbyssalXp(Skill.summoning, abyssalPerEvent * completions);
       }

@@ -288,11 +288,12 @@ int startXpForAbyssalLevel(int level) {
 }
 
 /// The abyssal level [abyssalXp] has earned, up to
-/// [intoTheAbyssAbyssalLevelCap].
-int abyssalLevelForXp(int abyssalXp) {
+/// [intoTheAbyssAbyssalLevelCap]. Within [levelXpTolerance], like
+/// [levelForXp].
+int abyssalLevelForXp(num abyssalXp) {
   var level = 1;
   while (level < intoTheAbyssAbyssalLevelCap &&
-      startXpForAbyssalLevel(level + 1) <= abyssalXp) {
+      startXpForAbyssalLevel(level + 1) <= abyssalXp + levelXpTolerance) {
     level++;
   }
   return level;
@@ -320,12 +321,12 @@ int virtualLevelForXp(num xp) {
 /// The abyssal level [abyssalXp] has earned with no level cap
 /// (`Skill.virtualAbyssalLevel`), on the same curve as
 /// [virtualLevelForXp].
-int virtualAbyssalLevelForXp(int abyssalXp) =>
+int virtualAbyssalLevelForXp(num abyssalXp) =>
     virtualLevelForXp(abyssalXp + _extendedXpTable[_abyssalLevelOffset]) -
     _abyssalLevelOffset;
 
 /// Abyssal XP progress toward [levelCap].
-XpProgress abyssalProgressForXp(int abyssalXp, {required int levelCap}) {
+XpProgress abyssalProgressForXp(num abyssalXp, {required int levelCap}) {
   final level = min(abyssalLevelForXp(abyssalXp), levelCap);
   final start = startXpForAbyssalLevel(level);
   if (level >= levelCap) {
