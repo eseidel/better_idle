@@ -213,6 +213,34 @@ void main() {
       expect(highStats.rangedEvasion, greaterThan(lowStats.rangedEvasion));
       expect(highStats.magicEvasion, greaterThan(lowStats.magicEvasion));
     });
+
+    // Player.getMeleeDefenceBonus and getRangedDefenceBonus (player.js):
+    // the Obsidian Cape adds the Defence level to the melee defence bonus
+    // and the Ranged level to the ranged one.
+    test('the Obsidian Cape adds Defence and Ranged levels to defence', () {
+      final obsidianCape = testRegistries.items.byId(
+        const MelvorId('melvorD:Obsidian_Cape'),
+      );
+      GlobalState wearing({required bool cape}) => GlobalState.test(
+        testRegistries,
+        skillStates: {
+          Skill.defence: SkillState(xp: startXpForLevel(85), masteryPoolXp: 0),
+          Skill.ranged: SkillState(xp: startXpForLevel(40), masteryPoolXp: 0),
+        },
+        equipment: cape
+            ? const Equipment.empty()
+                  .equipGear(obsidianCape, EquipmentSlot.cape)
+                  .$1
+            : const Equipment.empty(),
+      );
+      final bare = testCombatStats(wearing(cape: false));
+      final caped = testCombatStats(wearing(cape: true));
+      // (85 + 9) * 64 without; (85 + 9) * (64 + 85) with.
+      expect(bare.meleeEvasion, 94 * 64);
+      expect(caped.meleeEvasion, 94 * (64 + 85));
+      expect(caped.rangedEvasion, 94 * (64 + 40));
+      expect(caped.magicEvasion, bare.magicEvasion);
+    });
   });
 
   group('MonsterCombatStats', () {
