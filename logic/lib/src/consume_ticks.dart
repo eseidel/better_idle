@@ -1224,7 +1224,7 @@ void completeCookingAction(
   }
 
   // Determine output item (perfect cook or normal)
-  MelvorId outputId;
+  var isPerfect = false;
   if (!isPassive && action.perfectCookId != null) {
     // Roll for perfect cook using perfectCookChance modifier
     final perfectChance =
@@ -1233,26 +1233,41 @@ void completeCookingAction(
           categoryId: action.categoryId,
         ) /
         100.0;
-    final isPerfect = random.nextDouble() < perfectChance;
-    outputId = isPerfect ? action.perfectCookId! : action.productId;
-  } else {
-    outputId = action.productId;
+    isPerfect = random.nextDouble() < perfectChance;
   }
+  final outputItem = registries.items.byId(
+    isPerfect ? action.perfectCookId! : action.productId,
+  );
 
-  final outputItem = registries.items.byId(outputId);
   var quantity = action.baseQuantity;
-
-  // Apply doubling for active cooking only
   if (!isPassive) {
+    // Active cooking runs the whole primary product pipeline; a perfect
+    // cook may add one more (Cooking.getRandomFlatAdditionalPrimaryProduct
+    // Quantity).
+    final primaryQuantity = PrimaryQuantityModifiers(
+      modifiers,
+      action,
+      extraAdditionalChances: [
+        if (isPerfect) (1, modifiers.additionalPerfectItemChance),
+      ],
+    );
+    quantity = primaryQuantity.beforeDoubling(quantity, random);
     final doublingChance = action.doublingChance(modifiers);
     if (doublingChance > 0 && random.nextDouble() < doublingChance) {
       quantity *= 2;
     }
+    quantity = primaryQuantity.afterDoubling(quantity, random);
   }
 
-  builder
-    ..addInventory(ItemStack(outputItem, count: quantity))
-    ..stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
+  final product = ItemStack(outputItem, count: quantity);
+  // With the unlock, new food goes to the food slots rather than the bank
+  // (Cooking.actionRewards).
+  final autoEquipped =
+      !isPassive &&
+      modifiers.autoEquipFoodUnlocked > 0 &&
+      builder.autoEquipFood(product);
+  if (!autoEquipped) builder.addInventory(product);
+  builder.stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
 }
 
 /// Rolls for the skill's pets after completing a skill action.
