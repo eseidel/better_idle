@@ -567,8 +567,8 @@ void main() {
       expect(playerAlive, isFalse);
 
       final newState = builder.build();
-      // Health should be reset (player respawned)
-      expect(newState.health.lostHp, 0);
+      // Revived at a fifth of 100 max HP (Player.processDeath).
+      expect(newState.playerHp, 20);
       // Should NOT be stunned (death clears it)
       expect(newState.isStunned, isFalse);
     });
@@ -601,8 +601,8 @@ void main() {
         consumeTicks(builder, 30, random: rng);
 
         final newState = builder.build();
-        // Health should be reset
-        expect(newState.health.lostHp, 0);
+        // Revived at a fifth of 100 max HP (Player.processDeath).
+        expect(newState.playerHp, 20);
         // Action should be stopped (player died)
         expect(newState.activeActivity, isNull);
       },

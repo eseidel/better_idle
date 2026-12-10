@@ -629,16 +629,34 @@ class StateUpdateBuilder {
   ///
   /// In a permadeath mode the character is gone: a [Gravestone] naming
   /// [killedBy] ends the game. Otherwise the normal death penalty applies.
-  /// Either way the player is back at full health.
+  ///
+  /// Either way the player comes back with a fifth of their max HP (at least
+  /// 1) and every prayer off, except Protect Item while `freeProtectItem`
+  /// makes it free (Melvor: `Player.processDeath`, `disableActivePrayers`).
   void killPlayer(Random random, {required String killedBy}) {
     _stats.addGeneral(GeneralStat.deaths, 1);
+    // Max HP is read before the death penalty can take a piece of gear.
+    final maxHp = _state.maxPlayerHp;
+    final keepsProtectItem =
+        _state
+            .createCombatModifierProvider(
+              conditionContext: ConditionContext.empty,
+            )
+            .freeProtectItem >
+        0;
     if (_state.gameMode.isPermadeath) {
       _state = _state.copyWith(gravestone: Gravestone(killedBy: killedBy));
       _changes = _changes.recordingDeath();
     } else {
       applyDeathPenalty(random);
     }
-    resetPlayerHealth();
+    final revivedHp = max(1, maxHp ~/ 5);
+    _state = _state.copyWith(
+      health: const HealthState.full().takeDamage(max(0, maxHp - revivedHp)),
+      prayer: _state.prayer.deactivateAll(
+        keep: {if (keepsProtectItem) Prayer.protectItemId},
+      ),
+    );
   }
 
   /// Applies the death penalty: randomly selects an equipment slot and
