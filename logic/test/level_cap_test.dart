@@ -52,6 +52,20 @@ void main() {
     expect(trained.skillState(Skill.fishing).skillLevel, 105);
   });
 
+  test('untrained skills share one empty state per cap', () {
+    final base = GlobalState.test(testRegistries);
+    final throne = GlobalState.test(throneData);
+    expect(
+      identical(base.skillState(Skill.fishing), base.skillState(Skill.mining)),
+      isTrue,
+    );
+    expect(base.skillState(Skill.fishing).levelCap, 99);
+    expect(throne.skillState(Skill.fishing).levelCap, 120);
+    // Read again after the other cap, each keeps its own.
+    expect(base.skillState(Skill.fishing).levelCap, 99);
+    expect(base.skillState(Skill.fishing).xp, 0);
+  });
+
   test('XP past the cap counts once the cap rises', () {
     final base = GlobalState.test(
       testRegistries,

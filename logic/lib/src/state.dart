@@ -8724,15 +8724,15 @@ int applyMaxHpModifiers(
 
 /// An untrained skill's state for each pair of level caps, shared so looking
 /// up an untrained skill doesn't allocate.
-final Map<(int, int), SkillState> _emptySkillStates = {};
+/// The empty skill state for each level cap, then abyssal level cap. Keyed
+/// by int rather than by a record: every untrained skill read in a fight
+/// lands here, and a record is slow to hash on the web.
+final Map<int, Map<int, SkillState>> _emptySkillStates = {};
 
 SkillState _emptySkillState(int levelCap, int abyssalLevelCap) =>
-    _emptySkillStates.putIfAbsent(
-      (levelCap, abyssalLevelCap),
-      () => SkillState.empty(
-        levelCap: levelCap,
-        abyssalLevelCap: abyssalLevelCap,
-      ),
+    (_emptySkillStates[levelCap] ??= {})[abyssalLevelCap] ??= SkillState.empty(
+      levelCap: levelCap,
+      abyssalLevelCap: abyssalLevelCap,
     );
 
 /// What building an agility obstacle costs, after modifiers and discounts.
