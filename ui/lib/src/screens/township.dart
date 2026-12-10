@@ -1062,7 +1062,7 @@ class _RepairAllSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canAfford = viewModel.canAffordAllRepairs;
-    final totalCosts = viewModel.township.totalRepairCosts;
+    final totalCosts = viewModel.state.totalTownshipRepairCosts;
 
     return Row(
       children: [
@@ -1823,7 +1823,10 @@ class _BuildingCard extends StatelessWidget {
 
   Widget _buildRepairCostsSection(BuildContext context) {
     final township = viewModel.township;
-    final repairCosts = township.repairCosts(biomeId, building.id);
+    final repairCosts = viewModel.state.townshipRepairCosts(
+      biomeId,
+      building.id,
+    );
     if (repairCosts.isEmpty) {
       return const SizedBox.shrink();
     }
