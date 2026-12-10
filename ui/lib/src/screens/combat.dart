@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
@@ -118,6 +119,11 @@ class CombatPage extends StatelessWidget {
                 ],
               ),
             ),
+            if (activeMonster == null)
+              const SizedBox(
+                width: double.infinity,
+                child: _FightAgainButton(),
+              ),
             const SizedBox(width: _cardMaxWidth, child: _SlayerTaskCard()),
 
             // Player stats card with food
@@ -325,6 +331,39 @@ class _LootItemTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The monster the player last started a fight with, if it still exists.
+CombatAction? lastFoughtMonster(GlobalState state) {
+  final id = _lastMonsterId(state);
+  if (id == null) return null;
+  return state.registries.combat.monsters.firstWhereOrNull(
+    (m) => m.id.localId == id,
+  );
+}
+
+MelvorId? _lastMonsterId(GlobalState state) =>
+    state.selectedSkillAction(lastMonsterSkill);
+
+/// One tap to fight the last monster again, instead of reopening its area.
+class _FightAgainButton extends StatelessWidget {
+  const _FightAgainButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final monster = lastFoughtMonster(state);
+    if (monster == null) return const SizedBox.shrink();
+    final area = state.registries.monsterArea(monster.id.localId);
+    final canEnter = area == null || state.unmetEntryRequirements(area).isEmpty;
+    return ElevatedButton.icon(
+      onPressed: state.isStunned || !canEnter
+          ? null
+          : () => context.dispatch(StartCombatAction(combatAction: monster)),
+      icon: CachedImage(assetPath: monster.media, size: 24),
+      label: Text('Fight ${monster.name}'),
     );
   }
 }
@@ -801,7 +840,8 @@ class _CombatAreaTile extends StatelessWidget {
               ),
           ],
         ),
-        initiallyExpanded: hasActiveMonster,
+        initiallyExpanded:
+            hasActiveMonster || area.monsterIds.contains(_lastMonsterId(state)),
         children: monsters
             .map(
               (monster) => _MonsterListTile(
@@ -1697,7 +1737,8 @@ class _SlayerAreaTile extends StatelessWidget {
               ),
           ],
         ),
-        initiallyExpanded: hasActiveMonster,
+        initiallyExpanded:
+            hasActiveMonster || area.monsterIds.contains(_lastMonsterId(state)),
         children: monsters
             .map(
               (monster) => _MonsterListTile(

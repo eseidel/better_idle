@@ -316,6 +316,10 @@ class PurchaseShopItemAction extends ReduxAction<GlobalState> {
 }
 
 /// Starts combat with a monster using the action system.
+/// The `GlobalState.selectedSkillActions` slot remembering the monster the
+/// player last started a fight with.
+const Skill lastMonsterSkill = Skill.combat;
+
 class StartCombatAction extends ReduxAction<GlobalState> {
   StartCombatAction({required this.combatAction, Random? random})
     : random = random ?? Random();
@@ -334,8 +338,11 @@ class StartCombatAction extends ReduxAction<GlobalState> {
     }
     final area = state.registries.monsterArea(combatAction.id.localId);
     if (area != null && !_canEnter(state, area)) return null;
-    // Start the combat action (this stops any other active action)
-    return state.startAction(combatAction, random: random);
+    // Start the combat action (this stops any other active action), and
+    // remember the monster so the combat page can offer it again.
+    return state
+        .startAction(combatAction, random: random)
+        .setSelectedSkillAction(lastMonsterSkill, combatAction.id.localId);
   }
 }
 
