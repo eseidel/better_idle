@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/input_items_row.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -23,7 +24,6 @@ class RunecraftingPage extends StatefulWidget {
 
 class _RunecraftingPageState extends State<RunecraftingPage>
     with SingleTickerProviderStateMixin {
-  RunecraftingAction? _selectedAction;
   TabController? _tabController;
   List<RunecraftingCategory>? _categories;
 
@@ -70,13 +70,7 @@ class _RunecraftingPageState extends State<RunecraftingPage>
       }
     }
 
-    // Default to first unlocked action if none selected
-    final unlockedActions = actions
-        .where((RunecraftingAction a) => skillLevel >= a.unlockLevel)
-        .toList();
-    final selectedAction =
-        _selectedAction ??
-        (unlockedActions.isNotEmpty ? unlockedActions.first : null);
+    final selectedAction = resolveSelectedAction(context.state, skill, actions);
 
     return GameScaffold(
       title: const Text('Runecrafting'),
@@ -108,9 +102,12 @@ class _RunecraftingPageState extends State<RunecraftingPage>
                         selectedAction: selectedAction,
                         skillLevel: skillLevel,
                         onSelectAction: (action) {
-                          setState(() {
-                            _selectedAction = action;
-                          });
+                          context.dispatch(
+                            SetSelectedSkillAction(
+                              skill: skill,
+                              actionId: action.id.localId,
+                            ),
+                          );
                         },
                       );
                     }).toList(),

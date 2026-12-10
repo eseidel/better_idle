@@ -6,6 +6,7 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
@@ -18,7 +19,6 @@ class SmithingPage extends StatefulWidget {
 }
 
 class _SmithingPageState extends State<SmithingPage> {
-  SmithingAction? _selectedAction;
   final Set<MelvorId> _collapsedCategories = {};
   final ScrollController _scrollController = ScrollController();
 
@@ -47,13 +47,7 @@ class _SmithingPageState extends State<SmithingPage> {
       }
     }
 
-    // Default to first unlocked action if none selected
-    final unlockedActions = actions
-        .where((SmithingAction a) => skillLevel >= a.unlockLevel)
-        .toList();
-    final selectedAction =
-        _selectedAction ??
-        (unlockedActions.isNotEmpty ? unlockedActions.first : null);
+    final selectedAction = resolveSelectedAction(context.state, skill, actions);
 
     return GameScaffold(
       title: const Text('Smithing'),
@@ -91,9 +85,12 @@ class _SmithingPageState extends State<SmithingPage> {
                     skill: skill,
                     skillLevel: skillLevel,
                     onSelect: (action) {
-                      setState(() {
-                        _selectedAction = action;
-                      });
+                      context.dispatch(
+                        SetSelectedSkillAction(
+                          skill: skill,
+                          actionId: action.id.localId,
+                        ),
+                      );
                       _scrollController.animateTo(
                         0,
                         duration: const Duration(milliseconds: 300),
