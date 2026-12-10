@@ -126,13 +126,25 @@ class FixedModifierSources {
           identical(a.modifiers, b.modifiers));
 }
 
-/// What a provider worked out for one modifier and query from its
-/// [FixedModifierSources]: the fixed total, and the conditionals that give
-/// the modifier, whose conditions are evaluated on each lookup.
-typedef ResolvedModifier = ({
-  num fixed,
-  List<ConditionalModifier> conditionals,
-});
+/// What providers sharing [FixedModifierSources] keep for one modifier and
+/// [query]: the [fixed] total (non-harmful agility obstacle entries
+/// included), and what each provider resolves on a lookup: the
+/// [conditionals] that give the modifier, whose conditions it evaluates,
+/// and the [harmfulObstacleEntries], which its obstacle mastery may halve.
+@immutable
+class ResolvedModifier {
+  const ResolvedModifier({
+    required this.query,
+    required this.fixed,
+    required this.conditionals,
+    required this.harmfulObstacleEntries,
+  });
+
+  final ModifierQuery query;
+  final num fixed;
+  final List<ConditionalModifier> conditionals;
+  final List<ObstacleModifierEntry> harmfulObstacleEntries;
+}
 
 /// What providers built from the same [FixedModifierSources] have worked
 /// out, by modifier name and query. The sources are immutable, so an entry
@@ -148,18 +160,29 @@ class ModifierValues {
   Set<MelvorId> get effectGroups => _sources.combatEffects.groups;
 
   // Nearly every lookup in a fight is unscoped or scoped to a skill only,
-  // in the provider's own realm, damage type and effect groups. Those are
-  // keyed by the skill's id string ('' for none), which is far cheaper to
-  // hash than the whole query, on the web most of all, where a string key
-  // is a plain property lookup.
-  final Map<String, Map<String, ResolvedModifier>> _bySkill = {};
+  // in the provider's own realm and effect groups. Those are kept by damage
+  // type, then keyed by the skill's id string ('' for none), which is far
+  // cheaper to hash than the whole query, on the web most of all, where a
+  // string key is a plain property lookup.
+  final List<Map<String, Map<String, ResolvedModifier>>> _bySkill = [
+    for (final _ in DamageType.values) {},
+  ];
   final Map<String, Map<ModifierQuery, ResolvedModifier>> _byQuery = {};
 
-  static String _skillKey(ModifierQuery query) => query.skillId?.fullId ?? '';
+  /// The entry for [name] asked about [skillId] alone (or nothing) for
+  /// [damageType], in the sources' realm and [effectGroups], or null if not
+  /// worked out yet.
+  ResolvedModifier? forSkill(
+    String name,
+    MelvorId? skillId,
+    DamageType damageType,
+  ) => _bySkill[damageType.index][name]?[skillId?.fullId ?? ''];
 
   /// The entry for [name] and [query], or null if not worked out yet.
   ResolvedModifier? lookup(String name, ModifierQuery query) {
-    if (_scopedToSkillOnly(query)) return _bySkill[name]?[_skillKey(query)];
+    if (_scopedToSkillOnly(query)) {
+      return forSkill(name, query.skillId, query.damageType);
+    }
     return _byQuery[name]?[query];
   }
 
@@ -169,7 +192,9 @@ class ModifierValues {
     ModifierQuery query,
     ResolvedModifier resolved,
   ) => _scopedToSkillOnly(query)
-      ? (_bySkill[name] ??= {})[_skillKey(query)] = resolved
+      ? (_bySkill[query.damageType.index][name] ??= {})[query.skillId?.fullId ??
+                ''] =
+            resolved
       : (_byQuery[name] ??= {})[query] = resolved;
 
   bool _scopedToSkillOnly(ModifierQuery query) =>
@@ -180,7 +205,6 @@ class ModifierValues {
       !query.anyCurrency &&
       query.subcategoryIds.isEmpty &&
       query.realm == _sources.realm &&
-      query.damageType == _sources.damageType &&
       identical(query.effectGroups, effectGroups);
 }
 
