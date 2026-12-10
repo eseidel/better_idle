@@ -2,10 +2,12 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart' hide Action;
 import 'package:logic/logic.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/skill_action_display.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -22,6 +24,7 @@ class FishingPage extends StatefulWidget {
 
 class _FishingPageState extends State<FishingPage> {
   final Set<String> _collapsedAreas = {};
+  Realm? _realm;
 
   @override
   Widget build(BuildContext context) {
@@ -30,16 +33,20 @@ class _FishingPageState extends State<FishingPage> {
     final skillState = state.skillState(skill);
     final skillLevel = skillState.skillLevel;
     final registries = state.registries;
+    final realms = state.realmsForSkill(skill);
+    final realm = _realm ??= initialRealm(state, skill);
 
-    // Get all fishing actions from registries.
-    final fishingActions = registries.fishing.actions;
+    // The fishing actions of the realm shown.
+    final fishingActions = registries.fishing.actions
+        .where((a) => a.placement.realm == realm)
+        .toList();
 
-    // Get all fishing areas from registries.
-    final fishingAreas = registries.fishingAreas;
+    // The fishing areas of the realm shown.
+    final fishingAreas = registries.fishingAreas.where((a) => a.realm == realm);
 
     // Default to first unlocked action if none selected.
     final unlockedActions = fishingActions
-        .where((FishingAction a) => skillLevel >= a.unlockLevel)
+        .where(state.meetsLevelRequirements)
         .toList();
 
     // Try to restore the last selected action from persisted state,
@@ -86,8 +93,14 @@ class _FishingPageState extends State<FishingPage> {
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(skillState: skillState),
-          const MasteryPoolProgress(skill: skill),
+          RealmSelector(
+            skill: skill,
+            realms: realms,
+            selected: realm,
+            onChanged: (realm) => setState(() => _realm = realm),
+          ),
+          SkillProgress(skillState: skillState, realm: realm),
+          MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
@@ -268,7 +281,9 @@ class _ActionList extends StatelessWidget {
               if (!isCollapsed)
                 ...actions.map((action) {
                   final isSelected = action.id == selectedAction?.id;
-                  final isUnlocked = skillLevel >= action.unlockLevel;
+                  final isUnlocked = context.state.meetsLevelRequirements(
+                    action,
+                  );
                   final durationText = action.isFixedDuration
                       ? _formatDuration(action.minDuration)
                       : '${_formatDuration(action.minDuration)} - '
@@ -295,7 +310,7 @@ class _ActionList extends StatelessWidget {
                             ),
                             const SkillImage(skill: Skill.fishing, size: 14),
                             Text(
-                              ' Level ${action.unlockLevel}',
+                              ' ${levelRequirementText(context.state, action)}',
                               style: const TextStyle(
                                 color: Style.textColorSecondary,
                               ),

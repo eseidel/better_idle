@@ -76,7 +76,10 @@ class RealmDefinition {
 
   /// The base game's realm. Melvor defines it in code, not data
   /// (`Game.defaultRealm`), and it is always unlocked.
-  static const melvor = RealmDefinition(realm: Realm.melvor, name: 'Melvor');
+  static const melvor = RealmDefinition(
+    realm: Realm.melvor,
+    name: 'Melvor Realm',
+  );
 
   final Realm realm;
 

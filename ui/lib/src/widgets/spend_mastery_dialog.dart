@@ -9,9 +9,16 @@ import 'package:ui/src/widgets/style.dart';
 /// A dialog that lets the player spend mastery pool XP to level up action
 /// mastery levels.
 class SpendMasteryDialog extends StatefulWidget {
-  const SpendMasteryDialog({required this.skill, super.key});
+  const SpendMasteryDialog({
+    required this.skill,
+    this.realm = Realm.melvor,
+    super.key,
+  });
 
   final Skill skill;
+
+  /// The realm whose pool is spent, on that realm's actions.
+  final Realm realm;
 
   @override
   State<SpendMasteryDialog> createState() => _SpendMasteryDialogState();
@@ -26,12 +33,18 @@ class _SpendMasteryDialogState extends State<SpendMasteryDialog> {
       converter: (store) => store.state,
       builder: (context, state) {
         final actions = state.registries
-            .masteryActionsForSkill(widget.skill)
+            .masteryActionsForSkill(widget.skill, realm: widget.realm)
             .where((a) => state.actionState(a.id).masteryLevel < 99)
             .toList();
         final skillState = state.skillState(widget.skill);
-        final maxPoolXp = state.masteryPoolCap(widget.skill);
-        final heldTokens = state.heldMasteryTokenCount(widget.skill);
+        final maxPoolXp = state.masteryPoolCap(
+          widget.skill,
+          realm: widget.realm,
+        );
+        // Mastery tokens fill the Melvor pool only.
+        final heldTokens = widget.realm == Realm.melvor
+            ? state.heldMasteryTokenCount(widget.skill)
+            : 0;
         final claimableTokens = state.claimableMasteryTokenCount(widget.skill);
 
         return AlertDialog(
@@ -43,7 +56,7 @@ class _SpendMasteryDialogState extends State<SpendMasteryDialog> {
               children: [
                 // Pool progress bar
                 MasteryPoolBar(
-                  currentXp: skillState.masteryPoolXp,
+                  currentXp: skillState.masteryPoolXpIn(widget.realm),
                   maxXp: maxPoolXp,
                 ),
                 const SizedBox(height: 12),
@@ -69,7 +82,11 @@ class _SpendMasteryDialogState extends State<SpendMasteryDialog> {
                               child: Text('Claim Tokens ($heldTokens)'),
                             ),
                           ),
-                        _SpreadButton(skill: widget.skill, state: state),
+                        _SpreadButton(
+                          skill: widget.skill,
+                          realm: widget.realm,
+                          state: state,
+                        ),
                       ],
                     ),
                     _IncrementSelector(
@@ -172,10 +189,11 @@ class _ActionMasteryRow extends StatelessWidget {
     final totalCost = isMaxLevel
         ? null
         : state.masteryLevelUpCostForLevels(action.id, actualLevels);
-    final pool = state.skillState(skill).masteryPoolXp;
+    final realm = action.placement.realm;
+    final pool = state.skillState(skill).masteryPoolXpIn(realm);
     final canAfford = totalCost != null && pool >= totalCost;
     final crossedCheckpoint = totalCost != null
-        ? state.masteryPoolCheckpointCrossed(skill, totalCost)
+        ? state.masteryPoolCheckpointCrossed(skill, totalCost, realm: realm)
         : null;
 
     // Green if affordable without crossing checkpoint, yellow if crossing,
@@ -200,6 +218,7 @@ class _ActionMasteryRow extends StatelessWidget {
       state,
       skill,
       actualLevels,
+      realm: realm,
     ).toStringAsFixed(1);
 
     return Padding(
@@ -360,14 +379,19 @@ class _SpendButton extends StatelessWidget {
 }
 
 class _SpreadButton extends StatelessWidget {
-  const _SpreadButton({required this.skill, required this.state});
+  const _SpreadButton({
+    required this.skill,
+    required this.realm,
+    required this.state,
+  });
   final Skill skill;
+  final Realm realm;
   final GlobalState state;
 
   @override
   Widget build(BuildContext context) {
     // Check if any spread is possible at all (spend all mode).
-    final anySpread = state.spreadMasteryPoolXp(skill);
+    final anySpread = state.spreadMasteryPoolXp(skill, realm: realm);
     return ElevatedButton(
       onPressed: anySpread != null ? () => _showSpreadOptions(context) : null,
       child: const Text('Distribute'),
@@ -379,12 +403,17 @@ class _SpreadButton extends StatelessWidget {
     final bonuses = state.registries.masteryPoolBonuses.forSkill(skill.id);
     final checkpoints = [
       if (bonuses != null)
-        for (final b in bonuses.bonuses.reversed) b.percent,
+        for (final b in bonuses.bonuses.reversed)
+          if (b.realm == realm) b.percent,
       0,
     ];
     final options = <({int floor, SpreadMasteryResult preview})>[];
     for (final floor in checkpoints) {
-      final preview = state.spreadMasteryPoolXp(skill, floorPercent: floor);
+      final preview = state.spreadMasteryPoolXp(
+        skill,
+        floorPercent: floor,
+        realm: realm,
+      );
       if (preview != null) {
         options.add((floor: floor, preview: preview));
       }
@@ -415,6 +444,7 @@ class _SpreadButton extends StatelessWidget {
                     state,
                     skill,
                     option.preview.levelsAdded,
+                    realm: realm,
                   ).toStringAsFixed(1);
                   return Text(
                     '+${option.preview.levelsAdded}'
@@ -435,7 +465,11 @@ class _SpreadButton extends StatelessWidget {
     ).then((floor) {
       if (floor != null && context.mounted) {
         context.dispatch(
-          SpreadMasteryPoolAction(skill: skill, floorPercent: floor),
+          SpreadMasteryPoolAction(
+            skill: skill,
+            floorPercent: floor,
+            realm: realm,
+          ),
         );
       }
     });

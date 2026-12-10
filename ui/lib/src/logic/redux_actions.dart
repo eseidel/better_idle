@@ -1311,13 +1311,24 @@ class SpendMasteryPoolAction extends ReduxAction<GlobalState> {
 
 /// Spreads mastery pool XP greedily across all actions in a skill.
 class SpreadMasteryPoolAction extends ReduxAction<GlobalState> {
-  SpreadMasteryPoolAction({required this.skill, this.floorPercent = 0});
+  SpreadMasteryPoolAction({
+    required this.skill,
+    this.floorPercent = 0,
+    this.realm = Realm.melvor,
+  });
   final Skill skill;
   final int floorPercent;
 
+  /// The realm whose pool and actions to spread over.
+  final Realm realm;
+
   @override
   GlobalState? reduce() {
-    final result = state.spreadMasteryPoolXp(skill, floorPercent: floorPercent);
+    final result = state.spreadMasteryPoolXp(
+      skill,
+      floorPercent: floorPercent,
+      realm: realm,
+    );
     return result?.state;
   }
 }

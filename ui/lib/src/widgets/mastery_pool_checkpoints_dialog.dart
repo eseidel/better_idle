@@ -5,19 +5,32 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
-/// A dialog that displays the mastery pool checkpoints for a skill.
+/// A dialog that displays a skill's mastery pool checkpoints in [realm].
 class MasteryPoolCheckpointsDialog extends StatelessWidget {
-  const MasteryPoolCheckpointsDialog({required this.skill, super.key});
+  const MasteryPoolCheckpointsDialog({
+    required this.skill,
+    this.realm = Realm.melvor,
+    super.key,
+  });
 
   final Skill skill;
+  final Realm realm;
 
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final bonuses = state.registries.masteryPoolBonuses.forSkill(skill.id);
+    final bonuses = state.registries.masteryPoolBonuses
+        .forSkill(skill.id)
+        ?.bonuses
+        .where((b) => b.realm == realm)
+        .toList();
     final skillState = state.skillState(skill);
-    final currentXp = skillState.masteryPoolXp;
-    final maxXp = maxMasteryPoolXpForSkill(state.registries, skill);
+    final currentXp = skillState.masteryPoolXpIn(realm);
+    final maxXp = maxMasteryPoolXpForSkill(
+      state.registries,
+      skill,
+      realm: realm,
+    );
     final currentPercent = maxXp > 0 ? (currentXp / maxXp) * 100 : 0.0;
 
     return AlertDialog(
@@ -35,14 +48,14 @@ class MasteryPoolCheckpointsDialog extends StatelessWidget {
       ),
       content: SizedBox(
         width: double.maxFinite,
-        child: bonuses == null || bonuses.bonuses.isEmpty
+        child: bonuses == null || bonuses.isEmpty
             ? const Text(
                 'No pool checkpoints available for this skill.',
                 style: TextStyle(color: Style.textColorSecondary),
               )
             : SingleChildScrollView(
                 child: _MasteryPoolCheckpointsTable(
-                  bonuses: bonuses.bonuses,
+                  bonuses: bonuses,
                   currentPercent: currentPercent,
                 ),
               ),
