@@ -145,9 +145,8 @@ class InventoryFull extends ReplanBoundary {
 
 /// Player died during thieving or combat.
 ///
-/// The boundary resolver handles recovery by attempting to re-equip lost items
-/// or food, then restarting the activity. Deaths may trigger replanning if
-/// recovery fails repeatedly.
+/// Death stops the activity, so closed-loop execution replans from the
+/// post-death state.
 @immutable
 class Death extends ReplanBoundary {
   const Death({this.actionId, this.lostItem, this.slotRolled});
@@ -182,7 +181,9 @@ class Death extends ReplanBoundary {
   bool get isExpected => true;
 
   @override
-  bool get causesReplan => false; // Boundary resolver handles recovery
+  // The rest of the plan assumed the activity kept running; replan from the
+  // post-death state.
+  bool get causesReplan => true;
 }
 
 /// Wait condition was satisfied (not a replan trigger, just completion).

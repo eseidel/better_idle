@@ -86,33 +86,38 @@ class MacroStep extends PlanStep {
 PlanExecutionResult executePlan(
   GlobalState state,
   Plan plan, {
-  Random? random,
-  bool verbose = false,
+  required Random random,
+  ExecutionContext context = ExecutionContext.defaultContext,
+  StepProgressCallback? onStepComplete,
+  bool stopAtReplanBoundary = false,
 })
 ```
 
-### Execution Loop
+Each step's `apply` runs the simulation (`consumeUntil`) until its wait
+condition holds or a boundary stops it. By default every step runs, which is
+an open-loop replay. With `stopAtReplanBoundary`, execution stops after the
+first step whose boundary `causesReplan`, because the rest of the plan was
+made for a state that no longer holds.
 
-```dart
-for (final step in plan.steps) {
-  switch (step) {
-    case InteractionStep(:final interaction):
-      // Apply immediately (0 ticks)
-      state = interaction.apply(state);
+### Closed-Loop Execution
 
-    case WaitStep(:final waitFor, :final plannedTicks):
-      // Run simulation until condition met
-      final result = consumeUntil(state, waitFor, random);
-      state = result.state;
-      actualTicks += result.ticks;
-      plannedTicks += step.plannedTicks;
+`solveWithReplanning` executes with `stopAtReplanBoundary: true` and replans
+from wherever execution stopped:
 
-    case MacroStep(:final macro):
-      // Execute macro with adaptive waiting
-      state = executeMacro(state, macro, random);
-  }
-}
-```
+- A boundary that invalidates the plan (`InputsDepleted`, `Death`,
+  `ActionUnavailable`, `NoProgressPossible`, ...) ends the segment at once.
+- A `WaitStep` whose expected action cannot start (its inputs never arrived)
+  returns `InputsDepleted` with zero ticks rather than waiting on whatever
+  else is running.
+- A wait that makes no progress for `stuckWindowFor(plannedTicks)` (three
+  times the step's estimate, between 5 minutes and 10 hours) returns
+  `NoProgressPossible`.
+- A plan that runs to the end without reaching the goal is replanned, as long
+  as it made progress.
+
+Planned ticks are reported from the plan: `ReplanExecutionResult.initialPlanTicks`
+is the first plan's estimate, made before anything ran, and each segment's
+`plannedTicks` covers only the steps that ran.
 
 ## Wait Conditions
 
@@ -306,11 +311,11 @@ class NoProgressPossible extends ReplanBoundary { ... }
 
 ### Typical Delta
 
-The delta between planned and actual ticks is usually small:
-- Positive delta: Took longer (bad luck, more deaths)
-- Negative delta: Took less time (good luck)
-
-For non-random actions (woodcutting, etc.), delta should be ~0.
+`dart run bin/solver_e2e.dart` prints planned against actual ticks for a
+standard set of goals; `test/solver/plan_vs_actual_test.dart` holds each to
+within 15% or marks it known-bad with an issue. Non-random gathering
+(woodcutting) is within 1%; consuming skills run 10-25% over their plans
+(#302).
 
 ## Plan Compression
 
@@ -342,20 +347,10 @@ This ensures reproducible results.
 
 ## Death Handling
 
-For thieving plans, deaths are expected:
-
-```dart
-// During planning
-plan.expectedDeaths = deathRate * totalTicks
-
-// During execution
-if (player.hp <= 0) {
-  totalDeaths++;
-  state = state.respawn();  // Reset HP, minor penalty
-}
-```
-
-The solver accounts for death overhead in rate calculations.
+`consumeUntil` returns a `Death` boundary when the player dies. `Death`
+causes a replan, so closed-loop execution re-solves from the post-death
+state, which restarts the activity. Respawning inside the step instead,
+without a replan per death, is tracked in #304.
 
 ## Pretty Printing
 

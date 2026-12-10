@@ -197,30 +197,35 @@ class WaitStep extends PlanStep {
     if (expectedAction != null && waitState.currentActionId != expectedAction) {
       // Check if we can start the expected action (inputs available)
       final action = state.registries.actionById(expectedAction!);
-      if (state.canStartAction(action)) {
-        try {
-          waitState = applyInteraction(
-            waitState,
-            SwitchActivity(expectedAction!),
-            random: random,
-          );
-        } on Exception catch (e) {
-          return StepResult(
-            state: state,
-            boundary: NoProgressPossible(
-              reason: 'Cannot start expected action: $e',
-            ),
-          );
-        }
+      // The plan assumed this action could run. If it can't (its inputs
+      // never arrived), waiting would make no progress, so stop here and
+      // let the caller replan from the real state.
+      if (!state.canStartAction(action)) {
+        return StepResult(state: state, boundary: _cannotStart(state, action));
       }
-      // If we can't start expectedAction (inputs depleted), just continue
-      // with whatever action is currently running. The wait will complete
-      // and a replan will occur at the next boundary. This is better than
-      // immediately triggering a replan which may cause loops.
+      try {
+        waitState = applyInteraction(
+          waitState,
+          SwitchActivity(expectedAction!),
+          random: random,
+        );
+      } on Exception catch (e) {
+        return StepResult(
+          state: state,
+          boundary: NoProgressPossible(
+            reason: 'Cannot start expected action: $e',
+          ),
+        );
+      }
     }
 
     // Run until the wait condition is satisfied
-    final result = consumeUntil(waitState, waitFor, random: random);
+    final result = consumeUntil(
+      waitState,
+      waitFor,
+      random: random,
+      maxTicks: stuckWindowFor(deltaTicks),
+    );
 
     // Check for material boundary after waiting (mid-step stopping)
     if (watchSet != null) {
@@ -261,6 +266,19 @@ class WaitStep extends PlanStep {
   String toString() => 'WaitStep($deltaTicks ticks, ${waitFor.describe()})';
 }
 
+/// The boundary for a planned action that [state] cannot start: the first
+/// input it is short of, or [ActionUnavailable] if it has none missing.
+ReplanBoundary _cannotStart(GlobalState state, Action action) {
+  if (action is SkillAction) {
+    for (final MapEntry(key: itemId, value: count) in action.inputs.entries) {
+      if (countItem(state, itemId) < count) {
+        return InputsDepleted(actionId: action.id, missingItemId: itemId);
+      }
+    }
+  }
+  return ActionUnavailable(actionId: action.id, reason: 'cannot start');
+}
+
 /// A step that represents executing a macro (train skill until boundary/goal).
 ///
 /// Macros are high-level planning primitives that span many ticks and
@@ -295,6 +313,7 @@ class MacroStep extends PlanStep {
       boundaries: boundaries,
       watchSet: watchSet,
       segmentSellPolicy: segmentSellPolicy,
+      stuckWindowTicks: stuckWindowFor(deltaTicks),
     );
     return macro.execute(context);
   }
@@ -1218,6 +1237,7 @@ class PlanExecutionResult {
     required this.totalDeaths,
     required this.actualTicks,
     required this.plannedTicks,
+    required this.stepsExecuted,
     this.boundariesHit = const [],
   });
 
@@ -1231,8 +1251,13 @@ class PlanExecutionResult {
   /// Actual ticks elapsed during execution.
   final int actualTicks;
 
-  /// Planned ticks from the solver (for comparison).
+  /// Ticks the plan expected for the steps that ran (all of them unless
+  /// execution stopped at a replan boundary), for comparison with
+  /// [actualTicks].
   final int plannedTicks;
+
+  /// How many of the plan's steps ran before execution stopped.
+  final int stepsExecuted;
 
   /// All replan boundaries encountered during execution.
   ///

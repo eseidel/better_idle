@@ -81,13 +81,13 @@ final Map<String, _Expectation> _expectations = {
   'Cook 30': const _KnownBad(302, _Reaches()),
   'Smith 2': const _KnownBad(303, _Reaches()),
   'Smith 30': const _Reaches(),
-  // Open-loop execution: a step whose switch never took waits hours.
-  'WC 50 + FM 50': const _KnownBad(300, _Reaches()),
+  // The first plan is worse than what replanning finds (-18%).
+  'WC 50 + FM 50': const _KnownBad(321, _Reaches()),
   // Deaths end the macro instead of respawning.
   'Thieving 30': const _KnownBad(304, _Reaches()),
   // Needs Farming (#305); failing fast with the reason is right for now.
   'Herblore 20': const _FailsFast('Garum Herb'),
-  'WC 20 + Fish 20 + Cook 20': const _KnownBad(300, _Reaches()),
+  'WC 20 + Fish 20 + Cook 20': const _Reaches(),
   // Zero-rate subgoal is skipped, so the search runs to the node cap.
   'Thieving 4 + Fletch 3 + Herb 5': const _KnownBad(
     301,

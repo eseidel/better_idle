@@ -29,6 +29,7 @@ class MacroExecuteContext {
     this.boundaries,
     this.watchSet,
     this.segmentSellPolicy,
+    this.stuckWindowTicks,
   });
 
   /// Current game state before execution.
@@ -48,4 +49,8 @@ class MacroExecuteContext {
 
   /// Sell policy for handling inventory full during execution.
   final SellPolicy? segmentSellPolicy;
+
+  /// How long a wait may go without progress before it is stuck; see
+  /// `stuckWindowFor`. Null uses the `consumeUntil` default.
+  final int? stuckWindowTicks;
 }

@@ -203,17 +203,24 @@ SellPolicy? _findSegmentSellPolicy(Plan plan, int stepIndex) {
 /// The [context] provides default policies for execution. If not provided,
 /// uses [ExecutionContext.defaultContext] which has a SellAllPolicy default.
 /// Segment markers in the plan can override the context's defaults.
+///
+/// With [stopAtReplanBoundary], execution stops after the first step whose
+/// boundary [ReplanBoundary.causesReplan]: the rest of the plan was made for
+/// a state that no longer holds, so running it wastes time. Without it,
+/// every step runs, which is what the CLI's open-loop replay wants.
 PlanExecutionResult executePlan(
   GlobalState originalState,
   Plan plan, {
   required Random random,
   ExecutionContext context = ExecutionContext.defaultContext,
   StepProgressCallback? onStepComplete,
+  bool stopAtReplanBoundary = false,
 }) {
   var state = originalState;
   var totalDeaths = 0;
   var actualTicks = 0;
   var plannedTicks = 0;
+  var stepsExecuted = 0;
   final boundariesHit = <ReplanBoundary>[];
 
   // Compute boundaries once for macro execution
@@ -253,6 +260,7 @@ PlanExecutionResult executePlan(
       totalDeaths += result.deaths;
       actualTicks += result.ticksElapsed;
       plannedTicks += stepPlannedTicks;
+      stepsExecuted++;
 
       // Report progress if callback provided
       if (onStepComplete != null) {
@@ -271,8 +279,10 @@ PlanExecutionResult executePlan(
       }
 
       // Collect boundary if one was hit
-      if (result.boundary != null) {
-        boundariesHit.add(result.boundary!);
+      final boundary = result.boundary;
+      if (boundary != null) {
+        boundariesHit.add(boundary);
+        if (stopAtReplanBoundary && boundary.causesReplan) break;
       }
     } catch (e) {
       // Rethrow with context for debugging, print is needed for visibility
@@ -285,7 +295,8 @@ PlanExecutionResult executePlan(
     finalState: state,
     totalDeaths: totalDeaths,
     actualTicks: actualTicks,
-    plannedTicks: plan.totalTicks,
+    plannedTicks: plannedTicks,
+    stepsExecuted: stepsExecuted,
     boundariesHit: boundariesHit,
   );
 }
@@ -494,6 +505,10 @@ class ReplanExecutionResult {
 
   /// Whether the goal was reached.
   bool get goalReached => terminatingBoundary == null;
+
+  /// Ticks the first plan expected to take to reach the goal, before any
+  /// execution; null if the solver found no plan.
+  int? get initialPlanTicks => segments.firstOrNull?.planTotalTicks;
 }
 
 /// Result of a single segment execution during replanning.
@@ -505,15 +520,22 @@ class ReplanSegmentResult {
     required this.actualTicks,
     required this.deaths,
     required this.triggeredReplan,
+    this.planTotalTicks = 0,
     this.replanBoundary,
     this.sellPolicy,
     this.profile,
   });
 
-  /// The steps in this segment (for inspection/replay).
+  /// The steps that ran in this segment, up to the boundary that stopped
+  /// it (for inspection/replay).
   final List<PlanStep> steps;
 
-  /// Ticks the solver planned for this segment.
+  /// Ticks the whole plan expected, as the solver produced it. Zero for
+  /// recovery segments, which have no plan.
+  final int planTotalTicks;
+
+  /// Ticks the plan expected for the steps that ran before a boundary
+  /// stopped them; compare with [actualTicks].
   final int plannedTicks;
 
   /// Ticks the segment actually took during execution.

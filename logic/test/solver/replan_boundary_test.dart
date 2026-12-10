@@ -77,9 +77,9 @@ void main() {
       expect(boundary.isExpected, isTrue);
     });
 
-    test('causesReplan is false', () {
+    test('causesReplan is true', () {
       const boundary = Death();
-      expect(boundary.causesReplan, isFalse);
+      expect(boundary.causesReplan, isTrue);
     });
   });
 

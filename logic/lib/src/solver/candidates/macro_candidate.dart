@@ -421,11 +421,17 @@ class TrainSkillUntil extends MacroCandidate {
         waitFor,
         context.random,
         context.watchSet!,
+        maxTicks: context.stuckWindowTicks,
       );
     }
 
     // Simple execution without boundary checking
-    final result = consumeUntil(state, waitFor, random: context.random);
+    final result = consumeUntil(
+      state,
+      waitFor,
+      random: context.random,
+      maxTicks: context.stuckWindowTicks,
+    );
     return StepResult(
       state: result.state,
       ticksElapsed: result.ticksElapsed,
@@ -596,7 +602,12 @@ class AcquireItem extends MacroCandidate {
       quantity,
       startCount: startCount,
     );
-    final result = consumeUntil(state, waitFor, random: context.random);
+    final result = consumeUntil(
+      state,
+      waitFor,
+      random: context.random,
+      maxTicks: context.stuckWindowTicks,
+    );
 
     return StepResult(
       state: result.state,
@@ -897,6 +908,7 @@ class EnsureStock extends MacroCandidate {
         state,
         WaitForInventoryAtLeast(itemId, minTotal),
         random: context.random,
+        maxTicks: context.stuckWindowTicks,
       );
 
       state = result.state;
@@ -1052,7 +1064,12 @@ class ProduceItem extends MacroCandidate {
         );
       }
 
-      final result = consumeUntil(state, waitFor, random: context.random);
+      final result = consumeUntil(
+        state,
+        waitFor,
+        random: context.random,
+        maxTicks: context.stuckWindowTicks,
+      );
 
       state = result.state;
       totalTicks += result.ticksElapsed;

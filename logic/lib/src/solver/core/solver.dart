@@ -1921,22 +1921,29 @@ ReplanExecutionResult solveWithReplanning(
     final plan = success.plan;
 
     // Execute the plan
-    final execResult = executePlan(currentState, plan, random: random);
+    // Closed loop: stop at the first boundary that invalidates the plan.
+    final execResult = executePlan(
+      currentState,
+      plan,
+      random: random,
+      stopAtReplanBoundary: true,
+    );
 
     final triggeringBoundary = execResult.boundariesHit.lastOrNull;
     final isGoalReached = goal.isSatisfied(execResult.finalState);
 
-    // WaitConditionSatisfied normally means goal reached, but XP estimate
-    // drift from random variation can cause it to fire early.
-    final goalMissedAfterSatisfaction =
-        triggeringBoundary is WaitConditionSatisfied && !isGoalReached;
+    // A plan that ran to the end without reaching the goal (expected-value
+    // drift, e.g. a wait satisfied by an XP estimate) is replanned from where
+    // it got to, as long as it made progress.
+    final ranOutShort = !isGoalReached && execResult.actualTicks > 0;
 
-    final needsReplan = goalMissedAfterSatisfaction || execResult.causesReplan;
+    final needsReplan = ranOutShort || execResult.causesReplan;
 
     // Record segment result with steps, sellPolicy, and profile
     segments.add(
       ReplanSegmentResult(
-        steps: plan.steps,
+        steps: plan.steps.sublist(0, execResult.stepsExecuted),
+        planTotalTicks: plan.totalTicks,
         plannedTicks: execResult.plannedTicks,
         actualTicks: execResult.actualTicks,
         deaths: execResult.totalDeaths,
@@ -1971,7 +1978,8 @@ ReplanExecutionResult solveWithReplanning(
       return context.toResult(finalState: currentState, segments: segments);
     }
 
-    // If no replan needed, something is wrong (plan should reach goal)
+    // A plan that neither reached the goal nor moved time forward would
+    // replan into the same state forever.
     if (!needsReplan) {
       context = context.afterSegment(
         ticksElapsed: execResult.actualTicks,
@@ -1981,7 +1989,7 @@ ReplanExecutionResult solveWithReplanning(
         finalState: currentState,
         segments: segments,
         terminatingBoundary: const NoProgressPossible(
-          reason: 'Plan completed without reaching goal and no replan needed',
+          reason: 'Plan made no progress toward the goal',
         ),
       );
     }
