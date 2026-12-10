@@ -174,11 +174,54 @@ void main() {
       );
       expect(
         town()
+            .addCurrency(Currency.gp, GlobalState.worshipChangeCost)
             .selectWorship(const MelvorId('melvorF:Glacia'))
             .township
             .worshipId,
         const MelvorId('melvorF:Glacia'),
       );
+    });
+  });
+
+  // Melvor: township.js `confirmChangeOfWorship` removes WORSHIP_CHANGE_COST
+  // (50M GP); the first choice of deity (`confirmWorship`) is free.
+  group('changing deity', () {
+    const glacia = MelvorId('melvorF:Glacia');
+
+    test('the first deity is free', () {
+      final fresh = GlobalState.test(
+        testRegistries,
+        township: TownshipState(registry: registry),
+      );
+      expect(fresh.cannotSelectWorshipReason(_aeris), isNull);
+      final chosen = fresh.selectWorship(_aeris);
+      expect(chosen.township.worshipId, _aeris);
+      expect(chosen.gp, 0);
+    });
+
+    test('re-selecting the current deity is free', () {
+      expect(town().cannotSelectWorshipReason(_aeris), isNull);
+      expect(town().selectWorship(_aeris).gp, 0);
+    });
+
+    test('changing costs 50M GP', () {
+      expect(GlobalState.worshipChangeCost, 50000000);
+      final rich = town().addCurrency(
+        Currency.gp,
+        GlobalState.worshipChangeCost + 7,
+      );
+      final changed = rich.selectWorship(glacia);
+      expect(changed.township.worshipId, glacia);
+      expect(changed.gp, 7);
+    });
+
+    test('changing is refused without the GP', () {
+      final poor = town().addCurrency(
+        Currency.gp,
+        GlobalState.worshipChangeCost - 1,
+      );
+      expect(poor.cannotSelectWorshipReason(glacia), contains('GP'));
+      expect(() => poor.selectWorship(glacia), throwsStateError);
     });
   });
 }
