@@ -1533,18 +1533,13 @@ bool completeAction(
     }
   }
 
-  // firemakingLogCurrencyGain: grant GP from burning logs.
   if (action is FiremakingAction) {
-    final pct = modifierProvider.firemakingLogCurrencyGain(
-      currency: Currency.gp,
+    final earned = firemakingLogCurrency(
+      modifierProvider,
+      action,
+      registries.items.byId(action.logId),
     );
-    if (pct > 0) {
-      final logItem = registries.items.byId(action.logId);
-      final gpGained = (logItem.sellsFor * pct / 100.0).round();
-      if (gpGained > 0) {
-        builder.addCurrency(Currency.gp, gpGained);
-      }
-    }
+    if (earned.amount > 0) builder.addCurrency(earned.currency, earned.amount);
   }
 
   // Roll for summoning mark discovery
