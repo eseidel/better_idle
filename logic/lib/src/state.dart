@@ -4084,8 +4084,8 @@ class GlobalState {
       intervalWithModifiers(action, ticks, skillModifiers(action));
 
   /// [baseTicks], one roll of [action]'s duration, with skillInterval (and
-  /// Cartography's intervals) and flatSkillInterval applied: at least one
-  /// tick.
+  /// Cartography's intervals) and flatSkillInterval applied: at least 250ms
+  /// (`Skill.modifyInterval`), which our 100ms ticks round up to 300ms.
   int intervalWithModifiers(
     SkillAction action,
     Tick baseTicks,
@@ -4119,7 +4119,7 @@ class GlobalState {
         100.0;
 
     final result = baseTicks * (1.0 + percentPoints / 100.0) + flatTicks;
-    return result.round().clamp(1, double.maxFinite.toInt());
+    return max(msToTicks(_minimumIntervalMs), result.round());
   }
 
   /// Stops the active action. Leaving a live fight counts as running away
