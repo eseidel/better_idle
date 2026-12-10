@@ -109,6 +109,8 @@ testScreen('tapping a tree starts it', (t) async {
   screen remembers selections, sorts and filters when the player leaves and
   comes back (the game should remember, unlike Melvor).
 - `size: UiTester.wide` gives the desktop layout (sidebar, details panels).
+- Onboarding tips (`ui/lib/src/widgets/onboarding.dart`) are off in the
+  harness; pass `tips: true` to test them.
 - Layout overflows are ignored (the test font is wider than the real one);
   pass `strictLayout: true` to make them fail.
 - Finders match on visible text, so prefer `find.text` / `find.widgetWithText`.

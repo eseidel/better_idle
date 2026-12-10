@@ -12,6 +12,7 @@ import 'package:ui/src/widgets/game_app_bar.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/navigation_drawer.dart';
+import 'package:ui/src/widgets/onboarding.dart';
 import 'package:ui/src/widgets/open_result_dialog.dart';
 import 'package:ui/src/widgets/openable_contents_dialog.dart';
 import 'package:ui/src/widgets/readable_dialog.dart';
@@ -236,6 +237,7 @@ class _BankPageState extends State<BankPage> {
 
     final gridColumn = Column(
       children: [
+        if (!_isSelectionMode) const GettingStartedCard(),
         if (!_isSelectionMode)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
