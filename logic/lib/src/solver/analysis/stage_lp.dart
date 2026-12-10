@@ -329,10 +329,16 @@ StageLpSolution? solveStageLp(
     _CurrencyRow(:final currency) => -state.currency(currency).toDouble(),
   };
 
-  final result = solveCoveringLp(
+  final rowIndex = {for (var i = 0; i < rowList.length; i++) rowList[i]: i};
+  final result = solveSparseCoveringLp(
     costs: [for (final c in columns) c.cost],
-    rows: [
-      for (final row in rowList) [for (final c in columns) c.entries[row] ?? 0],
+    columns: [
+      for (final c in columns)
+        {
+          // An item only made, never used, has no row.
+          for (final MapEntry(key: row, value: v) in c.entries.entries)
+            if (v != 0) ?rowIndex[row]: v,
+        },
     ],
     demands: [for (final row in rowList) demand(row)],
   );
