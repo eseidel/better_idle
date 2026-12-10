@@ -850,7 +850,7 @@ class _MonsterListTile extends StatelessWidget {
           children: [
             Text('Lvl ${monster.combatLevel} • '),
             const SkillImage(skill: Skill.hitpoints, size: 14),
-            Text(' ${monster.maxHp}'),
+            Text(' ${MonsterCombatStats.fromAction(monster).maxHitpoints}'),
           ],
         ),
         trailing: isActive
@@ -1198,7 +1198,8 @@ class _MonsterCard extends StatelessWidget {
 
   Widget _buildActive(BuildContext context) {
     final state = context.state;
-    final currentHp = combatState?.monsterHp ?? action.maxHp;
+    final maxHp = state.enemyMaxHitpoints(action);
+    final currentHp = combatState?.monsterHp ?? maxHp;
     final effects = combatState?.effects.monster ?? CombatantEffects.none;
     final effectRegistry = state.registries.combatEffects;
     final monsterStats = MonsterCombatStats.withEffects(
@@ -1248,10 +1249,10 @@ class _MonsterCard extends StatelessWidget {
         const SizedBox(height: 8),
         HpBar(
           currentHp: currentHp,
-          maxHp: action.maxHp,
+          maxHp: maxHp,
           color: Style.monsterHpBarColor,
         ),
-        Text('HP: $currentHp / ${action.maxHp}'),
+        Text('HP: $currentHp / $maxHp'),
         ActiveEffectsRow(effects: effects, registry: effectRegistry),
         const SizedBox(height: 8),
         AttackBar(

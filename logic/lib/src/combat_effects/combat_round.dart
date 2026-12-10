@@ -55,6 +55,7 @@ class CombatRound {
         EffectContributions.of(effects.monster, registry),
       ),
       areaPassives: areaPassives,
+      opponentType: state.attackStyle.combatType,
     );
     battle = EffectBattle(
       registry: registry,
