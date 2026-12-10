@@ -2950,6 +2950,8 @@ class GlobalState {
     return [effect.enemyPassive(area, magnitude)];
   }
 
+  static const _runicRuinsId = MelvorId('melvorF:Runic_Ruins');
+
   /// The current fight's slayer area effect, if it does anything at the
   /// magnitude left after the player's flatSlayerAreaEffectNegation.
   ///
@@ -2962,6 +2964,9 @@ class GlobalState {
 
     final area = registries.slayer.areas.byId(areaId);
     if (area == null) return null;
+    // Runic Ruins' effect spares magic users (BaseManager.computeAreaEffects
+    // checks the area by id).
+    if (area.id == _runicRuinsId && attackStyle.isMagic) return null;
 
     final effect = area.areaEffect;
     if (effect == null || effect.isEmpty) return null;
