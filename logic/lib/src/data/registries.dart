@@ -525,7 +525,7 @@ class Registries {
   late final Map<Skill, List<Masterable>> _masteryActionsForSkill = () {
     final map = <Skill, List<Masterable>>{};
     for (final action in allActions) {
-      if (action is Masterable) {
+      if (action is Masterable && action.hasMastery) {
         (map[action.skill] ??= []).add(action);
       }
     }

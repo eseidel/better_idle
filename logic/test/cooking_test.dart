@@ -297,6 +297,23 @@ void main() {
       // Shrimp has a perfect cook variant
       expect(shrimpRecipe.perfectCookId, isNotNull);
     });
+
+    test('Lemon Cake has no mastery and earns none', () {
+      // Melvor marks it noMastery; Cooking leaves it out of its mastery
+      // totals and gives it no mastery XP (Cooking.addMasteryXPReward).
+      final lemonCake = testRegistries
+          .actionsForSkill(Skill.cooking)
+          .whereType<CookingAction>()
+          .firstWhere((a) => a.name == 'Lemon Cake');
+      expect(lemonCake.hasMastery, isFalse);
+      expect(shrimpRecipe.hasMastery, isTrue);
+      expect(
+        testRegistries.masteryActionsForSkill(Skill.cooking),
+        isNot(contains(lemonCake)),
+      );
+      final state = GlobalState.test(testRegistries);
+      expect(state.masteryXpPerAction(lemonCake), 0);
+    });
   });
 
   group('CookingActivity', () {

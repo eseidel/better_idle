@@ -83,6 +83,7 @@ class CookingAction extends SkillAction {
     required this.categoryId,
     required this.subcategoryId,
     required this.baseQuantity,
+    this.hasMastery = true,
     super.subcategoryIds,
     super.placement,
   }) : super(skill: Skill.cooking);
@@ -143,6 +144,7 @@ class CookingAction extends SkillAction {
       categoryId: categoryId,
       subcategoryId: subcategoryId,
       baseQuantity: baseQuantity,
+      hasMastery: json['noMastery'] != true,
       subcategoryIds: {?subcategoryId},
       placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
@@ -154,6 +156,9 @@ class CookingAction extends SkillAction {
 
   @override
   bool get masteryChargesModifiedInterval => false;
+
+  @override
+  final bool hasMastery;
 
   /// The Melvor product ID (e.g., "melvorD:Shrimp").
   final MelvorId productId;

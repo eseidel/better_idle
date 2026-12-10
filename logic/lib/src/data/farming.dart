@@ -258,6 +258,9 @@ class FarmingCrop extends Action implements Masterable {
   int get growthTicks => ticksFromDuration(growthDuration);
 
   @override
+  bool get hasMastery => true;
+
+  @override
   String toString() => 'FarmingCrop($name)';
 }
 

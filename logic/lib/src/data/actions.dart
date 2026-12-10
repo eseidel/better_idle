@@ -253,6 +253,11 @@ abstract interface class Masterable implements Action {
   /// The realm the action belongs to and the abyssal level and XP it asks
   /// for and grants.
   RealmPlacement get placement;
+
+  /// Whether this action has mastery. One Melvor marks `noMastery` (Cooking's
+  /// Lemon Cake) earns no mastery XP and is left out of the skill's mastery
+  /// totals (`Cooking.computeTotalMasteryActions`).
+  bool get hasMastery;
 }
 
 /// Artisan skills charge a flat mastery action time regardless of how long
@@ -348,6 +353,9 @@ class SkillAction extends Action implements Masterable {
   /// skills do (`masteryModifiedInterval` is their `actionInterval`), rather
   /// than the fixed [masteryActionTime] the artisan skills charge.
   bool get masteryChargesModifiedInterval => true;
+
+  @override
+  bool get hasMastery => true;
 
   /// Function that returns drops for this action based on recipe selection.
   final List<Droppable> Function(SkillAction action, RecipeSelection selection)
