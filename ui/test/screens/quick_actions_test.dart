@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/equipment_slots.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -103,5 +104,25 @@ void main() {
     // Buying again defaults to the same quantity.
     await t.tap(row);
     expect(find.text('Buy 100'), findsOneWidget);
+  });
+
+  testScreen('a skill page equips gear in two taps', (t) async {
+    final amulet = t.registries.items.byName('Amulet of Fishing');
+    await t.pumpRoute(
+      '/fishing',
+      t.state(
+        inventory: Inventory.fromItems(t.registries.items, [
+          ItemStack(amulet, count: 1),
+        ]),
+      ),
+    );
+
+    await t.tap(find.byTooltip('Quick Equip'));
+    await t.tap(find.text('Amulet of Fishing'));
+    expect(t.store.state.equipment.gearInSlot(EquipmentSlot.amulet), amulet);
+
+    // The full equipment grid is one more tap away from the same dialog.
+    await t.tap(find.widgetWithText(TextButton, 'Equipment'));
+    expect(find.byType(EquipmentGrid), findsOneWidget);
   });
 }

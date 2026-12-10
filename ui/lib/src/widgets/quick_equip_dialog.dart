@@ -2,8 +2,10 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/equipment_slots.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/summon_equip_dialog.dart';
 
 /// Shows a dialog for quickly equipping items relevant to a skill.
 void showQuickEquipDialog(BuildContext context, Skill skill) {
@@ -101,6 +103,18 @@ class QuickEquipDialog extends StatelessWidget {
               ),
       ),
       actions: [
+        TextButton(
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => const EquipmentGridDialog(),
+          ),
+          child: const Text('Equipment'),
+        ),
+        if (hasSummonContent(state, skill))
+          TextButton(
+            onPressed: () => showSummonEquipDialog(context, skill),
+            child: const Text('Summons'),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
