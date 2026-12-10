@@ -1234,11 +1234,19 @@ extension CombatModifierHelpers on ModifierAccessors {
   /// - [damageDealtToBosses] - bonus vs bosses (when [isBoss] is true)
   /// - [damageDealtToSlayerTasks] - bonus vs slayer task monsters
   ///   (when [isFightingSlayerTask] is true)
+  /// - [damageDealtToMonstersInArea] scoped to [areaCategoryId], the
+  ///   category of the area being fought in (null outside one)
+  ///
+  /// Player.getDamageModifiers in player.js.
   int totalDamageDealtModifier({
     required bool isBoss,
     required bool isFightingSlayerTask,
+    required MelvorId? areaCategoryId,
   }) {
     var modifier = damageDealt + damageDealtToAllMonsters;
+    if (areaCategoryId != null) {
+      modifier += damageDealtToMonstersInArea(categoryId: areaCategoryId);
+    }
     if (isBoss) {
       modifier += damageDealtToBosses;
     }

@@ -2896,30 +2896,48 @@ class GlobalState {
   bool get fightAreaRequirementsMet {
     final activity = activeActivity;
     if (activity is! CombatActivity) return true;
-    final CombatZone? zone;
-    switch (activity.context) {
-      case MonsterCombatContext(:final monsterId):
-        zone = registries.monsterArea(monsterId);
-      case SlayerAreaCombatContext(:final slayerAreaId):
-        zone = registries.slayer.areas.byId(slayerAreaId);
-      case SequenceCombatContext(
-        sequenceType: SequenceType.dungeon,
-        :final sequenceId,
-      ):
-        zone = registries.combat.dungeons.byId(sequenceId);
-      case SequenceCombatContext(
-        sequenceType: SequenceType.stronghold,
-        :final sequenceId,
-        :final strongholdTier,
-      ):
-        final stronghold = registries.combat.strongholds.byId(sequenceId);
-        if (missingStrongholdTierItems(stronghold, strongholdTier).isNotEmpty) {
-          return false;
-        }
-        zone = stronghold;
+    final zone = fightZone;
+    if (activity.context case SequenceCombatContext(:final strongholdTier)
+        when zone is Stronghold &&
+            missingStrongholdTierItems(zone, strongholdTier).isNotEmpty) {
+      return false;
     }
     return zone == null || meetsEntryRequirements(zone);
   }
+
+  /// Where the current fight is: its slayer area, dungeon or stronghold,
+  /// or for a lone monster the area it is fought in
+  /// ([Registries.monsterArea]). Null when not fighting, or for a monster
+  /// fought outside any area.
+  CombatZone? get fightZone {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return null;
+    return switch (activity.context) {
+      MonsterCombatContext(:final monsterId) => registries.monsterArea(
+        monsterId,
+      ),
+      SlayerAreaCombatContext(:final slayerAreaId) =>
+        registries.slayer.areas.byId(slayerAreaId),
+      SequenceCombatContext(
+        sequenceType: SequenceType.dungeon,
+        :final sequenceId,
+      ) =>
+        registries.combat.dungeons.byId(sequenceId),
+      SequenceCombatContext(
+        sequenceType: SequenceType.stronghold,
+        :final sequenceId,
+      ) =>
+        registries.combat.strongholds.byId(sequenceId),
+    };
+  }
+
+  /// The category of the current fight's area ([fightZone]), which scopes
+  /// `damageDealtToMonstersInArea`. Null outside an area, as in Melvor,
+  /// whose `BaseManager.areaModQuery` is empty with no selected area.
+  MelvorId? get fightAreaCategoryId => switch (fightZone) {
+    final zone? => registries.combat.areaCategories.categoryOf(zone.id),
+    null => null,
+  };
 
   /// Throws [StateError] unless the player meets [zone]'s entry
   /// requirements.

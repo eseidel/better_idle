@@ -2481,9 +2481,9 @@ int _adjustedCombatCurrency(
           multiplier: combatModifiers.critMultiplier,
           random: random,
         );
-        // damageDealt, damageDealtToAllMonsters, damageDealtToBosses and
-        // damageDealtToSlayerTasks, plus the monster's damageTaken (a
-        // stun's +30%).
+        // damageDealt, damageDealtToAllMonsters, damageDealtToBosses,
+        // damageDealtToSlayerTasks and damageDealtToMonstersInArea, plus
+        // the monster's damageTaken (a stun's +30%).
         var damage = CombatCalculator.playerHitDamage(
           baseDamage,
           triangle: triangleModifiers,
@@ -2492,6 +2492,7 @@ int _adjustedCombatCurrency(
               combatModifiers.totalDamageDealtModifier(
                 isBoss: action.isBoss,
                 isFightingSlayerTask: combatContext.isFightingSlayerTask,
+                areaCategoryId: builder.state.fightAreaCategoryId,
               ) +
               round.monster.modifier('damageTaken'),
         );
@@ -3093,6 +3094,7 @@ int _adjustedCombatCurrency(
               defenceModifiers.totalDamageDealtModifier(
                 isBoss: action.isBoss,
                 isFightingSlayerTask: combatCtx.isFightingSlayerTask,
+                areaCategoryId: builder.state.fightAreaCategoryId,
               ) +
               round.monster.modifier('damageTaken'),
           resistance: pStats.damageReductionAgainst(action.attackType),

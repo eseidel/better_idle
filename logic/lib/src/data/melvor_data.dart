@@ -210,11 +210,9 @@ class MelvorData {
     // Melvor lists areas in their category's order, which the data packages
     // patch (melvorFull slots its dungeons between the demo's), not in the
     // order the files define them.
-    final areaOrder = parseCombatAreaOrder(dataFiles);
+    final areaCategories = parseCombatAreaCategories(dataFiles);
     int byAreaOrder(MelvorId a, MelvorId b) =>
-        (areaOrder[a] ?? areaOrder.length).compareTo(
-          areaOrder[b] ?? areaOrder.length,
-        );
+        areaCategories.orderOf(a).compareTo(areaCategories.orderOf(b));
     mergeSort(combatAreas, compare: (a, b) => byAreaOrder(a.id, b.id));
     mergeSort(dungeons, compare: (a, b) => byAreaOrder(a.id, b.id));
     mergeSort(strongholds, compare: (a, b) => byAreaOrder(a.id, b.id));
@@ -228,6 +226,7 @@ class MelvorData {
       dungeons: _dungeons,
       strongholds: _strongholds,
       randomMonsterPools: randomMonsterPools,
+      areaCategories: areaCategories,
     );
 
     // Build slayer registry
@@ -1092,20 +1091,27 @@ List<CombatAction> parseCombatActions(
       .toList();
 }
 
-/// Returns each combat area's position in Melvor's listing: categories in
-/// the order they are registered, areas in each category's (patched) order.
-Map<MelvorId, int> parseCombatAreaOrder(List<Map<String, dynamic>> dataFiles) {
-  final order = <MelvorId, int>{};
+/// Melvor's combat area categories (`combatAreaCategories`, as the data
+/// packages patch them): each area's category, in listing order.
+CombatAreaCategories parseCombatAreaCategories(
+  List<Map<String, dynamic>> dataFiles,
+) {
+  final categoryOf = <MelvorId, MelvorId>{};
   for (final file in dataFiles) {
+    final namespace = file['namespace'] as String;
     final data = file['data'] as Map<String, dynamic>?;
     final categories = data?['combatAreaCategories'] as List<dynamic>? ?? [];
     for (final category in categories.cast<Map<String, dynamic>>()) {
+      final categoryId = MelvorId.fromJsonWithNamespace(
+        category['id'] as String,
+        defaultNamespace: namespace,
+      );
       for (final id in (category['areas'] as List<dynamic>).cast<String>()) {
-        order.putIfAbsent(MelvorId(id), () => order.length);
+        categoryOf.putIfAbsent(MelvorId(id), () => categoryId);
       }
     }
   }
-  return order;
+  return CombatAreaCategories(categoryOf);
 }
 
 List<CombatArea> parseCombatAreas(
