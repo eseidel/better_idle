@@ -1,5 +1,6 @@
 /// Golbin Raid's saved state: the run in progress, its own player and
-/// golbin, and what outlives a run (history, best wave, crate items).
+/// golbin, and what outlives a run (history, crate items). Lifetime raid
+/// counters live in `Statistics.raid`.
 library;
 
 import 'package:collection/collection.dart';
@@ -7,6 +8,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/golbin_raid/raid_data.dart';
 import 'package:logic/src/golbin_raid/raid_rules.dart';
+import 'package:logic/src/prayer_state.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/health.dart';
@@ -19,7 +21,6 @@ class GolbinRaidState {
   const GolbinRaidState({
     this.selectedDifficulty = RaidDifficulty.medium,
     this.history = const [],
-    this.mostWavesCompleted = 0,
     this.ownedCrateItems = const {},
     this.run,
   });
@@ -37,7 +38,6 @@ class GolbinRaidState {
         for (final entry in json['history'] as List<dynamic>? ?? const [])
           RaidHistoryEntry.fromJson(entry as Map<String, dynamic>),
       ],
-      mostWavesCompleted: json['mostWavesCompleted'] as int? ?? 0,
       ownedCrateItems: {
         for (final id in json['ownedCrateItems'] as List<dynamic>? ?? const [])
           MelvorId.fromJson(id as String),
@@ -60,9 +60,6 @@ class GolbinRaidState {
   /// The most recent raids, oldest first.
   final List<RaidHistoryEntry> history;
 
-  /// The most waves any raid completed (RaidStats.HighestWave).
-  final int mostWavesCompleted;
-
   /// Golbin Crate items unlocked, which join the raid's item offers.
   final Set<MelvorId> ownedCrateItems;
 
@@ -73,18 +70,15 @@ class GolbinRaidState {
       run == null &&
       history.isEmpty &&
       ownedCrateItems.isEmpty &&
-      mostWavesCompleted == 0 &&
       selectedDifficulty == RaidDifficulty.medium;
 
   GolbinRaidState copyWith({
     RaidDifficulty? selectedDifficulty,
     List<RaidHistoryEntry>? history,
-    int? mostWavesCompleted,
     Set<MelvorId>? ownedCrateItems,
   }) => GolbinRaidState(
     selectedDifficulty: selectedDifficulty ?? this.selectedDifficulty,
     history: history ?? this.history,
-    mostWavesCompleted: mostWavesCompleted ?? this.mostWavesCompleted,
     ownedCrateItems: ownedCrateItems ?? this.ownedCrateItems,
     run: run,
   );
@@ -93,7 +87,6 @@ class GolbinRaidState {
   GolbinRaidState withRun(RaidRun? run) => GolbinRaidState(
     selectedDifficulty: selectedDifficulty,
     history: history,
-    mostWavesCompleted: mostWavesCompleted,
     ownedCrateItems: ownedCrateItems,
     run: run,
   );
@@ -102,7 +95,6 @@ class GolbinRaidState {
     'selectedDifficulty': selectedDifficulty.name,
     if (history.isNotEmpty)
       'history': [for (final entry in history) entry.toJson()],
-    if (mostWavesCompleted > 0) 'mostWavesCompleted': mostWavesCompleted,
     if (ownedCrateItems.isNotEmpty)
       'ownedCrateItems': [for (final id in ownedCrateItems) id.toJson()],
     if (run != null) 'run': run!.toJson(),
@@ -277,7 +269,7 @@ class RaidPlayer {
     this.food,
     this.runes = const {},
     this.health = const HealthState.full(),
-    this.prayerPoints = 0,
+    this.prayer = const PrayerState.empty(),
     this.attackStyles = const {},
     this.attackSpellId,
   });
@@ -305,7 +297,9 @@ class RaidPlayer {
       health: HealthState.fromJson(
         json['health'] as Map<String, dynamic>? ?? const {},
       ),
-      prayerPoints: json['prayerPoints'] as int? ?? 0,
+      prayer:
+          PrayerState.maybeFromJson(json['prayer']) ??
+          const PrayerState.empty(),
       attackStyles: {
         for (final MapEntry(:key, :value) in styles.entries)
           CombatType.values.byName(key): AttackStyle.values.byName(
@@ -329,7 +323,9 @@ class RaidPlayer {
   final Map<MelvorId, int> runes;
 
   final HealthState health;
-  final int prayerPoints;
+
+  /// Prayer points and the prayers on, apart from the main player's.
+  final PrayerState prayer;
 
   /// The chosen style for each combat type; unset types use the first.
   final Map<CombatType, AttackStyle> attackStyles;
@@ -432,7 +428,7 @@ class RaidPlayer {
 
   RaidPlayer withHealth(HealthState health) => _copyWith(health: health);
 
-  RaidPlayer withPrayerPoints(int points) => _copyWith(prayerPoints: points);
+  RaidPlayer withPrayer(PrayerState prayer) => _copyWith(prayer: prayer);
 
   RaidPlayer withAttackStyle(AttackStyle style) =>
       _copyWith(attackStyles: {...attackStyles, style.combatType: style});
@@ -443,7 +439,7 @@ class RaidPlayer {
     food: food,
     runes: runes,
     health: health,
-    prayerPoints: prayerPoints,
+    prayer: prayer,
     attackStyles: attackStyles,
     attackSpellId: spellId,
   );
@@ -453,7 +449,7 @@ class RaidPlayer {
     quiverCount: quiverCount,
     runes: runes,
     health: health,
-    prayerPoints: prayerPoints,
+    prayer: prayer,
     attackStyles: attackStyles,
     attackSpellId: attackSpellId,
   );
@@ -464,7 +460,7 @@ class RaidPlayer {
     ItemStack? food,
     Map<MelvorId, int>? runes,
     HealthState? health,
-    int? prayerPoints,
+    PrayerState? prayer,
     Map<CombatType, AttackStyle>? attackStyles,
   }) => RaidPlayer(
     gear: gear ?? this.gear,
@@ -472,7 +468,7 @@ class RaidPlayer {
     food: food ?? this.food,
     runes: runes ?? this.runes,
     health: health ?? this.health,
-    prayerPoints: prayerPoints ?? this.prayerPoints,
+    prayer: prayer ?? this.prayer,
     attackStyles: attackStyles ?? this.attackStyles,
     attackSpellId: attackSpellId,
   );
@@ -490,7 +486,7 @@ class RaidPlayer {
         for (final MapEntry(:key, :value) in runes.entries) key.toJson(): value,
       },
     'health': health.toJson(),
-    if (prayerPoints > 0) 'prayerPoints': prayerPoints,
+    if (prayer != const PrayerState.empty()) 'prayer': prayer.toJson(),
     if (attackStyles.isNotEmpty)
       'attackStyles': {
         for (final MapEntry(:key, :value) in attackStyles.entries)

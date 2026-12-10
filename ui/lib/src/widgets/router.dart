@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/screens/achievements.dart';
 import 'package:ui/src/screens/agility.dart';
 import 'package:ui/src/screens/alt_magic.dart';
+import 'package:ui/src/screens/archaeology.dart';
 import 'package:ui/src/screens/astrology.dart';
 import 'package:ui/src/screens/bank.dart';
+import 'package:ui/src/screens/cartography.dart';
 import 'package:ui/src/screens/combat.dart';
 import 'package:ui/src/screens/completion_log.dart';
 import 'package:ui/src/screens/constellation_detail.dart';
@@ -22,6 +24,7 @@ import 'package:ui/src/screens/herblore.dart';
 import 'package:ui/src/screens/mining.dart';
 import 'package:ui/src/screens/runecrafting.dart';
 import 'package:ui/src/screens/save_slots.dart';
+import 'package:ui/src/screens/settings.dart';
 import 'package:ui/src/screens/shop.dart';
 import 'package:ui/src/screens/smithing.dart';
 import 'package:ui/src/screens/statistics.dart';
@@ -87,10 +90,13 @@ final GoRouter router = GoRouter(
           ],
         ),
         _route('alt_magic', const AltMagicPage()),
+        _route('archaeology', const ArchaeologyPage()),
+        _route('cartography', const CartographyPage()),
         _route('shop', const ShopPage()),
         _route('golbin_raid', const GolbinRaidPage()),
         _route('debug', const DebugPage()),
         _route('statistics', const StatisticsPage()),
+        _route('settings', const SettingsPage()),
         _route('completion_log', const CompletionLogPage()),
         _route('achievements', const AchievementsPage()),
         _route('save_slots', const SaveSlotsPage()),

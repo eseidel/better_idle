@@ -360,6 +360,18 @@ void main() {
       expect(() => state.donateArtefact(ids.first), throwsStateError);
     });
 
+    test('lists the non-generic artefacts ready to donate', () {
+      final ids = uniqueArtefacts(3);
+      final generic = aod.archaeology.genericArtefactIds.first;
+      final state = stateWith(
+        items: [
+          for (final id in [...ids, generic])
+            ItemStack(aod.items.byId(id), count: 2),
+        ],
+      ).copyWith(archaeology: ArchaeologyState(donatedArtefacts: {ids.first}));
+      expect(state.artefactsToDonate, ids.skip(1).toList());
+    });
+
     test('museum reward modifiers apply once earned', () {
       final donated = aod.archaeology.artefactIds.take(50).toSet();
       final state = readyToDig().copyWith(

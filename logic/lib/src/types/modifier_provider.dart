@@ -295,6 +295,9 @@ class ModifierProvider with ModifierAccessors {
       actionId: actionId,
       itemId: itemId,
       categoryId: categoryId,
+      subcategoryIds: skillId != null && actionId != null
+          ? registries.subcategoriesOf(ActionId(skillId, actionId))
+          : const {},
       // Entries scoped to an effect group apply while the player has an
       // effect in it (Ice Prison's damage taken while stunned).
       effectGroups: combatEffects.groups,

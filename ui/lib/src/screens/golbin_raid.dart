@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/prayer_selector.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Golbin Raid: a wave-based mini-game with its own player.
@@ -89,6 +90,7 @@ class _RaidLobby extends StatelessWidget {
     final state = context.state;
     final raid = state.golbinRaid;
     final difficulty = raid.selectedDifficulty;
+    final mostWaves = state.statistics.raidStat(RaidStat.mostWavesCompleted);
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -105,7 +107,7 @@ class _RaidLobby extends StatelessWidget {
                       amount: state.currency(Currency.raidCoins),
                     ),
                     const Spacer(),
-                    Text('Most waves: ${raid.mostWavesCompleted}'),
+                    Text('Most waves: $mostWaves'),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -318,6 +320,19 @@ class _RaidRunView extends StatelessWidget {
                   ),
                 ),
               },
+              if (state.raidPrayerUnlocked) ...[
+                const SizedBox(height: 8),
+                PrayerPanel(
+                  prayers: run.player.prayer,
+                  level: state.raidPrayerLevel,
+                  blocker: state.raidPrayerBlocker,
+                  onToggle: (prayer) =>
+                      context.dispatch(ToggleRaidPrayerAction(prayer)),
+                  onAllOff: () =>
+                      context.dispatch(DeactivateRaidPrayersAction()),
+                  onRestore: () => context.dispatch(RestoreRaidPrayersAction()),
+                ),
+              ],
             ],
           ),
         ),

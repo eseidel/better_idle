@@ -1,6 +1,14 @@
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
+
+/// Saki, the pet for taking any action's mastery XP past level 120's
+/// (Melvor: `Skill.addMasteryXP`, which names it obfuscated).
+const MelvorId sakiPetId = MelvorId('melvorF:Saki');
+
+/// The mastery XP an action must pass to unlock [sakiPetId].
+final int sakiMasteryXp = startXpForLevel(120);
 
 /// A pet that can be found/unlocked during gameplay.
 @immutable
@@ -11,6 +19,7 @@ class Pet {
     required this.media,
     required this.ignoreCompletion,
     required this.modifiers,
+    this.enemyModifiers = const ModifierDataSet([]),
     this.scaleChanceWithMasteryPool = false,
   });
 
@@ -25,6 +34,10 @@ class Pet {
       media: json['media'] as String?,
       ignoreCompletion: json['ignoreCompletion'] as bool? ?? false,
       modifiers: ModifierDataSet.fromJson(modifiersJson, namespace: namespace),
+      enemyModifiers: ModifierDataSet.fromJson(
+        json['enemyModifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
       scaleChanceWithMasteryPool:
           json['scaleChanceWithMasteryPool'] as bool? ?? false,
     );
@@ -37,6 +50,10 @@ class Pet {
 
   /// Modifiers provided when this pet is unlocked.
   final ModifierDataSet modifiers;
+
+  /// Modifiers this gives the enemy the player fights (Melvor's
+  /// `enemyModifiers`), such as lowering its resistance.
+  final ModifierDataSet enemyModifiers;
 
   /// Whether the chance to find this pet grows with the skill's mastery pool
   /// progress (Ty).

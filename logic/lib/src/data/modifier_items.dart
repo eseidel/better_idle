@@ -4,12 +4,15 @@ import 'package:meta/meta.dart';
 /// Modifiers that name the item they give, and so need their items listed
 /// before they can be asked for.
 const additionalRandomSkillItemChanceName = 'additionalRandomSkillItemChance';
+const additionalRandomSkillItemChancePerIntervalName =
+    'additionalRandomSkillItemChancePerInterval';
 const flatAdditionalSkillItemName = 'flatAdditionalSkillItem';
 const additionalItemBasedOnPrimaryQuantityChanceName =
     'additionalItemBasedOnPrimaryQuantityChance';
 
 const Set<String> _itemModifiers = {
   additionalRandomSkillItemChanceName,
+  additionalRandomSkillItemChancePerIntervalName,
   flatAdditionalSkillItemName,
   additionalItemBasedOnPrimaryQuantityChanceName,
 };
@@ -20,10 +23,6 @@ const Set<String> _itemModifiers = {
 /// Melvor reads these by walking the modifier's entries (`modifiers.query`);
 /// here the modifier is asked per item, so the set of items to ask about is
 /// found once, when the data loads, and a skill with none costs nothing.
-///
-/// Entries scoped to a subcategory are left out: nothing evaluates
-/// subcategory scopes yet, and listing them would grant their items to every
-/// action of the skill.
 @immutable
 class ModifierItemScopes {
   const ModifierItemScopes._(this._bySkill);
@@ -62,7 +61,7 @@ class ModifierItemScopes {
       if (entry is! Map<String, dynamic>) continue;
       final skill = entry['skillID'] as String?;
       final item = entry['itemID'] as String?;
-      if (skill == null || item == null || entry.containsKey('subcategoryID')) {
+      if (skill == null || item == null) {
         continue;
       }
       found

@@ -182,7 +182,8 @@ void main() {
       // divided by numberMultiplier (10) like the other combat XP.
       final state = PrayerState(active: {attack, defend});
       expect(state.xpForDamage(100, prayers), 10);
-      expect(state.xpForDamage(5, prayers), 1);
+      // Fractional, with no minimum of 1.
+      expect(state.xpForDamage(5, prayers), closeTo(0.5, 1e-9));
       expect(state.xpForDamage(0, prayers), 0);
       final noXp = PrayerState(active: {defend});
       expect(noXp.xpForDamage(100, prayers), 0);

@@ -15,6 +15,7 @@ TownshipBuilding testBuilding({
   double happiness = 0,
   double education = 0,
   int storage = 0,
+  double worship = 0,
   Map<MelvorId, double> production = const {},
   Map<MelvorId, int> costs = const {},
   bool canDegrade = true,
@@ -32,6 +33,7 @@ TownshipBuilding testBuilding({
       education: education,
       storage: storage,
       production: production,
+      worship: worship,
     );
   }
   return TownshipBuilding(
@@ -54,6 +56,22 @@ const _townHallTax = ModifierDataSet([
     entries: [ModifierEntry(value: 10)],
   ),
 ]);
+
+const _grasslandsId = MelvorId('melvorF:Grasslands');
+
+/// A statue giving 1 worship per copy, so copies equal worship points.
+final TownshipBuilding _statue = testBuilding(
+  id: const MelvorId('melvorF:Statues'),
+  name: 'Statues',
+  validBiomes: {_grasslandsId},
+  worship: 1,
+);
+
+TownshipState _withStatues(TownshipState township, int count) =>
+    township.withBiomeState(
+      _grasslandsId,
+      BiomeState(buildings: {_statue.id: BuildingState(count: count)}),
+    );
 
 void main() {
   group('TownshipTaskState', () {
@@ -990,7 +1008,6 @@ void main() {
           const MelvorId('melvorD:Wood'): 500,
         },
         worshipId: const MelvorId('melvorD:Bane'),
-        worship: 150,
         season: Season.summer,
         seasonTicksRemaining: 100000,
         ticksUntilUpdate: 5000,
@@ -1004,7 +1021,6 @@ void main() {
       expect(restored.biomes[biomeId]!.buildings[buildingId]!.efficiency, 85);
       expect(restored.resources[const MelvorId('melvorD:Food')], 1000);
       expect(restored.worshipId, const MelvorId('melvorD:Bane'));
-      expect(restored.worship, 150);
       expect(restored.season, Season.summer);
       expect(restored.seasonTicksRemaining, 100000);
       expect(restored.ticksUntilUpdate, 5000);
@@ -1264,6 +1280,97 @@ void main() {
         },
       );
       expect(state.unmodifiedStats.taxRate, 20);
+    });
+
+    group('worship', () {
+      const homeId = MelvorId('melvorF:Home');
+      final registry = TownshipRegistry(
+        buildings: [
+          _statue,
+          testBuilding(
+            id: homeId,
+            name: 'Home',
+            validBiomes: {_grasslandsId},
+            population: 5,
+          ),
+        ],
+        biomes: const [
+          TownshipBiome(id: _grasslandsId, name: 'Grasslands', tier: 1),
+        ],
+        deities: const [
+          TownshipDeity(id: MelvorId('melvorF:Aeris'), name: 'Aeris'),
+          TownshipDeity(id: MelvorId('melvorF:Glacia'), name: 'Glacia'),
+        ],
+      );
+      final town = TownshipState(
+        registry: registry,
+        biomes: {
+          _grasslandsId: BiomeState(
+            buildings: {
+              _statue.id: const BuildingState(count: 300, efficiency: 50),
+              homeId: const BuildingState(count: 2, efficiency: 80),
+            },
+          ),
+        },
+      );
+
+      test('comes from buildings, scaled by efficiency', () {
+        // computeWorship: count * getWorshipProvidesForBiome (efficiency).
+        expect(town.worship, 150);
+        expect(TownshipStats.calculate(town, registry).worship, 150);
+        expect(town.worshipPercent, 7.5);
+      });
+
+      test('survives the hourly update', () {
+        final result = processTownUpdate(
+          town,
+          registry,
+          Random(1),
+          townshipLevel: 1,
+        );
+        // Worship is derived from the buildings, so decay may lower it but
+        // the update never zeroes it.
+        expect(result.state.worship, isPositive);
+      });
+
+      test('is capped at 2000', () {
+        expect(_withStatues(town, 5000).worship, TownshipState.maxWorship);
+      });
+
+      test('changing deity tears down worship buildings', () {
+        // confirmChangeOfWorship: destroyAllWorshipBuildings, and every
+        // other building drops to at most 50% efficiency.
+        final first = town.selectWorship(registry.deities.first.id);
+        expect(first.worship, 150);
+        final changed = first.selectWorship(registry.deities.last.id);
+        expect(changed.worshipId, registry.deities.last.id);
+        expect(changed.worship, 0);
+        final biome = changed.biomeState(_grasslandsId);
+        expect(biome.buildingCount(_statue.id), 0);
+        expect(biome.buildingState(homeId).count, 2);
+        expect(biome.buildingState(homeId).efficiency, 50);
+      });
+    });
+
+    test('Statues and Chapels provide worship (melvorFull.json)', () async {
+      await loadTestRegistries();
+      final registry = testRegistries.township;
+      final statues = registry.buildingById(const MelvorId('melvorF:Statues'))!;
+      final chapel = registry.buildingById(const MelvorId('melvorF:Chapel'))!;
+      final grasslands = statues.validBiomes.single;
+      expect(statues.dataForBiome(grasslands)!.worship, 20);
+      final state = TownshipState(
+        registry: registry,
+        biomes: {
+          grasslands: BiomeState(
+            buildings: {
+              statues.id: const BuildingState(count: 2),
+              chapel.id: const BuildingState(count: 3),
+            },
+          ),
+        },
+      );
+      expect(state.worship, 70);
     });
 
     test('health cannot fall below 20%', () {
@@ -2957,8 +3064,9 @@ void main() {
       const mountainsId = MelvorId('melvorF:Mountains');
 
       final registries = Registries.test(
-        township: const TownshipRegistry(
-          deities: [
+        township: TownshipRegistry(
+          buildings: [_statue],
+          deities: const [
             TownshipDeity(
               id: deityId,
               name: 'Test Deity',
@@ -3005,23 +3113,23 @@ void main() {
       expect(state.township.getBuildingCostModifier(), 0);
 
       // At 5% worship (100 points) - checkpoint 0 unlocked
-      state = state.copyWith(township: state.township.copyWith(worship: 100));
+      state = state.copyWith(township: _withStatues(state.township, 100));
       expect(state.township.worshipPercent, 5);
       expect(state.township.getProductionModifierForBiome(mountainsId), 10);
 
       // At 25% worship (500 points) - checkpoints 0 + 1 unlocked
-      state = state.copyWith(township: state.township.copyWith(worship: 500));
+      state = state.copyWith(township: _withStatues(state.township, 500));
       expect(state.township.worshipPercent, 25);
       expect(state.township.getProductionModifierForBiome(mountainsId), 25);
 
       // At 50% worship (1000 points) - checkpoints 0 + 1 + 2 unlocked
-      state = state.copyWith(township: state.township.copyWith(worship: 1000));
+      state = state.copyWith(township: _withStatues(state.township, 1000));
       expect(state.township.worshipPercent, 50);
       expect(state.township.getProductionModifierForBiome(mountainsId), 25);
       expect(state.township.getBuildingCostModifier(), -10);
 
       // At 95% worship (1900 points) - all checkpoints unlocked
-      state = state.copyWith(township: state.township.copyWith(worship: 1900));
+      state = state.copyWith(township: _withStatues(state.township, 1900));
       expect(state.township.worshipPercent, 95);
       expect(
         state.township.getProductionModifierForBiome(mountainsId),

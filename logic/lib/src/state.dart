@@ -44,9 +44,11 @@ import 'package:logic/src/township_state.dart';
 import 'package:logic/src/township_update.dart';
 import 'package:logic/src/types/bank_tabs.dart';
 import 'package:logic/src/types/drop.dart' show MasteryTokenDrop;
+import 'package:logic/src/types/enemy_modifiers.dart';
 import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_sets.dart';
 import 'package:logic/src/types/equipment_slot.dart';
+import 'package:logic/src/types/gameplay_settings.dart';
 import 'package:logic/src/types/gravestone.dart';
 import 'package:logic/src/types/health.dart';
 import 'package:logic/src/types/inventory.dart';
@@ -503,6 +505,7 @@ class GlobalState {
     this.archaeology = const ArchaeologyState.empty(),
     this.selectedSkillActions = const {},
     this.statistics = const Statistics.empty(),
+    this.settings = const GameplaySettings(),
     this.gameMode = GameMode.defaultStandard,
     this.gravestone,
     this.purchasedSkills = const {},
@@ -596,6 +599,7 @@ class GlobalState {
     Map<Skill, MelvorId> selectedSkillActions = const {},
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
+    GameplaySettings settings = const GameplaySettings(),
     BankTabs bankTabs = const BankTabs.empty(),
     GolbinRaidState golbinRaid = const GolbinRaidState(),
     PrayerState prayer = const PrayerState.empty(),
@@ -649,6 +653,7 @@ class GlobalState {
       selectedSkillActions: selectedSkillActions,
       readItems: readItems,
       statistics: statistics,
+      settings: settings,
       bankTabs: bankTabs,
       golbinRaid: golbinRaid,
       prayer: prayer,
@@ -774,6 +779,9 @@ class GlobalState {
       statistics =
           Statistics.maybeFromJson(json['statistics']) ??
           const Statistics.empty(),
+      settings =
+          GameplaySettings.maybeFromJson(json['settings']) ??
+          const GameplaySettings(),
       bankTabs =
           BankTabs.maybeFromJson(json['bankTabs']) ?? const BankTabs.empty(),
       golbinRaid =
@@ -1011,6 +1019,7 @@ class GlobalState {
       ),
       'readItems': readItems.map((e) => e.toJson()).toList(),
       'statistics': statistics.toJson(),
+      if (!settings.isDefault) 'settings': settings.toJson(),
       'bankTabs': bankTabs.toJson(),
       if (!golbinRaid.isEmpty) 'golbinRaid': golbinRaid.toJson(),
       'prayer': prayer.toJson(),
@@ -1231,6 +1240,16 @@ class GlobalState {
   /// Lifetime counters (monster kills, ...) read by the completion log.
   final Statistics statistics;
 
+  /// The player's gameplay toggles (thieving after a stun, dungeon
+  /// restart, Auto Slayer).
+  final GameplaySettings settings;
+
+  /// A copy with gameplay [setting] set to [value].
+  GlobalState withGameplaySetting(
+    GameplaySetting setting, {
+    required bool value,
+  }) => copyWith(settings: settings.withValue(setting, value: value));
+
   /// Whether the player has ever found [itemId] (Melvor's item log).
   bool hasFoundItem(MelvorId itemId) => inventory.hasEverAcquired(itemId);
 
@@ -1344,7 +1363,15 @@ class GlobalState {
     final mods = createCombatModifierProvider(
       conditionContext: ConditionContext.empty,
     );
-    return applyMaxHpModifiers(baseMaxPlayerHp, mods);
+    return applyMaxHpModifiers(
+      withHiddenSkillLevels(
+            mods,
+            Skill.hitpoints,
+            skillState(Skill.hitpoints).skillLevel,
+          ) *
+          10,
+      mods,
+    );
   }
 
   /// The player's combat level using Melvor Idle formula.
@@ -1860,6 +1887,39 @@ class GlobalState {
     );
   }
 
+  /// The modifiers the player's side gives the monster they fight
+  /// (Enemy.computeModifiers): worn gear, pets and item synergies, active
+  /// prayers, the summoning synergy, and the conditional ones of those
+  /// whose condition holds in [conditionContext].
+  ///
+  /// Not yet included: food, auroras, attack styles and game modes (no
+  /// base-game data gives them enemy modifiers, or the game mode is
+  /// unsupported) and agility obstacles (expansion data only).
+  EnemyModifiers enemyModifiers(ConditionContext conditionContext) {
+    final table = modifierTable;
+    final synergy = _getActiveSynergy();
+    final prayers = activePrayers;
+    final conditionals = [
+      ...table.gearConditionalModifiers,
+      ...?synergy?.conditionalModifiers,
+    ].where((conditional) => conditional.enemyModifiers != null);
+    if (table.enemyModifiers.isEmpty &&
+        synergy == null &&
+        prayers.isEmpty &&
+        conditionals.isEmpty) {
+      return EnemyModifiers.none;
+    }
+    final context = _withStateContext(conditionContext);
+    return EnemyModifiers.sum([
+      ...table.enemyModifiers,
+      for (final prayer in prayers) ...prayer.enemyModifiers.modifiers,
+      ...?synergy?.enemyModifiers.modifiers,
+      for (final conditional in conditionals)
+        if (context.evaluate(conditional.condition))
+          ...conditional.enemyModifiers!.modifiers,
+    ]);
+  }
+
   /// The prayers the player has on.
   List<Prayer> get activePrayers =>
       prayer.active.map(registries.prayers.maybeById).nonNulls.toList();
@@ -1884,6 +1944,15 @@ class GlobalState {
 
   /// Item synergies completed by the gear the player has equipped.
   List<ItemSynergy> get activeItemSynergies => modifierTable.itemSynergies;
+
+  /// Whether every base-game familiar has reached [markPetMarkLevel], which
+  /// unlocks the Mark pet (Melvor: `Summoning.checkForPetMark`).
+  bool get qualifiesForMarkPet => registries.summoning.actions
+      .where((familiar) => familiar.id.localId.namespace == 'melvorF')
+      .every(
+        (familiar) =>
+            summoning.markLevel(familiar.productId) >= markPetMarkLevel,
+      );
 
   /// Returns the active synergy if both summon slots have tablets equipped,
   /// both familiars have mark level >= 3, and a synergy exists for the pair.
@@ -2193,6 +2262,7 @@ class GlobalState {
       // A monster is fought in its area (Melvor: `CombatManager.selectMonster`
       // with `Game.getMonsterArea`), so that area's requirements apply.
       final area = registries.monsterArea(action.id.localId);
+      if (area is SlayerArea) _requireSkillUnlocked(Skill.slayer);
       if (area != null) _requireEntryRequirements(area);
     }
 
@@ -2276,41 +2346,9 @@ class GlobalState {
         ),
       );
     } else if (action is CombatAction) {
-      // Combat actions don't have inputs or duration-based completion.
-      // The tick represents the time until the first player attack.
-      final pStats = computePlayerStats(
-        prepared,
-        conditionContext: ConditionContext.empty, // Combat not yet started.
-      );
-      totalTicks = ticksFromDuration(
-        Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
-      );
-      // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
-      final modifiers = prepared.createCombatModifierProvider(
-        conditionContext: ConditionContext.empty, // Combat not yet started.
-      );
-      final spawnTicks = calculateMonsterSpawnTicks(
-        modifiers.flatMonsterRespawnInterval,
-      );
-      // Initialize combat state with the combat action, starting with respawn
-      final combatState = CombatActionState.start(
+      return prepared._withCombatStarted(
         action,
-        pStats,
-        spawnTicks: spawnTicks,
-      );
-      return prepared.copyWith(
-        activeActivity: CombatActivity(
-          context: MonsterCombatContext(monsterId: action.id.localId),
-          progress: CombatProgressState(
-            monsterHp: combatState.monsterHp,
-            playerAttackTicksRemaining: combatState.playerAttackTicksRemaining,
-            monsterAttackTicksRemaining:
-                combatState.monsterAttackTicksRemaining,
-            spawnTicksRemaining: combatState.spawnTicksRemaining,
-          ),
-          progressTicks: 0,
-          totalTicks: totalTicks,
-        ),
+        area: registries.monsterArea(action.id.localId),
       );
     } else {
       throw Exception('Unknown action type: ${action.runtimeType}');
@@ -2599,6 +2637,42 @@ class GlobalState {
   List<ShopRequirement> unmetEntryRequirements(CombatZone zone) =>
       zone.entryRequirements.where((req) => !req.isMet(this)).toList();
 
+  /// Whether the player still meets the entry requirements of the area the
+  /// current fight is in, and for a stronghold still wears its tier's items.
+  /// True when not fighting.
+  ///
+  /// Requirements can stop being met mid-fight (a bypass modifier from a
+  /// potion or Astrology goes away); while they are, every player and
+  /// familiar attack misses (Melvor: `CombatManager.areaRequirementsMet`,
+  /// checked in `Player.rollToHit` and `Player.summonAttack`).
+  bool get fightAreaRequirementsMet {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return true;
+    final CombatZone? zone;
+    switch (activity.context) {
+      case MonsterCombatContext(:final monsterId):
+        zone = registries.monsterArea(monsterId);
+      case SlayerAreaCombatContext(:final slayerAreaId):
+        zone = registries.slayer.areas.byId(slayerAreaId);
+      case SequenceCombatContext(
+        sequenceType: SequenceType.dungeon,
+        :final sequenceId,
+      ):
+        zone = registries.combat.dungeons.byId(sequenceId);
+      case SequenceCombatContext(
+        sequenceType: SequenceType.stronghold,
+        :final sequenceId,
+        :final strongholdTier,
+      ):
+        final stronghold = registries.combat.strongholds.byId(sequenceId);
+        if (missingStrongholdTierItems(stronghold, strongholdTier).isNotEmpty) {
+          return false;
+        }
+        zone = stronghold;
+    }
+    return zone == null || meetsEntryRequirements(zone);
+  }
+
   /// Throws [StateError] unless the player meets [zone]'s entry
   /// requirements.
   void _requireEntryRequirements(CombatZone zone) {
@@ -2634,35 +2708,46 @@ class GlobalState {
       throw ArgumentError('${monster.name} is not in slayer area ${area.name}');
     }
 
-    final prepared = _prepareForActivitySwitch(stayingInCooking: false);
+    return _prepareForActivitySwitch(
+      stayingInCooking: false,
+    )._withCombatStarted(monster, area: area);
+  }
 
+  /// This state with a fight against [monster] begun in [area], waiting for
+  /// the monster to spawn.
+  ///
+  /// A fight in a [SlayerArea] runs in a [SlayerAreaCombatContext], so the
+  /// area's effect, gear lock and slayer XP apply; anywhere else it is a
+  /// plain [MonsterCombatContext].
+  GlobalState _withCombatStarted(CombatAction monster, {CombatZone? area}) {
+    // The tick represents the time until the first player attack.
     final pStats = computePlayerStats(
-      prepared,
+      this,
       conditionContext: ConditionContext.empty, // Combat not yet started.
     );
     final totalTicks = ticksFromDuration(
       Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
     );
-
-    final modifiers = prepared.createCombatModifierProvider(
+    // Spawn time with modifiers (e.g., Monster Hunter Scroll).
+    final modifiers = createCombatModifierProvider(
       conditionContext: ConditionContext.empty, // Combat not yet started.
     );
-    final spawnTicks = calculateMonsterSpawnTicks(
-      modifiers.flatMonsterRespawnInterval,
-    );
-
     final combatState = CombatActionState.start(
       monster,
       pStats,
-      spawnTicks: spawnTicks,
+      spawnTicks: calculateMonsterSpawnTicks(
+        modifiers.flatMonsterRespawnInterval,
+      ),
     );
-
-    return prepared.copyWith(
+    final monsterId = monster.id.localId;
+    return copyWith(
       activeActivity: CombatActivity(
-        context: SlayerAreaCombatContext(
-          slayerAreaId: area.id,
-          monsterId: monster.id.localId,
-        ),
+        context: area is SlayerArea
+            ? SlayerAreaCombatContext(
+                slayerAreaId: area.id,
+                monsterId: monsterId,
+              )
+            : MonsterCombatContext(monsterId: monsterId),
         progress: CombatProgressState(
           monsterHp: combatState.monsterHp,
           playerAttackTicksRemaining: combatState.playerAttackTicksRemaining,
@@ -2870,7 +2955,11 @@ class GlobalState {
   }
 
   /// Returns the mastery XP earned for one completed [action].
-  int masteryXpPerAction(Masterable action) {
+  ///
+  /// With [modifiers] (the action's own) the mastery XP bonuses apply
+  /// ([masteryXpBonusPercent]); without, this is the base amount, which is
+  /// all the solver's rate estimates need.
+  int masteryXpPerAction(Masterable action, {ModifierAccessors? modifiers}) {
     final realm = action.placement.realm;
     return calculateMasteryXpPerAction(
       registries: registries,
@@ -2881,8 +2970,42 @@ class GlobalState {
         realm: realm,
       ),
       itemMasteryLevel: actionState(action.id).masteryLevel,
-      bonus: 0,
+      bonus: modifiers == null
+          ? 0
+          : masteryXpBonusPercent(action, modifiers) / 100,
     );
+  }
+
+  /// The percentage [modifiers] add to the mastery XP of [action]: the
+  /// `masteryXP` modifier, plus each constellation's mastery modifier for the
+  /// skill, once per fully upgraded modifier of that constellation
+  /// (`Skill.getMasteryXPModifier`).
+  double masteryXpBonusPercent(Masterable action, ModifierAccessors modifiers) {
+    final skillId = action.skill.id;
+    var percent = modifiers
+        .actionModifier(
+          'masteryXP',
+          skillId: skillId,
+          actionId: action.id.localId,
+          categoryId: action.categoryId,
+        )
+        .toDouble();
+    for (final constellation in registries.astrology.actions) {
+      final modifier = constellation.masteryXpModifier;
+      if (modifier == null) continue;
+      final maxed = astrology
+          .stateFor(constellation.id.localId)
+          .maxedCount(constellation);
+      if (maxed == 0) continue;
+      final value = modifiers.actionModifier(
+        modifier,
+        skillId: skillId,
+        actionId: null,
+        categoryId: null,
+      );
+      if (value > 0) percent += value * maxed;
+    }
+    return percent;
   }
 
   /// Returns the sum of mastery levels over [realm]'s actions in a skill.
@@ -4213,11 +4336,19 @@ class GlobalState {
         spells: spellSelection,
       ),
     );
-    return copyWith(
+    final switched = copyWith(
       equipment: equipment.withGear(next.gear),
       equipmentSets: sets,
       spellSelection: next.spells,
-    )._activateOnly(next.prayers);
+    );
+    return switched.copyWith(
+      prayer: prayer.activateOnly(
+        next.prayers,
+        level: skillState(Skill.prayer).skillLevel,
+        costs: switched.prayerCosts,
+        prayers: registries.prayers,
+      ),
+    );
   }
 
   /// Names equipment set [index]; a blank name restores the default.
@@ -5228,6 +5359,7 @@ class GlobalState {
     Map<Skill, MelvorId>? selectedSkillActions,
     Set<MelvorId>? readItems,
     Statistics? statistics,
+    GameplaySettings? settings,
     BankTabs? bankTabs,
     GolbinRaidState? golbinRaid,
     PrayerState? prayer,
@@ -5287,6 +5419,7 @@ class GlobalState {
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,
+      settings: settings ?? this.settings,
       bankTabs: bankTabs ?? this.bankTabs,
       golbinRaid: golbinRaid ?? this.golbinRaid,
       prayer: prayer ?? this.prayer,
@@ -5351,31 +5484,14 @@ class GlobalState {
   );
 
   /// Why [prayer] can't be turned on, or null if it can (or is already on,
-  /// in which case it can always be turned off).
-  ///
-  /// Follows `Player.togglePrayer` and `Player.canEnablePrayer`: at most two
-  /// prayers, all from one book, and enough points for the dearest cost.
-  /// Melvor checks the level in its menu; this checks it here.
-  PrayerBlocker? prayerBlocker(Prayer prayer) {
-    if (this.prayer.isActive(prayer.id)) return null;
-    if (prayer.book != PrayerBook.standard) {
-      return PrayerBlocker.unsupportedBook;
-    }
-    if (skillState(Skill.prayer).skillLevel < prayer.level) {
-      return PrayerBlocker.levelTooLow;
-    }
-    final active = activePrayers;
-    if (active.any((p) => p.book != prayer.book)) {
-      return PrayerBlocker.mixedBooks;
-    }
-    if (this.prayer.active.length >= PrayerState.maxActive) {
-      return PrayerBlocker.tooManyActive;
-    }
-    if (prayerCosts.maxCost(prayer) > this.prayer.points) {
-      return PrayerBlocker.notEnoughPoints;
-    }
-    return null;
-  }
+  /// in which case it can always be turned off). See
+  /// [PrayerState.blockerFor].
+  PrayerBlocker? prayerBlocker(Prayer prayer) => this.prayer.blockerFor(
+    prayer,
+    level: skillState(Skill.prayer).skillLevel,
+    costs: prayerCosts,
+    prayers: registries.prayers,
+  );
 
   /// Turns [prayer] off if it's on, otherwise on. Throws if it can't be
   /// turned on; check [prayerBlocker] first.
@@ -5395,24 +5511,13 @@ class GlobalState {
 
   /// Turns back on the prayers that were last on, as far as the rules
   /// allow, replacing any that are on now.
-  GlobalState restorePrayers() => _activateOnly(prayer.lastActive);
-
-  /// Turns off every prayer, then turns on those of [ids] the rules allow.
-  /// The remembered set is left as it was, so a partly restored set isn't
-  /// forgotten.
-  GlobalState _activateOnly(Set<MelvorId> ids) {
-    var state = deactivatePrayers();
-    for (final id in ids) {
-      final candidate = registries.prayers.maybeById(id);
-      if (candidate == null || state.prayerBlocker(candidate) != null) {
-        continue;
-      }
-      state = state.togglePrayer(candidate);
-    }
-    return state.copyWith(
-      prayer: state.prayer.copyWith(lastActive: prayer.lastActive),
-    );
-  }
+  GlobalState restorePrayers() => copyWith(
+    prayer: prayer.restoreLast(
+      level: skillState(Skill.prayer).skillLevel,
+      costs: prayerCosts,
+      prayers: registries.prayers,
+    ),
+  );
 
   /// Prayer points from burying one [bone] (`Bank.getPrayerPointsPerBone`):
   /// its points plus `flatPrayerPointsFromBurying`, raised by

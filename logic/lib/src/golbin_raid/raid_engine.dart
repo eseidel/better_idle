@@ -18,10 +18,12 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/golbin_raid/raid_data.dart';
 import 'package:logic/src/golbin_raid/raid_rules.dart';
 import 'package:logic/src/golbin_raid/raid_state.dart';
+import 'package:logic/src/prayer_state.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -31,7 +33,7 @@ import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_table.dart';
 
 /// The raid player's modifiers: raid shop upgrades, the raid's fixed
-/// auto-eat modifiers, the run's picks and the gear worn
+/// auto-eat modifiers, the run's picks, the gear worn and the prayers on
 /// (RaidPlayer.computeModifiers).
 class RaidPlayerModifiers with ModifierAccessors {
   RaidPlayerModifiers._(this._table);
@@ -45,12 +47,14 @@ class RaidPlayerModifiers with ModifierAccessors {
     List<RaidModifier> picks = const [],
   }) {
     final gear = player?.gear ?? const <EquipmentSlot, Item>{};
+    final prayers = player?.prayer.active ?? const <MelvorId>{};
     final cached = _cache;
     if (cached != null &&
         identical(cached.registries, registries) &&
         identical(cached.shop, shop) &&
         identical(cached.gear, gear) &&
-        identical(cached.picks, picks)) {
+        identical(cached.picks, picks) &&
+        identical(cached.prayers, prayers)) {
       return cached.modifiers;
     }
     final modifiers = RaidPlayerModifiers._(
@@ -66,6 +70,8 @@ class RaidPlayerModifiers with ModifierAccessors {
                   ...purchase.contains.modifiers.modifiers,
           ...registries.golbinRaid.playerModifiers.modifiers,
           for (final pick in picks) _modifierData(pick),
+          for (final id in prayers)
+            ...?registries.prayers.maybeById(id)?.modifiers.modifiers,
         ],
         gearSlots: gear,
       ),
@@ -75,6 +81,7 @@ class RaidPlayerModifiers with ModifierAccessors {
       shop: shop,
       gear: gear,
       picks: picks,
+      prayers: prayers,
       modifiers: modifiers,
     );
     return modifiers;
@@ -86,6 +93,7 @@ class RaidPlayerModifiers with ModifierAccessors {
     ShopState shop,
     Map<EquipmentSlot, Item> gear,
     List<RaidModifier> picks,
+    Set<MelvorId> prayers,
     RaidPlayerModifiers modifiers,
   })?
   _cache;
@@ -167,7 +175,7 @@ extension GolbinRaid on GlobalState {
     final data = registries.golbinRaid;
     final modifiers = raidModifiers;
     var player = RaidPlayer(
-      prayerPoints: modifiers.golbinRaidStartingPrayerPoints,
+      prayer: PrayerState(points: modifiers.golbinRaidStartingPrayerPoints),
     );
     final weapon = _defaultWeapon(modifiers);
     if (weapon != null) player = player.equip(weapon);
@@ -502,7 +510,80 @@ extension GolbinRaid on GlobalState {
     );
   }
 
+  /// Whether the raid shop's Prayer unlock is bought
+  /// (RaidPlayer.prayerUnlocked).
+  bool get raidPrayerUnlocked => raidModifiers.golbinRaidPrayerUnlocked > 0;
+
+  /// The raid player's Prayer level (RaidPlayer.getSkillLevel).
+  int get raidPrayerLevel =>
+      RaidRules.playerPrayerLevel(raidModifiers.golbinRaidPrayerLevel);
+
+  /// Why the raid player can't turn [prayer] on, or null if it can.
+  PrayerBlocker? raidPrayerBlocker(Prayer prayer) {
+    if (!raidPrayerUnlocked) return PrayerBlocker.raidLocked;
+    return _requireRun().player.prayer.blockerFor(
+      prayer,
+      level: raidPrayerLevel,
+      costs: PrayerCosts.fromModifiers(raidModifiers),
+      prayers: registries.prayers,
+    );
+  }
+
+  /// Turns the raid player's [prayer] off if it's on, otherwise on. Throws
+  /// if it can't be turned on; check [raidPrayerBlocker] first.
+  GlobalState toggleRaidPrayer(Prayer prayer) {
+    final player = _requireRun().player;
+    if (player.prayer.isActive(prayer.id)) {
+      return _withRaidPrayer(player.prayer.deactivate(prayer.id));
+    }
+    final blocker = raidPrayerBlocker(prayer);
+    if (blocker != null) {
+      throw StateError("Can't activate ${prayer.name}: ${blocker.message}");
+    }
+    return _withRaidPrayer(player.prayer.activate(prayer.id));
+  }
+
+  /// Turns every raid prayer off.
+  GlobalState deactivateRaidPrayers() =>
+      _withRaidPrayer(_requireRun().player.prayer.deactivateAll());
+
+  /// Turns back on the raid prayers that were last on, as far as the rules
+  /// allow.
+  GlobalState restoreRaidPrayers() {
+    if (!raidPrayerUnlocked) return this;
+    return _withRaidPrayer(
+      _requireRun().player.prayer.restoreLast(
+        level: raidPrayerLevel,
+        costs: PrayerCosts.fromModifiers(raidModifiers),
+        prayers: registries.prayers,
+      ),
+    );
+  }
+
   // --- Internals ---
+
+  GlobalState _withRaidPrayer(PrayerState prayer) {
+    final run = _requireRun();
+    return _withRun(run.copyWith(player: run.player.withPrayer(prayer)));
+  }
+
+  /// [player] after paying its prayers' costs for [trigger]
+  /// (Player.consumePrayerPoints).
+  RaidPlayer _drainPrayer(
+    RaidPlayer player,
+    PrayerTrigger trigger,
+    Random random,
+  ) {
+    final prayer = player.prayer;
+    if (!prayer.hasActive) return player;
+    final drained = prayer.drain(
+      trigger,
+      prayers: registries.prayers,
+      costs: PrayerCosts.fromModifiers(raidModifiers),
+      random: random,
+    );
+    return identical(drained, prayer) ? player : player.withPrayer(drained);
+  }
 
   RaidRun _requireRun() =>
       golbinRaid.run ?? (throw StateError('No raid in progress'));
@@ -597,11 +678,12 @@ extension GolbinRaid on GlobalState {
     final modifiers = raidModifiers;
     var player = run.player;
     if (modifiers.golbinRaidPrayerUnlocked > 0) {
-      player = player.withPrayerPoints(
-        player.prayerPoints +
-            RaidRules.prayerPointsPerWave(
-              modifiers.golbinRaidPrayerPointsPerWave,
-            ),
+      player = player.withPrayer(
+        player.prayer.addPoints(
+          RaidRules.prayerPointsPerWave(
+            modifiers.golbinRaidPrayerPointsPerWave,
+          ),
+        ),
       );
     }
     final positive = run.difficulty.positiveModifierCount;
@@ -637,11 +719,19 @@ extension GolbinRaid on GlobalState {
           history: history.sublist(
             max(0, history.length - GolbinRaidState.historyLength),
           ),
-          mostWavesCompleted: max(golbinRaid.mostWavesCompleted, run.wave),
         )
         .withRun(null);
     final paid = coins > 0 ? addCurrency(Currency.raidCoins, coins) : this;
-    return paid.copyWith(golbinRaid: raid);
+    return paid.copyWith(
+      golbinRaid: raid,
+      statistics: paid.statistics.recordingRaid(
+        kills: run.kills,
+        waves: run.wave,
+        ticks: run.ticks,
+        coins: coins,
+        died: died,
+      ),
+    );
   }
 
   /// Runs the next event of [run] within [ticks]: returns the new state and
@@ -667,7 +757,7 @@ extension GolbinRaid on GlobalState {
           run.copyWith(
             phase: RaidSpawning(phase.ticks - ticks),
             ticks: run.ticks + ticks,
-            player: _regen(run, ticks),
+            player: _regen(run, ticks, random),
           ),
         ),
         ticks,
@@ -675,7 +765,7 @@ extension GolbinRaid on GlobalState {
     }
     final isBoss = RaidRules.isBoss(run.wave, run.waveProgress);
     final golbin = _rollGolbin(run, isBoss: isBoss, random: random);
-    var player = _regen(run, phase.ticks);
+    var player = _regen(run, phase.ticks, random);
     if (run.waveProgress == 0) {
       player = player.withHealth(player.health.heal(_waveHeal));
     }
@@ -735,8 +825,9 @@ extension GolbinRaid on GlobalState {
     );
   }
 
-  /// [run]'s player after [ticks] of hit point regeneration.
-  RaidPlayer _regen(RaidRun run, int ticks) {
+  /// [run]'s player after [ticks] of hit point regeneration, paying its
+  /// prayers' regeneration costs for each heal.
+  RaidPlayer _regen(RaidRun run, int ticks, Random random) {
     final player = run.player;
     if (player.health.isFullHealth) return player;
     final stats = raidPlayerStats(run);
@@ -750,7 +841,11 @@ extension GolbinRaid on GlobalState {
         maxHit: stats.maxHit,
       ),
     );
-    return player.withHealth(result.state);
+    var healed = player.withHealth(result.state);
+    for (var i = 0; i < result.heals && healed.prayer.hasActive; i++) {
+      healed = _drainPrayer(healed, PrayerTrigger.regen, random);
+    }
+    return healed;
   }
 
   (GlobalState, int) _stepFight(
@@ -764,7 +859,7 @@ extension GolbinRaid on GlobalState {
       return (
         _withRun(
           run.copyWith(
-            player: _regen(run, ticks),
+            player: _regen(run, ticks, random),
             ticks: run.ticks + ticks,
             phase: fight.copyWith(
               playerTicks: fight.playerTicks - ticks,
@@ -776,7 +871,7 @@ extension GolbinRaid on GlobalState {
       );
     }
     var current = run.copyWith(
-      player: _regen(run, next),
+      player: _regen(run, next, random),
       ticks: run.ticks + next,
     );
     var golbinHp = fight.golbinHp;
@@ -892,7 +987,9 @@ extension GolbinRaid on GlobalState {
       CombatCalculator.playerHitChance(stats, target, evasionType),
       modifiers.attackRolls,
     );
-    if (!CombatCalculator.rollHit(random, hitChance)) return (player, 0);
+    // Prayers are paid for after the attack, so they help it.
+    final paid = _drainPrayer(player, PrayerTrigger.playerAttack, random);
+    if (!CombatCalculator.rollHit(random, hitChance)) return (paid, 0);
     final damage = CombatCalculator.playerHitDamage(
       stats.rollDamage(random),
       triangle: triangle,
@@ -902,7 +999,7 @@ extension GolbinRaid on GlobalState {
         isFightingSlayerTask: false,
       ),
     );
-    return (player, damage);
+    return (paid, damage);
   }
 
   /// [golbin]'s attack on the raid player, then auto-eat. Returns the
@@ -950,6 +1047,8 @@ extension GolbinRaid on GlobalState {
         random: random,
       );
     }
+    // Prayers are paid for after each golbin attack, hit or miss.
+    player = _drainPrayer(player, PrayerTrigger.enemyAttack, random);
     return (_autoEat(run.copyWith(player: player), modifiers), reflected);
   }
 

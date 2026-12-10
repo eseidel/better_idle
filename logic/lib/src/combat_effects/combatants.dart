@@ -98,6 +98,7 @@ class MonsterCombatant implements CombatantView {
     action,
     modifiers.effects,
     areaPassives: areaPassives,
+    fromPlayer: modifiers.fromPlayer,
   );
 
   @override

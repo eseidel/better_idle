@@ -38,6 +38,7 @@ class SummoningSynergy {
   const SummoningSynergy({
     required this.summonIds,
     required this.modifiers,
+    this.enemyModifiers = const ModifierDataSet([]),
     this.conditionalModifiers = const [],
     this.consumesOn = const [],
   });
@@ -82,6 +83,10 @@ class SummoningSynergy {
     return SummoningSynergy(
       summonIds: summonIds,
       modifiers: modifiers,
+      enemyModifiers: ModifierDataSet.fromJson(
+        json['enemyModifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
       conditionalModifiers: conditionalModifiers,
       consumesOn: consumesOn,
     );
@@ -93,6 +98,10 @@ class SummoningSynergy {
 
   /// The modifiers provided when this synergy is active.
   final ModifierDataSet modifiers;
+
+  /// Modifiers this gives the enemy the player fights (Melvor's
+  /// `enemyModifiers`), such as lowering its resistance.
+  final ModifierDataSet enemyModifiers;
 
   /// Conditional modifiers that apply when their conditions are met.
   final List<ConditionalModifier> conditionalModifiers;

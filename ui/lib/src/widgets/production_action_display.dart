@@ -42,6 +42,7 @@ class ProductionActionDisplay extends StatelessWidget {
     this.effectText,
     this.showInputShopBadge = false,
     this.onInputItemTap,
+    this.showMastery = true,
     super.key,
   });
 
@@ -63,6 +64,10 @@ class ProductionActionDisplay extends StatelessWidget {
   /// Optional callback when an input item is tapped
   /// (e.g., for purchase dialog).
   final void Function(Item item)? onInputItemTap;
+
+  /// Whether to show the action's mastery progress; false for skills with
+  /// no per-action mastery, such as Cartography's paper making.
+  final bool showMastery;
 
   bool get _isUnlocked =>
       skillLevel == null || skillLevel! >= action.unlockLevel;
@@ -141,8 +146,10 @@ class ProductionActionDisplay extends StatelessWidget {
           const SizedBox(height: 12),
 
           // Row 2: Mastery progress
-          MasteryProgressCell(masteryXp: actionState.masteryXp),
-          const SizedBox(height: 12),
+          if (showMastery) ...[
+            MasteryProgressCell(masteryXp: actionState.masteryXp),
+            const SizedBox(height: 12),
+          ],
 
           // Row 3: Recipe selector (if action has alternative recipes)
           if (selection case SelectedRecipe(:final index)) ...[
