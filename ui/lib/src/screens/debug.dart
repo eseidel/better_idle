@@ -135,7 +135,7 @@ class _DebugActionsTab extends StatelessWidget {
   final VoidCallback onResetState;
 
   Future<void> _fastForward(BuildContext context, Duration duration) async {
-    final ticks = duration.inMilliseconds ~/ 100; // 10 ticks per second
+    final ticks = ticksFromDuration(duration);
     final action = DebugAdvanceTicksAction(ticks: ticks);
     context.dispatch(action);
 

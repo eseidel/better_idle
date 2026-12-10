@@ -299,17 +299,6 @@ class _PlotCard extends StatelessWidget {
     // If growing, do nothing for now (could show details in the future)
   }
 
-  bool _canUnlockPlot(GlobalState state) {
-    final hasLevel = state.unmetPlotRequirement(plot) == null;
-
-    // Check if player can afford all currency costs
-    final canAffordAllCosts = plot.currencyCosts.costs.every(
-      (cost) => state.currency(cost.currency) >= cost.amount,
-    );
-
-    return hasLevel && canAffordAllCosts;
-  }
-
   void _showUnlockDialog(BuildContext context, GlobalState state) {
     final farming = state.skillState(Skill.farming);
     final farmingLevel = farming.skillLevel;
@@ -323,7 +312,7 @@ class _PlotCard extends StatelessWidget {
           state.currency(cost.currency) >= cost.amount;
     }
 
-    final canUnlock = _canUnlockPlot(state);
+    final canUnlock = state.cannotUnlockPlotReason(plot) == null;
 
     // Colors for level display
     final levelColor = hasLevel ? Style.successColor : Style.errorColor;
@@ -422,7 +411,7 @@ class _PlotCard extends StatelessWidget {
     final plotState = state.plotStates[plot.id];
 
     // Check if locked plot can be unlocked (has level and can afford)
-    final canUnlock = _canUnlockPlot(state);
+    final canUnlock = state.cannotUnlockPlotReason(plot) == null;
 
     // Determine if plot should be tappable:
     // - Locked plots: only when can unlock
