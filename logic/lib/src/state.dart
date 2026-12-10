@@ -2507,13 +2507,20 @@ class GlobalState {
   /// (`Skill.addXP`), and the mode's level cap holds the total at its
   /// [xpCapFor] without ever taking XP away.
   GlobalState addSkillXp(Skill skill, int amount) {
-    if (!isSkillUnlocked(skill)) return this;
+    final updated = skillStateAddingXp(skill, amount);
+    if (updated == null) return this;
+    return _updateSkillState(skill, updated);
+  }
+
+  /// The state of [skill] after [addSkillXp], or null when it earns nothing.
+  SkillState? skillStateAddingXp(Skill skill, int amount) {
+    if (!isSkillUnlocked(skill)) return null;
     final oldState = skillState(skill);
     var newXp = oldState.xp + amount;
     final cap = xpCapFor(skill);
     if (cap != null) newXp = max(oldState.xp, min(newXp, cap));
-    if (newXp == oldState.xp) return this;
-    return _updateSkillState(skill, oldState.copyWith(xp: newXp));
+    if (newXp == oldState.xp) return null;
+    return oldState.copyWith(xp: newXp);
   }
 
   /// Returns the most mastery pool XP [skill] can hold: the base cap
@@ -2529,7 +2536,11 @@ class GlobalState {
 
   /// Adds [amount] to the mastery pool of [skill], never past
   /// [masteryPoolCap]. A negative [amount] spends from the pool.
-  GlobalState addSkillMasteryXp(Skill skill, int amount) {
+  GlobalState addSkillMasteryXp(Skill skill, int amount) =>
+      _updateSkillState(skill, skillStateAddingMasteryPoolXp(skill, amount));
+
+  /// The state of [skill] after [addSkillMasteryXp].
+  SkillState skillStateAddingMasteryPoolXp(Skill skill, int amount) {
     final oldState = skillState(skill);
     var newXp = oldState.masteryPoolXp + amount;
     // The cap is only looked up when the base cap is exceeded, which keeps
@@ -2537,7 +2548,7 @@ class GlobalState {
     if (amount > 0 && newXp > maxMasteryPoolXpForSkill(registries, skill)) {
       newXp = min(newXp, max(masteryPoolCap(skill), oldState.masteryPoolXp));
     }
-    return _updateSkillState(skill, oldState.copyWith(masteryPoolXp: newXp));
+    return oldState.copyWith(masteryPoolXp: newXp);
   }
 
   GlobalState _updateSkillState(Skill skill, SkillState state) {

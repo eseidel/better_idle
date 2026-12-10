@@ -68,6 +68,15 @@ void main() {
     );
   });
 
+  test('the tick loop builder clamps pool XP the same way', () {
+    final builder = StateUpdateBuilder(GlobalState.empty(testRegistries))
+      ..addSkillMasteryXp(Skill.woodcutting, baseCap * 2);
+    expect(
+      builder.build().skillState(Skill.woodcutting).masteryPoolXp,
+      baseCap,
+    );
+  });
+
   test('spending from a pool above the base cap is not clamped', () {
     var state = withCapItem(
       GlobalState.empty(testRegistries),

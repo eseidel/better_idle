@@ -25,6 +25,40 @@ class StateUpdateBuilder {
   /// invalidated when skill level changes.
   final Map<Skill, int> _unlockedActionsCache = {};
 
+  // Collections this builder copied out of the state during the current run.
+  // The state holds them, and nothing outside the builder has seen them, so
+  // the builder updates them in place instead of copying a whole map (and
+  // the GlobalState) on every completion. build() hands them over; anything
+  // that replaces one in the state (startAction, a GlobalState method) just
+  // means the next update copies again.
+  Map<ActionId, ActionState>? _ownedActionStates;
+  Map<Skill, SkillState>? _ownedSkillStates;
+  Map<Currency, int>? _ownedCurrencies;
+
+  Map<ActionId, ActionState> get _actionStates {
+    final current = _state.actionStates;
+    if (identical(current, _ownedActionStates)) return current;
+    final owned = _ownedActionStates = Map.of(current);
+    _state = _state.copyWith(actionStates: owned);
+    return owned;
+  }
+
+  Map<Skill, SkillState> get _skillStates {
+    final current = _state.skillStates;
+    if (identical(current, _ownedSkillStates)) return current;
+    final owned = _ownedSkillStates = Map.of(current);
+    _state = _state.copyWith(skillStates: owned);
+    return owned;
+  }
+
+  Map<Currency, int> get _currencies {
+    final current = _state.currencies;
+    if (identical(current, _ownedCurrencies)) return current;
+    final owned = _ownedCurrencies = Map.of(current);
+    _state = _state.copyWith(currencies: owned);
+    return owned;
+  }
+
   /// Pre-computed index: skill ID → tasks with skillXP goals for that skill.
   /// Lazily built on first use from the township registry.
   Map<MelvorId, List<TownshipTask>>? _tasksBySkillXpGoal;
@@ -75,6 +109,9 @@ class StateUpdateBuilder {
   /// `statistics` does not include them until [build].
   StatisticsTally get stats => _stats;
 
+  /// The state so far. During a run this is a live view: the builder keeps
+  /// updating some of its collections in place, so read from it but keep
+  /// [build]'s result, not this, when a snapshot is needed.
   GlobalState get state => _state;
 
   /// Returns the active activity as a [CombatActivity].
@@ -273,16 +310,16 @@ class StateUpdateBuilder {
   }
 
   void addSkillXp(Skill skill, int amount) {
-    final oldXp = _state.skillState(skill).xp;
-    final oldLevel = _state.skillState(skill).skillLevel;
-
-    _state = _state.addSkillXp(skill, amount);
+    final old = _state.skillState(skill);
+    final updated = _state.skillStateAddingXp(skill, amount);
+    if (updated == null) return;
+    _skillStates[skill] = updated;
     // Record what was actually earned: locked or capped skills earn less.
-    final earned = _state.skillState(skill).xp - oldXp;
-    if (earned == 0) return;
+    final earned = updated.xp - old.xp;
     _changes = _changes.addingSkillXp(skill, earned);
 
-    final newLevel = _state.skillState(skill).skillLevel;
+    final oldLevel = old.skillLevel;
+    final newLevel = updated.skillLevel;
 
     // Track level changes
     if (newLevel > oldLevel) {
@@ -372,15 +409,16 @@ class StateUpdateBuilder {
   }
 
   void addSkillMasteryXp(Skill skill, int amount) {
-    _state = _state.addSkillMasteryXp(skill, amount);
+    _skillStates[skill] = _state.skillStateAddingMasteryPoolXp(skill, amount);
     // Skill Mastery XP is not tracked in the changes object.
   }
 
   void addActionMasteryXp(ActionId actionId, int amount) {
     final oldState = _state.actionState(actionId);
     final oldLevel = oldState.masteryLevel;
-    _state = _state.addActionMasteryXp(actionId, amount);
-    final newLevel = _state.actionState(actionId).masteryLevel;
+    final newState = oldState.copyWith(masteryXp: oldState.masteryXp + amount);
+    _actionStates[actionId] = newState;
+    final newLevel = newState.masteryLevel;
     // Incrementally update the cached total mastery level if it changed.
     if (newLevel != oldLevel) {
       final skill = _state.registries.actionById(actionId).skill;
@@ -403,11 +441,7 @@ class StateUpdateBuilder {
 
   void _updateActionState(ActionId actionId, ActionState newState) {
     final oldLevel = _state.actionState(actionId).masteryLevel;
-    final newActionStates = Map<ActionId, ActionState>.from(
-      _state.actionStates,
-    );
-    newActionStates[actionId] = newState;
-    _state = _state.copyWith(actionStates: newActionStates);
+    _actionStates[actionId] = newState;
     // Invalidate mastery cache if level changed (defensive).
     if (newState.masteryLevel != oldLevel) {
       final skill = _state.registries.actionById(actionId).skill;
@@ -437,7 +471,7 @@ class StateUpdateBuilder {
     if (currency == Currency.gp && amount > 0) {
       _stats.addGeneral(GeneralStat.gpEarned, amount);
     }
-    _state = _state.addCurrency(currency, amount);
+    _currencies[currency] = (_state.currencies[currency] ?? 0) + amount;
     _changes = _changes.addingCurrency(currency, amount);
   }
 
@@ -1137,11 +1171,16 @@ class StateUpdateBuilder {
   }
 
   /// Returns the updated state, with this batch's statistics folded in.
+  /// The builder stops updating the collections it owns in place, so the
+  /// returned state never changes afterwards.
   GlobalState build() {
     if (!_stats.isEmpty) {
       _state = _state.copyWith(statistics: _state.statistics.adding(_stats));
       _stats.clear();
     }
+    _ownedActionStates = null;
+    _ownedSkillStates = null;
+    _ownedCurrencies = null;
     return _state;
   }
 
