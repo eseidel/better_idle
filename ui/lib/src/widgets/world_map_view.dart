@@ -127,8 +127,10 @@ class WorldMapViewState extends State<WorldMapView> {
 
   /// Restores the saved view, or centers on the player the first time.
   void _restoreOrCenter(Size viewport) {
-    if (_viewport != null) return;
+    final first = _viewport == null;
+    // Kept current (a phone turns) so Find me centers correctly.
     _viewport = viewport;
+    if (!first) return;
     final saved = uiPreferences.getString(_preferenceKey);
     final parts = saved?.split(',').map(double.tryParse).toList();
     if (parts != null && parts.length == 3 && !parts.contains(null)) {
