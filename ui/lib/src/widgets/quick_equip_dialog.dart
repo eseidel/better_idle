@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/equipment_slots.dart';
 import 'package:ui/src/widgets/item_image.dart';
@@ -15,12 +16,49 @@ void showQuickEquipDialog(BuildContext context, Skill skill) {
   );
 }
 
-/// A dialog that displays equippable items grouped by slot, with
-/// skill-relevant items shown first.
-class QuickEquipDialog extends StatelessWidget {
+/// Items the player pinned to one skill's Quick Equip (Melvor's
+/// `Minibar.customItems`), shown first in their slot.
+///
+/// Remembered in [UiPreferences], per skill.
+abstract final class QuickEquipPins {
+  static String _key(Skill skill) => 'quickEquipPins.${skill.name}';
+
+  /// The items pinned for [skill].
+  static Set<MelvorId> of(Skill skill) => {
+    ...?uiPreferences.getStringList(_key(skill))?.map(MelvorId.fromJson),
+  };
+
+  /// Pins [item] for [skill], or unpins it if it was pinned.
+  static void toggle(Skill skill, MelvorId item) {
+    final pins = of(skill);
+    if (!pins.remove(item)) pins.add(item);
+    uiPreferences.setStringList(_key(skill), [
+      for (final id in pins) id.toJson(),
+    ]);
+  }
+}
+
+/// A dialog that displays equippable items grouped by slot: items pinned
+/// for the skill first, then skill-relevant ones. Long-press an item to pin
+/// or unpin it.
+class QuickEquipDialog extends StatefulWidget {
   const QuickEquipDialog({required this.skill, super.key});
 
   final Skill skill;
+
+  @override
+  State<QuickEquipDialog> createState() => _QuickEquipDialogState();
+}
+
+class _QuickEquipDialogState extends State<QuickEquipDialog> {
+  late Set<MelvorId> _pins = QuickEquipPins.of(widget.skill);
+
+  Skill get skill => widget.skill;
+
+  void _togglePin(Item item) {
+    QuickEquipPins.toggle(skill, item.id);
+    setState(() => _pins = QuickEquipPins.of(skill));
+  }
 
   /// Slots to display, in the same order as EquipmentSlotsList.
   static const List<EquipmentSlot> _displaySlots = [
@@ -58,10 +96,12 @@ class QuickEquipDialog extends StatelessWidget {
       }
     }
 
-    // Sort items within each slot: skill-relevant first, then
+    // Sort items within each slot: pinned first, then skill-relevant, then
     // alphabetically.
     for (final items in itemsBySlot.values) {
       items.sort((a, b) {
+        final aPinned = _pins.contains(a.id);
+        if (aPinned != _pins.contains(b.id)) return aPinned ? -1 : 1;
         final aRelevant = a.hasModifiersForSkill(skillId);
         final bRelevant = b.hasModifiersForSkill(skillId);
         if (aRelevant != bRelevant) return aRelevant ? -1 : 1;
@@ -76,7 +116,16 @@ class QuickEquipDialog extends StatelessWidget {
     }).toList();
 
     return AlertDialog(
-      title: Text('Quick Equip — ${skill.name}'),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Quick Equip — ${skill.name}'),
+          Text(
+            'Long-press an item to pin it first for ${skill.name}.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
       content: SizedBox(
         width: 350,
         child: slotsToShow.isEmpty
@@ -96,6 +145,8 @@ class QuickEquipDialog extends StatelessWidget {
                   return _SlotSection(
                     slot: slot,
                     skill: skill,
+                    pins: _pins,
+                    onTogglePin: _togglePin,
                     equippedItem: equipment.gearInSlot(slot),
                     bankItems: itemsBySlot[slot] ?? const [],
                   );
@@ -131,19 +182,23 @@ class _SlotSection extends StatelessWidget {
     required this.skill,
     required this.equippedItem,
     required this.bankItems,
+    required this.pins,
+    required this.onTogglePin,
   });
 
   final EquipmentSlot slot;
   final Skill skill;
   final Item? equippedItem;
   final List<Item> bankItems;
+  final Set<MelvorId> pins;
+  final ValueChanged<Item> onTogglePin;
 
   @override
   Widget build(BuildContext context) {
     final slotDef = context.state.registries.equipmentSlots[slot];
     final slotName = slotDef?.emptyName ?? slot.jsonName;
     final hasRelevantItems = bankItems.any(
-      (item) => item.hasModifiersForSkill(skill.id),
+      (item) => pins.contains(item.id) || item.hasModifiersForSkill(skill.id),
     );
 
     return ExpansionTile(
@@ -186,6 +241,8 @@ class _SlotSection extends StatelessWidget {
               slot: slot,
               skill: skill,
               isEquipped: equippedItem?.id == item.id,
+              isPinned: pins.contains(item.id),
+              onTogglePin: () => onTogglePin(item),
             ),
       ],
     );
@@ -199,12 +256,16 @@ class _EquippableItemTile extends StatelessWidget {
     required this.slot,
     required this.skill,
     required this.isEquipped,
+    required this.isPinned,
+    required this.onTogglePin,
   });
 
   final Item item;
   final EquipmentSlot slot;
   final Skill skill;
   final bool isEquipped;
+  final bool isPinned;
+  final VoidCallback onTogglePin;
 
   @override
   Widget build(BuildContext context) {
@@ -212,30 +273,48 @@ class _EquippableItemTile extends StatelessWidget {
     final unmetReqs = state.unmetEquipRequirements(item);
     final isRelevant = item.hasModifiersForSkill(skill.id);
 
-    return ListTile(
-      dense: true,
-      leading: ItemImage(item: item, size: 24),
-      title: Text(
-        item.name,
-        style: TextStyle(fontWeight: isRelevant ? FontWeight.bold : null),
-      ),
-      subtitle: unmetReqs.isNotEmpty
-          ? Text(
-              'Requirements not met',
-              style: TextStyle(
-                fontSize: 12,
-                color: Style.unmetRequirementColor,
+    // Outside the ListTile, which ignores gestures while disabled, so an
+    // equipped item can be pinned too.
+    return GestureDetector(
+      child: ListTile(
+        dense: true,
+        leading: ItemImage(item: item, size: 24),
+        title: Row(
+          children: [
+            if (isPinned)
+              const Padding(
+                padding: EdgeInsets.only(right: 4),
+                child: Icon(Icons.push_pin, size: 14, semanticLabel: 'Pinned'),
               ),
-            )
-          : null,
-      selected: isEquipped,
-      trailing: isEquipped ? const Icon(Icons.check, size: 20) : null,
-      enabled: unmetReqs.isEmpty && !isEquipped,
-      onTap: unmetReqs.isEmpty && !isEquipped
-          ? () {
-              context.dispatch(EquipGearAction(item: item, slot: slot));
-            }
-          : null,
+            Flexible(
+              child: Text(
+                item.name,
+                style: TextStyle(
+                  fontWeight: isRelevant || isPinned ? FontWeight.bold : null,
+                ),
+              ),
+            ),
+          ],
+        ),
+        onLongPress: onTogglePin,
+        subtitle: unmetReqs.isNotEmpty
+            ? Text(
+                'Requirements not met',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Style.unmetRequirementColor,
+                ),
+              )
+            : null,
+        selected: isEquipped,
+        trailing: isEquipped ? const Icon(Icons.check, size: 20) : null,
+        enabled: unmetReqs.isEmpty && !isEquipped,
+        onTap: unmetReqs.isEmpty && !isEquipped
+            ? () {
+                context.dispatch(EquipGearAction(item: item, slot: slot));
+              }
+            : null,
+      ),
     );
   }
 }
