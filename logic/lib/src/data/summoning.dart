@@ -303,6 +303,12 @@ int reducedSummoningCost(num base, int reductionPercent) =>
 double summoningTabletXp(int tabletLevel, double intervalSeconds) =>
     intervalSeconds * tabletLevel * 10 / (tabletLevel + 10);
 
+/// The abyssal Summoning XP a charge of a tablet made at [abyssalLevel]
+/// grants when used up, whatever the interval
+/// (Summoning.getTabletConsumptionAXP).
+double summoningTabletAbyssalXp(int abyssalLevel) =>
+    (abyssalLevel + 120) * abyssalLevel / 2;
+
 /// The Abyssal Octopus tablet, which useNoSummoningChargesAbyssalOctopus
 /// makes free.
 const abyssalOctopusTabletId = MelvorId(

@@ -1327,9 +1327,10 @@ class StateUpdateBuilder {
 
   /// Spends a charge of each equipped tablet whose `consumesOn` [fires], and
   /// one of both when the active synergy's does. Each charge grants Summoning
-  /// XP for the [intervalSeconds] it covered and is kept on a
-  /// preservation roll (Player.removeSummonCharge). [completions] events
-  /// at once draw the charges kept as a binomial.
+  /// XP for the [intervalSeconds] it covered, an abyssal tablet's charge
+  /// grants abyssal Summoning XP, and each is kept on a preservation roll
+  /// (Player.removeSummonCharge, Summoning.addXPForTabletConsumption).
+  /// [completions] events at once draw the charges kept as a binomial.
   void _consumeSummonCharges(
     bool Function(List<ConsumesOn> consumesOn) fires,
     double Function() intervalSeconds,
@@ -1345,6 +1346,7 @@ class StateUpdateBuilder {
     ModifierProvider? modifiers;
     double? interval;
     var xp = 0.0;
+    var abyssalXp = 0.0;
     for (final slot in slots) {
       final tablet = equipment.gearInSlot(slot);
       if (tablet == null) continue;
@@ -1359,6 +1361,10 @@ class StateUpdateBuilder {
       final recipe = registries.summoning.actionForTablet(tablet.id);
       if (recipe != null && recipe.xp > 0) {
         xp += charges * summoningTabletXp(recipe.unlockLevel, interval);
+      }
+      if (recipe != null && recipe.placement.abyssalXp > 0) {
+        abyssalXp +=
+            charges * summoningTabletAbyssalXp(recipe.placement.abyssalLevel);
       }
       final preserveChance = summoningTabletPreservationChance(
         tablet.id,
@@ -1382,13 +1388,20 @@ class StateUpdateBuilder {
       _stats.addGeneral(GeneralStat.summoningTabletsUsed, spent);
     }
     _state = _state.copyWith(equipment: equipment);
-    if (modifiers != null && xp > 0) {
-      // Summoning XP modifiers apply (Skill.addXP, modifyXP).
+    if (modifiers != null) {
+      // Summoning's XP and abyssal XP modifiers apply to each event
+      // (Skill.addXP, Skill.addAbyssalXP).
       final percent = skillXpModifierPercent(modifiers, Skill.summoning);
-      addSkillXp(
+      final perEvent = (xp * (1 + percent / 100)).round();
+      if (perEvent > 0) addSkillXp(Skill.summoning, perEvent * completions);
+      final abyssalPercent = abyssalXpModifierPercent(
+        modifiers,
         Skill.summoning,
-        (xp * (1 + percent / 100)).round() * completions,
       );
+      final abyssalPerEvent = (abyssalXp * (1 + abyssalPercent / 100)).round();
+      if (abyssalPerEvent > 0) {
+        addSkillAbyssalXp(Skill.summoning, abyssalPerEvent * completions);
+      }
     }
   }
 
