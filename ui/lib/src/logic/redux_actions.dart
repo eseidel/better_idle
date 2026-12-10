@@ -1150,16 +1150,24 @@ class ClearPlotAction extends ReduxAction<GlobalState> {
   }
 }
 
-/// Harvests all ready crops in a category (costs 2,000 GP).
+/// Harvests all ready crops in a category (costs 2,000 GP). With [replant],
+/// plants each harvested plot again with its crop
+/// ([GlobalState.harvestAndReplantCrops]).
 class HarvestAllCropsAction extends ReduxAction<GlobalState> {
-  HarvestAllCropsAction({required this.categoryId, Random? random})
-    : random = random ?? actionRandom;
+  HarvestAllCropsAction({
+    required this.categoryId,
+    this.replant = false,
+    Random? random,
+  }) : random = random ?? actionRandom;
   final MelvorId categoryId;
+  final bool replant;
   final Random random;
 
   @override
   GlobalState? reduce() {
-    final result = state.harvestAllCrops(categoryId, random);
+    final result = replant
+        ? state.harvestAndReplantCrops(categoryId, random)
+        : state.harvestAllCrops(categoryId, random);
     if (result == null) return null;
 
     final (newState, changes) = result;

@@ -187,37 +187,52 @@ class _CategorySection extends StatelessWidget {
       return ps == null || ps.isEmpty;
     }).length;
 
-    final canAffordHarvest = state.gp >= 2000;
+    final canAffordHarvest = state.gp >= GlobalState.harvestAllGpCost;
+    final canAffordReplant = state.canAffordCosts(state.harvestAndReplantCost);
     final canAffordPlant = state.canAffordCosts(state.plantAllCost(null));
+
+    Widget harvestButton({required bool replant}) {
+      final canAfford = replant ? canAffordReplant : canAffordHarvest;
+      return DisabledButtonTooltip(
+        message: readyCount == 0
+            ? 'No crops ready to harvest'
+            : !canAfford
+            ? 'Not enough GP'
+            : null,
+        child: FilledButton.tonal(
+          onPressed: readyCount > 0 && canAfford
+              ? () => context.dispatch(
+                  HarvestAllCropsAction(
+                    categoryId: category.id,
+                    replant: replant,
+                  ),
+                )
+              : null,
+          child: Text(
+            replant
+                ? 'Harvest & Replant ($readyCount)'
+                : 'Harvest All ($readyCount)',
+          ),
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 category.name,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              const Spacer(),
-              DisabledButtonTooltip(
-                message: readyCount == 0
-                    ? 'No crops ready to harvest'
-                    : !canAffordHarvest
-                    ? 'Not enough GP'
-                    : null,
-                child: FilledButton.tonal(
-                  onPressed: readyCount > 0 && canAffordHarvest
-                      ? () => context.dispatch(
-                          HarvestAllCropsAction(categoryId: category.id),
-                        )
-                      : null,
-                  child: Text('Harvest All ($readyCount)'),
-                ),
-              ),
-              const SizedBox(width: 8),
+              harvestButton(replant: false),
+              harvestButton(replant: true),
               DisabledButtonTooltip(
                 message: emptyCount == 0
                     ? 'No empty plots'

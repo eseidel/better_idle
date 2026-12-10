@@ -733,6 +733,72 @@ void main() {
       // Tree plot still ready
       expect(newState.plotStates[treePlotId]?.isReadyToHarvest, isTrue);
     });
+
+    group('harvestAndReplantCrops', () {
+      /// Two ready allotments and [seedPlantings] plantings' worth of seeds.
+      GlobalState readyWithSeeds({required int seedPlantings, int gp = 7000}) {
+        final state = stateWithUnlockedPlots(gp: gp);
+        final seed = testRegistries.items.byId(allotmentCrop.seedId);
+        return state.copyWith(
+          inventory: Inventory.fromItems(testRegistries.items, [
+            if (seedPlantings > 0)
+              ItemStack(
+                seed,
+                count: state.cropSeedCost(allotmentCrop) * seedPlantings,
+              ),
+          ]),
+          plotStates: {
+            for (final plot in allotmentPlots.take(2))
+              plot.id: PlotState(
+                cropId: allotmentCrop.id,
+                growthTicksRemaining: 0,
+              ),
+          },
+        );
+      }
+
+      test('harvests, replants the same crop and charges both fees', () {
+        final (state, changes) = readyWithSeeds(
+          seedPlantings: 2,
+        ).harvestAndReplantCrops(allotmentCategory.id, Random(42))!;
+        expect(state.gp, 0);
+        for (final plot in allotmentPlots.take(2)) {
+          final plotState = state.plotStates[plot.id]!;
+          expect(plotState.cropId, allotmentCrop.id);
+          expect(plotState.isGrowing, isTrue);
+        }
+        final product = testRegistries.items.byId(allotmentCrop.productId);
+        expect(state.inventory.countOfItem(product), greaterThan(0));
+        expect(changes.isEmpty, isFalse);
+      });
+
+      test('leaves plots empty when seeds run out', () {
+        final (state, _) = readyWithSeeds(
+          seedPlantings: 1,
+        ).harvestAndReplantCrops(allotmentCategory.id, Random(42))!;
+        final planted = allotmentPlots
+            .take(2)
+            .where((p) => state.plotStates[p.id]?.isGrowing ?? false);
+        expect(planted, hasLength(1));
+      });
+
+      test('charges only Harvest All when nothing is replanted', () {
+        final (state, _) = readyWithSeeds(
+          seedPlantings: 0,
+        ).harvestAndReplantCrops(allotmentCategory.id, Random(42))!;
+        expect(state.gp, 7000 - GlobalState.harvestAllGpCost);
+      });
+
+      test('returns null when Harvest All would', () {
+        expect(
+          readyWithSeeds(
+            seedPlantings: 2,
+            gp: 1999,
+          ).harvestAndReplantCrops(allotmentCategory.id, Random(42)),
+          isNull,
+        );
+      });
+    });
   });
 
   group('plantAllCrops', () {
