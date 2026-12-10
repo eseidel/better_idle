@@ -244,6 +244,28 @@ class ConsumesOn extends Equatable {
   /// For ThievingAction: whether only successful actions trigger consumption.
   final bool? successful;
 
+  /// Whether an event of [trigger] type fires this entry.
+  ///
+  /// [attackType] is the combat type of a PlayerAttack/EnemyAttack event;
+  /// [wasSuccessful] is whether a skill action succeeded (e.g. was not stunned).
+  bool matches(
+    ConsumesOnType trigger, {
+    CombatType? attackType,
+    bool wasSuccessful = true,
+  }) {
+    if (type != trigger) return false;
+    if (successful != null && successful != wasSuccessful) return false;
+    if (trigger == ConsumesOnType.playerAttack ||
+        trigger == ConsumesOnType.enemyAttack) {
+      // No filter on the entry means every attack type; an attack of unknown
+      // type only matches an unfiltered entry.
+      final filter = attackTypes;
+      if (filter == null) return true;
+      return attackType != null && filter.contains(attackType);
+    }
+    return true;
+  }
+
   @override
   List<Object?> get props => [type, attackTypes, successful];
 }
@@ -276,6 +298,7 @@ class Item {
     this.potionTier,
     this.potionAction,
     this.consumesOn = const [],
+    this.consumesChargesOn = const [],
     this.masteryTokenSkillId,
     this.ignoreCompletion = false,
     this.prayerPoints,
@@ -312,6 +335,7 @@ class Item {
        validSlots = const <EquipmentSlot>[],
        conditionalModifiers = const <ConditionalModifier>[],
        equipmentStats = EquipmentStats.empty,
+       consumesChargesOn = const [],
        masteryTokenSkillId = null;
 
   /// Creates an Item from a JSON map.
@@ -398,6 +422,10 @@ class Item {
         maybeList<ConsumesOn>(json['consumesOn'], ConsumesOn.fromJson) ??
         const [];
 
+    final consumesChargesOn =
+        maybeList<ConsumesOn>(json['consumesChargesOn'], ConsumesOn.fromJson) ??
+        const [];
+
     // Parse conditionalModifiers if present.
     final conditionalModifiers =
         maybeList<ConditionalModifier>(
@@ -437,6 +465,7 @@ class Item {
       potionTier: potionTier,
       potionAction: potionAction,
       consumesOn: consumesOn,
+      consumesChargesOn: consumesChargesOn,
       masteryTokenSkillId: json['skill'] != null
           ? MelvorId.fromJsonWithNamespace(
               json['skill'] as String,
@@ -535,6 +564,11 @@ class Item {
   /// Empty list means the item is not consumed on use.
   final List<ConsumesOn> consumesOn;
 
+  /// Events that use up one of this item's charges while it is equipped.
+  /// Charges are tracked per item in `GlobalState.itemCharges` (see
+  /// itemCharges.js in Melvor). Empty means the item has no charges.
+  final List<ConsumesOn> consumesChargesOn;
+
   /// Whether this item is left out of the item log and completion (burnt
   /// food, event items, ...).
   final bool ignoreCompletion;
@@ -545,6 +579,9 @@ class Item {
 
   /// Whether this item is a bone, which can be buried for prayer points.
   bool get isBone => prayerPoints != null;
+
+  /// Whether this item runs on charges (see [consumesChargesOn]).
+  bool get usesCharges => consumesChargesOn.isNotEmpty;
 
   /// Whether this item can be consumed for healing.
   bool get isConsumable => healsFor != null;

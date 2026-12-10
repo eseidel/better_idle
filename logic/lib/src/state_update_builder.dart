@@ -540,6 +540,12 @@ class StateUpdateBuilder {
     final lost = result.itemLost;
     if (lost != null) {
       _changes = _changes.losingOnDeath(lost);
+      // Charges go with the item (player.js: removeAllCharges).
+      if (_state.itemCharges.containsKey(lost.item.id)) {
+        _state = _state.copyWith(
+          itemCharges: Map.of(_state.itemCharges)..remove(lost.item.id),
+        );
+      }
     }
 
     return result;
@@ -978,22 +984,9 @@ class StateUpdateBuilder {
     final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
     if (consumable == null) return;
 
-    // Check if this consumable should be consumed on this trigger
-    final shouldConsume = consumable.consumesOn.any((c) {
-      if (c.type != triggerType) return false;
-
-      // For PlayerAttack/EnemyAttack, check attack type filter
-      if (triggerType == ConsumesOnType.playerAttack ||
-          triggerType == ConsumesOnType.enemyAttack) {
-        if (c.attackTypes != null && attackType != null) {
-          return c.attackTypes!.contains(attackType);
-        }
-        // No filter or no attack type specified - consume for all attacks
-        return c.attackTypes == null;
-      }
-
-      return true;
-    });
+    final shouldConsume = consumable.consumesOn.any(
+      (c) => c.matches(triggerType, attackType: attackType),
+    );
 
     if (!shouldConsume) return;
 
@@ -1003,6 +996,45 @@ class StateUpdateBuilder {
       1,
     );
     _state = _state.copyWith(equipment: equipment);
+  }
+
+  /// Uses up one charge of each equipped item that spends charges on
+  /// [trigger] (`consumesChargesOn`, as in Melvor's player.js
+  /// consumeItemCharges). An item whose last charge goes loses its entry, so
+  /// its charge-conditional modifiers stop applying.
+  void consumeItemCharges(
+    ConsumesOnType trigger, {
+    CombatType? attackType,
+    bool successful = true,
+  }) {
+    Map<MelvorId, int>? updated;
+    for (final item in _state.equipment.gearSlots.values) {
+      if (item.consumesChargesOn.isEmpty) continue;
+      final remaining = (updated ?? _state.itemCharges)[item.id] ?? 0;
+      if (remaining <= 0) continue;
+      final spends = item.consumesChargesOn.any(
+        (c) => c.matches(
+          trigger,
+          attackType: attackType,
+          wasSuccessful: successful,
+        ),
+      );
+      if (!spends) continue;
+      updated ??= Map.of(_state.itemCharges);
+      if (remaining == 1) {
+        updated.remove(item.id);
+      } else {
+        updated[item.id] = remaining - 1;
+      }
+    }
+    if (updated != null) _state = _state.copyWith(itemCharges: updated);
+  }
+
+  /// Spends charges for the completion of skill action [action].
+  void consumeItemChargesForAction(Action action, {bool successful = true}) {
+    final trigger = _consumesOnTypeForAction(action);
+    if (trigger == null) return;
+    consumeItemCharges(trigger, successful: successful);
   }
 
   /// Consumes one ammo from the quiver slot during a ranged attack.
