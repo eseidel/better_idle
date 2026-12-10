@@ -96,7 +96,7 @@ hit) at a time:
 - **Agility**: obstacles of a course differ and run in sequence.
 - **Cooking** with passive areas running: background timers already end
   stretches; batch the active action only between them. **Firemaking**
-  batches up to the moment a burning bonfire burns out.
+  batches up to the moment a burning bonfire or an oil coating runs out.
 - **Alt Magic** and any action with item-charge or rune preservation that
   changes what is consumed per completion: batch only once preservation is
   modelled as a per-completion probability like the rest.
@@ -153,8 +153,8 @@ own between completions: Woodcutting (one tree), Firemaking, Fishing,
 Mining (rocks, not veins), Smithing, Fletching, Crafting, Herblore, Runecrafting,
 Summoning and Astrology. Thieving, Agility, Cooking (passive areas), Alt.
 Magic and Archaeology step. A Firemaking batch ends when a burning bonfire
-burns out, so its XP bonus holds for the whole batch and the relight (which
-spends logs) is stepped; the share of the log's price
+burns out or an oil coating runs out, so their modifiers hold for the whole
+batch and the relight or re-oiling (which spend logs or oil) is stepped; the share of the log's price
 (`firemakingLogCurrencyGain`) is the same every completion.
 
 Mining walks its swings one by one as integer steps, drawing each swing's

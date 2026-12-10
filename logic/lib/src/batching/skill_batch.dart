@@ -511,6 +511,11 @@ class _BatchPlan {
     if (action is FiremakingAction && state.bonfire.isActive) {
       ticks = min(ticks, state.bonfire.ticksRemaining);
     }
+    // An oil coating gives its modifiers until it runs out, then re-oils
+    // and spends oil: the same.
+    if (action is FiremakingAction && state.firemakingOil.isOiling) {
+      ticks = min(ticks, state.firemakingOil.ticksRemaining);
+    }
 
     // Gear that spends charges on the action changes from completion to
     // completion; step it.

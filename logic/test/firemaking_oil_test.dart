@@ -30,8 +30,9 @@ void main() {
     shadowOil = abyss.items.byName('Shadow Firemaking Oil');
   });
 
-  /// A level 99 player in Firemaking with the Abyssal realm open, holding [oil] of
-  /// [oilItem] (Abyssal Firemaking Oil by default) and plenty of logs.
+  /// A level 99 player in Firemaking with the Abyssal realm open, holding
+  /// [oil] of [oilItem] (Abyssal Firemaking Oil by default) and plenty of
+  /// logs.
   GlobalState burner({int oil = 30, Item? oilItem}) => GlobalState.test(
     abyss,
     skillStates: {
@@ -172,10 +173,23 @@ void main() {
     expect(state.selectedFiremakingOil, abyssalOil);
   });
 
-  // Firemaking steps rather than batches (skill_batch.dart), so a batched
-  // resume burns the coating exactly as a stepped one does.
+  // A Firemaking batch ends when the coating runs out (skill_batch.dart),
+  // so a batched resume burns and re-oils exactly as a stepped one does.
+  test('a batch ends when the coating runs out', () {
+    final state = burner(oil: 1000)
+        .selectFiremakingOil(abyssalOil)
+        .oilLogs()
+        .startAction(brumia, random: Random(1));
+    final used = batchCompletions(
+      StateUpdateBuilder(state, batchCompletions: true),
+      brumia,
+      ticksFromDuration(const Duration(hours: 1)),
+      Random(1),
+    );
+    expect(used, lessThanOrEqualTo(state.firemakingOil.ticksRemaining));
+  });
+
   test('batched and stepped resumes burn oil alike', () {
-    expect(isBatchable(brumia), isFalse);
     final state = burner()
         .selectFiremakingOil(abyssalOil)
         .oilLogs()
