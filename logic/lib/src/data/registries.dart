@@ -303,6 +303,16 @@ class Registries {
     return _masteryActionsForSkill[skill] ?? const [];
   }
 
+  /// Items the item log tracks, in registry order.
+  late final List<Item> completionItems = items.all
+      .where((item) => !item.ignoreCompletion)
+      .toList();
+
+  /// Monsters the monster log tracks, in registry order.
+  late final List<CombatAction> completionMonsters = combat.monsters
+      .where((monster) => !monster.ignoreCompletion)
+      .toList();
+
   /// Comparator for sorting items according to bank sort order.
   int compareBankItems(Item a, Item b) =>
       compareByIndex(_bankSortIndex, a.id, b.id);

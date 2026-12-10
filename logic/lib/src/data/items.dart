@@ -272,6 +272,7 @@ class Item {
     this.potionAction,
     this.consumesOn = const [],
     this.masteryTokenSkillId,
+    this.ignoreCompletion = false,
   });
 
   /// Creates a simple test item with minimal required fields.
@@ -291,6 +292,7 @@ class Item {
     this.consumesOn = const [],
     this.dropTable,
     this.modifiers = const ModifierDataSet([]),
+    this.ignoreCompletion = false,
   }) : id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
        itemType = potionCharges != null ? 'Potion' : 'Item',
        sellsFor = gp,
@@ -426,6 +428,7 @@ class Item {
               defaultNamespace: namespace,
             )
           : null,
+      ignoreCompletion: json['ignoreCompletion'] as bool? ?? false,
     );
   }
 
@@ -506,6 +509,10 @@ class Item {
   /// Events that trigger consumption of this item when equipped.
   /// Empty list means the item is not consumed on use.
   final List<ConsumesOn> consumesOn;
+
+  /// Whether this item is left out of the item log and completion (burnt
+  /// food, event items, ...).
+  final bool ignoreCompletion;
 
   /// Whether this item can be consumed for healing.
   bool get isConsumable => healsFor != null;

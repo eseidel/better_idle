@@ -8,6 +8,7 @@ import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/bonfire_state.dart';
 import 'package:logic/src/combat_stats.dart';
+import 'package:logic/src/completion.dart';
 import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
@@ -845,9 +846,11 @@ class GlobalState {
   /// inventory and this resets to 0.
   final Map<MelvorId, int> potionChargesUsed;
 
-  /// Returns the game completion percentage (0.0 to 100.0).
-  /// Always returns 0.0 since completion tracking is not yet supported.
-  double get completionPercent => 0;
+  /// The player's progress through the completion log.
+  Completion get completion => Completion.of(this);
+
+  /// Overall game completion, 0 to 100.
+  double get completionPercent => completion.percent;
 
   /// Returns how many Slayer tasks have been completed in a category or higher.
   /// Checks all categories at or above the given category tier.
@@ -918,6 +921,10 @@ class GlobalState {
 
   /// Whether the player has ever found [itemId] (Melvor's item log).
   bool hasFoundItem(MelvorId itemId) => inventory.hasEverAcquired(itemId);
+
+  /// Whether the player has ever killed [monsterId] (Melvor's monster log).
+  bool hasKilledMonster(MelvorId monsterId) =>
+      statistics.monsterKillCount(monsterId) > 0;
 
   /// Bank tab layout and item locks.
   final BankTabs bankTabs;

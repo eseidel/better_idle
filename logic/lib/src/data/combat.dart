@@ -147,6 +147,7 @@ class CombatAction extends Action {
     this.media,
     this.canSlayer = true,
     this.isBoss = false,
+    this.ignoreCompletion = false,
   }) : super(skill: Skill.attack);
 
   factory CombatAction.fromJson(
@@ -226,6 +227,7 @@ class CombatAction extends Action {
       media: json['media'] as String?,
       canSlayer: json['canSlayer'] as bool? ?? true,
       isBoss: json['isBoss'] as bool? ?? false,
+      ignoreCompletion: json['ignoreCompletion'] as bool? ?? false,
     );
   }
 
@@ -261,6 +263,9 @@ class CombatAction extends Action {
 
   /// Whether this monster is a boss.
   final bool isBoss;
+
+  /// Whether this monster is left out of the monster log and completion.
+  final bool ignoreCompletion;
 
   /// The monster's max HP (hitpoints level * 10 in Melvor).
   int get maxHp => levels.hitpoints * 10;

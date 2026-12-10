@@ -11,6 +11,7 @@ export 'src/agility_state.dart';
 export 'src/astrology_state.dart';
 export 'src/bonfire_state.dart';
 export 'src/combat_stats.dart';
+export 'src/completion.dart';
 export 'src/consume_ticks.dart';
 export 'src/cooking_state.dart';
 export 'src/data/action_id.dart';
