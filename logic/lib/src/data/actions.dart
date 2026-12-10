@@ -449,6 +449,7 @@ class DropsRegistry {
   DropsRegistry(
     this._skillDrops, {
     required this.randomGems,
+    this.randomJewelry,
     this.fishingJunk,
     this.fishingSpecial,
   });
@@ -458,6 +459,10 @@ class DropsRegistry {
   /// The global random gem table, rolled by mining swings and by the
   /// additionalRandomGemChance modifier.
   final Droppable randomGems;
+
+  /// The jewelry a bird nest can turn into (woodcuttingJewelryChance), picked
+  /// uniformly. Null when the game data has none.
+  final DropTable? randomJewelry;
 
   /// The gem drop for mining (only applies to rocks with giveGems: true).
   late final MiningGemDrop miningGems = MiningGemDrop(randomGems);

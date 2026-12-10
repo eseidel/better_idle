@@ -1562,6 +1562,54 @@ DropTable? parseRandomGems(List<Map<String, dynamic>> dataFiles) {
   return null;
 }
 
+/// Parses the jewelry a bird nest can turn into (woodcuttingJewelryChance):
+/// the products of the crafting Necklaces and Rings recipes, except those the
+/// woodcutting data bans (Melvor: `Woodcutting.postDataRegistration`).
+/// Returns null when the data holds no jewelry.
+DropTable? parseRandomJewelry(Map<String, List<SkillDataEntry>> skillDataById) {
+  const jewelryCategories = {'melvorF:Necklaces', 'melvorF:Rings'};
+  final banned = <MelvorId>{};
+  for (final entry
+      in skillDataById['melvorD:Woodcutting'] ?? const <SkillDataEntry>[]) {
+    final ids = entry.data['bannedJewleryIDs'] as List<dynamic>? ?? const [];
+    for (final id in ids) {
+      banned.add(
+        MelvorId.fromJsonWithNamespace(
+          id as String,
+          defaultNamespace: entry.namespace,
+        ),
+      );
+    }
+  }
+
+  final entries = <DropTableEntry>[];
+  for (final entry
+      in skillDataById['melvorD:Crafting'] ?? const <SkillDataEntry>[]) {
+    final recipes = entry.data['recipes'] as List<dynamic>? ?? const [];
+    for (final recipe in recipes.cast<Map<String, dynamic>>()) {
+      final category = MelvorId.fromJsonWithNamespace(
+        recipe['categoryID'] as String,
+        defaultNamespace: entry.namespace,
+      );
+      if (!jewelryCategories.contains(category.toJson())) continue;
+      final product = MelvorId.fromJsonWithNamespace(
+        recipe['productID'] as String,
+        defaultNamespace: entry.namespace,
+      );
+      if (banned.contains(product)) continue;
+      entries.add(
+        DropTableEntry(
+          itemID: product,
+          minQuantity: 1,
+          maxQuantity: 1,
+          weight: 1,
+        ),
+      );
+    }
+  }
+  return entries.isEmpty ? null : DropTable(entries);
+}
+
 /// Parses all skill-level drops from multiple JSON sources.
 /// Returns a map from Skill to list of Droppable items.
 Map<Skill, List<Droppable>> parseSkillDrops(
@@ -1722,6 +1770,7 @@ DropsRegistry buildDropsRegistry(
     throw StateError('randomGems data missing from game data');
   }
   final skillDrops = parseSkillDrops(skillDataById);
+  final randomJewelry = parseRandomJewelry(skillDataById);
 
   // Fishing junk and special drop tables (shared across all areas).
   final fishingEntries = skillDataById['melvorD:Fishing'];
@@ -1731,6 +1780,7 @@ DropsRegistry buildDropsRegistry(
   return DropsRegistry(
     skillDrops,
     randomGems: randomGems,
+    randomJewelry: randomJewelry,
     fishingJunk: fishingJunk,
     fishingSpecial: fishingSpecial,
   );

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -135,4 +137,21 @@ class CraftingRegistry {
 
   /// Returns a crafting category by ID, or null if not found.
   CraftingCategory? categoryById(MelvorId id) => _categoryById[id];
+}
+
+/// The category of dragonhide crafting recipes.
+const dragonhideCategory = MelvorId('melvorF:Dragonhide');
+
+/// Lowers every input cost of a dragonhide recipe by the (negative)
+/// flatCraftingDragonhideCost [modifier], never below 1
+/// (Melvor: `Crafting.getFlatCostReduction` and `Skill.modifyItemCost`).
+Map<MelvorId, int> applyDragonhideCostModifier(
+  Map<MelvorId, int> inputs,
+  int modifier,
+) {
+  if (modifier == 0) return inputs;
+  return {
+    for (final entry in inputs.entries)
+      entry.key: math.max(1, entry.value + modifier),
+  };
 }

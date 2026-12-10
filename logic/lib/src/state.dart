@@ -1344,6 +1344,12 @@ class GlobalState {
         reduction,
       );
     }
+    if (action is CraftingAction && action.categoryId == dragonhideCategory) {
+      inputs = applyDragonhideCostModifier(
+        inputs,
+        modifiers.flatCraftingDragonhideCost,
+      );
+    }
     if (action is SummoningAction) {
       final flatShardCost = modifiers.flatSummoningShardCost(
         actionId: action.id.localId,
