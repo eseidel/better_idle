@@ -219,7 +219,10 @@ void main() {
             .applicators
             .single;
         expect(applicator.chance, 150);
-        expect(applicator.condition, isA<CombatEffectGroupCondition>());
+        expect(
+          (applicator.condition! as ModifierApplicatorCondition).condition,
+          isA<CombatEffectGroupCondition>(),
+        );
       });
 
       test("Foggy Lake's damage taken counts only while asleep", () {

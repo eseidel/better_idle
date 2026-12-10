@@ -239,7 +239,7 @@ class EffectBattle {
     num chanceMultiplier = 1,
   }) {
     final condition = applicator.condition;
-    final chance = condition == null || _conditionHolds(by, condition)
+    final chance = condition == null || _holds(by, condition, source)
         ? applicator.chance * chanceMultiplier
         : 0;
     if (chance < 100 && !_rollPercent(chance)) return;
@@ -255,10 +255,41 @@ class EffectBattle {
   }) {
     num chance = 0;
     for (final (chance: part, :condition) in merged.chances) {
-      if (condition == null || _conditionHolds(by, condition)) chance += part;
+      if (condition == null || _holds(by, condition, source)) chance += part;
     }
     if (chance < 100 && !_rollPercent(chance)) return;
     _land(by, merged.applicator, source);
+  }
+
+  /// Whether an applicator's [condition] holds for [by], applying it on
+  /// the hit described by [source]
+  /// (Character.checkEffectApplicatorCondition).
+  bool _holds(
+    CombatSide by,
+    ApplicatorCondition condition,
+    EffectSource source,
+  ) {
+    return switch (condition) {
+      AllApplicatorConditions(:final conditions) => conditions.every(
+        (c) => _holds(by, c, source),
+      ),
+      AnyApplicatorCondition(:final conditions) => conditions.any(
+        (c) => _holds(by, c, source),
+      ),
+      HitDamageCondition(:final damage, :final operator, :final threshold) =>
+        operator.apply(switch (damage) {
+              HitDamage.dealt => source.damageDealt,
+              HitDamage.taken => source.damageTaken,
+            }, threshold.evaluate(_Scope.character(this, by))) !=
+            0,
+      CharacterValueCondition(:final comparison) => comparison.holds(
+        _Scope.character(this, by),
+      ),
+      ModifierApplicatorCondition(:final condition) => _conditionHolds(
+        by,
+        condition,
+      ),
+    };
   }
 
   /// Applies what [applicator] selects, after its chance has rolled.
@@ -736,28 +767,42 @@ class _LiveEffect {
   );
 }
 
-/// Evaluates an effect's expressions against the battle.
+/// Evaluates expressions against the battle: an effect's, read relative
+/// to its holder, or an applicator condition's, read relative to the
+/// character applying it (with no effect, so effect references read 0).
 class _Scope implements EffectScope {
-  _Scope(this.battle, this.effect, this.applicatorParams);
+  _Scope(this.battle, _LiveEffect this.effect, this.applicatorParams)
+    : self = effect.holder,
+      source = effect.source;
+
+  _Scope.character(this.battle, CombatSide side)
+    : effect = null,
+      applicatorParams = null,
+      self = side,
+      source = side;
 
   final EffectBattle battle;
-  final _LiveEffect effect;
+  final _LiveEffect? effect;
   final Map<String, num>? applicatorParams;
+  final CombatSide self;
+  final CombatSide source;
 
   @override
   double nextDouble() => battle.random.nextDouble();
 
   @override
   num read(EffectRef ref) {
+    final effect = this.effect;
     return switch (ref) {
-      ParameterRef(:final name) => effect.parameters[name] ?? 0,
-      StatGroupRef(:final name) => effect.statGroups[name] ?? 0,
+      ParameterRef(:final name) => effect?.parameters[name] ?? 0,
+      StatGroupRef(:final name) => effect?.statGroups[name] ?? 0,
       ApplicatorParameterRef(:final name) => applicatorParams?[name] ?? 0,
-      DamageGroupRef(:final name) => battle._groupDamage(
-        effect,
-        effect.def.damageGroups[name]!,
-      ),
-      IgnoreChanceRef() => battle._ignoreChance(effect.holder, effect.def),
+      DamageGroupRef(:final name) =>
+        effect == null
+            ? 0
+            : battle._groupDamage(effect, effect.def.damageGroups[name]!),
+      IgnoreChanceRef() =>
+        effect == null ? 0 : battle._ignoreChance(self, effect.def),
       CharacterRef(:final character, :final property, :final key) => _character(
         character,
         property,
@@ -768,9 +813,9 @@ class _Scope implements EffectScope {
 
   num _character(EffectCharacter who, CharacterProperty property, String? key) {
     final side = switch (who) {
-      EffectCharacter.self => effect.holder,
-      EffectCharacter.target => effect.holder.opponent,
-      EffectCharacter.source => effect.source,
+      EffectCharacter.self => self,
+      EffectCharacter.target => self.opponent,
+      EffectCharacter.source => source,
     };
     final view = battle.view(side);
     return switch (property) {

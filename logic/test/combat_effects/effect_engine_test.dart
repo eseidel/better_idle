@@ -416,7 +416,7 @@ void main() {
 
       const conditional = EffectApplicator(
         selection: SingleEffect(MelvorId('melvorD:Burn')),
-        condition: FightingSlayerTaskCondition(),
+        condition: ModifierApplicatorCondition(FightingSlayerTaskCondition()),
       );
       final unmet = _battle(roll: 0)..processApplicator(player, conditional);
       expect(unmet.state.monster.isEmpty, isTrue);
@@ -435,6 +435,100 @@ void main() {
         ..processApplicator(player, conditional)
         ..processApplicator(monster, conditional);
       expect(holders, [player, monster]);
+    });
+
+    // Character.checkEffectApplicatorCondition: DamageDealt and DamageTaken
+    // compare the triggering hit's damage, the threshold read from the
+    // applying character.
+    test('hit damage conditions compare the triggering hit', () {
+      final stun = EffectApplicator(
+        selection: const SingleEffect(MelvorId('melvorD:Stun')),
+        condition: ApplicatorCondition.fromJson(const {
+          'type': 'DamageTaken',
+          'operator': '>',
+          'rhValue': 'self.stats.maxHitpoints * 0.3',
+        }, namespace: 'melvorD'),
+      );
+      EffectSource taken(num damage) =>
+          (kind: EffectSourceKind.other, damageDealt: 0, damageTaken: damage);
+      // The player (1000 max HP) stuns only on hits above 300.
+      final small = _battle(roll: 0)
+        ..processApplicator(player, stun, source: taken(300));
+      expect(small.state.monster.isEmpty, isTrue);
+      final big = _battle(roll: 0)
+        ..processApplicator(player, stun, source: taken(301));
+      expect(big.state.monster.isEmpty, isFalse);
+      // `self` is the applying character: a 2000 HP player needs more.
+      final tough = _battle(roll: 0, player: _View(maxHitpoints: 2000))
+        ..processApplicator(player, stun, source: taken(301));
+      expect(tough.state.monster.isEmpty, isTrue);
+      // An applicator fired by no hit reads 0 damage.
+      final none = _battle(roll: 0)..processApplicator(player, stun);
+      expect(none.state.monster.isEmpty, isTrue);
+    });
+
+    test('Every, Some and value conditions combine', () {
+      ApplicatorCondition parse(Map<String, dynamic> json) =>
+          ApplicatorCondition.fromJson(json, namespace: 'melvorD');
+      bool lands(
+        ApplicatorCondition condition, {
+        bool modifierHolds = true,
+        _View? view,
+        num damageDealt = 100,
+      }) {
+        final battle =
+            _battle(
+              roll: 0,
+              player: view,
+              conditionHolds: (_, _) => modifierHolds,
+            )..processApplicator(
+              player,
+              EffectApplicator(
+                selection: const SingleEffect(MelvorId('melvorD:Burn')),
+                condition: condition,
+              ),
+              source: (
+                kind: EffectSourceKind.attack,
+                damageDealt: damageDealt,
+                damageTaken: 0,
+              ),
+            );
+        return !battle.state.monster.isEmpty;
+      }
+
+      const dealtOver50 = {
+        'type': 'DamageDealt',
+        'operator': '>=',
+        'rhValue': 50,
+      };
+      const slayer = {'type': 'FightingSlayerTask'};
+      final every = parse(const {
+        'type': 'Every',
+        'conditions': [dealtOver50, slayer],
+      });
+      expect(every, isA<AllApplicatorConditions>());
+      expect(lands(every), isTrue);
+      expect(lands(every, modifierHolds: false), isFalse);
+      expect(lands(every, damageDealt: 49), isFalse);
+      final some = parse(const {
+        'type': 'Some',
+        'conditions': [dealtOver50, slayer],
+      });
+      expect(lands(some, modifierHolds: false), isTrue);
+      expect(lands(some, modifierHolds: false, damageDealt: 49), isFalse);
+
+      // Maim (Atlas of Discovery): slows only with onHitSlowMagnitude.
+      final value = parse(const {
+        'type': 'CharacterValue',
+        'lhValue': 'self.modifier.onHitSlowMagnitude',
+        'operator': '>',
+        'rhValue': 0,
+      });
+      expect(lands(value), isFalse);
+      expect(
+        lands(value, view: _View(modifiers: const {'onHitSlowMagnitude': 5})),
+        isTrue,
+      );
     });
 
     test('a table roll applies one of its rows', () {

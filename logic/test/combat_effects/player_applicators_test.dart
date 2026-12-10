@@ -54,6 +54,15 @@ void main() {
     expect(applicator.appliesWhen, ApplicatorTrigger.hitWithAttack);
   });
 
+  test("the Fighter Amulet's stun needs a melee hit above 30% max HP", () {
+    final amulet = _item('melvorF:Fighter_Amulet');
+    final condition = amulet.combatEffects.single.condition!;
+    final every = condition as AllApplicatorConditions;
+    expect(every.conditions.first, isA<ModifierApplicatorCondition>());
+    final damage = every.conditions.last as HitDamageCondition;
+    expect(damage.damage, HitDamage.taken);
+  });
+
   // Character.mergeEffectApplicator: matching applicators add chances.
   group('MergedApplicator.mergeAll', () {
     test('adds the chances of matching applicators', () {
