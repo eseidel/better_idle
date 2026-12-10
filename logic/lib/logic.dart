@@ -69,6 +69,7 @@ export 'src/types/modifier.dart';
 export 'src/types/modifier_metadata.dart';
 export 'src/types/modifier_names.dart';
 export 'src/types/modifier_provider.dart';
+export 'src/types/modifier_table.dart';
 export 'src/types/open_result.dart';
 export 'src/types/potion_upgrade_result.dart';
 export 'src/types/slayer_task.dart';

@@ -22,6 +22,7 @@ import 'package:logic/src/types/mastery.dart';
 import 'package:logic/src/types/mastery_pool_bonus.dart';
 import 'package:logic/src/types/mastery_unlock.dart';
 import 'package:logic/src/types/modifier_metadata.dart';
+import 'package:logic/src/types/modifier_table.dart';
 import 'package:meta/meta.dart';
 
 /// Compares two values by their index in a sort map.
@@ -327,6 +328,10 @@ class Registries {
     }
     return action;
   }
+
+  /// Modifier tables for the states played with these registries, reused
+  /// while their sources are unchanged.
+  late final ModifierTableCache modifierTables = ModifierTableCache(this);
 
   /// Map from Skill to every action that earns mastery in that skill,
   /// including the ones the player cannot perform directly (cached).
