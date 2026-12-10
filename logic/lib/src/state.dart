@@ -15,6 +15,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/pets.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/slayer.dart';
@@ -1464,6 +1465,45 @@ class GlobalState {
       magnitude: effectiveMagnitude,
     );
   }
+
+  /// Pets of [skill] the player has not found yet.
+  List<Pet> lockedSkillPets(Skill skill) => [
+    for (final pet in registries.pets.petsForSkill(skill.id))
+      if (!unlockedPets.contains(pet.id)) pet,
+  ];
+
+  /// Rolls once for each undiscovered pet of [skill] after a completed action
+  /// with the given [intervalSeconds], returning the ids of pets found.
+  ///
+  /// See `rollForPets` in Melvor's skill.js and `rollForSkillPet` in pets.js.
+  List<MelvorId> rollSkillPets(
+    Skill skill, {
+    required double intervalSeconds,
+    required Random random,
+  }) {
+    final skillState = this.skillState(skill);
+    final found = <MelvorId>[];
+    for (final pet in lockedSkillPets(skill)) {
+      var interval = intervalSeconds;
+      if (pet.scaleChanceWithMasteryPool) {
+        interval *= 1 + skillState.masteryPoolPercent(registries, skill) / 100;
+      }
+      final chance = pet.skillChance(
+        intervalSeconds: interval,
+        level: skillState.skillLevel,
+      );
+      if (random.nextDouble() < chance) found.add(pet.id);
+    }
+    return found;
+  }
+
+  /// Township pets are found by the town itself rather than by completing
+  /// actions: each hourly update gives every undiscovered one a 1 in 120
+  /// chance (`rollForPets` and `chanceForPet` in Melvor's township.js).
+  List<MelvorId> rollTownshipPets(Random random) => [
+    for (final pet in lockedSkillPets(Skill.town))
+      if (random.nextDouble() < 1 / (24 * 5)) pet.id,
+  ];
 
   /// Rolls duration for a skill action and applies all relevant modifiers.
   /// Percentage modifiers are applied first, then flat modifiers.
@@ -3543,6 +3583,21 @@ class GlobalState {
           Skill.farming,
           masteryPoolXpForMasteryXp(masteryXpAmount),
         );
+
+    // Farming rolls pets once per harvest, using the crop's growth time.
+    final pets = newState.rollSkillPets(
+      Skill.farming,
+      intervalSeconds: crop.growthDuration.inMilliseconds / 1000,
+      random: random,
+    );
+    if (pets.isNotEmpty) {
+      newState = newState.copyWith(
+        unlockedPets: {...newState.unlockedPets, ...pets},
+      );
+      for (final petId in pets) {
+        changes = changes.recordingPetUnlocked(petId);
+      }
+    }
 
     return (newState.clearPlot(plotId), changes);
   }

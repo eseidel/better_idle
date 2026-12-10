@@ -1753,11 +1753,32 @@ List<SlayerTaskCategory> parseSlayerTaskCategories(
 /// Parses all pet data from multiple data files.
 PetRegistry parsePets(List<Map<String, dynamic>> dataFiles) {
   final pets = <Pet>[];
+  final skillPetIds = <MelvorId, List<MelvorId>>{};
 
   for (final json in dataFiles) {
     final namespace = json['namespace'] as String;
     final data = json['data'] as Map<String, dynamic>?;
     if (data == null) continue;
+
+    for (final skillJson in data['skillData'] as List<dynamic>? ?? const []) {
+      final skillMap = skillJson as Map<String, dynamic>;
+      final petIds = (skillMap['data'] as Map<String, dynamic>)['pets'];
+      if (petIds is! List<dynamic>) continue;
+      final skillId = MelvorId.fromJsonWithNamespace(
+        skillMap['skillID'] as String,
+        defaultNamespace: namespace,
+      );
+      skillPetIds
+          .putIfAbsent(skillId, () => [])
+          .addAll(
+            petIds.map(
+              (id) => MelvorId.fromJsonWithNamespace(
+                id as String,
+                defaultNamespace: namespace,
+              ),
+            ),
+          );
+    }
 
     final petsJson = data['pets'] as List<dynamic>? ?? [];
     for (final petJson in petsJson) {
@@ -1767,5 +1788,5 @@ PetRegistry parsePets(List<Map<String, dynamic>> dataFiles) {
     }
   }
 
-  return PetRegistry(pets);
+  return PetRegistry(pets, skillPetIds: skillPetIds);
 }

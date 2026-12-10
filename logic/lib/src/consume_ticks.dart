@@ -581,6 +581,8 @@ void _applyTownshipTicks(
     if (result.xpGained > 0) {
       builder.addSkillXp(Skill.town, result.xpGained.round());
     }
+    // Only a founded town (one with a chosen deity) finds pets.
+    if (township.worshipId != null) builder.rollTownshipPets(random);
   }
   if (remainingTicks > 0) {
     township = township.copyWith(
@@ -1097,6 +1099,25 @@ void completeCookingAction(
   builder.addInventory(ItemStack(outputItem, count: quantity));
 }
 
+/// Rolls for the skill's pets after completing a skill action.
+///
+/// Melvor rolls every undiscovered pet of the skill once per completed action,
+/// with a chance proportional to the action's interval and the skill level.
+void _rollSkillPets(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  Random random,
+) {
+  // Alt magic is part of Magic as far as pets are concerned.
+  final skill = action.skill == Skill.altMagic ? Skill.magic : action.skill;
+  if (builder.state.lockedSkillPets(skill).isEmpty) return;
+  builder.rollSkillPets(
+    skill,
+    intervalSeconds: builder.state.displayDurationSeconds(action),
+    random: random,
+  );
+}
+
 /// Rolls for summoning mark discovery after completing a skill action.
 ///
 /// Mark discovery follows this formula:
@@ -1264,6 +1285,7 @@ bool completeAction(
 
   // Roll for summoning mark discovery
   _rollMarkDiscovery(builder, action, random);
+  _rollSkillPets(builder, action, random);
 
   // Mark tablet as crafted when completing a summoning action
   // This unblocks further mark discovery for that familiar.
@@ -1340,6 +1362,7 @@ ForegroundResult _completeThievingForeground(
 
   // Roll for summoning mark discovery (regardless of success/failure/stun).
   _rollMarkDiscovery(builder, action, random);
+  _rollSkillPets(builder, action, random);
 
   if (builder.state.isStunned) {
     // Failed - leave at remainingTicks=0. The foreground will handle
@@ -1359,6 +1382,7 @@ ForegroundResult _completeCookingForeground(
 
   // Roll for summoning mark discovery.
   _rollMarkDiscovery(builder, action, random);
+  _rollSkillPets(builder, action, random);
 
   return _restartOrStop(builder, action, true, random);
 }
@@ -1493,6 +1517,7 @@ void _completeSecondaryWoodcutting(
 
   // Roll for summoning mark discovery on secondary tree
   _rollMarkDiscovery(builder, secondaryAction, random);
+  _rollSkillPets(builder, secondaryAction, random);
 }
 
 /// Restarts the action if it can repeat, otherwise stops with the
@@ -2209,6 +2234,7 @@ int _adjustedCombatCurrency(
 
     // Roll for summoning mark discovery
     _rollMarkDiscovery(builder, obstacle, random);
+    _rollSkillPets(builder, obstacle, random);
 
     // Advance to next obstacle
     final nextIndex =

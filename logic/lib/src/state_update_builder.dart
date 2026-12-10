@@ -719,10 +719,30 @@ class StateUpdateBuilder {
     if (pet == null) return;
     if (_state.unlockedPets.contains(pet.petId)) return;
     if (random.nextInt(pet.weight) != 0) return;
-    final updated = {..._state.unlockedPets, pet.petId};
-    _state = _state.copyWith(unlockedPets: updated);
-    _changes = _changes.recordingPetUnlocked(pet.petId);
+    _unlockPet(pet.petId);
   }
+
+  void _unlockPet(MelvorId petId) {
+    final updated = {..._state.unlockedPets, petId};
+    _state = _state.copyWith(unlockedPets: updated);
+    _changes = _changes.recordingPetUnlocked(petId);
+  }
+
+  /// Rolls for the undiscovered pets of [skill] after one completed action
+  /// with the given [intervalSeconds].
+  void rollSkillPets(
+    Skill skill, {
+    required double intervalSeconds,
+    required Random random,
+  }) {
+    _state
+        .rollSkillPets(skill, intervalSeconds: intervalSeconds, random: random)
+        .forEach(_unlockPet);
+  }
+
+  /// Rolls for the town's pets once, for one hourly Township update.
+  void rollTownshipPets(Random random) =>
+      _state.rollTownshipPets(random).forEach(_unlockPet);
 
   /// Updates the active slayer task (e.g., recording a kill).
   void updateSlayerTask(SlayerTask task) {
