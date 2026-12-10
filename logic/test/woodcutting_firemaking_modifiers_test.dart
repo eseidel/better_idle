@@ -110,31 +110,56 @@ void main() {
     });
   });
 
+  // Woodcutting.actionRewards: rewards.addXP(game.firemaking,
+  // tree.baseExperience * multiplier * percent / 100), so the share is of
+  // the tree's base XP, and Firemaking's Skill.modifyXP then applies its own
+  // XP modifiers, not Woodcutting's.
   group('woodcuttingXPAddedAsFiremakingXP', () {
-    test('grants firemaking XP as percentage of woodcutting XP', () {
-      final flamingAxeScroll = testItems.byName('Flaming Axe Scroll');
+    Equipment ring({required int share, int wcXp = 0, int fmXp = 0}) =>
+        woodcuttingToFiremakingRing(share: share, wcXp: wcXp, fmXp: fmXp);
+
+    GlobalState cutOnce(Equipment equipment) {
       final random = Random(0);
-
-      var state = GlobalState.test(
+      final state = GlobalState.test(
         testRegistries,
-        equipment: Equipment(
-          foodSlots: const [null, null, null],
-          selectedFoodSlot: 0,
-          gearSlots: {EquipmentSlot.consumable: flamingAxeScroll},
-        ),
-      );
-
-      state = state.startAction(normalTree, random: random);
+        equipment: equipment,
+      ).startAction(normalTree, random: random);
       final builder = StateUpdateBuilder(state);
-      consumeTicks(builder, 30, random: random);
-      state = builder.build();
+      consumeTicks(
+        builder,
+        ticksFromDuration(normalTree.maxDuration),
+        random: random,
+      );
+      return builder.build();
+    }
 
-      final wcXp = state.skillState(Skill.woodcutting).xp;
-      expect(wcXp, greaterThan(0));
+    test("takes the share of the tree's base XP", () {
+      // Woodcutting's +20% doesn't reach Firemaking: 50% of 10 is 5.
+      final state = cutOnce(ring(share: 50, wcXp: 20));
+      expect(state.skillState(Skill.woodcutting).xp, closeTo(12, 1e-9));
+      expect(state.skillState(Skill.firemaking).xp, closeTo(5, 1e-9));
+    });
 
-      final fmXp = state.skillState(Skill.firemaking).xp;
-      final expectedFmXp = wcXp * 5 / 100.0;
-      expect(fmXp, closeTo(expectedFmXp, 1e-9));
+    test("then applies Firemaking's XP modifiers", () {
+      // 50% of 10, then Firemaking's +10%: 5.5.
+      final state = cutOnce(ring(share: 50, fmXp: 10));
+      expect(state.skillState(Skill.woodcutting).xp, closeTo(10, 1e-9));
+      expect(state.skillState(Skill.firemaking).xp, closeTo(5.5, 1e-9));
+    });
+
+    test('firemakingXpPerCut matches the cut', () {
+      final equipment = ring(share: 50, wcXp: 20, fmXp: 10);
+      final state = GlobalState.test(testRegistries, equipment: equipment);
+      final modifiers = state.createActionModifierProvider(
+        normalTree,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      );
+      expect(firemakingXpPerCut(normalTree, modifiers), closeTo(5.5, 1e-9));
+      expect(
+        cutOnce(equipment).skillState(Skill.firemaking).xp,
+        closeTo(5.5, 1e-9),
+      );
     });
 
     test('no firemaking XP without the modifier', () {

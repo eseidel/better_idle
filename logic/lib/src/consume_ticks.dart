@@ -881,6 +881,21 @@ XpPerAction junkCatchXp(XpPerAction catchXp, ModifierAccessors modifiers) =>
 /// rounded nor floored (Skill.modifyXP).
 double _modifiedXp(double base, num percent) => base * (1.0 + percent / 100.0);
 
+/// The Firemaking XP one cut of [tree] grants through
+/// woodcuttingXPAddedAsFiremakingXP: that percent of the tree's base XP,
+/// then Firemaking's own XP modifiers (Woodcutting.actionRewards adds
+/// `baseExperience` times the percent to Firemaking through
+/// `rewards.addXP`, so Firemaking's Skill.modifyXP applies). Zero without
+/// the modifier.
+double firemakingXpPerCut(SkillAction tree, ModifierAccessors modifiers) {
+  final percent = modifiers.woodcuttingXPAddedAsFiremakingXP;
+  if (percent <= 0 || tree.xp <= 0) return 0;
+  return _modifiedXp(
+    tree.xp * percent / 100.0,
+    skillXpModifierPercent(modifiers, Skill.firemaking),
+  );
+}
+
 /// Computes XP and mastery XP for a skill action.
 /// Used by tests and the solver where no [StateUpdateBuilder] is available.
 XpPerAction xpPerAction(
@@ -2010,12 +2025,7 @@ bool completeAction(
   }
 
   if (action.skill == Skill.woodcutting) {
-    _addWoodcuttingXpToFiremaking(
-      builder,
-      action,
-      modifierProvider,
-      woodcuttingXp: perAction.xp,
-    );
+    _addWoodcuttingXpToFiremaking(builder, action, modifierProvider);
   }
 
   if (action is FiremakingAction) {
@@ -2640,20 +2650,13 @@ void _completeSecondaryWoodcutting(
       tree.placement.abyssalXp * multiplier,
       modifiers,
     );
-  _addWoodcuttingXpToFiremaking(
-    builder,
-    tree,
-    modifiers,
-    woodcuttingXp: xp,
-    times: multiplier,
-  );
+  _addWoodcuttingXpToFiremaking(builder, tree, modifiers, times: multiplier);
 }
 
 /// The share of cutting [tree] [times] that Firemaking also earns
 /// (Melvor: `Woodcutting.actionRewards`):
 ///
-/// - woodcuttingXPAddedAsFiremakingXP: that percent of the [woodcuttingXp]
-///   earned.
+/// - woodcuttingXPAddedAsFiremakingXP: [firemakingXpPerCut] per cut.
 /// - woodcuttingAXPAddedAsFiremakingAXP: that percent of the tree's base
 ///   abyssal XP, as Firemaking abyssal XP after Firemaking's abyssal XP
 ///   modifiers.
@@ -2661,14 +2664,10 @@ void _addWoodcuttingXpToFiremaking(
   StateUpdateBuilder builder,
   SkillAction tree,
   ModifierAccessors modifiers, {
-  required double woodcuttingXp,
   num times = 1,
 }) {
-  final xpPercent = modifiers.woodcuttingXPAddedAsFiremakingXP;
-  if (xpPercent > 0) {
-    final fmXp = woodcuttingXp * xpPercent / 100.0;
-    if (fmXp > 0) builder.addSkillXp(Skill.firemaking, fmXp);
-  }
+  final fmXp = firemakingXpPerCut(tree, modifiers) * times;
+  if (fmXp > 0) builder.addSkillXp(Skill.firemaking, fmXp);
   final abyssalPercent = modifiers.woodcuttingAXPAddedAsFiremakingAXP;
   final baseAbyssalXp = tree.placement.abyssalXp;
   if (abyssalPercent > 0 && baseAbyssalXp > 0) {
