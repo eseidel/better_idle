@@ -1385,16 +1385,25 @@ class BuildTownshipBuildingAction extends ReduxAction<GlobalState> {
     required this.biomeId,
     required this.buildingId,
     this.count = 1,
-  });
+    Random? random,
+  }) : random = random ?? Random();
   final MelvorId biomeId;
   final MelvorId buildingId;
 
   /// Copies to build at once.
   final int count;
 
+  /// Rolls for Township's relics, one per copy built.
+  final Random random;
+
   @override
   GlobalState reduce() {
-    return state.buildTownshipBuilding(biomeId, buildingId, count: count);
+    return state.buildTownshipBuilding(
+      biomeId,
+      buildingId,
+      count: count,
+      random: random,
+    );
   }
 }
 
@@ -1403,27 +1412,40 @@ class RepairTownshipBuildingAction extends ReduxAction<GlobalState> {
   RepairTownshipBuildingAction({
     required this.biomeId,
     required this.buildingId,
-  });
+    Random? random,
+  }) : random = random ?? Random();
   final MelvorId biomeId;
   final MelvorId buildingId;
 
+  /// Rolls for Township's relics.
+  final Random random;
+
   @override
   GlobalState reduce() {
-    return state.repairTownshipBuilding(biomeId, buildingId);
+    return state.repairTownshipBuilding(biomeId, buildingId, random: random);
   }
 }
 
 /// Repairs every Township building in one biome.
 class RepairTownshipBiomeAction extends ReduxAction<GlobalState> {
-  RepairTownshipBiomeAction({required this.biomeId});
+  RepairTownshipBiomeAction({required this.biomeId, Random? random})
+    : random = random ?? Random();
   final MelvorId biomeId;
 
+  /// Rolls for Township's relics, one per building repaired.
+  final Random random;
+
   @override
-  GlobalState reduce() => state.repairTownshipBiome(biomeId);
+  GlobalState reduce() => state.repairTownshipBiome(biomeId, random: random);
 }
 
 /// Fights the next abyssal wave (Melvor: `processAbyssalWaveOnClick`).
 class FightAbyssalWaveAction extends ReduxAction<GlobalState> {
+  FightAbyssalWaveAction({Random? random}) : random = random ?? Random();
+
+  /// Rolls for Township's abyssal relics.
+  final Random random;
+
   @override
   GlobalState? reduce() {
     final blocker = state.abyssalWaveBlocker;
@@ -1431,25 +1453,35 @@ class FightAbyssalWaveAction extends ReduxAction<GlobalState> {
       toastService.showError(blocker);
       return null;
     }
-    return state.fightAbyssalWave();
+    return state.fightAbyssalWave(random: random);
   }
 }
 
 /// Repairs all Township buildings across all biomes.
 class RepairAllTownshipBuildingsAction extends ReduxAction<GlobalState> {
+  RepairAllTownshipBuildingsAction({Random? random})
+    : random = random ?? Random();
+
+  /// Rolls for Township's relics, one per building repaired.
+  final Random random;
+
   @override
   GlobalState reduce() {
-    return state.repairAllTownshipBuildings();
+    return state.repairAllTownshipBuildings(random: random);
   }
 }
 
 /// Repairs the Township buildings whose costs are all in [storage].
 class RepairTownshipStorageAction extends ReduxAction<GlobalState> {
-  RepairTownshipStorageAction(this.storage);
+  RepairTownshipStorageAction(this.storage, {Random? random})
+    : random = random ?? Random();
   final TownshipStorage storage;
 
+  /// Rolls for Township's relics, one per building repaired.
+  final Random random;
+
   @override
-  GlobalState reduce() => state.repairTownshipStorage(storage);
+  GlobalState reduce() => state.repairTownshipStorage(storage, random: random);
 }
 
 /// Claims a completed Township task and shows rewards in a toast.

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
 import 'package:test/test.dart';
@@ -62,7 +64,7 @@ void main() {
     // A level 10 wave is 100,000 Armour & Weaponry.
     expect(unlocked.abyssalWaveAbyssalPieces, 10000);
     expect(unlocked.abyssalWaveAbyssalSlayerCoins, 4000);
-    final fought = unlocked.fightAbyssalWave();
+    final fought = unlocked.fightAbyssalWave(random: Random(0));
     expect(fought.currency(Currency.abyssalPieces), 10000);
   });
 

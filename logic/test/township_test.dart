@@ -2132,6 +2132,7 @@ void main() {
         () => state.buildTownshipBuilding(
           const MelvorId('melvorD:Grasslands'),
           const MelvorId('melvorD:Unknown_Building'),
+          random: Random(0),
         ),
         throwsStateError,
       );
@@ -2163,7 +2164,11 @@ void main() {
 
       expect(state.gp, 500);
 
-      state = state.buildTownshipBuilding(biomeId, buildingId);
+      state = state.buildTownshipBuilding(
+        biomeId,
+        buildingId,
+        random: Random(0),
+      );
 
       expect(state.gp, 400);
     });
@@ -2197,7 +2202,11 @@ void main() {
 
       expect(state.township.resourceAmount(woodId), 200);
 
-      state = state.buildTownshipBuilding(biomeId, buildingId);
+      state = state.buildTownshipBuilding(
+        biomeId,
+        buildingId,
+        random: Random(0),
+      );
 
       expect(state.township.resourceAmount(woodId), 150);
     });
@@ -2225,13 +2234,21 @@ void main() {
 
       expect(state.township.totalBuildingCount(buildingId), 0);
 
-      state = state.buildTownshipBuilding(biomeId, buildingId);
+      state = state.buildTownshipBuilding(
+        biomeId,
+        buildingId,
+        random: Random(0),
+      );
 
       expect(state.township.totalBuildingCount(buildingId), 1);
       expect(state.township.biomes[biomeId]!.buildings[buildingId]!.count, 1);
 
       // Build a second one
-      state = state.buildTownshipBuilding(biomeId, buildingId);
+      state = state.buildTownshipBuilding(
+        biomeId,
+        buildingId,
+        random: Random(0),
+      );
 
       expect(state.township.totalBuildingCount(buildingId), 2);
     });
@@ -2271,7 +2288,11 @@ void main() {
             .addResource(stoneId, 100),
       );
 
-      state = state.buildTownshipBuilding(biomeId, buildingId);
+      state = state.buildTownshipBuilding(
+        biomeId,
+        buildingId,
+        random: Random(0),
+      );
 
       expect(state.gp, 400);
       expect(state.township.resourceAmount(woodId), 150);
@@ -2911,7 +2932,10 @@ void main() {
 
         final state = GlobalState.test(registries);
 
-        expect(state.repairAllTownshipBuildings, throwsStateError);
+        expect(
+          () => state.repairAllTownshipBuildings(random: Random(0)),
+          throwsStateError,
+        );
       });
 
       test('throws when player cannot afford costs', () {
@@ -2947,7 +2971,10 @@ void main() {
           ),
         );
 
-        expect(() => state.repairAllTownshipBuildings(), throwsStateError);
+        expect(
+          () => state.repairAllTownshipBuildings(random: Random(0)),
+          throwsStateError,
+        );
       });
 
       test('deducts GP and restores efficiency', () {
@@ -2990,7 +3017,7 @@ void main() {
           50,
         );
 
-        state = state.repairAllTownshipBuildings();
+        state = state.repairAllTownshipBuildings(random: Random(0));
 
         // Repair cost = floor(1000 × 1 × 0.5 / 3) = 166 GP
         expect(state.gp, 334);
@@ -3040,7 +3067,7 @@ void main() {
 
         expect(state.township.resourceAmount(woodId), 200);
 
-        state = state.repairAllTownshipBuildings();
+        state = state.repairAllTownshipBuildings(random: Random(0));
 
         // Repair cost = (300/3) × 1 × 0.5 = 50 wood
         expect(state.township.resourceAmount(woodId), 150);
@@ -3095,7 +3122,7 @@ void main() {
               ),
         );
 
-        state = state.repairAllTownshipBuildings();
+        state = state.repairAllTownshipBuildings(random: Random(0));
 
         expect(
           state.township.biomes[biomeId1]!.buildings[buildingId]!.efficiency,
@@ -3129,7 +3156,11 @@ void main() {
       );
 
       var state = GlobalState.test(registries);
-      state = state.buildTownshipBuilding(biomeId, buildingId);
+      state = state.buildTownshipBuilding(
+        biomeId,
+        buildingId,
+        random: Random(0),
+      );
 
       final buildingState =
           state.township.biomes[biomeId]!.buildings[buildingId]!;
@@ -3569,6 +3600,7 @@ void main() {
         () => state.repairTownshipBuilding(
           const MelvorId('melvorD:Grasslands'),
           const MelvorId('melvorD:Unknown_Building'),
+          random: Random(0),
         ),
         throwsStateError,
       );
@@ -3599,7 +3631,11 @@ void main() {
       final state = GlobalState.test(registries);
 
       expect(
-        () => state.repairTownshipBuilding(biomeId, buildingId),
+        () => state.repairTownshipBuilding(
+          biomeId,
+          buildingId,
+          random: Random(0),
+        ),
         throwsStateError,
       );
     });
@@ -3626,7 +3662,11 @@ void main() {
       final state = GlobalState.test(registries);
 
       expect(
-        () => state.repairTownshipBuilding(biomeId, buildingId),
+        () => state.repairTownshipBuilding(
+          biomeId,
+          buildingId,
+          random: Random(0),
+        ),
         throwsStateError,
       );
     });
@@ -3652,10 +3692,18 @@ void main() {
 
       var state = GlobalState.test(registries);
       // Build the building (starts at 100% efficiency)
-      state = state.buildTownshipBuilding(biomeId, buildingId);
+      state = state.buildTownshipBuilding(
+        biomeId,
+        buildingId,
+        random: Random(0),
+      );
 
       expect(
-        () => state.repairTownshipBuilding(biomeId, buildingId),
+        () => state.repairTownshipBuilding(
+          biomeId,
+          buildingId,
+          random: Random(0),
+        ),
         throwsStateError,
       );
     });
@@ -3695,7 +3743,11 @@ void main() {
       );
 
       expect(
-        () => state.repairTownshipBuilding(biomeId, buildingId),
+        () => state.repairTownshipBuilding(
+          biomeId,
+          buildingId,
+          random: Random(0),
+        ),
         throwsStateError,
       );
     });
@@ -3738,7 +3790,11 @@ void main() {
       );
 
       expect(
-        () => state.repairTownshipBuilding(biomeId, buildingId),
+        () => state.repairTownshipBuilding(
+          biomeId,
+          buildingId,
+          random: Random(0),
+        ),
         throwsStateError,
       );
     });
@@ -3786,7 +3842,11 @@ void main() {
         50,
       );
 
-      state = state.repairTownshipBuilding(biomeId, buildingId);
+      state = state.repairTownshipBuilding(
+        biomeId,
+        buildingId,
+        random: Random(0),
+      );
 
       // Repair cost = floor(1000 × 1 × 0.5 / 3) = 166 GP
       expect(state.gp, 834);
@@ -3838,7 +3898,11 @@ void main() {
 
       expect(state.township.resourceAmount(woodId), 500);
 
-      state = state.repairTownshipBuilding(biomeId, buildingId);
+      state = state.repairTownshipBuilding(
+        biomeId,
+        buildingId,
+        random: Random(0),
+      );
 
       // Repair cost = floor(200 × 1 × 0.2 / 3) = 13 Wood
       expect(state.township.resourceAmount(woodId), 487);

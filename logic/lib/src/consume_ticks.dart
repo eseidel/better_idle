@@ -675,6 +675,9 @@ void _applyBackgroundTicks(
   }
 }
 
+/// Relic rolls in each town update (Melvor: `Township.tick`).
+const _relicRollsPerTownUpdate = 10;
+
 /// Applies ticks to Township: season countdown and hourly town updates.
 void _applyTownshipTicks(
   StateUpdateBuilder builder,
@@ -717,8 +720,25 @@ void _applyTownshipTicks(
     if (result.xpGained > 0) {
       builder.addSkillXp(Skill.town, result.xpGained.round());
     }
-    // Only a founded town (one with a chosen deity) finds pets.
-    if (township.worshipId != null) builder.rollTownshipPets(random);
+    // Only a founded town (one with a chosen deity) finds pets, and each
+    // update rolls ten times for its relics (Township.tick).
+    if (township.worshipId != null) {
+      builder.rollTownshipPets(random);
+      if (builder.state.findsAncientRelics) {
+        final modifiers = builder.state.createGlobalModifierProvider(
+          conditionContext: ConditionContext.empty,
+        );
+        for (var i = 0; i < _relicRollsPerTownUpdate; i++) {
+          builder.rollAncientRelic(
+            Skill.town,
+            Realm.melvor,
+            level: townshipLevel,
+            modifiers: modifiers,
+            random: random,
+          );
+        }
+      }
+    }
   }
   if (remainingTicks > 0) {
     township = township.copyWith(

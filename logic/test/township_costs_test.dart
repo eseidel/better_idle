@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
@@ -84,7 +86,11 @@ void main() {
       expect(caped.townshipModifiers.buildingCostPercent, -15);
       // The Hut's 300 Wood costs 255; its 300 GP stays 300.
       expect(caped.canAffordTownshipBuildingCosts(_grasslands, _hutId), isTrue);
-      final built = caped.buildTownshipBuilding(_grasslands, _hutId);
+      final built = caped.buildTownshipBuilding(
+        _grasslands,
+        _hutId,
+        random: Random(0),
+      );
       expect(built.township.resourceAmount(_wood), 0);
       expect(built.gp, 700);
     });

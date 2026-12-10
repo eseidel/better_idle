@@ -1,8 +1,10 @@
 import 'dart:math';
 
+import 'package:logic/src/ancient_relics_state.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -68,11 +70,12 @@ extension TownshipAbyssalWaves on GlobalState {
     return null;
   }
 
-  /// Fights a wave: takes [abyssalWaveSize] Armour & Weaponry and grants
+  /// Fights a wave: takes [abyssalWaveSize] Armour & Weaponry, grants
   /// [abyssalWaveXp], [abyssalWaveAbyssalPieces] and
-  /// [abyssalWaveAbyssalSlayerCoins]. Throws [StateError] when
+  /// [abyssalWaveAbyssalSlayerCoins], and rolls once for Township's
+  /// abyssal relics (`onAbyssalWaveProcessed`). Throws [StateError] when
   /// [abyssalWaveBlocker] says it can't.
-  GlobalState fightAbyssalWave() {
+  GlobalState fightAbyssalWave({required Random random}) {
     final blocker = abyssalWaveBlocker;
     if (blocker != null) throw StateError(blocker);
     final size = abyssalWaveSize;
@@ -88,7 +91,8 @@ extension TownshipAbyssalWaves on GlobalState {
         )
         .addSkillAbyssalXp(Skill.town, xp)
         .addCurrency(Currency.abyssalPieces, pieces)
-        .addCurrency(Currency.abyssalSlayerCoins, coins);
+        .addCurrency(Currency.abyssalSlayerCoins, coins)
+        .rollTownshipRelics(1, random: random, realm: Realm.abyssal);
   }
 
   int _waveCurrency(int percent, Currency currency) {

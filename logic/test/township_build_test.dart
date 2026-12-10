@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
@@ -62,7 +64,12 @@ void main() {
 
   group('building several copies', () {
     test('charges each copy and adds them all', () {
-      final state = town().buildTownshipBuilding(grasslands, hutId, count: 10);
+      final state = town().buildTownshipBuilding(
+        grasslands,
+        hutId,
+        count: 10,
+        random: Random(0),
+      );
       expect(state.township.buildingState(grasslands, hutId).count, 10);
       expect(state.gp, 100000 - 1000);
       expect(state.township.resourceAmount(woodId), 100000 - 300);
@@ -102,7 +109,7 @@ void main() {
       // TownshipBiome.addBuildings sets the efficiency to 100.
       final state = town(
         biomes: {grasslands: huts(3, efficiency: 40)},
-      ).buildTownshipBuilding(grasslands, hutId);
+      ).buildTownshipBuilding(grasslands, hutId, random: Random(0));
       final built = state.township.buildingState(grasslands, hutId);
       expect(built.count, 4);
       expect(built.efficiency, 100);
@@ -128,7 +135,7 @@ void main() {
     test('repairs only that biome', () {
       final before = town(biomes: damaged);
       final costs = before.townshipBiomeRepairCosts(grasslands);
-      final state = before.repairTownshipBiome(grasslands);
+      final state = before.repairTownshipBiome(grasslands, random: Random(0));
       expect(state.township.buildingState(grasslands, hutId).efficiency, 100);
       expect(state.township.buildingState(forest, hutId).efficiency, 70);
       expect(state.gp, before.gp - costs[Currency.gp.id]!);
@@ -140,7 +147,10 @@ void main() {
 
     test('throws with nothing to repair', () {
       final state = town(biomes: {grasslands: huts(10)});
-      expect(() => state.repairTownshipBiome(grasslands), throwsStateError);
+      expect(
+        () => state.repairTownshipBiome(grasslands, random: Random(0)),
+        throwsStateError,
+      );
     });
   });
 }
