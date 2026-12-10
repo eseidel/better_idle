@@ -173,6 +173,86 @@ void main() {
     );
   });
 
+  // Character.getFlatAttackDamageBonus adds to every hit before the crit,
+  // for both sides.
+  test("a golbin's flat attack damage bonus adds to its hits", () {
+    final base = golbinAttackDamage(fight());
+    final bonus = golbinAttackDamage(
+      fight(golbin: const [RaidModifier('damageBasedOnMaxHitpointsSelf', 50)]),
+    );
+    expect(base, greaterThan(0));
+    expect(bonus, greaterThan(base));
+  });
+
+  test("the raid player's flat attack damage bonus adds to its hits", () {
+    int damage(GlobalState state) => attacksBy(
+      state,
+      CombatSide.player,
+      measure: golbinDamageTaken,
+      golbinHp: 1000000,
+    );
+    final base = damage(fight());
+    final bonus = damage(
+      fight(player: const [RaidModifier('damageBasedOnMaxHitpointsSelf', 50)]),
+    );
+    expect(base, greaterThan(0));
+    expect(bonus, greaterThan(base));
+  });
+
+  int prayerGained(GlobalState before, GlobalState after) =>
+      runOf(after).player.prayer.points - runOf(before).player.prayer.points;
+
+  // Player.damage: damageTakenAddedAsPrayerPoints, in tenths of a percent.
+  test('damage taken in the raid adds prayer points', () {
+    final state = fight(
+      player: const [RaidModifier('damageTakenAddedAsPrayerPoints', 1000)],
+    );
+    final taken = golbinAttackDamage(state);
+    expect(taken, greaterThan(0));
+    expect(attacksBy(state, CombatSide.monster, measure: prayerGained), taken);
+  });
+
+  // Player.onBeingHit: flatPrayerPointsWhenHit for every hit taken.
+  test('each golbin hit adds flatPrayerPointsWhenHit', () {
+    int gained(GlobalState state) =>
+        attacksBy(state, CombatSide.monster, measure: prayerGained);
+    expect(gained(fight()), 0);
+    expect(
+      gained(fight(player: const [RaidModifier('flatPrayerPointsWhenHit', 3)])),
+      greaterThan(0),
+    );
+  });
+
+  // Player.regen: hpRegenWhenEnemyHasMoreEvasion while the golbin's average
+  // evasion beats the player's.
+  test('regeneration gains hpRegenWhenEnemyHasMoreEvasion', () {
+    int healed(GlobalState state) {
+      final run = runOf(state);
+      final phase = run.phase as RaidFighting;
+      final before = withRun(
+        state,
+        run.copyWith(
+          player: run.player.withHealth(const HealthState(lostHp: 50)),
+          phase: phase.copyWith(playerTicks: 100000, golbinTicks: 100000),
+        ),
+      );
+      final after = before.advanceRaid(200, Random(1));
+      return runOf(before).player.health.lostHp -
+          runOf(after).player.health.lostHp;
+    }
+
+    const regen = RaidModifier('hpRegenWhenEnemyHasMoreEvasion', 900);
+    const evasion = RaidModifier('evasion', 1000);
+    final base = healed(fight(golbin: const [evasion]));
+    expect(base, greaterThan(0));
+    expect(
+      healed(fight(player: const [regen], golbin: const [evasion])),
+      10 * base,
+    );
+    // Not while the player evades more.
+    expect(healed(fight(player: const [regen, evasion])), base);
+  });
+
   // Player.eatFood: foodPreservationChance keeps the food eaten.
   test('auto-eat keeps food by foodPreservationChance', () {
     final shrimp = ItemStack(testRegistries.items.byName('Shrimp'), count: 1);
