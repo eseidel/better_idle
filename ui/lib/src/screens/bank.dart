@@ -1148,9 +1148,9 @@ class _EquipFoodSectionState extends State<_EquipFoodSection> {
       children: [
         Text('Equip Food', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        if (widget.item.healsFor != null)
+        if (widget.item.isConsumable)
           Text(
-            'Heals ${widget.item.healsFor} HP',
+            'Heals ${widget.item.healsFor(context.state.numberMultiplier)} HP',
             style: TextStyle(color: Style.textColorSuccess),
           ),
         if (existingCount > 0)

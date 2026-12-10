@@ -310,7 +310,7 @@ void _validate(CombatEffect effect) {
             effect.damageGroups.containsKey(name),
             'unknown damage group "$name"',
           );
-        case IgnoreChanceRef() || CharacterRef():
+        case IgnoreChanceRef() || NumberMultiplierRef() || CharacterRef():
           break;
       }
     }

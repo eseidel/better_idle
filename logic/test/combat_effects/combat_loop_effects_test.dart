@@ -58,6 +58,7 @@ CombatEffectsState _applied(CombatSide to, List<String> effectIds) {
     monster: _NullView(),
     playerHp: 1000,
     monsterHp: 1000,
+    numberMultiplier: 10,
   );
   for (final id in effectIds) {
     battle.applyEffect(_effects.effect(MelvorId(id)), to: to, by: to.opponent);
@@ -330,22 +331,37 @@ void main() {
 
     test("apply to the monster's stats, cached per effects", () {
       final monster = _monster();
-      final base = MonsterCombatStats.fromAction(monster);
+      final base = MonsterCombatStats.fromAction(monster, numberMultiplier: 10);
       final effects = EffectContributions.of(
         _applied(CombatSide.monster, [
           'melvorD:DecreasedEvasionStacking',
         ]).monster,
         _effects,
       );
-      final weakened = MonsterCombatStats.withEffects(monster, effects);
+      final weakened = MonsterCombatStats.withEffects(
+        monster,
+        effects,
+        numberMultiplier: 10,
+      );
       expect(weakened.meleeEvasion, (base.meleeEvasion * 0.9).floor());
       expect(
-        identical(weakened, MonsterCombatStats.withEffects(monster, effects)),
+        identical(
+          weakened,
+          MonsterCombatStats.withEffects(
+            monster,
+            effects,
+            numberMultiplier: 10,
+          ),
+        ),
         isTrue,
       );
       expect(
         identical(
-          MonsterCombatStats.withEffects(monster, EffectContributions.none),
+          MonsterCombatStats.withEffects(
+            monster,
+            EffectContributions.none,
+            numberMultiplier: 10,
+          ),
           base,
         ),
         isTrue,
@@ -355,12 +371,16 @@ void main() {
 
   group('passives', () {
     test('modify monster stats', () {
-      final plain = MonsterCombatStats.fromAction(_monster());
+      final plain = MonsterCombatStats.fromAction(
+        _monster(),
+        numberMultiplier: 10,
+      );
       final cheating = MonsterCombatStats.fromAction(
         _monster(
           name: 'Cheater',
           passives: [_passive('melvorD:CheatsEnabled')],
         ),
+        numberMultiplier: 10,
       );
       // +25% accuracy, evasion and max hit; -10% attack interval, rounded
       // down to Melvor's 50 ms tick.
@@ -378,6 +398,7 @@ void main() {
         monster,
         MonsterModifiers(monster.passives),
         opponentType: CombatType.melee,
+        numberMultiplier: 10,
       );
       expect(
         view.modifier(
@@ -390,7 +411,7 @@ void main() {
       expect(view.level('Attack'), 99);
       expect(view.level('Corruption'), 0);
       expect(view.stat('accuracy'), view.stats.accuracy);
-      expect(view.stat('maxHitpoints'), monster.maxHp);
+      expect(view.stat('maxHitpoints'), monster.maxHp(10));
       expect(view.stat('attackInterval'), 2400);
       expect(view.isBoss, isFalse);
       expect(view.resistance, 0);

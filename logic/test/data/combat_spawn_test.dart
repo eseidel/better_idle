@@ -54,7 +54,7 @@ void main() {
 
       expect(combat, isNotNull);
       expect(combat!.isSpawning, isFalse);
-      expect(combat.monsterHp, cow.maxHp);
+      expect(combat.monsterHp, cow.maxHp(10));
       expect(combat.spawnTicksRemaining, isNull);
     });
 

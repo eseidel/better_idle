@@ -181,12 +181,15 @@ void main() {
       // Player.rewardForDamage: prayerRatio = sum(pointsPerPlayer) / 3,
       // divided by numberMultiplier (10) like the other combat XP.
       final state = PrayerState(active: {attack, defend});
-      expect(state.xpForDamage(100, prayers), 10);
+      expect(state.xpForDamage(100, prayers, numberMultiplier: 10), 10);
       // Fractional, with no minimum of 1.
-      expect(state.xpForDamage(5, prayers), closeTo(0.5, 1e-9));
-      expect(state.xpForDamage(0, prayers), 0);
+      expect(
+        state.xpForDamage(5, prayers, numberMultiplier: 10),
+        closeTo(0.5, 1e-9),
+      );
+      expect(state.xpForDamage(0, prayers, numberMultiplier: 10), 0);
       final noXp = PrayerState(active: {defend});
-      expect(noXp.xpForDamage(100, prayers), 0);
+      expect(noXp.xpForDamage(100, prayers, numberMultiplier: 10), 0);
     });
   });
 

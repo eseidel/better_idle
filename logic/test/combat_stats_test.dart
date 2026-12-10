@@ -80,6 +80,7 @@ void main() {
       resistance: resistance,
       enemyHp: enemyHp,
       random: random ?? Random(0),
+      numberMultiplier: 10,
     );
 
     test('reflectDamage is a percent of the damage taken', () {
@@ -246,7 +247,10 @@ void main() {
   group('MonsterCombatStats', () {
     test('Stone Snake uses its real levels, equipment and spell', () {
       final monster = testRegistries.combatAction('Stone Snake');
-      final stats = MonsterCombatStats.fromAction(monster);
+      final stats = MonsterCombatStats.fromAction(
+        monster,
+        numberMultiplier: 10,
+      );
 
       // Magic 75, Fire Strike (maxHit 9.5), magicDamageBonus -9:
       // floor(10 * 9.5 * 0.91 * (1 + 76/200)) = floor(119.30) = 119
@@ -269,7 +273,10 @@ void main() {
         EquipmentStatModifier.flatResistance,
       );
       expect(
-        MonsterCombatStats.fromAction(armored).damageReduction,
+        MonsterCombatStats.fromAction(
+          armored,
+          numberMultiplier: 10,
+        ).damageReduction,
         closeTo(resistance / 100, 1e-9),
       );
     });
@@ -310,7 +317,7 @@ void main() {
       final builder = StateUpdateBuilder(state);
       consumeTicks(builder, 300, random: Random(7));
       final hp = builder.state.combatProgress!.monsterHp;
-      return monster.maxHp - hp;
+      return monster.maxHp(10) - hp;
     }
 
     test("player hits are reduced by the monster's damage reduction", () {
@@ -494,7 +501,11 @@ void main() {
   group('CombatXpGrant', () {
     test('stab style grants Attack XP and Hitpoints XP', () {
       // Use 100 damage for clearer numbers
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.stab);
+      final grant = CombatXpGrant.fromDamage(
+        100,
+        AttackStyle.stab,
+        numberMultiplier: 10,
+      );
 
       // Hitpoints: 100 / 10 * 1.33 = 13.3
       expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
@@ -506,7 +517,11 @@ void main() {
     });
 
     test('slash style grants Strength XP and Hitpoints XP', () {
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.slash);
+      final grant = CombatXpGrant.fromDamage(
+        100,
+        AttackStyle.slash,
+        numberMultiplier: 10,
+      );
 
       // Hitpoints: 100 / 10 * 1.33 = 13.3
       expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
@@ -518,7 +533,11 @@ void main() {
     });
 
     test('block style grants Defence XP and Hitpoints XP', () {
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.block);
+      final grant = CombatXpGrant.fromDamage(
+        100,
+        AttackStyle.block,
+        numberMultiplier: 10,
+      );
 
       // Hitpoints: 100 / 10 * 1.33 = 13.3
       expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
@@ -530,25 +549,41 @@ void main() {
     });
 
     test('isEmpty returns false when XP is granted', () {
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.stab);
+      final grant = CombatXpGrant.fromDamage(
+        100,
+        AttackStyle.stab,
+        numberMultiplier: 10,
+      );
       expect(grant.isEmpty, isFalse);
     });
 
     test('zero damage grants no XP', () {
-      final grant = CombatXpGrant.fromDamage(0, AttackStyle.stab);
+      final grant = CombatXpGrant.fromDamage(
+        0,
+        AttackStyle.stab,
+        numberMultiplier: 10,
+      );
       expect(grant.xpGrants, isEmpty);
     });
 
     test('low damage grants fractional XP, not a minimum of 1', () {
       // Player.rewardXPAndPetsForDamage passes the fractional amount on.
-      final grant = CombatXpGrant.fromDamage(1, AttackStyle.stab);
+      final grant = CombatXpGrant.fromDamage(
+        1,
+        AttackStyle.stab,
+        numberMultiplier: 10,
+      );
       expect(grant.xpGrants[Skill.hitpoints], closeTo(0.133, 1e-9));
       expect(grant.xpGrants[Skill.attack], closeTo(0.4, 1e-9));
     });
 
     test('matches live Melvor: 10 damage → 4 attack XP, 1 HP XP', () {
       // Verified against live Melvor Idle (level 1 attack, stab style).
-      final grant = CombatXpGrant.fromDamage(10, AttackStyle.stab);
+      final grant = CombatXpGrant.fromDamage(
+        10,
+        AttackStyle.stab,
+        numberMultiplier: 10,
+      );
       expect(grant.xpGrants[Skill.attack], closeTo(4, 1e-9));
       expect(grant.xpGrants[Skill.hitpoints], closeTo(1.33, 1e-9));
     });
@@ -947,7 +982,11 @@ void main() {
 
   group('Ranged Combat XP', () {
     test('accurate style grants Ranged XP and Hitpoints XP', () {
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.accurate);
+      final grant = CombatXpGrant.fromDamage(
+        100,
+        AttackStyle.accurate,
+        numberMultiplier: 10,
+      );
 
       // Hitpoints: 100 / 10 * 1.33 = 13.3
       expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
@@ -960,14 +999,22 @@ void main() {
     });
 
     test('rapid style grants Ranged XP and Hitpoints XP', () {
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.rapid);
+      final grant = CombatXpGrant.fromDamage(
+        100,
+        AttackStyle.rapid,
+        numberMultiplier: 10,
+      );
 
       expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
       expect(grant.xpGrants[Skill.ranged], closeTo(40, 1e-9));
     });
 
     test('longRange style splits XP between Ranged and Defence', () {
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.longRange);
+      final grant = CombatXpGrant.fromDamage(
+        100,
+        AttackStyle.longRange,
+        numberMultiplier: 10,
+      );
 
       // Hitpoints: 100 / 10 * 1.33 = 13.3
       expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
@@ -1110,7 +1157,11 @@ void main() {
 
   group('Magic Combat XP', () {
     test('standard style grants Magic XP and Hitpoints XP', () {
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.standard);
+      final grant = CombatXpGrant.fromDamage(
+        100,
+        AttackStyle.standard,
+        numberMultiplier: 10,
+      );
 
       // Hitpoints: 100 / 10 * 1.33 = 13.3
       expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
@@ -1124,7 +1175,11 @@ void main() {
     });
 
     test('defensive style splits XP between Magic and Defence', () {
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.defensive);
+      final grant = CombatXpGrant.fromDamage(
+        100,
+        AttackStyle.defensive,
+        numberMultiplier: 10,
+      );
 
       // Hitpoints: 100 / 10 * 1.33 = 13.3
       expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
@@ -1254,8 +1309,8 @@ void main() {
 
   group('Min Hit Modifiers', () {
     test('flatMinHit increases minHit for all styles', () {
-      // flatMinHit is scaled by 10 during parsing, so we provide the
-      // already-scaled value here (simulating post-parsing data).
+      // flatMinHit is in displayed hit points: 2 adds 20
+      // (Character.modifyMinHit: numberMultiplier * flatMinHit).
       const itemWithFlatMinHit = Item(
         id: MelvorId('test:flatMinHitItem'),
         name: 'Test Flat Min Hit',
@@ -1264,7 +1319,7 @@ void main() {
         validSlots: [EquipmentSlot.ring],
         modifiers: ModifierDataSet([
           // Value of 20 means +20 min hit (already scaled)
-          ModifierData(name: 'flatMinHit', entries: [ModifierEntry(value: 20)]),
+          ModifierData(name: 'flatMinHit', entries: [ModifierEntry(value: 2)]),
         ]),
       );
 
@@ -1282,13 +1337,12 @@ void main() {
       final statsWithItem = testCombatStats(stateWithItem);
       final statsWithout = testCombatStats(stateWithout);
 
-      // flatMinHit=20 means +20 min hit
+      // flatMinHit=2 means +20 min hit
       expect(statsWithItem.minHit, equals(statsWithout.minHit + 20));
     });
 
     test('flatMagicMinHit increases minHit for magic style only', () {
-      // flatMagicMinHit is scaled by 10 during parsing, so we provide the
-      // already-scaled value here.
+      // flatMagicMinHit is in displayed hit points: 1.5 adds 15.
       const itemWithFlatMagicMinHit = Item(
         id: MelvorId('test:flatMagicMinHitItem'),
         name: 'Test Flat Magic Min Hit',
@@ -1296,10 +1350,10 @@ void main() {
         sellsFor: 1000,
         validSlots: [EquipmentSlot.ring],
         modifiers: ModifierDataSet([
-          // Value of 15 means +15 min hit for magic (already scaled)
+          // 1.5 displayed hit points, +15 min hit for magic
           ModifierData(
             name: 'flatMagicMinHit',
-            entries: [ModifierEntry(value: 15)],
+            entries: [ModifierEntry(value: 1.5)],
           ),
         ]),
       );
@@ -1324,7 +1378,7 @@ void main() {
       final magicStatsWithItem = testCombatStats(magicStateWithItem);
       final magicStatsWithout = testCombatStats(magicStateWithout);
 
-      // flatMagicMinHit=15 means +15 min hit for magic
+      // flatMagicMinHit=1.5 means +15 min hit for magic
       expect(magicStatsWithItem.minHit, equals(magicStatsWithout.minHit + 15));
 
       // Melee style should NOT benefit from flatMagicMinHit
@@ -1427,8 +1481,7 @@ void main() {
 
     test('minHit modifiers stack correctly', () {
       // Item with multiple min hit modifiers.
-      // flatMinHit and flatMagicMinHit are scaled by 10 during parsing,
-      // so we provide already-scaled values here.
+      // flatMinHit and flatMagicMinHit are in displayed hit points.
       const itemWithMultipleMinHitMods = Item(
         id: MelvorId('test:multiMinHitItem'),
         name: 'Test Multi Min Hit',
@@ -1436,12 +1489,12 @@ void main() {
         sellsFor: 1000,
         validSlots: [EquipmentSlot.ring],
         modifiers: ModifierDataSet([
-          // +10 (already scaled)
-          ModifierData(name: 'flatMinHit', entries: [ModifierEntry(value: 10)]),
-          // +5 for magic (already scaled)
+          // +10
+          ModifierData(name: 'flatMinHit', entries: [ModifierEntry(value: 1)]),
+          // +5 for magic
           ModifierData(
             name: 'flatMagicMinHit',
-            entries: [ModifierEntry(value: 5)],
+            entries: [ModifierEntry(value: 0.5)],
           ),
           // +5% of maxHit
           ModifierData(
@@ -1766,7 +1819,7 @@ void main() {
 
       final context = state.buildCombatConditionContext(
         enemyAction: monster,
-        enemyCurrentHp: monster.maxHp,
+        enemyCurrentHp: monster.maxHp(10),
       );
 
       expect(context.playerAttackType, state.attackStyle.combatType);
@@ -1782,7 +1835,7 @@ void main() {
 
       final context = state.buildCombatConditionContext(
         enemyAction: monster,
-        enemyCurrentHp: monster.maxHp ~/ 2,
+        enemyCurrentHp: monster.maxHp(10) ~/ 2,
       );
 
       expect(context.enemyHpPercent, closeTo(50, 1));
@@ -1801,7 +1854,7 @@ void main() {
         activeActivity: CombatActivity(
           context: MonsterCombatContext(monsterId: monster.id.localId),
           progress: CombatProgressState(
-            monsterHp: monster.maxHp,
+            monsterHp: monster.maxHp(10),
             playerAttackTicksRemaining: 24,
             monsterAttackTicksRemaining: 24,
           ),
@@ -1812,7 +1865,7 @@ void main() {
 
       final context = state.buildCombatConditionContext(
         enemyAction: monster,
-        enemyCurrentHp: monster.maxHp,
+        enemyCurrentHp: monster.maxHp(10),
       );
 
       expect(context.isFightingSlayerTask, true);
@@ -2115,13 +2168,13 @@ void main() {
       final mods = StubModifierProvider();
       // 10 per level, with no equipment providing modifiers.
       expect(state.maxPlayerHp, equals(100));
-      expect(applyMaxHpModifiers(100, mods), equals(100));
+      expect(applyMaxHpModifiers(100, mods, numberMultiplier: 10), equals(100));
     });
 
     test('maxHitpoints percentage modifier increases HP', () {
       final mods = StubModifierProvider({'maxHitpoints': 20});
       // 100 * (1 + 20/100) = 120
-      expect(applyMaxHpModifiers(100, mods), equals(120));
+      expect(applyMaxHpModifiers(100, mods, numberMultiplier: 10), equals(120));
     });
 
     // Character.modifyMaxHP (character.js): numberMultiplier x
@@ -2131,7 +2184,10 @@ void main() {
       () {
         // Dragonfire Shield: +3, so +30 internal HP.
         final mods = StubModifierProvider({'flatMaxHitpoints': 3});
-        expect(applyMaxHpModifiers(800, mods), equals(830));
+        expect(
+          applyMaxHpModifiers(800, mods, numberMultiplier: 10),
+          equals(830),
+        );
       },
     );
 
@@ -2141,7 +2197,7 @@ void main() {
         'flatMaxHitpoints': 5,
       });
       // (100 + 50) * 1.2 = 180.
-      expect(applyMaxHpModifiers(100, mods), equals(180));
+      expect(applyMaxHpModifiers(100, mods, numberMultiplier: 10), equals(180));
     });
 
     test('never below one displayed HP', () {
@@ -2149,11 +2205,12 @@ void main() {
         'maxHitpoints': -100,
         'flatMaxHitpoints': -100,
       });
-      expect(applyMaxHpModifiers(100, mods), equals(10));
+      expect(applyMaxHpModifiers(100, mods, numberMultiplier: 10), equals(10));
       expect(
         applyMaxHpModifiers(
           100,
           StubModifierProvider({'flatMaxHitpoints': -500}),
+          numberMultiplier: 10,
         ),
         10,
       );

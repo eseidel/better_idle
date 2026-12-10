@@ -12,8 +12,7 @@ import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/combat_stats.dart';
-import 'package:logic/src/consume_ticks.dart'
-    show HpRegenParams, payCombatCurrencies;
+import 'package:logic/src/consume_ticks.dart' show payCombatCurrencies;
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
@@ -60,6 +59,7 @@ class CombatRound extends EffectRound {
     final playerDamageType = state.playerDamageType;
     final monster = MonsterCombatant(
       action,
+      numberMultiplier: state.numberMultiplier,
       MonsterModifiers(
         passives,
         effects: EffectContributions.of(effects.monster, registry),
@@ -84,6 +84,7 @@ class CombatRound extends EffectRound {
       playerHp: _hpOf(state, player),
       monsterHp: monsterHp,
       monsterBarrier: monsterBarrier,
+      numberMultiplier: state.numberMultiplier,
       conditionHolds: (holder, condition) => switch (holder) {
         CombatSide.player => player.conditionContext.evaluate(condition),
         CombatSide.monster => player.conditionContext.mirrored.evaluate(
@@ -216,6 +217,7 @@ class CombatRound extends EffectRound {
         CombatCalculator.prayerPointsForDamageTaken(
           damage.amount,
           player.modifier('damageTakenAddedAsPrayerPoints'),
+          numberMultiplier: player.state.numberMultiplier,
         ),
       );
     }
@@ -230,7 +232,7 @@ class CombatRound extends EffectRound {
         modifiers,
         (currency) =>
             damage.dealt /
-            HpRegenParams.numberMultiplier *
+            player.state.numberMultiplier *
             modifiers.currencyModifier(name, currency) /
             100,
       );

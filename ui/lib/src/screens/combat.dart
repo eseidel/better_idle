@@ -979,7 +979,7 @@ class _MonsterListTile extends StatelessWidget {
           children: [
             Text('Lvl ${monster.combatLevel} • '),
             const SkillImage(skill: Skill.hitpoints, size: 14),
-            Text(' ${MonsterCombatStats.fromAction(monster).maxHitpoints}'),
+            Text(' ${context.state.enemyMaxHitpoints(monster)}'),
           ],
         ),
         trailing: isActive
@@ -1144,6 +1144,7 @@ class _PlayerCombatStatsCard extends StatelessWidget {
       final monsterStats = MonsterCombatStats.withEffects(
         activeMonster!,
         EffectContributions.none,
+        numberMultiplier: state.numberMultiplier,
         areaPassives: state.enemyAreaPassives(activeMonster!),
         fromPlayer: state.enemyModifiers(ConditionContext.empty),
       );
@@ -1344,6 +1345,7 @@ class _MonsterCard extends StatelessWidget {
     final monsterStats = MonsterCombatStats.withEffects(
       action,
       EffectContributions.of(effects, effectRegistry),
+      numberMultiplier: state.numberMultiplier,
       areaPassives: state.enemyAreaPassives(action),
       // UI display only.
       fromPlayer: state.enemyModifiers(ConditionContext.empty),

@@ -45,6 +45,7 @@ PlayerCombatStats _stats(
   bonuses: _OnlyFor(DamageType.abyssal, modifiers),
   enemyAttackType: enemy,
   enemyDamageType: damageType,
+  numberMultiplier: 10,
 );
 
 void main() {
@@ -97,8 +98,11 @@ void main() {
   group('maxHitpointsAgainstDamageType', () {
     test('adds to the max hitpoints percent', () {
       final mods = StubModifierProvider(const {'maxHitpoints': 10});
-      expect(applyMaxHpModifiers(1000, mods), 1100);
-      expect(applyMaxHpModifiers(1000, mods, extraPercent: 2), 1120);
+      expect(applyMaxHpModifiers(1000, mods, numberMultiplier: 10), 1100);
+      expect(
+        applyMaxHpModifiers(1000, mods, extraPercent: 2, numberMultiplier: 10),
+        1120,
+      );
     });
 
     test('only while an Abyssal monster is fought', () async {

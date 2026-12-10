@@ -27,9 +27,15 @@ void main() {
 
   group('familiar stats', () {
     test('the summoning max hit is scaled by the number multiplier', () {
-      // Character.adjustSummoningMaxHit: round(5.9 * 10).
-      expect(item(wolf).equipmentStats.summoningMaxHit, 59);
-      expect(item(ent).equipmentStats.summoningMaxHit, 0);
+      int maxHit(String id, int numberMultiplier) =>
+          item(id).equipmentStats.summoningMaxHitFor(
+            DamageType.normal,
+            numberMultiplier: numberMultiplier,
+          );
+      // Character.adjustSummoningMaxHit: round(5.9 * numberMultiplier).
+      expect(maxHit(wolf, 10), 59);
+      expect(maxHit(wolf, 100), 590);
+      expect(maxHit(ent, 10), 0);
     });
 
     test('only combat familiars attack', () {

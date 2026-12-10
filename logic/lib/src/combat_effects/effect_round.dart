@@ -340,6 +340,7 @@ abstract class EffectRound {
     final landedBefore = hitIndex == 0 ? 0 : progress?.hitsLanded ?? 0;
     return CombatCalculator.attackSelfDamage(
       attacker.modifier,
+      numberMultiplier: battle.numberMultiplier,
       hitpoints: hitpoints,
       maxHitpoints: attacker.maxHitpoints,
       resistance: attacker.resistance / 100,

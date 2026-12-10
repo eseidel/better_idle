@@ -109,6 +109,7 @@ GlobalState _withEffect(GlobalState state, String effectId, CombatSide to) {
         monster: _NullView(),
         playerHp: 1000,
         monsterHp: 1000,
+        numberMultiplier: 10,
       )..applyEffect(
         testRegistries.combatEffects.effect(MelvorId(effectId)),
         to: to,
@@ -235,9 +236,30 @@ void main() {
   group('damageTakenAddedAsPrayerPoints', () {
     test('rounds down each instance', () {
       // floor(damage * (value / 10) / 100): Holy Bulwark's 10 is 1%.
-      expect(CombatCalculator.prayerPointsForDamageTaken(250, 10), 2);
-      expect(CombatCalculator.prayerPointsForDamageTaken(99, 10), 0);
-      expect(CombatCalculator.prayerPointsForDamageTaken(250, 0), 0);
+      expect(
+        CombatCalculator.prayerPointsForDamageTaken(
+          250,
+          10,
+          numberMultiplier: 10,
+        ),
+        2,
+      );
+      expect(
+        CombatCalculator.prayerPointsForDamageTaken(
+          99,
+          10,
+          numberMultiplier: 10,
+        ),
+        0,
+      );
+      expect(
+        CombatCalculator.prayerPointsForDamageTaken(
+          250,
+          0,
+          numberMultiplier: 10,
+        ),
+        0,
+      );
     });
 
     test("pays for the monster's hits", () {
@@ -322,6 +344,7 @@ void main() {
         playerHp: 1000,
         monsterHp: 1000,
         onDamage: (event) => damage.add((event.holder, event.amount)),
+        numberMultiplier: 10,
       )
       ..applyEffect(
         testRegistries.combatEffects.effect(const MelvorId('melvorD:Burn')),

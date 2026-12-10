@@ -492,51 +492,15 @@ void main() {
       expect(data.entries[1].scope?.skillId, const MelvorId('melvorD:Fishing'));
     });
 
-    test('flatMinHit is scaled by 10 during parsing', () {
-      // In the raw data, flatMinHit=2 means +20 min hit
-      final data = ModifierData.fromJson('flatMinHit', 2, namespace: 'melvorD');
-      expect(data.name, 'flatMinHit');
-      expect(data.entries.first.value, 20); // 2 * 10
-    });
-
-    test('flatMagicMinHit is scaled by 10 during parsing', () {
-      // In the raw data, flatMagicMinHit=1.5 means +15 min hit
-      final data = ModifierData.fromJson(
-        'flatMagicMinHit',
-        1.5,
-        namespace: 'melvorD',
-      );
-      expect(data.name, 'flatMagicMinHit');
-      expect(data.entries.first.value, 15); // 1.5 * 10
-    });
-
-    test('flatMaxHit is scaled by 10 during parsing', () {
-      // In the raw data, flatMaxHit=2.5 means +25 max hit (Fury I aurora)
+    test('flat hit modifiers keep the data value', () {
+      // Melvor scales them by the game mode's numberMultiplier where they
+      // apply (Character.modifyMaxHit, modifyMinHit), not when parsed.
       final data = ModifierData.fromJson(
         'flatMaxHit',
         2.5,
         namespace: 'melvorD',
       );
-      expect(data.name, 'flatMaxHit');
-      expect(data.entries.first.value, 25); // 2.5 * 10
-    });
-
-    test('flatMagicMaxHit is scaled by 10 during parsing', () {
-      // In the raw data, flatMagicMaxHit=40 means +400 (Cloudburst Staff)
-      final data = ModifierData.fromJson(
-        'flatMagicMaxHit',
-        40,
-        namespace: 'melvorD',
-      );
-      expect(data.name, 'flatMagicMaxHit');
-      expect(data.entries.first.value, 400); // 40 * 10
-    });
-
-    test('flatMinHit scaling works with array values', () {
-      final data = ModifierData.fromJson('flatMinHit', const [
-        {'value': 1},
-      ], namespace: 'melvorD');
-      expect(data.entries.first.value, 10); // 1 * 10
+      expect(data.entries.first.value, 2.5);
     });
 
     test('other modifiers are not scaled', () {

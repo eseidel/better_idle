@@ -38,6 +38,7 @@ void main() {
           'flatStabAttackBonus': 20,
           'equipmentAttackSpeed': 2400,
         }),
+        numberMultiplier: 10,
       );
       // (50 + 9) * (20 + 64) = 4956 (Character.computeAccuracy).
       expect(stats.accuracy, 4956);
@@ -61,6 +62,7 @@ void main() {
         weapon: weapon,
         isFightingBoss: boss,
         hasActivePrayer: prayer,
+        numberMultiplier: 10,
       );
 
       test('the percent resistance modifier scales flat resistance', () {
@@ -160,6 +162,7 @@ void main() {
         enemyEquipment: enemyEquipment,
         hasActivePrayer: prayer,
         activePrayerCost: prayerCost,
+        numberMultiplier: 10,
       );
       final base = stats(const {});
       int boosted(int value, num percent) =>
@@ -263,6 +266,7 @@ void main() {
           }),
           enemyAttackType: enemy,
           enemyDamageType: damageType,
+          numberMultiplier: 10,
         );
         expect(
           vanir(enemy: CombatType.melee, damageType: abyssal).meleeEvasion,
@@ -281,6 +285,7 @@ void main() {
         attackStyle: AttackStyle.stab,
         bonuses: StubModifierProvider({'equipmentAttackSpeed': 2400}),
         attackIntervalScale: 0.5,
+        numberMultiplier: 10,
       );
       expect(stats.attackSpeed, 1.2);
     });
@@ -300,6 +305,7 @@ void main() {
         bonuses: StubModifierProvider(),
         attackSpell: spell,
         magicDamageBonus: bonus,
+        numberMultiplier: 10,
       );
       expect(magic(bonus: 50).maxHit, greaterThan(magic().maxHit));
     });
@@ -308,18 +314,27 @@ void main() {
   group('MonsterCombatStats.withModifiers', () {
     test('applies every modifier the callback resolves', () {
       final action = _monster();
-      final plain = MonsterCombatStats.withModifiers(action, (_) => 0);
-      expect(plain.accuracy, MonsterCombatStats.fromAction(action).accuracy);
+      final plain = MonsterCombatStats.withModifiers(
+        action,
+        (_) => 0,
+        numberMultiplier: 10,
+      );
+      expect(
+        plain.accuracy,
+        MonsterCombatStats.fromAction(action, numberMultiplier: 10).accuracy,
+      );
 
       final halved = MonsterCombatStats.withModifiers(
         action,
         (name) => name == 'halveAttackInterval' ? 1 : 0,
+        numberMultiplier: 10,
       );
       expect(halved.attackSpeed, 1.2);
 
       final accurate = MonsterCombatStats.withModifiers(
         action,
         (name) => name == 'accuracyRating' ? 10 : 0,
+        numberMultiplier: 10,
       );
       expect(accurate.accuracy, (plain.accuracy * 1.1).floor());
     });
@@ -327,11 +342,16 @@ void main() {
 
   test('withModifiers scales stats before modifiers (Golbin)', () {
     final action = _monster();
-    final plain = MonsterCombatStats.withModifiers(action, (_) => 0);
+    final plain = MonsterCombatStats.withModifiers(
+      action,
+      (_) => 0,
+      numberMultiplier: 10,
+    );
     final scaled = MonsterCombatStats.withModifiers(
       action,
       (_) => 0,
       scale: const EnemyStatScale(accuracy: 1.1, maxHit: 1.1, evasion: 1.1),
+      numberMultiplier: 10,
     );
     expect(scaled.accuracy, greaterThan(plain.accuracy));
     expect(scaled.maxHit, greaterThan(plain.maxHit));
@@ -349,11 +369,16 @@ void main() {
       minGpDrop: 0,
       maxGpDrop: 0,
     );
-    final noSpell = MonsterCombatStats.withModifiers(mage, (_) => 0);
+    final noSpell = MonsterCombatStats.withModifiers(
+      mage,
+      (_) => 0,
+      numberMultiplier: 10,
+    );
     final standard = MonsterCombatStats.withModifiers(
       mage,
       (_) => 0,
       standardMagicMaxHit: true,
+      numberMultiplier: 10,
     );
     expect(noSpell.maxHit, 1);
     // No bonus: floor(10 * (2.2 + 50/10)) = 72
@@ -366,6 +391,7 @@ void main() {
       final target = MonsterCombatStats.withModifiers(
         _monster(),
         (name) => name == 'flatResistance' ? 50 : 0,
+        numberMultiplier: 10,
       );
       expect(
         CombatCalculator.playerHitDamage(
@@ -392,10 +418,12 @@ void main() {
       final noResistance = MonsterCombatStats.withModifiers(
         _monster(),
         (_) => 0,
+        numberMultiplier: 10,
       );
       final halved = MonsterCombatStats.withModifiers(
         _monster(),
         (name) => name == 'flatResistance' ? 50 : 0,
+        numberMultiplier: 10,
       );
       const advantage = CombatTriangleModifiers(
         damageModifier: 1.25,
@@ -463,6 +491,7 @@ void main() {
         resistance: 0,
         enemyHp: 1000,
         random: Random(1),
+        numberMultiplier: 10,
       );
       expect(reflected, inInclusiveRange(35, 135));
     });

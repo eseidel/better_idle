@@ -53,6 +53,7 @@ PlayerCombatStats _stats(
   enemyAttackType: enemy,
   enemyEquipment: enemyEquipment,
   defenceAbyssalLevel: defenceAbyssalLevel,
+  numberMultiplier: 10,
 );
 
 /// Character.calculateStandardMaxHit with Strength (or Ranged) 50.

@@ -212,6 +212,7 @@ class HpRegenParams {
     ModifierAccessors modifiers, {
     required CombatType attackType,
     required int maxHit,
+    required int numberMultiplier,
     bool enemyHasMoreEvasion = false,
     bool isFightingSlayerTask = false,
   }) {
@@ -238,9 +239,6 @@ class HpRegenParams {
   /// No modifiers applied (default regen behavior).
   static const none = HpRegenParams();
 
-  /// Melvor's scale between displayed and internal hit points.
-  static const numberMultiplier = 10;
-
   /// Time between regenerations without modifiers, in milliseconds.
   static const baseIntervalMs = 10000;
 
@@ -248,7 +246,7 @@ class HpRegenParams {
   static const minIntervalMs = 2500;
 
   /// Hit points added to each regeneration before [healPercent] applies:
-  /// `flatHPRegen` (in displayed HP, so times [numberMultiplier]) plus the
+  /// `flatHPRegen` (in displayed HP, so times the number multiplier) plus the
   /// `flatHPRegenBasedOn*MaxHit` share of max hit.
   final double flatHeal;
 
@@ -291,7 +289,8 @@ class HpRegenParams {
   );
 
   /// Hit points a monster at [hp] of [maxHp] regenerates, read through
-  /// [modifier] (Enemy.regen, enemy.js): 10 x `flatHPRegen`, plus
+  /// [modifier] (Enemy.regen, enemy.js): [numberMultiplier] x `flatHPRegen`,
+  /// plus
   /// [buffered], plus `hitpointRegeneration` percent of [maxHp], floored
   /// and never past [maxHp]. Null under `disableHPRegeneration`, which
   /// also keeps [buffered] for later.
@@ -300,6 +299,7 @@ class HpRegenParams {
     required int hp,
     required int maxHp,
     required int buffered,
+    required int numberMultiplier,
   }) {
     if (modifier('disableHPRegeneration') >= 1) return null;
     final regen =
@@ -480,6 +480,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     return HpRegenParams.fromModifiers(
       modifiers,
       attackType: attackType,
+      numberMultiplier: state.numberMultiplier,
       maxHit: usesMaxHit
           ? computePlayerStats(
               state,
@@ -504,6 +505,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
   final mStats = MonsterCombatStats.withEffects(
     action,
     EffectContributions.none,
+    numberMultiplier: state.numberMultiplier,
     areaPassives: state.enemyAreaPassives(action),
     fromPlayer: state.enemyModifiers(conditionContext),
     rolled: combat.rolledAttackType,
@@ -513,6 +515,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
   return HpRegenParams.fromModifiers(
     modifiers,
     attackType: attackType,
+    numberMultiplier: state.numberMultiplier,
     maxHit: pStats.maxHit,
     // Only while the monster is up (Melvor's fightInProgress).
     enemyHasMoreEvasion:
@@ -1904,7 +1907,10 @@ int thievingStunDamage(
   ThievingAction action,
   Random random,
 ) {
-  final damage = action.rollDamage(random);
+  final damage = action.rollDamage(
+    random,
+    numberMultiplier: state.numberMultiplier,
+  );
   if (action.placement.realm != Realm.melvor) return damage;
   final reduction = computePlayerStats(
     state,
@@ -2829,13 +2835,14 @@ void payCombatCurrencies(
 /// familiar's attack dealt, as currency (Player.rewardCurrencyForSummonDamage).
 /// A familiar's hit of [damage] (after the combat triangle) against a
 /// barrier (Player.applySummonDamageModifiers): `barrierSummonDamage`
-/// percent more, then ten times `flatBarrierSummonDamage` and the
-/// [combatType]'s flat bonus. (Melvor also adds
+/// percent more, then [numberMultiplier] times `flatBarrierSummonDamage`
+/// and the [combatType]'s flat bonus. (Melvor also adds
 /// `barrierSummonDamageIfSlayerTask` on a task, but nothing grants it.)
 int familiarBarrierDamage(
   int damage,
   ModifierAccessors modifiers, {
   required CombatType combatType,
+  required int numberMultiplier,
 }) {
   final percent = modifiers.barrierSummonDamage;
   final flat =
@@ -2845,8 +2852,7 @@ int familiarBarrierDamage(
         CombatType.ranged => modifiers.flatBarrierSummonDamageRanged,
         CombatType.magic => modifiers.flatBarrierSummonDamageMagic,
       };
-  return (damage * (1 + percent / 100) + flat * HpRegenParams.numberMultiplier)
-      .floor();
+  return (damage * (1 + percent / 100) + flat * numberMultiplier).floor();
 }
 
 /// What a familiar's [damage] to a barrier pays the player
@@ -2859,7 +2865,7 @@ void _rewardForSummonBarrierDamage(
   int damage,
 ) {
   if (damage <= 0) return;
-  final displayed = damage / HpRegenParams.numberMultiplier;
+  final displayed = damage / builder.state.numberMultiplier;
   const name = 'currencyGainBasedOnBarrierDamage';
   if (modifiers.anyCurrencyModifier(name) != 0) {
     payCombatCurrencies(
@@ -2885,7 +2891,7 @@ void _rewardCurrencyForSummonDamage(
     modifiers,
     (currency) =>
         damage /
-        HpRegenParams.numberMultiplier *
+        builder.state.numberMultiplier *
         modifiers.currencyModifier(name, currency) /
         100,
   );
@@ -2942,7 +2948,7 @@ void _playerOnHit(
           'healingOnHitBasedOnTargetResistance',
           type,
         ) *
-        HpRegenParams.numberMultiplier *
+        builder.state.numberMultiplier *
         resistance /
         100;
   }
@@ -2965,6 +2971,7 @@ void _damagePlayer(
       CombatCalculator.prayerPointsForDamageTaken(
         damage,
         modifiers.damageTakenAddedAsPrayerPoints,
+        numberMultiplier: builder.state.numberMultiplier,
       ),
     );
 }
@@ -3002,7 +3009,7 @@ void _playerLifesteal(
     modifiers,
     (currency) =>
         healed /
-        HpRegenParams.numberMultiplier *
+        builder.state.numberMultiplier *
         modifiers.currencyGainFromLifesteal(currency: currency) /
         100,
   );
@@ -3021,7 +3028,11 @@ void _grantCombatXp(
 ) {
   final state = builder.state;
   final damageType = state.playerDamageType;
-  final grants = CombatXpGrant.fromDamage(damage, state.attackStyle).xpGrants;
+  final grants = CombatXpGrant.fromDamage(
+    damage,
+    state.attackStyle,
+    numberMultiplier: state.numberMultiplier,
+  ).xpGrants;
   for (final MapEntry(key: skill, value: xp) in grants.entries) {
     switch (damageType) {
       case DamageType.normal || DamageType.pure:
@@ -3036,13 +3047,21 @@ void _grantCombatXp(
   if (damageType == DamageType.abyssal) {
     builder.addModifiedSkillAbyssalXp(
       Skill.prayer,
-      state.prayer.abyssalXpForDamage(damage, prayers),
+      state.prayer.abyssalXpForDamage(
+        damage,
+        prayers,
+        numberMultiplier: state.numberMultiplier,
+      ),
       modifiers,
     );
   } else {
     builder.addModifiedSkillXp(
       Skill.prayer,
-      state.prayer.xpForDamage(damage, prayers),
+      state.prayer.xpForDamage(
+        damage,
+        prayers,
+        numberMultiplier: state.numberMultiplier,
+      ),
       modifiers,
     );
   }
@@ -3062,7 +3081,11 @@ void _rollCombatMarksAndPets(
 }) {
   final state = builder.state;
   final skills = [
-    ...CombatXpGrant.fromDamage(damage, state.attackStyle).xpGrants.keys,
+    ...CombatXpGrant.fromDamage(
+      damage,
+      state.attackStyle,
+      numberMultiplier: state.numberMultiplier,
+    ).xpGrants.keys,
     if (state.activePrayers.isNotEmpty) Skill.prayer,
     if (onSlayerTask) Skill.slayer,
   ];
@@ -3112,7 +3135,7 @@ void _rewardCurrencyForRegen(StateUpdateBuilder builder, int hpGained) {
     modifiers,
     (currency) =>
         hpGained /
-        HpRegenParams.numberMultiplier *
+        builder.state.numberMultiplier *
         modifiers.currencyModifier(
           'currencyGainOnRegenBasedOnHPGained',
           currency,
@@ -3160,7 +3183,7 @@ void _rewardCurrencyForDamage(
         of('maxCurrencyMultiplierPerDamage'),
       );
     }
-    return damage / HpRegenParams.numberMultiplier * percent / 100;
+    return damage / builder.state.numberMultiplier * percent / 100;
   });
 }
 
@@ -3247,7 +3270,8 @@ void _paySlayerTaskCurrency(
     };
     // Melvor: (maxHitpoints / numberMultiplier) * percent / 10.
     final base =
-        maxHitpoints * reward.percent / 100 + perLevel * monster.combatLevel;
+        maxHitpoints / builder.state.numberMultiplier * reward.percent / 10 +
+        perLevel * monster.combatLevel;
     final amount = combatCurrencyReward(
       modifiers,
       currency,
@@ -3458,6 +3482,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       round.monster.modifier,
       hp: monsterHp,
       maxHp: builder.state.enemyMaxHitpoints(action),
+      numberMultiplier: builder.state.numberMultiplier,
     );
   }
 
@@ -3621,6 +3646,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
                         targetHp: max(0, monsterHp),
                         targetMaxHp: round.monster.maxHitpoints,
                         selfMaxHp: round.player.maxHitpoints,
+                        numberMultiplier: builder.state.numberMultiplier,
                       ))
                 .floor();
         final baseDamage = rollCrit(
@@ -3688,12 +3714,13 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
             playerResistance: pStats.damageReduction,
             playerHp: builder.state.playerHp,
             random: random,
+            numberMultiplier: builder.state.numberMultiplier,
           );
           _damagePlayer(builder, combatModifiers, reflected);
           // flatBarrierDamage strips the barrier on the attack's first
           // hit (Character.attack).
           round.monsterBarrier -= min(
-            HpRegenParams.numberMultiplier * combatModifiers.flatBarrierDamage,
+            builder.state.numberMultiplier * combatModifiers.flatBarrierDamage,
             round.monsterBarrier,
           ).floor();
         }
@@ -3762,7 +3789,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         final healResistPct = healOnAttackCtx.healingOnAttackBasedOnResistance;
         if (healResistPct > 0) {
           final resistance = pStats.damageReduction * 100;
-          final healAmount = (resistance * healResistPct / 100).floor();
+          // Player.attack: a percent of the resistance, in displayed hit
+          // points.
+          final healAmount =
+              (resistance *
+                      healResistPct /
+                      100 *
+                      builder.state.numberMultiplier)
+                  .floor();
           if (healAmount > 0) {
             builder.setHealth(builder.state.health.heal(healAmount));
           }
@@ -3953,16 +3987,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     // Handle slayer task progression and per-kill rewards.
     // (isOnSlayerTask and slayerTask determined earlier for GP modifiers.)
 
-    // Grant slayer XP and SC per kill (wiki formula):
-    //   On-task, in slayer area: 15% XP, 10% SC
-    //   On-task, outside area:   10% XP, 10% SC
-    //   Off-task, in slayer area: 5% XP,  0% SC
-    //   Off-task, outside area:   0% XP,  0% SC
+    // Slayer XP per kill (CombatManager.onEnemyDeath): the monster's max
+    // hit points in displayed units on a task, plus half that in a slayer
+    // area.
     if (isOnSlayerTask || isInSlayerArea) {
-      final xpPercent = (isOnSlayerTask ? 10 : 0) + (isInSlayerArea ? 5 : 0);
+      final share = (isOnSlayerTask ? 1 : 0) + (isInSlayerArea ? 0.5 : 0);
       builder.addModifiedSkillXp(
         Skill.slayer,
-        round.monster.maxHitpoints * xpPercent / 100,
+        round.monster.maxHitpoints / builder.state.numberMultiplier * share,
         combatModifiers,
       );
     }
@@ -4144,6 +4176,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
               targetHp: max(0, builder.state.playerHp),
               targetMaxHp: round.player.maxHitpoints,
               selfMaxHp: round.monster.maxHitpoints,
+              numberMultiplier: builder.state.numberMultiplier,
             ).floor(),
         modifier: round.monster.modifier,
         combatType: round.monster.attackType.combatType,
@@ -4191,6 +4224,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           CombatCalculator.prayerPointsForDamageTaken(
             reducedDamage,
             defenceModifiers.damageTakenAddedAsPrayerPoints,
+            numberMultiplier: builder.state.numberMultiplier,
           ),
         )
         // Player.onBeingHit: points for every hit taken.
@@ -4222,6 +4256,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       if (first && !round.monsterBarrierActive) {
         monsterHp -= CombatCalculator.reflectDamage(
           defenceModifiers,
+          numberMultiplier: builder.state.numberMultiplier,
           damageTaken: reducedDamage,
           triangle: triangleModifiers,
           damageDealtPercent: defenceModifiers.damageDealt,
@@ -4403,6 +4438,7 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
                 CombatTriangle.applyDamageModifier(rolled, triangle),
                 modifiers,
                 combatType: combatType,
+                numberMultiplier: state.numberMultiplier,
               ),
             )
           : CombatCalculator.playerHitDamage(

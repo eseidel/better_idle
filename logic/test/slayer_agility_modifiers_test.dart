@@ -563,11 +563,11 @@ void main() {
 
       final contextWithout = stateWithout.buildCombatConditionContext(
         enemyAction: monster,
-        enemyCurrentHp: monster.maxHp,
+        enemyCurrentHp: monster.maxHp(10),
       );
       final contextWith = stateWith.buildCombatConditionContext(
         enemyAction: monster,
-        enemyCurrentHp: monster.maxHp,
+        enemyCurrentHp: monster.maxHp(10),
       );
 
       final modsWithout = stateWithout.createCombatModifierProvider(

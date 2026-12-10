@@ -28,6 +28,7 @@ void main() {
         attackStyle: AttackStyle.stab,
         bonuses: StubModifierProvider({'maxHitWith2AbyssalPrayers': modifier}),
         abyssalPrayers: abyssalPrayers,
+        numberMultiplier: 10,
       ).maxHit;
 
   test('needs two abyssal prayers', () {

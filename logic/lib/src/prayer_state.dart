@@ -278,20 +278,37 @@ class PrayerState {
   ///
   /// `Player.rewardXPAndPetsForDamage` gives a third of the active
   /// non-abyssal prayers' summed per-attack cost per point of damage. Damage
-  /// here is in Melvor's internal units, so this divides by its
-  /// numberMultiplier (10), as `CombatXpGrant` does.
-  double xpForDamage(int damage, PrayerRegistry prayers) =>
-      _xpForDamage(damage, prayers, abyssal: false);
+  /// here is in internal hit points, so this divides by the game mode's
+  /// [numberMultiplier], as `CombatXpGrant` does.
+  double xpForDamage(
+    int damage,
+    PrayerRegistry prayers, {
+    required int numberMultiplier,
+  }) => _xpForDamage(
+    damage,
+    prayers,
+    abyssal: false,
+    numberMultiplier: numberMultiplier,
+  );
 
   /// Abyssal Prayer XP for dealing [damage] as Abyssal damage: as
   /// [xpForDamage], from the active abyssal prayers.
-  double abyssalXpForDamage(int damage, PrayerRegistry prayers) =>
-      _xpForDamage(damage, prayers, abyssal: true);
+  double abyssalXpForDamage(
+    int damage,
+    PrayerRegistry prayers, {
+    required int numberMultiplier,
+  }) => _xpForDamage(
+    damage,
+    prayers,
+    abyssal: true,
+    numberMultiplier: numberMultiplier,
+  );
 
   double _xpForDamage(
     int damage,
     PrayerRegistry prayers, {
     required bool abyssal,
+    required int numberMultiplier,
   }) {
     if (damage <= 0) return 0;
     var perAttack = 0;
@@ -300,7 +317,7 @@ class PrayerState {
         perAttack += prayer.pointsPerPlayer;
       }
     }
-    return damage * perAttack / 3 / 10;
+    return damage / numberMultiplier * perAttack / 3;
   }
 
   /// The active prayers that exist in [prayers]. A save can name a prayer

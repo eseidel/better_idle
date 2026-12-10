@@ -100,6 +100,7 @@ void main() {
       hp: hp,
       maxHp: maxHp,
       buffered: buffered,
+      numberMultiplier: 10,
     );
 
     test('10 x flatHPRegen, buffered, and a percent of max HP', () {
@@ -135,21 +136,36 @@ void main() {
 
     test('advance counts down, then heals and starts over', () {
       const regen = MonsterRegenState(ticksRemaining: 5, buffered: 3);
-      final waiting = regen.advance(4, scratch, hp: 100, maxHp: 1000);
+      final waiting = regen.advance(
+        4,
+        scratch,
+        hp: 100,
+        maxHp: 1000,
+        numberMultiplier: 10,
+      );
       expect(waiting.hp, 100);
       expect(
         waiting.regen,
         const MonsterRegenState(ticksRemaining: 1, buffered: 3),
       );
       // 3 buffered + 2.5% of 1000.
-      final healed = regen.advance(5, scratch, hp: 100, maxHp: 1000);
+      final healed = regen.advance(
+        5,
+        scratch,
+        hp: 100,
+        maxHp: 1000,
+        numberMultiplier: 10,
+      );
       expect(healed.hp, 128);
       expect(healed.regen, const MonsterRegenState(ticksRemaining: 100));
     });
 
     test('a dead monster does not regenerate', () {
       const regen = MonsterRegenState(ticksRemaining: 1, buffered: 3);
-      expect(regen.advance(1, none, hp: 0, maxHp: 1000).hp, 0);
+      expect(
+        regen.advance(1, none, hp: 0, maxHp: 1000, numberMultiplier: 10).hp,
+        0,
+      );
     });
   });
 
@@ -264,6 +280,7 @@ CombatantEffects _stun() {
         monster: _NullView(),
         playerHp: 1000,
         monsterHp: 1000,
+        numberMultiplier: 10,
       )..applyEffect(
         testRegistries.combatEffects.effect(const MelvorId('melvorD:Stun')),
         to: CombatSide.monster,

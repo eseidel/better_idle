@@ -86,9 +86,14 @@ void main() {
   group('monster stats with enemy modifiers', () {
     test('lower a monster resistance and evasion', () {
       final monster = testRegistries.combat.monsters.firstWhere(
-        (m) => MonsterCombatStats.fromAction(m).damageReduction >= 0.1,
+        (m) =>
+            MonsterCombatStats.fromAction(
+              m,
+              numberMultiplier: 10,
+            ).damageReduction >=
+            0.1,
       );
-      final base = MonsterCombatStats.fromAction(monster);
+      final base = MonsterCombatStats.fromAction(monster, numberMultiplier: 10);
       final modified = MonsterCombatStats.withEffects(
         monster,
         EffectContributions.none,
@@ -96,6 +101,7 @@ void main() {
           _modifier('flatResistance', -5),
           _modifier('evasion', -10),
         ]),
+        numberMultiplier: 10,
       );
       expect(
         modified.damageReduction,
@@ -111,6 +117,7 @@ void main() {
             _modifier('evasion', -10),
             _modifier('flatResistance', -5),
           ]),
+          numberMultiplier: 10,
         ),
         same(modified),
       );
@@ -153,6 +160,7 @@ void main() {
               EffectContributions.none,
               fromPlayer: barrier,
               opponent: opponent,
+              numberMultiplier: 10,
             );
         for (final opponent in [CombatType.ranged, CombatType.magic]) {
           final against = stats(opponent);
@@ -176,6 +184,7 @@ void main() {
           fromPlayer: EnemyModifiers.sum([
             _modifier('evasionBasedOnResistance', -1),
           ]),
+          numberMultiplier: 10,
         );
         // floor(21 / 2 * -1) = -11.
         expect(weakened.meleeEvasion, evasion(-11));

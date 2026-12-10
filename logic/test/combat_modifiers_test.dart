@@ -73,7 +73,7 @@ void main() {
       // Monster HP should still be full since player can't attack
       final combat = afterTicks.combatProgress;
       expect(combat, isNotNull);
-      expect(combat!.monsterHp, plantMonster.maxHp);
+      expect(combat!.monsterHp, plantMonster.maxHp(10));
     });
   });
 
@@ -108,7 +108,7 @@ void main() {
       // Monster should be at full HP (damage disabled)
       final combat = afterTicks.combatProgress;
       expect(combat, isNotNull);
-      expect(combat!.monsterHp, plantMonster.maxHp);
+      expect(combat!.monsterHp, plantMonster.maxHp(10));
     });
   });
 
@@ -213,7 +213,7 @@ void main() {
       final combat = afterTicks.combatProgress;
       if (combat != null && afterTicks.health.lostHp > 0) {
         // If player took damage, monster should also have taken reflect damage
-        expect(combat.monsterHp, lessThan(plantMonster.maxHp));
+        expect(combat.monsterHp, lessThan(plantMonster.maxHp(10)));
       }
     });
 
@@ -401,6 +401,7 @@ void main() {
       firstLanded: firstLanded,
       firstMissed: firstMissed,
       startsAttack: startsAttack,
+      numberMultiplier: 10,
     );
 
     test('nothing without modifiers', () {

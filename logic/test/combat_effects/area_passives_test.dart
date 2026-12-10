@@ -86,15 +86,20 @@ void main() {
           .map(testRegistries.combat.monsterById)
           .firstWhere((m) => !m.isBoss);
       final area = state.enemyAreaPassives(minion);
-      final plain = MonsterCombatStats.fromAction(minion);
+      final plain = MonsterCombatStats.fromAction(minion, numberMultiplier: 10);
       final afflicted = MonsterCombatStats.fromAction(
         minion,
         areaPassives: area,
+        numberMultiplier: 10,
       );
       expect(afflicted.damageReduction, greaterThan(plain.damageReduction));
       // Cached per monster and passive set, not per list.
       expect(
-        MonsterCombatStats.fromAction(minion, areaPassives: [...area]),
+        MonsterCombatStats.fromAction(
+          minion,
+          areaPassives: [...area],
+          numberMultiplier: 10,
+        ),
         same(afflicted),
       );
     });

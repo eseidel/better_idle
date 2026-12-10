@@ -151,7 +151,7 @@ void main() {
     );
     final context = state.buildCombatConditionContext(
       enemyAction: monster,
-      enemyCurrentHp: monster.maxHp,
+      enemyCurrentHp: monster.maxHp(10),
     );
     expect(context.playerEquipment!.valueOfKey('damageReduction'), 6);
     final condition = ModifierCondition.fromJson(

@@ -120,6 +120,7 @@ void main() {
       monster: const NullCombatantView(),
       playerHp: 1000,
       monsterHp: 1000,
+      numberMultiplier: 10,
     );
 
     test('the trigger is for unholy payments only', () {

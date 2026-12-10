@@ -618,14 +618,16 @@ class MonsterRegenState {
       );
 
   /// Advances the timer [ticks] for a monster at [hp] of [maxHp], read
-  /// through [modifier]. When it runs out on a living monster, the monster
-  /// regenerates ([HpRegenParams.monsterHeal], spending [buffered]) and the
-  /// timer starts over (Enemy.regen).
+  /// through [modifier], in a game mode with [numberMultiplier]. When it
+  /// runs out on a living monster, the monster regenerates
+  /// ([HpRegenParams.monsterHeal], spending [buffered]) and the timer starts
+  /// over (Enemy.regen).
   ({int hp, MonsterRegenState regen}) advance(
     Tick ticks,
     num Function(String name) modifier, {
     required int hp,
     required int maxHp,
+    required int numberMultiplier,
   }) {
     final left = ticksRemaining - ticks;
     if (left > 0 || hp <= 0) {
@@ -639,6 +641,7 @@ class MonsterRegenState {
       hp: hp,
       maxHp: maxHp,
       buffered: buffered,
+      numberMultiplier: numberMultiplier,
     );
     return (
       hp: hp + (heal ?? 0),

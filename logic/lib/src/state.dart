@@ -1480,6 +1480,11 @@ class GlobalState {
   /// The mode this save plays, fixed when the save is created.
   final GameMode gameMode;
 
+  /// Melvor's `numberMultiplier` for this save's mode: internal hit points
+  /// per displayed one. Every hit point, damage, healing and regeneration
+  /// amount is in these units, so Adventure's are ten times Standard's.
+  int get numberMultiplier => gameMode.numberMultiplier;
+
   /// Set when the character died in a permadeath mode. The game is over.
   final Gravestone? gravestone;
 
@@ -1653,9 +1658,10 @@ class GlobalState {
   /// The player's maximum HP including equipment and modifier bonuses
   /// (`Player.computeMaxHP`).
   ///
-  /// The base is 10 per Hitpoints level, hidden levels included. A player
-  /// dealing Abyssal or Eternal damage has 10 per level up to 99 plus 200
-  /// per abyssal Hitpoints level, all times 10, then [applyMaxHpModifiers].
+  /// The base is [numberMultiplier] per Hitpoints level, hidden levels
+  /// included. A player dealing Abyssal or Eternal damage has that per level
+  /// up to 99 plus 20 times it per abyssal Hitpoints level, all times 10,
+  /// then [applyMaxHpModifiers].
   int get maxPlayerHp => maxPlayerHpFrom(
     createCombatModifierProvider(conditionContext: ConditionContext.empty),
   );
@@ -1673,6 +1679,7 @@ class GlobalState {
       level: hitpoints.skillLevel,
       abyssalLevel: hitpoints.abyssalLevel,
       enemyDamageType: _fightingMonster?.damageType,
+      numberMultiplier: numberMultiplier,
     );
     final cache = _maxHpCaches[mods.sharedValues] ??= RecentResults();
     final cached = cache.lookup(inputs);
@@ -1699,14 +1706,17 @@ class GlobalState {
       hitpoints.skillLevel,
     );
     final base = playerDamageType.usesAbyssalLevels
-        ? (10 * min<int>(99, level) + 200 * hitpoints.abyssalLevel) * 10
-        : level * 10;
+        ? numberMultiplier *
+              (min<int>(99, level) + 20 * hitpoints.abyssalLevel) *
+              10
+        : numberMultiplier * level;
     // Character.modifyMaxHP: in a fight, maxHitpointsAgainstDamageType for
     // the monster's damage type (an Into the Abyss pet's +2% against Abyssal).
     final enemy = _fightingMonster;
     return applyMaxHpModifiers(
       base,
       mods,
+      numberMultiplier: numberMultiplier,
       extraPercent: enemy == null
           ? 0
           : mods.damageTypeModifier(
@@ -2818,6 +2828,7 @@ class GlobalState {
   /// area's `maxHitpoints` and `flatMaxHitpoints` (Enemy.computeMaxHP).
   int enemyMaxHitpoints(CombatAction monster) => MonsterCombatStats.fromAction(
     monster,
+    numberMultiplier: numberMultiplier,
     areaPassives: enemyAreaPassives(monster),
   ).maxHitpoints;
 
@@ -8616,9 +8627,11 @@ class _MaxHpInputs {
     required this.level,
     required this.abyssalLevel,
     required this.enemyDamageType,
+    required this.numberMultiplier,
   });
 
   final LiveModifierInputs live;
+  final int numberMultiplier;
   final int level;
   final int abyssalLevel;
   final DamageType? enemyDamageType;
@@ -8626,30 +8639,33 @@ class _MaxHpInputs {
   @override
   bool operator ==(Object other) =>
       other is _MaxHpInputs &&
+      other.numberMultiplier == numberMultiplier &&
       other.level == level &&
       other.abyssalLevel == abyssalLevel &&
       other.enemyDamageType == enemyDamageType &&
       other.live == live;
 
   @override
-  int get hashCode => Object.hash(live, level, abyssalLevel, enemyDamageType);
+  int get hashCode =>
+      Object.hash(live, numberMultiplier, level, abyssalLevel, enemyDamageType);
 }
 
 /// Applies max-HP modifiers to a base value (Character.modifyMaxHP):
-/// `flatMaxHitpoints` first, in displayed HP so times 10, then the
-/// `maxHitpoints` percentage plus [extraPercent], floored; never below 10
-/// (one displayed HP).
+/// `flatMaxHitpoints` first, in displayed HP so times [numberMultiplier],
+/// then the `maxHitpoints` percentage plus [extraPercent], floored; never
+/// below [numberMultiplier] (one displayed HP).
 int applyMaxHpModifiers(
   int baseHp,
   ModifierAccessors modifiers, {
+  required int numberMultiplier,
   num extraPercent = 0,
 }) {
-  var hp = baseHp + 10 * modifiers.flatMaxHitpoints;
+  var hp = baseHp + numberMultiplier * modifiers.flatMaxHitpoints;
   final pct = modifiers.maxHitpoints + extraPercent;
   if (pct != 0) {
     hp = (hp * (1 + pct / 100)).floor();
   }
-  return max(hp, 10);
+  return max(hp, numberMultiplier);
 }
 
 /// An untrained skill's state for each pair of level caps, shared so looking

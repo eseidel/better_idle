@@ -27,10 +27,10 @@ class FakeRandom implements Random {
 }
 
 void main() {
-  late Item shrimp; // Consumable (healsFor: 30)
-  late Item lobster; // Consumable (healsFor: 110)
-  late Item crab; // Consumable (healsFor: 150)
-  late Item sardine; // Consumable (healsFor: 40)
+  late Item shrimp; // Consumable (heals 3)
+  late Item lobster; // Consumable (heals 11)
+  late Item crab; // Consumable (heals 15)
+  late Item sardine; // Consumable (heals 4)
   late Item normalLogs; // Non-consumable
 
   setUpAll(() async {

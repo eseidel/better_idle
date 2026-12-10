@@ -96,6 +96,7 @@ EffectBattle _battle({
     playerHp: playerHp,
     monsterHp: monsterHp,
     conditionHolds: conditionHolds,
+    numberMultiplier: 10,
   );
 }
 

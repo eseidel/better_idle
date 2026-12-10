@@ -293,7 +293,7 @@ void main() {
       expect(manAction.unlockLevel, 1);
       expect(manAction.xp, 5);
       expect(manAction.perception, 110);
-      expect(manAction.maxHit, 22);
+      expect(manAction.maxHit(10), 22);
       expect(manAction.currencyDrops, [const CurrencyStack(Currency.gp, 100)]);
       expect(manAction.minDuration, const Duration(seconds: 3));
     });
@@ -301,11 +301,14 @@ void main() {
     test('rollDamage returns value between 1 and maxHit', () {
       // With nextInt returning 0, damage = 1 + 0 = 1
       final minRng = MockRandom();
-      expect(manAction.rollDamage(minRng), 1);
+      expect(manAction.rollDamage(minRng, numberMultiplier: 10), 1);
 
       // With nextInt returning maxHit-1, damage = 1 + (maxHit-1) = maxHit
-      final maxRng = MockRandom(nextIntValue: manAction.maxHit - 1);
-      expect(manAction.rollDamage(maxRng), manAction.maxHit);
+      final maxRng = MockRandom(nextIntValue: manAction.maxHit(10) - 1);
+      expect(
+        manAction.rollDamage(maxRng, numberMultiplier: 10),
+        manAction.maxHit(10),
+      );
     });
 
     test('rollCurrency returns value between 1 and the maximum', () {

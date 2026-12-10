@@ -209,7 +209,7 @@ void main() {
         (m) =>
             m.bones != null &&
             testRegistries.items.byId(m.bones!.itemId).isBone &&
-            m.maxHp <= 100,
+            m.maxHp(10) <= 100,
       );
       final ring = _ring('Burying Ring', 'autoBurying', 50);
       final state = fighter(

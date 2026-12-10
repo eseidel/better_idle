@@ -673,7 +673,7 @@ void main() {
         Random(42),
         ticks: 3000,
       );
-      final perKill = plant.maxHp * 10 ~/ 100;
+      final perKill = plant.maxHp(10) * 10 ~/ 100;
       expect(sc, greaterThan(0));
       expect(sc % perKill, 0);
     });

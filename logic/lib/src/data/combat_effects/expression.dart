@@ -63,6 +63,12 @@ class IgnoreChanceRef extends EffectRef {
   const IgnoreChanceRef();
 }
 
+/// The game mode's number multiplier (`hpMultiplier`): internal hit points
+/// per displayed one.
+class NumberMultiplierRef extends EffectRef {
+  const NumberMultiplierRef();
+}
+
 /// What is read from a character.
 enum CharacterProperty {
   /// Current hitpoints.
@@ -492,8 +498,10 @@ class _Parser {
         }
         if (token.text == 'true') return const Literal(1);
         if (token.text == 'false') return const Literal(0);
-        // Melvor's numberMultiplier: hitpoints and damage are stored at 10x.
-        if (token.text == 'hpMultiplier') return const Literal(10);
+        // Melvor's numberMultiplier, which the game mode sets.
+        if (token.text == 'hpMultiplier') {
+          return const Reference(NumberMultiplierRef());
+        }
         return Reference(_resolveReference(token));
       case _TokenType.operator:
         if (token.text == '(') {

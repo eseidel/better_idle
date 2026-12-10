@@ -96,7 +96,8 @@ class EquipmentStats extends Equatable {
       if (key == _resistanceKey && damageType == DamageType.normal) {
         key = EquipmentStatModifier.flatResistance.statKey;
       }
-      // Character.adjustSummoningMaxHit: round(value * numberMultiplier).
+      // The data gives familiar max hits to a tenth of a hit point (5.9);
+      // keep them in tenths so they stay whole.
       final parsed = key == _summoningMaxHitKey
           ? (value * 10).round()
           : value.toInt();
@@ -139,14 +140,16 @@ class EquipmentStats extends Equatable {
       ? _values[normalKey] ?? 0
       : _typed[(typedKey, type)] ?? 0;
 
-  /// The max hit of a familiar's own attacks while the player deals Normal
-  /// damage, already multiplied by the number multiplier (5.9 in the data is
-  /// 59).
-  int get summoningMaxHit => summoningMaxHitFor(DamageType.normal);
-
   /// The max hit of a familiar's own attacks while the player deals [type]
-  /// damage (`EquipmentStats.getSummoningMaxHit`).
-  int summoningMaxHitFor(DamageType type) =>
+  /// damage, with [numberMultiplier] internal hit points per displayed one
+  /// (`EquipmentStats.getSummoningMaxHit`, each tablet's through
+  /// Character.adjustSummoningMaxHit: round(value * numberMultiplier)).
+  int summoningMaxHitFor(DamageType type, {required int numberMultiplier}) =>
+      (_summoningMaxHitTenths(type) * numberMultiplier / 10).round();
+
+  /// A familiar's max hit against [type] in tenths of a displayed hit
+  /// point, as stored.
+  int _summoningMaxHitTenths(DamageType type) =>
       _forType(_summoningMaxHitKey, _summoningMaxHitKey, type);
 
   /// Resistance to [type] damage, in percent (`getResistance`).
@@ -171,10 +174,11 @@ class EquipmentStats extends Equatable {
   /// Gets the stat with Melvor JSON key [key] for [damageType]: a
   /// per-damage-type stat (`resistance`, `summoningMaxhit`) is read for that
   /// type, any other stat as [valueOfKey]
-  /// (`DamageTypeEquipStatCompareCondition.getEquipStat`).
+  /// (`DamageTypeEquipStatCompareCondition.getEquipStat`). A familiar's max
+  /// hit reads in tenths of a displayed hit point, whatever the game mode.
   int valueOfKeyFor(String key, DamageType damageType) => switch (key) {
     _resistanceKey => resistance(damageType),
-    _summoningMaxHitKey => summoningMaxHitFor(damageType),
+    _summoningMaxHitKey => _summoningMaxHitTenths(damageType),
     _ => valueOfKey(key),
   };
 
@@ -617,7 +621,7 @@ class Item {
     this.category,
     this.type,
     this.description,
-    this.healsFor,
+    this.baseHealing,
     this.compostValue,
     this.harvestBonus,
     this.disablesSeedRefund = false,
@@ -662,7 +666,7 @@ class Item {
     this.name, {
     required int gp,
     this.sellsForCurrency = Currency.gp,
-    this.healsFor,
+    this.baseHealing,
     this.compostValue,
     this.harvestBonus,
     this.disablesSeedRefund = false,
@@ -715,10 +719,6 @@ class Item {
     Map<String, dynamic> json, {
     required String namespace,
   }) {
-    // Melvor uses HP/10, we use actual HP values, so multiply by 10.
-    final rawHealsFor = json['healsFor'] as num?;
-    final healsFor = rawHealsFor != null ? (rawHealsFor * 10).toInt() : null;
-
     // Parse compost value if present.
     // JSON stores 2x the actual percent (e.g., 20 = 10%, 100 = 50%).
     final rawCompostValue = json['compostValue'] as int?;
@@ -837,7 +837,7 @@ class Item {
       },
       category: json['category'] as String?,
       type: json['type'] as String?,
-      healsFor: healsFor,
+      baseHealing: json['healsFor'] as num?,
       compostValue: compostValue,
       harvestBonus: harvestBonus,
       disablesSeedRefund: json['disableSeedRefund'] as bool? ?? false,
@@ -973,8 +973,17 @@ class Item {
   /// Custom description for this item.
   final String? description;
 
-  /// The amount of HP this item heals when consumed. Null if not consumable.
-  final int? healsFor;
+  /// Melvor's `healsFor`: the hit points this food heals in displayed
+  /// units, before the game mode's number multiplier. Null if not food.
+  final num? baseHealing;
+
+  /// Hit points this food heals before modifiers, with [numberMultiplier]
+  /// (`GlobalState.numberMultiplier`) internal hit points per displayed
+  /// one (Player.getFoodHealing). Null if not food.
+  int? healsFor(int numberMultiplier) {
+    final base = baseHealing;
+    return base == null ? null : (base * numberMultiplier).toInt();
+  }
 
   /// The skill this mastery token is for. Null if not a mastery token.
   final MelvorId? masteryTokenSkillId;
@@ -1118,7 +1127,7 @@ class Item {
   bool get usesCharges => consumesChargesOn.isNotEmpty;
 
   /// Whether this item can be consumed for healing.
-  bool get isConsumable => healsFor != null;
+  bool get isConsumable => baseHealing != null;
 
   /// Whether this item can be opened (has a drop table).
   bool get isOpenable => dropTable != null;

@@ -91,9 +91,10 @@ int rollCrit(
 
 /// Damage [monster] reflects onto the player for the first hit of an
 /// attack that lands (Character.attack): `reflectDamage` percent of
-/// [damage], ten times `flatReflectDamage`, a roll up to ten times
-/// `rolledReflectDamage`, and `rawReflectDamage` percent of [rawDamage];
-/// then the monster's damage dealt and the player's [playerResistance].
+/// [damage], [numberMultiplier] times `flatReflectDamage`, a roll up to
+/// [numberMultiplier] times `rolledReflectDamage`, and `rawReflectDamage`
+/// percent of [rawDamage]; then the monster's damage dealt and the player's
+/// [playerResistance].
 /// Never kills: it leaves the player at least 1 hitpoint.
 int monsterReflect(
   CombatantView monster, {
@@ -102,11 +103,13 @@ int monsterReflect(
   required double playerResistance,
   required int playerHp,
   required Random random,
+  required int numberMultiplier,
 }) {
-  final rolled = (10 * monster.modifier('rolledReflectDamage')).floor();
+  final rolled = (numberMultiplier * monster.modifier('rolledReflectDamage'))
+      .floor();
   num reflect =
       damage * monster.modifier('reflectDamage') / 100 +
-      10 * monster.modifier('flatReflectDamage') +
+      numberMultiplier * monster.modifier('flatReflectDamage') +
       (rolled > 0 ? random.nextInt(rolled + 1) : 0) +
       rawDamage * monster.modifier('rawReflectDamage') / 100;
   if (reflect <= 0) return 0;

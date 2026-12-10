@@ -137,6 +137,7 @@ class MonsterCombatant with CombatantStatsView {
     this.action,
     this.modifiers, {
     required this.opponentType,
+    required this.numberMultiplier,
     this.areaPassives = const [],
     AttackType? rolledAttackType,
     this.against,
@@ -165,10 +166,14 @@ class MonsterCombatant with CombatantStatsView {
   /// The player's attack style, which the monster may be immune to.
   final CombatType opponentType;
 
+  /// The game mode's number multiplier (`GlobalState.numberMultiplier`).
+  final int numberMultiplier;
+
   @override
   late final MonsterCombatStats stats = MonsterCombatStats.withEffects(
     action,
     modifiers.effects,
+    numberMultiplier: numberMultiplier,
     areaPassives: areaPassives,
     fromPlayer: modifiers.fromPlayer,
     rolled: attackType,

@@ -447,7 +447,7 @@ void main() {
 
       // SC should have increased by 10% of monster HP per kill.
       // May have earned extra kills after task cleared (off-task = 0 SC).
-      final expectedSc = monster.maxHp * 10 ~/ 100 * testKills;
+      final expectedSc = monster.maxHp(10) * 10 ~/ 100 * testKills;
       expect(
         state.currency(Currency.slayerCoins) - initialSc,
         greaterThanOrEqualTo(expectedSc),
@@ -515,7 +515,7 @@ void main() {
 
         // XP should be at least 10% of HP * kills (may be more from
         // continued off-task fighting if in a slayer area, but we're not).
-        final expectedXp = monster.maxHp * 10 ~/ 100 * testKills;
+        final expectedXp = monster.maxHp(10) * 10 ~/ 100 * testKills;
         expect(
           state.skillState(Skill.slayer).xp - initialXp,
           greaterThanOrEqualTo(expectedXp),
@@ -618,14 +618,14 @@ void main() {
       }
 
       // XP should be at least 15% of HP * 3 kills.
-      final expectedXp = monster.maxHp * 15 ~/ 100 * 3;
+      final expectedXp = monster.maxHp(10) * 15 ~/ 100 * 3;
       expect(
         state.skillState(Skill.slayer).xp - initialXp,
         greaterThanOrEqualTo(expectedXp),
       );
 
       // SC should be at least 10% of HP * 3 kills.
-      final expectedSc = monster.maxHp * 10 ~/ 100 * 3;
+      final expectedSc = monster.maxHp(10) * 10 ~/ 100 * 3;
       expect(
         state.currency(Currency.slayerCoins) - initialSc,
         greaterThanOrEqualTo(expectedSc),

@@ -46,11 +46,26 @@ void main() {
 
   test('stats are computed and cached per rolled attack type', () {
     final bane = monster('melvorF:Bane');
-    final melee = MonsterCombatStats.fromAction(bane, rolled: AttackType.melee);
-    final magic = MonsterCombatStats.fromAction(bane, rolled: AttackType.magic);
-    expect(MonsterCombatStats.fromAction(bane), same(melee));
+    final melee = MonsterCombatStats.fromAction(
+      bane,
+      rolled: AttackType.melee,
+      numberMultiplier: 10,
+    );
+    final magic = MonsterCombatStats.fromAction(
+      bane,
+      rolled: AttackType.magic,
+      numberMultiplier: 10,
+    );
     expect(
-      MonsterCombatStats.fromAction(bane, rolled: AttackType.magic),
+      MonsterCombatStats.fromAction(bane, numberMultiplier: 10),
+      same(melee),
+    );
+    expect(
+      MonsterCombatStats.fromAction(
+        bane,
+        rolled: AttackType.magic,
+        numberMultiplier: 10,
+      ),
       same(magic),
     );
     // Bane's magicDamageBonus is lower than its melee strength.

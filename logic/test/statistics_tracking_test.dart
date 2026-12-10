@@ -288,9 +288,12 @@ void main() {
         );
       final stats = builder.build().statistics;
       expect(stats.generalStat(GeneralStat.foodEaten), 1);
-      expect(stats.generalStat(GeneralStat.hpFromFood), shrimp.healsFor);
+      expect(stats.generalStat(GeneralStat.hpFromFood), shrimp.healsFor(10));
       expect(stats.itemStat(shrimp.id, ItemStat.timesEaten), 1);
-      expect(stats.itemStat(shrimp.id, ItemStat.healedFor), shrimp.healsFor);
+      expect(
+        stats.itemStat(shrimp.id, ItemStat.healedFor),
+        shrimp.healsFor(10),
+      );
     });
 
     test('the death penalty counts the item lost', () {
@@ -458,7 +461,7 @@ void main() {
       expect(state.statistics.generalStat(GeneralStat.foodEaten), 1);
       expect(
         state.statistics.generalStat(GeneralStat.hpFromFood),
-        shrimp.healsFor,
+        shrimp.healsFor(10),
       );
       expect(state.statistics.itemStat(shrimp.id, ItemStat.timesEaten), 1);
     });

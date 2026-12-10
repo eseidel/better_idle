@@ -464,8 +464,10 @@ class CombatAction extends Action {
   /// The attacks the monster chooses between each turn.
   AttackSelection get attacks => _attacks ?? AttackSelection.none;
 
-  /// The monster's max HP (hitpoints level * 10 in Melvor).
-  int get maxHp => levels.hitpoints * 10;
+  /// The monster's max HP before modifiers with [numberMultiplier]
+  /// (`GlobalState.numberMultiplier`) hit points per Hitpoints level
+  /// (Character.computeMaxHP).
+  int maxHp(int numberMultiplier) => levels.hitpoints * numberMultiplier;
 
   /// The monster's combat level.
   int get combatLevel => levels.combatLevel;

@@ -189,9 +189,6 @@ const _standardSpellbook = MelvorId('melvorD:Standard');
 /// Ticks between spawns before modifiers (RaidPlayer.baseSpawnInterval).
 const _raidSpawnInterval = Duration(milliseconds: 1500);
 
-/// Hit points a new wave's first spawn heals (RaidManager.spawnEnemy).
-const _waveHeal = 10;
-
 /// Always an alt offer, with two random specials.
 const _mysteryWand = MelvorId('melvorD:Mystery_Wand');
 
@@ -455,8 +452,9 @@ extension GolbinRaid on GlobalState {
 
   /// The raid player's maximum hit points.
   int raidPlayerMaxHp(RaidRun run) => applyMaxHpModifiers(
-    RaidRules.playerHitpointsLevel(run.wave) * 10,
+    numberMultiplier * RaidRules.playerHitpointsLevel(run.wave),
     raidModifiersFor(run),
+    numberMultiplier: numberMultiplier,
   );
 
   /// The raid player's current hit points.
@@ -508,6 +506,7 @@ extension GolbinRaid on GlobalState {
       levels: raidPlayerLevels(run.wave),
       attackStyle: raidAttackStyle(run),
       bonuses: modifiers,
+      numberMultiplier: numberMultiplier,
       attackSpell: isMagic ? raidAttackSpell(run) : null,
       magicDamageBonus: isMagic
           ? playerMagicDamageBonus(run.player.weapon, modifiers)
@@ -531,6 +530,7 @@ extension GolbinRaid on GlobalState {
     return MonsterCombatStats.withModifiers(
       _golbinAction(run, golbin),
       modifier,
+      numberMultiplier: numberMultiplier,
       scale: EnemyStatScale(
         accuracy: 1 + difficulty.enemyAccuracyPercent / 100,
         maxHit: 1 + difficulty.enemyMaxHitPercent / 100,
@@ -875,7 +875,7 @@ extension GolbinRaid on GlobalState {
     final golbin = _rollGolbin(run, isBoss: isBoss, random: random);
     var player = _regen(run, phase.ticks, random);
     if (run.waveProgress == 0) {
-      player = player.withHealth(player.health.heal(_waveHeal));
+      player = player.withHealth(player.health.heal(numberMultiplier));
     }
     final spawned = run.copyWith(
       player: player,
@@ -958,6 +958,7 @@ extension GolbinRaid on GlobalState {
         modifiers,
         attackType: player.combatType,
         maxHit: stats.maxHit,
+        numberMultiplier: numberMultiplier,
         enemyHasMoreEvasion:
             fighting != null &&
             modifiers.hpRegenWhenEnemyHasMoreEvasion > 0 &&
@@ -1029,6 +1030,7 @@ extension GolbinRaid on GlobalState {
         round.golbin.modifier,
         hp: golbinHp,
         maxHp: round.golbin.maxHitpoints,
+        numberMultiplier: numberMultiplier,
       );
     }
     var playerTicks = fight.playerTicks - next;
@@ -1386,6 +1388,7 @@ extension GolbinRaid on GlobalState {
             targetHp: max(0, golbinHp),
             targetMaxHp: golbin.maxHitpoints,
             selfMaxHp: round.player.maxHitpoints,
+            numberMultiplier: numberMultiplier,
           ).floor(),
       modifier: modifiers.getModifier,
       combatType: player.combatType,
@@ -1440,6 +1443,7 @@ extension GolbinRaid on GlobalState {
         playerResistance: stats.damageReduction,
         playerHp: round.playerHp,
         random: random,
+        numberMultiplier: numberMultiplier,
       );
       if (reflected > 0) {
         round.raid = round.raid.copyWith(
@@ -1484,6 +1488,7 @@ extension GolbinRaid on GlobalState {
               targetHp: playerHp,
               targetMaxHp: round.player.maxHitpoints,
               selfMaxHp: golbin.maxHitpoints,
+              numberMultiplier: numberMultiplier,
             ).floor(),
         modifier: golbin.modifier,
         combatType: attackType.combatType,
@@ -1525,6 +1530,7 @@ extension GolbinRaid on GlobalState {
     );
     final reflected = CombatCalculator.reflectDamage(
       modifiers,
+      numberMultiplier: numberMultiplier,
       damageTaken: damage,
       triangle: triangle,
       damageDealtPercent: modifiers.damageDealt,
@@ -1563,6 +1569,7 @@ extension GolbinRaid on GlobalState {
           CombatCalculator.prayerPointsForDamageTaken(
             damage,
             modifiers.damageTakenAddedAsPrayerPoints,
+            numberMultiplier: numberMultiplier,
           ),
         ),
       );
@@ -1583,6 +1590,7 @@ extension GolbinRaid on GlobalState {
         food.item,
         modifiers,
         registries.cooking,
+        numberMultiplier: numberMultiplier,
         efficiency: modifiers.autoEatEfficiency,
       );
       if (heal <= 0) break;
