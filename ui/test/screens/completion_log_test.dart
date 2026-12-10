@@ -5,6 +5,7 @@ import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/screens/completion_log.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -101,6 +102,11 @@ void main() {
 
     final tabBar = t.tester.widget<TabBar>(find.byType(TabBar));
     expect(tabBar.controller!.index, CompletionLogTab.pets.index);
+    // Saved the way every remembered tab is (createRememberedTabController).
+    expect(
+      uiPreferences.getInt(CompletionLogTab.preferenceKey),
+      CompletionLogTab.pets.index,
+    );
     final filter = t.tester.widget<SegmentedButton<CompletionLogFilter>>(
       find.byType(SegmentedButton<CompletionLogFilter>),
     );
