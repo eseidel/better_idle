@@ -91,12 +91,20 @@ class ProjectedStage {
 /// A goal projected forward from a state.
 @immutable
 class Projection {
-  const Projection({required this.ticks, required this.stages});
+  const Projection({
+    required this.ticks,
+    required this.stages,
+    this.boughtInputs = const {},
+  });
 
   /// Ticks to the goal.
   final double ticks;
 
   final List<ProjectedStage> stages;
+
+  /// The inputs the projection bought from the shop, and the GP each
+  /// cost in all.
+  final Map<MelvorId, double> boughtInputs;
 
   /// When each purchase the projection made happened, in ticks.
   Map<ShopPurchase, double> get purchaseTicks => {
@@ -128,6 +136,7 @@ Projection? projectGoal(
   GlobalState state,
   Goal goal, {
   List<ShopPurchase> purchases = const [],
+  Set<MelvorId> noBuy = const {},
   int maxStages = 400,
 }) {
   var s = state;
@@ -135,10 +144,17 @@ Projection? projectGoal(
   var tick = 0.0;
   final pending = [...purchases];
   final stages = <ProjectedStage>[];
+  final boughtInputs = <MelvorId, double>{};
 
   for (var i = 0; i < maxStages; i++) {
     final xpNeeded = xpNeededFor(s, goal);
-    if (xpNeeded.isEmpty) return Projection(ticks: tick, stages: stages);
+    if (xpNeeded.isEmpty) {
+      return Projection(
+        ticks: tick,
+        stages: stages,
+        boughtInputs: boughtInputs,
+      );
+    }
 
     // Buy the cheapest planned purchase the state can make, at once, if
     // the GP covers it.
@@ -159,7 +175,9 @@ Projection? projectGoal(
       continue;
     }
 
-    final solution = solveStageLp(s, xpNeeded: xpNeeded);
+    // The LP buys inputs with the GP the projection has made so far.
+    s = s.addCurrency(Currency.gp, gp.floor() - s.gp);
+    final solution = solveStageLp(s, xpNeeded: xpNeeded, noBuy: noBuy);
     if (solution == null || solution.ticks <= 0) return null;
     final total = solution.ticks;
     final flows = StageFlows(s, solution);
@@ -192,6 +210,13 @@ Projection? projectGoal(
       s = s.addSkillXp(skill, (rate * dt).ceil());
     }
     gp += gpPerTick * dt;
+    for (final MapEntry(key: purchase, value: count)
+        in solution.bought.entries) {
+      final item = purchase.contains.items.single.itemId;
+      final cost = gpCostOf(s, purchase) ?? 0;
+      boughtInputs[item] =
+          (boughtInputs[item] ?? 0) + count * dt / total * cost;
+    }
     stages.add(
       ProjectedStage(startTick: tick, ticks: dt, shares: shares, end: end),
     );
@@ -217,6 +242,19 @@ class StageFlows {
       }
       gpPerTick += share * r.directGpPerTick;
       _addNet(net, r, share);
+    }
+    // Inputs bought from the shop: the GP they cost, and the items they add.
+    for (final MapEntry(key: purchase, value: count)
+        in solution.bought.entries) {
+      final perTick = count / solution.ticks;
+      for (final (currency, amount) in purchase.cost.currencyCosts(
+        bankSlotsPurchased: state.shop.bankSlotsPurchased,
+        hasMerchantsPermit: state.hasMerchantsPermit,
+      )) {
+        if (currency == Currency.gp) gpPerTick -= perTick * amount;
+      }
+      final gets = purchase.contains.items.single;
+      net[gets.itemId] = (net[gets.itemId] ?? 0) + perTick * gets.quantity;
     }
     for (final MapEntry(:key, :value) in net.entries) {
       if (value > 0) {

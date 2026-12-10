@@ -14,9 +14,17 @@
 /// none pays back. Investments today are the shop's skill upgrades (tools
 /// and other interval upgrades) for the skills the goal trains; each tier
 /// becomes a candidate once the tier before it is planned.
+///
+/// Before investing, the planner decides which inputs to buy rather than
+/// make. Each stage LP sees only its own stage, so it buys whatever is
+/// cheapest now: Bread from bought flour beats Shrimp from Cooking 1,
+/// but never trains Fishing, and shrimp-then-better-fish wins the whole
+/// goal. [shopInputsToSkip] projects the goal without each input it buys
+/// and keeps the cheaper.
 library;
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
@@ -51,6 +59,7 @@ class StrategicPlan {
     required this.rejected,
     required this.projection,
     required this.baselineTicks,
+    this.noBuy = const {},
   });
 
   final Goal goal;
@@ -68,6 +77,40 @@ class StrategicPlan {
 
   /// The goal projected with no purchases.
   final double baselineTicks;
+
+  /// Inputs the plan makes rather than buys from the shop.
+  final Set<MelvorId> noBuy;
+}
+
+/// The inputs to make rather than buy for [goal] from [state]: projects
+/// the goal buying whatever the stage LPs choose, then without each bought
+/// input, most GP first, keeping each change that finishes sooner.
+///
+/// Returns the inputs to skip and the projection with them skipped, or
+/// null when no projection reaches the goal.
+({Set<MelvorId> noBuy, Projection projection})? shopInputsToSkip(
+  GlobalState state,
+  Goal goal,
+) {
+  var best = projectGoal(state, goal);
+  if (best == null) return null;
+  final noBuy = <MelvorId>{};
+  final tried = <MelvorId>{};
+  while (true) {
+    final bought = best!.boughtInputs.entries
+        .where((e) => !tried.contains(e.key))
+        .toList();
+    if (bought.isEmpty) break;
+    bought.sort((a, b) => b.value.compareTo(a.value));
+    final item = bought.first.key;
+    tried.add(item);
+    final without = projectGoal(state, goal, noBuy: {...noBuy, item});
+    if (without != null && without.ticks < best.ticks) {
+      noBuy.add(item);
+      best = without;
+    }
+  }
+  return (noBuy: noBuy, projection: best);
 }
 
 /// Plans investments for [goal] from [state], or returns null when even
@@ -77,8 +120,10 @@ StrategicPlan? planInvestments(
   Goal goal, {
   int maxPurchases = 30,
 }) {
-  final baseline = projectGoal(state, goal);
-  if (baseline == null) return null;
+  final inputs = shopInputsToSkip(state, goal);
+  if (inputs == null) return null;
+  final noBuy = inputs.noBuy;
+  final baseline = inputs.projection;
   var best = baseline;
   final chosen = <ScoredInvestment>[];
   var rejected = <ScoredInvestment>[];
@@ -96,6 +141,7 @@ StrategicPlan? planInvestments(
         state,
         goal,
         purchases: [...plan, candidate],
+        noBuy: noBuy,
       );
       if (projection == null) continue;
       final payback = best.ticks - projection.ticks;
@@ -119,6 +165,7 @@ StrategicPlan? planInvestments(
     rejected: rejected,
     projection: best,
     baselineTicks: baseline.ticks,
+    noBuy: noBuy,
   );
 }
 

@@ -89,6 +89,8 @@ final Map<String, _Expectation> _expectations = {
   'Herblore 20': const _FailsFast('Garum Herb'),
   'WC 20 + Fish 20 + Cook 20': const _Reaches(),
   'Thieving 4 + Fletch 3 + Herb 5': const _FailsFast('Garum Herb'),
+  // The A* doesn't buy inputs from the shop; the strategic layer does.
+  'Craft 20': const _FailsFast('Leather'),
 };
 
 void main() {
