@@ -729,6 +729,16 @@ class CombatCalculator {
     return 0.5 * accuracy / evasion;
   }
 
+  /// The chance that an attack with [attackRolls] extra rolls hits, when
+  /// each roll hits with [hitChance].
+  ///
+  /// Character.rollToHit rolls up to `min(1 + attackRolls, 2)` times and
+  /// the attack hits if any roll does; it still deals damage once.
+  static double withAttackRolls(double hitChance, int attackRolls) {
+    final rolls = (1 + attackRolls).clamp(1, 2);
+    return 1 - pow(1 - hitChance, rolls).toDouble();
+  }
+
   /// Rolls whether an attack hits based on hit chance.
   static bool rollHit(Random random, double hitChance) {
     return random.nextDouble() < hitChance;
