@@ -29,7 +29,21 @@ void main() {
     });
 
     test('includes Township background XP', () {
-      final state = GlobalState.empty(testRegistries);
+      // A town earns XP only from the citizens its buildings house.
+      final township = testRegistries.township;
+      final home = township.buildings.firstWhere(
+        (b) => b.biomeData.values.any((d) => d.population > 0),
+      );
+      final biomeId = home.biomeData.values
+          .firstWhere((d) => d.population > 0)
+          .biomeId;
+      final empty = GlobalState.empty(testRegistries);
+      final state = empty.copyWith(
+        township: empty.township.withBiomeState(
+          biomeId,
+          BiomeState(buildings: {home.id: const BuildingState(count: 1)}),
+        ),
+      );
       final income = townshipIncomePerUpdate(
         state.township,
         state.registries.township,
