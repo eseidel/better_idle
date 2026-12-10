@@ -278,7 +278,11 @@ enum ConsumesOnType {
   bonfireLit('BonfireLit'),
   playerHitpointRegeneration('PlayerHitpointRegeneration'),
   foodEaten('FoodEaten'),
-  monsterDrop('MonsterDrop');
+  monsterDrop('MonsterDrop'),
+
+  /// A summoning tablet's charge is used, whether or not it is preserved
+  /// (Player.removeSummonCharge).
+  summonTabletUsed('SummonTabletUsed');
 
   const ConsumesOnType(this.jsonName);
 
