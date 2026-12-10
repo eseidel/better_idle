@@ -622,7 +622,9 @@ void _applyTownshipTicks(
   // Process town update timer; each update also ticks the season.
   var remainingTicks = ticks;
   final townshipLevel = builder.state.skillState(Skill.town).skillLevel;
-  var townshipModifiers = builder.state.townshipModifiers;
+  // Built only when an update is due: most calls are a slice of a fight
+  // that just counts the timer down, and building them is costly.
+  TownshipModifiers? townshipModifiers;
   while (remainingTicks > 0 && township.ticksUntilUpdate <= remainingTicks) {
     remainingTicks -= township.ticksUntilUpdate;
     final seasonBefore = township.season;
@@ -633,7 +635,7 @@ void _applyTownshipTicks(
       registry,
       random,
       townshipLevel: townshipLevel,
-      modifiers: townshipModifiers,
+      modifiers: townshipModifiers ??= builder.state.townshipModifiers,
     );
     township = result.state.copyWith(ticksUntilUpdate: ticksPerHour);
     // A new season brings new modifiers for the next update.
@@ -662,10 +664,11 @@ void _applyTownshipTicks(
   // Assign casual tasks once the town is founded (a deity is chosen).
   if (township.worshipId != null) {
     remainingTicks = ticks;
-    final candidates = builder.state.eligibleCasualTasks.toList();
+    List<TownshipTask>? candidates;
     while (remainingTicks > 0 &&
         township.casualTaskTicksRemaining <= remainingTicks) {
       remainingTicks -= township.casualTaskTicksRemaining;
+      candidates ??= builder.state.eligibleCasualTasks.toList();
       township = township
           .assignCasualTask(candidates, random)
           .copyWith(casualTaskTicksRemaining: ticksPerCasualTask);
