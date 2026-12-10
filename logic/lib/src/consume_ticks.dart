@@ -4,6 +4,7 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/batching/skill_batch.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
+import 'package:logic/src/combat_effects/combatants.dart';
 import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show ApplicatorTrigger, EffectGroupIds;
@@ -491,14 +492,14 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
   final action = state.registries.combat.monsterById(
     activity.context.currentMonsterId,
   );
-  final conditionContext = state.buildCombatConditionContext(
-    enemyAction: action,
-    enemyCurrentHp: combat.monsterHp,
+  final player = PlayerCombatant.facing(
+    state,
+    action,
+    enemyHp: combat.monsterHp,
   );
-  final modifiers = state.createCombatModifierProvider(
-    conditionContext: conditionContext,
-  );
-  final pStats = computePlayerStats(state, conditionContext: conditionContext);
+  final conditionContext = player.conditionContext;
+  final modifiers = player.modifiers;
+  final pStats = player.stats;
   final mStats = MonsterCombatStats.withEffects(
     action,
     EffectContributions.none,
@@ -3070,12 +3071,13 @@ void _startFight(
 ) {
   final spawnHp = builder.state.enemyMaxHitpoints(monster);
   final rolledAttackType = monster.rollAttackType(random);
-  final context = builder.state.buildCombatConditionContext(
-    enemyAction: monster,
-    enemyCurrentHp: spawnHp,
-    enemyRolledAttackType: rolledAttackType,
+  final player = PlayerCombatant.facing(
+    builder.state,
+    monster,
+    enemyHp: spawnHp,
+    rolledAttackType: rolledAttackType,
   );
-  final pStats = computePlayerStats(builder.state, conditionContext: context);
+  final pStats = player.stats;
   final round = CombatRound(
     builder,
     monster,
@@ -3253,18 +3255,15 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
   var resetPlayerTicks = newPlayerTicks;
   var attacks = currentCombat.attacks;
   if (newPlayerTicks <= 0 && monsterHp > 0) {
-    final combatContext = builder.state.buildCombatConditionContext(
-      enemyAction: action,
-      enemyCurrentHp: monsterHp,
-    );
-    final pStats = computePlayerStats(
+    final player = PlayerCombatant.facing(
       builder.state,
-      conditionContext: combatContext,
+      action,
+      enemyHp: monsterHp,
     );
+    final combatContext = player.conditionContext;
+    final pStats = player.stats;
     final mStats = round.monster.stats;
-    final combatModifiers = builder.state.createCombatModifierProvider(
-      conditionContext: combatContext,
-    );
+    final combatModifiers = player.modifiers;
     final playerCombatType = builder.state.attackStyle.combatType;
 
     // cantAttack (a stun): the turn passes with no attack, ending any
@@ -3825,17 +3824,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
   var resetMonsterTicks = newMonsterTicks;
   if (newMonsterTicks <= 0) {
     final mStats = round.monster.stats;
-    final combatCtx = builder.state.buildCombatConditionContext(
-      enemyAction: action,
-      enemyCurrentHp: monsterHp,
-    );
-    final pStats = computePlayerStats(
+    final defender = PlayerCombatant.facing(
       builder.state,
-      conditionContext: combatCtx,
+      action,
+      enemyHp: monsterHp,
     );
-    final defenceModifiers = builder.state.createCombatModifierProvider(
-      conditionContext: combatCtx,
-    );
+    final combatCtx = defender.conditionContext;
+    final pStats = defender.stats;
+    final defenceModifiers = defender.modifiers;
 
     // cantAttack (a stun): the monster's turn passes without an attack,
     // ending any special attack under way.
@@ -4185,14 +4181,9 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
   Random random,
 ) {
   final state = builder.state;
-  final context = state.buildCombatConditionContext(
-    enemyAction: action,
-    enemyCurrentHp: monsterHp,
-  );
-  final modifiers = state.createCombatModifierProvider(
-    conditionContext: context,
-  );
-  final pStats = computePlayerStats(state, conditionContext: context);
+  final player = PlayerCombatant.facing(state, action, enemyHp: monsterHp);
+  final modifiers = player.modifiers;
+  final pStats = player.stats;
   final combatType = state.attackStyle.combatType;
   final maxHit = state.familiarMaxHit(modifiers);
   final nextTicks = state.familiarAttackTicks(modifiers);
