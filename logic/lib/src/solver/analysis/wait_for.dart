@@ -288,7 +288,7 @@ class WaitForSkillXp extends WaitFor {
   }
 
   @override
-  int progress(GlobalState state) => state.skillState(skill).xp;
+  int progress(GlobalState state) => state.skillState(skill).xp.floor();
 
   @override
   int estimateTicks(GlobalState state, Rates rates) {

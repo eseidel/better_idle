@@ -263,19 +263,21 @@ class SpreadMasteryResult {
 /// once it has progress, so a base-game save is unchanged.
 @immutable
 class SkillState {
+  /// Takes any number for [xp] (a level's start XP is an int) and stays
+  /// const; [xp] reads it back as a double.
   const SkillState({
-    required this.xp,
+    required num xp,
     required this.masteryPoolXp,
     this.abyssalXp = 0,
     this.otherRealmPoolXp = const {},
     this.levelCap = baseSkillLevelCap,
     this.abyssalLevelCap = 1,
-  });
+  }) : _xp = xp;
 
   const SkillState.empty({
     this.levelCap = baseSkillLevelCap,
     this.abyssalLevelCap = 1,
-  }) : xp = 0,
+  }) : _xp = 0.0,
        masteryPoolXp = 0.0,
        abyssalXp = 0,
        otherRealmPoolXp = const {};
@@ -287,7 +289,7 @@ class SkillState {
   }) {
     final pools = json['realmMasteryPoolXp'] as Map<String, dynamic>?;
     return SkillState(
-      xp: json['xp'] as int,
+      xp: (json['xp'] as num).toDouble(),
       masteryPoolXp: (json['masteryPoolXp'] as num).toDouble(),
       abyssalXp: json['abyssalXp'] as int? ?? 0,
       otherRealmPoolXp: {
@@ -301,8 +303,10 @@ class SkillState {
     );
   }
 
-  // Skill xp accumulated for this Skill, determines skill level.
-  final int xp;
+  /// Skill xp accumulated for this Skill, determines skill level.
+  /// Fractional, like Melvor's (`Skill._xp`, written with `writeFloat64`).
+  double get xp => _xp.toDouble();
+  final num _xp;
 
   /// Abyssal XP, which determines [abyssalLevel]. Zero for a skill without
   /// abyssal levels or before Into the Abyss.
@@ -382,7 +386,7 @@ class SkillState {
     return ((poolXp / maxPoolXp) * 100).clamp(0.0, 100.0);
   }
 
-  SkillState copyWith({int? xp, num? masteryPoolXp, int? abyssalXp}) {
+  SkillState copyWith({num? xp, num? masteryPoolXp, int? abyssalXp}) {
     return SkillState(
       xp: xp ?? this.xp,
       masteryPoolXp: masteryPoolXp?.toDouble() ?? this.masteryPoolXp,
@@ -4263,7 +4267,7 @@ class GlobalState {
   /// Adds [amount] XP to [skill]. Locked skills earn nothing
   /// (`Skill.addXP`), and the mode's level cap holds the total at its
   /// [xpCapFor] without ever taking XP away.
-  GlobalState addSkillXp(Skill skill, int amount) {
+  GlobalState addSkillXp(Skill skill, num amount) {
     final updated = skillStateAddingXp(skill, amount);
     if (updated == null) return this;
     return _updateSkillState(skill, updated)._findingRelics(
@@ -4280,12 +4284,12 @@ class GlobalState {
       : copyWith(foundRelics: {...foundRelics, ...relics});
 
   /// The state of [skill] after [addSkillXp], or null when it earns nothing.
-  SkillState? skillStateAddingXp(Skill skill, int amount) {
+  SkillState? skillStateAddingXp(Skill skill, num amount) {
     if (!isSkillUnlocked(skill)) return null;
     final oldState = skillState(skill);
     var newXp = oldState.xp + amount;
     final cap = xpCapFor(skill);
-    if (cap != null) newXp = max(oldState.xp, min(newXp, cap));
+    if (cap != null) newXp = max(oldState.xp, min(newXp, cap.toDouble()));
     if (newXp == oldState.xp) return null;
     return oldState.copyWith(xp: newXp);
   }

@@ -927,7 +927,8 @@ class _RecipeCard extends StatelessWidget {
                             Text(
                               perAction.abyssalXp > 0
                                   ? '${perAction.abyssalXp} Abyssal XP'
-                                  : '${perAction.xp} Skill XP',
+                                  : '${fractionalNumberString(perAction.xp)}'
+                                        ' Skill XP',
                             ),
                           ],
                         ),

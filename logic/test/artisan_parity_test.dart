@@ -44,6 +44,6 @@ void main() {
       logs,
       StubModifierProvider({'skillXP': 20}),
     );
-    expect(perAction.xp, (logs.xp * 1.9 * 1.2).round());
+    expect(perAction.xp, closeTo(logs.xp * 1.9 * 1.2, 1e-9));
   });
 }

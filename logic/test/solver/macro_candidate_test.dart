@@ -2694,7 +2694,12 @@ void main() {
       );
       expect(outcome, isA<MacroPlanned>());
       final result = (outcome as MacroPlanned).result;
-      expect(result.state.skillState(Skill.firemaking).xp, goalXp);
+      // XP is fractional, so the last whole tick can pass the goal by
+      // part of a tick's XP.
+      expect(
+        result.state.skillState(Skill.firemaking).xp,
+        inInclusiveRange(goalXp, goalXp + 1),
+      );
       expect(result.waitFor, WaitForSkillXp(Skill.firemaking, goalXp));
     });
   });

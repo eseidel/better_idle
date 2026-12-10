@@ -44,6 +44,24 @@ void main() {
         expect(restored.masteryPoolXpIn(Realm.abyssal), 0.5);
       });
 
+      // Skill.encode writes skill XP as a float64.
+      test('round-trips fractional skill XP through JSON text', () {
+        const skill = SkillState(xp: 83.4, masteryPoolXp: 0);
+        final restored = SkillState.fromJson(
+          jsonDecode(jsonEncode(skill.toJson())) as Map<String, dynamic>,
+        );
+        expect(restored.xp, 83.4);
+        expect(restored.skillLevel, 2);
+      });
+
+      test('loads a whole-number skill XP save unchanged', () {
+        final restored = SkillState.fromJson(const {
+          'xp': 83,
+          'masteryPoolXp': 0,
+        });
+        expect(restored.xp, 83.0);
+      });
+
       test('ignores a saved combat entry', () {
         // Older saves kept a copy of the fight on the monster's ActionState.
         // The fight lives on CombatActivity, so the key is dropped on load.

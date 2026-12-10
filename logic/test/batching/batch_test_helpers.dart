@@ -56,7 +56,7 @@ class ResumeOutcome {
 
   int gained(MelvorId item) => items[item] ?? 0;
 
-  int xp(Skill skill) => after.skillState(skill).xp;
+  double xp(Skill skill) => after.skillState(skill).xp;
 }
 
 List<ResumeOutcome> resumes(

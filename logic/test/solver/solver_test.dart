@@ -2909,7 +2909,7 @@ void main() {
       // Execute with a wait condition
       final waitFor = WaitForSkillXp(
         Skill.woodcutting,
-        state.skillState(Skill.woodcutting).xp + 10000,
+        state.skillState(Skill.woodcutting).xp.floor() + 10000,
       );
       final result = executeTrainSkillWithBoundaryChecks(
         state,
@@ -2959,7 +2959,7 @@ void main() {
       // Execute with a wait condition for significant XP gain
       final waitFor = WaitForSkillXp(
         Skill.woodcutting,
-        state.skillState(Skill.woodcutting).xp + 50000,
+        state.skillState(Skill.woodcutting).xp.floor() + 50000,
       );
       final result = executeTrainSkillWithBoundaryChecks(
         state,
@@ -2997,7 +2997,7 @@ void main() {
       final context = SegmentContext.build(state, goal, config);
 
       // Execute with a small XP target that should be reached quickly
-      final targetXp = state.skillState(Skill.woodcutting).xp + 100;
+      final targetXp = state.skillState(Skill.woodcutting).xp.floor() + 100;
       final waitFor = WaitForSkillXp(Skill.woodcutting, targetXp);
       final result = executeTrainSkillWithBoundaryChecks(
         state,
@@ -3036,7 +3036,7 @@ void main() {
       // Execute with a large XP target (should hit goal first)
       final waitFor = WaitForSkillXp(
         Skill.woodcutting,
-        state.skillState(Skill.woodcutting).xp + 100000,
+        state.skillState(Skill.woodcutting).xp.floor() + 100000,
       );
       final result = executeTrainSkillWithBoundaryChecks(
         state,
@@ -3072,7 +3072,7 @@ void main() {
       // Execute with a very large XP target
       final waitFor = WaitForSkillXp(
         Skill.woodcutting,
-        state.skillState(Skill.woodcutting).xp + 1000000,
+        state.skillState(Skill.woodcutting).xp.floor() + 1000000,
       );
       final result = executeTrainSkillWithBoundaryChecks(
         state,
@@ -3102,7 +3102,7 @@ void main() {
       );
       final context = SegmentContext.build(state, goal, config);
 
-      final targetXp = state.skillState(Skill.woodcutting).xp + 100;
+      final targetXp = state.skillState(Skill.woodcutting).xp.floor() + 100;
       final waitFor = WaitForSkillXp(Skill.woodcutting, targetXp);
       final result = executeTrainSkillWithBoundaryChecks(
         state,

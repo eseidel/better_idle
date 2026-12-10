@@ -528,7 +528,7 @@ _DeltaCandidate? _deltaUntilActivityUnlocks(
     }
 
     final xpNeeded = requiredXp - currentXp;
-    final delta = _ceilDiv(xpNeeded.toDouble(), xpRate);
+    final delta = _ceilDiv(xpNeeded, xpRate);
 
     if (minDelta == null || delta < minDelta) {
       minDelta = delta;

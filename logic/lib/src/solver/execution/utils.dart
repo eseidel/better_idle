@@ -30,7 +30,7 @@ void printFinalState(GlobalState state) {
     if (skillState.skillLevel > 1 || skillState.xp > 0) {
       print(
         '  ${skill.name}: Level ${skillState.skillLevel} '
-        '(${preciseNumberString(skillState.xp)} XP)',
+        '(${preciseNumberString(skillState.xp.floor())} XP)',
       );
     }
   }

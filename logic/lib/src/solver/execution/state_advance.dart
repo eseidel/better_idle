@@ -88,6 +88,11 @@ bool _isRateModelable(GlobalState state) {
 int _expectedCount(double perTick, int ticks) =>
     (perTick * ticks + 1e-6).floor();
 
+/// The fractional amount expected from [perTick] over [ticks], for skill XP
+/// (fractional like the game's). The same allowance as [_expectedCount]
+/// keeps the ticks `ticksForRate` asks for from landing a hair short.
+double _expectedAmount(double perTick, int ticks) => perTick * ticks + 1e-6;
+
 /// O(1) expected-value fast-forward for rate-modelable activities.
 /// Updates gold and skill XP based on expected rates without full simulation.
 ///
@@ -130,8 +135,8 @@ AdvanceResult advanceExpected(GlobalState state, int deltaTicks) {
   for (final entry in rates.xpPerTickBySkill.entries) {
     final skill = entry.key;
     final xpPerTick = entry.value;
-    final xpGain = _expectedCount(xpPerTick, deltaTicks);
-    if (xpGain > 0) {
+    if (xpPerTick > 0 && deltaTicks > 0) {
+      final xpGain = _expectedAmount(xpPerTick, deltaTicks);
       final current = state.skillState(skill);
       final newXp = current.xp + xpGain;
       newSkillStates[skill] = current.copyWith(xp: newXp);

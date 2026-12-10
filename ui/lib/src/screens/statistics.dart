@@ -84,7 +84,7 @@ List<StatLine> statLinesFor(GlobalState state, StatisticsCategory category) {
 
 List<StatLine> _generalLines(GlobalState state) {
   final stats = state.statistics;
-  var totalXp = 0;
+  var totalXp = 0.0;
   for (final skill in state.registries.skills) {
     totalXp += state.skillState(skill).xp;
   }
@@ -100,7 +100,7 @@ List<StatLine> _generalLines(GlobalState state) {
   }
   int general(GeneralStat stat) => stats.generalStat(stat);
   return [
-    StatLine('Total XP', _count(totalXp)),
+    StatLine('Total XP', _count(totalXp.floor())),
     StatLine('Total mastery level', _count(masteryLevel)),
     StatLine('Total mastery XP', _count(masteryXp.floor())),
     StatLine('Time spent on actions', _time(ticksSpent)),
@@ -239,7 +239,7 @@ List<StatLine> _skillLines(GlobalState state, Skill skill) {
   final gpLabel = skill == Skill.thieving ? 'GP stolen' : 'GP earned';
   return [
     StatLine('Level', _count(skillState.skillLevel)),
-    StatLine('XP', _count(skillState.xp)),
+    StatLine('XP', _count(skillState.xp.floor())),
     StatLine('Actions', _count(stat(SkillStat.actions))),
     StatLine('Time spent', _time(stat(SkillStat.ticksSpent))),
     StatLine('Items gained', _count(stat(SkillStat.itemsGained))),

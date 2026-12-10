@@ -44,7 +44,7 @@ Map<Skill, double>? unblockedXpNeeded(GlobalState state, Goal goal) {
   }
   for (final MapEntry(key: skill, value: level) in unlocks.entries) {
     final xp = startXpForLevel(level) - state.skillState(skill).xp;
-    if (xp > 0) result[skill] = max(result[skill] ?? 0, xp.toDouble());
+    if (xp > 0) result[skill] = max(result[skill] ?? 0, xp);
   }
   return result.isEmpty ? null : result;
 }
@@ -155,7 +155,7 @@ SkillAction? _nearestLockedProducer(
         state.skillState(producer.skill).xp;
     if (xp < bestXp) {
       best = producer;
-      bestXp = xp.toDouble();
+      bestXp = xp;
     }
   }
   return best;

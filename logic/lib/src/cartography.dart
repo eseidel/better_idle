@@ -289,9 +289,9 @@ Iterable<MapHex> hexesWithin(HexCoord center, int range, WorldMap map) sync* {
 
 /// The Cartography XP for a survey action that left [hex] at its new
 /// level: more once it is fully surveyed
-/// (`Cartography.getSkillXPForHexSurveyAction`).
-int surveySkillXp(MapHex hex, {required bool fullySurveyed}) =>
-    (hex.cartographyLevel * 2.6 * (fullySurveyed ? 2.1 : 1)).round();
+/// (`Cartography.getSkillXPForHexSurveyAction`), fractional like Melvor's.
+double surveySkillXp(MapHex hex, {required bool fullySurveyed}) =>
+    hex.cartographyLevel * 2.6 * (fullySurveyed ? 2.1 : 1);
 
 /// The chance of a travel event for each water hex a journey crosses
 /// (`Cartography.BASE_TRAVEL_EVENT_CHANCE`).

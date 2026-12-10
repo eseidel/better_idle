@@ -214,8 +214,9 @@ class _CatchOdds {
   /// one more special item.
   final double additionalSpecial;
 
-  /// The Strength XP of a fish or special catch (Barbarian Fishing).
-  final int strengthXp;
+  /// The Strength XP of a fish or special catch (Barbarian Fishing),
+  /// fractional like the game's.
+  final double strengthXp;
 }
 
 /// A primary product: always given, with the primary quantity modifiers.
@@ -498,7 +499,7 @@ class _BatchPlan {
   final List<VeinRoll> veinRolls;
 
   final XpPerAction xp;
-  final int firemakingXp;
+  final double firemakingXp;
 
   /// Firemaking abyssal XP each completion earns from
   /// `woodcuttingAXPAddedAsFiremakingAXP` (Woodcutting.actionRewards).
@@ -751,8 +752,8 @@ class _BatchPlan {
             special: tableOf(special, chances.special, ItemDoubling.primary),
             additionalSpecial: fishingAdditionalSpecialChance(modifiers),
             strengthXp: strength > 0
-                ? (strength * (1 + strengthPercent / 100)).round()
-                : 0,
+                ? strength * (1 + strengthPercent / 100)
+                : 0.0,
           );
         case MiningGemDrop():
           final odds = table(drop, miningGemRate(drop, modifiers));
@@ -933,9 +934,7 @@ class _BatchPlan {
     final fmPercent = action is WoodcuttingTree
         ? modifiers.woodcuttingXPAddedAsFiremakingXP
         : 0;
-    final firemakingXp = fmPercent > 0
-        ? (xp.xp * fmPercent / 100.0).round()
-        : 0;
+    final firemakingXp = fmPercent > 0 ? xp.xp * fmPercent / 100.0 : 0.0;
     final fmAbyssalPercent = action is WoodcuttingTree
         ? modifiers.woodcuttingAXPAddedAsFiremakingAXP
         : 0;
@@ -1086,11 +1085,13 @@ class _BatchPlan {
     final state = builder.state;
     final registries = builder.registries;
 
-    // Mastery and pool XP are fractional, so this works on any number.
+    // XP is fractional, so this works on any number.
     void before(num current, num perCompletion, int? threshold) {
       if (perCompletion <= 0 || threshold == null) return;
-      // Completions that keep current + k * perCompletion below threshold.
-      final k = ((threshold - current) / perCompletion).ceil() - 1;
+      // Completions that keep current + k * perCompletion below threshold,
+      // which levels count as reached within levelXpTolerance.
+      final reach = threshold - levelXpTolerance;
+      final k = ((reach - current) / perCompletion).ceil() - 1;
       limit = min(limit, max(0, k));
     }
 
@@ -1174,12 +1175,12 @@ class _BatchPlan {
 
   /// Summoning XP one completion grants through its tablets, an upper
   /// bound (a relevant tablet with an active synergy).
-  static int _summoningXpPerCompletion(
+  static double _summoningXpPerCompletion(
     StateUpdateBuilder builder,
     SkillAction action,
   ) {
     final seconds = action.meanDuration.inMilliseconds / 1000.0;
-    var total = 0;
+    var total = 0.0;
     for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
       final tablet = builder.state.equipment.gearInSlot(slot);
       if (tablet == null) continue;
@@ -1188,7 +1189,7 @@ class _BatchPlan {
       );
       if (summoningAction == null) continue;
       final level = summoningAction.unlockLevel;
-      total += (seconds * level * 10 / (level + 10) * 2).round();
+      total += seconds * level * 10 / (level + 10) * 2;
     }
     return total;
   }

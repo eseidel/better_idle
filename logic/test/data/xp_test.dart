@@ -12,6 +12,15 @@ void main() {
       expect(levelForXp(0), 1);
     });
 
+    // Fractional XP summed one grant at a time can land a float rounding
+    // short of a level that k * grant reaches exactly.
+    test('counts XP within levelXpTolerance of a level as reaching it', () {
+      expect(levelForXp(83 - 1e-9), 2);
+      expect(virtualLevelForXp(83 - 1e-9), 2);
+      expect(levelForXp(82.5), 1);
+      expect(levelForXp(83.4), 2);
+    });
+
     test('returns 1 for XP below level 2 threshold', () {
       expect(levelForXp(1), 1);
       expect(levelForXp(50), 1);
