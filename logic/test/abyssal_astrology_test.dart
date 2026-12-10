@@ -112,12 +112,9 @@ void main() {
     expect(conditional.modifiers.modifiers, isEmpty);
     expect(conditional.conditionalModifiers, hasLength(1));
     expect(conditional.targetsEnemy, isFalse);
-    // Harvesting is not a skill here yet, so its abyssal level requirement
-    // can't be met and the modifier stays locked.
-    expect(
-      harvesting.abyssalModifiers[1].otherRequirements.single,
-      isA<UnsupportedRequirement>(),
-    );
+    expect(harvesting.abyssalModifiers[1].otherRequirements, [
+      const AbyssalLevelRequirement(skill: Skill.harvesting, level: 15),
+    ]);
   });
 
   // Astrology.computeProvidedStats adds each modifier's stat object, its
