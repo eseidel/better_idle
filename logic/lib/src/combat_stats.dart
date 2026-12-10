@@ -18,6 +18,7 @@ import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
+import 'package:logic/src/types/modifier_value_cache.dart';
 import 'package:meta/meta.dart';
 
 /// The chance, in percent, that a ranged attack keeps its ammo:
@@ -412,76 +413,33 @@ class PlayerCombatStats extends Stats {
     ModifierProvider? modifiers,
     int? maxPlayerHp,
   }) {
-    // Create modifier provider for combat-relevant modifiers
     final bonuses =
         modifiers ??
         state.createCombatModifierProvider(conditionContext: conditionContext);
-    int level(Skill skill) => state.skillState(skill).skillLevel;
-    final isMagic = state.attackStyle.combatType == CombatType.magic;
-    final damageTypes = state.registries.damageTypes;
-    final enemyDamageType = conditionContext.enemyDamageType;
-    return PlayerCombatStats.compute(
-      levels: MonsterLevels(
-        hitpoints: level(Skill.hitpoints),
-        attack: level(Skill.attack),
-        strength: level(Skill.strength),
-        defense: level(Skill.defence),
-        ranged: level(Skill.ranged),
-        magic: level(Skill.magic),
-      ),
-      abyssalLevels: state.playerAbyssalCombatLevels,
-      defenceAbyssalLevel: state.skillState(Skill.defence).abyssalLevel,
-      // Player.computeMagicMaxHit adds abyssal Magic for Abyssal damage
-      // only, though Eternal adds it to accuracy and evasion.
-      spellAddsAbyssalMagic: state.playerDamageType != DamageType.eternal,
-      attackStyle: state.attackStyle,
-      bonuses: bonuses,
-      attackSpell: isMagic ? state.attackSpell : null,
-      spellAllowsDamageModifiers: !state.attacksSkipDamageModifiers,
-      magicDamageBonus: isMagic
-          ? playerMagicDamageBonus(
-              state.equipment.gearInSlot(EquipmentSlot.weapon),
-              bonuses,
-            )
-          : 0,
-      isFightingSlayerTask: conditionContext.isFightingSlayerTask,
-      inSlayerArea: switch (state.activeActivity) {
-        CombatActivity(:final context) => context is SlayerAreaCombatContext,
-        _ => false,
-      },
-      weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
-      wearsObsidianCape:
-          state.equipment.gearInSlot(EquipmentSlot.cape)?.id == _obsidianCape,
-      enemyMagicLevel: conditionContext.enemyMagicLevel,
-      enemyAttackType: conditionContext.enemyAttackType,
-      enemyHpPercent: conditionContext.enemyHpPercent,
-      enemyEquipment: conditionContext.enemyEquipment,
-      hitpointsPercent: state.playerHpPercentGiven(
-        maxPlayerHp ?? state.maxPlayerHp,
-      ),
-      isFightingBoss: conditionContext.isFightingBoss,
-      hasActivePrayer: state.activePrayers.isNotEmpty,
-      activePrayerCost: state.activePrayers.fold(
-        0,
-        (sum, prayer) =>
-            sum +
-            prayer.pointsPerEnemy +
-            prayer.pointsPerPlayer +
-            prayer.pointsPerRegen,
-      ),
-      abyssalPrayers: state.activePrayers
-          .where((prayer) => prayer.book == PrayerBook.abyssal)
-          .length,
-      enemyDamageType: enemyDamageType == null
-          ? null
-          : damageTypes[enemyDamageType],
-      immuneToEnemy:
-          enemyDamageType != null &&
-          damageTypes.isImmune(
-            defender: state.playerDamageType,
-            attacker: enemyDamageType,
-          ),
+    final inputs = _PlayerStatsInputs.read(
+      state,
+      conditionContext,
+      bonuses,
+      maxPlayerHp: maxPlayerHp,
     );
+    final cache = _statsCaches[bonuses.sharedValues] ??= RecentResults();
+    final cached = cache.lookup(inputs);
+    if (cached != null) {
+      assert(
+        cached ==
+            _PlayerStatsInputs.read(
+              state,
+              conditionContext,
+              bonuses,
+              maxPlayerHp: maxPlayerHp,
+              exactHp: true,
+            ).compute(bonuses),
+        'Cached player stats differ from a fresh compute: '
+        'PlayerCombatStats.fromState misses an input.',
+      );
+      return cached;
+    }
+    return cache.store(inputs, inputs.compute(bonuses));
   }
 
   /// Computes a player's stats from their combat [levels], [attackStyle]
@@ -969,6 +927,54 @@ class PlayerCombatStats extends Stats {
   /// Player's accuracy rating for hit chance calculation.
   final int accuracy;
 
+  /// Stats already worked out for providers sharing the same modifier
+  /// values ([ModifierProvider.sharedValues]), by everything else
+  /// [PlayerCombatStats.fromState] reads. The values are replaced when one
+  /// of their fixed sources changes, and what is cached here with them.
+  static final _statsCaches =
+      Expando<RecentResults<_PlayerStatsInputs, PlayerCombatStats>>(
+        'PlayerCombatStats.fromState',
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlayerCombatStats &&
+      other.minHit == minHit &&
+      other.maxHit == maxHit &&
+      other.damageReduction == damageReduction &&
+      other.attackSpeed == attackSpeed &&
+      other.accuracy == accuracy &&
+      other.meleeEvasion == meleeEvasion &&
+      other.rangedEvasion == rangedEvasion &&
+      other.magicEvasion == magicEvasion &&
+      other.flatResistanceAgainstMelee == flatResistanceAgainstMelee &&
+      other.flatResistanceAgainstRanged == flatResistanceAgainstRanged &&
+      other.flatResistanceAgainstMagic == flatResistanceAgainstMagic &&
+      other.flatResistanceAgainstSlayerTasks ==
+          flatResistanceAgainstSlayerTasks &&
+      other.isFightingSlayerTask == isFightingSlayerTask &&
+      other.resistanceCap == resistanceCap &&
+      other.resistanceMultiplier == resistanceMultiplier;
+
+  @override
+  int get hashCode => Object.hash(
+    minHit,
+    maxHit,
+    damageReduction,
+    attackSpeed,
+    accuracy,
+    meleeEvasion,
+    rangedEvasion,
+    magicEvasion,
+    flatResistanceAgainstMelee,
+    flatResistanceAgainstRanged,
+    flatResistanceAgainstMagic,
+    flatResistanceAgainstSlayerTasks,
+    isFightingSlayerTask,
+    resistanceCap,
+    resistanceMultiplier,
+  );
+
   /// The mean of the three evasion ratings (Character.computeEvasion).
   double get averageEvasion =>
       (meleeEvasion + rangedEvasion + magicEvasion) / 3;
@@ -1035,6 +1041,237 @@ class PlayerCombatStats extends Stats {
     if (extraResistance == 0) return damageReduction;
     return (damageReduction + extraResistance * resistanceMultiplier / 100)
         .clamp(0.0, resistanceCap / 100);
+  }
+}
+
+/// Everything [PlayerCombatStats.fromState] reads besides the modifier
+/// values its provider shares with others ([ModifierProvider.sharedValues]):
+/// the arguments of [PlayerCombatStats.compute] other than the provider,
+/// and what the provider's lookups read live
+/// ([ModifierProvider.liveInputs]). Equal inputs with the same shared
+/// values give equal stats.
+///
+/// The player's and the enemy's HP% are read only while a modifier scales
+/// stats by them, and are 100 and null otherwise, so that a fight does not
+/// make new inputs with every hit.
+@immutable
+class _PlayerStatsInputs {
+  const _PlayerStatsInputs({
+    required this.live,
+    required this.levels,
+    required this.abyssalLevels,
+    required this.defenceAbyssalLevel,
+    required this.damageType,
+    required this.attackStyle,
+    required this.attackSpell,
+    required this.spellAllowsDamageModifiers,
+    required this.isFightingSlayerTask,
+    required this.inSlayerArea,
+    required this.weapon,
+    required this.wearsObsidianCape,
+    required this.enemyMagicLevel,
+    required this.enemyAttackType,
+    required this.enemyHpPercent,
+    required this.enemyEquipment,
+    required this.hitpointsPercent,
+    required this.isFightingBoss,
+    required this.activePrayers,
+    required this.enemyDamageType,
+    required this.immuneToEnemy,
+  });
+
+  /// The inputs for [state] in [context] with [bonuses]. With [exactHp],
+  /// the HP%s are read whatever the modifiers, to check a cached result.
+
+  factory _PlayerStatsInputs.read(
+    GlobalState state,
+    ConditionContext context,
+    ModifierProvider bonuses, {
+    int? maxPlayerHp,
+    bool exactHp = false,
+  }) {
+    int level(Skill skill) => state.skillState(skill).skillLevel;
+    final damageTypes = state.registries.damageTypes;
+    final enemyDamageType = context.enemyDamageType;
+    final scalesByHp =
+        exactHp ||
+        bonuses.accuracyRatingHPScaling > 0 ||
+        bonuses.globalEvasionHPScaling > 0;
+    final scalesByEnemyHp =
+        exactHp || bonuses.maxHitBasedOnTargetCurrentHitpoints != 0;
+    return _PlayerStatsInputs(
+      live: bonuses.liveInputs,
+      levels: MonsterLevels(
+        hitpoints: level(Skill.hitpoints),
+        attack: level(Skill.attack),
+        strength: level(Skill.strength),
+        defense: level(Skill.defence),
+        ranged: level(Skill.ranged),
+        magic: level(Skill.magic),
+      ),
+      abyssalLevels: state.playerAbyssalCombatLevels,
+      defenceAbyssalLevel: state.skillState(Skill.defence).abyssalLevel,
+      damageType: state.playerDamageType,
+      attackStyle: state.attackStyle,
+      attackSpell: state.attackStyle.combatType == CombatType.magic
+          ? state.attackSpell
+          : null,
+      spellAllowsDamageModifiers: !state.attacksSkipDamageModifiers,
+      isFightingSlayerTask: context.isFightingSlayerTask,
+      inSlayerArea: switch (state.activeActivity) {
+        CombatActivity(:final context) => context is SlayerAreaCombatContext,
+        _ => false,
+      },
+      weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
+      wearsObsidianCape:
+          state.equipment.gearInSlot(EquipmentSlot.cape)?.id == _obsidianCape,
+      enemyMagicLevel: context.enemyMagicLevel,
+      enemyAttackType: context.enemyAttackType,
+      enemyHpPercent: scalesByEnemyHp ? context.enemyHpPercent : null,
+      enemyEquipment: context.enemyEquipment,
+      hitpointsPercent: scalesByHp
+          ? state.playerHpPercentGiven(maxPlayerHp ?? state.maxPlayerHp)
+          : 100,
+      isFightingBoss: context.isFightingBoss,
+      activePrayers: state.activePrayers,
+      enemyDamageType: enemyDamageType == null
+          ? null
+          : damageTypes[enemyDamageType],
+      immuneToEnemy:
+          enemyDamageType != null &&
+          damageTypes.isImmune(
+            defender: state.playerDamageType,
+            attacker: enemyDamageType,
+          ),
+    );
+  }
+
+  final LiveModifierInputs live;
+  final MonsterLevels levels;
+  final MonsterLevels? abyssalLevels;
+  final int defenceAbyssalLevel;
+  final DamageType damageType;
+  final AttackStyle attackStyle;
+  final AttackSpell? attackSpell;
+  final bool spellAllowsDamageModifiers;
+  final bool isFightingSlayerTask;
+  final bool inSlayerArea;
+  final Item? weapon;
+  final bool wearsObsidianCape;
+  final int? enemyMagicLevel;
+  final CombatType? enemyAttackType;
+  final int? enemyHpPercent;
+  final EquipmentStats? enemyEquipment;
+  final double hitpointsPercent;
+  final bool isFightingBoss;
+  final List<Prayer> activePrayers;
+  final DamageTypeDefinition? enemyDamageType;
+  final bool immuneToEnemy;
+
+  /// The stats these inputs give with [bonuses].
+  PlayerCombatStats compute(ModifierProvider bonuses) {
+    final isMagic = attackStyle.combatType == CombatType.magic;
+    return PlayerCombatStats.compute(
+      levels: levels,
+      abyssalLevels: abyssalLevels,
+      defenceAbyssalLevel: defenceAbyssalLevel,
+      // Player.computeMagicMaxHit adds abyssal Magic for Abyssal damage
+      // only, though Eternal adds it to accuracy and evasion.
+      spellAddsAbyssalMagic: damageType != DamageType.eternal,
+      attackStyle: attackStyle,
+      bonuses: bonuses,
+      attackSpell: attackSpell,
+      spellAllowsDamageModifiers: spellAllowsDamageModifiers,
+      magicDamageBonus: isMagic ? playerMagicDamageBonus(weapon, bonuses) : 0,
+      isFightingSlayerTask: isFightingSlayerTask,
+      inSlayerArea: inSlayerArea,
+      weapon: weapon,
+      wearsObsidianCape: wearsObsidianCape,
+      enemyMagicLevel: enemyMagicLevel,
+      enemyAttackType: enemyAttackType,
+      enemyHpPercent: enemyHpPercent,
+      enemyEquipment: enemyEquipment,
+      hitpointsPercent: hitpointsPercent,
+      isFightingBoss: isFightingBoss,
+      hasActivePrayer: activePrayers.isNotEmpty,
+      activePrayerCost: activePrayers.fold(
+        0,
+        (sum, prayer) =>
+            sum +
+            prayer.pointsPerEnemy +
+            prayer.pointsPerPlayer +
+            prayer.pointsPerRegen,
+      ),
+      abyssalPrayers: activePrayers
+          .where((prayer) => prayer.book == PrayerBook.abyssal)
+          .length,
+      enemyDamageType: enemyDamageType,
+      immuneToEnemy: immuneToEnemy,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PlayerStatsInputs &&
+      other.live == live &&
+      _sameLevels(other.levels, levels) &&
+      _sameLevels(other.abyssalLevels, abyssalLevels) &&
+      other.defenceAbyssalLevel == defenceAbyssalLevel &&
+      other.damageType == damageType &&
+      other.attackStyle == attackStyle &&
+      identical(other.attackSpell, attackSpell) &&
+      other.spellAllowsDamageModifiers == spellAllowsDamageModifiers &&
+      other.isFightingSlayerTask == isFightingSlayerTask &&
+      other.inSlayerArea == inSlayerArea &&
+      identical(other.weapon, weapon) &&
+      other.wearsObsidianCape == wearsObsidianCape &&
+      other.enemyMagicLevel == enemyMagicLevel &&
+      other.enemyAttackType == enemyAttackType &&
+      other.enemyHpPercent == enemyHpPercent &&
+      identical(other.enemyEquipment, enemyEquipment) &&
+      other.hitpointsPercent == hitpointsPercent &&
+      other.isFightingBoss == isFightingBoss &&
+      _samePrayers(other.activePrayers, activePrayers) &&
+      identical(other.enemyDamageType, enemyDamageType) &&
+      other.immuneToEnemy == immuneToEnemy;
+
+  @override
+  int get hashCode => Object.hash(
+    live,
+    levels.hitpoints,
+    levels.attack + levels.strength + levels.defense,
+    levels.ranged + levels.magic,
+    abyssalLevels?.attack,
+    defenceAbyssalLevel,
+    attackStyle,
+    identityHashCode(attackSpell),
+    identityHashCode(weapon),
+    enemyMagicLevel,
+    enemyAttackType,
+    enemyHpPercent,
+    identityHashCode(enemyEquipment),
+    hitpointsPercent,
+    activePrayers.length,
+  );
+
+  static bool _sameLevels(MonsterLevels? a, MonsterLevels? b) =>
+      identical(a, b) ||
+      (a != null &&
+          b != null &&
+          a.hitpoints == b.hitpoints &&
+          a.attack == b.attack &&
+          a.strength == b.strength &&
+          a.defense == b.defense &&
+          a.ranged == b.ranged &&
+          a.magic == b.magic);
+
+  static bool _samePrayers(List<Prayer> a, List<Prayer> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i], b[i])) return false;
+    }
+    return true;
   }
 }
 

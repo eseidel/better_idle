@@ -154,6 +154,19 @@ class ModifierValues {
 
   final FixedModifierSources _sources;
 
+  /// Every conditional modifier a provider with these sources could
+  /// evaluate: those of the equipped summoning tablets unless a synergy
+  /// replaces them, the table's and the synergy's. A lookup evaluates
+  /// those of the tablets relevant to it only, a subset.
+  late final List<ConditionalModifier> conditionals = [
+    if (_sources.synergy == null)
+      for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2])
+        if (_sources.gearSlots[slot] case final item? when item.isSummonTablet)
+          ...item.conditionalModifiers,
+    ..._sources.table.gearConditionalModifiers,
+    ...?_sources.synergy?.conditionalModifiers,
+  ];
+
   /// The effect groups of the sources' combat effects. Providers sharing
   /// these values ask with this one set, so telling a query in them from
   /// one asked about other groups is an identity check.
@@ -234,5 +247,44 @@ class ModifierValueCache {
     _entries.insert(0, (sources, values));
     if (_entries.length > _capacity) _entries.removeLast();
     return values;
+  }
+}
+
+/// A few results recently worked out, by the inputs they came from, most
+/// recent first: for results derived from a provider's lookups and kept
+/// with its [ModifierValues] (the player's combat stats, max HP).
+///
+/// Inputs are compared with `==` in turn, never hashed: there are only a
+/// few, nearly always the first matches, and hashing a key of many fields
+/// costs more than comparing it, on the web most of all.
+class RecentResults<K, V> {
+  RecentResults({this.capacity = 8});
+
+  /// How many results are kept; the least recently used is dropped first.
+  final int capacity;
+
+  final List<(K, V)> _entries = [];
+
+  /// The result for [inputs], or null if it is not among the recent ones.
+  V? lookup(K inputs) {
+    for (var i = 0; i < _entries.length; i++) {
+      final entry = _entries[i];
+      if (entry.$1 == inputs) {
+        if (i != 0) {
+          _entries
+            ..removeAt(i)
+            ..insert(0, entry);
+        }
+        return entry.$2;
+      }
+    }
+    return null;
+  }
+
+  /// Records [result] for [inputs] and returns it.
+  V store(K inputs, V result) {
+    _entries.insert(0, (inputs, result));
+    if (_entries.length > capacity) _entries.removeLast();
+    return result;
   }
 }

@@ -74,6 +74,7 @@ import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 import 'package:logic/src/types/modifier_table.dart';
+import 'package:logic/src/types/modifier_value_cache.dart';
 import 'package:logic/src/types/open_result.dart';
 import 'package:logic/src/types/potion_upgrade_result.dart';
 import 'package:logic/src/types/slayer_task.dart';
@@ -1607,10 +1608,42 @@ class GlobalState {
   /// The base is 10 per Hitpoints level, hidden levels included. A player
   /// dealing Abyssal or Eternal damage has 10 per level up to 99 plus 200
   /// per abyssal Hitpoints level, all times 10, then [applyMaxHpModifiers].
-  int get maxPlayerHp {
-    final mods = createCombatModifierProvider(
-      conditionContext: ConditionContext.empty,
+  int get maxPlayerHp => maxPlayerHpFrom(
+    createCombatModifierProvider(conditionContext: ConditionContext.empty),
+  );
+
+  /// [maxPlayerHp] from [mods], the player's combat modifiers outside any
+  /// condition ([ConditionContext.empty]), for a caller that has them.
+  ///
+  /// Worked out once for each Hitpoints level, enemy damage type and set of
+  /// live modifier inputs ([ModifierProvider.liveInputs]) per set of
+  /// shared modifier values: every combat event reads it.
+  int maxPlayerHpFrom(ModifierProvider mods) {
+    final hitpoints = skillState(Skill.hitpoints);
+    final inputs = _MaxHpInputs(
+      mods.liveInputs,
+      level: hitpoints.skillLevel,
+      abyssalLevel: hitpoints.abyssalLevel,
+      enemyDamageType: _fightingMonster?.damageType,
     );
+    final cache = _maxHpCaches[mods.sharedValues] ??= RecentResults();
+    final cached = cache.lookup(inputs);
+    if (cached != null) {
+      assert(
+        cached == _computeMaxPlayerHp(mods),
+        'Cached max HP differs from a fresh compute: '
+        'maxPlayerHpFrom misses an input.',
+      );
+      return cached;
+    }
+    return cache.store(inputs, _computeMaxPlayerHp(mods));
+  }
+
+  static final _maxHpCaches = Expando<RecentResults<_MaxHpInputs, int>>(
+    'maxPlayerHpFrom',
+  );
+
+  int _computeMaxPlayerHp(ModifierProvider mods) {
     final hitpoints = skillState(Skill.hitpoints);
     final level = withHiddenSkillLevels(
       mods,
@@ -2514,6 +2547,15 @@ class GlobalState {
       attackStyleModifiers: registries.attackStyles.modifiersFor(attackStyle),
     );
   }
+
+  /// [combatModifiers], a [createCombatModifierProvider] of this state, in
+  /// [conditionContext] instead: what [createCombatModifierProvider] gives
+  /// for it, without gathering the sources again.
+  ModifierProvider withCombatConditions(
+    ModifierProvider combatModifiers,
+    ConditionContext conditionContext,
+  ) =>
+      combatModifiers.withConditionContext(_withStateContext(conditionContext));
 
   /// Whether the player wears enough unholy gear to use unholy prayers:
   /// `allowUnholyPrayerUse` of at least 2 (`Player.canEnablePrayer`).
@@ -8310,6 +8352,33 @@ class GlobalState {
     // Current potion charges + remaining inventory potions worth of charges
     return chargesLeft + (inventoryCount - 1) * chargesPerPotion;
   }
+}
+
+/// What [GlobalState.maxPlayerHpFrom] reads besides the modifier values.
+@immutable
+class _MaxHpInputs {
+  const _MaxHpInputs(
+    this.live, {
+    required this.level,
+    required this.abyssalLevel,
+    required this.enemyDamageType,
+  });
+
+  final LiveModifierInputs live;
+  final int level;
+  final int abyssalLevel;
+  final DamageType? enemyDamageType;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _MaxHpInputs &&
+      other.level == level &&
+      other.abyssalLevel == abyssalLevel &&
+      other.enemyDamageType == enemyDamageType &&
+      other.live == live;
+
+  @override
+  int get hashCode => Object.hash(live, level, abyssalLevel, enemyDamageType);
 }
 
 /// Applies max-HP modifiers to a base value (Character.modifyMaxHP):

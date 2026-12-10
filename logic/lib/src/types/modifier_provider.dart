@@ -22,6 +22,7 @@ import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_table.dart';
 import 'package:logic/src/types/modifier_value_cache.dart';
+import 'package:meta/meta.dart';
 
 /// Context for evaluating conditional modifier conditions.
 ///
@@ -241,6 +242,48 @@ class ConditionContext {
   bool _evaluateEffectGroup(CombatEffectGroupCondition c) {
     final key = '${c.character.name}:${c.groupId.toJson()}';
     return activeEffectGroups.contains(key);
+  }
+}
+
+/// What a [ModifierProvider]'s lookups read besides its shared
+/// [ModifierValues] ([ModifierProvider.liveInputs]): whether each
+/// conditional modifier it could evaluate holds, and the mastery level of
+/// each agility obstacle with a harmful entry.
+@immutable
+class LiveModifierInputs {
+  const LiveModifierInputs({
+    required this.conditionsHeld,
+    required this.obstacleMasteryLevels,
+  });
+
+  /// Nothing read live: no conditional modifiers, no harmful obstacles.
+  static const none = LiveModifierInputs(
+    conditionsHeld: [],
+    obstacleMasteryLevels: [],
+  );
+
+  final List<bool> conditionsHeld;
+  final List<int> obstacleMasteryLevels;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LiveModifierInputs &&
+          _sameList(other.conditionsHeld, conditionsHeld) &&
+          _sameList(other.obstacleMasteryLevels, obstacleMasteryLevels);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(conditionsHeld),
+    Object.hashAll(obstacleMasteryLevels),
+  );
+
+  static bool _sameList<T>(List<T> a, List<T> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 }
 
@@ -521,25 +564,87 @@ class ModifierProvider with ModifierAccessors {
   }
 
   /// The totals of this provider's [FixedModifierSources], shared with
+  /// every provider built from the same ones: two providers with the same
+  /// (identical) values hold the same fixed sources. A cache of what is
+  /// worked out from a provider's lookups can live as long as these do.
+  ModifierValues get sharedValues => _values;
+
+  /// What this provider's lookups read besides [sharedValues], so that two
+  /// providers with the same shared values and equal live inputs answer
+  /// alike every lookup that reads no action's mastery (one with no
+  /// current action, not scoped to an action of a skill).
+  LiveModifierInputs get liveInputs {
+    final conditionals = _values.conditionals;
+    final obstacleIds = table.harmfulObstacleIds;
+    if (conditionals.isEmpty && obstacleIds.isEmpty) {
+      return LiveModifierInputs.none;
+    }
+    return LiveModifierInputs(
+      conditionsHeld: [
+        for (final conditional in conditionals)
+          conditionContext.evaluate(conditional.condition),
+      ],
+      obstacleMasteryLevels: [
+        for (final obstacleId in obstacleIds)
+          actionStateGetter(
+            ActionId(Skill.agility.id, obstacleId),
+          ).masteryLevel,
+      ],
+    );
+  }
+
+  /// This provider with conditions evaluated against [context] instead:
+  /// the same sources, so it shares [sharedValues] without looking them up.
+  ModifierProvider withConditionContext(ConditionContext context) =>
+      ModifierProvider(
+        registries: registries,
+        table: table,
+        equipment: equipment,
+        selectedPotions: selectedPotions,
+        potionChargesUsed: potionChargesUsed,
+        inventory: inventory,
+        actionStateGetter: actionStateGetter,
+        activeSynergy: activeSynergy,
+        agility: agility,
+        combatTypeSkills: combatTypeSkills,
+        currentActionId: currentActionId,
+        realm: realm,
+        damageType: damageType,
+        conditionContext: context,
+        slayerAreaEffect: slayerAreaEffect,
+        activePrayers: activePrayers,
+        unholyPrayerMultiplier: unholyPrayerMultiplier,
+        aura: aura,
+        combatEffects: combatEffects,
+        attackStyleModifiers: attackStyleModifiers,
+        actionModifiers: actionModifiers,
+      ).._sameSourcesAs = this;
+
+  /// A provider with the same sources, whose [_values] this one shares.
+  ModifierProvider? _sameSourcesAs;
+
+  /// The totals of this provider's [FixedModifierSources], shared with
   /// every provider built from the same ones.
-  late final ModifierValues _values = registries.modifierValues.valuesFor(
-    FixedModifierSources(
-      table: table,
-      gearSlots: equipment.gearSlots,
-      combatTypeSkills: combatTypeSkills,
-      synergy: activeSynergy,
-      potions: _activePotionModifiers,
-      prayers: activePrayers,
-      unholyPrayerMultiplier: unholyPrayerMultiplier,
-      attackStyleModifiers: attackStyleModifiers,
-      aura: aura,
-      combatEffects: combatEffects,
-      actionModifiers: actionModifiers,
-      slayerAreaEffect: slayerAreaEffect,
-      realm: realm,
-      damageType: damageType,
-    ),
-  );
+  late final ModifierValues _values =
+      _sameSourcesAs?._values ??
+      registries.modifierValues.valuesFor(
+        FixedModifierSources(
+          table: table,
+          gearSlots: equipment.gearSlots,
+          combatTypeSkills: combatTypeSkills,
+          synergy: activeSynergy,
+          potions: _activePotionModifiers,
+          prayers: activePrayers,
+          unholyPrayerMultiplier: unholyPrayerMultiplier,
+          attackStyleModifiers: attackStyleModifiers,
+          aura: aura,
+          combatEffects: combatEffects,
+          actionModifiers: actionModifiers,
+          slayerAreaEffect: slayerAreaEffect,
+          realm: realm,
+          damageType: damageType,
+        ),
+      );
 
   /// The total of [name] for [scope] from the sources that do not depend on
   /// the condition context or on mastery: what [FixedModifierSources] holds.

@@ -484,6 +484,14 @@ class ModifierTable {
   /// mastery; the provider resolves that.
   List<ObstacleModifierEntry> obstacleEntries(String name) =>
       _obstacleEntries[name] ?? const [];
+
+  /// The active obstacles with a harmful entry, whose mastery decides
+  /// whether `halveAgilityObstacleNegatives` halves it.
+  late final List<MelvorId> harmfulObstacleIds = {
+    for (final entries in _obstacleEntries.values)
+      for (final entry in entries)
+        if (entry.harmful) entry.obstacleId,
+  }.toList(growable: false);
 }
 
 /// One entry of an active agility obstacle's modifiers: the obstacle (its
