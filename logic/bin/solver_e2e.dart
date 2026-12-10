@@ -1,0 +1,38 @@
+// Runs the solver's planned-vs-actual goals and prints a markdown table.
+//
+// Usage: dart run bin/solver_e2e.dart [--seed N]
+//
+// The same cases run in test/solver/plan_vs_actual_test.dart; this prints
+// the numbers for comparing before and after a solver change.
+// ignore_for_file: avoid_print
+
+import 'package:args/args.dart';
+import 'package:logic/logic.dart';
+import 'package:logic/src/data/registries_io.dart';
+import 'package:logic/src/solver/execution/plan_vs_actual.dart';
+
+Future<void> main(List<String> args) async {
+  final parser = ArgParser()
+    ..addOption('seed', defaultsTo: '42', help: 'Random seed for execution');
+  final results = parser.parse(args);
+  final seed = int.parse(results['seed'] as String);
+
+  final registries = await loadRegistries();
+  final initial = GlobalState.empty(registries);
+
+  print('| Goal | Outcome | Planned | Actual | Drift | Replans | Wall |');
+  print('|---|---|---|---|---|---|---|');
+  for (final testCase in standardPlanVsActualCases) {
+    final r = runPlanVsActual(initial, testCase, seed: seed);
+    final ratio = r.driftRatio;
+    final drift = ratio == null
+        ? '-'
+        : '${((ratio - 1) * 100).toStringAsFixed(1)}%';
+    final outcome = r.goalReached ? 'reached' : 'failed: ${r.failureReason}';
+    print(
+      '| ${testCase.name} | $outcome | ${r.plannedTicks ?? '-'} '
+      '| ${r.actualTicks} | $drift | ${r.replanCount} '
+      '| ${r.wallTime.inMilliseconds}ms |',
+    );
+  }
+}
