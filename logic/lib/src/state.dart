@@ -6959,11 +6959,6 @@ class GlobalState {
   // Farming Plot Unlocking
   // =========================================================================
 
-  /// Unlocks a farming plot, deducting the required costs.
-  /// Returns null if:
-  /// - The plot ID is unknown
-  /// - The player doesn't meet the level requirement
-  /// - The player can't afford the currency costs
   /// Why [plot] can't be unlocked yet for want of a level, or null when the
   /// player's Farming level and abyssal level are enough
   /// (Farming.canUnlockPlot).
@@ -6998,31 +6993,26 @@ class GlobalState {
             : a.unlockLevel.compareTo(b.unlockLevel),
       );
 
-  GlobalState? unlockPlot(MelvorId plotId) {
-    final plot = registries.farming.plotById(plotId);
-    if (plot == null) {
-      return null;
-    }
-
-    if (unmetPlotRequirement(plot) != null) return null;
-
-    // Check currency costs
+  /// Why [plot] can't be unlocked now, or null if it can: its levels
+  /// ([unmetPlotRequirement]), then its currency costs.
+  String? cannotUnlockPlotReason(FarmingPlot plot) {
+    if (unmetPlotRequirement(plot) case final reason?) return reason;
     for (final cost in plot.currencyCosts.costs) {
       if (currency(cost.currency) < cost.amount) {
-        return null;
+        return 'Need ${cost.amount} ${cost.currency.name}';
       }
     }
+    return null;
+  }
 
-    // Deduct costs and unlock plot
-    var newState = this;
-    for (final cost in plot.currencyCosts.costs) {
-      newState = newState.addCurrency(cost.currency, -cost.amount);
-    }
-
-    final newUnlockedPlots = Set<MelvorId>.from(newState.unlockedPlots)
-      ..add(plotId);
-
-    return newState.copyWith(unlockedPlots: newUnlockedPlots);
+  /// Unlocks the plot [plotId], paying its costs. Null when the id is
+  /// unknown or [cannotUnlockPlotReason] says it can't be unlocked.
+  GlobalState? unlockPlot(MelvorId plotId) {
+    final plot = registries.farming.plotById(plotId);
+    if (plot == null || cannotUnlockPlotReason(plot) != null) return null;
+    return _payCosts(
+      plot.currencyCosts,
+    ).copyWith(unlockedPlots: {...unlockedPlots, plotId});
   }
 
   // =========================================================================

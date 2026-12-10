@@ -668,7 +668,7 @@ class _AnimatedCourseProgress extends StatelessWidget {
 
     // Estimate current progress within the current obstacle
     final elapsed = now.difference(state.updatedAt);
-    final estimatedTicksPassed = elapsed.inMilliseconds / 100; // 100ms per tick
+    final estimatedTicksPassed = elapsed.inMilliseconds / msPerTick;
     final estimatedProgress =
         ((activity.progressTicks + estimatedTicksPassed) / activity.totalTicks)
             .clamp(0.0, 1.0);
