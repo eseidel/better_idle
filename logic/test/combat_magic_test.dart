@@ -347,8 +347,10 @@ void main() {
               ItemStack(testItems.byId(runeId), count: 100000),
           ]),
         ).selectAttackSpell(spell);
+        // A monster with HP to spare: a killing blow counts only the HP
+        // left, which would hide the boost.
         final fighting = state.startAction(
-          testRegistries.combatAction('Cow'),
+          testRegistries.combatAction('Dark Wizard'),
           random: Random(7),
         );
         final builder = StateUpdateBuilder(fighting);

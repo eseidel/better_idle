@@ -3657,13 +3657,17 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
               ? round.monster.modifier('dragonBreathDamage')
               : 0,
         );
-        // Character.modifyAttackDamage: a barrier takes the whole hit.
-        if (round.monsterBarrierActive) damage = 0;
+        // Character.clampDamageValue: a barrier takes the whole hit, and
+        // the hit counts only the monster's remaining HP. Lifesteal, reflect,
+        // regen, currency, statistics and XP all read the capped damage.
+        damage = round.monsterBarrierActive
+            ? 0
+            : min(damage, max(0, monsterHp));
         _playerLifesteal(
           builder,
           combatModifiers,
           playerCombatType,
-          damage: min(damage, max(0, monsterHp)),
+          damage: damage,
           targetHp: monsterHp,
           targetCursed: round.battle.hasGroup(
             CombatSide.monster,
