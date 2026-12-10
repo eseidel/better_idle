@@ -89,12 +89,6 @@ extension ItemCurrencyPayments on GlobalState {
 /// Archaeology's player actions: making and choosing maps, choosing tools,
 /// and donating to the museum.
 extension ArchaeologyActions on GlobalState {
-  ModifierProvider _modifiersFor(DigSite site) => createActionModifierProvider(
-    site,
-    conditionContext: ConditionContext.empty,
-    consumesOnType: null,
-  );
-
   /// Whether [site]'s point of interest has been discovered on the world
   /// map (`ArchaeologyDigSite.isDiscovered`). A site with none, as without
   /// Cartography's maps, counts as found.
@@ -113,7 +107,7 @@ extension ArchaeologyActions on GlobalState {
   /// Melvor's `createNewMapForDigSite` checks `maps.length > maxMaps`, which
   /// lets one map more through than it means to; this holds to the limit.
   int maxDigSiteMaps(DigSite site) =>
-      1 + _modifiersFor(site).digSiteMapSlots(actionId: site.id.localId);
+      1 + skillModifiers(site).digSiteMapSlots(actionId: site.id.localId);
 
   /// Why a new map of [site] can't be made, or null if it can.
   String? cannotCreateDigSiteMapReason(DigSite site) {
@@ -134,7 +128,7 @@ extension ArchaeologyActions on GlobalState {
     if (reason != null) throw StateError(reason);
     final map = DigSiteMap.create(
       random,
-      chargeBonusPercent: _modifiersFor(site).mapUpgradeActions,
+      chargeBonusPercent: skillModifiers(site).mapUpgradeActions,
     );
     final id = site.id.localId;
     return paying(site.mapCreationCost).copyWith(
@@ -151,7 +145,7 @@ extension ArchaeologyActions on GlobalState {
     final base = registries.cartography.refinementSlotCost(
       map.refinements.length,
     );
-    final percent = _modifiersFor(site).mapRefinementCost;
+    final percent = skillModifiers(site).mapRefinementCost;
     return base.scaled(max(1 + percent / 100, 0));
   }
 
@@ -302,7 +296,7 @@ extension ArchaeologyActions on GlobalState {
   double artefactChance(DigSite site, ArtefactSize size) {
     final map = archaeology.digSite(site.id.localId).selectedMap;
     if (map == null) return 0;
-    final modifiers = _modifiersFor(site);
+    final modifiers = skillModifiers(site);
     return artefactChancePercent(
       toolLevel: size.toolLevel(modifiers),
       value: effectiveArtefactValue(map, size, site, modifiers),

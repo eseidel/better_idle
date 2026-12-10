@@ -1475,11 +1475,7 @@ bool completeThievingAction(
   ThievingAction action,
   Random random,
 ) {
-  final modifierProvider = builder.state.createActionModifierProvider(
-    action,
-    conditionContext: ConditionContext.empty, // Skill action, no combat.
-    consumesOnType: null,
-  );
+  final modifierProvider = builder.state.skillModifiers(action);
   final stealth = builder.state.thievingStealth(
     action,
     modifiers: modifierProvider,
@@ -1615,11 +1611,7 @@ bool completeCookingAction(
   required bool isPassive,
 }) {
   final registries = builder.registries;
-  final modifiers = builder.state.createActionModifierProvider(
-    action,
-    conditionContext: ConditionContext.empty, // Skill action, no combat.
-    consumesOnType: null,
-  );
+  final modifiers = builder.state.skillModifiers(action);
 
   final preserved = !isPassive && _rollPreservation(action, modifiers, random);
   final inputs = builder.state.effectiveInputs(action);
@@ -1776,13 +1768,7 @@ void _rollAncientRelic(
     skill,
     action.placement.realm,
     level: state.skillState(skill).skillLevel,
-    modifiers:
-        modifiers ??
-        state.createActionModifierProvider(
-          action,
-          conditionContext: ConditionContext.empty,
-          consumesOnType: null,
-        ),
+    modifiers: modifiers ?? state.skillModifiers(action),
     random: random,
   );
 }
@@ -1931,11 +1917,7 @@ bool completeAction(
   final selection = actionState.recipeSelection(action);
 
   // Create modifier provider for preservation, doubling, and XP calculations.
-  final modifierProvider = builder.state.createActionModifierProvider(
-    action,
-    conditionContext: ConditionContext.empty, // Skill action, no combat.
-    consumesOnType: null,
-  );
+  final modifierProvider = builder.state.skillModifiers(action);
 
   // Check skill preservation chance (chance to not consume inputs).
   final preserved = _rollPreservation(action, modifierProvider, random);
@@ -2148,11 +2130,7 @@ void completeMapUpgrade(
   final siteId = site.id.localId;
   final siteState = builder.state.archaeology.digSite(siteId);
   final index = siteState.effectiveUpgradeMapIndex!;
-  final modifiers = builder.state.createActionModifierProvider(
-    action,
-    conditionContext: ConditionContext.empty,
-    consumesOnType: null,
-  );
+  final modifiers = builder.state.skillModifiers(action);
   final upgraded = siteState.maps[index].upgraded(
     random,
     chargeBonusPercent: modifiers.mapUpgradeActions,
@@ -2197,11 +2175,7 @@ bool completeSurvey(
   // Melvor scales the hex's survey XP by cartographySurveyXP, which no
   // data grants.
   final after = WorldMapProgress(map, progress.surveyed(hex, baseHexSurveyXp));
-  final modifiers = state.createActionModifierProvider(
-    action,
-    conditionContext: ConditionContext.empty,
-    consumesOnType: null,
-  );
+  final modifiers = state.skillModifiers(action);
   final perAction = _xpPerActionCached(
     builder,
     action,
@@ -2393,11 +2367,7 @@ bool completeHarvest(
   final siteState = builder.state.archaeology.digSite(siteId);
   final mapIndex = siteState.selectedMapIndex!;
   final map = siteState.maps[mapIndex];
-  final modifiers = builder.state.createActionModifierProvider(
-    site,
-    conditionContext: ConditionContext.empty,
-    consumesOnType: null,
-  );
+  final modifiers = builder.state.skillModifiers(site);
 
   final tools = [
     for (final size in ArtefactSize.values)
@@ -2561,11 +2531,7 @@ void _completeSecondaryWoodcutting(
   );
   if (tree is! WoodcuttingTree || primaryAction is! WoodcuttingTree) return;
   final multiplier = woodcuttingTreeMultiplier(state, tree, primaryAction);
-  final modifiers = state.createActionModifierProvider(
-    tree,
-    conditionContext: ConditionContext.empty,
-    consumesOnType: null,
-  );
+  final modifiers = state.skillModifiers(tree);
   final items = builder.registries.items;
 
   void give(ItemStack? stack) {
@@ -4508,11 +4474,7 @@ bool _rollPercent(Random random, num chance) =>
 
   if (newRemainingTicks <= 0) {
     // Obstacle completed - award XP, mastery, and currency
-    final modifiers = builder.state.createActionModifierProvider(
-      obstacle,
-      conditionContext: ConditionContext.empty, // Skill action, no combat.
-      consumesOnType: null,
-    );
+    final modifiers = builder.state.skillModifiers(obstacle);
     final perAction = _xpPerActionCached(builder, obstacle, modifiers);
 
     builder.addActionXp(obstacle, perAction);
@@ -4937,11 +4899,7 @@ ConsumeTicksStopReason consumeTicksUntil(
   RecipeSelection recipeSelection = const NoSelectedRecipe();
   Map<MelvorId, int>? effectiveInputs;
   if (action is SkillAction) {
-    final modifierProvider = state.createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty, // Skill action, no combat.
-      consumesOnType: null,
-    );
+    final modifierProvider = state.skillModifiers(action);
     doublingChance = action.expectedPrimaryMultiplier(modifierProvider) - 1;
     final actionState = state.actionState(action.id);
     recipeSelection = actionState.recipeSelection(action);

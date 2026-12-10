@@ -299,7 +299,7 @@ class LiveModifierInputs {
 ///
 /// Usage:
 /// ```dart
-/// final provider = state.createActionModifierProvider(action);
+/// final provider = state.skillModifiers(action);
 /// final bonus = provider.randomProductChance(
 ///   skillId: woodcuttingId,
 ///   itemId: birdNestId,

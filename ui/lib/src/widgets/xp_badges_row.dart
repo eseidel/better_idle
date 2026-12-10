@@ -30,11 +30,7 @@ class XpBadgesRow extends StatelessWidget {
     final perAction = xpPerAction(
       context.state,
       action,
-      context.state.createActionModifierProvider(
-        action,
-        conditionContext: ConditionContext.empty, // UI display only.
-        consumesOnType: null,
-      ),
+      context.state.skillModifiers(action),
     );
     final spacing = inradius * 8 / TextBadgeCell.defaultInradius;
     final abyssal = action.placement.realm != Realm.melvor;

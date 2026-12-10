@@ -1919,11 +1919,7 @@ class GlobalState {
         archaeology.digSite(site.id.localId).upgradeMap,
       );
     }
-    final modifiers = createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = skillModifiers(action);
     final skillCostReduction = modifiers.actionModifier(
       'skillCostReduction',
       skillId: action.skill.id,
@@ -2021,11 +2017,7 @@ class GlobalState {
     if (action is! SummoningAction || base.isEmpty) return base;
     final reduction = _summoningNonShardReduction(
       action,
-      createActionModifierProvider(
-        action,
-        conditionContext: ConditionContext.empty,
-        consumesOnType: null,
-      ),
+      skillModifiers(action),
     );
     if (reduction <= 0) return base;
     return CurrencyCosts([
@@ -2038,25 +2030,13 @@ class GlobalState {
   }
 
   /// The most HP the mining rock [action] can have right now.
-  int miningRockMaxHp(MiningAction action) => action.maxHp(
-    createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    ),
-  );
+  int miningRockMaxHp(MiningAction action) =>
+      action.maxHp(skillModifiers(action));
 
   /// The HP the mining rock [action] has left right now.
   int miningRockCurrentHp(MiningAction action) => miningState
       .rockState(action.id.localId)
-      .currentHp(
-        action,
-        createActionModifierProvider(
-          action,
-          conditionContext: ConditionContext.empty,
-          consumesOnType: null,
-        ),
-      );
+      .currentHp(action, skillModifiers(action));
 
   /// Returns true if all required inputs for the action are available.
   bool canStartAction(Action action) => cannotStartReason(action) == null;
@@ -2303,10 +2283,20 @@ class GlobalState {
     );
   }
 
-  /// Creates a ModifierProvider for a skill action.
-  ///
-  /// Use this when processing skill actions (woodcutting, fishing, etc.)
-  /// where mastery bonuses need to be resolved for the specific action.
+  /// The modifiers that apply while doing skill [action]: its mastery
+  /// bonuses, no combat conditions, and the active summoning synergy when
+  /// it applies to [action]. What every skill caller wants; the one place
+  /// to cache the provider for the tick loop later.
+  ModifierProvider skillModifiers(SkillAction action) =>
+      createActionModifierProvider(
+        action,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      );
+
+  /// Creates a ModifierProvider for a skill action. Skill callers want
+  /// [skillModifiers]; this form lets a caller choose the condition context
+  /// and the synergy trigger.
   ///
   /// [conditionContext] is required - pass [ConditionContext.empty] if no
   /// conditional modifiers need to be evaluated, or a populated context
@@ -2390,13 +2380,7 @@ class GlobalState {
   /// `thievingStealth` modifier, which carries the mastery bonus
   /// (Melvor: `Thieving.getStealthAgainstNPC`).
   int thievingStealth(ThievingAction npc, {ModifierAccessors? modifiers}) {
-    final provider =
-        modifiers ??
-        createActionModifierProvider(
-          npc,
-          conditionContext: ConditionContext.empty,
-          consumesOnType: null,
-        );
+    final provider = modifiers ?? skillModifiers(npc);
     return calculateStealth(
       skillState(Skill.thieving).skillLevel,
       thievingStealthBonus: provider.thievingStealth(actionId: npc.id.localId),
@@ -3861,11 +3845,7 @@ class GlobalState {
 
   /// Returns the doubling chance percentage (0-100) for the given action.
   double displayDoublingChance(SkillAction action) {
-    final modifiers = createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = skillModifiers(action);
     return (action.doublingChance(modifiers) * 100).clamp(0, 100);
   }
 
@@ -3875,11 +3855,7 @@ class GlobalState {
   /// The recipe's mastery adds its 0.6% per level through
   /// `successfulCookChance` (a mastery level bonus in the data).
   double cookingSuccessChance(CookingAction recipe) {
-    final modifiers = createActionModifierProvider(
-      recipe,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = skillModifiers(recipe);
     final chance =
         70.0 + modifiers.successfulCookChance(actionId: recipe.id.localId);
     return chance.clamp(0.0, 100.0 + modifiers.cookingSuccessCap);
@@ -3890,11 +3866,7 @@ class GlobalState {
   /// a recipe without one.
   double cookingPerfectChance(CookingAction recipe) {
     if (recipe.perfectCookId == null) return 0;
-    final modifiers = createActionModifierProvider(
-      recipe,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = skillModifiers(recipe);
     return modifiers
         .perfectCookChance(
           actionId: recipe.id.localId,
@@ -3908,11 +3880,7 @@ class GlobalState {
   /// `Cooking.getRecipePassiveCookingInterval`): five times the modified
   /// interval, scaled by `passiveCookingInterval`, at least 250ms.
   Tick passiveCookingTicks(CookingAction recipe) {
-    final modifiers = createActionModifierProvider(
-      recipe,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = skillModifiers(recipe);
     final ticks =
         meanDurationWithModifiers(recipe) *
         5 *
@@ -3923,11 +3891,7 @@ class GlobalState {
   /// Returns the preservation chance percentage (0–100) for the given action,
   /// already capped by the skill preservation cap modifier.
   double displayPreservationChance(SkillAction action) {
-    final modifiers = createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = skillModifiers(action);
     final chance = modifiers.skillPreservationChance(
       skillId: action.skill.id,
       actionId: action.id.localId,
@@ -3946,11 +3910,7 @@ class GlobalState {
       selection,
       masteryLevel: actionSt.masteryLevel,
     );
-    final modifiers = createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = skillModifiers(action);
     final flatProductBonus = modifiers
         .flatBasePrimaryProductQuantity(
           skillId: action.skill.id,
@@ -3977,15 +3937,8 @@ class GlobalState {
 
   /// [ticks] of [action] after interval modifiers: percentages first, then
   /// flat ones, at least 1 tick.
-  int _modifiedTicks(SkillAction action, int ticks) => intervalWithModifiers(
-    action,
-    ticks,
-    createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty, // Skill action, no combat.
-      consumesOnType: null,
-    ),
-  );
+  int _modifiedTicks(SkillAction action, int ticks) =>
+      intervalWithModifiers(action, ticks, skillModifiers(action));
 
   /// [baseTicks], one roll of [action]'s duration, with skillInterval (and
   /// Cartography's intervals) and flatSkillInterval applied: at least one
@@ -4182,12 +4135,7 @@ class GlobalState {
     final ticks = intervalWithModifiers(
       action,
       ticksFromDuration(action.meanDuration),
-      modifiers ??
-          createActionModifierProvider(
-            action,
-            conditionContext: ConditionContext.empty,
-            consumesOnType: null,
-          ),
+      modifiers ?? skillModifiers(action),
     );
     return ticks * msPerTick / 1000;
   }
@@ -8106,11 +8054,7 @@ class GlobalState {
   ) {
     final base = modifier.costForLevel(currentLevel);
     if (base == null) return null;
-    final percent = createActionModifierProvider(
-      constellation,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    ).astrologyModifierCost;
+    final percent = skillModifiers(constellation).astrologyModifierCost;
     return max(1, (base * (1 + percent / 100)).floor());
   }
 
@@ -8240,11 +8184,7 @@ class GlobalState {
   /// (`freeBonfires`, not for abyssal logs) or [bonfireLogCost] logs are in
   /// the bank.
   bool canLightBonfire(FiremakingAction action) {
-    final modifiers = createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = skillModifiers(action);
     if (_bonfireIsFree(action, modifiers)) return true;
     final logItem = registries.items.byId(action.logId);
     return inventory.countOfItem(logItem) >= bonfireLogCost;
@@ -8265,11 +8205,7 @@ class GlobalState {
     Random random,
   ) {
     _requireSkillUnlocked(Skill.firemaking);
-    final modifiers = createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = skillModifiers(action);
     final isFree = _bonfireIsFree(action, modifiers);
     final logItem = registries.items.byId(action.logId);
 
@@ -8404,14 +8340,7 @@ class GlobalState {
     final recipeId = registries.herblore.recipeIdForPotionItem(potion.id);
     final recipe = recipeId == null ? null : registries.herblore.byId(recipeId);
     if (recipe == null) return potion.potionCharges ?? 1;
-    return potionMaxCharges(
-      potion,
-      createActionModifierProvider(
-        recipe,
-        conditionContext: ConditionContext.empty,
-        consumesOnType: null,
-      ),
-    );
+    return potionMaxCharges(potion, skillModifiers(recipe));
   }
 
   /// The potion in use for [skillId], or null (Melvor:

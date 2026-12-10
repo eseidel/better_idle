@@ -31,7 +31,6 @@ import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/township_state.dart';
 import 'package:logic/src/types/health.dart';
 import 'package:logic/src/types/inventory.dart';
-import 'package:logic/src/types/modifier_provider.dart';
 import 'package:logic/src/types/statistics.dart';
 import 'package:logic/src/types/stunned.dart';
 import 'package:logic/src/types/time_away.dart';
@@ -396,11 +395,7 @@ class RateOracle {
     SkillAction action,
   ) {
     final selection = state.actionState(action.id).recipeSelection(action);
-    final modifiers = state.createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = state.skillModifiers(action);
     final multiplier = action.expectedPrimaryMultiplier(modifiers);
     final result = <MelvorId, double>{};
     for (final drop in state.registries.drops.allDropsForAction(

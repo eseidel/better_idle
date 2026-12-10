@@ -394,14 +394,7 @@ class _AreaChances extends StatelessWidget {
     final state = context.state;
     // What a catch can be, with the player's modifiers, as the tick loop
     // rolls it.
-    final chances = fishingCatchChances(
-      action,
-      state.createActionModifierProvider(
-        action,
-        conditionContext: ConditionContext.empty, // UI display only.
-        consumesOnType: null,
-      ),
-    );
+    final chances = fishingCatchChances(action, state.skillModifiers(action));
     final parts = <String>[
       'Fish: ${percentToString(chances.fish)}',
       if (chances.junk > 0) 'Junk: ${percentToString(chances.junk)}',
