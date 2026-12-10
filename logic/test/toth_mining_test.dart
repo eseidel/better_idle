@@ -173,5 +173,55 @@ void main() {
     test('base-game data has no superior gem table', () {
       expect(testDrops.randomSuperiorGems, isNull);
     });
+
+    test('item doubling never doubles a superior gem', () {
+      final onyx = rock(throne, 'melvorTotH:Onyx');
+      final inventory = mine(
+        throne,
+        onyx,
+        0.05,
+        modifiers: {'skillItemDoublingChance': 100},
+      );
+      // The rock's own product (Onyx, itself a superior gem) doubles; the
+      // superior gem found does not.
+      expect(count(inventory, superiorGemIds), onyx.baseQuantity * 2 + 1);
+    });
+  });
+
+  group('gem doubling and extra gems', () {
+    Set<MelvorId> baseGems() => {
+      for (final entry in (testDrops.randomGems as DropTable).entries)
+        entry.itemID,
+    };
+
+    test('item doubling doubles a random gem', () {
+      final copper = testRegistries.miningAction('Copper');
+      final inventory = mine(
+        testRegistries,
+        copper,
+        0.005,
+        modifiers: {'skillItemDoublingChance': 100},
+      );
+      expect(count(inventory, baseGems()), 2);
+    });
+
+    test('Mole + Octopus finds another gem with each gem', () {
+      final copper = testRegistries.miningAction('Copper');
+      final inventory = mine(
+        testRegistries,
+        copper,
+        0.005,
+        modifiers: {'summoningSynergy_4_5': 100},
+      );
+      expect(count(inventory, baseGems()), 2);
+      // No gem, no extra gem.
+      final none = mine(
+        testRegistries,
+        copper,
+        0.5,
+        modifiers: {'summoningSynergy_4_5': 100},
+      );
+      expect(count(none, baseGems()), 0);
+    });
   });
 }
