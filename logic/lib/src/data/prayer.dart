@@ -1,0 +1,151 @@
+import 'dart:math';
+
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/types/modifier.dart';
+import 'package:meta/meta.dart';
+
+/// Which set of prayers a prayer belongs to.
+///
+/// Only prayers from one book may be active at once (Melvor's
+/// `Player.togglePrayer` rejects mixing them).
+enum PrayerBook {
+  /// The base game's prayers, paid for with prayer points.
+  standard,
+
+  /// Into the Abyss's unholy prayers, which need unholy gear to use and scale
+  /// with the player's unholy marks.
+  unholy,
+
+  /// Into the Abyss's abyssal prayers, paid for with soul points.
+  abyssal,
+}
+
+/// A prayer the player can activate in combat for a stream of modifiers,
+/// paid for with prayer points.
+@immutable
+class Prayer {
+  const Prayer({
+    required this.id,
+    required this.name,
+    required this.level,
+    this.media,
+    this.abyssalLevel = 0,
+    this.pointsPerPlayer = 0,
+    this.pointsPerEnemy = 0,
+    this.pointsPerRegen = 0,
+    this.modifiers = const ModifierDataSet([]),
+    this.enemyModifiers = const ModifierDataSet([]),
+    this.book = PrayerBook.standard,
+  });
+
+  factory Prayer.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    ModifierDataSet parseModifiers(String key) {
+      final modifiers = json[key] as Map<String, dynamic>?;
+      return modifiers == null
+          ? const ModifierDataSet([])
+          : ModifierDataSet.fromJson(modifiers, namespace: namespace);
+    }
+
+    final book = json['isAbyssal'] == true
+        ? PrayerBook.abyssal
+        : json['isUnholy'] == true
+        ? PrayerBook.unholy
+        : PrayerBook.standard;
+    return Prayer(
+      id: MelvorId.fromJsonWithNamespace(
+        json['id'] as String,
+        defaultNamespace: namespace,
+      ),
+      name: json['name'] as String,
+      media: (json['media'] as String?)?.split('?').first,
+      level: json['level'] as int,
+      abyssalLevel: json['abyssalLevel'] as int? ?? 0,
+      pointsPerPlayer: json['pointsPerPlayer'] as int? ?? 0,
+      pointsPerEnemy: json['pointsPerEnemy'] as int? ?? 0,
+      pointsPerRegen: json['pointsPerRegen'] as int? ?? 0,
+      modifiers: parseModifiers('modifiers'),
+      enemyModifiers: parseModifiers('enemyModifiers'),
+      book: book,
+    );
+  }
+
+  /// Protect Item keeps the player's gear on death. The `freeProtectItem`
+  /// modifier makes it cost nothing.
+  static const protectItemId = MelvorId('melvorF:Protect_Item');
+
+  final MelvorId id;
+  final String name;
+  final String? media;
+
+  /// Prayer level needed to activate it.
+  final int level;
+
+  /// Abyssal Prayer level needed to activate it; 0 when there is none.
+  final int abyssalLevel;
+
+  /// Points spent each time the player attacks.
+  final int pointsPerPlayer;
+
+  /// Points spent each time the enemy attacks the player.
+  final int pointsPerEnemy;
+
+  /// Points spent each time the player regenerates hitpoints.
+  final int pointsPerRegen;
+
+  /// Modifiers given to the player while the prayer is active.
+  final ModifierDataSet modifiers;
+
+  /// Modifiers given to the enemy while the prayer is active.
+  final ModifierDataSet enemyModifiers;
+
+  final PrayerBook book;
+
+  /// Whether this prayer is Protect Item.
+  bool get isProtectItem => id == protectItemId;
+
+  /// The largest of the three per-event costs, before modifiers.
+  ///
+  /// Melvor keeps a prayer on only while the player can pay this
+  /// (`Player.computePrayerMaxCost`).
+  int get baseMaxCost =>
+      max(pointsPerPlayer, max(pointsPerEnemy, pointsPerRegen));
+
+  /// Whether using this prayer trains Prayer: only prayers paid for on the
+  /// player's attack do (`Player.rewardForDamage`).
+  bool get grantsXp => pointsPerPlayer > 0;
+}
+
+/// Every prayer in the loaded data.
+@immutable
+class PrayerRegistry {
+  PrayerRegistry(List<Prayer> prayers)
+    : all = List.unmodifiable(_byUnlockLevel(prayers)),
+      _byId = {for (final prayer in prayers) prayer.id: prayer};
+
+  const PrayerRegistry.empty() : all = const [], _byId = const {};
+
+  /// Every prayer, ordered by the level that unlocks it.
+  final List<Prayer> all;
+  final Map<MelvorId, Prayer> _byId;
+
+  /// Returns the prayer with [id], or throws if there is none.
+  Prayer byId(MelvorId id) =>
+      _byId[id] ?? (throw StateError('Missing prayer with id: $id'));
+
+  /// Returns the prayer with [id], or null if there is none.
+  Prayer? maybeById(MelvorId id) => _byId[id];
+
+  static List<Prayer> _byUnlockLevel(List<Prayer> prayers) =>
+      [...prayers]..sort(
+        (a, b) => a.abyssalLevel != b.abyssalLevel
+            ? a.abyssalLevel.compareTo(b.abyssalLevel)
+            : a.level.compareTo(b.level),
+      );
+
+  /// Prayers from [book], ordered by unlock level.
+  List<Prayer> inBook(PrayerBook book) =>
+      all.where((p) => p.book == book).toList();
+}
