@@ -5283,6 +5283,7 @@ class GlobalState {
     final token = rollMasteryToken(
       registries,
       Skill.farming,
+      realm: crop.placement.realm,
       unlockedActions: newState.unlockedActionsCount(Skill.farming),
       modifiers: modifiers,
       random: random,
@@ -6745,16 +6746,23 @@ class AgilityBuildCosts {
   final Map<MelvorId, int> items;
 }
 
-/// Rolls [skill]'s mastery token for one completed action, or null when
-/// none drops. The chance grows with [unlockedActions] and offItemChance;
-/// flatMasteryTokens adds tokens to a drop (Melvor: `rollForMasteryTokens`).
+/// Rolls [skill]'s mastery token for one completed action in [realm], or
+/// null when none drops. The chance grows with [unlockedActions] and
+/// offItemChance; flatMasteryTokens adds tokens to a drop (Melvor:
+/// `rollForMasteryTokens`).
+///
+/// Melvor rolls the tokens of the action's realm (`masteryTokens.get(
+/// action.realm)`). Every token item in the data belongs to the Melvor
+/// realm, so abyssal and eternal actions roll none.
 ItemStack? rollMasteryToken(
   Registries registries,
   Skill skill, {
+  required Realm realm,
   required int unlockedActions,
   required ModifierAccessors modifiers,
   required Random random,
 }) {
+  if (realm != Realm.melvor) return null;
   final drop = registries.drops.masteryTokenForSkill(skill);
   if (drop == null) return null;
   final token = drop.rollWithContext(
