@@ -346,6 +346,70 @@ void main() {
     });
   });
 
+  // BANE_EVENT_START_TEXT: "This event will lock all Combat content until
+  // it is either finished, you die, or ended by you".
+  group('combat lock', () {
+    test('no other fight starts while the event runs', () {
+      final state = stateWith(eventAt());
+      expect(state.isCombatLockedByEvent, isTrue);
+      final chicken = testRegistries.combat.monsterById(_chicken);
+      expect(
+        () => state.startAction(chicken, random: Random(0)),
+        throwsStateError,
+      );
+      final coop = testRegistries.combat.dungeons.byId(
+        const MelvorId('melvorD:Chicken_Coop'),
+      );
+      expect(
+        () => state.startDungeon(coop, random: Random(0)),
+        throwsStateError,
+      );
+      // Re-entering the event dungeon would restart the event.
+      expect(
+        () => state
+            .meetingEntryRequirementsOf(eventDungeon)
+            .startDungeon(eventDungeon, random: Random(0)),
+        throwsStateError,
+      );
+      final undead = testRegistries.strongholds.byId(
+        const MelvorId('melvorF:StrongholdOfTheUndead'),
+      );
+      expect(
+        () => state
+            .meetingEntryRequirementsOf(undead)
+            .startStronghold(undead, random: Random(0)),
+        throwsStateError,
+      );
+      expect(
+        () => state.startSlayerAreaCombat(
+          area: wasteland,
+          monster: testRegistries.combat.monsterById(
+            wasteland.monsterIds.first,
+          ),
+          random: Random(0),
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('the event areas can still be fought', () {
+      final started = stateWith(
+        eventAt(),
+      ).startCombatEventArea(wasteland, random: Random(0));
+      expect(started.activeActivity, isA<CombatActivity>());
+    });
+
+    test('stopping the event lifts the lock', () {
+      final state = stateWith(eventAt()).stopCombatEvent();
+      expect(state.isCombatLockedByEvent, isFalse);
+      final chicken = testRegistries.combat.monsterById(_chicken);
+      expect(
+        state.startAction(chicken, random: Random(0)).activeActivity,
+        isA<CombatActivity>(),
+      );
+    });
+  });
+
   group('stopping', () {
     test('stopping the event ends it and leaves its fight', () {
       final state = stateWith(
@@ -358,12 +422,8 @@ void main() {
     });
 
     test('stopping the event leaves other activities running', () {
-      final chickenCoop = testRegistries.combat.dungeons.byId(
-        const MelvorId('melvorD:Chicken_Coop'),
-      );
-      final state = stateWith(
-        eventAt(),
-      ).startDungeon(chickenCoop, random: Random(0));
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final state = stateWith(eventAt()).startAction(tree, random: Random(0));
       final stopped = state.stopCombatEvent();
       expect(stopped.combatEvent, isNull);
       expect(stopped.activeActivity, isNotNull);
