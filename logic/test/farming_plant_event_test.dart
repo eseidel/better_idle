@@ -113,7 +113,8 @@ void main() {
     final gloomgrowth = registries.items.byId(
       const MelvorId('melvorItA:Gloomgrowth_Potion_I'),
     );
-    // Gloomgrowth I holds one charge, so spending it uses up a bottle.
+    // Selecting drinks one of the two bottles. Gloomgrowth I holds one
+    // charge, so spending it drinks the other (auto-reuse).
     int bottlesLeft(GlobalState state) =>
         state.inventory.countOfItem(gloomgrowth);
 
@@ -130,7 +131,7 @@ void main() {
       return state.plantCrop(plotFor(state, categoryId), crop, Random(0));
     }
 
-    expect(bottlesLeft(plant(allotment)), 1);
-    expect(bottlesLeft(plant(FarmingRegistry.treeCategory)), 2);
+    expect(bottlesLeft(plant(allotment)), 0);
+    expect(bottlesLeft(plant(FarmingRegistry.treeCategory)), 1);
   });
 }

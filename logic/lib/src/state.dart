@@ -6778,7 +6778,7 @@ class GlobalState {
         if ((state.plotStates[plotId]?.isEmpty ?? true) &&
             state.unmetLevelRequirement(crop) == null &&
             state.hasSeedsFor(crop)) {
-          state = state.plantCrop(plotId, crop);
+          state = state.plantCrop(plotId, crop, random);
         }
       }
     }
