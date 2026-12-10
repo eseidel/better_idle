@@ -226,6 +226,10 @@ const _stormsnap = MelvorId('melvorF:Stormsnap');
 /// areas (Player.computeRangedMaxHit).
 const _slayerCrossbow = MelvorId('melvorF:Slayer_Crossbow');
 
+/// The Obsidian Cape, whose defence bonuses Melvor hardcodes
+/// (Player.getMeleeDefenceBonus and getRangedDefenceBonus).
+const _obsidianCape = MelvorId('melvorD:Obsidian_Cape');
+
 /// The effective level for magic evasion: 30% Defence plus 70% Magic
 /// (Character.computeEvasion).
 int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
@@ -421,6 +425,8 @@ class PlayerCombatStats extends Stats {
         _ => false,
       },
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
+      wearsObsidianCape:
+          state.equipment.gearInSlot(EquipmentSlot.cape)?.id == _obsidianCape,
       enemyMagicLevel: conditionContext.enemyMagicLevel,
       enemyAttackType: conditionContext.enemyAttackType,
       enemyHpPercent: conditionContext.enemyHpPercent,
@@ -483,6 +489,9 @@ class PlayerCombatStats extends Stats {
   /// max hits count abyssal Magic only with [spellAddsAbyssalMagic].
   /// [defenceAbyssalLevel] is the abyssal Defence level whatever the damage
   /// type, which the per-abyssal-level defence bonuses read.
+  ///
+  /// [wearsObsidianCape] adds the Defence level to the melee defence bonus
+  /// and the Ranged level to the ranged one.
   factory PlayerCombatStats.compute({
     required MonsterLevels levels,
     required AttackStyle attackStyle,
@@ -497,6 +506,7 @@ class PlayerCombatStats extends Stats {
     bool inSlayerArea = false,
     double attackIntervalScale = 1,
     Item? weapon,
+    bool wearsObsidianCape = false,
     int? enemyMagicLevel,
     CombatType? enemyAttackType,
     int? enemyHpPercent,
@@ -519,10 +529,10 @@ class PlayerCombatStats extends Stats {
         effective(Skill.attack, levels.attack) + (abyssal?.attack ?? 0);
     final strengthLevel =
         effective(Skill.strength, levels.strength) + (abyssal?.strength ?? 0);
-    final defenceLevel =
-        effective(Skill.defence, levels.defense) + (abyssal?.defense ?? 0);
-    final rangedLevel =
-        effective(Skill.ranged, levels.ranged) + (abyssal?.ranged ?? 0);
+    final plainDefenceLevel = effective(Skill.defence, levels.defense);
+    final defenceLevel = plainDefenceLevel + (abyssal?.defense ?? 0);
+    final plainRangedLevel = effective(Skill.ranged, levels.ranged);
+    final rangedLevel = plainRangedLevel + (abyssal?.ranged ?? 0);
     final plainMagicLevel = effective(Skill.magic, levels.magic);
     final magicLevel = plainMagicLevel + (abyssal?.magic ?? 0);
 
@@ -856,14 +866,16 @@ class PlayerCombatStats extends Stats {
                   .toInt());
 
     // Player.getMelee/RangedDefenceBonus: defence bonus per point of
-    // resistance.
+    // resistance, and the Obsidian Cape's Defence and Ranged levels (hidden
+    // levels included, abyssal not).
     final resistancePoints = resistance.clamp(0, 95);
     final meleeEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: effectiveDefence,
       bonus:
           bonuses.flatMeleeDefenceBonus +
           bonuses.flatMeleeDefenceBonusBasedOnResistance * resistancePoints +
-          bonuses.flatMeleeDefenceBonusPerAbyssalLevel * defenceAbyssalLevel,
+          bonuses.flatMeleeDefenceBonusPerAbyssalLevel * defenceAbyssalLevel +
+          (wearsObsidianCape ? plainDefenceLevel : 0),
       modifier: evasion + bonuses.meleeEvasion,
     );
 
@@ -872,7 +884,8 @@ class PlayerCombatStats extends Stats {
       bonus:
           bonuses.flatRangedDefenceBonus +
           bonuses.flatRangedDefenceBonusBasedOnResistance * resistancePoints +
-          bonuses.flatRangedDefenceBonusPerAbyssalLevel * defenceAbyssalLevel,
+          bonuses.flatRangedDefenceBonusPerAbyssalLevel * defenceAbyssalLevel +
+          (wearsObsidianCape ? plainRangedLevel : 0),
       modifier: evasion + bonuses.rangedEvasion,
     );
 
