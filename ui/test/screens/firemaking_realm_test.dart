@@ -47,7 +47,7 @@ void main() {
     expect(find.text('Firemaking Abyssal XP Bonus: 3%'), findsOneWidget);
 
     await t.tap(find.text('Select Log').first);
-    expect(find.text('5670 Abyssal XP'), findsOneWidget);
+    expect(find.text('5,670 Abyssal XP'), findsOneWidget);
     expect(find.text('+3% Bonfire Abyssal XP'), findsOneWidget);
     expect(find.text(' Abyssal Level 5'), findsOneWidget);
   });

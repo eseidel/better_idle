@@ -149,7 +149,7 @@ void main() {
         const away = Duration(hours: 2);
         final stepped = resumes(state, away, batch: false, runs: 30);
         final batched = resumes(state, away, batch: true, runs: 30);
-        int fmAbyssalXp(ResumeOutcome o) =>
+        double fmAbyssalXp(ResumeOutcome o) =>
             o.after.skillState(Skill.firemaking).abyssalXp;
         expect(
           stepped.first.after.skillState(Skill.firemaking).abyssalXp,

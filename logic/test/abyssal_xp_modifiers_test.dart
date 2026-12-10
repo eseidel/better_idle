@@ -91,6 +91,19 @@ void main() {
       );
     });
 
+    // Skill.modifyAbyssalXP multiplies without rounding: +3% of 664 is
+    // 683.92, not 684.
+    test('keeps a fractional abyssal XP modifier', () {
+      final abyssRune = actionNamed<RunecraftingAction>(
+        Skill.runecrafting,
+        'melvorItA:Abyss_Rune',
+      );
+      expect(
+        xpFor(abyssRune, ringWithModifier('abyssalSkillXP', 3)).abyssalXp,
+        closeTo(664 * 1.03, 1e-9),
+      );
+    });
+
     test('leaves an abyssal staff alone', () {
       final staff = actionNamed<RunecraftingAction>(
         Skill.runecrafting,
@@ -140,7 +153,11 @@ void main() {
         ringWithModifier('woodcuttingAXPAddedAsFiremakingAXP', 10),
       );
       expect(state.skillState(Skill.woodcutting).abyssalXp, greaterThan(0));
-      expect(state.skillState(Skill.firemaking).abyssalXp, 120);
+      // 10% of 1204 is 120.4, kept fractional (Skill.addAbyssalXP).
+      expect(
+        state.skillState(Skill.firemaking).abyssalXp,
+        closeTo(120.4, 1e-9),
+      );
     });
 
     test('nothing without the modifier', () {

@@ -852,7 +852,7 @@ class XpPerAction {
     required this.xp,
     required this.masteryXp,
     required this.masteryPoolXp,
-    this.abyssalXp = 0,
+    this.abyssalXp = 0.0,
   });
 
   /// Skill XP, fractional like Melvor's (`Skill.addXP` after
@@ -866,8 +866,9 @@ class XpPerAction {
   /// [masteryPoolXpForMasteryXp]).
   final double masteryPoolXp;
 
-  /// Abyssal XP, granted by abyssal and eternal actions.
-  final int abyssalXp;
+  /// Abyssal XP, granted by abyssal and eternal actions. Fractional, like
+  /// Melvor's (`Skill.addAbyssalXP` after `Skill.modifyAbyssalXP`).
+  final double abyssalXp;
 }
 
 /// The XP of a junk catch: 1 skill XP before the XP modifiers and no
@@ -993,7 +994,7 @@ void _grantCorruptionXp(
 /// bonfireBonusAXP / 100)`) and for a rune by runecraftingBaseAXPForRunes
 /// (`Runecrafting.actionAbyssalXP`), then by its abyssal XP modifiers
 /// (`Skill.modifyAbyssalXP`).
-int _abyssalXpPerAction(
+double _abyssalXpPerAction(
   GlobalState state,
   SkillAction action,
   ModifierAccessors modifiers,
@@ -1007,7 +1008,7 @@ int _abyssalXpPerAction(
     base *= 1 + modifiers.runecraftingBaseAXPForRunes / 100;
   }
   final modifier = abyssalXpModifierPercent(modifiers, action.skill);
-  return max(0, (base * (1 + modifier / 100)).round());
+  return max(0, base * (1 + modifier / 100));
 }
 
 /// Fishing mastery's percent chance to double the fish again

@@ -47,6 +47,16 @@ void main() {
       expect(abyssalLevelForXp(1 << 40), intoTheAbyssAbyssalLevelCap);
     });
 
+    // Fractional abyssal XP summed one grant at a time can land a float
+    // rounding short of a level, as with skill XP.
+    test('abyssal levels count XP within levelXpTolerance', () {
+      final start = startXpForAbyssalLevel(2);
+      expect(abyssalLevelForXp(start - 1e-9), 2);
+      expect(virtualAbyssalLevelForXp(start - 1e-9), 2);
+      expect(abyssalLevelForXp(start - 0.5), 1);
+      expect(abyssalLevelForXp(start + 0.4), 2);
+    });
+
     // Skill.virtualLevel / virtualAbyssalLevel (skill.js): the level the XP
     // has earned with no cap, shown with the showVirtualLevels setting.
     test('virtual levels follow the curve past the caps', () {

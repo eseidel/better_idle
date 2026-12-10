@@ -129,7 +129,8 @@ void main() {
 
     expect(after.equipment.summonCountInSlot(EquipmentSlot.summon1), 9);
     final summoning = after.skillState(Skill.summoning);
-    expect(summoning.abyssalXp, startXpForAbyssalLevel(5) + 313);
+    // 312.5, kept fractional (Skill.addAbyssalXP doesn't round).
+    expect(summoning.abyssalXp, startXpForAbyssalLevel(5) + 312.5);
     expect(summoning.xp, startXpForLevel(99), reason: 'no base XP');
   });
 

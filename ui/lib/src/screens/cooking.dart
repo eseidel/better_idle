@@ -924,12 +924,7 @@ class _RecipeCard extends StatelessWidget {
                           children: [
                             const SkillImage(skill: Skill.cooking, size: 14),
                             const SizedBox(width: 4),
-                            Text(
-                              perAction.abyssalXp > 0
-                                  ? '${perAction.abyssalXp} Abyssal XP'
-                                  : '${fractionalNumberString(perAction.xp)}'
-                                        ' Skill XP',
-                            ),
+                            Text(xpPerActionLabel(perAction)),
                           ],
                         ),
                         if (healsFor != null) ...[

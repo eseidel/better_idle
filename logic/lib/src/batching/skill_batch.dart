@@ -550,7 +550,7 @@ class _BatchPlan {
 
   /// Firemaking abyssal XP each completion earns from
   /// `woodcuttingAXPAddedAsFiremakingAXP` (Woodcutting.actionRewards).
-  final int firemakingAbyssalXp;
+  final double firemakingAbyssalXp;
   final List<(MelvorId, double)> marks;
   final List<(MelvorId, double)> pets;
 
@@ -1061,7 +1061,7 @@ class _BatchPlan {
             action.placement.abyssalXp * fmAbyssalPercent / 100,
             modifiers,
           )
-        : 0;
+        : 0.0;
 
     // Stop one short of every event that changes the rates; the event's
     // completion is stepped.
