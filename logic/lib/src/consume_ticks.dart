@@ -810,8 +810,7 @@ XpPerAction _xpPerAction(
   }
   // runecraftingBaseXPForRunes scales the recipe's base XP, before the other
   // XP modifiers, for runes only (Runecrafting.actionXP).
-  if (action is RunecraftingAction &&
-      state.registries.runecrafting.isRune(action.productId)) {
+  if (action is RunecraftingAction && action.makesRunes) {
     base *= 1.0 + modifiers.runecraftingBaseXPForRunes / 100.0;
   }
   // Abyssal actions grant no normal XP.
@@ -836,7 +835,8 @@ XpPerAction _xpPerAction(
 /// The abyssal XP one completion of [action] grants: its base abyssal XP,
 /// raised by a burning bonfire's abyssal XP bonus for Firemaking
 /// (`Firemaking.actionRewards`: `baseAbyssalExperience * (1 +
-/// bonfireBonusAXP / 100)`), then by its abyssal XP modifiers
+/// bonfireBonusAXP / 100)`) and for a rune by runecraftingBaseAXPForRunes
+/// (`Runecrafting.actionAbyssalXP`), then by its abyssal XP modifiers
 /// (`Skill.modifyAbyssalXP`).
 int _abyssalXpPerAction(
   GlobalState state,
@@ -847,6 +847,9 @@ int _abyssalXpPerAction(
   if (base == 0) return 0;
   if (action.skill == Skill.firemaking && state.bonfire.isActive) {
     base *= 1 + state.bonfire.abyssalXpBonus / 100;
+  }
+  if (action is RunecraftingAction && action.makesRunes) {
+    base *= 1 + modifiers.runecraftingBaseAXPForRunes / 100;
   }
   final modifier = abyssalXpModifierPercent(modifiers, action.skill);
   return max(0, (base * (1 + modifier / 100)).round());
@@ -1685,15 +1688,13 @@ bool completeAction(
 
   builder.addActionXp(action, perAction);
 
-  // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
   if (action.skill == Skill.woodcutting) {
-    final wcToFmPct = modifierProvider.woodcuttingXPAddedAsFiremakingXP;
-    if (wcToFmPct > 0) {
-      final fmXp = (perAction.xp * wcToFmPct / 100.0).round();
-      if (fmXp > 0) {
-        builder.addSkillXp(Skill.firemaking, fmXp);
-      }
-    }
+    _addWoodcuttingXpToFiremaking(
+      builder,
+      action,
+      modifierProvider,
+      woodcuttingXp: perAction.xp,
+    );
   }
 
   if (action is FiremakingAction) {
@@ -2164,21 +2165,49 @@ void _completeSecondaryWoodcutting(
 
   // Grant scaled XP and mastery
   final perAction = _xpPerActionCached(builder, secondaryAction, modifiers);
-  final scaledXp = perAction.xp * mAction;
   builder.addActionXp(secondaryAction, perAction, times: mAction);
-
-  // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
-  final wcToFmPct = modifiers.woodcuttingXPAddedAsFiremakingXP;
-  if (wcToFmPct > 0) {
-    final fmXp = (scaledXp * wcToFmPct / 100.0).round();
-    if (fmXp > 0) {
-      builder.addSkillXp(Skill.firemaking, fmXp);
-    }
-  }
+  _addWoodcuttingXpToFiremaking(
+    builder,
+    secondaryAction,
+    modifiers,
+    woodcuttingXp: perAction.xp * mAction,
+    times: mAction,
+  );
 
   // Roll for summoning mark discovery on secondary tree
   _rollMarkDiscovery(builder, secondaryAction, random);
   _onActionCompleted(builder, secondaryAction, random);
+}
+
+/// The share of cutting [tree] [times] that Firemaking also earns
+/// (Melvor: `Woodcutting.actionRewards`):
+///
+/// - woodcuttingXPAddedAsFiremakingXP: that percent of the [woodcuttingXp]
+///   earned.
+/// - woodcuttingAXPAddedAsFiremakingAXP: that percent of the tree's base
+///   abyssal XP, as Firemaking abyssal XP after Firemaking's abyssal XP
+///   modifiers.
+void _addWoodcuttingXpToFiremaking(
+  StateUpdateBuilder builder,
+  SkillAction tree,
+  ModifierAccessors modifiers, {
+  required int woodcuttingXp,
+  int times = 1,
+}) {
+  final xpPercent = modifiers.woodcuttingXPAddedAsFiremakingXP;
+  if (xpPercent > 0) {
+    final fmXp = (woodcuttingXp * xpPercent / 100.0).round();
+    if (fmXp > 0) builder.addSkillXp(Skill.firemaking, fmXp);
+  }
+  final abyssalPercent = modifiers.woodcuttingAXPAddedAsFiremakingAXP;
+  final baseAbyssalXp = tree.placement.abyssalXp;
+  if (abyssalPercent > 0 && baseAbyssalXp > 0) {
+    builder.addModifiedSkillAbyssalXp(
+      Skill.firemaking,
+      baseAbyssalXp * times * abyssalPercent / 100,
+      modifiers,
+    );
+  }
 }
 
 /// Restarts the action if it can repeat, otherwise stops with the

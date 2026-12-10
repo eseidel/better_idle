@@ -42,6 +42,9 @@ class RunecraftingCategory {
   final Realm realm;
 }
 
+/// The subcategory of every rune recipe, Melvor's and abyssal.
+const _runesSubcategory = MelvorId('melvorF:Runes');
+
 /// A runecrafting action parsed from Melvor data.
 ///
 /// Runecrafting actions consume rune essence and produce runes, staves,
@@ -106,6 +109,11 @@ class RunecraftingAction extends SkillAction with ArtisanMasteryTime {
           : null,
     );
   }
+
+  /// Whether this recipe makes runes (any rune, not only elemental and
+  /// combination ones), for the modifiers on rune XP (Melvor:
+  /// `Runecrafting.isMakingRunes`, the Runes subcategory).
+  bool get makesRunes => subcategoryIds.contains(_runesSubcategory);
 
   /// The Melvor product ID (e.g., "melvorD:Air_Rune").
   final MelvorId productId;
