@@ -1372,3 +1372,16 @@ class ClaimMasteryTokensAction extends ReduxAction<GlobalState> {
     return state.claimMasteryTokens(skill, actual);
   }
 }
+
+/// Unlocks a skill tree node, if it can be unlocked now.
+class UnlockSkillTreeNodeAction extends ReduxAction<GlobalState> {
+  UnlockSkillTreeNodeAction({required this.tree, required this.node});
+  final SkillTree tree;
+  final SkillTreeNode node;
+
+  @override
+  GlobalState? reduce() {
+    if (state.cannotUnlockSkillTreeNodeReason(tree, node) != null) return null;
+    return state.unlockSkillTreeNode(tree, node);
+  }
+}
