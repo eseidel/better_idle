@@ -18,8 +18,6 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
-import 'package:logic/src/agility_state.dart';
-import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/consume_ticks.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
@@ -34,6 +32,7 @@ import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/township_state.dart';
 import 'package:logic/src/types/health.dart';
 import 'package:logic/src/types/inventory.dart';
+import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/statistics.dart';
 import 'package:logic/src/types/stunned.dart';
 import 'package:logic/src/types/time_away.dart';
@@ -48,10 +47,14 @@ import 'package:meta/meta.dart';
 /// values. So are astrology and the agility courses, which the strategic
 /// layer's investments change: every projection that buys a constellation
 /// level makes its own copy, and comparing those by identity re-measured
-/// three of every four rates in planning. The other collections that build
-/// modifiers (gear, pets, potions, summoning) are compared by identity,
-/// since solver states share them until one changes. An identity miss only
-/// costs a re-measurement, never a wrong answer. Township is not in the
+/// three of every four rates in planning. Each key holds only the
+/// constellation levels, obstacles and pillars whose modifiers can touch
+/// the action's skill (any unscoped modifier counts), so building a
+/// Firemaking obstacle doesn't re-measure Woodcutting. The other
+/// collections that build modifiers (gear, pets, potions, summoning) are
+/// compared by identity, since solver states share them until one
+/// changes. An identity miss only costs a re-measurement, never a wrong
+/// answer. Township is not in the
 /// key: a measurement runs without it, and its income is added
 /// analytically.
 @immutable
@@ -67,8 +70,8 @@ class RateKey {
       ),
       poolCheckpoints = _poolCheckpointsReached(state, action.skill),
       shopPurchases = _purchasesFor(state, action.skill),
-      astrology = _astrologyKey(state.astrology),
-      courses = _coursesKey(state.agility),
+      astrology = _astrologyKey(state, action.skill),
+      courses = _coursesKey(state, action.skill),
       _identities = [
         state.equipment.gearSlots,
         state.unlockedPets,
@@ -82,19 +85,62 @@ class RateKey {
   /// What each agility course has built, as a value.
   final String courses;
 
-  // Each state's value key, worked out once per instance.
-  static final _astrologyKeys = Expando<String>();
-  static final _coursesKeys = Expando<String>();
+  // Each state's value key for a skill, worked out once per instance.
+  static final _astrologyKeys = Expando<Map<Skill, String>>();
+  static final _coursesKeys = Expando<Map<Skill, String>>();
 
-  static String _astrologyKey(AstrologyState astrology) =>
-      _astrologyKeys[astrology] ??= jsonEncode(astrology.toJson());
+  /// The constellation modifier levels bought that can touch [skill].
+  static String _astrologyKey(GlobalState state, Skill skill) =>
+      (_astrologyKeys[state.astrology] ??= {})[skill] ??= [
+        for (final MapEntry(key: id, value: levels)
+            in state.astrology.constellationStates.entries)
+          if (state.registries.astrology.byId(id) case final constellation?)
+            for (final type in AstrologyModifierType.values)
+              for (final (i, modifier)
+                  in constellation.modifiersOf(type).indexed)
+                if (levels.levelFor(type, i) case final level
+                    when level > 0 &&
+                        (modifier.conditionalModifiers.isNotEmpty ||
+                            _canTouch(modifier.modifiers, skill)))
+                  '${id.localId}/${type.name}/$i=$level',
+      ].join(',');
 
-  static String _coursesKey(AgilityState agility) =>
-      _coursesKeys[agility] ??= jsonEncode({
-        for (final MapEntry(key: realm, value: course)
-            in agility.courses.entries)
-          realm.id.toJson(): course.toJson(),
-      });
+  /// The active obstacles and pillars in each course that can touch
+  /// [skill], or every course whole for Agility itself (an obstacle's own
+  /// rewards depend on the course around it).
+  static String _coursesKey(GlobalState state, Skill skill) =>
+      (_coursesKeys[state.agility] ??= {})[skill] ??= skill == Skill.agility
+      ? jsonEncode({
+          for (final MapEntry(key: realm, value: course)
+              in state.agility.courses.entries)
+            realm.id.toJson(): course.toJson(),
+        })
+      : [
+          for (final MapEntry(key: realm, value: course)
+              in state.agility.courses.entries) ...[
+            for (var slot = 0; slot < course.activeObstacleCount; slot++)
+              if (state.registries.agility.byId(
+                    course.obstacleInSlot(slot)!.localId,
+                  )
+                  case final obstacle?
+                  when _canTouch(obstacle.modifiers, skill))
+                '${realm.id.localId}/$slot=${obstacle.id.localId}',
+            for (final MapEntry(key: slot, value: id) in course.pillars.entries)
+              if (course.isPillarActive(
+                slot,
+                state.registries.agility.courseForRealm(realm),
+              ))
+                if (state.registries.agility.pillarById(id) case final pillar?
+                    when _canTouch(pillar.modifiers, skill))
+                  '${realm.id.localId}/pillar$slot=${id.localId}',
+          ],
+        ].join(',');
+
+  /// Whether any of [modifiers] can apply to [skill]: one scoped to no
+  /// skill counts, since it may apply to every skill.
+  static bool _canTouch(ModifierDataSet modifiers, Skill skill) => modifiers
+      .modifiers
+      .any((m) => m.entries.any((e) => e.appliesToSkill(skill.id)));
 
   final ActionId actionId;
   final int? recipeIndex;
