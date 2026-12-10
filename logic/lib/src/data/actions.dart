@@ -5,6 +5,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/fishing.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/data/mining.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/recipe.dart';
@@ -385,9 +386,13 @@ class DropsRegistry {
     this.randomJewelry,
     this.fishingJunk,
     this.fishingSpecialByRealm = const {},
+    this.modifierItems = const ModifierItemScopes.empty(),
   });
 
   final Map<Skill, List<Droppable>> _skillDrops;
+
+  /// The items the item-granting modifiers name, by skill.
+  final ModifierItemScopes modifierItems;
 
   /// The global random gem table, rolled by mining swings and by the
   /// additionalRandomGemChance modifier.

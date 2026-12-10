@@ -9,6 +9,7 @@ import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/data/pets.dart';
 import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/readables.dart';
@@ -1842,6 +1843,7 @@ DropsRegistry buildDropsRegistry(
     randomJewelry: randomJewelry,
     fishingJunk: fishingJunk,
     fishingSpecialByRealm: fishingSpecial,
+    modifierItems: ModifierItemScopes.fromData(dataFiles),
   );
 }
 
