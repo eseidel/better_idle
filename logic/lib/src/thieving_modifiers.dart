@@ -31,6 +31,9 @@ int thievingCurrencyReward(
 /// How the Leprechaun synergies shape one successful pickpocket
 /// (Thieving.actionRewards, thieving2.js).
 ///
+/// - Abyssal Leprechaun + Devil rolls `ABYSSAL_LEPRECHAUN_DEVIL_TABLE`: 50%
+///   double Abyssal Pieces, 35% four times the items, 15% neither Abyssal
+///   Pieces nor items. It takes the place of Leprechaun + Devil.
 /// - Leprechaun + Devil rolls `LEPRECHAUN_DEVIL_TABLE`: 50% double gold,
 ///   35% four times the items, 15% neither gold nor items.
 /// - Ent + Leprechaun on the Lumberjack: no gold, but that many Bird Nests.
@@ -41,6 +44,8 @@ class PickpocketRewards {
   const PickpocketRewards({
     this.givesGold = true,
     this.goldMultiplier = 1,
+    this.givesAbyssalPieces = true,
+    this.abyssalPiecesMultiplier = 1,
     this.givesItems = true,
     this.itemMultiplier = 1,
     this.baseQuantityBonus = 0,
@@ -48,7 +53,7 @@ class PickpocketRewards {
   });
 
   /// Rolls the synergies in [modifiers] for pickpocketing [action]. Draws
-  /// from [random] only with Leprechaun + Devil active.
+  /// from [random] only with a Devil synergy active.
   factory PickpocketRewards.roll(
     ModifierAccessors modifiers,
     ThievingAction action,
@@ -56,17 +61,29 @@ class PickpocketRewards {
   ) {
     var givesGold = true;
     var goldMultiplier = 1;
+    var givesAbyssalPieces = true;
+    var abyssalPiecesMultiplier = 1;
     var givesItems = true;
     var itemMultiplier = 1;
-    if (modifiers.summoningSynergyLeprechaunDevil > 0) {
+    final abyssalDevil = modifiers.summoningSynergyAbyssalLeprechaunDevil > 0;
+    if (abyssalDevil || modifiers.summoningSynergyLeprechaunDevil > 0) {
+      // Both tables weigh 50 / 35 / 15.
       final roll = random.nextInt(100);
       if (roll < 50) {
-        goldMultiplier = 2;
+        if (abyssalDevil) {
+          abyssalPiecesMultiplier = 2;
+        } else {
+          goldMultiplier = 2;
+        }
       } else if (roll < 85) {
         itemMultiplier = 4;
       } else {
-        givesGold = false;
         givesItems = false;
+        if (abyssalDevil) {
+          givesAbyssalPieces = false;
+        } else {
+          givesGold = false;
+        }
       }
     }
     final id = action.id.localId;
@@ -79,6 +96,8 @@ class PickpocketRewards {
     return PickpocketRewards(
       givesGold: givesGold,
       goldMultiplier: goldMultiplier,
+      givesAbyssalPieces: givesAbyssalPieces,
+      abyssalPiecesMultiplier: abyssalPiecesMultiplier,
       givesItems: givesItems,
       itemMultiplier: itemMultiplier,
       baseQuantityBonus: fisherman ? 2 : 0,
@@ -91,6 +110,16 @@ class PickpocketRewards {
 
   final bool givesGold;
   final int goldMultiplier;
+  final bool givesAbyssalPieces;
+  final int abyssalPiecesMultiplier;
+
+  /// What the NPC's [currency] drop is multiplied by: 0 when it isn't
+  /// given at all.
+  int currencyMultiplier(Currency currency) => switch (currency) {
+    Currency.gp => givesGold ? goldMultiplier : 0,
+    Currency.abyssalPieces => givesAbyssalPieces ? abyssalPiecesMultiplier : 0,
+    _ => 1,
+  };
 
   /// Whether the NPC's drops (common, area, NPC unique and general rares)
   /// roll at all.
@@ -140,6 +169,10 @@ class ThievingLootResult {
 /// - Otherwise `flatAdditionalThievingCommonDropQuantity` adds to its count.
 /// - `thievingMinerRandomBarChance` adds a random bar to the Miner's drop.
 /// - `thievingFarmerHerbSackChance` adds a Herb Sack to Bob the Farmer's drop.
+/// - `flatDrakeNestsFromThievingTreant` adds to a Shadow Drake Nest from the
+///   Blighted Treant.
+/// - `randomBarThievingWitheringRuinsChance` adds a random abyssal bar to a
+///   drop in the Withering Ruins.
 ///
 /// Each roll only consumes randomness when its chance applies, so a run
 /// without the modifiers keeps its random sequence.
@@ -156,7 +189,15 @@ ThievingLootResult applyThievingLoot(
     if (!builder.addInventory(bonus)) allAdded = false;
   }
 
-  ItemStack? item = stack;
+  final id = action.id.localId;
+  var dropped = stack;
+  final drakeNests = modifiers.flatDrakeNestsFromThievingTreant;
+  if (drakeNests > 0 &&
+      id == blightedTreantNpcId &&
+      stack.item.id == shadowDrakeNestItemId) {
+    dropped = ItemStack(stack.item, count: stack.count + drakeNests);
+  }
+  ItemStack? item = dropped;
   // Asked for, and paid in, the drop's own sale currency.
   final currency = stack.item.sellsForCurrency;
   final autoSell = modifiers.thievingAutoSellPrice(currency: currency);
@@ -175,11 +216,10 @@ ThievingLootResult applyThievingLoot(
   } else {
     final extra = modifiers.flatAdditionalThievingCommonDropQuantity;
     if (extra != 0) {
-      item = ItemStack(stack.item, count: max(1, stack.count + extra));
+      item = ItemStack(dropped.item, count: max(1, dropped.count + extra));
     }
   }
 
-  final id = action.id.localId;
   if (id == minerNpcId &&
       _rollPercent(random, modifiers.thievingMinerRandomBarChance)) {
     final bars = registries.smithing.bars;
@@ -193,6 +233,17 @@ ThievingLootResult applyThievingLoot(
   if (id == farmerNpcId &&
       _rollPercent(random, modifiers.thievingFarmerHerbSackChance)) {
     give(ItemStack(registries.items.byId(herbSackItemId), count: 1));
+  }
+  final abyssalBars = registries.smithing.abyssalBars;
+  if (action.area.id == witheringRuinsAreaId &&
+      abyssalBars.isNotEmpty &&
+      _rollPercent(random, modifiers.randomBarThievingWitheringRuinsChance)) {
+    give(
+      ItemStack(
+        registries.items.byId(abyssalBars[random.nextInt(abyssalBars.length)]),
+        count: 1,
+      ),
+    );
   }
   return ThievingLootResult(item: item, allAdded: allAdded);
 }

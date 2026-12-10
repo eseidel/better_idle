@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -42,9 +44,18 @@ class PlotState {
   int get compostApplied =>
       compostItems.fold(0, (sum, item) => sum + (item.compostValue ?? 0));
 
-  /// Harvest bonus percentage applied (e.g., 10 for +10% harvest quantity).
+  /// Harvest bonus percentage applied (e.g., 20 for +20% harvest quantity).
+  ///
+  /// Melvor's plot holds one compost item, the one with the highest harvest
+  /// bonus, so the bonus applies once however many were used
+  /// (Farming.compostPlot).
   int get harvestBonusApplied =>
-      compostItems.fold(0, (sum, item) => sum + (item.harvestBonus ?? 0));
+      compostItems.fold(0, (best, item) => max(best, item.harvestBonus ?? 0));
+
+  /// Whether this plot's compost turns off the seeds a harvest gives back
+  /// (`disableSeedRefund`, Farming.harvestPlot).
+  bool get disablesSeedRefund =>
+      compostItems.any((item) => item.disablesSeedRefund);
 
   /// Returns true if this plot is empty.
   bool get isEmpty => cropId == null;

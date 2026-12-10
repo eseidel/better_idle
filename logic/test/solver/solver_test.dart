@@ -3795,4 +3795,19 @@ void main() {
       expect(formatted, contains('Provenance:'));
     });
   });
+
+  test('feeds Herblore from thieving drops once Thieving is high enough '
+      '(#744)', () {
+    // Bird Nests Potion takes Garum Herb (the Merchant, Thieving 31) and
+    // Potato Seeds (Bob the Farmer, 39); neither is a recipe output.
+    final thief = GlobalState.empty(
+      testRegistries,
+    ).addSkillXp(Skill.thieving, startXpForLevel(39));
+    final result = solve(thief, const ReachSkillLevelGoal(Skill.herblore, 3));
+    expect(
+      result,
+      isA<SolverSuccess>(),
+      reason: result is SolverFailed ? result.failure.reason : null,
+    );
+  });
 }

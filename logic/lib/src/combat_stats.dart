@@ -236,6 +236,56 @@ const _stormsnap = MelvorId('melvorF:Stormsnap');
 int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
     (defenceLevel * 0.3 + magicLevel * 0.7).floor();
 
+/// The player's max hit percent modifiers beyond `maxHit`, the attack
+/// type's and the combat triangle's (Player.getMaxHitModifier and
+/// Character.getMaxHitModifier).
+///
+/// Always: `meleeAccuracyMaxHitPer8Strength` per 8 Strength levels for
+/// melee, `maxHitBasedOnPrayerCost` percent of [activePrayerCost], and
+/// `magicMaxHitWithActivePrayer` for magic while praying. In a fight
+/// ([inFight]): `maxHitBasedOnTargetResistance` per point of the enemy's
+/// gear resistance, `maxHitBasedOnResistance` per point of the player's
+/// own, and `maxHitBasedOnTargetCurrentHitpoints` per percent of the
+/// enemy's hit points left.
+num _playerMaxHitModifier(
+  ModifierAccessors bonuses, {
+  required CombatType attackType,
+  required int strengthLevel,
+  required bool hasActivePrayer,
+  required int activePrayerCost,
+  required bool inFight,
+  required int? enemyHpPercent,
+  required EquipmentStats? enemyEquipment,
+  required ({DamageType type, num value}) ownResistance,
+}) {
+  num modifier =
+      (activePrayerCost * bonuses.maxHitBasedOnPrayerCost / 100).floor() +
+      switch (attackType) {
+        CombatType.melee =>
+          bonuses.meleeAccuracyMaxHitPer8Strength * (strengthLevel ~/ 8),
+        CombatType.magic when hasActivePrayer =>
+          bonuses.magicMaxHitWithActivePrayer,
+        _ => 0,
+      };
+  if (!inFight) return modifier;
+  if (enemyEquipment != null) {
+    for (final type in DamageType.values) {
+      modifier +=
+          bonuses.damageTypeModifier('maxHitBasedOnTargetResistance', type) *
+          enemyEquipment.resistance(type);
+    }
+  }
+  modifier +=
+      bonuses.damageTypeModifier(
+        'maxHitBasedOnResistance',
+        ownResistance.type,
+      ) *
+      ownResistance.value;
+  modifier +=
+      bonuses.maxHitBasedOnTargetCurrentHitpoints * (enemyHpPercent ?? 100);
+  return modifier;
+}
+
 /// Computed player combat stats based on skill levels and equipment.
 ///
 /// Uses Melvor-style formulas to calculate max hit, accuracy, evasion, etc.
@@ -269,14 +319,20 @@ class PlayerCombatStats extends Stats {
   /// [conditionContext] provides combat state for conditional modifiers
   /// (e.g. bonus damage when enemy HP < 50%). Pass [ConditionContext.empty]
   /// when no combat is active.
+  ///
+  /// A caller that already has the player's combat [modifiers] for
+  /// [conditionContext], or their [maxPlayerHp], passes them so they are
+  /// not built again.
   factory PlayerCombatStats.fromState(
     GlobalState state, {
     required ConditionContext conditionContext,
+    ModifierProvider? modifiers,
+    int? maxPlayerHp,
   }) {
     // Create modifier provider for combat-relevant modifiers
-    final bonuses = state.createCombatModifierProvider(
-      conditionContext: conditionContext,
-    );
+    final bonuses =
+        modifiers ??
+        state.createCombatModifierProvider(conditionContext: conditionContext);
     int level(Skill skill) => state.skillState(skill).skillLevel;
     final isMagic = state.attackStyle.combatType == CombatType.magic;
     final damageTypes = state.registries.damageTypes;
@@ -309,9 +365,21 @@ class PlayerCombatStats extends Stats {
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
       enemyMagicLevel: conditionContext.enemyMagicLevel,
       enemyAttackType: conditionContext.enemyAttackType,
-      hitpointsPercent: state.playerHpPercent,
+      enemyHpPercent: conditionContext.enemyHpPercent,
+      enemyEquipment: conditionContext.enemyEquipment,
+      hitpointsPercent: state.playerHpPercentGiven(
+        maxPlayerHp ?? state.maxPlayerHp,
+      ),
       isFightingBoss: conditionContext.isFightingBoss,
       hasActivePrayer: state.activePrayers.isNotEmpty,
+      activePrayerCost: state.activePrayers.fold(
+        0,
+        (sum, prayer) =>
+            sum +
+            prayer.pointsPerEnemy +
+            prayer.pointsPerPlayer +
+            prayer.pointsPerRegen,
+      ),
       enemyDamageType: enemyDamageType == null
           ? null
           : damageTypes[enemyDamageType],
@@ -335,9 +403,12 @@ class PlayerCombatStats extends Stats {
   /// raid halves it, RaidPlayer.modifyAttackInterval). [weapon] and
   /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
   /// depend on them; [enemyAttackType] (null out of a fight) the max hit
-  /// bonuses against a combat style. [hitpointsPercent] (0 to 100) scales
+  /// and evasion bonuses against a combat style, and with it
+  /// [enemyHpPercent] and the enemy's gear stats ([enemyEquipment]) the
+  /// other in-fight max hit modifiers. [hitpointsPercent] (0 to 100) scales
   /// evasion under `globalEvasionHPScaling`. [isFightingBoss] and
-  /// [hasActivePrayer] gate flat resistance bonuses.
+  /// [hasActivePrayer] gate flat resistance bonuses; [activePrayerCost] is
+  /// the active prayers' points per enemy, player and regen together.
   ///
   /// [damageReduction] is resistance to [enemyDamageType], the damage the
   /// enemy deals (Normal out of a fight), or all of it when the player's
@@ -360,6 +431,9 @@ class PlayerCombatStats extends Stats {
     Item? weapon,
     int? enemyMagicLevel,
     CombatType? enemyAttackType,
+    int? enemyHpPercent,
+    EquipmentStats? enemyEquipment,
+    int activePrayerCost = 0,
     double hitpointsPercent = 100,
     bool isFightingBoss = false,
     bool hasActivePrayer = false,
@@ -394,6 +468,40 @@ class PlayerCombatStats extends Stats {
       subcategoryIds: attackSpell?.categories,
     );
 
+    // --- Damage Reduction ---
+    // Character.computeResistance for the enemy's damage type: flat
+    // resistance (gear included, plus Player.modifyResistance's gated
+    // bonuses) scaled by the percent modifier, halved by halveResistance,
+    // capped at the type's cap. A player immune to the enemy's damage type
+    // resists all of it. The per-attack-type and slayer task flat bonuses
+    // join in damageReductionAgainst.
+    final against = enemyDamageType ?? DamageTypeDefinition.normal;
+    num resistanceModifier(String name) =>
+        bonuses.damageTypeModifier(name, against.type);
+    final isTwoHanded = weapon?.isTwoHanded ?? false;
+    final flatResistance =
+        resistanceModifier('flatResistance') +
+        resistanceModifier('flatResistancePer30Defence') *
+            (defenceLevel ~/ 30) +
+        (isFightingBoss
+            ? resistanceModifier('flatResistanceAgainstBosses')
+            : 0) +
+        (attackStyle.combatType == CombatType.magic && isTwoHanded
+            ? resistanceModifier('flatResistanceWithMagic2HWeapon')
+            : 0) +
+        (hasActivePrayer
+            ? resistanceModifier('flatResistanceWithActivePrayer')
+            : 0);
+    // Melvor halves on any nonzero value (the Palladium Zephyte Ring's is
+    // -1).
+    final resistanceMultiplier =
+        (1 + resistanceModifier('resistance') / 100) *
+        (resistanceModifier('halveResistance') != 0 ? 0.5 : 1);
+    final resistance = flatResistance * resistanceMultiplier;
+    final damageReduction = immuneToEnemy
+        ? 1.0
+        : against.reductionFor(resistance);
+
     // --- Attack Speed ---
     // Base attack speed comes from weapon (equipmentAttackSpeed) or 4000ms
     // if unarmed. Equipment can modify this via attackInterval (percentage)
@@ -417,9 +525,7 @@ class PlayerCombatStats extends Stats {
     // per-attack-interval bonuses count each 100ms of attack interval, twice
     // over for a two-handed weapon.
     final intervalSteps =
-        (attackSpeed * 1000).round() ~/
-        100 *
-        (weapon?.isTwoHanded ?? false ? 2 : 1);
+        (attackSpeed * 1000).round() ~/ 100 * (isTwoHanded ? 2 : 1);
 
     // Character.getMaxHitModifier: in a fight, a style's max hit against
     // another counts three times against that style.
@@ -497,7 +603,23 @@ class PlayerCombatStats extends Stats {
     // scaled by _numberMultiplier when parsed).
     var maxHit = baseMaxHit;
     if (allowDamageModifiers) {
-      maxHit = (maxHit * (1 + maxHitPercent / 100)).floor();
+      final percent =
+          maxHitPercent +
+          _playerMaxHitModifier(
+            bonuses,
+            attackType: attackStyle.combatType,
+            strengthLevel: strengthLevel,
+            hasActivePrayer: hasActivePrayer,
+            activePrayerCost: activePrayerCost,
+            inFight: enemyAttackType != null,
+            enemyHpPercent: enemyHpPercent,
+            enemyEquipment: enemyEquipment,
+            ownResistance: (
+              type: against.type,
+              value: resistance.clamp(0, against.resistanceCap),
+            ),
+          );
+      maxHit = (maxHit * (1 + percent / 100)).floor();
       maxHit += flatMaxHit.toInt();
     }
 
@@ -545,40 +667,6 @@ class PlayerCombatStats extends Stats {
     }
     minHit = minHit.clamp(1, maxHit);
 
-    // --- Damage Reduction ---
-    // Character.computeResistance for the enemy's damage type: flat
-    // resistance (gear included, plus Player.modifyResistance's gated
-    // bonuses) scaled by the percent modifier, halved by halveResistance,
-    // capped at the type's cap. A player immune to the enemy's damage type
-    // resists all of it. The per-attack-type and slayer task flat bonuses
-    // join in damageReductionAgainst.
-    final against = enemyDamageType ?? DamageTypeDefinition.normal;
-    num resistanceModifier(String name) =>
-        bonuses.damageTypeModifier(name, against.type);
-    final isTwoHanded = weapon?.isTwoHanded ?? false;
-    final flatResistance =
-        resistanceModifier('flatResistance') +
-        resistanceModifier('flatResistancePer30Defence') *
-            (defenceLevel ~/ 30) +
-        (isFightingBoss
-            ? resistanceModifier('flatResistanceAgainstBosses')
-            : 0) +
-        (attackStyle.combatType == CombatType.magic && isTwoHanded
-            ? resistanceModifier('flatResistanceWithMagic2HWeapon')
-            : 0) +
-        (hasActivePrayer
-            ? resistanceModifier('flatResistanceWithActivePrayer')
-            : 0);
-    // Melvor halves on any nonzero value (the Palladium Zephyte Ring's is
-    // -1).
-    final resistanceMultiplier =
-        (1 + resistanceModifier('resistance') / 100) *
-        (resistanceModifier('halveResistance') != 0 ? 0.5 : 1);
-    final resistance = flatResistance * resistanceMultiplier;
-    final damageReduction = immuneToEnemy
-        ? 1.0
-        : against.reductionFor(resistance);
-
     // --- Accuracy Rating ---
     // Formula: floor((EffectiveLevel + 9) * (BaseAccuracyBonus + 64) * (1 + Mod/100))
     final int accuracyLevel;
@@ -602,7 +690,11 @@ class PlayerCombatStats extends Stats {
           accuracyBonus = (accuracyBonus * (1 + bonuses.slashAttackBonus / 100))
               .floor();
         }
-        accuracyModifier = bonuses.meleeAccuracyRating;
+        // Player.getAccuracyModifier and Character.getAccuracyModifier.
+        accuracyModifier =
+            bonuses.meleeAccuracyRating +
+            bonuses.meleeAccuracyMaxHitPer8Strength * (strengthLevel ~/ 8) +
+            (isTwoHanded ? bonuses.meleeAccuracyRatingWith2H : 0);
       case CombatType.ranged:
         accuracyLevel = rangedLevel;
         accuracyBonus =
@@ -639,7 +731,18 @@ class PlayerCombatStats extends Stats {
     // Formula: floor((EffLevel + 9) * (Bonus + 64) * (1 + Mod/100)), with
     // the global evasion modifier added to each (getEvasionModifiers).
     final effectiveDefence = defenceLevel;
-    final evasion = bonuses.evasion;
+    // Character and Player.getEvasionModifiers: with a two-handed weapon,
+    // and in a fight against the enemy's attack type.
+    final evasion =
+        bonuses.evasion +
+        (isTwoHanded ? bonuses.evasionWith2HWeapon : 0) +
+        switch (enemyAttackType) {
+          // No data grants evasionAgainstMelee.
+          CombatType.melee => 0,
+          CombatType.ranged => bonuses.evasionAgainstRanged,
+          CombatType.magic => bonuses.evasionAgainstMagic,
+          null => 0,
+        };
 
     // Player.getMelee/RangedDefenceBonus: defence bonus per point of
     // resistance.
@@ -1351,6 +1454,14 @@ class CombatCalculator {
     return max(0, (damage * percent / 100 + flat).floor());
   }
 
+  /// Prayer points for one instance of [damage] the player takes
+  /// (Player.addPrayerPointsBasedOnDamage): `damageTakenAddedAsPrayerPoints`
+  /// ([modifier], in tenths of a percent) of the damage, rounded down.
+  static int prayerPointsForDamageTaken(int damage, num modifier) {
+    if (modifier <= 0 || damage <= 0) return 0;
+    return (damage * modifier / _numberMultiplier / 100).floor();
+  }
+
   /// Damage a player's hit of [baseDamage] deals to [target]: the combat
   /// [triangle]'s damage modifier, then the target's resistance, then
   /// [damageDealtPercent] (the attacker's damageDealt modifiers plus the
@@ -1485,8 +1596,15 @@ class CombatCalculator {
 PlayerCombatStats computePlayerStats(
   GlobalState state, {
   required ConditionContext conditionContext,
+  ModifierProvider? modifiers,
+  int? maxPlayerHp,
 }) {
-  return PlayerCombatStats.fromState(state, conditionContext: conditionContext);
+  return PlayerCombatStats.fromState(
+    state,
+    conditionContext: conditionContext,
+    modifiers: modifiers,
+    maxPlayerHp: maxPlayerHp,
+  );
 }
 
 /// The base combat XP an attack earns, before XP modifiers

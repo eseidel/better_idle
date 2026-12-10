@@ -216,6 +216,29 @@ Rates estimateRatesForAction(GlobalState state, ActionId actionId) {
   return RateOracle.of(state.registries).ratesFor(state, action);
 }
 
+/// [itemId] made per tick by [action] from [state], as an output or a drop,
+/// at its measured rates.
+double outputPerTick(GlobalState state, SkillAction action, MelvorId itemId) {
+  final rates = RateOracle.of(state.registries).ratesFor(state, action);
+  return rates.itemFlowsPerTick[itemId] ?? 0;
+}
+
+/// Completions of [action] to make [quantity] of [itemId]: by the recipe
+/// when it outputs the item, else at the measured rate (a drop, such as a
+/// herb from thieving). One per item when it makes none.
+int actionsToProduce(
+  GlobalState state,
+  SkillAction action,
+  MelvorId itemId,
+  int quantity,
+) {
+  final perAction =
+      action.recipe.outputs[itemId]?.toDouble() ??
+      outputPerTick(state, action, itemId) *
+          state.meanDurationWithModifiers(action);
+  return perAction > 0 ? (quantity / perAction).ceil() : quantity;
+}
+
 /// Ticks for [actionId] to make [quantity] more of [itemId] from [state], at
 /// its measured output rate; [infTicks] if it makes none.
 int ticksToProduce(

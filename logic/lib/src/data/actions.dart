@@ -337,18 +337,6 @@ class SkillAction extends Action implements Masterable {
   @override
   double get masteryActionTime => maxDuration.inSeconds.toDouble();
 
-  double expectedOutputPerTick(MelvorId itemId) {
-    return (recipe.outputs[itemId] ?? 0) /
-        ticksFromDuration(meanDuration).toDouble();
-  }
-
-  /// Returns how many times this action must run to produce [quantity] of
-  /// [itemId].
-  int actionsNeededForOutput(MelvorId itemId, int quantity) {
-    final outputsPerAction = recipe.outputs[itemId] ?? 1;
-    return (quantity / outputsPerAction).ceil();
-  }
-
   /// Function that returns drops for this action based on recipe selection.
   final List<Droppable> Function(SkillAction action, RecipeSelection selection)
   rewardsAtLevel;
@@ -403,6 +391,9 @@ class DropsRegistry {
     required this.randomGems,
     this.randomSuperiorGems,
     this.randomJewelry,
+    this.randomAbyssalGems,
+    this.randomFragments,
+    this.randomFiremakingOils,
     this.fishingJunk,
     this.fishingSpecialByRealm = const {},
     this.modifierItems = const ModifierItemScopes.empty(),
@@ -424,6 +415,20 @@ class DropsRegistry {
   /// The superior gem table Throne of the Herald's gem rocks roll, or null
   /// without that expansion.
   final DropTable? randomSuperiorGems;
+
+  /// Into the Abyss's random abyssal gem table, rolled by abyssal rocks and
+  /// the additionalRandomAbyssalGemChance modifiers, or null without that
+  /// expansion (Melvor: `game.randomAbyssalGemTable`).
+  final DropTable? randomAbyssalGems;
+
+  /// Into the Abyss's random fragment table, rolled by the
+  /// additionalRandomFragmentChance modifier (`game.randomFragmentTable`).
+  final DropTable? randomFragments;
+
+  /// Into the Abyss's random firemaking oil table, rolled by the
+  /// additionalRandomFiremakingOilChance modifier
+  /// (`game.randomFiremakingOilTable`).
+  final DropTable? randomFiremakingOils;
 
   /// The gem roll of a rock that the miningGemChance modifier boosts.
   late final MiningGemDrop miningGems = MiningGemDrop(randomGems);

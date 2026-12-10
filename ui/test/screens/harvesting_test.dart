@@ -84,4 +84,31 @@ void main() {
     );
     expect(find.textContaining('· ×2'), findsOneWidget);
   });
+
+  // #862: the page keeps its place across leaving it.
+  testScreen('remembers the scroll position in the vein list', (t) async {
+    await t.pumpRoute('/harvesting', harvester(await abyss(t)));
+    ScrollPosition position() => t.tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(SingleChildScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+
+    await t.tester.drag(
+      find.byType(SingleChildScrollView).first,
+      const Offset(0, -300),
+    );
+    await t.settle();
+    final offset = position().pixels;
+    expect(offset, greaterThan(0));
+
+    await t.goTo('/bank');
+    await t.goTo('/harvesting');
+    expect(position().pixels, offset);
+  }, size: const Size(400, 700));
 }

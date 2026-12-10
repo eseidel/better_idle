@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -1143,6 +1144,138 @@ void main() {
       // With every roll succeeding the token always drops.
       final (after, _) = atMastery(1).harvestCrop(plotId, _AlwaysRolls());
       expect(after.inventory.countOfItem(token.item), greaterThan(0));
+    });
+  });
+
+  // Into the Abyss's Abyssal Compost: +50% harvest, no seed refunds, and its
+  // Compost All cost is in Abyssal Pieces (item.js CompostItem,
+  // farming2.js Farming.harvestPlot and compostAllOnClick).
+  group('Abyssal Compost', () {
+    late FarmingCrop potatoes;
+    late FarmingCategory allotments;
+    late List<FarmingPlot> allotmentPlots;
+    late MelvorId plotId;
+    late Item abyssalCompost;
+    late Item weirdGloop;
+    late Registries abyss;
+
+    setUpAll(() async {
+      abyss = await loadCachedRegistries(expansions: {Expansion.intoTheAbyss});
+      allotments = abyss.farmingCategories.firstWhere(
+        (c) => c.name == 'Allotments',
+      );
+      potatoes = abyss.farming
+          .cropsForCategory(allotments.id)
+          .firstWhere((c) => c.unlockLevel == 1);
+      allotmentPlots = abyss.farming.plotsForCategory(allotments.id);
+      plotId = allotmentPlots.first.id;
+      abyssalCompost = abyss.items.byId(
+        const MelvorId('melvorItA:Abyssal_Compost'),
+      );
+      weirdGloop = abyss.items.byId(const MelvorId('melvorD:Weird_Gloop'));
+    });
+
+    test('parses its harvest bonus, seed refund flag and compost-all cost', () {
+      expect(abyssalCompost.harvestBonus, 50);
+      expect(abyssalCompost.disablesSeedRefund, isTrue);
+      expect(
+        abyssalCompost.compostAllCost,
+        const CurrencyStack(Currency.abyssalPieces, 2000),
+      );
+      // Weird Gloop's harvestBonus of 20 is +20%, and its Compost All cost
+      // is the 2,000 GP default.
+      expect(weirdGloop.harvestBonus, 20);
+      expect(weirdGloop.disablesSeedRefund, isFalse);
+      expect(weirdGloop.compostAllCost, const CurrencyStack(Currency.gp, 2000));
+    });
+
+    test('a plot with it gives no seeds back, even at mastery 99', () {
+      final seed = abyss.items.byId(potatoes.seedId);
+      // Mastery 99 gives a farmingSeedReturn of 8, so without the flag most
+      // harvests return seeds.
+      GlobalState planted(List<Item> compost) => GlobalState.test(
+        abyss,
+        actionStates: {
+          potatoes.id: ActionState(masteryXp: startXpForLevel(99)),
+        },
+        plotStates: {
+          plotId: PlotState(
+            cropId: potatoes.id,
+            growthTicksRemaining: 0,
+            compostItems: compost,
+          ),
+        },
+      );
+      int seedsFrom(GlobalState state, int randomSeed) {
+        final (after, _) = state.harvestCrop(plotId, Random(randomSeed));
+        return after.inventory.countOfItem(seed);
+      }
+
+      final fullCompost = testCompost(compostValue: 50);
+      final withRefund = [
+        for (var i = 0; i < 20; i++) seedsFrom(planted([fullCompost]), i),
+      ];
+      expect(withRefund.any((count) => count > 0), isTrue);
+
+      final abyssal = List.filled(10, abyssalCompost);
+      for (var i = 0; i < 20; i++) {
+        expect(seedsFrom(planted(abyssal), i), 0);
+      }
+    });
+
+    test('its harvest bonus applies once, however many were used', () {
+      // Melvor's plot holds one compost item (Farming.compostPlot).
+      final plot = PlotState(compostItems: List.filled(10, abyssalCompost));
+      expect(plot.compostApplied, 50);
+      expect(plot.harvestBonusApplied, 50);
+    });
+
+    test('Plant All with it costs 5,000 GP and 2,000 Abyssal Pieces', () {
+      final state = GlobalState.empty(abyss);
+      expect(state.plantAllCost(abyssalCompost).costs, const [
+        CurrencyStack(Currency.gp, 5000),
+        CurrencyStack(Currency.abyssalPieces, 2000),
+      ]);
+      // GP-priced compost adds to the GP cost.
+      expect(state.plantAllCost(weirdGloop).costs, const [
+        CurrencyStack(Currency.gp, 7000),
+      ]);
+      expect(state.plantAllCost(null).costs, const [
+        CurrencyStack(Currency.gp, 5000),
+      ]);
+    });
+
+    test('Plant All with it needs and spends the Abyssal Pieces', () {
+      final seed = abyss.items.byId(potatoes.seedId);
+      final base = GlobalState.empty(abyss);
+      GlobalState withCurrencies(Map<Currency, int> currencies) =>
+          base.copyWith(
+            currencies: currencies,
+            unlockedPlots: {
+              ...base.unlockedPlots,
+              for (final p in allotmentPlots) p.id,
+            },
+            inventory: Inventory.fromItems(abyss.items, [
+              ItemStack(seed, count: potatoes.seedCost * 20),
+              ItemStack(abyssalCompost, count: 200),
+            ]),
+          );
+      GlobalState? plantAll(GlobalState state) => state.plantAllCrops(
+        allotments.id,
+        potatoes,
+        abyssalCompost,
+        10,
+        Random(0),
+      );
+
+      expect(plantAll(withCurrencies({Currency.gp: 100000})), isNull);
+
+      final after = plantAll(
+        withCurrencies({Currency.gp: 6000, Currency.abyssalPieces: 2500}),
+      )!;
+      expect(after.gp, 1000);
+      expect(after.currency(Currency.abyssalPieces), 500);
+      expect(after.plotStates[plotId]!.disablesSeedRefund, isTrue);
     });
   });
 }

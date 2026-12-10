@@ -3,8 +3,13 @@
 /// Provides cached computation of best unlocked rates for both GP and XP goals.
 library;
 
+import 'dart:math';
+
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/solver/analysis/feasibility.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/core/solver_profile.dart';
 import 'package:logic/src/state.dart';
@@ -124,41 +129,13 @@ class RateCache {
   /// inputs can be supplied. The effective XP rate is capped by the slowest
   /// input supply chain.
   double? _computeProducerCapForAction(GlobalState state, SkillAction action) {
-    final registries = state.registries;
     double? minCap;
 
     for (final inputEntry in action.recipe.inputs.entries) {
       final inputItemId = inputEntry.key;
       final inputsPerAction = inputEntry.value;
 
-      // Find best producer for this input item
-      double bestProducerRate = 0;
-      for (final skill in Skill.values) {
-        final producerSkillLevel = state.skillState(skill).skillLevel;
-
-        for (final producer in registries.actionsForSkill(skill)) {
-          // Only non-consuming, unlocked producers
-          if (producer.recipe.inputs.isNotEmpty) continue;
-          if (producerSkillLevel < producer.unlockLevel) continue;
-
-          // Check if this action produces the needed item
-          final outputCount = producer.recipe.outputs[inputItemId];
-          if (outputCount == null || outputCount <= 0) continue;
-
-          // Calculate producer rate
-          final producerTicks = ticksFromDuration(
-            producer.meanDuration,
-          ).toDouble();
-          final modifier = state.shopDurationModifierForSkill(skill);
-          final effectiveTicks = producerTicks * (1.0 + modifier);
-          if (effectiveTicks <= 0) continue;
-
-          final itemsPerTick = outputCount / effectiveTicks;
-          if (itemsPerTick > bestProducerRate) {
-            bestProducerRate = itemsPerTick;
-          }
-        }
-      }
+      final bestProducerRate = _bestSupplyPerTick(state, inputItemId);
 
       if (bestProducerRate <= 0) {
         // No producer available - can't sustain this action
@@ -339,6 +316,24 @@ class RateCache {
     return RateResult(maxRate);
   }
 
+  /// The most of [itemId] per tick an unlocked action with no inputs of
+  /// its own makes, from its outputs or its drops (thieving the Merchant
+  /// makes Garum Herb), at measured rates; 0 if none does (#744).
+  double _bestSupplyPerTick(GlobalState state, MelvorId itemId) {
+    final oracle = RateOracle.of(state.registries);
+    var best = 0.0;
+    for (final producer in producersOf(state.registries, itemId)) {
+      if (producer.recipe.inputs.isNotEmpty) continue;
+      if (state.skillState(producer.skill).skillLevel < producer.unlockLevel) {
+        continue;
+      }
+      final perTick =
+          oracle.ratesFor(state, producer).itemFlowsPerTick[itemId] ?? 0;
+      best = max(best, perTick);
+    }
+    return best;
+  }
+
   /// Computes the sustainable XP rate for a consuming action.
   ///
   /// For a consuming action (e.g., burning logs, cooking fish), calculates:
@@ -350,49 +345,14 @@ class RateCache {
     GlobalState state,
     SkillAction consumeAction,
   ) {
-    final registries = state.registries;
-
     // Get the first input item (logs for firemaking, fish for cooking)
     if (consumeAction.recipe.inputs.isEmpty) return null;
     final inputItemId = consumeAction.recipe.inputs.keys.first;
     final inputsPerConsumeAction =
         consumeAction.recipe.inputs[inputItemId] ?? 1;
 
-    // Find the best unlocked producer for this input
-    double? bestProducerOutputPerTick;
-    double? bestProducerTicksPerAction;
-
-    for (final skill in Skill.values) {
-      final producerSkillLevel = state.skillState(skill).skillLevel;
-
-      for (final producer in registries.actionsForSkill(skill)) {
-        // Only non-consuming, unlocked producers
-        if (producer.recipe.inputs.isNotEmpty) continue;
-        if (producerSkillLevel < producer.unlockLevel) continue;
-
-        // Check if this action produces the needed item
-        final outputCount = producer.recipe.outputs[inputItemId];
-        if (outputCount == null || outputCount <= 0) continue;
-
-        // Calculate producer rate
-        final producerBaseTicks = ticksFromDuration(
-          producer.meanDuration,
-        ).toDouble();
-        final modifier = state.shopDurationModifierForSkill(skill);
-        final producerTicks = producerBaseTicks * (1.0 + modifier);
-        if (producerTicks <= 0) continue;
-
-        final outputPerTick = outputCount / producerTicks;
-        if (bestProducerOutputPerTick == null ||
-            outputPerTick > bestProducerOutputPerTick) {
-          bestProducerOutputPerTick = outputPerTick;
-          bestProducerTicksPerAction = producerTicks;
-        }
-      }
-    }
-
-    if (bestProducerOutputPerTick == null ||
-        bestProducerTicksPerAction == null) {
+    final bestProducerOutputPerTick = _bestSupplyPerTick(state, inputItemId);
+    if (bestProducerOutputPerTick <= 0) {
       return null; // No producer available
     }
 

@@ -32,6 +32,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
+import 'package:logic/src/solver/analysis/feasibility.dart';
 import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/unlock_boundaries.dart';
 import 'package:logic/src/solver/candidates/macro_candidate.dart';
@@ -653,21 +654,13 @@ List<ActionId> _findProducersForActionByRate(
   final inputs = action.recipe.inputsFor(selection);
   if (inputs.isEmpty) return [];
 
+  // One producer per input is enough: the fastest.
   final producers = <ActionId>[];
   for (final inputItemId in inputs.keys) {
-    // Find producers for this input
-    for (final s in summaries) {
-      if (!s.isUnlocked) continue;
-      if (s.hasInputs) continue; // Only non-consuming producers
-
-      final producerAction = registries.actionById(s.actionId);
-      if (producerAction is! SkillAction) continue;
-
-      if (producerAction.recipe.outputs.containsKey(inputItemId)) {
-        producers.add(s.actionId);
-        break; // One producer per input is enough
-      }
-    }
+    final candidates = _findProducersForItem(summaries, state, inputItemId);
+    if (candidates.isEmpty) continue;
+    sortProducersByOutputRate(candidates, inputItemId);
+    producers.add(candidates.first.actionId);
   }
   return producers;
 }
@@ -692,8 +685,8 @@ List<ActionSummary> _findProducersForItem(
     final action = registries.actionById(summary.actionId);
     if (action is! SkillAction) continue;
 
-    // Check if this action produces the item we need
-    if (action.recipe.outputs.containsKey(itemId)) {
+    // Check if this action produces the item we need (output or drop)
+    if (producesItem(registries, action, itemId)) {
       producers.add(summary);
     }
   }
@@ -898,7 +891,7 @@ class ProducerResolver {
   bool _producesItem(ActionId actionId, MelvorId itemId) {
     final action = _state.registries.actionById(actionId);
     if (action is! SkillAction) return false;
-    return action.recipe.outputs.containsKey(itemId);
+    return producesItem(_state.registries, action, itemId);
   }
 }
 
