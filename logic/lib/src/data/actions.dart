@@ -135,6 +135,42 @@ enum Skill {
   /// Returns true if this is a combat-related skill.
   bool get isCombatSkill => combatSkills.contains(this);
 
+  /// Whether this is a skill with its own level in Melvor.
+  ///
+  /// False for [combat] (groups monster actions) and [altMagic] (whose
+  /// actions train [magic]).
+  bool get hasLevel => this != combat && this != altMagic;
+
+  /// The skills that have their own level, in display order.
+  static final List<Skill> leveled = values.where((s) => s.hasLevel).toList();
+
+  /// Whether this skill's actions earn mastery. Alt. Magic actions don't
+  /// (altMagic.js `hasMastery`), and combat and Township have none.
+  bool get hasMastery => _masterySkills.contains(this);
+
+  static const Set<Skill> _masterySkills = {
+    Skill.farming,
+    Skill.woodcutting,
+    Skill.firemaking,
+    Skill.fishing,
+    Skill.cooking,
+    Skill.mining,
+    Skill.smithing,
+    Skill.thieving,
+    Skill.fletching,
+    Skill.crafting,
+    Skill.herblore,
+    Skill.runecrafting,
+    Skill.agility,
+    Skill.summoning,
+    Skill.astrology,
+  };
+
+  /// The skills whose actions earn mastery, in display order.
+  static final List<Skill> withMastery = values
+      .where((s) => s.hasMastery)
+      .toList();
+
   /// Returns the asset path for this skill's icon.
   String get assetPath {
     final lower = name.toLowerCase();
