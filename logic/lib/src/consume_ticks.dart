@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
-import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/passive_cooking.dart';
@@ -2142,11 +2141,7 @@ int _adjustedCombatCurrency(
         monsterHp: action.maxHp,
         random: random,
       );
-      final monsterHp = round.run(action.maxHp, (_) {
-        round
-          ..applicators(CombatSide.player, ApplicatorTrigger.startOfFight)
-          ..applicators(CombatSide.monster, ApplicatorTrigger.startOfFight);
-      });
+      final monsterHp = round.startFight(action.maxHp);
       currentCombat = CombatActionState(
         monsterId: action.id,
         monsterHp: monsterHp,
@@ -2402,11 +2397,7 @@ int _adjustedCombatCurrency(
 
   // Check if monster died
   if (monsterHp <= 0) {
-    round.run(monsterHp, (battle) {
-      battle
-        ..endFight()
-        ..removeAll(CombatSide.monster);
-    });
+    round.endFight(monsterHp);
     final carriedEffects = round.battle.state;
     // Detect dungeon/stronghold context early — it affects drop behavior.
     final seqContext = switch (builder.state.activeActivity) {

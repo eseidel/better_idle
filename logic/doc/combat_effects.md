@@ -152,8 +152,9 @@ then freezes back into `CombatEffectsState` and reports what the loop must
 act on: HP deltas, interrupted turns, and whether either side's effect
 modifiers changed.
 
-`CombatRound` (`lib/src/combat_effects/combat_round.dart`) is the loop's side
-of this: one per event, with lazy combatant views (`combatants.dart`) so a DoT
+`EffectRound` (`lib/src/combat_effects/effect_round.dart`) holds the event
+hooks any fight shares; `CombatRound` (`combat_round.dart`) is the main loop's
+subclass, one per event, with lazy combatant views (`combatants.dart`) so a DoT
 proc reads only what its behaviors ask for. A round with no effects and
 nothing that could apply one (no passive applicators) skips every hook, so
 fights without effects cost what they did.
