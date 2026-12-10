@@ -4533,6 +4533,20 @@ class GlobalState {
     return item.equipRequirements.where((req) => !req.isMet(this)).toList();
   }
 
+  /// Why [item] can't go in [slot] beside the gear already worn, or null
+  /// if it can (Player.equipItem, player.js): no worn item may conflict
+  /// with it ([Item.cantBeWornWith]), except one the equip takes off
+  /// (the item in [slot] or in the slots [item] also occupies).
+  String? equipConflictError(Item item, EquipmentSlot slot) {
+    final replaced = {slot, ...item.occupiesSlots};
+    for (final MapEntry(key: wornSlot, value: worn)
+        in equipment.gearSlots.entries) {
+      if (replaced.contains(wornSlot) || !item.cantBeWornWith(worn)) continue;
+      return 'Cannot equip ${item.name} with ${worn.name}';
+    }
+    return null;
+  }
+
   /// The dungeon or stronghold run in progress, or null.
   SequenceCombatContext? get _activeSequence => switch (activeActivity) {
     CombatActivity(:final context) when context is SequenceCombatContext =>
@@ -4616,7 +4630,8 @@ class GlobalState {
   /// For other items, removes one item from inventory and equips it.
   /// If there was an item in that slot, it's returned to inventory.
   /// Throws StateError if player doesn't have the item, doesn't meet
-  /// requirements, inventory is full when swapping, or equipment is locked
+  /// requirements, it can't be worn with other gear ([equipConflictError]),
+  /// inventory is full when swapping, or equipment is locked
   /// ([equipmentLockReason]).
   GlobalState equipGear(Item item, EquipmentSlot slot) {
     _checkEquipmentUnlocked();
@@ -4635,6 +4650,8 @@ class GlobalState {
     if (!canEquipGear(item)) {
       throw StateError('Cannot equip ${item.name}: requirements not met');
     }
+    final conflict = equipConflictError(item, slot);
+    if (conflict != null) throw StateError(conflict);
     final itemCount = inventory.countOfItem(item);
     if (itemCount < 1) {
       throw StateError('Cannot equip ${item.name}: not in inventory');

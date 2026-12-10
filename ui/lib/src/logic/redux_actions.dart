@@ -693,7 +693,8 @@ class EquipGearAction extends ReduxAction<GlobalState> {
 
   @override
   GlobalState? reduce() {
-    if (_rejected(state.gearSlotChangeError(slot, replacement: item))) {
+    if (_rejected(state.gearSlotChangeError(slot, replacement: item)) ||
+        _rejected(state.equipConflictError(item, slot))) {
       return null;
     }
     return state.equipGear(item, slot);
@@ -726,7 +727,8 @@ class QuickEquipAction extends ReduxAction<GlobalState> {
         return null;
       }
       final slot = item.validSlots.first;
-      if (_rejected(state.gearSlotChangeError(slot, replacement: item))) {
+      if (_rejected(state.gearSlotChangeError(slot, replacement: item)) ||
+          _rejected(state.equipConflictError(item, slot))) {
         return null;
       }
       return state.equipGear(item, slot);

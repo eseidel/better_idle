@@ -425,6 +425,7 @@ class Item {
     this.occupiesSlots = const <EquipmentSlot>[],
     this.ammoTypeRequired,
     this.equipRequirements = const [],
+    this.cantEquipWith = const [],
     this.potionCharges,
     this.potionTier,
     this.potionAction,
@@ -455,6 +456,7 @@ class Item {
     this.occupiesSlots = const <EquipmentSlot>[],
     this.ammoTypeRequired,
     this.equipRequirements = const [],
+    this.cantEquipWith = const [],
     this.potionCharges,
     this.potionTier,
     this.potionAction,
@@ -620,6 +622,13 @@ class Item {
           const <EquipmentSlot>[],
       ammoTypeRequired: json['ammoTypeRequired'] as String?,
       equipRequirements: equipRequirements,
+      cantEquipWith: [
+        for (final id in json['cantEquipWith'] as List<dynamic>? ?? const [])
+          MelvorId.fromJsonWithNamespace(
+            id as String,
+            defaultNamespace: namespace,
+          ),
+      ],
       potionCharges: potionCharges,
       potionTier: potionTier,
       potionAction: potionAction,
@@ -762,6 +771,16 @@ class Item {
   /// Requirements that must be met to equip this item.
   /// Empty list means no requirements.
   final List<ShopRequirement> equipRequirements;
+
+  /// Items this item can't be worn with, as its data lists them. The rule
+  /// goes both ways (item.js), see [cantBeWornWith].
+  final List<MelvorId> cantEquipWith;
+
+  /// Whether this item and [other] can't be worn at once: either lists the
+  /// other in its [cantEquipWith] (Melvor adds each item to the other's
+  /// list as it loads).
+  bool cantBeWornWith(Item other) =>
+      cantEquipWith.contains(other.id) || other.cantEquipWith.contains(id);
 
   /// Number of charges per potion. Null for non-potion items.
   /// Each charge is consumed on a skill action before the potion is depleted.
