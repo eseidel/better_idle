@@ -770,6 +770,8 @@ class ModifierProvider with ModifierAccessors {
           ...tablet.item.conditionalModifiers.where(gives),
       ...table.conditionalModifiersGiving(name),
       ...?activeSynergy?.conditionalModifiers.where(gives),
+      for (final prayer in activePrayers)
+        ...prayer.conditionalModifiersFor(unholyPrayerMultiplier).where(gives),
     ];
   }
 

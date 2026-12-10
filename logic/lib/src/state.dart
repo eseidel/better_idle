@@ -2642,8 +2642,8 @@ class GlobalState {
 
   /// The modifiers the player's side gives the monster they fight
   /// (Enemy.computeModifiers): worn gear, pets and item synergies, active
-  /// prayers, the summoning synergy, and the conditional ones of those
-  /// whose condition holds in [conditionContext].
+  /// prayers, the summoning synergy, and the conditional ones of gear,
+  /// synergies and prayers whose condition holds in [conditionContext].
   ///
   /// Not yet included: food, auroras, attack styles and game modes (no
   /// base-game data gives them enemy modifiers, or the game mode is
@@ -2652,9 +2652,11 @@ class GlobalState {
     final table = modifierTable;
     final synergy = _getActiveSynergy();
     final prayers = activePrayers;
+    final unholy = unholyPrayerMultiplier;
     final conditionals = [
       ...table.gearConditionalModifiers,
       ...?synergy?.conditionalModifiers,
+      for (final prayer in prayers) ...prayer.conditionalModifiersFor(unholy),
     ].where((conditional) => conditional.enemyModifiers != null);
     if (table.enemyModifiers.isEmpty &&
         synergy == null &&
@@ -2663,7 +2665,6 @@ class GlobalState {
       return EnemyModifiers.none;
     }
     final context = _withStateContext(conditionContext);
-    final unholy = unholyPrayerMultiplier;
     return EnemyModifiers.sum([
       ...table.enemyModifiers,
       for (final prayer in prayers)

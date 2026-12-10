@@ -4,6 +4,7 @@ import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
@@ -54,6 +55,7 @@ class Prayer {
     this.pointsPerRegen = 0,
     this.modifiers = const ModifierDataSet([]),
     this.enemyModifiers = const ModifierDataSet([]),
+    this.conditionalModifiers = const [],
     this.book = PrayerBook.standard,
     this.combatEffects = const [],
     this.allowedDamageTypes,
@@ -90,6 +92,12 @@ class Prayer {
       pointsPerRegen: json['pointsPerRegen'] as int? ?? 0,
       modifiers: parseModifiers('modifiers'),
       enemyModifiers: parseModifiers('enemyModifiers'),
+      conditionalModifiers: [
+        for (final conditional
+            in (json['conditionalModifiers'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>())
+          ConditionalModifier.fromJson(conditional, namespace: namespace),
+      ],
       book: book,
       combatEffects: EffectApplicator.listFromJson(
         json['combatEffects'],
@@ -132,6 +140,23 @@ class Prayer {
 
   /// Modifiers given to the enemy while the prayer is active.
   final ModifierDataSet enemyModifiers;
+
+  /// Modifiers given to the player or the enemy while the prayer is active
+  /// and their condition holds (Defile's while the enemy is cursed).
+  final List<ConditionalModifier> conditionalModifiers;
+
+  /// [conditionalModifiers] as they apply with [unholyMultiplier]
+  /// ([modifierMultiplier]; `BaseManager.computeActiveConditionalModifiers`
+  /// scales an unholy prayer's).
+  List<ConditionalModifier> conditionalModifiersFor(num unholyMultiplier) {
+    final multiplier = modifierMultiplier(unholyMultiplier);
+    if (multiplier == 0) return const [];
+    if (multiplier == 1) return conditionalModifiers;
+    return [
+      for (final conditional in conditionalModifiers)
+        conditional.scaled(multiplier, negative: multiplier),
+    ];
+  }
 
   /// Effects the player applies in combat while the prayer is active.
   final List<EffectApplicator> combatEffects;
