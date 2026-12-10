@@ -696,11 +696,11 @@ void main() {
       );
 
       expect(store.state.township.health, 85);
-      // Cost = 5% x costPerHealthPercent (which is ceil(100 * 0.1) = 10) = 50
+      // Cost = 5% x costPerHealthPercent (which is floor(100 / 10) = 10) = 50
       // But wait, with 1 building at 100% efficiency and education = 1.0,
-      // production is 100/hr, so costPerHealthPercent = ceil(100 * 0.1) = 10
+      // production is 100/hr, so costPerHealthPercent = floor(100 / 10) = 10
       // Total cost = 5 * 10 = 50 herbs, but with education multiplier
-      // production is 100 * 1 * 1.0 = 100, cost = ceil(10) = 10, 5*10=50
+      // production is 100 * 1 * 1.0 = 100, cost = floor(10) = 10, 5*10=50
       // This depends on the actual formula in healWith
       expect(store.state.township.resourceAmount(herbsId), lessThan(100));
     });

@@ -631,13 +631,13 @@ void main() {
       test('healing cost follows the modified production rate', () {
         final state = herbTown();
         expect(state.costPerHealthPercent(HealingResource.herbs), 10);
-        // ceil(115 * 0.1) = 12
+        // Melvor getIncreaseHealthCost: floor(115 / 10) = 11
         expect(
           state.costPerHealthPercent(
             HealingResource.herbs,
             modifiers: education,
           ),
-          12,
+          11,
         );
         expect(
           state.maxHealableWith(HealingResource.herbs, modifiers: education),
@@ -651,7 +651,7 @@ void main() {
           10,
           modifiers: education,
         );
-        expect(healed.resourceAmount(herbsId), 1000 - 12 * 10);
+        expect(healed.resourceAmount(herbsId), 1000 - 11 * 10);
         expect(healed.health, 60);
       });
 
@@ -780,7 +780,7 @@ void main() {
         const biomeId = MelvorId('melvorD:Grasslands');
         const buildingId = MelvorId('melvorD:Test_Building');
 
-        // Production rate of 100/hr means costPerHealthPercent = ceil(100 * 0.1) = 10
+        // Production rate of 100/hr means costPerHealthPercent = floor(100 / 10) = 10
         final building = testBuilding(
           id: buildingId,
           name: 'Test Building',
@@ -896,7 +896,7 @@ void main() {
         const biomeId = MelvorId('melvorD:Grasslands');
         const buildingId = MelvorId('melvorD:Test_Building');
 
-        // Production of 100/hr, so costPerHealthPercent = ceil(100 * 0.1) = 10
+        // Production of 100/hr, so costPerHealthPercent = floor(100 / 10) = 10
         final building = testBuilding(
           id: buildingId,
           name: 'Test Building',
