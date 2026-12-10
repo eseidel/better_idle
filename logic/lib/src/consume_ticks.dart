@@ -3837,9 +3837,11 @@ int _dragonbreath(int damage, num modifier) =>
 
     // Award currency rewards (e.g., GP from obstacle)
     // Agility.getCurrencyModifier: currencyGain, plus the negative-obstacle
-    // bonus and a bonus per active obstacle.
+    // bonus and a bonus per active obstacle of the obstacle's own course.
     final negative = builder.state.agilityObstacleHasNegatives(obstacle);
-    final activeObstacles = builder.state.agility.activeObstacleCount;
+    final activeObstacles = builder.state.agility
+        .course(obstacle.placement.realm)
+        .activeObstacleCount;
     for (final reward in obstacle.currencyRewards) {
       final currency = reward.currency;
       final currencyGainMod =

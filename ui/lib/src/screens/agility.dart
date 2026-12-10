@@ -5,6 +5,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
@@ -12,8 +13,15 @@ import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
 
-class AgilityPage extends StatelessWidget {
+class AgilityPage extends StatefulWidget {
   const AgilityPage({super.key});
+
+  @override
+  State<AgilityPage> createState() => _AgilityPageState();
+}
+
+class _AgilityPageState extends State<AgilityPage> {
+  Realm? _realm;
 
   @override
   Widget build(BuildContext context) {
@@ -21,32 +29,33 @@ class AgilityPage extends StatelessWidget {
     final state = context.state;
     final skillState = state.skillState(skill);
     final registries = state.registries;
-    final agilityState = state.agility;
+    final realms = state.realmsForSkill(skill);
+    final realm = _realm ??= initialRealm(state, skill);
+    final courseState = state.agility.course(realm);
 
     // Get course configuration
-    final course = registries.agility.courseForRealm(
-      const MelvorId('melvorD:Melvor'),
-    );
-    final slotCount = course?.obstacleSlots.length ?? 10;
+    final course = registries.agility.courseForRealm(realm);
+    final slotCount = course?.obstacleSlots.length ?? 0;
 
     // Calculate course totals from built obstacles
     var totalDuration = Duration.zero;
     var totalXp = 0;
-    var totalGp = 0;
+    var totalAbyssalXp = 0;
+    final currencyTotals = <Currency, int>{};
     final builtObstacles = <int, AgilityObstacle>{};
 
     for (var slot = 0; slot < slotCount; slot++) {
-      final obstacleId = agilityState.obstacleInSlot(slot);
+      final obstacleId = courseState.obstacleInSlot(slot);
       if (obstacleId != null) {
         final obstacle = registries.agility.byId(obstacleId.localId);
         if (obstacle != null) {
           builtObstacles[slot] = obstacle;
           totalDuration += obstacle.minDuration;
           totalXp += obstacle.xp;
+          totalAbyssalXp += obstacle.placement.abyssalXp;
           for (final reward in obstacle.currencyRewards) {
-            if (reward.currency == Currency.gp) {
-              totalGp += reward.amount;
-            }
+            currencyTotals[reward.currency] =
+                (currencyTotals[reward.currency] ?? 0) + reward.amount;
           }
         }
       }
@@ -73,8 +82,14 @@ class AgilityPage extends StatelessWidget {
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(skillState: skillState),
-          const MasteryPoolProgress(skill: skill),
+          RealmSelector(
+            skill: skill,
+            realms: realms,
+            selected: realm,
+            onChanged: (realm) => setState(() => _realm = realm),
+          ),
+          SkillProgress(skillState: skillState, realm: realm),
+          MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
             child: RememberedScroll(
               preferenceKey: 'agilityScroll',
@@ -86,9 +101,11 @@ class AgilityPage extends StatelessWidget {
                   children: [
                     // Course Summary Header
                     _CourseSummaryHeader(
+                      realm: realm,
                       totalDuration: totalDuration,
                       totalXp: totalXp,
-                      totalGp: totalGp,
+                      totalAbyssalXp: totalAbyssalXp,
+                      currencyTotals: currencyTotals,
                       hasBuiltObstacles: hasBuiltObstacles,
                       builtObstacles: builtObstacles.values.toList(),
                     ),
@@ -108,21 +125,22 @@ class AgilityPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     ...slotsToShow.map((slot) {
-                      final slotLevel =
-                          course != null && slot < course.obstacleSlots.length
-                          ? course.obstacleSlots[slot]
-                          : 1;
                       return _ObstacleSlotCard(
+                        realm: realm,
                         slot: slot,
-                        slotLevel: slotLevel,
+                        slotLevels: course!.obstacleSlots[slot],
                         obstacle: builtObstacles[slot],
                       );
                     }),
                     if (course != null)
                       for (final (slot, pillarSlot)
                           in course.pillarSlots.indexed)
-                        if (skillState.skillLevel >= pillarSlot.level)
-                          _PillarSlotCard(slot: slot, pillarSlot: pillarSlot),
+                        if (state.isAgilityPillarSlotUnlocked(slot, realm))
+                          _PillarSlotCard(
+                            realm: realm,
+                            slot: slot,
+                            pillarSlot: pillarSlot,
+                          ),
                   ],
                 ),
               ),
@@ -137,16 +155,22 @@ class AgilityPage extends StatelessWidget {
 /// Course summary header showing totals and action buttons.
 class _CourseSummaryHeader extends StatelessWidget {
   const _CourseSummaryHeader({
+    required this.realm,
     required this.totalDuration,
     required this.totalXp,
-    required this.totalGp,
+    required this.totalAbyssalXp,
+    required this.currencyTotals,
     required this.hasBuiltObstacles,
     required this.builtObstacles,
   });
 
+  final Realm realm;
   final Duration totalDuration;
   final int totalXp;
-  final int totalGp;
+  final int totalAbyssalXp;
+
+  /// Each currency the course's obstacles reward, summed.
+  final Map<Currency, int> currencyTotals;
   final bool hasBuiltObstacles;
   final List<AgilityObstacle> builtObstacles;
 
@@ -177,16 +201,28 @@ class _CourseSummaryHeader extends StatelessWidget {
                 value: '${totalSeconds.toStringAsFixed(2)}s',
                 label: 'Time',
               ),
-              _StatBadge(
-                assetPath: Skill.agility.assetPath,
-                value: '$totalXp',
-                label: 'Skill XP',
-              ),
-              _StatBadge(
-                assetPath: Currency.gp.assetPath,
-                value: '$totalGp',
-                label: 'GP',
-              ),
+              if (realm == Realm.melvor)
+                _StatBadge(
+                  assetPath: Skill.agility.assetPath,
+                  value: '$totalXp',
+                  label: 'Skill XP',
+                )
+              else
+                _StatBadge(
+                  assetPath: Skill.agility.assetPath,
+                  value: '$totalAbyssalXp',
+                  label: 'Abyssal XP',
+                ),
+              for (final MapEntry(key: currency, value: amount)
+                  in (currencyTotals.isEmpty
+                          ? const {Currency.gp: 0}
+                          : currencyTotals)
+                      .entries)
+                _StatBadge(
+                  assetPath: currency.assetPath,
+                  value: '$amount',
+                  label: currency.abbreviation,
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -200,7 +236,10 @@ class _CourseSummaryHeader extends StatelessWidget {
                 icon: const Icon(Icons.list_alt, size: 18),
                 label: const Text('View Global Modifiers'),
               ),
-              _CourseActionButton(hasBuiltObstacles: hasBuiltObstacles),
+              _CourseActionButton(
+                realm: realm,
+                hasBuiltObstacles: hasBuiltObstacles,
+              ),
             ],
           ),
         ],
@@ -219,8 +258,12 @@ class _CourseSummaryHeader extends StatelessWidget {
 
 /// Button to start/stop the agility course.
 class _CourseActionButton extends StatelessWidget {
-  const _CourseActionButton({required this.hasBuiltObstacles});
+  const _CourseActionButton({
+    required this.realm,
+    required this.hasBuiltObstacles,
+  });
 
+  final Realm realm;
   final bool hasBuiltObstacles;
 
   @override
@@ -242,7 +285,7 @@ class _CourseActionButton extends StatelessWidget {
     return ElevatedButton.icon(
       onPressed: hasBuiltObstacles
           ? () {
-              context.dispatch(StartAgilityCourseAction());
+              context.dispatch(StartAgilityCourseAction(realm: realm));
             }
           : null,
       icon: const Icon(Icons.play_arrow, size: 18),
@@ -476,20 +519,24 @@ class _ObstacleSegmentFill extends StatelessWidget {
 /// Card showing a single obstacle slot in the course.
 class _ObstacleSlotCard extends StatelessWidget {
   const _ObstacleSlotCard({
+    required this.realm,
     required this.slot,
-    required this.slotLevel,
+    required this.slotLevels,
     required this.obstacle,
   });
 
+  final Realm realm;
   final int slot;
-  final int slotLevel;
+  final AgilityObstacleSlot slotLevels;
   final AgilityObstacle? obstacle;
 
   @override
   Widget build(BuildContext context) {
     final state = context.state;
     final skillState = state.skillState(Skill.agility);
-    final isUnlocked = skillState.skillLevel >= slotLevel;
+    final isUnlocked =
+        skillState.skillLevel >= slotLevels.level &&
+        skillState.abyssalLevel >= slotLevels.abyssalLevel;
 
     // Check if this obstacle is currently being run
     final activity = state.activeActivity;
@@ -514,13 +561,15 @@ class _ObstacleSlotCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: obstacle != null
             ? _FilledSlotContent(
+                realm: realm,
                 slot: slot,
                 obstacle: obstacle!,
                 isUnlocked: isUnlocked,
               )
             : _EmptySlotContent(
+                realm: realm,
                 slot: slot,
-                slotLevel: slotLevel,
+                slotLevels: slotLevels,
                 isUnlocked: isUnlocked,
               ),
       ),
@@ -531,11 +580,13 @@ class _ObstacleSlotCard extends StatelessWidget {
 /// Content for a slot with a built obstacle.
 class _FilledSlotContent extends StatelessWidget {
   const _FilledSlotContent({
+    required this.realm,
     required this.slot,
     required this.obstacle,
     required this.isUnlocked,
   });
 
+  final Realm realm;
   final int slot;
   final AgilityObstacle obstacle;
   final bool isUnlocked;
@@ -617,7 +668,11 @@ class _FilledSlotContent extends StatelessWidget {
               children: [
                 CachedImage(assetPath: Skill.agility.assetPath, size: 14),
                 const SizedBox(width: 4),
-                Text('${obstacle.xp} Skill XP'),
+                Text(
+                  obstacle.placement.abyssalXp > 0
+                      ? '${obstacle.placement.abyssalXp} Abyssal XP'
+                      : '${obstacle.xp} Skill XP',
+                ),
               ],
             ),
             ...obstacle.currencyRewards.map(
@@ -668,25 +723,28 @@ class _FilledSlotContent extends StatelessWidget {
   void _showObstacleSelectionDialog(BuildContext context, int slot) {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => _ObstacleSelectionDialog(slot: slot),
+      builder: (dialogContext) =>
+          _ObstacleSelectionDialog(realm: realm, slot: slot),
     );
   }
 
   void _destroyObstacle(BuildContext context, int slot) {
-    context.dispatch(DestroyAgilityObstacleAction(slot: slot));
+    context.dispatch(DestroyAgilityObstacleAction(slot: slot, realm: realm));
   }
 }
 
 /// Content for an empty slot.
 class _EmptySlotContent extends StatelessWidget {
   const _EmptySlotContent({
+    required this.realm,
     required this.slot,
-    required this.slotLevel,
+    required this.slotLevels,
     required this.isUnlocked,
   });
 
+  final Realm realm;
   final int slot;
-  final int slotLevel;
+  final AgilityObstacleSlot slotLevels;
   final bool isUnlocked;
 
   @override
@@ -707,7 +765,9 @@ class _EmptySlotContent extends StatelessWidget {
               ),
               if (!isUnlocked)
                 Text(
-                  'Requires Level $slotLevel',
+                  slotLevels.abyssalLevel > 0
+                      ? 'Requires Abyssal Level ${slotLevels.abyssalLevel}'
+                      : 'Requires Level ${slotLevels.level}',
                   style: const TextStyle(color: Style.textColorSecondary),
                 ),
             ],
@@ -727,15 +787,17 @@ class _EmptySlotContent extends StatelessWidget {
   void _showObstacleSelectionDialog(BuildContext context, int slot) {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => _ObstacleSelectionDialog(slot: slot),
+      builder: (dialogContext) =>
+          _ObstacleSelectionDialog(realm: realm, slot: slot),
     );
   }
 }
 
 /// Dialog for selecting an obstacle to build in a slot.
 class _ObstacleSelectionDialog extends StatelessWidget {
-  const _ObstacleSelectionDialog({required this.slot});
+  const _ObstacleSelectionDialog({required this.realm, required this.slot});
 
+  final Realm realm;
   final int slot;
 
   @override
@@ -743,10 +805,9 @@ class _ObstacleSelectionDialog extends StatelessWidget {
     final state = context.state;
     final registries = state.registries;
 
-    // Get obstacles for this slot category
-    final obstacles =
-        registries.agility.obstacles.where((o) => o.category == slot).toList()
-          ..sort((a, b) => a.name.compareTo(b.name));
+    // The obstacles of this slot of the realm's course.
+    final obstacles = registries.agility.obstaclesForSlot(slot, realm)
+      ..sort((a, b) => a.name.compareTo(b.name));
 
     return AlertDialog(
       title: Text('Select Obstacle for Slot ${slot + 1}'),
@@ -993,19 +1054,24 @@ class _PassiveLines extends StatelessWidget {
 /// A passive pillar slot: the pillar built there and whether the course is
 /// long enough for it to be active.
 class _PillarSlotCard extends StatelessWidget {
-  const _PillarSlotCard({required this.slot, required this.pillarSlot});
+  const _PillarSlotCard({
+    required this.realm,
+    required this.slot,
+    required this.pillarSlot,
+  });
 
+  final Realm realm;
   final int slot;
   final AgilityPillarSlot pillarSlot;
 
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final pillarId = state.agility.pillars[slot];
+    final pillarId = state.agility.course(realm).pillars[slot];
     final pillar = pillarId == null
         ? null
         : state.registries.agility.pillarById(pillarId);
-    final active = state.isAgilityPillarActive(slot);
+    final active = state.isAgilityPillarActive(slot, realm);
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
@@ -1038,6 +1104,7 @@ class _PillarSlotCard extends StatelessWidget {
                   onPressed: () => showDialog<void>(
                     context: context,
                     builder: (_) => _PillarSelectionDialog(
+                      realm: realm,
                       slot: slot,
                       pillarSlot: pillarSlot,
                     ),
@@ -1047,7 +1114,7 @@ class _PillarSlotCard extends StatelessWidget {
                 if (pillar != null)
                   TextButton(
                     onPressed: () => context.dispatch(
-                      DestroyAgilityPillarAction(slot: slot),
+                      DestroyAgilityPillarAction(slot: slot, realm: realm),
                     ),
                     style: TextButton.styleFrom(
                       foregroundColor: Style.errorColor,
@@ -1065,15 +1132,20 @@ class _PillarSlotCard extends StatelessWidget {
 
 /// Picks the pillar to build in a pillar slot.
 class _PillarSelectionDialog extends StatelessWidget {
-  const _PillarSelectionDialog({required this.slot, required this.pillarSlot});
+  const _PillarSelectionDialog({
+    required this.realm,
+    required this.slot,
+    required this.pillarSlot,
+  });
 
+  final Realm realm;
   final int slot;
   final AgilityPillarSlot pillarSlot;
 
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final built = state.agility.pillars[slot];
+    final built = state.agility.course(realm).pillars[slot];
     return AlertDialog(
       title: Text('Select ${pillarSlot.name}'),
       content: SizedBox(
@@ -1084,6 +1156,7 @@ class _PillarSelectionDialog extends StatelessWidget {
             children: [
               for (final pillar in state.registries.agility.pillarsForSlot(
                 slot,
+                realm,
               ))
                 Card(
                   margin: const EdgeInsets.symmetric(vertical: 6),
@@ -1332,9 +1405,7 @@ class _GlobalModifiersDialog extends StatelessWidget {
     String? currencyName;
 
     if (scope != null) {
-      if (scope.skillId != null) {
-        skillName = Skill.fromId(scope.skillId!).name;
-      }
+      skillName = scope.skillName;
       if (scope.currencyId != null) {
         currencyName = Currency.fromId(scope.currencyId!).name;
       }
@@ -1380,9 +1451,7 @@ String _formatModifierEntry(
 
   final scope = entry.scope;
   if (scope != null) {
-    if (scope.skillId != null) {
-      skillName = Skill.fromId(scope.skillId!).name;
-    }
+    skillName = scope.skillName;
     if (scope.currencyId != null) {
       currencyName = Currency.fromId(scope.currencyId!).name;
     }

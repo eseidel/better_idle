@@ -175,10 +175,14 @@ void main() {
             )
             .copyWith(
               agility: AgilityState(
-                slots: {
-                  for (final MapEntry(:key, :value)
-                      in obstaclesByCategory.entries)
-                    key: AgilitySlotState(obstacleId: value.id),
+                courses: {
+                  Realm.melvor: AgilityCourseState(
+                    obstacles: {
+                      for (final MapEntry(:key, :value)
+                          in obstaclesByCategory.entries)
+                        key: value.id,
+                    },
+                  ),
                 },
               ),
             )
@@ -195,7 +199,7 @@ void main() {
   GlobalState uncached(GlobalState s) => s.copyWith(
     shop: ShopState(purchaseCounts: {...s.shop.purchaseCounts}),
     unlockedPets: {...s.unlockedPets},
-    agility: AgilityState(slots: {...s.agility.slots}),
+    agility: AgilityState(courses: {...s.agility.courses}),
     astrology: AstrologyState(
       constellationStates: {...s.astrology.constellationStates},
     ),

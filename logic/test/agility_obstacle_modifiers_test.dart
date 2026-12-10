@@ -29,13 +29,16 @@ void main() {
     AgilityObstacle? obstacle,
   }) {
     final slots = {
-      for (var i = 0; i < built; i++)
-        i: AgilitySlotState(obstacleId: (obstacle ?? negative).id),
+      for (var i = 0; i < built; i++) i: (obstacle ?? negative).id,
     };
     return GlobalState.test(
       testRegistries,
       equipment: ringWithModifier(modifier, value),
-    ).copyWith(agility: AgilityState(slots: slots));
+    ).copyWith(
+      agility: AgilityState(
+        courses: {Realm.melvor: AgilityCourseState(obstacles: slots)},
+      ),
+    );
   }
 
   ModifierAccessors providerFor(GlobalState state, AgilityObstacle obstacle) =>

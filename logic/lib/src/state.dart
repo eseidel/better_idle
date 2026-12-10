@@ -3295,14 +3295,17 @@ class GlobalState {
   /// completes, the next one starts automatically. When the last obstacle
   /// completes, the course restarts from the first obstacle.
   ///
-  /// Returns null if no obstacles are built in the course.
-  GlobalState? startAgilityCourse({required Random random}) {
+  /// Returns null if no obstacles are built in [realm]'s course.
+  GlobalState? startAgilityCourse({
+    required Random random,
+    required Realm realm,
+  }) {
     if (isStunned) {
       throw const StunnedException('Cannot start course while stunned');
     }
 
     // Get the list of built obstacles in slot order
-    final obstacleIds = agility.builtObstacles;
+    final obstacleIds = agility.course(realm).builtObstacles;
     if (obstacleIds.isEmpty) {
       return null;
     }
@@ -6373,16 +6376,38 @@ class GlobalState {
   }
 
   /// What [obstacle] needs that the player doesn't have yet: its slot's
-  /// Agility level, then its own skill requirements (Melvor:
-  /// `buildObstacleOnClick` checks `isSlotUnlocked` and
+  /// Agility level and abyssal level, then its own skill requirements
+  /// (Melvor: `buildObstacleOnClick` checks `isSlotUnlocked` and
   /// `skillRequirements`).
   List<ShopRequirement> unmetAgilityRequirements(AgilityObstacle obstacle) => [
     for (final requirement in [
-      SkillLevelRequirement(skill: Skill.agility, level: obstacle.unlockLevel),
+      ..._agilitySlotRequirements(
+        obstacle.unlockLevel,
+        obstacle.placement.abyssalLevel,
+      ),
       ...obstacle.requirements,
     ])
       if (!requirement.isMet(this)) requirement,
   ];
+
+  /// The levels a course slot needs (Melvor: `Agility.isSlotUnlocked`).
+  List<ShopRequirement> _agilitySlotRequirements(int level, int abyssalLevel) =>
+      [
+        SkillLevelRequirement(skill: Skill.agility, level: level),
+        if (abyssalLevel > 0)
+          AbyssalLevelRequirement(skill: Skill.agility, level: abyssalLevel),
+      ];
+
+  /// Whether the player may build in pillar slot [slot] of [realm]'s
+  /// course: it exists and its levels are met.
+  bool isAgilityPillarSlotUnlocked(int slot, Realm realm) {
+    final pillarSlot = registries.agility.pillarSlot(slot, realm);
+    return pillarSlot != null &&
+        _agilitySlotRequirements(
+          pillarSlot.level,
+          pillarSlot.abyssalLevel,
+        ).every((requirement) => requirement.isMet(this));
+  }
 
   /// Whether the player holds every currency and item in [costs].
   bool canAffordAgilityBuild(AgilityBuildCosts costs) =>
@@ -6410,18 +6435,18 @@ class GlobalState {
     );
   }
 
-  /// Whether the pillar in [slot] gives its modifiers.
-  bool isAgilityPillarActive(int slot) =>
-      agility.isPillarActive(slot, registries.agility);
+  /// Whether the pillar in [slot] of [realm]'s course gives its modifiers.
+  bool isAgilityPillarActive(int slot, Realm realm) => agility
+      .course(realm)
+      .isPillarActive(slot, registries.agility.courseForRealm(realm));
 
   /// Builds [pillar] in its slot, replacing any pillar there. It needs the
   /// slot's Agility level, not the obstacles; those only make it active
   /// (Melvor: `buildPillarOnClick`).
   GlobalState buildAgilityPillar(AgilityPillar pillar) {
     _requireSkillUnlocked(Skill.agility);
-    final pillarSlot = registries.agility.pillarSlot(pillar.slot);
-    if (pillarSlot == null ||
-        skillState(Skill.agility).skillLevel < pillarSlot.level) {
+    if (!isRealmUnlocked(pillar.realm) ||
+        !isAgilityPillarSlotUnlocked(pillar.slot, pillar.realm)) {
       throw StateError('${pillar.name} needs a pillar slot');
     }
     final costs = agilityPillarBuildCosts(pillar);
@@ -6430,13 +6455,13 @@ class GlobalState {
     }
     final paid = _payAgilityBuild(costs);
     return paid.copyWith(
-      agility: paid.agility.withPillar(pillar.slot, pillar.id),
+      agility: paid.agility.withPillar(pillar.realm, pillar.slot, pillar.id),
     );
   }
 
-  /// Empties pillar slot [slot] without a refund.
-  GlobalState destroyAgilityPillar(int slot) =>
-      copyWith(agility: agility.withPillarDestroyed(slot));
+  /// Empties pillar slot [slot] of [realm]'s course without a refund.
+  GlobalState destroyAgilityPillar(int slot, {required Realm realm}) =>
+      copyWith(agility: agility.withPillarDestroyed(realm, slot));
 
   GlobalState _payAgilityBuild(AgilityBuildCosts costs) {
     var newState = this;
@@ -6481,7 +6506,8 @@ class GlobalState {
     if (obstacle == null) {
       throw StateError('Unknown agility obstacle: $obstacleId');
     }
-    if (unmetAgilityRequirements(obstacle).isNotEmpty) {
+    if (!isRealmUnlocked(obstacle.placement.realm) ||
+        unmetAgilityRequirements(obstacle).isNotEmpty) {
       throw StateError('Requirements not met for ${obstacle.name}');
     }
     final costs = agilityObstacleBuildCosts(obstacle);
@@ -6491,17 +6517,21 @@ class GlobalState {
 
     final newState = _stopAgilityIfActive()._payAgilityBuild(costs);
     return newState.copyWith(
-      agility: newState.agility.withObstacle(slot, obstacleId),
+      agility: newState.agility.withObstacle(
+        obstacle.placement.realm,
+        slot,
+        obstacleId,
+      ),
     );
   }
 
-  /// Destroys the obstacle in the specified agility course slot.
+  /// Destroys the obstacle in [slot] of [realm]'s course.
   ///
   /// Does not refund any resources. Keeps purchase count for discount tracking.
   /// Stops the agility course if it is currently running.
-  GlobalState destroyAgilityObstacle(int slot) {
+  GlobalState destroyAgilityObstacle(int slot, {required Realm realm}) {
     final newState = _stopAgilityIfActive();
-    final newAgility = newState.agility.withObstacleDestroyed(slot);
+    final newAgility = newState.agility.withObstacleDestroyed(realm, slot);
     return newState.copyWith(agility: newAgility);
   }
 

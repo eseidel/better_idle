@@ -78,6 +78,17 @@ class ModifierAlias extends Equatable {
   List<Object?> get props => [key, currencyId];
 }
 
+/// Display names for a [ModifierScope]'s fields.
+extension ModifierScopeNames on ModifierScope {
+  /// The name of the scope's skill, or null if it has none. A skill this
+  /// game does not implement yet (such as Corruption) shows its id's name.
+  String? get skillName {
+    final id = skillId;
+    if (id == null) return null;
+    return Skill.maybeFromId(id)?.name ?? id.name;
+  }
+}
+
 /// A scope definition for a modifier, with descriptions for that scope.
 ///
 /// A modifier can have multiple scope definitions, each for different
@@ -337,9 +348,7 @@ class ModifierMetadataRegistry {
         formatDescription(
           name: mod.name,
           value: entry.value,
-          skillName: entry.scope?.skillId == null
-              ? null
-              : Skill.fromId(entry.scope!.skillId!).name,
+          skillName: entry.scope?.skillName,
           currencyName: entry.scope?.currencyId == null
               ? null
               : Currency.fromId(entry.scope!.currencyId!).name,
@@ -476,9 +485,7 @@ class ModifierMetadataRegistry {
         String? currencyName;
         final scope = entry.scope;
         if (scope != null) {
-          if (scope.skillId != null) {
-            skillName = Skill.fromId(scope.skillId!).name;
-          }
+          skillName = scope.skillName;
           if (scope.currencyId != null) {
             currencyName = Currency.fromId(scope.currencyId!).name;
           }

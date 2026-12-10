@@ -3465,8 +3465,12 @@ void main() {
         category: 0,
       );
       const course = AgilityCourse(
-        realm: MelvorId('melvorD:Melvor'),
-        obstacleSlots: [1, 1, 1],
+        realm: Realm.melvor,
+        obstacleSlots: [
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+        ],
         pillarSlots: [],
       );
       final registries = Registries.test(
@@ -3482,7 +3486,10 @@ void main() {
         initialState: state,
       )..dispatch(BuildAgilityObstacleAction(slot: 0, obstacleId: obstacle.id));
 
-      expect(store.state.agility.builtObstacles, isNotEmpty);
+      expect(
+        store.state.agility.course(Realm.melvor).builtObstacles,
+        isNotEmpty,
+      );
     });
   });
 
@@ -3497,8 +3504,12 @@ void main() {
         category: 0,
       );
       const course = AgilityCourse(
-        realm: MelvorId('melvorD:Melvor'),
-        obstacleSlots: [1, 1, 1],
+        realm: Realm.melvor,
+        obstacleSlots: [
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+        ],
         pillarSlots: [],
       );
       final registries = Registries.test(
@@ -3511,12 +3522,12 @@ void main() {
       );
       var state = GlobalState.empty(registries);
       state = state.buildAgilityObstacle(0, obstacle.id);
-      expect(state.agility.builtObstacles, isNotEmpty);
+      expect(state.agility.course(Realm.melvor).builtObstacles, isNotEmpty);
 
       final store = Store<GlobalState>(initialState: state)
-        ..dispatch(DestroyAgilityObstacleAction(slot: 0));
+        ..dispatch(DestroyAgilityObstacleAction(slot: 0, realm: Realm.melvor));
 
-      expect(store.state.agility.builtObstacles, isEmpty);
+      expect(store.state.agility.course(Realm.melvor).builtObstacles, isEmpty);
     });
   });
 
@@ -3531,8 +3542,12 @@ void main() {
         category: 0,
       );
       const course = AgilityCourse(
-        realm: MelvorId('melvorD:Melvor'),
-        obstacleSlots: [1, 1, 1],
+        realm: Realm.melvor,
+        obstacleSlots: [
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+        ],
         pillarSlots: [],
       );
       final registries = Registries.test(
@@ -3546,15 +3561,19 @@ void main() {
       var state = GlobalState.empty(registries);
       state = state.buildAgilityObstacle(0, obstacle.id);
       final store = Store<GlobalState>(initialState: state)
-        ..dispatch(StartAgilityCourseAction());
+        ..dispatch(StartAgilityCourseAction(realm: Realm.melvor));
 
       expect(store.state.activeActivity, isA<AgilityActivity>());
     });
 
     test('does nothing when no obstacles built', () {
       const course = AgilityCourse(
-        realm: MelvorId('melvorD:Melvor'),
-        obstacleSlots: [1, 1, 1],
+        realm: Realm.melvor,
+        obstacleSlots: [
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+        ],
         pillarSlots: [],
       );
       final registries = Registries.test(
@@ -3566,7 +3585,7 @@ void main() {
       );
       final state = GlobalState.empty(registries);
       final store = Store<GlobalState>(initialState: state)
-        ..dispatch(StartAgilityCourseAction());
+        ..dispatch(StartAgilityCourseAction(realm: Realm.melvor));
 
       expect(store.state.activeActivity, isNull);
     });
@@ -3583,8 +3602,12 @@ void main() {
         category: 0,
       );
       const course = AgilityCourse(
-        realm: MelvorId('melvorD:Melvor'),
-        obstacleSlots: [1, 1, 1],
+        realm: Realm.melvor,
+        obstacleSlots: [
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+          AgilityObstacleSlot(level: 1),
+        ],
         pillarSlots: [],
       );
       final registries = Registries.test(
@@ -3597,7 +3620,10 @@ void main() {
       );
       var state = GlobalState.empty(registries);
       state = state.buildAgilityObstacle(0, obstacle.id);
-      state = state.startAgilityCourse(random: Random(42))!;
+      state = state.startAgilityCourse(
+        random: Random(42),
+        realm: Realm.melvor,
+      )!;
       final store = Store<GlobalState>(initialState: state)
         ..dispatch(StopAgilityCourseAction());
 

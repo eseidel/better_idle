@@ -82,7 +82,7 @@ void main() {
     ).addCurrency(Currency.gp, cargoNet.currencyCosts.gpCost);
     state = state.buildAgilityObstacle(0, cargoNet.id);
     final gpBefore = state.gp;
-    state = state.startAgilityCourse(random: Random(0))!;
+    state = state.startAgilityCourse(random: Random(0), realm: Realm.melvor)!;
     final activity = state.activeActivity! as AgilityActivity;
     final builder = StateUpdateBuilder(state);
     consumeTicks(builder, activity.totalTicks, random: Random(0));

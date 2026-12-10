@@ -375,9 +375,7 @@ List<String> _formatModifiers(
       String? currencyName;
       final scope = entry.scope;
       if (scope != null) {
-        if (scope.skillId != null) {
-          skillName = Skill.fromId(scope.skillId!).name;
-        }
+        skillName = scope.skillName;
         if (scope.currencyId != null) {
           currencyName = Currency.fromId(scope.currencyId!).name;
         }

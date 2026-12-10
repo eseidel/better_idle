@@ -2882,10 +2882,10 @@ void main() {
 
       // Build the obstacle in slot 0
       state = state.buildAgilityObstacle(0, obstacle.id);
-      expect(state.agility.hasObstacle(0), true);
+      expect(state.agility.course(Realm.melvor).hasObstacle(0), true);
 
       // Start the agility course
-      state = state.startAgilityCourse(random: random)!;
+      state = state.startAgilityCourse(realm: Realm.melvor, random: random)!;
       expect(state.activeActivity, isA<AgilityActivity>());
 
       final activity = state.activeActivity! as AgilityActivity;
@@ -2944,10 +2944,10 @@ void main() {
       // Build obstacles in slots 0 and 1
       state = state.buildAgilityObstacle(0, obstacle1.id);
       state = state.buildAgilityObstacle(1, obstacle2.id);
-      expect(state.agility.builtObstacleCount, 2);
+      expect(state.agility.course(Realm.melvor).obstacles.length, 2);
 
       // Start the agility course
-      state = state.startAgilityCourse(random: random)!;
+      state = state.startAgilityCourse(realm: Realm.melvor, random: random)!;
       final activity = state.activeActivity! as AgilityActivity;
       expect(activity.obstacleCount, 2);
       expect(activity.currentObstacleIndex, 0);
@@ -2983,7 +2983,7 @@ void main() {
       state = state.buildAgilityObstacle(0, obstacle.id);
 
       // Start the agility course
-      state = state.startAgilityCourse(random: random)!;
+      state = state.startAgilityCourse(realm: Realm.melvor, random: random)!;
       final initialActivity = state.activeActivity! as AgilityActivity;
       final ticksPerObstacle = initialActivity.totalTicks;
 
@@ -3008,7 +3008,10 @@ void main() {
       final state = GlobalState.empty(testRegistries);
       final random = Random(0);
 
-      final result = state.startAgilityCourse(random: random);
+      final result = state.startAgilityCourse(
+        realm: Realm.melvor,
+        random: random,
+      );
       expect(result, isNull);
     });
 
@@ -3051,7 +3054,7 @@ void main() {
       state = state.buildAgilityObstacle(0, obstacle.id);
 
       // Verify obstacle was built
-      expect(state.agility.hasObstacle(0), true);
+      expect(state.agility.course(Realm.melvor).hasObstacle(0), true);
 
       // Verify item costs were deducted
       expect(state.inventory.countById(testItemId), 5);
@@ -3111,13 +3114,13 @@ void main() {
 
       // Build the obstacle
       state = state.buildAgilityObstacle(0, obstacle.id);
-      expect(state.agility.hasObstacle(0), true);
+      expect(state.agility.course(Realm.melvor).hasObstacle(0), true);
 
       // Destroy the obstacle
-      state = state.destroyAgilityObstacle(0);
+      state = state.destroyAgilityObstacle(0, realm: Realm.melvor);
 
       // Verify obstacle was removed
-      expect(state.agility.hasObstacle(0), false);
+      expect(state.agility.course(Realm.melvor).hasObstacle(0), false);
     });
 
     test('destroyAgilityObstacle does not refund costs', () {
@@ -3136,7 +3139,7 @@ void main() {
       expect(state.currency(Currency.gp), 0);
 
       // Destroy the obstacle
-      state = state.destroyAgilityObstacle(0);
+      state = state.destroyAgilityObstacle(0, realm: Realm.melvor);
 
       // Verify GP was not refunded
       expect(state.currency(Currency.gp), 0);
@@ -3158,11 +3161,11 @@ void main() {
 
       // Build the obstacle and start the course
       state = state.buildAgilityObstacle(0, obstacle.id);
-      state = state.startAgilityCourse(random: random)!;
+      state = state.startAgilityCourse(realm: Realm.melvor, random: random)!;
       expect(state.activeActivity, isA<AgilityActivity>());
 
       // Destroy the obstacle
-      state = state.destroyAgilityObstacle(0);
+      state = state.destroyAgilityObstacle(0, realm: Realm.melvor);
 
       // Verify course was stopped
       expect(state.activeActivity, isNull);
