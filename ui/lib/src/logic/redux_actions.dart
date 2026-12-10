@@ -948,6 +948,31 @@ class BuildAgilityObstacleAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Saves a realm's agility course as one of its blueprints.
+class SaveAgilityBlueprintAction extends ReduxAction<GlobalState> {
+  SaveAgilityBlueprintAction({
+    required this.realm,
+    required this.index,
+    required this.name,
+  });
+  final Realm realm;
+  final int index;
+  final String name;
+
+  @override
+  GlobalState reduce() => state.saveAgilityBlueprint(realm, index, name: name);
+}
+
+/// Rebuilds a realm's agility course from one of its blueprints.
+class LoadAgilityBlueprintAction extends ReduxAction<GlobalState> {
+  LoadAgilityBlueprintAction({required this.realm, required this.index});
+  final Realm realm;
+  final int index;
+
+  @override
+  GlobalState reduce() => state.loadAgilityBlueprint(realm, index);
+}
+
 /// Destroys the agility obstacle in a slot of a realm's course.
 class DestroyAgilityObstacleAction extends ReduxAction<GlobalState> {
   DestroyAgilityObstacleAction({required this.slot, required this.realm});

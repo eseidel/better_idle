@@ -98,6 +98,43 @@ class AgilityCourseState {
   };
 }
 
+/// How many blueprints each course keeps (Melvor: `Agility.maxBlueprints`).
+const maxAgilityBlueprints = 5;
+
+/// A saved course layout: a name and the obstacles and pillars built in
+/// each slot (Melvor: `AgilityBlueprintData`).
+@immutable
+class AgilityBlueprint {
+  const AgilityBlueprint({
+    required this.name,
+    this.obstacles = const {},
+    this.pillars = const {},
+  });
+
+  /// The layout of [course], named [name].
+  AgilityBlueprint.of(AgilityCourseState course, {required this.name})
+    : obstacles = course.obstacles,
+      pillars = course.pillars;
+
+  factory AgilityBlueprint.fromJson(Map<String, dynamic> json) {
+    final layout = AgilityCourseState.fromJson(json);
+    return AgilityBlueprint.of(layout, name: json['name'] as String);
+  }
+
+  final String name;
+
+  /// The obstacle in each slot, keyed by slot index.
+  final Map<int, ActionId> obstacles;
+
+  /// The pillar in each pillar slot, keyed by slot index.
+  final Map<int, MelvorId> pillars;
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    ...AgilityCourseState(obstacles: obstacles, pillars: pillars).toJson(),
+  };
+}
+
 /// The player's agility courses, one per realm, and how often each obstacle
 /// has been built.
 ///
@@ -106,13 +143,19 @@ class AgilityCourseState {
 /// a course completes its built obstacles in sequence.
 @immutable
 class AgilityState {
-  const AgilityState({this.courses = const {}, this.buildCounts = const {}});
+  const AgilityState({
+    this.courses = const {},
+    this.buildCounts = const {},
+    this.blueprints = const {},
+  });
 
   const AgilityState.empty() : this();
 
   factory AgilityState.fromJson(Map<String, dynamic> json) {
     final coursesJson = json['courses'] as Map<String, dynamic>? ?? {};
     final countsJson = json['buildCounts'] as Map<String, dynamic>? ?? {};
+    final blueprintsJson =
+        json['blueprints'] as Map<String, dynamic>? ?? const {};
     return AgilityState(
       courses: {
         for (final MapEntry(:key, :value) in coursesJson.entries)
@@ -122,6 +165,16 @@ class AgilityState {
       buildCounts: {
         for (final entry in countsJson.entries)
           ActionId.fromJson(entry.key): entry.value as int,
+      },
+      blueprints: {
+        for (final MapEntry(:key, :value) in blueprintsJson.entries)
+          Realm.fromJsonField(key, namespace: 'melvorD'): {
+            for (final MapEntry(key: index, value: blueprint)
+                in (value as Map<String, dynamic>).entries)
+              int.parse(index): AgilityBlueprint.fromJson(
+                blueprint as Map<String, dynamic>,
+              ),
+          },
       },
     );
   }
@@ -141,8 +194,31 @@ class AgilityState {
   /// that obstacle's items cheaper (Melvor: `obstacleBuildCount`).
   final Map<ActionId, int> buildCounts;
 
+  /// Each course's saved blueprints, keyed by blueprint index (below
+  /// [maxAgilityBlueprints]).
+  final Map<Realm, Map<int, AgilityBlueprint>> blueprints;
+
   /// How many times [obstacleId] has ever been built.
   int buildCount(ActionId obstacleId) => buildCounts[obstacleId] ?? 0;
+
+  /// Blueprint [index] of [realm]'s course, or null if none is saved there.
+  AgilityBlueprint? blueprint(Realm realm, int index) =>
+      blueprints[realm]?[index];
+
+  /// Returns a copy with [blueprint] saved as blueprint [index] of [realm]'s
+  /// course.
+  AgilityState withBlueprint(
+    Realm realm,
+    int index,
+    AgilityBlueprint blueprint,
+  ) => AgilityState(
+    courses: courses,
+    buildCounts: buildCounts,
+    blueprints: {
+      ...blueprints,
+      realm: {...?blueprints[realm], index: blueprint},
+    },
+  );
 
   /// What is built in [realm]'s course.
   AgilityCourseState course(Realm realm) =>
@@ -163,6 +239,7 @@ class AgilityState {
       AgilityState(
         courses: {...courses, realm: course},
         buildCounts: buildCounts,
+        blueprints: blueprints,
       );
 
   /// Returns a copy with [pillarId] built in pillar slot [slot] of [realm]'s
@@ -196,6 +273,7 @@ class AgilityState {
         ),
       },
       buildCounts: {...buildCounts, obstacleId: buildCount(obstacleId) + 1},
+      blueprints: blueprints,
     );
   }
 
@@ -220,6 +298,14 @@ class AgilityState {
       'buildCounts': {
         for (final entry in buildCounts.entries)
           entry.key.toJson(): entry.value,
+      },
+    if (blueprints.isNotEmpty)
+      'blueprints': {
+        for (final MapEntry(key: realm, value: saved) in blueprints.entries)
+          realm.id.toJson(): {
+            for (final MapEntry(key: index, value: blueprint) in saved.entries)
+              '$index': blueprint.toJson(),
+          },
       },
   };
 }

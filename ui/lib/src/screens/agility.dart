@@ -226,8 +226,10 @@ class _CourseSummaryHeader extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               TextButton.icon(
                 onPressed: builtObstacles.isEmpty
@@ -235,6 +237,14 @@ class _CourseSummaryHeader extends StatelessWidget {
                     : () => _showGlobalModifiersDialog(context),
                 icon: const Icon(Icons.list_alt, size: 18),
                 label: const Text('View Global Modifiers'),
+              ),
+              TextButton.icon(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _BlueprintsDialog(realm: realm),
+                ),
+                icon: const Icon(Icons.architecture, size: 18),
+                label: const Text('Blueprints'),
               ),
               _CourseActionButton(
                 realm: realm,
@@ -255,6 +265,211 @@ class _CourseSummaryHeader extends StatelessWidget {
     );
   }
 }
+
+/// The course's saved layouts: save the course as one, or rebuild the
+/// course from one (Melvor: the agility blueprint menu).
+class _BlueprintsDialog extends StatelessWidget {
+  const _BlueprintsDialog({required this.realm});
+
+  final Realm realm;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final hasCourse = !state.agility.course(realm).isEmpty;
+    return AlertDialog(
+      title: const Text('Blueprints'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < maxAgilityBlueprints; index++)
+              _BlueprintTile(
+                realm: realm,
+                index: index,
+                blueprint: state.agility.blueprint(realm, index),
+                canSave: hasCourse,
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+class _BlueprintTile extends StatelessWidget {
+  const _BlueprintTile({
+    required this.realm,
+    required this.index,
+    required this.blueprint,
+    required this.canSave,
+  });
+
+  final Realm realm;
+  final int index;
+  final AgilityBlueprint? blueprint;
+  final bool canSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = blueprint;
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(saved?.name ?? 'Empty'),
+      subtitle: saved == null
+          ? null
+          : Text('${saved.obstacles.length} obstacles'),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextButton(
+            onPressed: canSave ? () => _save(context) : null,
+            child: const Text('Save'),
+          ),
+          TextButton(
+            onPressed: saved == null || saved.obstacles.isEmpty
+                ? null
+                : () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _LoadBlueprintDialog(
+                      realm: realm,
+                      index: index,
+                      blueprint: saved,
+                    ),
+                  ),
+            child: const Text('Load'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _save(BuildContext context) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _BlueprintNameDialog(initial: blueprint?.name ?? ''),
+    );
+    if (name == null || !context.mounted) return;
+    context.dispatch(
+      SaveAgilityBlueprintAction(
+        realm: realm,
+        index: index,
+        name: name.trim().isEmpty ? 'No name' : name.trim(),
+      ),
+    );
+  }
+}
+
+/// Asks for a blueprint's name.
+class _BlueprintNameDialog extends StatefulWidget {
+  const _BlueprintNameDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_BlueprintNameDialog> createState() => _BlueprintNameDialogState();
+}
+
+class _BlueprintNameDialogState extends State<_BlueprintNameDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Save Blueprint'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: const InputDecoration(labelText: 'Name'),
+        onSubmitted: (name) => Navigator.of(context).pop(name),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+/// What rebuilding the course from a blueprint builds and costs.
+class _LoadBlueprintDialog extends StatelessWidget {
+  const _LoadBlueprintDialog({
+    required this.realm,
+    required this.index,
+    required this.blueprint,
+  });
+
+  final Realm realm;
+  final int index;
+  final AgilityBlueprint blueprint;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final registries = state.registries;
+    final costs = state.agilityBlueprintBuildCosts(realm, blueprint);
+    final canAfford = state.canAffordAgilityBuild(costs);
+    final slots = blueprint.obstacles.keys.toList()..sort();
+    return AlertDialog(
+      title: Text(blueprint.name),
+      content: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final slot in slots)
+              Text(
+                '${slot + 1}. '
+                '${_obstacleName(registries, blueprint.obstacles[slot]!)}',
+              ),
+            const SizedBox(height: 8),
+            _BuildCosts(costs: costs),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: canAfford
+              ? () {
+                  context.dispatch(
+                    LoadAgilityBlueprintAction(realm: realm, index: index),
+                  );
+                  Navigator.of(context).pop();
+                }
+              : null,
+          child: const Text('Build'),
+        ),
+      ],
+    );
+  }
+}
+
+String _obstacleName(Registries registries, ActionId id) =>
+    registries.agility.byId(id.localId)?.name ?? id.localId.name;
 
 /// Button to start/stop the agility course.
 class _CourseActionButton extends StatelessWidget {
