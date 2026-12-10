@@ -23,6 +23,7 @@ ignorePaths:
   - "logic/doc/proposals/**"
   - "logic/doc/solver/**"
   - "logic/*.json"
+  - "logic/lib/src/types/modifier_names.dart"
   - "*.cmake"
   - "CMakeLists.txt"
   - "ui/windows/runner/Runner.rc"

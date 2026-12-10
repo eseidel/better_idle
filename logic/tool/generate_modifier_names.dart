@@ -123,6 +123,21 @@ void main() async {
     collectModifierScopes(demoData, modifierScopes);
     collectModifierScopes(fullData, modifierScopes);
 
+    // Expansions only add modifiers the base game never uses, so their data
+    // never changes how an existing accessor is called. Namespaced modifiers
+    // (melvorAoD:artefactValue) belong to expansion skills not modelled yet.
+    final expansionScopes = <String, ModifierScopeInfo>{};
+    for (final expansion in Expansion.values) {
+      collectModifierScopes(
+        await cache.ensureExpansionData(expansion),
+        expansionScopes,
+      );
+    }
+    for (final MapEntry(:key, :value) in expansionScopes.entries) {
+      if (key.contains(':')) continue;
+      modifierScopes.putIfAbsent(key, () => value);
+    }
+
     print('Found ${modifierScopes.length} unique modifier names.');
 
     // Print some stats
