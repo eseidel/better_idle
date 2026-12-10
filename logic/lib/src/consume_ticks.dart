@@ -1674,7 +1674,36 @@ void _onActionCompleted(
       )
       ..consumeBankItemsOn(event, random);
   }
-  if (rewarded) _rollSkillPets(builder, action, random);
+  if (!rewarded) return;
+  _rollSkillPets(builder, action, random);
+  _rollAncientRelic(builder, action, random, modifiers: modifiers);
+}
+
+/// Rolls once for the action's skill's Ancient Relics in the action's realm
+/// (Skill.addCommonRewards calls `rollForAncientRelics`).
+void _rollAncientRelic(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  Random random, {
+  ModifierProvider? modifiers,
+}) {
+  final state = builder.state;
+  if (!state.findsAncientRelics) return;
+  // Alt. Magic trains Magic, which holds the relics.
+  final skill = action.skill == Skill.altMagic ? Skill.magic : action.skill;
+  builder.rollAncientRelic(
+    skill,
+    action.placement.realm,
+    level: state.skillState(skill).skillLevel,
+    modifiers:
+        modifiers ??
+        state.createActionModifierProvider(
+          action,
+          conditionContext: ConditionContext.empty,
+          consumesOnType: null,
+        ),
+    random: random,
+  );
 }
 
 /// Rolls for summoning mark discovery after completing a skill action.
@@ -2915,15 +2944,16 @@ void _grantCombatXp(
   }
 }
 
-/// Rolls the summoning marks and pets of every skill a damaging player
-/// attack trains (Player.rewardXPAndPetsForDamage): the attack style's
-/// skills and Hitpoints, Prayer while a prayer is active, and Slayer on a
-/// slayer task, each with the player's attack interval.
+/// Rolls the summoning marks, pets and Ancient Relics of every skill a
+/// damaging player attack trains (Player.rewardXPAndPetsForDamage): the
+/// attack style's skills and Hitpoints, Prayer while a prayer is active,
+/// and Slayer on a slayer task, each with the player's attack interval.
 void _rollCombatMarksAndPets(
   StateUpdateBuilder builder,
   int damage, {
   required double intervalSeconds,
   required bool onSlayerTask,
+  required ModifierAccessors modifiers,
   required Random random,
 }) {
   final state = builder.state;
@@ -2942,10 +2972,21 @@ void _rollCombatMarksAndPets(
       intervalSeconds: intervalSeconds,
       random: random,
     );
-    if (builder.state.lockedSkillPets(skill).isEmpty) continue;
-    builder.rollSkillPets(
+    if (builder.state.lockedSkillPets(skill).isNotEmpty) {
+      builder.rollSkillPets(
+        skill,
+        intervalSeconds: intervalSeconds,
+        random: random,
+      );
+    }
+    if (!builder.state.findsAncientRelics) continue;
+    // Melvor rolls in the fight's area realm (manager.areaRealm); fights
+    // here have no realm yet, so they roll for Melvor's relics.
+    builder.rollAncientRelic(
       skill,
-      intervalSeconds: intervalSeconds,
+      Realm.melvor,
+      level: builder.state.skillState(skill).skillLevel,
+      modifiers: modifiers,
       random: random,
     );
   }
@@ -3593,6 +3634,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           totalDamage,
           intervalSeconds: pStats.attackSpeed,
           onSlayerTask: combatContext.isFightingSlayerTask,
+          modifiers: combatModifiers,
           random: random,
         );
       }

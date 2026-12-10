@@ -185,6 +185,27 @@ class ThievingLootDrop extends DropChance {
 sealed class DropChanceCalculator {
   const DropChanceCalculator();
 
+  /// Parses a rare drop's `chance` object (`Skill.getRareDropChance`).
+  /// Melvor stores these chances as percentages (0.001 = 0.1%), so each is
+  /// divided by 100 into a probability.
+  factory DropChanceCalculator.fromJson(Map<String, dynamic> json) {
+    double chance(String key) => (json[key] as num).toDouble() / 100;
+    return switch (json['type'] as String) {
+      'Fixed' => FixedChance(chance('chance')),
+      'LevelScaling' => LevelScalingChance(
+        baseChance: chance('baseChance'),
+        maxChance: chance('maxChance'),
+        scalingFactor: chance('scalingFactor'),
+      ),
+      'TotalMasteryScaling' => MasteryScalingChance(
+        baseChance: chance('baseChance'),
+        maxChance: chance('maxChance'),
+        scalingFactor: chance('scalingFactor'),
+      ),
+      final type => throw ArgumentError('Unknown chance type: $type'),
+    };
+  }
+
   /// Calculates the effective drop chance given player context.
   double calculate({int skillLevel = 1, int totalMastery = 0});
 

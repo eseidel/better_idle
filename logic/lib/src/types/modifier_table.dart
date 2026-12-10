@@ -194,9 +194,10 @@ class _Bucket {
 /// The modifiers from every source whose contribution does not depend on
 /// what is being asked, flattened into an index by modifier name.
 ///
-/// Those sources are shop purchases, claimed tokens, found pets, astrology
-/// constellations, the Archaeology museum's rewards, active agility pillars,
-/// Cartography's points of interest and travel events,
+/// Those sources are shop purchases, claimed tokens, found pets, found
+/// Ancient Relics, astrology constellations, the Archaeology museum's
+/// rewards, active agility pillars, Cartography's points of interest and
+/// travel events,
 /// equipped gear other than summoning tablets (its modifiers and equipment
 /// stats) and the item synergies that gear completes. The rest depend on the
 /// query or on live state and stay in the provider: mastery and the mastery
@@ -237,6 +238,7 @@ class ModifierTable {
       :standingOnPoi,
       :skillTrees,
       :masteryBonuses,
+      :foundRelics,
     ) = sources;
     // Each purchase counts once per time it was bought (Melvor: shop.js
     // computeProvidedStats), so 50 bank slots give bankSpace 50. Raid
@@ -248,6 +250,7 @@ class ModifierTable {
               when !registries.shop.isGolbinRaidPurchase(purchase))
             (purchase, count),
     ];
+    final relics = registries.ancientRelics.activeRelics(foundRelics);
     final nodes = [
       for (final unlocked in skillTrees.all)
         ?registries.skillTrees
@@ -285,6 +288,7 @@ class ModifierTable {
         ),
         for (final node in nodes) ...node.modifiers.modifiers,
         ...masteryBonuses.modifiers,
+        for (final relic in relics) ...relic.modifiers.modifiers,
       ],
       conditionalModifiers: [
         // The purchases with conditional modifiers can be bought only once.
@@ -297,6 +301,7 @@ class ModifierTable {
         for (final node in nodes) ...node.conditionalModifiers,
         ...?townshipSeason?.conditionalModifiers,
         ...townshipConditionalModifiers(registries.township, townshipBiomes),
+        for (final relic in relics) ...relic.conditionalModifiers,
       ],
       enemyModifiers: [
         for (final petId in unlockedPets)
@@ -306,6 +311,7 @@ class ModifierTable {
           if (registries.astrology.byId(id) case final constellation?)
             ...constellationState.activeModifiers(constellation, enemy: true),
         ...?townshipSeason?.enemyModifiers.modifiers,
+        for (final relic in relics) ...relic.enemyModifiers.modifiers,
       ],
       applicators: [
         for (final petId in unlockedPets)
@@ -315,6 +321,7 @@ class ModifierTable {
           standingOnPoi,
           doubled: unlockedPets.contains(carthuluPetId),
         ),
+        for (final relic in relics) ...relic.combatEffects,
       ],
       gearSlots: gearSlots,
       obstacleEntries: _activeObstacleEntries(registries, agility),
@@ -516,6 +523,7 @@ class ModifierSources {
     this.standingOnPoi,
     this.skillTrees = const SkillTreeState.empty(),
     this.masteryBonuses = GlobalMasteryBonuses.none,
+    this.foundRelics = const {},
   });
 
   final ShopState shop;
@@ -549,6 +557,9 @@ class ModifierSources {
   /// reached, which apply to every skill.
   final GlobalMasteryBonuses masteryBonuses;
 
+  /// The Ancient Relics found.
+  final Set<MelvorId> foundRelics;
+
   @override
   bool operator ==(Object other) =>
       other is ModifierSources &&
@@ -566,7 +577,8 @@ class ModifierSources {
       identical(other.cartographyBonuses, cartographyBonuses) &&
       identical(other.standingOnPoi, standingOnPoi) &&
       identical(other.skillTrees, skillTrees) &&
-      other.masteryBonuses == masteryBonuses;
+      other.masteryBonuses == masteryBonuses &&
+      identical(other.foundRelics, foundRelics);
 
   @override
   int get hashCode => Object.hash(
@@ -585,6 +597,7 @@ class ModifierSources {
     identityHashCode(standingOnPoi),
     identityHashCode(skillTrees),
     masteryBonuses,
+    identityHashCode(foundRelics),
   );
 }
 

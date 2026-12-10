@@ -6,6 +6,7 @@ import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/activity/mining_persistent_state.dart';
 import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/agility_modifiers.dart';
+import 'package:logic/src/ancient_relics_state.dart';
 import 'package:logic/src/archaeology.dart';
 import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/astrology_state.dart';
@@ -492,6 +493,7 @@ class GlobalState {
     this.plotStates = const {},
     this.unlockedPlots = const {},
     this.unlockedPets = const {},
+    this.foundRelics = const {},
     this.earnedAchievements = const {},
     this.dungeonCompletions = const {},
     this.strongholdCompletions = const {},
@@ -599,6 +601,7 @@ class GlobalState {
     Map<MelvorId, PlotState> plotStates = const {},
     Set<MelvorId> unlockedPlots = const {},
     Set<MelvorId> unlockedPets = const {},
+    Set<MelvorId> foundRelics = const {},
     Set<MelvorId> earnedAchievements = const {},
     Map<MelvorId, int> dungeonCompletions = const {},
     Map<MelvorId, int> strongholdCompletions = const {},
@@ -668,6 +671,7 @@ class GlobalState {
       plotStates: plotStates,
       unlockedPlots: unlockedPlots,
       unlockedPets: unlockedPets,
+      foundRelics: foundRelics,
       earnedAchievements: earnedAchievements,
       dungeonCompletions: dungeonCompletions,
       strongholdCompletions: strongholdCompletions,
@@ -861,6 +865,7 @@ class GlobalState {
           ) ??
           const EquipmentSets(),
       unlockedPets = _unlockedPetsFromJson(json),
+      foundRelics = _idSetFromJson(json['foundRelics']),
       earnedAchievements = _idSetFromJson(json['earnedAchievements']);
 
   /// Parses activeActivity from JSON.
@@ -1086,6 +1091,8 @@ class GlobalState {
       ),
       'unlockedPlots': unlockedPlots.map((e) => e.toJson()).toList(),
       'unlockedPets': unlockedPets.map((e) => e.toJson()).toList(),
+      if (foundRelics.isNotEmpty)
+        'foundRelics': foundRelics.map((e) => e.toJson()).toList(),
       'earnedAchievements': earnedAchievements.map((e) => e.toJson()).toList(),
       'dungeonCompletions': dungeonCompletions.map(
         (key, value) => MapEntry(key.toJson(), value),
@@ -1228,6 +1235,10 @@ class GlobalState {
 
   /// The set of unlocked pets (from dungeon completions).
   final Set<MelvorId> unlockedPets;
+
+  /// The Ancient Relics found (Ancient Relics mode). A set's master relic
+  /// is never listed: it applies once the rest of its set is here.
+  final Set<MelvorId> foundRelics;
 
   /// Achievements this save has earned. Earning is permanent: an
   /// achievement stays earned even if its condition later stops holding.
@@ -2160,10 +2171,10 @@ class GlobalState {
   /// Tier II and III require Tier I, so checking Tier I is sufficient.
   bool get hasAutoEat => shop.owns(const MelvorId('melvorD:Auto_Eat_Tier_I'));
 
-  /// Modifiers from shop purchases, pets, astrology, gear, skill trees,
-  /// the town's season and deity, Cartography's journeys and the global
-  /// mastery bonuses reached, indexed by name; rebuilt only when one of
-  /// those changes.
+  /// Modifiers from shop purchases, pets, relics, astrology, gear, skill
+  /// trees, the town's season and deity, Cartography's journeys and the
+  /// global mastery bonuses reached, indexed by name; rebuilt only when one
+  /// of those changes.
   ModifierTable get modifierTable {
     final deity = township.worshipId == null
         ? null
@@ -2190,6 +2201,7 @@ class GlobalState {
         standingOnPoi: standingOnPoi,
         skillTrees: skillTrees,
         masteryBonuses: registries.modifierTables.masteryBonusesFor(this),
+        foundRelics: foundRelics,
       ),
     );
   }
@@ -4123,8 +4135,18 @@ class GlobalState {
   GlobalState addSkillXp(Skill skill, int amount) {
     final updated = skillStateAddingXp(skill, amount);
     if (updated == null) return this;
-    return _updateSkillState(skill, updated);
+    return _updateSkillState(skill, updated)._findingRelics(
+      relicsUnlockedByLevelUp(
+        skill,
+        oldLevel: skillState(skill).skillLevel,
+        newLevel: updated.skillLevel,
+      ),
+    );
   }
+
+  GlobalState _findingRelics(List<MelvorId> relics) => relics.isEmpty
+      ? this
+      : copyWith(foundRelics: {...foundRelics, ...relics});
 
   /// The state of [skill] after [addSkillXp], or null when it earns nothing.
   SkillState? skillStateAddingXp(Skill skill, int amount) {
@@ -4142,7 +4164,14 @@ class GlobalState {
   GlobalState addSkillAbyssalXp(Skill skill, int amount) {
     final updated = skillStateAddingAbyssalXp(skill, amount);
     if (updated == null) return this;
-    return _updateSkillState(skill, updated);
+    return _updateSkillState(skill, updated)._findingRelics(
+      relicsUnlockedByLevelUp(
+        skill,
+        oldLevel: skillState(skill).abyssalLevel,
+        newLevel: updated.abyssalLevel,
+        abyssal: true,
+      ),
+    );
   }
 
   /// The state of [skill] after [addSkillAbyssalXp], or null when it earns
@@ -7312,6 +7341,7 @@ class GlobalState {
     Map<MelvorId, PlotState>? plotStates,
     Set<MelvorId>? unlockedPlots,
     Set<MelvorId>? unlockedPets,
+    Set<MelvorId>? foundRelics,
     Set<MelvorId>? earnedAchievements,
     Map<MelvorId, int>? dungeonCompletions,
     Map<MelvorId, int>? strongholdCompletions,
@@ -7383,6 +7413,7 @@ class GlobalState {
       plotStates: plotStates ?? this.plotStates,
       unlockedPlots: unlockedPlots ?? this.unlockedPlots,
       unlockedPets: unlockedPets ?? this.unlockedPets,
+      foundRelics: foundRelics ?? this.foundRelics,
       earnedAchievements: earnedAchievements ?? this.earnedAchievements,
       dungeonCompletions: dungeonCompletions ?? this.dungeonCompletions,
       strongholdCompletions:
