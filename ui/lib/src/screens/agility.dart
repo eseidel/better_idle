@@ -428,7 +428,7 @@ class _LoadBlueprintDialog extends StatelessWidget {
     final state = context.state;
     final registries = state.registries;
     final costs = state.agilityBlueprintBuildCosts(realm, blueprint);
-    final canAfford = state.canAffordAgilityBuild(costs);
+    final canAfford = state.canAfford(costs);
     final slots = blueprint.obstacles.keys.toList()..sort();
     return AlertDialog(
       title: Text(blueprint.name),
@@ -1065,7 +1065,7 @@ class _ObstacleSelectionTile extends StatelessWidget {
 
     final costs = state.agilityObstacleBuildCosts(obstacle);
     final unmet = state.unmetAgilityRequirements(obstacle);
-    final canBuild = unmet.isEmpty && state.canAffordAgilityBuild(costs);
+    final canBuild = unmet.isEmpty && state.canAfford(costs);
     final buildCount = state.agility.buildCount(obstacle.id);
 
     // Calculate mastery percentage (0-100)
@@ -1183,12 +1183,12 @@ class _ObstacleSelectionTile extends StatelessWidget {
 class _BuildCosts extends StatelessWidget {
   const _BuildCosts({required this.costs});
 
-  final AgilityBuildCosts costs;
+  final ItemCurrencyCosts costs;
 
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    if (costs.currencies.isEmpty && costs.items.isEmpty) {
+    if (costs.isEmpty) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -1205,8 +1205,8 @@ class _BuildCosts extends StatelessWidget {
             spacing: 12,
             runSpacing: 4,
             children: [
-              for (final MapEntry(key: currency, value: amount)
-                  in costs.currencies.entries)
+              for (final CurrencyStack(:currency, :amount)
+                  in costs.currencies.costs)
                 _CostChip(
                   assetPath: currency.assetPath,
                   value: '${_formatNumber(amount)} ${currency.abbreviation}',
@@ -1403,7 +1403,7 @@ class _PillarSelectionDialog extends StatelessWidget {
                           child: ElevatedButton(
                             onPressed:
                                 pillar.id != built &&
-                                    state.canAffordAgilityBuild(
+                                    state.canAfford(
                                       state.agilityPillarBuildCosts(pillar),
                                     )
                                 ? () {

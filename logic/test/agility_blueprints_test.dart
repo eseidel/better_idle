@@ -66,10 +66,9 @@ void main() {
     expect(blueprint.name, 'Main');
 
     final costs = changed.agilityBlueprintBuildCosts(realm, blueprint);
-    final expected = AgilityBuildCosts.sum([
-      changed.agilityObstacleBuildCosts(first),
-      changed.agilityObstacleBuildCosts(second),
-    ]);
+    final expected =
+        changed.agilityObstacleBuildCosts(first) +
+        changed.agilityObstacleBuildCosts(second);
     expect(costs.currencies, expected.currencies);
     expect(costs.items, expected.items);
 
@@ -77,7 +76,7 @@ void main() {
     expect(loaded.agility.course(realm).obstacles, {0: first.id, 1: second.id});
     expect(
       loaded.currency(Currency.gp),
-      changed.currency(Currency.gp) - (costs.currencies[Currency.gp] ?? 0),
+      changed.currency(Currency.gp) - costs.currencies.gpCost,
     );
   });
 
