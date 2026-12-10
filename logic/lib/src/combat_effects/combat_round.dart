@@ -29,6 +29,9 @@ class CombatRound {
     required int monsterHp,
     required Random random,
   }) {
+    _quiet =
+        effects.isEmpty &&
+        action.passives.every((passive) => passive.applicators.isEmpty);
     final registry = builder.registries.combatEffects;
     final state = builder.state;
     _playerEffects = EffectContributions.of(effects.player, registry);
@@ -66,6 +69,9 @@ class CombatRound {
   late final EffectBattle battle;
   late final EffectContributions _playerEffects;
 
+  /// No effects are active and nothing can apply one this round.
+  late final bool _quiet;
+
   int get _playerHp {
     final max = player.maxHitpoints;
     return (max - builder.state.health.lostHp).clamp(0, max);
@@ -81,6 +87,9 @@ class CombatRound {
   /// current hitpoints, then writes the player's back and returns the
   /// monster's.
   int run(int monsterHp, void Function(EffectBattle battle) body) {
+    // Most fights have no effects and nothing that applies one; skip the
+    // hitpoint syncing (max HP walks every modifier source).
+    if (_quiet) return monsterHp;
     final playerHp = _playerHp;
     battle
       ..setHp(CombatSide.player, playerHp)
