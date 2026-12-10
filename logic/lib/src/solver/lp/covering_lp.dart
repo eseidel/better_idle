@@ -78,32 +78,65 @@ CoveringLpResult solveCoveringLp({
   required List<List<double>> rows,
   required List<double> demands,
 }) {
-  final columns = costs.length;
-  final rowCount = rows.length;
-  if (demands.length != rowCount) {
+  if (demands.length != rows.length) {
     throw ArgumentError(
-      'demands has ${demands.length} entries, '
-      'expected $rowCount',
+      'demands has ${demands.length} entries, expected ${rows.length}',
+    );
+  }
+  for (final row in rows) {
+    if (row.length != costs.length) {
+      throw ArgumentError(
+        'row has ${row.length} entries, expected ${costs.length}',
+      );
+    }
+  }
+  return solveSparseCoveringLp(
+    costs: costs,
+    columns: [
+      for (var j = 0; j < costs.length; j++)
+        {
+          for (var i = 0; i < rows.length; i++)
+            if (rows[i][j] != 0) i: rows[i][j],
+        },
+    ],
+    demands: demands,
+  );
+}
+
+/// [solveCoveringLp] with the constraint matrix given by column:
+/// `columns[j][i]` is `a_ij`, listing only the nonzero entries. The stage
+/// LP's columns each touch a few of its hundreds of rows, so this skips
+/// building and reading a mostly-zero matrix.
+CoveringLpResult solveSparseCoveringLp({
+  required List<double> costs,
+  required List<Map<int, double>> columns,
+  required List<double> demands,
+}) {
+  final columnCount = costs.length;
+  final rowCount = demands.length;
+  if (columns.length != columnCount) {
+    throw ArgumentError(
+      'columns has ${columns.length} entries, expected $columnCount',
     );
   }
   for (final cost in costs) {
     if (!(cost > 0)) throw ArgumentError('costs must be positive, got $cost');
   }
-  for (final row in rows) {
-    if (row.length != columns) {
-      throw ArgumentError('row has ${row.length} entries, expected $columns');
-    }
-  }
 
   // Dual tableau: one constraint per primal column j, variables are the
   // duals y_i (rowCount of them) then one slack per constraint.
   //   sum_i a_ij y_i + s_j = cost_j
-  final width = rowCount + columns + 1; // + right-hand side
+  final width = rowCount + columnCount + 1; // + right-hand side
   final rhs = width - 1;
-  final tableau = List.generate(columns, (j) {
+  final tableau = List.generate(columnCount, (j) {
     final line = Float64List(width);
-    for (var i = 0; i < rowCount; i++) {
-      line[i] = rows[i][j];
+    for (final MapEntry(key: i, value: a) in columns[j].entries) {
+      if (i < 0 || i >= rowCount) {
+        throw ArgumentError(
+          'column $j has row $i, expected 0..${rowCount - 1}',
+        );
+      }
+      line[i] = a;
     }
     line[rowCount + j] = 1;
     line[rhs] = costs[j];
@@ -121,7 +154,7 @@ CoveringLpResult solveCoveringLp({
   for (var i = 0; i < rowCount; i++) {
     objective[i] = -demands[i] / unit;
   }
-  final basis = List<int>.generate(columns, (j) => rowCount + j);
+  final basis = List<int>.generate(columnCount, (j) => rowCount + j);
 
   // Dantzig's rule (the most improving column enters) takes far fewer
   // pivots than Bland's on the stage LP's hundreds of columns, but can
@@ -151,7 +184,7 @@ CoveringLpResult solveCoveringLp({
     // Ratio test; ties go to the lowest basis index (Bland).
     var leaving = -1;
     var bestRatio = double.infinity;
-    for (var r = 0; r < columns; r++) {
+    for (var r = 0; r < columnCount; r++) {
       final coefficient = tableau[r][entering];
       if (coefficient <= _eps) continue;
       final ratio = tableau[r][rhs] / coefficient;
@@ -175,7 +208,8 @@ CoveringLpResult solveCoveringLp({
     objective: objective[rhs] * unit,
     // Primal x_j is the reduced cost of the dual's slack for column j.
     allocation: [
-      for (var j = 0; j < columns; j++) _clean(objective[rowCount + j]) * unit,
+      for (var j = 0; j < columnCount; j++)
+        _clean(objective[rowCount + j]) * unit,
     ],
     shadowPrices: _duals(tableau, basis, rowCount, rhs),
   );
@@ -189,13 +223,20 @@ void _pivot(
 ) {
   final row = tableau[pivotRow];
   final scale = row[pivotColumn];
+  // The pivot row stays sparse (each primal column touches a few rows), so
+  // eliminate only where it has entries: the same arithmetic, a fraction
+  // of the work.
+  final nonzero = <int>[];
   for (var k = 0; k < row.length; k++) {
-    row[k] /= scale;
+    if (row[k] != 0) {
+      row[k] /= scale;
+      nonzero.add(k);
+    }
   }
   void eliminate(Float64List other) {
     final factor = other[pivotColumn];
-    if (factor.abs() <= 0) return;
-    for (var k = 0; k < other.length; k++) {
+    if (factor == 0) return;
+    for (final k in nonzero) {
       other[k] -= factor * row[k];
     }
   }

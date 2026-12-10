@@ -200,4 +200,55 @@ void main() {
       expect(s.objective, closeTo(4, 1e-9));
     });
   });
+
+  group('solveSparseCoveringLp', () {
+    test('matches the dense form', () {
+      // Chop logs (WC XP, +1 log), burn them (FM XP, -1 log), and a column
+      // that touches only WC.
+      final dense = _solve(
+        [1, 1, 1],
+        [
+          [0, 3, 0],
+          [2, 0, 1],
+          [1, -1, 0],
+        ],
+        [30, 10, 0],
+      );
+      final sparse =
+          solveSparseCoveringLp(
+                costs: [1, 1, 1],
+                columns: [
+                  {1: 2, 2: 1},
+                  {0: 3, 2: -1},
+                  {1: 1},
+                ],
+                demands: [30, 10, 0],
+              )
+              as CoveringLpSolution;
+      expect(sparse.objective, closeTo(dense.objective, 1e-9));
+      for (var j = 0; j < 3; j++) {
+        expect(sparse.allocation[j], closeTo(dense.allocation[j], 1e-9));
+      }
+      for (var i = 0; i < 3; i++) {
+        expect(sparse.shadowPrices[i], closeTo(dense.shadowPrices[i], 1e-9));
+      }
+    });
+
+    test('rejects a row index out of range', () {
+      expect(
+        () => solveSparseCoveringLp(
+          costs: [1],
+          columns: [
+            {1: 1},
+          ],
+          demands: [1],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => solveSparseCoveringLp(costs: [1, 1], columns: [{}], demands: []),
+        throwsArgumentError,
+      );
+    });
+  });
 }
