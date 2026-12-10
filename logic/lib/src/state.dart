@@ -1409,32 +1409,44 @@ class GlobalState {
   /// This is the game data used to load the state.
   final Registries registries;
 
-  /// The player's base maximum HP from Hitpoints skill level alone.
-  /// Each Hitpoints level grants 10 HP.
-  ///
-  /// Most callers should use [maxPlayerHp] which includes modifiers.
-  int get baseMaxPlayerHp {
-    final hitpointsLevel = skillState(Skill.hitpoints).skillLevel;
-    return hitpointsLevel * 10;
+  /// The abyssal levels the player's combat skills add to their levels:
+  /// null unless dealing Abyssal or Eternal damage
+  /// (`Player.computeAbyssalLevels` and the formulas reading it). Hitpoints
+  /// is 0 here; its abyssal level counts through [maxPlayerHp] instead.
+  MonsterLevels? get playerAbyssalCombatLevels {
+    if (!playerDamageType.usesAbyssalLevels) return null;
+    int level(Skill skill) => skillState(skill).abyssalLevel;
+    return MonsterLevels(
+      hitpoints: 0,
+      attack: level(Skill.attack),
+      strength: level(Skill.strength),
+      defense: level(Skill.defence),
+      ranged: level(Skill.ranged),
+      magic: level(Skill.magic),
+    );
   }
 
-  /// The player's maximum HP including equipment and modifier bonuses.
+  /// The player's maximum HP including equipment and modifier bonuses
+  /// (`Player.computeMaxHP`).
   ///
-  /// Applies `maxHitpoints` (percentage) and `flatMaxHitpoints` (flat bonus)
-  /// on top of the base HP from Hitpoints skill level.
+  /// The base is 10 per Hitpoints level, hidden levels included. A player
+  /// dealing Abyssal or Eternal damage has 10 per level up to 99 plus 200
+  /// per abyssal Hitpoints level, all times 10. `maxHitpoints` (percentage)
+  /// and `flatMaxHitpoints` (flat bonus) apply on top.
   int get maxPlayerHp {
     final mods = createCombatModifierProvider(
       conditionContext: ConditionContext.empty,
     );
-    return applyMaxHpModifiers(
-      withHiddenSkillLevels(
-            mods,
-            Skill.hitpoints,
-            skillState(Skill.hitpoints).skillLevel,
-          ) *
-          10,
+    final hitpoints = skillState(Skill.hitpoints);
+    final level = withHiddenSkillLevels(
       mods,
+      Skill.hitpoints,
+      hitpoints.skillLevel,
     );
+    final base = playerDamageType.usesAbyssalLevels
+        ? (10 * min<int>(99, level) + 200 * hitpoints.abyssalLevel) * 10
+        : level * 10;
+    return applyMaxHpModifiers(base, mods);
   }
 
   /// The player's combat level using Melvor Idle formula.
