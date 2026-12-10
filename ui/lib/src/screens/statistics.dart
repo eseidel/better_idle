@@ -198,6 +198,10 @@ List<StatLine> _skillLines(GlobalState state, Skill skill) {
       StatLine(failureLabel, _count(stat(SkillStat.failures))),
     if (skill == Skill.thieving || stat(SkillStat.gpEarned) > 0)
       StatLine(gpLabel, _count(stat(SkillStat.gpEarned))),
+    if (skill == Skill.mining || skill == Skill.astrology) ...[
+      StatLine('Veins located', _count(stat(SkillStat.veinsFound))),
+      StatLine('Vein HP located', _count(stat(SkillStat.veinHpFound))),
+    ],
     for (final (label, general) in _skillGeneralStats(skill))
       StatLine(label, _count(stats.generalStat(general))),
   ];

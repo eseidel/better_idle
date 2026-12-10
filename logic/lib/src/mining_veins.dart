@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:logic/src/data/actions.dart' show Skill;
 import 'package:logic/src/data/astrology.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/mining.dart';
@@ -100,7 +101,7 @@ void _rollForVein(
   for (final vein in candidates) {
     roll -= weightOf(vein);
     if (roll < 0) {
-      builder.addVeinHp(vein, hp);
+      builder.findVein(vein, hp, skill: Skill.mining);
       return;
     }
   }
@@ -131,7 +132,7 @@ void rollForMeteorite(
   if (meteorite == null) return;
   final chance = meteoriteChance(constellation, modifiers);
   if (chance <= 0 || random.nextDouble() * 100 >= chance) return;
-  builder.addVeinHp(meteorite, 5 + random.nextInt(20));
+  builder.findVein(meteorite, 5 + random.nextInt(20), skill: Skill.astrology);
 }
 
 /// Percent chance that studying [constellation] locates a starfall: 0.1%
@@ -186,6 +187,10 @@ void rollForStarfall(
         : size >= 0.625
         ? vein.sizes.medium
         : vein.sizes.small;
-    builder.addVeinHp(rock, low + random.nextInt(high - low + 1));
+    builder.findVein(
+      rock,
+      low + random.nextInt(high - low + 1),
+      skill: Skill.astrology,
+    );
   }
 }

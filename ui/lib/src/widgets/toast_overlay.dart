@@ -231,6 +231,16 @@ class _ToastOverlayState extends State<ToastOverlay>
       for (final entry in currentData.currenciesGained.entries) {
         bubbles.add(_buildCurrencyBubble(entry.key, entry.value));
       }
+
+      // Veins located (gem veins, meteorites, starfalls), as Melvor's
+      // MENU_TEXT_GEM_VEIN_LOCATED notification.
+      for (final entry in currentData.veinHpFound.entries) {
+        final rock = context.state.registries.mining.byId(entry.key);
+        if (rock == null) continue;
+        bubbles.add(
+          _buildBubble('Vein located: ${rock.name} (+${entry.value} HP)'),
+        );
+      }
     }
 
     // Add error bubble at the bottom

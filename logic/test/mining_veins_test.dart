@@ -101,6 +101,31 @@ void main() {
       }
     });
 
+    // Mining.rollForRandomGemVein counts each find and its HP in Mining's
+    // statistics and notifies the player.
+    test('a found vein is counted and reported', () {
+      final corundumite = rock('melvorTotH:Corundumite_Ore');
+      final builder = StateUpdateBuilder(GlobalState.test(throne));
+      rollForGemVein(
+        builder,
+        corundumite,
+        StubModifierProvider({'gemVeinChance': 1000000}),
+        Random(1),
+      );
+      final (vein, hp) = [
+        for (final vein in throne.mining.gemVeins)
+          if (veinHp(builder.state, vein) > 0)
+            (vein, veinHp(builder.state, vein)),
+      ].single;
+      final state = builder.build();
+      expect(state.statistics.skillStat(Skill.mining, SkillStat.veinsFound), 1);
+      expect(
+        state.statistics.skillStat(Skill.mining, SkillStat.veinHpFound),
+        hp,
+      );
+      expect(builder.changes.veinHpFound.counts, {vein.id.localId: hp});
+    });
+
     test('lower-level rocks never find gem veins', () {
       final builder = StateUpdateBuilder(GlobalState.test(throne));
       rollForGemVein(
@@ -129,6 +154,9 @@ void main() {
         Random(0),
       );
       expect(veinHp(builder.state, meteorite), inInclusiveRange(5, 24));
+      // Mining.addMeteoriteVein counts it under Astrology.
+      final stats = builder.build().statistics;
+      expect(stats.skillStat(Skill.astrology, SkillStat.veinsFound), 1);
     });
 
     test('a constellation that cannot locate meteorites never does', () {
