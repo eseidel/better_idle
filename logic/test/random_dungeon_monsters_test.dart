@@ -99,8 +99,10 @@ void main() {
       final pool = throne
           .combat
           .randomMonsterPools[CombatRegistry.randomSpiderLairMonsterId]!;
+      // The lair opens once the Lightning Region is cleared.
       final state = GlobalState.test(
         throne,
+        dungeonCompletions: {const MelvorId('melvorTotH:Lightning_Region'): 1},
       ).startDungeon(lair, random: Random(1));
 
       final context =
