@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
-import 'package:logic/src/data/registries_io.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -29,7 +29,7 @@ GlobalState stateWith({
     ),
   },
   shop: ShopState(purchaseCounts: shopPurchases),
-);
+).discoveringAllDigSites();
 
 /// A state whose Old Village has one map and the sieve chosen.
 GlobalState readyToDig({int charges = 3000, Set<ArtefactSize>? tools}) {

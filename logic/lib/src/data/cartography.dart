@@ -175,10 +175,13 @@ class CartographyRegistry {
     return null;
   }
 
-  /// The point of interest that reveals the dig site [digSiteId], if any.
-  PointOfInterest? poiForDigSite(MelvorId digSiteId) {
+  /// The point of interest that reveals the dig site [digSiteId], and its
+  /// map, if any.
+  ({WorldMap map, PointOfInterest poi})? digSitePoi(MelvorId digSiteId) {
     for (final map in worldMaps) {
-      if (map.poiForDigSite(digSiteId) case final poi?) return poi;
+      if (map.poiForDigSite(digSiteId) case final poi?) {
+        return (map: map, poi: poi);
+      }
     }
     return null;
   }

@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
-import 'package:logic/src/data/registries_io.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -67,10 +67,10 @@ void main() {
       expect(poi.name, 'Old Village');
       expect(poi.type, PoiType.digSite);
       expect(poi.digSiteId, oldVillage);
-      expect(aod.cartography.poiForDigSite(oldVillage), poi);
+      expect(aod.cartography.digSitePoi(oldVillage)?.poi, poi);
       // Every dig site has a point of interest.
       for (final site in aod.archaeology.digSites) {
-        expect(aod.cartography.poiForDigSite(site.id.localId), isNotNull);
+        expect(aod.cartography.digSitePoi(site.id.localId), isNotNull);
       }
 
       final market = map.poiById(const MelvorId('melvorAoD:AncientMarket'))!;
@@ -289,4 +289,137 @@ void main() {
       expect(cape.meanDurationWithModifiers(upgrade), 25);
     });
   });
+
+  group('travel', () {
+    WorldMap melvor() => aod.cartography.worldMaps.first;
+    MapHex hexAt(int q, int r) => melvor().hexAt(HexCoord(q, r))!;
+
+    /// A state with [coords] fully surveyed and [gp] to spend.
+    GlobalState surveyed(List<(int, int)> coords, {int gp = 0}) {
+      var map = WorldMapState.empty;
+      for (final (q, r) in coords) {
+        final hex = hexAt(q, r);
+        map = map.withSurveyXp(hex.index, surveyXpForLevel[hex.maxSurveyLevel]);
+      }
+      return GlobalState.test(
+        aod,
+        currencies: {Currency.gp: gp},
+        cartography: CartographyState(maps: {melvor().id: map}),
+      );
+    }
+
+    test('goes the cheapest way over surveyed hexes', () {
+      final state = surveyed([(14, 10), (13, 11), (14, 11)]);
+      final progress = state.worldMapProgress(melvor());
+      final oldVillage = hexAt(13, 11);
+      // (14, 11) is surveyed too, but going through it costs more.
+      expect(state.travelPath(progress, oldVillage), [
+        hexAt(14, 10),
+        oldVillage,
+      ]);
+      expect(
+        state.travelCost([hexAt(14, 10), oldVillage]).currencies.costs.single,
+        const CurrencyStack(Currency.gp, 754 + 336),
+      );
+      expect(state.cannotTravelReason(progress, oldVillage), 'Need 1090 gp');
+      expect(
+        state.cannotTravelReason(progress, hexAt(15, 10)),
+        'Survey it first',
+      );
+      expect(state.cannotTravelReason(progress, hexAt(15, 9)), 'You are here');
+    });
+
+    test('arriving discovers what is there, with its rewards', () {
+      final state = surveyed([(14, 10)], gp: 1000);
+      final journey = state.travelTo(hexAt(14, 10), random: Random(0));
+      final after = journey.state;
+      expect(journey.discovered?.name, 'A New Start');
+      expect(after.worldMapProgress(melvor()).position, const HexCoord(14, 10));
+      // 754 to travel, 250 found.
+      expect(after.currency(Currency.gp), 1000 - 754 + 250);
+      expect(after.inventory.countById(const MelvorId('melvorD:Shrimp')), 50);
+      final poi = melvor().poiAt(const HexCoord(14, 10))!;
+      expect(after.isPoiDiscovered(melvor(), poi), isTrue);
+      expect(
+        after.cannotDiscoverReason(after.worldMapProgress(melvor()), poi),
+        'Already discovered',
+      );
+    });
+
+    test('discovering a dig site opens it, with an Excellent map', () {
+      final oldVillage = aod.archaeology.byId(
+        const MelvorId('melvorAoD:OldVillage'),
+      )!;
+      final state = surveyed([(14, 10), (13, 11)], gp: 2000);
+      expect(state.isDigSiteDiscovered(oldVillage), isFalse);
+      final after = state.travelTo(hexAt(13, 11), random: Random(0)).state;
+      expect(after.isDigSiteDiscovered(oldVillage), isTrue);
+      final map = after.archaeology.digSite(oldVillage.id.localId).selectedMap!;
+      expect(map.tier, MapTier.excellent);
+      expect(map.charges, 9000);
+      expect(map.artefactValues.values, everyElement(69 - 36));
+    });
+
+    test('a hidden point of interest waits for its requirement', () {
+      final market = melvor().poiById(
+        const MelvorId('melvorAoD:AncientMarket'),
+      )!;
+      final hex = melvor().hexAt(market.coord)!;
+      var state = GlobalState.test(
+        aod,
+        cartography: CartographyState(
+          maps: {
+            melvor().id: WorldMapState.empty.withSurveyXp(
+              hex.index,
+              surveyXpForLevel[hex.maxSurveyLevel],
+            ),
+          },
+        ),
+      );
+      final progress = state.worldMapProgress(melvor());
+      expect(
+        state.cannotDiscoverReason(progress, market),
+        'Something is still hidden here',
+      );
+      state = state.copyWith(
+        inventory: state.inventory.adding(
+          ItemStack(
+            aod.items.byId(const MelvorId('melvorAoD:Torn_Map')),
+            count: 1,
+          ),
+        ),
+      );
+      expect(state.cannotDiscoverReason(progress, market), isNull);
+    });
+
+    test('water may bring a travel event, drawn from those possible', () {
+      final state = GlobalState.test(aod);
+      final water = melvor().hexes.where((hex) => hex.isWater).take(3);
+      expect(state.rollTravelEvent([hexAt(14, 10)], _ZeroRandom()), isNull);
+      final event = state.rollTravelEvent(water.toList(), _ZeroRandom())!;
+      // The first event that needs no items.
+      expect(event.id, const MelvorId('melvorAoD:Event0'));
+      expect(
+        state.rollTravelEvent(water.toList(), _ZeroRandom(roll: 0.99)),
+        isNull,
+      );
+    });
+  });
+}
+
+/// A [Random] that always rolls the same: [roll] from nextDouble and the
+/// lowest value from nextInt.
+class _ZeroRandom implements Random {
+  _ZeroRandom({this.roll = 0});
+
+  final double roll;
+
+  @override
+  double nextDouble() => roll;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
 }

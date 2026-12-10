@@ -1,7 +1,12 @@
 import 'dart:math';
 
+import 'package:collection/collection.dart';
+import 'package:logic/src/archaeology.dart';
+import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/cartography_state.dart';
-import 'package:logic/src/data/world_map.dart';
+import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 import 'package:meta/meta.dart';
@@ -210,3 +215,212 @@ Iterable<MapHex> hexesWithin(HexCoord center, int range, WorldMap map) sync* {
 /// (`Cartography.getSkillXPForHexSurveyAction`).
 int surveySkillXp(MapHex hex, {required bool fullySurveyed}) =>
     (hex.cartographyLevel * 2.6 * (fullySurveyed ? 2.1 : 1)).round();
+
+/// The chance of a travel event for each water hex a journey crosses
+/// (`Cartography.BASE_TRAVEL_EVENT_CHANCE`).
+const double travelEventChancePerWaterHex = 1 / 50;
+
+/// The tier of the free map discovering a dig site gives
+/// (`DigSiteMap.tiers[2]`).
+const MapTier discoveredDigSiteMapTier = MapTier.excellent;
+
+/// What a journey did: the state after it, the travel event that happened
+/// on the way, and the point of interest found on arrival, if any.
+typedef Journey = ({
+  GlobalState state,
+  TravelEvent? event,
+  PointOfInterest? discovered,
+});
+
+/// Cartography's world map: traveling and discovering points of interest.
+extension CartographyTravel on GlobalState {
+  /// What each hex's travel cost is multiplied by
+  /// (`Cartography.travelCostMultiplier`).
+  double get travelCostMultiplier =>
+      max(1 + _surveyModifiers.cartographyTravelCost / 100, 0);
+
+  /// The cheapest way from the player to [goal] over fully surveyed hexes,
+  /// excluding where the player stands; null when there is none
+  /// (`WorldMap.computePath`).
+  List<MapHex>? travelPath(WorldMapProgress progress, MapHex goal) {
+    final map = progress.map;
+    final start = map.hexAt(progress.position);
+    if (start == null || goal == start || !progress.isFullySurveyed(goal)) {
+      return null;
+    }
+    final cost = <MapHex, int>{start: 0};
+    final from = <MapHex, MapHex>{};
+    final open = PriorityQueue<(int, MapHex)>((a, b) => a.$1.compareTo(b.$1))
+      ..add((0, start));
+    while (open.isNotEmpty) {
+      final (soFar, hex) = open.removeFirst();
+      if (hex == goal) break;
+      if (soFar > cost[hex]!) continue;
+      for (final next in map.neighborsOf(hex.coord)) {
+        if (!progress.isFullySurveyed(next)) continue;
+        final total = soFar + _stepCost(next);
+        if (total < (cost[next] ?? total + 1)) {
+          cost[next] = total;
+          from[next] = hex;
+          open.add((total, next));
+        }
+      }
+    }
+    if (!from.containsKey(goal)) return null;
+    final path = [goal];
+    for (var hex = from[goal]!; hex != start; hex = from[hex]!) {
+      path.add(hex);
+    }
+    return path.reversed.toList();
+  }
+
+  /// What stepping onto [hex] weighs when finding the cheapest path; every
+  /// hex costs only currency, which Melvor weighs equally.
+  int _stepCost(MapHex hex) => hex.travelCost.currencies.costs.fold(
+    0,
+    (total, cost) => total + cost.amount,
+  );
+
+  /// What traveling [path] costs (`Cartography.getTravelCosts`).
+  ItemCurrencyCosts travelCost(List<MapHex> path) {
+    final multiplier = travelCostMultiplier;
+    final items = <MelvorId, int>{};
+    final currencies = <Currency, int>{};
+    for (final hex in path) {
+      final scaled = hex.travelCost.scaled(multiplier);
+      for (final MapEntry(:key, :value) in scaled.items.entries) {
+        items[key] = (items[key] ?? 0) + value;
+      }
+      for (final cost in scaled.currencies.costs) {
+        currencies[cost.currency] =
+            (currencies[cost.currency] ?? 0) + cost.amount;
+      }
+    }
+    return ItemCurrencyCosts(
+      items: items,
+      currencies: CurrencyCosts([
+        for (final MapEntry(:key, :value) in currencies.entries)
+          CurrencyStack(key, value),
+      ]),
+    );
+  }
+
+  /// Why the player can't travel to [goal], or null when they can.
+  String? cannotTravelReason(WorldMapProgress progress, MapHex goal) {
+    if (goal.coord == progress.position) return 'You are here';
+    if (!progress.isFullySurveyed(goal)) return 'Survey it first';
+    final path = travelPath(progress, goal);
+    if (path == null) return 'No surveyed way there';
+    return cannotAffordReason(travelCost(path));
+  }
+
+  /// Whether [poi] on [map] is discovered.
+  bool isPoiDiscovered(WorldMap map, PointOfInterest poi) =>
+      cartography.map(map.id).discoveredPoints.contains(poi.id);
+
+  /// Why the player, standing on [poi], can't discover it, or null when
+  /// they can: its hex must be fully surveyed, and a hidden point's
+  /// requirements met and gear worn (`Cartography.isHiddenPOIMet`).
+  String? cannotDiscoverReason(WorldMapProgress progress, PointOfInterest poi) {
+    if (isPoiDiscovered(progress.map, poi)) return 'Already discovered';
+    final hex = progress.map.hexAt(poi.coord);
+    if (hex == null || !progress.isFullySurveyed(hex)) {
+      return 'Survey it first';
+    }
+    if (poi.hidden case final hidden?) {
+      for (final requirement in hidden.requirements) {
+        if (!requirement.isMet(this)) return 'Something is still hidden here';
+      }
+      for (final itemId in hidden.itemsWorn) {
+        if (!equipment.hasItemEquipped(itemId)) {
+          return 'Wear ${registries.items.byId(itemId).name}';
+        }
+      }
+    }
+    return null;
+  }
+
+  /// This state with [poi] on [map] discovered (`Cartography.discoverPOI`):
+  /// its rewards given, and a dig site's first map, free.
+  GlobalState discoveringPoi(WorldMap map, PointOfInterest poi) {
+    var state = copyWith(
+      cartography: cartography.withMap(
+        map.id,
+        cartography.map(map.id).discovering(poi.id),
+      ),
+    ).receiving(poi.discoveryRewards);
+    if (poi.digSiteId case final siteId?) {
+      final site = state.archaeology.digSite(siteId);
+      state = state.copyWith(
+        archaeology: state.archaeology.withDigSite(
+          siteId,
+          site.withMap(DigSiteMap.average(discoveredDigSiteMapTier)),
+        ),
+      );
+    }
+    return state;
+  }
+
+  /// Travels to [goal], paying the way, maybe meeting a travel event on
+  /// water, and discovering what is there when it can be
+  /// (`Cartography.movePlayer`).
+  Journey travelTo(MapHex goal, {required Random random}) {
+    final map = activeWorldMap!;
+    final progress = worldMapProgress(map);
+    final reason = cannotTravelReason(progress, goal);
+    if (reason != null) throw StateError(reason);
+    final path = travelPath(progress, goal)!;
+    var state = paying(travelCost(path));
+    final event = state.rollTravelEvent(path, random);
+    if (event != null) {
+      state = state._withTravelEvent(event);
+    }
+    state = state.copyWith(
+      cartography: state.cartography.withMap(
+        map.id,
+        state.cartography.map(map.id).movedTo(goal.coord),
+      ),
+    );
+    final poi = map.poiAt(goal.coord);
+    final arrived = state.worldMapProgress(map);
+    if (poi != null && state.cannotDiscoverReason(arrived, poi) == null) {
+      return (
+        state: state.discoveringPoi(map, poi),
+        event: event,
+        discovered: poi,
+      );
+    }
+    return (state: state, event: event, discovered: null);
+  }
+
+  /// The travel event a journey over [path] meets, if any
+  /// (`Cartography.rollForTravelEvent`): each water hex gives a chance, and
+  /// the event is drawn by weight from those whose items the player holds.
+  TravelEvent? rollTravelEvent(List<MapHex> path, Random random) {
+    final water = path.where((hex) => hex.isWater).length;
+    if (water == 0) return null;
+    final chance = 1 - pow(1 - travelEventChancePerWaterHex, water);
+    if (random.nextDouble() >= chance) return null;
+    final events = [
+      for (final event in registries.cartography.travelEvents)
+        if (cannotAffordReason(ItemCurrencyCosts(items: event.itemsRequired)) ==
+            null)
+          event,
+    ];
+    final total = events.fold(0, (sum, event) => sum + event.weight);
+    if (total == 0) return null;
+    var roll = random.nextInt(total);
+    for (final event in events) {
+      roll -= event.weight;
+      if (roll < 0) return event;
+    }
+    return null;
+  }
+
+  /// This state having met [event]: its items spent and rewards given
+  /// (`Cartography.processTravelEvent`).
+  // TODO(eseidel): Apply the event's temporary modifiers.
+  GlobalState _withTravelEvent(TravelEvent event) => paying(
+    ItemCurrencyCosts(items: event.itemsRequired),
+  ).receiving(event.rewards);
+}

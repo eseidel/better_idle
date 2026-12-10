@@ -90,6 +90,28 @@ class DigSiteMap {
         },
       );
 
+  /// A map of [tier] with the average of its rolls: the free map that
+  /// discovering a dig site gives (`DigSiteMap.createAverageMap`).
+  factory DigSiteMap.average(MapTier tier) {
+    final valueDrop =
+        ((DigSiteMapRolls.minValueDrop + DigSiteMapRolls.maxValueDrop) *
+                tier.index /
+                2)
+            .round();
+    return DigSiteMap(
+      charges:
+          ((DigSiteMapRolls.minCharges + DigSiteMapRolls.maxCharges) *
+                  (tier.index + 1) /
+                  2)
+              .round(),
+      upgradeActions: tier.upgradeActions,
+      artefactValues: {
+        for (final size in ArtefactSize.values)
+          size: DigSiteMapRolls.baseArtefactValue - valueDrop,
+      },
+    );
+  }
+
   factory DigSiteMap.fromJson(Map<String, dynamic> json) {
     final values = (json['artefactValues'] as List<dynamic>).cast<int>();
     return DigSiteMap(
