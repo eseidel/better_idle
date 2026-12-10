@@ -3404,7 +3404,10 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           target: mStats,
           damageDealtPercent: skipsDamageModifiers
               ? 0
-              : combatModifiers.totalDamageDealtModifier(
+              : combatModifiers.damageDealt,
+          damageModifierPercent: skipsDamageModifiers
+              ? 0
+              : combatModifiers.targetDamageModifier(
                       isBoss: action.isBoss,
                       isFightingSlayerTask: combatContext.isFightingSlayerTask,
                       areaCategoryId: builder.state.fightAreaCategoryId,
@@ -3416,13 +3419,10 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
                       CombatSide.player,
                       monsterHp: monsterHp,
                     ),
+          dragonBreathDamage: attack.isDragonbreath
+              ? round.monster.modifier('dragonBreathDamage')
+              : 0,
         );
-        if (attack.isDragonbreath) {
-          damage = _dragonbreath(
-            damage,
-            round.monster.modifier('dragonBreathDamage'),
-          );
-        }
         // Character.modifyAttackDamage: a barrier takes the whole hit.
         if (round.monsterBarrierActive) damage = 0;
         _playerLifesteal(
@@ -3920,13 +3920,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       // flatResistanceAgainstSlayerTasks.
       final reducedDamage = CombatCalculator.enemyHitDamage(
         baseDamage,
-        damageDealtPercent:
-            round.monster.modifier('damageDealt') +
-            _situationalDamageModifier(
-              round,
-              CombatSide.monster,
-              monsterHp: monsterHp,
-            ),
+        damageDealtPercent: round.monster.modifier('damageDealt'),
+        damageModifierPercent: _situationalDamageModifier(
+          round,
+          CombatSide.monster,
+          monsterHp: monsterHp,
+        ),
         resistance: pStats.damageReductionAgainst(round.monster.attackType),
         resistanceCap: pStats.resistanceCap / 100,
         triangle: triangleModifiers,
@@ -3993,8 +3992,9 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           defenceModifiers,
           damageTaken: reducedDamage,
           triangle: triangleModifiers,
-          damageDealtPercent:
-              defenceModifiers.totalDamageDealtModifier(
+          damageDealtPercent: defenceModifiers.damageDealt,
+          damageModifierPercent:
+              defenceModifiers.targetDamageModifier(
                 isBoss: action.isBoss,
                 isFightingSlayerTask: combatCtx.isFightingSlayerTask,
                 areaCategoryId: builder.state.fightAreaCategoryId,
@@ -4194,12 +4194,20 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
     final triangle = state.combatTriangle(combatType, round.monster.attackType);
     final rolled = 1 + random.nextInt(maxHit);
     final barrier = round.monsterBarrier;
-    var damage = CombatTriangle.applyDamageModifier(rolled, triangle);
-    if (barrier > 0) {
-      damage = familiarBarrierDamage(damage, modifiers, combatType: combatType);
-    }
-    damage = min(
-      round.monster.stats.applyDamageReduction(damage),
+    final damage = min(
+      barrier > 0
+          ? round.monster.stats.applyDamageReduction(
+              familiarBarrierDamage(
+                CombatTriangle.applyDamageModifier(rolled, triangle),
+                modifiers,
+                combatType: combatType,
+              ),
+            )
+          : CombatCalculator.playerHitDamage(
+              rolled,
+              triangle: triangle,
+              target: round.monster.stats,
+            ),
       barrier > 0 ? barrier : monsterHp,
     );
     if (barrier > 0) {
@@ -4300,8 +4308,6 @@ int _monsterReflect(
 
 /// Character.modifyAttackDamage: dragonbreath damage scaled by the
 /// target's `dragonBreathDamage` (negative for dragonfire shields).
-int _dragonbreath(int damage, num modifier) =>
-    max(0, (damage * (1 + modifier / 100)).floor());
 
 /// Processes one iteration of an AgilityActivity foreground.
 /// Returns how many ticks were consumed and whether to continue.

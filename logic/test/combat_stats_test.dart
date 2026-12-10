@@ -67,6 +67,7 @@ void main() {
       int damageTaken = 100,
       CombatTriangleModifiers triangle = CombatTriangleModifiers.neutral,
       num damageDealtPercent = 0,
+      num damageModifierPercent = 0,
       double resistance = 0,
       int enemyHp = 10000,
       Random? random,
@@ -75,6 +76,7 @@ void main() {
       damageTaken: damageTaken,
       triangle: triangle,
       damageDealtPercent: damageDealtPercent,
+      damageModifierPercent: damageModifierPercent,
       resistance: resistance,
       enemyHp: enemyHp,
       random: random ?? Random(0),
@@ -2025,108 +2027,48 @@ void main() {
   });
 
   group('CombatModifierHelpers', () {
-    group('totalDamageDealtModifier', () {
-      test('combines damageDealt and damageDealtToAllMonsters', () {
-        final mods = StubModifierProvider({
-          'damageDealt': 10,
-          'damageDealtToAllMonsters': 5,
-        });
-        expect(
-          mods.totalDamageDealtModifier(
-            isBoss: false,
-            isFightingSlayerTask: false,
-            areaCategoryId: null,
-          ),
-          equals(15),
-        );
+    // Player.getDamageModifiers: what the player adds against a monster on
+    // top of damageDealt, which is its own factor.
+    group('targetDamageModifier', () {
+      int modifier(
+        Map<String, num> modifiers, {
+        bool isBoss = false,
+        bool isFightingSlayerTask = false,
+      }) => StubModifierProvider(modifiers).targetDamageModifier(
+        isBoss: isBoss,
+        isFightingSlayerTask: isFightingSlayerTask,
+        areaCategoryId: null,
+      );
+
+      test('leaves out damageDealt', () {
+        expect(modifier({'damageDealt': 10, 'damageDealtToAllMonsters': 5}), 5);
       });
 
-      test('includes damageDealtToBosses when fighting a boss', () {
-        final mods = StubModifierProvider({
-          'damageDealt': 10,
-          'damageDealtToAllMonsters': 5,
-          'damageDealtToBosses': 20,
-        });
-        expect(
-          mods.totalDamageDealtModifier(
-            isBoss: true,
-            isFightingSlayerTask: false,
-            areaCategoryId: null,
-          ),
-          equals(35),
-        );
+      test('includes damageDealtToBosses only against a boss', () {
+        const mods = {'damageDealtToBosses': 20};
+        expect(modifier(mods, isBoss: true), 20);
+        expect(modifier(mods), 0);
       });
 
-      test('excludes damageDealtToBosses for non-bosses', () {
-        final mods = StubModifierProvider({
-          'damageDealt': 10,
-          'damageDealtToBosses': 20,
-        });
-        expect(
-          mods.totalDamageDealtModifier(
-            isBoss: false,
-            isFightingSlayerTask: false,
-            areaCategoryId: null,
-          ),
-          equals(10),
-        );
+      test('includes damageDealtToSlayerTasks only on a slayer task', () {
+        const mods = {'damageDealtToSlayerTasks': 15};
+        expect(modifier(mods, isFightingSlayerTask: true), 15);
+        expect(modifier(mods), 0);
       });
 
-      test('includes damageDealtToSlayerTasks on slayer task', () {
-        final mods = StubModifierProvider({
-          'damageDealt': 5,
-          'damageDealtToSlayerTasks': 15,
-        });
+      test('sums all of them for a boss slayer task', () {
         expect(
-          mods.totalDamageDealtModifier(
-            isBoss: false,
-            isFightingSlayerTask: true,
-            areaCategoryId: null,
-          ),
-          equals(20),
-        );
-      });
-
-      test('combines all modifiers for boss slayer task', () {
-        final mods = StubModifierProvider({
-          'damageDealt': 5,
-          'damageDealtToAllMonsters': 3,
-          'damageDealtToBosses': 10,
-          'damageDealtToSlayerTasks': 7,
-        });
-        expect(
-          mods.totalDamageDealtModifier(
+          modifier(
+            {
+              'damageDealtToAllMonsters': 3,
+              'damageDealtToBosses': 10,
+              'damageDealtToSlayerTasks': 7,
+            },
             isBoss: true,
             isFightingSlayerTask: true,
-            areaCategoryId: null,
           ),
-          equals(25),
+          20,
         );
-      });
-    });
-
-    group('applyDamageTakenModifier', () {
-      test('returns unchanged damage when modifier is zero', () {
-        final mods = StubModifierProvider();
-        expect(mods.applyDamageTakenModifier(100), equals(100));
-      });
-
-      test('negative modifier reduces damage taken', () {
-        final mods = StubModifierProvider({'damageTaken': -10});
-        // 100 * (1 + -10/100) = 100 * 0.9 = 90
-        expect(mods.applyDamageTakenModifier(100), equals(90));
-      });
-
-      test('positive modifier increases damage taken', () {
-        final mods = StubModifierProvider({'damageTaken': 20});
-        // 100 * (1 + 20/100) = 100 * 1.2 = 120
-        expect(mods.applyDamageTakenModifier(100), equals(120));
-      });
-
-      test('damage is clamped to zero minimum', () {
-        final mods = StubModifierProvider({'damageTaken': -200});
-        // Would be negative, clamped to 0.
-        expect(mods.applyDamageTakenModifier(100), equals(0));
       });
     });
   });

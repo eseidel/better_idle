@@ -81,7 +81,7 @@ void main() {
       'damageDealtToDamageTypeSlayerTasks': 10,
     });
     int total({required bool task, required DamageType target}) =>
-        mods.totalDamageDealtModifier(
+        mods.targetDamageModifier(
           isBoss: false,
           isFightingSlayerTask: task,
           areaCategoryId: null,

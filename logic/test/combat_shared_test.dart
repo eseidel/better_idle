@@ -372,7 +372,6 @@ void main() {
           100,
           triangle: CombatTriangleModifiers.neutral,
           target: target,
-          damageDealtPercent: 0,
         ),
         50,
       );
@@ -387,7 +386,54 @@ void main() {
       );
     });
 
-    test('enemyHitDamage applies dealt %, resistance, then taken %', () {
+    // Character.modifyAttackDamage multiplies every factor and floors once;
+    // damageDealt is its own factor (Character.modifyDamageDealt).
+    test('playerHitDamage floors once, with damageDealt its own factor', () {
+      final noResistance = MonsterCombatStats.withModifiers(
+        _monster(),
+        (_) => 0,
+      );
+      final halved = MonsterCombatStats.withModifiers(
+        _monster(),
+        (name) => name == 'flatResistance' ? 50 : 0,
+      );
+      const advantage = CombatTriangleModifiers(
+        damageModifier: 1.25,
+        damageReductionModifier: 1,
+      );
+      // 3 * 1.25 * 0.5 = 1.875: 1, where rounding each step gave 2.
+      expect(
+        CombatCalculator.playerHitDamage(
+          3,
+          triangle: advantage,
+          target: halved,
+        ),
+        1,
+      );
+      // 100 * 1.2 * 1.5 = 180, not 100 * 1.7.
+      expect(
+        CombatCalculator.playerHitDamage(
+          100,
+          triangle: CombatTriangleModifiers.neutral,
+          target: noResistance,
+          damageDealtPercent: 20,
+          damageModifierPercent: 50,
+        ),
+        180,
+      );
+      // Dragonbreath: 100 * 1.5 (the target's dragonBreathDamage) * 0.5.
+      expect(
+        CombatCalculator.playerHitDamage(
+          100,
+          triangle: CombatTriangleModifiers.neutral,
+          target: halved,
+          dragonBreathDamage: 50,
+        ),
+        75,
+      );
+    });
+
+    test('enemyHitDamage multiplies dealt %, taken % and resistance', () {
       expect(
         CombatCalculator.enemyHitDamage(
           100,
@@ -396,7 +442,7 @@ void main() {
           triangle: CombatTriangleModifiers.neutral,
           defender: StubModifierProvider({'damageTaken': -10}),
         ),
-        // floor(floor(110 * 0.5) * 0.9) = 49.
+        // floor(100 * 1.1 * 0.9 * 0.5) = floor(49.5) = 49.
         49,
       );
     });
@@ -413,6 +459,7 @@ void main() {
         damageTaken: 50,
         triangle: CombatTriangleModifiers.neutral,
         damageDealtPercent: 0,
+        damageModifierPercent: 0,
         resistance: 0,
         enemyHp: 1000,
         random: Random(1),
