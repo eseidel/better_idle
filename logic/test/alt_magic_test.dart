@@ -29,7 +29,7 @@ void main() {
     var state = GlobalState.test(
       testRegistries,
       skillStates: {
-        Skill.altMagic: SkillState(xp: startXpForLevel(120), masteryPoolXp: 0),
+        Skill.magic: SkillState(xp: startXpForLevel(120), masteryPoolXp: 0),
         ...skillStates,
       },
     );
@@ -57,6 +57,90 @@ void main() {
 
   int count(GlobalState state, String id) =>
       state.inventory.countOfItem(item(id));
+
+  // Melvor's Magic skill is the AltMagic class (altMagic.js): spells add to
+  // the same XP as combat Magic and unlock by Magic level.
+  group('spells train Magic', () {
+    test('a cast adds its XP to Magic', () {
+      final alchemy = spell('melvorF:ItemAlchemyI');
+      final state = ready(alchemy, selected: 'melvorD:Oak_Logs');
+      final after = cast(state, alchemy, roll: 0.99);
+      expect(
+        after.skillState(Skill.magic).xp - state.skillState(Skill.magic).xp,
+        closeTo(alchemy.xp, 1e-9),
+      );
+      expect(after.skillStates.containsKey(Skill.altMagic), isFalse);
+      expect(
+        after.skillState(Skill.altMagic).xp,
+        after.skillState(Skill.magic).xp,
+      );
+      // Alt. Magic has no mastery (AltMagic.hasMastery is false).
+      expect(after.actionState(alchemy.id).masteryXp, 0);
+    });
+
+    test('spells unlock by Magic level', () {
+      final alchemy = spell('melvorF:ItemAlchemyII');
+      final low = GlobalState.test(testRegistries);
+      expect(
+        low.unmetLevelRequirement(alchemy),
+        'Need Magic level ${alchemy.unlockLevel}',
+      );
+      final trained = GlobalState.test(
+        testRegistries,
+        skillStates: {
+          Skill.magic: SkillState(
+            xp: startXpForLevel(alchemy.unlockLevel),
+            masteryPoolXp: 0,
+          ),
+        },
+      );
+      expect(trained.unmetLevelRequirement(alchemy), isNull);
+    });
+
+    // AltMagic.getXPModifier: skillXP scoped to Magic, plus altMagicSkillXP
+    // and nonCombatSkillXP while not in combat.
+    test("Magic's skillXP and altMagicSkillXP both apply", () {
+      final alchemy = spell('melvorF:ItemAlchemyI');
+      final state = ready(alchemy, selected: 'melvorD:Oak_Logs').copyWith(
+        equipment: ringWithModifiers([
+          ModifierData(
+            name: 'skillXP',
+            entries: [
+              ModifierEntry(
+                value: 10,
+                scope: ModifierScope(skillId: Skill.magic.id),
+              ),
+            ],
+          ),
+          const ModifierData(
+            name: 'altMagicSkillXP',
+            entries: [ModifierEntry(value: 20)],
+          ),
+          const ModifierData(
+            name: 'nonCombatSkillXP',
+            entries: [ModifierEntry(value: 5)],
+          ),
+        ]),
+      );
+      final after = cast(state, alchemy, roll: 0.99);
+      expect(
+        after.skillState(Skill.magic).xp - state.skillState(Skill.magic).xp,
+        closeTo(alchemy.xp * 1.35, 1e-9),
+      );
+    });
+  });
+
+  // Skill.getAbyssalXPModifier: AltMagic.isCombat is true, so an abyssal
+  // spell gets abyssalCombatSkillXP like combat Magic.
+  test('abyssal spells get abyssalCombatSkillXP', () {
+    final modifiers = StubModifierProvider({
+      'abyssalSkillXP': 10,
+      'abyssalCombatSkillXP': 5,
+    });
+    expect(abyssalXpModifierPercent(modifiers, Skill.altMagic), 15);
+    expect(abyssalXpModifierPercent(modifiers, Skill.magic), 15);
+    expect(abyssalXpModifierPercent(modifiers, Skill.smithing), 10);
+  });
 
   // altMagic.js getCurrentRecipeCosts and actionRewards.
   group('Item Alchemy', () {
@@ -204,8 +288,7 @@ void main() {
       expect(state.cannotStartReason(transmutation), isNull);
       final after = cast(state, transmutation, roll: 0.99);
       expect(
-        after.skillState(Skill.altMagic).xp -
-            state.skillState(Skill.altMagic).xp,
+        after.skillState(Skill.magic).xp - state.skillState(Skill.magic).xp,
         (transmutation.xp + onyx.sellsFor * 0.03).round(),
       );
       expect(count(after, 'melvorTotH:Onyx'), 9);

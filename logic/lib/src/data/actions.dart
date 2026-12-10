@@ -189,6 +189,11 @@ enum Skill {
   /// 1 (`Harvesting.maxLevelCap`, `Corruption.maxLevelCap`).
   bool get onlyAbyssalLevels => this == harvesting || this == corruption;
 
+  /// The skill whose XP and level this skill's actions train: [magic] for
+  /// [altMagic] (Melvor's Magic skill is the `AltMagic` class, so spells
+  /// and combat Magic share one XP total), itself otherwise.
+  Skill get leveledSkill => this == altMagic ? magic : this;
+
   /// Whether this skill's actions earn mastery. Alt. Magic actions don't
   /// (altMagic.js `hasMastery`), and combat and Township have none.
   bool get hasMastery => _masterySkills.contains(this);

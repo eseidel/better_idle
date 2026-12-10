@@ -18,7 +18,7 @@ void main() {
         ItemStack(logs, count: 5),
       ]),
       skillStates: const {
-        Skill.altMagic: SkillState(xp: 13034432, masteryPoolXp: 0),
+        Skill.magic: SkillState(xp: 13034432, masteryPoolXp: 0),
       },
     ).setSelectedSkillAction(Skill.altMagic, alchemy.id.localId);
 
