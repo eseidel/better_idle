@@ -1963,6 +1963,7 @@ void main() {
           mods.totalDamageDealtModifier(
             isBoss: false,
             isFightingSlayerTask: false,
+            areaCategoryId: null,
           ),
           equals(15),
         );
@@ -1978,6 +1979,7 @@ void main() {
           mods.totalDamageDealtModifier(
             isBoss: true,
             isFightingSlayerTask: false,
+            areaCategoryId: null,
           ),
           equals(35),
         );
@@ -1992,6 +1994,7 @@ void main() {
           mods.totalDamageDealtModifier(
             isBoss: false,
             isFightingSlayerTask: false,
+            areaCategoryId: null,
           ),
           equals(10),
         );
@@ -2006,6 +2009,7 @@ void main() {
           mods.totalDamageDealtModifier(
             isBoss: false,
             isFightingSlayerTask: true,
+            areaCategoryId: null,
           ),
           equals(20),
         );
@@ -2022,6 +2026,7 @@ void main() {
           mods.totalDamageDealtModifier(
             isBoss: true,
             isFightingSlayerTask: true,
+            areaCategoryId: null,
           ),
           equals(25),
         );

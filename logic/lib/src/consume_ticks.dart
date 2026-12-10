@@ -2670,9 +2670,9 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           multiplier: combatModifiers.critMultiplier,
           random: random,
         );
-        // damageDealt, damageDealtToAllMonsters, damageDealtToBosses and
-        // damageDealtToSlayerTasks, plus the monster's damageTaken (a
-        // stun's +30%).
+        // damageDealt, damageDealtToAllMonsters, damageDealtToBosses,
+        // damageDealtToSlayerTasks and damageDealtToMonstersInArea, plus
+        // the monster's damageTaken (a stun's +30%).
         var damage = CombatCalculator.playerHitDamage(
           baseDamage,
           triangle: triangleModifiers,
@@ -2681,6 +2681,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
               combatModifiers.totalDamageDealtModifier(
                 isBoss: action.isBoss,
                 isFightingSlayerTask: combatContext.isFightingSlayerTask,
+                areaCategoryId: builder.state.fightAreaCategoryId,
               ) +
               round.monster.modifier('damageTaken'),
         );
@@ -3287,6 +3288,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
               defenceModifiers.totalDamageDealtModifier(
                 isBoss: action.isBoss,
                 isFightingSlayerTask: combatCtx.isFightingSlayerTask,
+                areaCategoryId: builder.state.fightAreaCategoryId,
               ) +
               round.monster.modifier('damageTaken'),
           resistance: pStats.damageReductionAgainst(action.attackType),

@@ -1040,6 +1040,8 @@ extension GolbinRaid on GlobalState {
       damageDealtPercent: modifiers.totalDamageDealtModifier(
         isBoss: golbin.isBoss,
         isFightingSlayerTask: false,
+        // The raid has no selected area (BaseManager.areaModQuery).
+        areaCategoryId: null,
       ),
     );
     return (paid, damage);
@@ -1084,6 +1086,7 @@ extension GolbinRaid on GlobalState {
         damageDealtPercent: modifiers.totalDamageDealtModifier(
           isBoss: golbin.isBoss,
           isFightingSlayerTask: false,
+          areaCategoryId: null,
         ),
         resistance: playerStats.damageReductionAgainst(golbin.attackType),
         enemyHp: golbinHp,

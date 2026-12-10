@@ -464,6 +464,35 @@ class CombatArea implements CombatZone {
   final List<ShopRequirement> entryRequirements;
 }
 
+/// Which category each combat area, slayer area, dungeon and stronghold is
+/// listed under, in Melvor's listing order (`CombatAreaCategory`,
+/// combatAreas.js).
+///
+/// An area's category scopes modifiers such as
+/// `damageDealtToMonstersInArea`: `CombatArea.setCategory` adds it to the
+/// area's modifier query.
+class CombatAreaCategories {
+  /// [categoryOf] maps each area to its category in listing order:
+  /// categories in the order they are registered, areas in each category's
+  /// order.
+  CombatAreaCategories(Map<MelvorId, MelvorId> categoryOf)
+    : _categoryOf = categoryOf,
+      _order = {for (final (i, id) in categoryOf.keys.indexed) id: i};
+
+  /// No categories (test registries).
+  static final none = CombatAreaCategories(const {});
+
+  final Map<MelvorId, MelvorId> _categoryOf;
+  final Map<MelvorId, int> _order;
+
+  /// The category [areaId] is listed under, or null if none lists it.
+  MelvorId? categoryOf(MelvorId areaId) => _categoryOf[areaId];
+
+  /// [areaId]'s position in Melvor's listing; areas no category lists sort
+  /// after every listed one.
+  int orderOf(MelvorId areaId) => _order[areaId] ?? _order.length;
+}
+
 /// Registry for combat areas.
 @immutable
 class CombatAreaRegistry {
@@ -900,7 +929,9 @@ class CombatRegistry {
     required this.dungeons,
     required this.strongholds,
     this.randomMonsterPools = const {},
-  }) : _monsters = monsters {
+    CombatAreaCategories? areaCategories,
+  }) : _monsters = monsters,
+       areaCategories = areaCategories ?? CombatAreaCategories.none {
     _byId = {for (final m in _monsters) m.id.localId: m};
   }
 
@@ -949,6 +980,10 @@ class CombatRegistry {
 
   /// All strongholds.
   final StrongholdRegistry strongholds;
+
+  /// The category each combat area, slayer area, dungeon and stronghold is
+  /// listed under.
+  final CombatAreaCategories areaCategories;
 
   /// All monsters.
   List<CombatAction> get monsters => _monsters;
