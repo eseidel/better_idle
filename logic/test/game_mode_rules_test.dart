@@ -59,7 +59,6 @@ void main() {
       final state = fightToTheDeath(standard(), 'Black Dragon');
       expect(state.isGameOver, isFalse);
       expect(state.gravestone, isNull);
-      expect(state.health.isFullHealth, isTrue);
     });
 
     test('killPlayer in Hardcore takes no equipment', () {
@@ -88,8 +87,52 @@ void main() {
       )..killPlayer(Random(0), killedBy: 'Cow');
       final state = builder.build();
       expect(state.isGameOver, isFalse);
-      expect(state.health.isFullHealth, isTrue);
       expect(builder.changes.deathCount, 1);
+    });
+
+    group('revival (Melvor: Player.processDeath)', () {
+      const protectItem = Prayer.protectItemId;
+      const thickSkin = MelvorId('melvorD:Thick_Skin');
+
+      GlobalState dieWith({Equipment? equipment}) {
+        final builder = StateUpdateBuilder(
+          GlobalState.test(
+            testRegistries,
+            skillStates: const {
+              // Level 20 Hitpoints: 200 max HP.
+              Skill.hitpoints: SkillState(xp: 4470, masteryPoolXp: 0),
+            },
+            equipment: equipment ?? const Equipment.empty(),
+            health: const HealthState(lostHp: 200),
+            prayer: PrayerState(points: 100, active: {protectItem, thickSkin}),
+          ),
+        )..killPlayer(Random(0), killedBy: 'Cow');
+        return builder.build();
+      }
+
+      test('comes back at floor(maxHP * 0.2), regenerating', () {
+        final state = dieWith();
+        expect(state.maxPlayerHp, 200);
+        expect(state.playerHp, 40);
+        expect(state.health.hpRegenTicksRemaining, greaterThan(0));
+      });
+
+      test('turns every prayer off', () {
+        expect(dieWith().prayer.active, isEmpty);
+      });
+
+      test('keeps Protect Item on while it is free', () {
+        // Gold Diamond Ring: freeProtectItem (Player.disableActivePrayers).
+        final ring = testRegistries.items.byName('Gold Diamond Ring');
+        final state = dieWith(
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {EquipmentSlot.ring: ring},
+          ),
+        );
+        expect(state.prayer.active, {protectItem});
+      });
     });
 
     test('a dead save does not advance and cannot start actions', () {
