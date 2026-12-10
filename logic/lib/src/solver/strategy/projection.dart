@@ -69,6 +69,17 @@ class PurchaseMade extends StageEnd {
   String toString() => 'bought ${purchase.name}';
 }
 
+/// A milestone the plan reaches before training on toward the goal.
+@immutable
+class MilestoneReached extends StageEnd {
+  const MilestoneReached(this.milestone);
+
+  final Goal milestone;
+
+  @override
+  String toString() => 'reached ${milestone.describe()}';
+}
+
 /// The items a planned investment costs were made.
 @immutable
 class ItemsMade extends StageEnd {
@@ -140,12 +151,17 @@ class Projection {
 /// qualify. Its items, if any, are made in a stage of their own just
 /// before.
 ///
+/// [milestones] are reached in order before the goal: each stage trains
+/// toward the first one not yet reached ([activeGoal]), so the projection
+/// can follow an order the stage LP wouldn't choose on its own.
+///
 /// Returns null when some stage can't reach the goal with what is unlocked
 /// (the stage LP is infeasible) or the projection stalls.
 Projection? projectGoal(
   GlobalState state,
   Goal goal, {
   List<Investment> purchases = const [],
+  List<Goal> milestones = const [],
   Set<MelvorId> noBuy = const {},
   int maxStages = 400,
 }) {
@@ -159,7 +175,8 @@ Projection? projectGoal(
   Investment? itemsMadeFor;
 
   for (var i = 0; i < maxStages; i++) {
-    final xpNeeded = xpNeededFor(s, goal);
+    final active = activeGoal(s, goal, milestones);
+    final xpNeeded = xpNeededFor(s, active);
     if (xpNeeded.isEmpty) {
       return Projection(
         ticks: tick,
@@ -227,7 +244,7 @@ Projection? projectGoal(
     var solution = solveStageLp(s, xpNeeded: xpNeeded, noBuy: noBuy);
     if (solution == null) {
       // A goal skill can't start yet: train what unlocks its inputs.
-      final unblocked = unblockedXpNeeded(s, goal);
+      final unblocked = unblockedXpNeeded(s, active);
       if (unblocked != null) {
         solution = solveStageLp(s, xpNeeded: unblocked, noBuy: noBuy);
       }
@@ -243,11 +260,13 @@ Projection? projectGoal(
     final shares = flows.shares;
     final gpPerTick = flows.gpPerTick;
 
-    // The first event: the goal, a level that unlocks something, or the
-    // next purchase becoming affordable.
+    // The first event: the goal (or milestone), a level that unlocks
+    // something, or the next purchase becoming affordable.
     var dt = total;
-    StageEnd end = const GoalReached();
-    if (flows.untilLevel(goal, pending) case (
+    var end = identical(active, goal)
+        ? const GoalReached()
+        : MilestoneReached(active);
+    if (flows.untilLevel(active, pending) case (
       :final skill,
       :final level,
       :final ticks,
@@ -390,6 +409,15 @@ void _addNet(Map<MelvorId, double> net, Rates rates, double share) {
   for (final MapEntry(:key, :value) in rates.itemsConsumedPerTick.entries) {
     net[key] = (net[key] ?? 0) - share * value;
   }
+}
+
+/// The goal to train toward from [state]: the first of [milestones] not
+/// yet reached, or [goal] once they all are.
+Goal activeGoal(GlobalState state, Goal goal, List<Goal> milestones) {
+  for (final milestone in milestones) {
+    if (!milestone.isSatisfied(state)) return milestone;
+  }
+  return goal;
 }
 
 /// The cheapest of [pending] that [state] could make now given the GP and
