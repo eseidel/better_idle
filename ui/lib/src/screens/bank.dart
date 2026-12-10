@@ -80,6 +80,17 @@ class _BankPageState extends State<BankPage> {
     uiPreferences.setEnum(BankFilter.preferenceKey, filter);
   }
 
+  // The game or expansion shown, remembered across visits; null is all.
+  late BankSource? _source = uiPreferences.getEnum(
+    BankSource.preferenceKey,
+    BankSource.values,
+  );
+
+  void _setSource(BankSource? source) {
+    setState(() => _source = source);
+    uiPreferences.setString(BankSource.preferenceKey, source?.name ?? '');
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -241,11 +252,14 @@ class _BankPageState extends State<BankPage> {
     final shownStacks = _searchQuery.isEmpty
         ? state.stacksInTab(selectedTab)
         : _filterStacks(state.inventory.items);
-    final filteredStacks = _filter == BankFilter.all
+    final source = _source;
+    final filteredStacks = _filter == BankFilter.all && source == null
         ? shownStacks
         : [
             for (final stack in shownStacks)
-              if (_filter.matches(stack.item)) stack,
+              if (_filter.matches(stack.item) &&
+                  (source == null || source.matches(stack.item)))
+                stack,
           ];
 
     final gridColumn = Column(
@@ -334,6 +348,8 @@ class _BankPageState extends State<BankPage> {
             stacks: shownStacks,
             selected: _filter,
             onSelected: _setFilter,
+            source: _source,
+            onSourceSelected: _setSource,
           ),
         Expanded(
           // Each bank tab keeps its own place; search results start at the top.
