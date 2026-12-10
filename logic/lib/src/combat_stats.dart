@@ -9,6 +9,7 @@ import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/enemy_modifiers.dart';
 import 'package:logic/src/types/equipment.dart';
@@ -269,7 +270,9 @@ int _meleeStrengthBonus(
 ///
 /// Always: `meleeAccuracyMaxHitPer8Strength` per 8 Strength levels for
 /// melee, `maxHitBasedOnPrayerCost` percent of [activePrayerCost], and
-/// `magicMaxHitWithActivePrayer` for magic while praying. In a fight
+/// `magicMaxHitWithActivePrayer` for magic while praying, and
+/// `maxHitWith2AbyssalPrayers` with two or more abyssal prayers active
+/// ([abyssalPrayers]). In a fight
 /// ([inFight]): `maxHitBasedOnTargetResistance` per point of the enemy's
 /// gear resistance, `maxHitBasedOnResistance` per point of the player's
 /// own, and `maxHitBasedOnTargetCurrentHitpoints` per percent of the
@@ -280,6 +283,7 @@ num _playerMaxHitModifier(
   required int strengthLevel,
   required bool hasActivePrayer,
   required int activePrayerCost,
+  required int abyssalPrayers,
   required bool inFight,
   required int? enemyHpPercent,
   required EquipmentStats? enemyEquipment,
@@ -293,7 +297,8 @@ num _playerMaxHitModifier(
         CombatType.magic when hasActivePrayer =>
           bonuses.magicMaxHitWithActivePrayer,
         _ => 0,
-      };
+      } +
+      (abyssalPrayers >= 2 ? bonuses.maxHitWith2AbyssalPrayers : 0);
   if (!inFight) return modifier;
   // Character.getMaxHitModifier: against the target's damage type (an
   // Into the Abyss pet's +5% against Abyssal).
@@ -413,6 +418,9 @@ class PlayerCombatStats extends Stats {
             prayer.pointsPerPlayer +
             prayer.pointsPerRegen,
       ),
+      abyssalPrayers: state.activePrayers
+          .where((prayer) => prayer.book == PrayerBook.abyssal)
+          .length,
       enemyDamageType: enemyDamageType == null
           ? null
           : damageTypes[enemyDamageType],
@@ -471,6 +479,7 @@ class PlayerCombatStats extends Stats {
     int? enemyHpPercent,
     EquipmentStats? enemyEquipment,
     int activePrayerCost = 0,
+    int abyssalPrayers = 0,
     double hitpointsPercent = 100,
     bool isFightingBoss = false,
     bool hasActivePrayer = false,
@@ -662,6 +671,7 @@ class PlayerCombatStats extends Stats {
             strengthLevel: strengthLevel,
             hasActivePrayer: hasActivePrayer,
             activePrayerCost: activePrayerCost,
+            abyssalPrayers: abyssalPrayers,
             inFight: enemyAttackType != null,
             enemyHpPercent: enemyHpPercent,
             enemyEquipment: enemyEquipment,
