@@ -436,8 +436,19 @@ class _SpellTile extends StatelessWidget {
 /// Why the player can't cast [spell], or null if they can.
 @visibleForTesting
 String? spellLockReason(GlobalState state, CombatSpell spell) {
-  if (state.skillState(Skill.magic).skillLevel < spell.level) {
+  final magic = state.skillState(Skill.magic);
+  if (magic.skillLevel < spell.level) {
     return 'Requires Magic level ${spell.level}';
+  }
+  if (magic.abyssalLevel < spell.abyssalLevel) {
+    return 'Requires Abyssal Magic level ${spell.abyssalLevel}';
+  }
+  if (spell is AttackSpell) {
+    final book = state.registries.spells.spellbookOf(spell);
+    if (!state.canUseSpellbook(book)) {
+      final damage = state.registries.damageTypes[state.playerDamageType];
+      return "Can't be cast with ${damage.name}";
+    }
   }
   final itemId = spell.requiredItemId;
   if (itemId != null &&

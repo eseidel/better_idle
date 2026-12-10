@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -8,8 +9,9 @@ import 'package:meta/meta.dart';
 
 /// A book of attack spells, such as Standard Magic or Ancient Magicks.
 ///
-/// The book decides what may be cast alongside its spells: Ancient Magicks
-/// allows no curses and ignores magic damage bonuses.
+/// The book decides what may be cast alongside its spells (Ancient Magicks
+/// allows no curses and ignores magic damage bonuses) and which damage the
+/// player's weapon must deal to cast them at all.
 @immutable
 class Spellbook extends Equatable {
   const Spellbook({
@@ -20,6 +22,7 @@ class Spellbook extends Equatable {
     this.allowAuras = true,
     this.allowDamageModifiers = true,
     this.allowSpecialAttacks = true,
+    this.allowedDamageTypes,
   });
 
   factory Spellbook.fromJson(
@@ -37,6 +40,13 @@ class Spellbook extends Equatable {
       allowAuras: json['allowAuroras'] as bool? ?? true,
       allowDamageModifiers: json['allowDamageModifiers'] as bool? ?? true,
       allowSpecialAttacks: json['allowSpecialAttacks'] as bool? ?? true,
+      allowedDamageTypes: switch (json['allowedDamageTypeIDs']) {
+        final List<dynamic> ids => {
+          for (final id in ids)
+            DamageType.fromJsonField(id, namespace: namespace),
+        },
+        _ => null,
+      },
     );
   }
 
@@ -60,6 +70,16 @@ class Spellbook extends Equatable {
   /// and every spell of a book that forbids them has one.
   final bool allowSpecialAttacks;
 
+  /// The damage types the player's weapon may deal while casting this
+  /// book's spells, or null for any. Standard allows Normal; Ancient and
+  /// Archaic Normal and Pure; Abyssal Abyssal, Eternal and Pure.
+  final Set<DamageType>? allowedDamageTypes;
+
+  /// Whether this book's spells can be cast while dealing [damageType]
+  /// (`AttackSpellbook.canUseWithDamageType` in spells.js).
+  bool canUseWith(DamageType damageType) =>
+      allowedDamageTypes?.contains(damageType) ?? true;
+
   @override
   List<Object?> get props => [
     id,
@@ -69,6 +89,7 @@ class Spellbook extends Equatable {
     allowAuras,
     allowDamageModifiers,
     allowSpecialAttacks,
+    allowedDamageTypes,
   ];
 }
 
@@ -112,6 +133,7 @@ sealed class CombatSpell extends Equatable with RuneSpell {
     required this.name,
     required this.level,
     required this.runes,
+    this.abyssalLevel = 0,
     this.media,
     this.combinationRunes,
     this.requiredItemId,
@@ -124,6 +146,10 @@ sealed class CombatSpell extends Equatable with RuneSpell {
 
   /// Magic level needed to cast the spell.
   final int level;
+
+  /// Abyssal Magic level needed to cast the spell; 0 for spells outside
+  /// Into the Abyss.
+  final int abyssalLevel;
 
   @override
   final RuneCost runes;
@@ -143,6 +169,7 @@ sealed class CombatSpell extends Equatable with RuneSpell {
     name,
     media,
     level,
+    abyssalLevel,
     runes,
     combinationRunes,
     requiredItemId,
@@ -152,14 +179,15 @@ sealed class CombatSpell extends Equatable with RuneSpell {
 
 /// Parses the fields shared by every spell kind.
 ///
-/// A requirement type this game doesn't model yet (and any `abyssalLevel`)
-/// becomes an [UnsupportedRequirement] so the spell stays locked rather than
-/// becoming free.
+/// A requirement type this game doesn't model yet becomes an
+/// [UnsupportedRequirement] so the spell stays locked rather than becoming
+/// free.
 ({
   MelvorId id,
   String name,
   String? media,
   int level,
+  int abyssalLevel,
   RuneCost runes,
   RuneCost? combinationRunes,
   MelvorId? requiredItemId,
@@ -167,7 +195,6 @@ sealed class CombatSpell extends Equatable with RuneSpell {
 })
 _commonFromJson(Map<String, dynamic> json, {required String namespace}) {
   final requirementsJson = json['requirements'] as List<dynamic>? ?? [];
-  final abyssalLevel = json['abyssalLevel'] as int? ?? 0;
   final altJson = json['runesRequiredAlt'] as List<dynamic>?;
   final requiredItem = json['requiredItemID'] as String?;
   return (
@@ -178,6 +205,7 @@ _commonFromJson(Map<String, dynamic> json, {required String namespace}) {
     name: json['name'] as String,
     media: json['media'] as String?,
     level: json['level'] as int,
+    abyssalLevel: json['abyssalLevel'] as int? ?? 0,
     runes: runeCostFromJson(
       json['runesRequired'] as List<dynamic>,
       namespace: namespace,
@@ -195,8 +223,6 @@ _commonFromJson(Map<String, dynamic> json, {required String namespace}) {
       for (final req in requirementsJson.cast<Map<String, dynamic>>())
         ShopRequirement.fromJson(req, namespace: namespace) ??
             UnsupportedRequirement('${req['type']}'),
-      if (abyssalLevel > 0)
-        UnsupportedRequirement('Abyssal Magic level $abyssalLevel'),
     ],
   );
 }
@@ -209,6 +235,7 @@ class AttackSpell extends CombatSpell {
     required super.name,
     required super.level,
     required super.runes,
+    super.abyssalLevel,
     required this.maxHit,
     required this.spellbookId,
     this.specialAttackId,
@@ -230,6 +257,7 @@ class AttackSpell extends CombatSpell {
       name: c.name,
       media: c.media,
       level: c.level,
+      abyssalLevel: c.abyssalLevel,
       runes: c.runes,
       combinationRunes: c.combinationRunes,
       requiredItemId: c.requiredItemId,
@@ -289,6 +317,7 @@ class CurseSpell extends CombatSpell {
     required super.name,
     required super.level,
     required super.runes,
+    super.abyssalLevel,
     required this.effectId,
     super.media,
     super.combinationRunes,
@@ -306,6 +335,7 @@ class CurseSpell extends CombatSpell {
       name: c.name,
       media: c.media,
       level: c.level,
+      abyssalLevel: c.abyssalLevel,
       runes: c.runes,
       combinationRunes: c.combinationRunes,
       requiredItemId: c.requiredItemId,
@@ -333,6 +363,7 @@ class AuraSpell extends CombatSpell {
     required super.name,
     required super.level,
     required super.runes,
+    super.abyssalLevel,
     required this.modifiers,
     this.combatEffects = const [],
     super.media,
@@ -351,6 +382,7 @@ class AuraSpell extends CombatSpell {
       name: c.name,
       media: c.media,
       level: c.level,
+      abyssalLevel: c.abyssalLevel,
       runes: c.runes,
       combinationRunes: c.combinationRunes,
       requiredItemId: c.requiredItemId,
