@@ -87,14 +87,16 @@ void main() {
         testRegistries,
       ).unlockedActionsCount(Skill.woodcutting);
       final between = drop.dropChance(unlocked) * 1.5;
-      ItemStack? token(double multiplier) => drop.rollWithContext(
-        testItems,
-        _FixedRandom(between),
+      ItemStack? token(num offItemChance) => rollMasteryToken(
+        testRegistries,
+        Skill.woodcutting,
+        realm: Realm.melvor,
         unlockedActions: unlocked,
-        chanceMultiplier: multiplier,
+        modifiers: StubModifierProvider({'offItemChance': offItemChance}),
+        random: _FixedRandom(between),
       );
-      expect(token(1), isNull);
-      expect(token(2), isNotNull);
+      expect(token(0), isNull);
+      expect(token(100), isNotNull);
     });
 
     test('multiplies the chance of a rare drop', () {

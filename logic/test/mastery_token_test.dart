@@ -47,15 +47,15 @@ void main() {
       );
     });
 
-    test('rollWithContext returns token when roll succeeds', () {
-      const drop = MasteryTokenDrop(skill: Skill.woodcutting);
-      // Use a seeded random to get predictable results
+    test('rollMasteryToken returns token when roll succeeds', () {
       // With 18500 unlocked actions, chance is 100%
-      final random = Random(42);
-      final result = drop.rollWithContext(
-        testItems,
-        random,
+      final result = rollMasteryToken(
+        testRegistries,
+        Skill.woodcutting,
+        realm: Realm.melvor,
         unlockedActions: 18500,
+        modifiers: StubModifierProvider(),
+        random: Random(42),
       );
       expect(result, isNotNull);
       expect(result!.item.name, 'Mastery Token (Woodcutting)');
