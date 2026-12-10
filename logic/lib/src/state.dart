@@ -3497,38 +3497,42 @@ class GlobalState {
     );
   }
 
-  /// The monsters a new task of [category] can ask for
-  /// (`Slayer.getMonsterSelection`): slayer monsters in the category's
-  /// combat level range whose area lets the player in
+  /// The monsters a task in [category] may ask for (slayer.js
+  /// `getMonsterSelection`): `canSlayer` ones the category's selection picks,
+  /// found in an area of the category's realm that lets the player in
   /// ([_slayerTaskCanTarget]).
   List<CombatAction> slayerTaskMonsters(SlayerTaskCategory category) {
     final selection = category.monsterSelection;
-    if (selection is! CombatLevelSelection) return const [];
+    final candidates = switch (selection) {
+      CombatLevelSelection() => registries.combat.monsters.where(
+        (monster) => selection.contains(monster.combatLevel),
+      ),
+      AbyssSelection(:final areaId) => {
+        for (final id in registries.combat.dungeons.byId(areaId).monsterIds)
+          registries.combat.monsterById(id),
+      },
+    };
     final softItems = !autoSlayerEnabled;
     return [
-      for (final monster in registries.combat.monsters)
-        if (selection.contains(monster.combatLevel) &&
-            monster.canSlayer &&
-            _slayerTaskCanTarget(monster, softItems: softItems))
+      for (final monster in candidates)
+        if (monster.canSlayer &&
+            _slayerTaskCanTarget(monster, category.realm, softItems: softItems))
           monster,
     ];
   }
 
   /// How many kills a new task of [category] asks for
-  /// (`SlayerTask.getTaskLength`): the base length plus 4 per a roll up to
-  /// the Slayer level, then the `slayerTaskLength` modifier, rounded down.
-  /// At least 1.
-  // TODO(eseidel): abyssal categories roll half the base, a random share of
-  // the other half and the abyssal level instead (#628).
-  int slayerTaskLength(SlayerTaskCategory category, Random random) {
-    final level = skillState(Skill.slayer).skillLevel;
-    final length =
-        category.baseTaskLength + 4 * (random.nextDouble() * level + 1).floor();
-    final modifier = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    ).slayerTaskLength;
-    return max(1, (length * (1 + modifier / 100)).floor());
-  }
+  /// (`SlayerTask.getTaskLength`), at the category's Slayer level and with
+  /// the `slayerTaskLength` modifier ([rollSlayerTaskLength]).
+  int slayerTaskLength(SlayerTaskCategory category, Random random) =>
+      rollSlayerTaskLength(
+        category,
+        level: slayerLevelFor(category),
+        lengthModifier: createGlobalModifierProvider(
+          conditionContext: ConditionContext.empty,
+        ).slayerTaskLength,
+        random: random,
+      );
 
   /// Whether Auto Slayer is unlocked and switched on, so a finished task
   /// rolls the next one and sends the player to it.
@@ -3539,14 +3543,38 @@ class GlobalState {
           ).autoSlayerUnlocked >
           0;
 
-  /// Whether a slayer task can ask for [monster]: its area lets the player
-  /// in, so a task never asks for a monster behind a locked area (slayer.js
+  /// The Slayer level that gates and scales [category]'s tasks: abyssal
+  /// Slayer for an abyssal category (slayer.js `extendTask`,
+  /// `getTaskLength`).
+  int slayerLevelFor(SlayerTaskCategory category) {
+    final slayer = skillState(Skill.slayer);
+    return category.isAbyssal ? slayer.abyssalLevel : slayer.skillLevel;
+  }
+
+  /// Whether the player may roll tasks in [category]: its realm is open and
+  /// they have its Slayer level and, for an abyssal one, its abyssal Slayer
+  /// level (slayer.js `SlayerTaskMenuElement`).
+  bool canRollSlayerCategory(SlayerTaskCategory category) {
+    final slayer = skillState(Skill.slayer);
+    return isRealmUnlocked(category.realm) &&
+        slayer.skillLevel >= category.level &&
+        slayer.abyssalLevel >= category.abyssalLevel;
+  }
+
+  /// Whether a slayer task in [realm] can ask for [monster]: it is found in
+  /// [realm] in an area that lets the player in, so a task never asks for a
+  /// monster behind a locked area or in another realm (slayer.js
   /// `getMonsterSelection`). With [softItems] (Auto Slayer off), an area's
   /// slayer item only needs to have been found, not worn
   /// (`Slayer.checkRequirements`).
-  bool _slayerTaskCanTarget(CombatAction monster, {required bool softItems}) {
+  bool _slayerTaskCanTarget(
+    CombatAction monster,
+    Realm realm, {
+    required bool softItems,
+  }) {
     final area = registries.monsterArea(monster.id.localId);
-    if (area == null) return true;
+    if (area == null) return realm == Realm.melvor;
+    if (area.rules.realm != realm) return false;
     return entryRequirementsOf(area).every(
       (requirement) => switch (requirement) {
         SlayerItemRequirement() when softItems => requirement.isFound(this),
@@ -3568,12 +3596,8 @@ class GlobalState {
       throw const StunnedException('Cannot start slayer task while stunned');
     }
 
-    // Check slayer level requirement
-    final slayerLevel = skillState(Skill.slayer).skillLevel;
-    if (slayerLevel < category.level) {
-      throw ArgumentError(
-        'Slayer level ${category.level} required for ${category.name} tasks',
-      );
+    if (!canRollSlayerCategory(category)) {
+      throw ArgumentError('${category.name} tasks are locked');
     }
 
     final cost = slayerRollCost(category);
@@ -3647,7 +3671,7 @@ class GlobalState {
     if (!canAffordCosts(cost)) {
       throw ArgumentError('Not enough currency to extend slayer task');
     }
-    final level = skillState(Skill.slayer).skillLevel;
+    final level = slayerLevelFor(category);
     final extraKills = category.extensionMultiplier * (10 + level ~/ 5);
     return _payCosts(cost).copyWith(
       slayerTask: task.copyWith(

@@ -1650,9 +1650,9 @@ SlayerTaskCategory? _rememberedSlayerCategory(GlobalState state) {
   if (task != null) return slayer.byId(task.categoryId);
   final saved = uiPreferences.getString(lastSlayerCategoryKey);
   if (saved == null) return null;
-  final level = state.skillState(Skill.slayer).skillLevel;
   for (final category in slayer.all) {
-    if (category.id.toJson() == saved && level >= category.level) {
+    if (category.id.toJson() == saved &&
+        state.canRollSlayerCategory(category)) {
       return category;
     }
   }
@@ -1907,8 +1907,11 @@ class SlayerTaskSelectionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final categories = state.registries.slayer.taskCategories.all;
-    final slayerLevel = state.skillState(Skill.slayer).skillLevel;
+    // Melvor shows one realm's categories at a time; every open realm's
+    // are listed here, so no realm needs picking first.
+    final categories = state.registries.slayer.taskCategories.all.where(
+      (category) => state.isRealmUnlocked(category.realm),
+    );
 
     return AlertDialog(
       title: const Text('Select Slayer Task'),
@@ -1924,7 +1927,6 @@ class SlayerTaskSelectionDialog extends StatelessWidget {
                 for (final category in categories)
                   _SlayerTaskCategoryTile(
                     category: category,
-                    slayerLevel: slayerLevel,
                     isStunned: state.isStunned,
                   ),
               ],
@@ -1945,18 +1947,16 @@ class SlayerTaskSelectionDialog extends StatelessWidget {
 class _SlayerTaskCategoryTile extends StatelessWidget {
   const _SlayerTaskCategoryTile({
     required this.category,
-    required this.slayerLevel,
     required this.isStunned,
   });
 
   final SlayerTaskCategory category;
-  final int slayerLevel;
   final bool isStunned;
 
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final isUnlocked = slayerLevel >= category.level;
+    final isUnlocked = state.canRollSlayerCategory(category);
 
     // Check affordability per currency for color-coding.
     final rollCost = state.slayerRollCost(category);

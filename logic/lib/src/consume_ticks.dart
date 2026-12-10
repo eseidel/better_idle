@@ -3972,20 +3972,24 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       _ => false,
     };
 
-    // Handle slayer task progression and per-kill rewards.
-    // (isOnSlayerTask and slayerTask determined earlier for GP modifiers.)
-
-    // Slayer XP per kill (CombatManager.onEnemyDeath): the monster's max
-    // hit points in displayed units on a task, plus half that in a slayer
-    // area.
-    if (isOnSlayerTask || isInSlayerArea) {
-      final share = (isOnSlayerTask ? 1 : 0) + (isInSlayerArea ? 0.5 : 0);
-      builder.addModifiedSkillXp(
+    final taskCategory = isOnSlayerTask
+        ? builder.registries.slayer.categoryById(slayerTask.categoryId)
+        : null;
+    final killXp = SlayerKillXp.of(
+      maxHitpoints: round.monster.maxHitpoints,
+      numberMultiplier: builder.state.numberMultiplier,
+      inSlayerArea: isInSlayerArea,
+      inAbyssalArea: builder.state.fightZone?.rules.realm == Realm.abyssal,
+      taskCategory: taskCategory,
+      damageType: builder.state.playerDamageType,
+    );
+    builder
+      ..addModifiedSkillXp(Skill.slayer, killXp.xp, combatModifiers)
+      ..addModifiedSkillAbyssalXp(
         Skill.slayer,
-        round.monster.maxHitpoints / builder.state.numberMultiplier * share,
+        killXp.abyssalXp,
         combatModifiers,
       );
-    }
     // Pay for and count the kill toward the task and handle completion.
     // CombatManager.onEnemyDeath: with doubleSlayerTaskKillChance the kill
     // is paid and counted again, unless the first finished the task.
@@ -3995,7 +3999,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         _paySlayerTaskCurrency(
           builder,
           combatModifiers,
-          builder.registries.slayer.categoryById(slayerTask.categoryId),
+          taskCategory!,
           action,
           round.monster.maxHitpoints,
         );

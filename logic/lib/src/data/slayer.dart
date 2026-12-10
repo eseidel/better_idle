@@ -6,6 +6,7 @@ import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_rules.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -49,7 +50,6 @@ class CombatLevelSelection extends MonsterSelection {
 }
 
 /// Selects monsters from an Into the Abyss depth's monster list.
-// TODO(eseidel): Roll abyssal slayer tasks with the Abyss depths (#296).
 @immutable
 class AbyssSelection extends MonsterSelection {
   const AbyssSelection(this.areaId);
@@ -87,6 +87,8 @@ class SlayerTaskCategory {
     required this.monsterSelection,
     required this.baseTaskLength,
     this.previousCategoryId,
+    this.realm = Realm.melvor,
+    this.abyssalLevel = 0,
   });
 
   factory SlayerTaskCategory.fromJson(
@@ -118,6 +120,8 @@ class SlayerTaskCategory {
       previousCategoryId: previousCategory != null
           ? MelvorId.fromJson(previousCategory)
           : null,
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
+      abyssalLevel: json['abyssalLevel'] as int? ?? 0,
     );
   }
 
@@ -131,6 +135,17 @@ class SlayerTaskCategory {
   final MonsterSelection monsterSelection;
   final int baseTaskLength;
   final MelvorId? previousCategoryId;
+
+  /// The realm whose monsters this category's tasks ask for.
+  final Realm realm;
+
+  /// The abyssal Slayer level the category needs; 0 for a base-game one.
+  final int abyssalLevel;
+
+  /// Whether this is an Into the Abyss category, gated on and scaled by
+  /// abyssal Slayer level and paying abyssal Slayer XP (slayer.js
+  /// `SlayerTask.isAbyssal`).
+  bool get isAbyssal => abyssalLevel > 0;
 }
 
 /// Who a slayer area's effect lands on.
