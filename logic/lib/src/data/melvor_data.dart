@@ -1571,6 +1571,7 @@ DropTable? parseRandomJewelry(Map<String, List<SkillDataEntry>> skillDataById) {
   final banned = <MelvorId>{};
   for (final entry
       in skillDataById['melvorD:Woodcutting'] ?? const <SkillDataEntry>[]) {
+    // cspell:disable-next-line
     final ids = entry.data['bannedJewleryIDs'] as List<dynamic>? ?? const [];
     for (final id in ids) {
       banned.add(
