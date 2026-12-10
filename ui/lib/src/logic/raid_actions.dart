@@ -112,6 +112,14 @@ class RestoreRaidPrayersAction extends _RaidAction {
       state.golbinRaid.run == null ? null : state.restoreRaidPrayers();
 }
 
+class SetRaidAttackSpellAction extends _RaidAction {
+  SetRaidAttackSpellAction(this.spell);
+  final AttackSpell spell;
+
+  @override
+  GlobalState reduce() => state.setRaidAttackSpell(spell);
+}
+
 /// Opens a Golbin Crate; [unlocked] holds the item it unlocked.
 class OpenGolbinCrateAction extends _RaidAction {
   OpenGolbinCrateAction({super.random});

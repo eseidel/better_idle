@@ -358,17 +358,22 @@ extension GolbinRaid on GlobalState {
   /// Ends the raid by fleeing, paying its Raid Coins (RaidManager.stop).
   GlobalState fleeRaid() => _endRaid(_requireRun(), died: false);
 
-  /// Chooses [style] for the raid player's attacks with its combat type.
-  GlobalState setRaidAttackStyle(AttackStyle style) {
-    final run = _requireRun();
-    return _withRun(run.copyWith(player: run.player.withAttackStyle(style)));
-  }
+  /// Chooses [style] for the raid player's attacks with its combat type,
+  /// this raid and later ones.
+  GlobalState setRaidAttackStyle(AttackStyle style) => copyWith(
+    golbinRaid: golbinRaid.copyWith(
+      attackStyles: {...golbinRaid.attackStyles, style.combatType: style},
+    ),
+  );
 
-  /// Chooses [spell] for the raid player's magic attacks.
-  GlobalState setRaidAttackSpell(AttackSpell spell) {
-    final run = _requireRun();
-    return _withRun(run.copyWith(player: run.player.withAttackSpell(spell.id)));
-  }
+  /// Chooses [spell] for the raid player's magic attacks, this raid and
+  /// later ones.
+  GlobalState setRaidAttackSpell(AttackSpell spell) =>
+      copyWith(golbinRaid: golbinRaid.copyWith(attackSpellId: spell.id));
+
+  /// The style the raid player attacks with in [run].
+  AttackStyle raidAttackStyle(RaidRun run) =>
+      golbinRaid.attackStyleFor(run.player.combatType);
 
   /// The raid player's combat levels on the current wave
   /// (RaidPlayer.getSkillLevel).
@@ -394,12 +399,11 @@ extension GolbinRaid on GlobalState {
   int raidPlayerHp(RaidRun run) =>
       max(0, raidPlayerMaxHp(run) - run.player.health.lostHp);
 
-  /// The spell the raid player's magic attacks cast: the chosen one while
-  /// castable, else the strongest standard spell the held runes pay for,
-  /// else the first castable.
-  AttackSpell? raidAttackSpell(RaidRun run) {
+  /// The standard spells the raid player can cast on [run]'s wave, weakest
+  /// first.
+  List<AttackSpell> raidCastableSpells(RaidRun run) {
     final magicLevel = RaidRules.playerLevel(run.wave);
-    final castable = [
+    return [
       for (final spell in registries.spells.attackSpells)
         if (spell.spellbookId == _standardSpellbook &&
             spell.level <= magicLevel &&
@@ -407,8 +411,19 @@ extension GolbinRaid on GlobalState {
             (spell.requiredItemId == null || run.wears(spell.requiredItemId!)))
           spell,
     ];
+  }
+
+  /// Whether the raid player's runes pay for one cast of [spell].
+  bool raidCanAffordSpell(RaidRun run, AttackSpell spell) =>
+      _hasRunes(run.player, _runeCost(run.player, spell, raidModifiers));
+
+  /// The spell the raid player's magic attacks cast: the chosen one while
+  /// castable, else the strongest standard spell the held runes pay for,
+  /// else the first castable.
+  AttackSpell? raidAttackSpell(RaidRun run) {
+    final castable = raidCastableSpells(run);
     if (castable.isEmpty) return null;
-    final chosen = run.player.attackSpellId;
+    final chosen = golbinRaid.attackSpellId;
     for (final spell in castable) {
       if (spell.id == chosen) return spell;
     }
@@ -427,7 +442,7 @@ extension GolbinRaid on GlobalState {
     final isMagic = run.player.combatType == CombatType.magic;
     return PlayerCombatStats.compute(
       levels: raidPlayerLevels(run.wave),
-      attackStyle: run.player.attackStyle,
+      attackStyle: raidAttackStyle(run),
       bonuses: modifiers,
       attackSpell: isMagic ? raidAttackSpell(run) : null,
       magicDamageBonus: isMagic
