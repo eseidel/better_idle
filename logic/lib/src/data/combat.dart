@@ -44,6 +44,37 @@ class Stats {
   }
 }
 
+/// [Stats] with the accuracy and evasion ratings hit chances read: what
+/// the player and monsters both have.
+abstract class CombatantStats extends Stats {
+  const CombatantStats({
+    required super.minHit,
+    required super.maxHit,
+    required super.damageReduction,
+    required super.attackSpeed,
+    required this.accuracy,
+    required this.meleeEvasion,
+    required this.rangedEvasion,
+    required this.magicEvasion,
+  });
+
+  /// Accuracy rating.
+  final int accuracy;
+
+  /// Melee evasion rating.
+  final int meleeEvasion;
+
+  /// Ranged evasion rating.
+  final int rangedEvasion;
+
+  /// Magic evasion rating.
+  final int magicEvasion;
+
+  /// The mean of the three evasion ratings (Character.computeEvasion).
+  double get averageEvasion =>
+      (meleeEvasion + rangedEvasion + magicEvasion) / 3;
+}
+
 /// Monster levels used for combat calculations.
 @immutable
 class MonsterLevels {

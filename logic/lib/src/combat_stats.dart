@@ -374,7 +374,7 @@ num _playerMaxHitModifier(
 ///
 /// Uses Melvor-style formulas to calculate max hit, accuracy, evasion, etc.
 @immutable
-class PlayerCombatStats extends Stats {
+class PlayerCombatStats extends CombatantStats {
   /// Creates player combat stats with all fields.
   ///
   /// Use [PlayerCombatStats.fromState] for production code.
@@ -385,10 +385,10 @@ class PlayerCombatStats extends Stats {
     required super.maxHit,
     required super.damageReduction,
     required super.attackSpeed,
-    required this.accuracy,
-    required this.meleeEvasion,
-    required this.rangedEvasion,
-    required this.magicEvasion,
+    required super.accuracy,
+    required super.meleeEvasion,
+    required super.rangedEvasion,
+    required super.magicEvasion,
     this.flatResistanceAgainstMelee = 0,
     this.flatResistanceAgainstRanged = 0,
     this.flatResistanceAgainstMagic = 0,
@@ -924,9 +924,6 @@ class PlayerCombatStats extends Stats {
     );
   }
 
-  /// Player's accuracy rating for hit chance calculation.
-  final int accuracy;
-
   /// Stats already worked out for providers sharing the same modifier
   /// values ([ModifierProvider.sharedValues]), by everything else
   /// [PlayerCombatStats.fromState] reads. The values are replaced when one
@@ -974,19 +971,6 @@ class PlayerCombatStats extends Stats {
     resistanceCap,
     resistanceMultiplier,
   );
-
-  /// The mean of the three evasion ratings (Character.computeEvasion).
-  double get averageEvasion =>
-      (meleeEvasion + rangedEvasion + magicEvasion) / 3;
-
-  /// Player's melee evasion rating.
-  final int meleeEvasion;
-
-  /// Player's ranged evasion rating.
-  final int rangedEvasion;
-
-  /// Player's magic evasion rating.
-  final int magicEvasion;
 
   /// Flat resistance bonus against melee attacks (in resistance points).
   final int flatResistanceAgainstMelee;
@@ -1277,17 +1261,17 @@ class _PlayerStatsInputs {
 
 /// Monster combat stats with accuracy and evasion.
 @immutable
-class MonsterCombatStats extends Stats {
+class MonsterCombatStats extends CombatantStats {
   const MonsterCombatStats._({
     required this.maxHitpoints,
     required super.minHit,
     required super.maxHit,
     required super.damageReduction,
     required super.attackSpeed,
-    required this.accuracy,
-    required this.meleeEvasion,
-    required this.rangedEvasion,
-    required this.magicEvasion,
+    required super.accuracy,
+    required super.meleeEvasion,
+    required super.rangedEvasion,
+    required super.magicEvasion,
   });
 
   /// Computes monster stats from its levels, equipment stats and passives.
@@ -1631,22 +1615,6 @@ class MonsterCombatStats extends Stats {
   /// Monster's max hitpoints, with its passives' and effects' `maxHitpoints`
   /// and `flatMaxHitpoints`.
   final int maxHitpoints;
-
-  /// Monster's accuracy rating.
-  final int accuracy;
-
-  /// Monster's melee evasion rating.
-  final int meleeEvasion;
-
-  /// Monster's ranged evasion rating.
-  final int rangedEvasion;
-
-  /// Monster's magic evasion rating.
-  final int magicEvasion;
-
-  /// The mean of the three evasion ratings (Character.computeEvasion).
-  double get averageEvasion =>
-      (meleeEvasion + rangedEvasion + magicEvasion) / 3;
 }
 
 /// A monster, the passives its area adds, the attack type it fights with
