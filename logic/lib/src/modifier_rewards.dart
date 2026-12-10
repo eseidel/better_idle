@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier_names.dart';
@@ -65,3 +66,24 @@ ItemStack? _miningBar(
 /// positive.
 bool _rollPercent(Random random, num percent) =>
     percent > 0 && random.nextDouble() * 100 < percent;
+
+const _birdNest = MelvorId('melvorD:Bird_Nest');
+
+/// woodcuttingJewelryChance: a chance for a bird nest dropped while
+/// woodcutting to be a random ring or necklace instead, in the same quantity
+/// (Melvor: `Woodcutting.actionRewards`, the Ent + Monkey synergy).
+///
+/// Returns [stack] unchanged for any other drop.
+ItemStack applyNestJewelry(
+  StateUpdateBuilder builder,
+  ItemStack stack,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  if (stack.item.id != _birdNest) return stack;
+  final jewelry = builder.registries.drops.randomJewelry;
+  if (jewelry == null) return stack;
+  if (!_rollPercent(random, modifiers.woodcuttingJewelryChance)) return stack;
+  final replacement = jewelry.roll(builder.registries.items, random);
+  return ItemStack(replacement.item, count: stack.count);
+}

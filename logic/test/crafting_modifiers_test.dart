@@ -1,0 +1,115 @@
+import 'dart:math';
+
+import 'package:logic/logic.dart';
+import 'package:test/test.dart';
+
+import 'synergy_test_helper.dart';
+import 'test_helper.dart';
+
+void main() {
+  late CraftingAction dragonhideRecipe;
+  late CraftingAction leatherRecipe;
+  late SummoningSynergy pigMonkey;
+
+  setUpAll(() async {
+    await loadTestRegistries();
+    final crafting = testRegistries.crafting.actions;
+    dragonhideRecipe = crafting.firstWhere(
+      (a) =>
+          a.categoryId == dragonhideCategory &&
+          a.inputs.values.any((count) => count > 1),
+    );
+    leatherRecipe = crafting.firstWhere(
+      (a) => a.categoryId != dragonhideCategory && a.inputs.length == 1,
+    );
+    pigMonkey = synergyWithModifier('flatCraftingDragonhideCost');
+  });
+
+  Inventory inventoryFor(Map<MelvorId, int> inputs) =>
+      Inventory.fromItems(testItems, [
+        for (final entry in inputs.entries)
+          ItemStack(testItems.byId(entry.key), count: entry.value),
+      ]);
+
+  GlobalState stateWith(Map<MelvorId, int> inputs, {required bool synergy}) {
+    final state = GlobalState.test(
+      testRegistries,
+      inventory: inventoryFor(inputs),
+      skillStates: const {
+        Skill.crafting: SkillState(xp: 1000000, masteryPoolXp: 0),
+      },
+    );
+    return synergy ? withSynergyActive(state, pigMonkey) : state;
+  }
+
+  // Melvor (crafting.js getFlatCostReduction, skill.js modifyItemCost): the
+  // Pig + Monkey synergy's flatCraftingDragonhideCost of -1 takes one off each
+  // input of a dragonhide recipe, never below 1.
+  group('applyDragonhideCostModifier', () {
+    const hide = MelvorId('melvorF:Green_Dragonhide');
+    const thread = MelvorId('melvorD:Thread');
+
+    test('lowers each cost by the modifier', () {
+      expect(applyDragonhideCostModifier({hide: 4, thread: 5}, -1), {
+        hide: 3,
+        thread: 4,
+      });
+    });
+
+    test('never goes below 1', () {
+      expect(applyDragonhideCostModifier({hide: 1}, -1), {hide: 1});
+      expect(applyDragonhideCostModifier({hide: 2}, -5), {hide: 1});
+    });
+
+    test('leaves costs alone without a modifier', () {
+      final inputs = {hide: 4};
+      expect(applyDragonhideCostModifier(inputs, 0), same(inputs));
+    });
+  });
+
+  group('flatCraftingDragonhideCost', () {
+    test('dragonhide recipes cost one less of each input with the synergy', () {
+      final plain = stateWith(dragonhideRecipe.inputs, synergy: false);
+      final boosted = stateWith(dragonhideRecipe.inputs, synergy: true);
+
+      expect(plain.effectiveInputs(dragonhideRecipe), dragonhideRecipe.inputs);
+      expect(boosted.effectiveInputs(dragonhideRecipe), {
+        for (final entry in dragonhideRecipe.inputs.entries)
+          entry.key: max(1, entry.value - 1),
+      });
+    });
+
+    test('other recipes are unaffected by the synergy', () {
+      final boosted = stateWith(leatherRecipe.inputs, synergy: true);
+      expect(boosted.effectiveInputs(leatherRecipe), leatherRecipe.inputs);
+    });
+
+    test('crafting consumes the reduced inputs', () {
+      final reduced = {
+        for (final entry in dragonhideRecipe.inputs.entries)
+          entry.key: max(1, entry.value - 1),
+      };
+      // Exactly the reduced amounts: only the synergy makes this craftable.
+      expect(
+        stateWith(reduced, synergy: false).canStartAction(dragonhideRecipe),
+        isFalse,
+      );
+
+      var state = stateWith(reduced, synergy: true);
+      expect(state.canStartAction(dragonhideRecipe), isTrue);
+
+      final random = Random(0);
+      state = state.startAction(dragonhideRecipe, random: random);
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 100, random: random);
+      final after = builder.state;
+      for (final id in reduced.keys) {
+        expect(after.inventory.countById(id), lessThan(reduced[id]!));
+      }
+      expect(
+        after.inventory.countById(dragonhideRecipe.productId),
+        greaterThan(0),
+      );
+    });
+  });
+}

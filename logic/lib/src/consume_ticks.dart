@@ -893,6 +893,10 @@ bool rollAndCollectDrops(
       itemStack = drop.roll(registries.items, random);
     }
 
+    if (itemStack != null && action.skill == Skill.woodcutting) {
+      itemStack = applyNestJewelry(builder, itemStack, modifiers, random);
+    }
+
     if (itemStack != null) {
       // fishingCookedChance: chance to receive cooked fish instead of raw.
       // Only applies to the primary fishing product (the raw fish).
