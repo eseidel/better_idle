@@ -57,9 +57,11 @@ void main() {
     int abyssalLevel = 20,
     AttackType? attackType,
     AttackStyle attackStyle = AttackStyle.stab,
+    SpellSelection spellSelection = const SpellSelection.empty(),
   }) => GlobalState.test(
     abyss,
     attackStyle: attackStyle,
+    spellSelection: spellSelection,
     skillStates: {
       for (final skill in combatSkills) skill: _skill(level, abyssalLevel),
     },
@@ -112,20 +114,29 @@ void main() {
   });
 
   group('magic max hit (Player.computeMagicMaxHit)', () {
-    int magicMaxHit(DamageType type) => stats(
+    // Abyssal Blast: the Abyssal spellbook casts with Abyssal and
+    // Eternal damage (AttackSpellbook.canUseWithDamageType).
+    int magicMaxHit(DamageType type, {int abyssalLevel = 20}) => stats(
       fighter(
         type,
+        abyssalLevel: abyssalLevel,
         attackType: AttackType.magic,
         attackStyle: AttackStyle.standard,
+        spellSelection: const SpellSelection(
+          attackSpellId: MelvorId('melvorItA:AbyssalBlast'),
+        ),
       ),
     ).maxHit;
 
     test('adds abyssal Magic for Abyssal damage, not for Eternal', () {
       expect(
         magicMaxHit(DamageType.abyssal),
-        greaterThan(magicMaxHit(DamageType.normal)),
+        greaterThan(magicMaxHit(DamageType.abyssal, abyssalLevel: 1)),
       );
-      expect(magicMaxHit(DamageType.eternal), magicMaxHit(DamageType.normal));
+      expect(
+        magicMaxHit(DamageType.eternal),
+        magicMaxHit(DamageType.eternal, abyssalLevel: 1),
+      );
     });
   });
 
