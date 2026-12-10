@@ -2480,15 +2480,20 @@ int _adjustedCombatCurrency(
         ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage);
 
       // Reflect damage back to the monster when hit.
-      final totalReflect = CombatCalculator.reflectDamage(
+      monsterHp -= CombatCalculator.reflectDamage(
         defenceModifiers,
         damageTaken: reducedDamage,
-        playerMaxHit: pStats.maxHit,
+        triangle: triangleModifiers,
+        damageDealtPercent:
+            defenceModifiers.totalDamageDealtModifier(
+              isBoss: action.isBoss,
+              isFightingSlayerTask: combatCtx.isFightingSlayerTask,
+            ) +
+            round.monster.modifier('damageTaken'),
+        resistance: pStats.damageReductionAgainst(action.attackType),
+        enemyHp: monsterHp,
         random: random,
       );
-      if (totalReflect > 0) {
-        monsterHp -= totalReflect;
-      }
       monsterDamage = reducedDamage;
       monsterHp = round.onHit(
         CombatSide.monster,

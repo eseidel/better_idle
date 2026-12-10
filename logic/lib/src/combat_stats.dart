@@ -130,6 +130,9 @@ class CombatTriangle {
   }
 }
 
+/// Melvor's scale between displayed and internal hit points.
+const int _numberMultiplier = 10;
+
 /// Computes accuracy or evasion rating using Melvor formula.
 ///
 /// Formula: floor((effectiveLevel + 9) * (bonus + 64) * (1 + modifier/100))
@@ -317,7 +320,7 @@ class PlayerCombatStats extends Stats {
     }
 
     // Character.modifyMaxHit: percentage modifiers, then flat ones (already
-    // scaled by numberMultiplier when parsed).
+    // scaled by _numberMultiplier when parsed).
     var maxHit = baseMaxHit;
     if (allowDamageModifiers) {
       maxHit = (maxHit * (1 + maxHitPercent / 100)).floor();
@@ -851,26 +854,36 @@ class CombatCalculator {
     );
   }
 
-  /// Damage the player reflects on being hit for [damageTaken]:
-  /// reflectDamage (a percentage of the hit), rolledReflectDamage (1 to
-  /// that percentage of [playerMaxHit]) and flatReflectDamage.
+  /// Damage the player reflects when an enemy's first hit of an attack lands
+  /// for [damageTaken] (Melvor: the reflect step of `Character.attack`):
+  ///
+  /// - `reflectDamage` percent of [damageTaken],
+  /// - plus 10 x `flatReflectDamage`,
+  /// - plus a roll of 0 to 10 x `rolledReflectDamage`,
+  /// - scaled by the combat [triangle]'s damage modifier and by
+  ///   [damageDealtPercent] (the player's damage modifiers),
+  /// - reduced by [resistance], the player's resistance against the enemy,
+  /// - floored, and capped at [enemyHp] - 1, so reflect never kills.
+  ///
+  /// The roll uses [random] only when `rolledReflectDamage` is positive.
   static int reflectDamage(
     ModifierAccessors defender, {
     required int damageTaken,
-    required int playerMaxHit,
+    required CombatTriangleModifiers triangle,
+    required num damageDealtPercent,
+    required double resistance,
+    required int enemyHp,
     required Random random,
   }) {
-    var total = defender.flatReflectDamage;
-    final reflectPercent = defender.reflectDamage;
-    if (reflectPercent > 0) {
-      total += (damageTaken * reflectPercent / 100).floor();
-    }
-    final rolledPercent = defender.rolledReflectDamage;
-    if (rolledPercent > 0) {
-      final maxReflect = (playerMaxHit * rolledPercent / 100).floor();
-      if (maxReflect > 0) total += random.nextInt(maxReflect) + 1;
-    }
-    return total;
+    var reflect = damageTaken * max(0, defender.reflectDamage) / 100.0;
+    reflect += _numberMultiplier * max(0, defender.flatReflectDamage);
+    final rolled = defender.rolledReflectDamage;
+    if (rolled > 0) reflect += random.nextInt(_numberMultiplier * rolled + 1);
+    if (reflect <= 0) return 0;
+    reflect *= triangle.damageModifier;
+    reflect *= 1 + damageDealtPercent / 100;
+    reflect *= 1 - resistance;
+    return min(reflect.floor(), enemyHp - 1).clamp(0, enemyHp);
   }
 }
 
@@ -887,7 +900,7 @@ PlayerCombatStats computePlayerStats(
 
 /// XP grants from combat damage.
 ///
-/// Melvor's source divides wiki XP rates by numberMultiplier (10):
+/// Melvor's source divides wiki XP rates by _numberMultiplier (10):
 ///   HP: 1.33 / 10 = 0.133,  Combat: 4 / 10 = 0.4,  Hybrid: 2 / 10 = 0.2
 ///
 /// Verified against live Melvor: 10 damage → 4 attack XP, 1 HP XP.
@@ -910,7 +923,7 @@ class CombatXpGrant {
 
   /// Creates XP grants based on damage dealt and attack style.
   ///
-  /// Uses Melvor Idle formulas (wiki rates / numberMultiplier):
+  /// Uses Melvor Idle formulas (wiki rates / _numberMultiplier):
   /// - Hitpoints: 0.133 XP per damage
   /// - Single skill style: 0.4 XP per damage
   /// - Hybrid style: 0.2 XP per damage per skill
