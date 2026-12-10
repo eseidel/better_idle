@@ -1770,7 +1770,9 @@ ForegroundResult _completeSurveyForeground(
 
 /// Surveys the next hex (`Cartography.surveyHex`): one survey XP for the
 /// hex, Cartography XP by its level, and a hex that can improve no further
-/// leaves the survey queue. Returns false when a reward didn't fit.
+/// leaves the survey queue. Fully surveying Melvor's map gives the Hex pet,
+/// and mastering a hex may earn the map's mastery bonuses. Returns false
+/// when a reward didn't fit.
 bool completeSurvey(
   StateUpdateBuilder builder,
   SurveyAction action,
@@ -1802,6 +1804,36 @@ bool completeSurvey(
       for (final index in cartography.surveyQueue)
         if (index != hex.index) index,
     ]);
+  }
+  // Cartography.onMapFullSurvey and checkForHexPetUnlock.
+  if (map.id == melvorWorldMapId &&
+      !progress.isMapSurveyed &&
+      after.isMapSurveyed) {
+    builder.unlockPet(hexPetId);
+  }
+  if (!progress.isMastered(hex) && after.isMastered(hex)) {
+    final bonuses = cartography.bonuses;
+    final earned = bonuses.masteryBonusesEarnedOn(map.id);
+    final due = masteryBonusesDue(
+      map,
+      earned: earned,
+      mastered: after.masteredCount,
+    ).toList();
+    // Cartography.awardMasteryBonus: items go to the bank regardless of
+    // space.
+    for (final bonus in due) {
+      for (final MapEntry(key: id, value: count) in bonus.items.entries) {
+        builder.addInventoryIgnoringSpace(
+          ItemStack(state.registries.items.byId(id), count: count),
+        );
+      }
+      bonus.petIds.forEach(builder.unlockPet);
+    }
+    if (due.isNotEmpty) {
+      cartography = cartography.withBonuses(
+        bonuses.earningMasteryBonuses(map.id, earned + due.length),
+      );
+    }
   }
   builder.setCartography(cartography);
   return rollAndCollectDrops(

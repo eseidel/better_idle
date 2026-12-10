@@ -61,6 +61,8 @@ void main() {
     final registries = await aod(t);
     final store = await t.pump(tab, player(registries));
     expect(find.text('Survey the hexes around you.'), findsOneWidget);
+    // Only the starting hex is surveyed.
+    expect(find.textContaining('Surveyed 1 / 944 hexes.'), findsOneWidget);
 
     await tapHex(t, const HexCoord(14, 10));
     expect(find.text('Land (14, 10)'), findsOneWidget);

@@ -99,10 +99,53 @@ class _WorldMapTabState extends State<WorldMapTab> {
                 const SizedBox(height: 8),
               ],
               _SurveyControl(survey: survey, surveying: surveying),
+              const SizedBox(height: 4),
+              _MapProgress(progress: progress),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// How far the map is surveyed, then mastered, and the next mastery bonus.
+class _MapProgress extends StatelessWidget {
+  const _MapProgress({required this.progress});
+
+  final WorldMapProgress progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final map = progress.map;
+    final total = map.hexes.length;
+    final muted = TextStyle(color: Style.textColorMuted);
+    if (!progress.isMapSurveyed) {
+      return Text(
+        'Surveyed ${progress.fullySurveyedCount} / $total hexes. '
+        'Survey them all to start hex mastery.',
+        style: muted,
+      );
+    }
+    final mastered = progress.masteredCount;
+    final earned = state.cartography.bonuses.masteryBonusesEarnedOn(map.id);
+    final next = map.masteryBonuses.skip(earned).firstOrNull;
+    final reward = next == null
+        ? null
+        : [
+            ...state.registries.modifierMetadata.describeModifiers(
+              next.modifiers,
+            ),
+            for (final MapEntry(key: id, value: count) in next.items.entries)
+              '$count ${state.registries.items.byId(id).name}',
+            for (final id in next.petIds)
+              'the ${state.registries.pets.byId(id).name} pet',
+          ].join(', ');
+    return Text(
+      'Mastered $mastered / $total hexes.'
+      '${next == null ? '' : ' At ${next.masteredHexes}: $reward.'}',
+      style: muted,
     );
   }
 }

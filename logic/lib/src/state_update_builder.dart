@@ -295,6 +295,13 @@ class StateUpdateBuilder {
     return true;
   }
 
+  /// Adds [stack] even when the bank is full, as Melvor does for rewards
+  /// that ignore bank space (`Bank.addItem` with ignoreSpace).
+  void addInventoryIgnoringSpace(ItemStack stack) {
+    _inventory.add(stack);
+    _changes.adding(stack);
+  }
+
   void removeInventory(ItemStack stack) {
     _inventory.remove(stack);
     _changes.removing(stack);
@@ -1123,6 +1130,12 @@ class StateUpdateBuilder {
     if (_state.unlockedPets.contains(pet.petId)) return;
     if (random.nextInt(pet.weight) != 0) return;
     _unlockPet(pet.petId);
+  }
+
+  /// Unlocks [petId] unless the player already has it.
+  void unlockPet(MelvorId petId) {
+    if (_state.unlockedPets.contains(petId)) return;
+    _unlockPet(petId);
   }
 
   void _unlockPet(MelvorId petId) {

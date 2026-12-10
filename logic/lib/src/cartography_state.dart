@@ -93,9 +93,10 @@ class WorldMapState {
   );
 }
 
-/// What Cartography's journeys have granted that changes the player's
-/// modifiers: the last travel event's bonuses, which last until the next
-/// journey, and the moves left on discovered points' discovery modifiers.
+/// What Cartography has granted that changes the player's modifiers: the
+/// last travel event's bonuses, which last until the next journey, the
+/// moves left on discovered points' discovery modifiers, and the hex
+/// mastery bonuses earned on each map.
 ///
 /// Kept apart from survey progress, which changes every survey action, so
 /// the modifier table is rebuilt only when these change.
@@ -104,16 +105,23 @@ class CartographyBonuses {
   const CartographyBonuses({
     this.travelEventId,
     this.discoveryMovesLeft = const {},
+    this.masteryBonusesEarned = const {},
   });
 
   factory CartographyBonuses.fromJson(Map<String, dynamic> json) {
     final event = json['travelEventId'] as String?;
     final moves =
         json['discoveryMovesLeft'] as Map<String, dynamic>? ?? const {};
+    final mastery =
+        json['masteryBonusesEarned'] as Map<String, dynamic>? ?? const {};
     return CartographyBonuses(
       travelEventId: event == null ? null : MelvorId.fromJson(event),
       discoveryMovesLeft: {
         for (final MapEntry(:key, :value) in moves.entries)
+          MelvorId.fromJson(key): value as int,
+      },
+      masteryBonusesEarned: {
+        for (final MapEntry(:key, :value) in mastery.entries)
           MelvorId.fromJson(key): value as int,
       },
     );
@@ -129,13 +137,24 @@ class CartographyBonuses {
   /// points with some left (`PointOfInterest.discoveryModifiers.movesLeft`).
   final Map<MelvorId, int> discoveryMovesLeft;
 
-  bool get isEmpty => travelEventId == null && discoveryMovesLeft.isEmpty;
+  /// How many of each map's mastery bonuses, fewest mastered hexes first,
+  /// the player has earned (`WorldMap.unlockedMasteryBonuses`).
+  final Map<MelvorId, int> masteryBonusesEarned;
+
+  bool get isEmpty =>
+      travelEventId == null &&
+      discoveryMovesLeft.isEmpty &&
+      masteryBonusesEarned.isEmpty;
+
+  /// How many of [mapId]'s mastery bonuses are earned.
+  int masteryBonusesEarnedOn(MelvorId mapId) =>
+      masteryBonusesEarned[mapId] ?? 0;
 
   /// These bonuses after a journey that met [event] (or none): the last
   /// event replaced and every discovery modifier one move closer to running
   /// out (`Cartography.movePlayer`).
-  CartographyBonuses afterJourney(MelvorId? event) => CartographyBonuses(
-    travelEventId: event,
+  CartographyBonuses afterJourney(MelvorId? event) => _copyWith(
+    travelEventId: () => event,
     discoveryMovesLeft: {
       for (final MapEntry(:key, :value) in discoveryMovesLeft.entries)
         if (value > 1) key: value - 1,
@@ -146,16 +165,32 @@ class CartographyBonuses {
   /// [moves] moves.
   CartographyBonuses discovering(MelvorId poiId, int moves) => moves <= 0
       ? this
-      : CartographyBonuses(
-          travelEventId: travelEventId,
-          discoveryMovesLeft: {...discoveryMovesLeft, poiId: moves},
-        );
+      : _copyWith(discoveryMovesLeft: {...discoveryMovesLeft, poiId: moves});
+
+  /// These bonuses with [count] of [mapId]'s mastery bonuses earned.
+  CartographyBonuses earningMasteryBonuses(MelvorId mapId, int count) =>
+      _copyWith(masteryBonusesEarned: {...masteryBonusesEarned, mapId: count});
+
+  CartographyBonuses _copyWith({
+    MelvorId? Function()? travelEventId,
+    Map<MelvorId, int>? discoveryMovesLeft,
+    Map<MelvorId, int>? masteryBonusesEarned,
+  }) => CartographyBonuses(
+    travelEventId: travelEventId == null ? this.travelEventId : travelEventId(),
+    discoveryMovesLeft: discoveryMovesLeft ?? this.discoveryMovesLeft,
+    masteryBonusesEarned: masteryBonusesEarned ?? this.masteryBonusesEarned,
+  );
 
   Map<String, dynamic> toJson() => {
     if (travelEventId case final id?) 'travelEventId': id.toJson(),
     if (discoveryMovesLeft.isNotEmpty)
       'discoveryMovesLeft': {
         for (final MapEntry(:key, :value) in discoveryMovesLeft.entries)
+          key.toJson(): value,
+      },
+    if (masteryBonusesEarned.isNotEmpty)
+      'masteryBonusesEarned': {
+        for (final MapEntry(:key, :value) in masteryBonusesEarned.entries)
           key.toJson(): value,
       },
   };
@@ -167,12 +202,17 @@ class CartographyBonuses {
       const MapEquality<MelvorId, int>().equals(
         other.discoveryMovesLeft,
         discoveryMovesLeft,
+      ) &&
+      const MapEquality<MelvorId, int>().equals(
+        other.masteryBonusesEarned,
+        masteryBonusesEarned,
       );
 
   @override
   int get hashCode => Object.hash(
     travelEventId,
     const MapEquality<MelvorId, int>().hash(discoveryMovesLeft),
+    const MapEquality<MelvorId, int>().hash(masteryBonusesEarned),
   );
 }
 
