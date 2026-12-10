@@ -6,6 +6,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/state_update_builder.dart';
+import 'package:logic/src/types/drop.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier_names.dart';
 
@@ -80,6 +81,44 @@ bool rollModifierRewards(
     if (count > 0) give(ItemStack(items.byId(itemId), count: count));
   }
 
+  // Into the Abyss's random tables, each asked with the action's full scope
+  // (realm, category and subcategories): an abyssal gem, whose chance gains
+  // a per-second part scaled by the action's interval, a fragment and a
+  // firemaking oil (Melvor: `rollForAdditionalItems`).
+  num scoped(String name) => modifiers.actionModifier(
+    name,
+    skillId: skillId,
+    actionId: action.id.localId,
+    categoryId: action.categoryId,
+  );
+  final drops = builder.registries.drops;
+  give(
+    _rollTable(
+      builder,
+      drops.randomAbyssalGems,
+      scoped('additionalRandomAbyssalGemChance') +
+          scoped('additionalRandomAbyssalGemChancePerInterval') *
+              intervalSeconds,
+      random,
+    ),
+  );
+  give(
+    _rollTable(
+      builder,
+      drops.randomFragments,
+      scoped('additionalRandomFragmentChance'),
+      random,
+    ),
+  );
+  give(
+    _rollTable(
+      builder,
+      drops.randomFiremakingOils,
+      scoped('additionalRandomFiremakingOilChance'),
+      random,
+    ),
+  );
+
   // randomHerblorePotionChance: a chance for one more potion of a random
   // tier of the recipe (Melvor: `Herblore.actionRewards`).
   if (action is HerbloreAction &&
@@ -105,6 +144,7 @@ bool rollModifierRewards(
   }
 
   if (action is MiningAction) {
+    give(_rockAbyssalGem(builder, action, modifiers, random));
     give(_miningBar(builder, action, modifiers, random));
     give(_bonusCoal(builder, action, modifiers));
   }
@@ -151,6 +191,39 @@ List<ItemStack> _bonusRunes(
     roll(runecrafting.randomComboRune);
   }
   return bonus;
+}
+
+/// One item from [table] with a [chance] in percent, or null when the
+/// expansion that has the table isn't loaded or the roll fails.
+ItemStack? _rollTable(
+  StateUpdateBuilder builder,
+  DropTable? table,
+  num chance,
+  Random random,
+) {
+  if (table == null || !_rollPercent(random, chance)) return null;
+  return table.roll(builder.registries.items, random);
+}
+
+/// An abyssal rock's own abyssal gem: its chance plus the abyssalGemChance
+/// modifier's points, and additionalAbyssalGemChance for a second gem
+/// (Melvor: `Mining.getRockAbyssalGemChance`, `addRandomAbyssalGemReward`).
+/// Not doubled.
+ItemStack? _rockAbyssalGem(
+  StateUpdateBuilder builder,
+  MiningAction action,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final base = action.abyssalGemChancePercent;
+  final table = builder.registries.drops.randomAbyssalGems;
+  if (base == null || table == null) return null;
+  if (!_rollPercent(random, base + modifiers.abyssalGemChance)) return null;
+  final count = _rollPercent(random, modifiers.additionalAbyssalGemChance)
+      ? 2
+      : 1;
+  final gem = table.roll(builder.registries.items, random);
+  return ItemStack(gem.item, count: count);
 }
 
 /// miningBarChance: a chance to also receive the bar the mined ore smelts
