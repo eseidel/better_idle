@@ -55,17 +55,21 @@ class TextBadgeCell extends StatelessWidget {
       ),
       child: Center(
         widthFactor: 1,
-        child: Text(
-          text,
-          style: const TextStyle(
-            color: Style.badgeTextColor,
-            fontSize: 9,
-            fontWeight: FontWeight.w300,
-            height: 1,
+        // A number too wide for the cell shrinks to fit: an ellipsis would
+        // hide its digits.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            text,
+            style: const TextStyle(
+              color: Style.badgeTextColor,
+              fontSize: 9,
+              fontWeight: FontWeight.w300,
+              height: 1,
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 1,
           ),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
