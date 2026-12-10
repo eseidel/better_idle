@@ -4,6 +4,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/item_synergies.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Displays the player's equipped gear in a simple list format.
@@ -42,6 +43,7 @@ class EquipmentSlotsList extends StatelessWidget {
         const SizedBox(height: 8),
         for (final slot in _displaySlots)
           _EquipmentSlotTile(slot: slot, item: equipment.gearInSlot(slot)),
+        const ActiveItemSynergies(),
       ],
     );
   }
@@ -194,7 +196,15 @@ class EquipmentGridDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Equipment'),
-      content: const Center(widthFactor: 1, child: EquipmentGrid()),
+      content: const SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Center(widthFactor: 1, child: EquipmentGrid()),
+            ActiveItemSynergies(),
+          ],
+        ),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),

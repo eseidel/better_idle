@@ -3,6 +3,7 @@ import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/slayer.dart';
@@ -257,6 +258,13 @@ class ModifierProvider with ModifierAccessors {
   /// Defaults to empty context where all conditions evaluate to false.
   final ConditionContext conditionContext;
 
+  /// Item synergies completed by the equipped gear.
+  ///
+  /// Resolved once per provider; a provider is built per query context, so it
+  /// always reflects the equipment at that moment.
+  late final List<ItemSynergy> activeItemSynergies = registries.itemSynergies
+      .activeFor(equipment);
+
   /// Internal method to get a modifier value by name and scope.
   /// Walks all modifier sources and sums matching entries.
   /// Implements the abstract method from [ModifierAccessors].
@@ -406,7 +414,22 @@ class ModifierProvider with ModifierAccessors {
       }
     }
 
-    // --- Synergy modifiers ---
+    // --- Item synergy modifiers ---
+    // Gear sets that grant a bonus when worn together.
+    for (final synergy in activeItemSynergies) {
+      total += _sumModifiers(synergy.modifiers, name, scope);
+      for (final condMod in synergy.conditionalModifiers) {
+        if (conditionContext.evaluate(condMod.condition)) {
+          total += _sumModifiers(condMod.modifiers, name, scope);
+        }
+      }
+      final statModifier = EquipmentStatModifier.tryFromName(name);
+      if (statModifier != null) {
+        total += synergy.equipmentStats.getAsModifier(statModifier) ?? 0;
+      }
+    }
+
+    // --- Summoning synergy modifiers ---
     if (activeSynergy != null) {
       for (final mod in activeSynergy!.modifiers.modifiers) {
         if (mod.name != name) continue;
@@ -518,6 +541,22 @@ class ModifierProvider with ModifierAccessors {
       }
     }
 
+    return total;
+  }
+
+  /// Sums the entries of [name] in [modifiers] that match [scope].
+  num _sumModifiers(
+    ModifierDataSet modifiers,
+    String name,
+    _ScopeContext scope,
+  ) {
+    num total = 0;
+    for (final mod in modifiers.modifiers) {
+      if (mod.name != name) continue;
+      for (final entry in mod.entries) {
+        if (scope.matches(entry.scope)) total += entry.value;
+      }
+    }
     return total;
   }
 

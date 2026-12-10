@@ -269,6 +269,8 @@ class Item {
     this.conditionalModifiers = const <ConditionalModifier>[],
     this.equipmentStats = EquipmentStats.empty,
     this.attackType,
+    this.occupiesSlots = const <EquipmentSlot>[],
+    this.ammoTypeRequired,
     this.equipRequirements = const [],
     this.potionCharges,
     this.potionTier,
@@ -288,6 +290,8 @@ class Item {
     this.compostValue,
     this.harvestBonus,
     this.attackType,
+    this.occupiesSlots = const <EquipmentSlot>[],
+    this.ammoTypeRequired,
     this.equipRequirements = const [],
     this.potionCharges,
     this.potionTier,
@@ -420,6 +424,12 @@ class Item {
       attackType: json['attackType'] != null
           ? AttackType.fromJson(json['attackType'] as String)
           : null,
+      occupiesSlots:
+          (json['occupiesSlots'] as List<dynamic>?)
+              ?.map((s) => EquipmentSlot.fromJson(s as String))
+              .toList() ??
+          const <EquipmentSlot>[],
+      ammoTypeRequired: json['ammoTypeRequired'] as String?,
       equipRequirements: equipRequirements,
       potionCharges: potionCharges,
       potionTier: potionTier,
@@ -494,6 +504,13 @@ class Item {
   /// Null for non-weapon items.
   final AttackType? attackType;
 
+  /// Extra slots this item takes up when equipped (e.g. a two-handed weapon
+  /// occupies the shield slot, a javelin the weapon slot).
+  final List<EquipmentSlot> occupiesSlots;
+
+  /// The ammo type this weapon fires (e.g. "Arrows", "Javelins"), if any.
+  final String? ammoTypeRequired;
+
   /// Requirements that must be met to equip this item.
   /// Empty list means no requirements.
   final List<ShopRequirement> equipRequirements;
@@ -529,6 +546,15 @@ class Item {
   /// Whether this item is a summoning tablet (familiar).
   /// Tablets are equipped in summon slots and track charge counts.
   bool get isSummonTablet => type == 'Familiar';
+
+  /// Whether this is a thrown weapon (javelins or throwing knives).
+  bool get isThrowingWeapon =>
+      ammoTypeRequired == 'Javelins' || ammoTypeRequired == 'ThrowingKnives';
+
+  /// Whether this is a two-handed melee weapon.
+  bool get isTwoHandedMelee =>
+      attackType == AttackType.melee &&
+      occupiesSlots.contains(EquipmentSlot.shield);
 
   /// Whether this item is a potion.
   bool get isPotion => itemType == 'Potion';
