@@ -148,6 +148,48 @@ void main() {
   });
 
   group('Potion charge consumption', () {
+    // Melvor (`PotionManager.getPotionCharges`): (charges + flat) scaled by
+    // potionCharges percent, floored, at least 1.
+    test('modifiedPotionCharges applies flat then percent', () {
+      expect(modifiedPotionCharges(20, flat: 0, percent: 0), 20);
+      expect(modifiedPotionCharges(20, flat: 4, percent: 0), 24);
+      expect(modifiedPotionCharges(20, flat: 0, percent: 50), 30);
+      expect(modifiedPotionCharges(20, flat: 10, percent: 10), 33);
+      expect(modifiedPotionCharges(1, flat: 0, percent: -90), 1);
+    });
+
+    test('flatPotionCharges lengthens how long a potion lasts', () {
+      final charges = birdNestPotionI.potionCharges!;
+      GlobalState potionState(Equipment equipment) => GlobalState.test(
+        testRegistries,
+        equipment: equipment,
+        inventory: Inventory.fromItems(testItems, [
+          ItemStack(birdNestPotionI, count: 2),
+        ]),
+        selectedPotions: {Skill.woodcutting.id: birdNestPotionI.id},
+        potionChargesUsed: {Skill.woodcutting.id: charges - 1},
+      );
+      GlobalState consume(GlobalState state) {
+        final builder = StateUpdateBuilder(state)
+          ..consumePotionCharge(normalTree as SkillAction, Random(42));
+        return builder.build();
+      }
+
+      // Unmodified, the last charge uses the potion up.
+      expect(
+        consume(
+          potionState(const Equipment.empty()),
+        ).inventory.countOfItem(birdNestPotionI),
+        1,
+      );
+      // With 5 more charges per potion it has charges left.
+      final longer = consume(
+        potionState(ringWithModifier('flatPotionCharges', 5)),
+      );
+      expect(longer.inventory.countOfItem(birdNestPotionI), 2);
+      expect(longer.potionChargesUsed[Skill.woodcutting.id], charges);
+    });
+
     test('consumePotionCharge increments charges used', () {
       final state = GlobalState.test(
         testRegistries,

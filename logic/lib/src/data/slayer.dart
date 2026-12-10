@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:logic/src/data/combat.dart' show CombatZone;
+import 'package:logic/src/data/combat.dart' show CombatZone, DungeonPetDrop;
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -228,6 +228,7 @@ class SlayerArea implements CombatZone {
     this.media,
     this.areaEffect,
     this.areaEffectDescription,
+    this.pet,
   });
 
   factory SlayerArea.fromJson(
@@ -272,6 +273,7 @@ class SlayerArea implements CombatZone {
       media: json['media'] as String?,
       areaEffect: areaEffect,
       areaEffectDescription: json['areaEffectDescription'] as String?,
+      pet: DungeonPetDrop.maybeFromJson(json['pet'], namespace: namespace),
     );
   }
 
@@ -288,6 +290,9 @@ class SlayerArea implements CombatZone {
   final String? media;
   final SlayerAreaEffect? areaEffect;
   final String? areaEffectDescription;
+
+  /// The pet each kill here has a chance at (Peri, Otto).
+  final DungeonPetDrop? pet;
 }
 
 /// Registry for slayer task categories.

@@ -9,6 +9,9 @@ import 'package:logic/src/passive_cooking.dart';
 import 'package:logic/src/thieving_modifiers.dart';
 import 'package:meta/meta.dart';
 
+/// What `convertBoneDropsIntoCake` turns every bone drop into.
+const _birthdayCakeSliceId = MelvorId('melvorF:Birthday_Cake_Slice');
+
 /// Returns the percentage increase in the global mastery XP multiplier
 /// from adding [levelsAdded] total mastery levels to a skill.
 double masteryXpGlobalPercentIncrease(
@@ -22,14 +25,18 @@ double masteryXpGlobalPercentIncrease(
   return levelsAdded / currentTotal * 100;
 }
 
-/// Returns the amount of mastery XP gained per action.
+/// Returns the base amount of mastery XP gained per action, before modifiers.
 /// For hot-path usage during tick processing, use the builder overload
 /// which caches totalMasteryLevel and unlockedActionsCount.
 int masteryXpPerAction(GlobalState state, SkillAction action) =>
     state.masteryXpPerAction(action);
 
 /// Cached version of [masteryXpPerAction] using the builder's caches.
-int _masteryXpPerActionCached(StateUpdateBuilder builder, SkillAction action) {
+int _masteryXpPerActionCached(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  ModifierAccessors modifiers,
+) {
   final realm = action.placement.realm;
   return calculateMasteryXpPerAction(
     registries: builder.registries,
@@ -40,7 +47,7 @@ int _masteryXpPerActionCached(StateUpdateBuilder builder, SkillAction action) {
       realm: realm,
     ),
     itemMasteryLevel: builder.state.actionState(action.id).masteryLevel,
-    bonus: 0,
+    bonus: builder.state.masteryXpBonusPercent(action, modifiers) / 100,
   );
 }
 
@@ -436,9 +443,11 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     conditionContext: conditionContext,
   );
   final pStats = computePlayerStats(state, conditionContext: conditionContext);
-  final mStats = MonsterCombatStats.fromAction(
+  final mStats = MonsterCombatStats.withEffects(
     action,
+    EffectContributions.none,
     areaPassives: state.enemyAreaPassives(action),
+    fromPlayer: state.enemyModifiers(conditionContext),
   );
 
   return HpRegenParams.fromModifiers(
@@ -717,7 +726,7 @@ XpPerAction xpPerAction(
     state,
     action,
     modifiers,
-    masteryXp: masteryXpPerAction(state, action),
+    masteryXp: state.masteryXpPerAction(action, modifiers: modifiers),
   );
 }
 
@@ -732,7 +741,7 @@ XpPerAction _xpPerActionCached(
     builder.state,
     action,
     modifiers,
-    masteryXp: _masteryXpPerActionCached(builder, action),
+    masteryXp: _masteryXpPerActionCached(builder, action, modifiers),
     baseXp: baseXp,
   );
 }
@@ -744,18 +753,7 @@ XpPerAction _xpPerAction(
   required int masteryXp,
   int? baseXp,
 }) {
-  // Apply skillXP modifier (percentage points, e.g., -10 = 10% reduction)
-  var xpModifier = modifiers.skillXP(skillId: action.skill.id);
-
-  // nonCombatSkillXP: percentage XP bonus for all non-combat skills.
-  if (!action.skill.isCombatSkill) {
-    xpModifier += modifiers.nonCombatSkillXP;
-  }
-
-  // altMagicSkillXP: percentage XP bonus for alt magic specifically.
-  if (action.skill == Skill.altMagic) {
-    xpModifier += modifiers.altMagicSkillXP;
-  }
+  var xpModifier = skillXpModifierPercent(modifiers, action.skill);
 
   // Apply bonfire XP bonus for firemaking actions
   if (action.skill == Skill.firemaking && state.bonfire.isActive) {
@@ -927,6 +925,7 @@ bool rollAndCollectDrops(
         totalMastery: totalMastery,
         hasRequiredItem: hasRequiredItem,
         chanceMultiplier: offItemMultiplier,
+        useAltItem: modifiers.allowSignetDrops > 0,
       );
     } else if (drop is FishingJunkDrop) {
       // cannotFishJunk modifier suppresses junk drops entirely.
@@ -993,6 +992,13 @@ bool rollAndCollectDrops(
           count: primaryQuantity.afterDoubling(itemStack.count, random),
         );
         totalPrimary += itemStack.count;
+        if (action is FletchingAction) {
+          final gold = fletchingSaleGold(modifiers, action, itemStack, random);
+          if (gold != null) {
+            builder.addCurrency(Currency.gp, gold);
+            continue;
+          }
+        }
       }
       final success = builder.addInventory(itemStack);
       if (success) {
@@ -1295,37 +1301,44 @@ void _rollMarkDiscovery(
   SkillAction action,
   Random random,
 ) {
-  final state = builder.state;
-  final registries = builder.registries;
-
-  // Get familiars that can be discovered in this skill
-  final familiars = registries.summoning.familiarsForSkill(action.skill);
-  if (familiars.isEmpty) return;
-
-  // Get player's summoning level
-  final summoningLevel = state.skillState(Skill.summoning).skillLevel;
-
   // Melvor rolls marks with the skill's masteryModifiedInterval, the same
   // interval the mastery XP formula charges (skill.js addCommonRewards).
-  final actionTimeSeconds = action.masteryActionTime;
+  _rollMarksForSkill(
+    builder,
+    action.skill,
+    intervalSeconds: action.masteryActionTime,
+    random: random,
+  );
+}
 
+/// Rolls once for each familiar whose mark [skill] can find, over an action
+/// of [intervalSeconds] (Melvor: `Summoning.rollForMark`). A familiar at its
+/// highest mark level rolls no more.
+void _rollMarksForSkill(
+  StateUpdateBuilder builder,
+  Skill skill, {
+  required double intervalSeconds,
+  required Random random,
+}) {
+  final familiars = builder.registries.summoning.familiarsForSkill(skill);
+  if (familiars.isEmpty) return;
+
+  final state = builder.state;
+  final summoningLevel = state.skillState(Skill.summoning).skillLevel;
   for (final familiar in familiars) {
-    // Check if player has required summoning level
     if (summoningLevel < familiar.unlockLevel) continue;
-
-    // Check if mark discovery is blocked for this familiar
-    if (state.summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
+    final summoning = builder.state.summoning;
+    if (summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
+    if (summoning.markLevel(familiar.productId) >= maxMarkLevel) continue;
 
     final chance = markDiscoveryChance(
-      actionTimeSeconds: actionTimeSeconds,
+      actionTimeSeconds: intervalSeconds,
       tier: familiar.tier,
       equipmentModifier: familiarMarkChanceModifier(
         familiarEquipped: state.equipment.hasItemEquipped(familiar.productId),
-        skillHasMastery: action.skill.hasMastery,
+        skillHasMastery: skill.hasMastery,
       ),
     );
-
-    // Roll for discovery
     if (random.nextDouble() < chance) {
       builder.addSummoningMark(familiar.productId);
     }
@@ -1730,6 +1743,7 @@ void _completeSecondaryWoodcutting(
         skillLevel: skillLevel,
         totalMastery: totalMastery,
         hasRequiredItem: hasRequiredItem,
+        useAltItem: modifiers.allowSignetDrops > 0,
       );
     } else {
       itemStack = drop.roll(builder.registries.items, random);
@@ -1809,8 +1823,14 @@ ForegroundResult _restartOrStop(
     }
 
     // Stun just cleared. Restart the action if it was waiting
-    // (remainingTicks=0 from completing before the stun).
+    // (remainingTicks=0 from completing before the stun), unless the
+    // player chose to stop thieving on a stun (Thieving.stunned).
     if (currentActivity.remainingTicks == 0) {
+      if (action is ThievingAction &&
+          !builder.state.settings[GameplaySetting.continueThievingOnStun]) {
+        builder.stopAction(ActionStopReason.stunned);
+        return (ForegroundResult.stopped, ticksForStun);
+      }
       builder.restartCurrentAction(action, random: random);
       currentActivity = builder.state.activeActivity;
     }
@@ -1935,11 +1955,11 @@ double monsterHitChanceAgainstPlayer(
   return notDodged * evasionHitChance();
 }
 
-/// Rolls the pets of every skill a damaging player attack trains
-/// (Player.rewardXPAndPetsForDamage): the attack style's skills and
-/// Hitpoints, Prayer while a prayer is active, and Slayer on a slayer task,
-/// each with the player's attack interval.
-void _rollCombatPets(
+/// Rolls the summoning marks and pets of every skill a damaging player
+/// attack trains (Player.rewardXPAndPetsForDamage): the attack style's
+/// skills and Hitpoints, Prayer while a prayer is active, and Slayer on a
+/// slayer task, each with the player's attack interval.
+void _rollCombatMarksAndPets(
   StateUpdateBuilder builder,
   int damage, {
   required double intervalSeconds,
@@ -1953,6 +1973,12 @@ void _rollCombatPets(
     if (onSlayerTask) Skill.slayer,
   ];
   for (final skill in skills) {
+    _rollMarksForSkill(
+      builder,
+      skill,
+      intervalSeconds: intervalSeconds,
+      random: random,
+    );
     if (builder.state.lockedSkillPets(skill).isEmpty) continue;
     builder.rollSkillPets(
       skill,
@@ -2141,6 +2167,8 @@ int _adjustedCombatCurrency(
     final playerCombatType = builder.state.attackStyle.combatType;
     builder.consumeConsumable(
       ConsumesOnType.playerAttack,
+      modifiers: combatModifiers,
+      random: random,
       attackType: playerCombatType,
     );
 
@@ -2172,14 +2200,17 @@ int _adjustedCombatCurrency(
 
       final hitChance = _playerHitChance(round, pStats, playerCombatType);
 
-      // attackRolls are extra chances for this one attack to hit.
-      final hit = CombatCalculator.rollHit(
-        random,
-        CombatCalculator.withAttackRolls(
-          hitChance,
-          combatModifiers.attackRolls,
-        ),
-      );
+      // attackRolls are extra chances for this one attack to hit. Every
+      // attack misses while the area's requirements are unmet.
+      final hit =
+          builder.state.fightAreaRequirementsMet &&
+          CombatCalculator.rollHit(
+            random,
+            CombatCalculator.withAttackRolls(
+              hitChance,
+              combatModifiers.attackRolls,
+            ),
+          );
       var totalDamage = 0;
       // disableAttackDamage: the attack hits but deals no damage, so no XP.
       if (hit && combatModifiers.disableAttackDamage <= 0) {
@@ -2228,13 +2259,13 @@ int _adjustedCombatCurrency(
           builder.state.attackStyle,
         );
         for (final entry in xpGrant.xpGrants.entries) {
-          builder.addSkillXp(entry.key, entry.value);
+          builder.addModifiedSkillXp(entry.key, entry.value, combatModifiers);
         }
-        final prayerXp = builder.state.prayer.xpForDamage(
-          damage,
-          builder.registries.prayers,
+        builder.addModifiedSkillXp(
+          Skill.prayer,
+          builder.state.prayer.xpForDamage(damage, builder.registries.prayers),
+          combatModifiers,
         );
-        if (prayerXp > 0) builder.addSkillXp(Skill.prayer, prayerXp);
       } else if (!hit) {
         // Miss: no damage dealt, no XP granted
         builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
@@ -2246,7 +2277,7 @@ int _adjustedCombatCurrency(
         damage: totalDamage,
       );
       if (totalDamage > 0) {
-        _rollCombatPets(
+        _rollCombatMarksAndPets(
           builder,
           totalDamage,
           intervalSeconds: pStats.attackSpeed,
@@ -2324,6 +2355,10 @@ int _adjustedCombatCurrency(
     // If inventory is full, items fall back to the loot container.
     final hasAutoLooting = combatModifiers.autoLooting > 0;
 
+    // Ordinary drops share a loot slot only with this modifier
+    // (CombatManager.dropEnemyLoot).
+    final stackLoot = combatModifiers.allowLootContainerStacking > 0;
+
     final combatDoublingChance =
         combatLootDoublingPercent(combatModifiers) / 100.0;
 
@@ -2340,7 +2375,13 @@ int _adjustedCombatCurrency(
     // In dungeons, bones only drop when the dungeon's dropBones flag is true.
     final bones = action.bones;
     if (bones != null && (dungeon?.dropBones ?? true)) {
-      final item = builder.registries.items.byId(bones.itemId);
+      // convertBoneDropsIntoCake swaps the bones for cake before they are
+      // buried or looted (CombatManager.dropEnemyBones).
+      final item = builder.registries.items.byId(
+        combatModifiers.convertBoneDropsIntoCake > 0
+            ? _birthdayCakeSliceId
+            : bones.itemId,
+      );
       var stack = ItemStack(item, count: bones.quantity);
       stack = applyLootDoubling(stack);
       final autoBurying = combatModifiers.autoBurying;
@@ -2352,10 +2393,10 @@ int _adjustedCombatCurrency(
         );
       } else if (hasAutoLooting) {
         if (!builder.tryAddToInventory(stack)) {
-          builder.addToLoot(stack, isBones: true);
+          builder.addToLoot(stack, merge: true);
         }
       } else {
-        builder.addToLoot(stack, isBones: true);
+        builder.addToLoot(stack, merge: true);
       }
     }
 
@@ -2375,22 +2416,36 @@ int _adjustedCombatCurrency(
           loot = applyLootDoubling(loot);
           if (hasAutoLooting) {
             if (!builder.tryAddToInventory(loot)) {
-              builder.addToLoot(loot, isBones: false);
+              builder.addToLoot(loot, merge: stackLoot);
             }
           } else {
-            builder.addToLoot(loot, isBones: false);
+            builder.addToLoot(loot, merge: stackLoot);
           }
         }
       }
     }
 
     // Track monster kill for task progress
-    builder.trackMonsterKill(action.id.localId);
+    builder
+      ..trackMonsterKill(action.id.localId)
+      ..rewardKillPets(
+        action,
+        random,
+        slayerArea: switch (builder.state.activeActivity) {
+          CombatActivity(:final SlayerAreaCombatContext context) =>
+            builder.registries.slayer.areas.byId(context.slayerAreaId),
+          _ => null,
+        },
+      );
 
     // Handle dungeon/stronghold sequence progression
     if (seqContext != null) {
       if (seqContext.isLastMonster) {
         builder.completeSequence(seqContext, random);
+        if (!sequenceRestarts(builder.state.settings, seqContext.sequenceId)) {
+          builder.stopAction(ActionStopReason.sequenceComplete);
+          return (ForegroundResult.stopped, ticksConsumed);
+        }
       }
 
       // Advance to the next monster (wraps to 0 after last). A new run
@@ -2457,8 +2512,11 @@ int _adjustedCombatCurrency(
     //   Off-task, outside area:   0% XP,  0% SC
     if (isOnSlayerTask || isInSlayerArea) {
       final xpPercent = (isOnSlayerTask ? 10 : 0) + (isInSlayerArea ? 5 : 0);
-      final slayerXp = action.maxHp * xpPercent ~/ 100;
-      builder.addSkillXp(Skill.slayer, slayerXp);
+      builder.addModifiedSkillXp(
+        Skill.slayer,
+        action.maxHp * xpPercent / 100,
+        combatModifiers,
+      );
     }
     if (isOnSlayerTask) {
       // SC = 10% of monster max HP per on-task kill, with currency modifiers.
@@ -2485,7 +2543,8 @@ int _adjustedCombatCurrency(
         final taskModifiers = builder.state.createCombatModifierProvider(
           conditionContext: ConditionContext.empty,
         );
-        if (taskModifiers.autoSlayerUnlocked > 0) {
+        if (taskModifiers.autoSlayerUnlocked > 0 &&
+            builder.state.settings[GameplaySetting.autoSlayer]) {
           // Switch to the new task's monster. Return early to avoid
           // the respawn-timer update below for the old monster.
           builder.autoRollSlayerTask(category: category, random: random);
@@ -2549,6 +2608,8 @@ int _adjustedCombatCurrency(
     // Monster attack type is the same as its combat type
     builder.consumeConsumable(
       ConsumesOnType.enemyAttack,
+      modifiers: defenceModifiers,
+      random: random,
       attackType: action.attackType.combatType,
     );
 
@@ -2630,8 +2691,11 @@ int _adjustedCombatCurrency(
       Duration(milliseconds: (mStats.attackSpeed * 1000).round()),
     );
 
-    // Try auto-eat after attack (whether hit or miss, player may need healing)
-    final modifiers = builder.state.createGlobalModifierProvider(
+    // Try auto-eat after attack (whether hit or miss, player may need
+    // healing). Combat modifiers, so a slayer area's effect (Arid Plains'
+    // autoEatEfficiency) and prayers apply as they do to every player
+    // modifier in Melvor.
+    final modifiers = builder.state.createCombatModifierProvider(
       conditionContext: ConditionContext.empty, // Auto-eat threshold only.
     );
     builder.tryAutoEat(modifiers, random: random);
@@ -2731,6 +2795,7 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
 
   var hpLeft = monsterHp;
   if (maxHit > 0 &&
+      state.fightAreaRequirementsMet &&
       CombatCalculator.rollHit(
         random,
         _playerHitChance(round, pStats, combatType),
@@ -3200,3 +3265,12 @@ ConsumeTicksStopReason consumeTicksUntil(
   );
   return (timeAway, builder.build());
 }
+
+/// Into the Mist, the one dungeon that never restarts on its own.
+const _intoTheMist = MelvorId('melvorF:Into_the_Mist');
+
+/// Whether a cleared dungeon or stronghold [sequenceId] starts again: only
+/// with [GameplaySetting.autoRestartDungeon] on, and never Into the Mist
+/// (CombatManager.onEnemyDeath).
+bool sequenceRestarts(GameplaySettings settings, MelvorId sequenceId) =>
+    settings[GameplaySetting.autoRestartDungeon] && sequenceId != _intoTheMist;

@@ -52,6 +52,7 @@ class CombatRound {
       MonsterModifiers(
         _passives,
         EffectContributions.of(effects.monster, registry),
+        state.enemyModifiers(player.conditionContext),
       ),
       areaPassives: areaPassives,
     );

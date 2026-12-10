@@ -1763,6 +1763,13 @@ Map<Skill, List<Droppable>> parseSkillDrops(
             defaultNamespace: namespace,
           );
           final quantity = rareDropMap['quantity'] as int? ?? 1;
+          final altItemJson = rareDropMap['altItemID'] as String?;
+          final altItemId = altItemJson == null
+              ? null
+              : MelvorId.fromJsonWithNamespace(
+                  altItemJson,
+                  defaultNamespace: namespace,
+                );
 
           // Parse chance object
           final chanceJson = rareDropMap['chance'] as Map<String, dynamic>;
@@ -1810,6 +1817,7 @@ Map<Skill, List<Droppable>> parseSkillDrops(
               chance: calculator,
               count: quantity,
               requiredItemId: requiredItemId,
+              altItemId: altItemId,
             ),
           );
         }

@@ -138,7 +138,15 @@ void main() {
       expect(raid.history, hasLength(1));
       final entry = raid.history.single;
       expect(entry.died, isTrue);
-      expect(raid.mostWavesCompleted, entry.wavesCompleted);
+      // RaidManager.stop records RaidStats.
+      final stats = state.statistics;
+      expect(stats.raidStat(RaidStat.mostWavesCompleted), entry.wavesCompleted);
+      expect(stats.raidStat(RaidStat.wavesCompleted), entry.wavesCompleted);
+      expect(stats.raidStat(RaidStat.golbinsKilled), entry.kills);
+      expect(stats.raidStat(RaidStat.deaths), 1);
+      expect(stats.raidStat(RaidStat.raidCoinsEarned), entry.coinsEarned);
+      expect(stats.raidStat(RaidStat.ticksSpent), entry.ticks);
+      expect(stats.raidStat(RaidStat.longestRaidTicks), entry.ticks);
       expect(
         state.currency(Currency.raidCoins),
         RaidRules.coinsEarned(entry.wavesCompleted, RaidDifficulty.easy),
@@ -152,6 +160,13 @@ void main() {
         state = state.startRaid(Random(i)).fleeRaid();
       }
       expect(state.golbinRaid.history, hasLength(5));
+      final stats = state.statistics;
+      expect(stats.raidStat(RaidStat.deaths), 0);
+      expect(
+        stats.raidStat(RaidStat.ticksSpent),
+        // Fleeing before the first spawn spends no time.
+        greaterThanOrEqualTo(stats.raidStat(RaidStat.longestRaidTicks)),
+      );
     });
 
     test('a raid saved mid-fight loads and keeps going', () {

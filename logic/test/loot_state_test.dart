@@ -85,7 +85,7 @@ void main() {
 
       final (newState, lost) = state.addItem(
         ItemStack(rawChicken, count: 1),
-        isBones: false,
+        merge: false,
       );
 
       expect(lost, isEmpty);
@@ -101,7 +101,7 @@ void main() {
 
       final (newState, lost) = state.addItem(
         ItemStack(bones, count: 2),
-        isBones: true,
+        merge: true,
       );
 
       expect(lost, isEmpty);
@@ -125,7 +125,7 @@ void main() {
       // Add a new item - should remove the oldest (first) item
       final (newState, lost) = state.addItem(
         ItemStack(feathers, count: 5),
-        isBones: false,
+        merge: false,
       );
 
       expect(lost.length, 1);
@@ -151,7 +151,7 @@ void main() {
       // Add more bones - should stack, not evict
       final (newState, lost) = state.addItem(
         ItemStack(bones, count: 3),
-        isBones: true,
+        merge: true,
       );
 
       expect(lost, isEmpty);
@@ -173,7 +173,7 @@ void main() {
       // Add bones (new type) - should evict oldest
       final (newState, lost) = state.addItem(
         ItemStack(bones, count: 2),
-        isBones: true,
+        merge: true,
       );
 
       expect(lost.length, 1);
@@ -329,7 +329,7 @@ void main() {
       );
 
       final builder = StateUpdateBuilder(state)
-        ..addToLoot(ItemStack(feathers, count: 10), isBones: false);
+        ..addToLoot(ItemStack(feathers, count: 10), merge: false);
 
       // The oldest item should be lost and tracked in Changes
       expect(builder.changes.lostFromLoot.counts[rawChicken.id], 1);
@@ -347,7 +347,7 @@ void main() {
       );
 
       final builder = StateUpdateBuilder(state)
-        ..addToLoot(ItemStack(feathers, count: 5), isBones: false);
+        ..addToLoot(ItemStack(feathers, count: 5), merge: false);
 
       // No items should be lost
       expect(builder.changes.lostFromLoot.isEmpty, true);
@@ -370,8 +370,8 @@ void main() {
 
       final builder = StateUpdateBuilder(state)
         // Add two items, causing two evictions
-        ..addToLoot(ItemStack(feathers, count: 10), isBones: false)
-        ..addToLoot(ItemStack(bones, count: 5), isBones: false);
+        ..addToLoot(ItemStack(feathers, count: 10), merge: false)
+        ..addToLoot(ItemStack(bones, count: 5), merge: false);
 
       // First eviction: rawChicken count 1
       // Second eviction: rawChicken count 2

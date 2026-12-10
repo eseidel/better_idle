@@ -10,7 +10,8 @@ const int maxLootStacks = 100;
 ///
 /// Items dropped from combat go here first before being collected to inventory.
 /// Most items do NOT stack - each drop creates a new entry.
-/// Exception: Bones stack with existing bones of the same type.
+/// Exceptions: Bones stack with existing bones of the same type, and so does
+/// everything while the `allowLootContainerStacking` modifier is active.
 @immutable
 class LootState {
   const LootState({this.stacks = const []});
@@ -44,17 +45,16 @@ class LootState {
   bool get isFull => stacks.length >= maxLootStacks;
   int get stackCount => stacks.length;
 
-  /// Adds an item to loot. Bones stack; other items create new stacks.
+  /// Adds an item to loot. When [merge] is true the item stacks with an
+  /// existing stack of the same item (CombatManager `loot.add(item, qty,
+  /// stack)`); otherwise it creates a new stack.
   /// Returns (newState, lostItems) where lostItems are items that couldn't fit.
-  (LootState, List<ItemStack>) addItem(
-    ItemStack stack, {
-    required bool isBones,
-  }) {
+  (LootState, List<ItemStack>) addItem(ItemStack stack, {required bool merge}) {
     final newStacks = List<ItemStack>.from(stacks);
     final lostItems = <ItemStack>[];
 
-    if (isBones) {
-      // Bones stack with existing bones of same type
+    if (merge) {
+      // Stack with an existing stack of the same item
       final existingIndex = newStacks.indexWhere(
         (s) => s.item.id == stack.item.id,
       );
@@ -67,7 +67,7 @@ class LootState {
       }
     }
 
-    // Non-bones or new bones type - add as new stack
+    // Not merging, or no stack of this item yet - add as new stack
     if (newStacks.length >= maxLootStacks) {
       // FIFO: remove oldest (first) item
       lostItems.add(newStacks.removeAt(0));

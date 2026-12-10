@@ -10,6 +10,16 @@ import 'package:logic/src/passive_cooking.dart';
 int combatLootDoublingPercent(ModifierAccessors modifiers) =>
     modifiers.globalItemDoublingChance + modifiers.combatLootDoublingChance;
 
+/// The percentage XP modifier for [skill]: `skillXP` scoped to it, plus
+/// `nonCombatSkillXP` outside combat skills and `altMagicSkillXP` for Alt.
+/// Magic (Melvor: `Skill.getXPModifier`).
+num skillXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
+  var percent = modifiers.skillXP(skillId: skill.id);
+  if (!skill.isCombatSkill) percent += modifiers.nonCombatSkillXP;
+  if (skill == Skill.altMagic) percent += modifiers.altMagicSkillXP;
+  return percent;
+}
+
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
 
@@ -291,8 +301,8 @@ class StateUpdateBuilder {
 
   /// Adds an item to the loot container.
   /// Items lost due to overflow are tracked in Changes.
-  void addToLoot(ItemStack stack, {required bool isBones}) {
-    final (newLoot, lostItems) = _state.loot.addItem(stack, isBones: isBones);
+  void addToLoot(ItemStack stack, {required bool merge}) {
+    final (newLoot, lostItems) = _state.loot.addItem(stack, merge: merge);
     _state = _state.copyWith(loot: newLoot);
 
     // Track any lost items due to overflow
@@ -348,6 +358,21 @@ class StateUpdateBuilder {
 
     // Track task progress for skillXP goals
     _updateTaskProgressForSkillXP(skill, earned);
+  }
+
+  /// Adds [baseXp] to [skill] after its XP modifiers
+  /// ([skillXpModifierPercent]), rounded to whole XP (Melvor: `Skill.addXP`,
+  /// `Skill.modifyXP`). For XP that comes as a fractional amount, like
+  /// combat XP per damage.
+  void addModifiedSkillXp(
+    Skill skill,
+    double baseXp,
+    ModifierAccessors modifiers,
+  ) {
+    if (baseXp <= 0) return;
+    final percent = skillXpModifierPercent(modifiers, skill);
+    final xp = (baseXp * (1 + percent / 100)).round();
+    if (xp > 0) addSkillXp(skill, xp);
   }
 
   /// Updates task progress for all uncompleted tasks with skillXP goals.
@@ -471,6 +496,11 @@ class StateUpdateBuilder {
     final oldLevel = oldState.masteryLevel;
     final newState = oldState.copyWith(masteryXp: oldState.masteryXp + amount);
     _actionStates[actionId] = newState;
+    // Saki: any action's mastery XP past level 120's (Skill.addMasteryXP).
+    if (newState.masteryXp > sakiMasteryXp &&
+        !_state.unlockedPets.contains(sakiPetId)) {
+      _unlockPet(sakiPetId);
+    }
     final newLevel = newState.masteryLevel;
     // Incrementally update the cached total mastery level if it changed.
     if (newLevel != oldLevel) {
@@ -885,11 +915,17 @@ class StateUpdateBuilder {
 
   /// Adds a summoning mark for a familiar.
   void addSummoningMark(MelvorId familiarId) {
+    final levelBefore = _state.summoning.markLevel(familiarId);
     _state = _state.copyWith(
       summoning: _state.summoning.withMarks(familiarId, 1),
     );
     // Track for welcome back dialog
     _changes = _changes.recordingMarkFound(familiarId);
+    if (_state.summoning.markLevel(familiarId) > levelBefore &&
+        !_state.unlockedPets.contains(markPetId) &&
+        _state.qualifiesForMarkPet) {
+      _unlockPet(markPetId);
+    }
   }
 
   /// Increments the completion count for a dungeon or stronghold.
@@ -968,7 +1004,28 @@ class StateUpdateBuilder {
     return random.nextDouble() * 100 < percent;
   }
 
-  /// Rolls a 1-in-weight chance at a dungeon or stronghold [pet]
+  /// Grants the pets a kill of [monster] can give (Melvor:
+  /// `CombatManager.rewardForEnemyDeath`, `BaseManager.onEnemyDeath`): a
+  /// roll at [slayerArea]'s pet, and the monster's own pet once its kill
+  /// count, this kill included, reaches the pet's.
+  void rewardKillPets(
+    CombatAction monster,
+    Random random, {
+    SlayerArea? slayerArea,
+  }) {
+    _rollAreaPet(slayerArea?.pet, random);
+    final killPet = monster.killPet;
+    if (killPet == null || _state.unlockedPets.contains(killPet.petId)) {
+      return;
+    }
+    // The tally holds kills not yet folded into the statistics.
+    final kills =
+        _state.statistics.monsterKillCount(monster.id.localId) +
+        _stats.monsterKillCount(monster.id.localId);
+    if (kills >= killPet.kills) _unlockPet(killPet.petId);
+  }
+
+  /// Rolls a 1-in-weight chance at an area's [pet]
   /// (Melvor: `PetManager.rollForPet`).
   void _rollAreaPet(DungeonPetDrop? pet, Random random) {
     if (pet == null) return;
@@ -1174,7 +1231,15 @@ class StateUpdateBuilder {
   ///
   /// [attackType] is only used for PlayerAttack/EnemyAttack to filter by
   /// melee/ranged/magic.
-  void consumeConsumable(ConsumesOnType triggerType, {CombatType? attackType}) {
+  ///
+  /// `consumablePreservationChance` (capped at 80%) may save the use
+  /// (`Player.consumeItemQuantities`).
+  void consumeConsumable(
+    ConsumesOnType triggerType, {
+    required ModifierAccessors modifiers,
+    required Random random,
+    CombatType? attackType,
+  }) {
     final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
     if (consumable == null) return;
 
@@ -1183,6 +1248,9 @@ class StateUpdateBuilder {
     );
 
     if (!shouldConsume) return;
+
+    final preserved = modifiers.consumablePreservationChance.clamp(0, 80);
+    if (preserved > 0 && random.nextDouble() * 100 < preserved) return;
 
     // Consume one from the stack
     final equipment = _state.equipment.consumeStackSlotCharges(
@@ -1317,13 +1385,19 @@ class StateUpdateBuilder {
     if (potionId == null) return;
 
     final potion = registries.items.byId(potionId);
-    final maxCharges = potion.potionCharges ?? 1;
 
     // Check charge preservation chance
     final modifiers = _state.createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty, // Skill action, no combat.
       consumesOnType: null,
+    );
+    final maxCharges = modifiedPotionCharges(
+      potion.potionCharges ?? 1,
+      flat: modifiers.flatPotionCharges,
+      percent: modifiers.potionCharges(
+        actionId: registries.herblore.recipeIdForPotionItem(potionId),
+      ),
     );
     final preserveChance = modifiers.potionChargePreservationChance;
     if (preserveChance > 0 && random.nextDouble() * 100 < preserveChance) {

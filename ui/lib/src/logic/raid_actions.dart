@@ -86,6 +86,32 @@ class SetRaidAttackStyleAction extends _RaidAction {
   GlobalState reduce() => state.setRaidAttackStyle(style);
 }
 
+/// Turns a raid prayer on or off. A prayer that can't be turned on is
+/// ignored.
+class ToggleRaidPrayerAction extends _RaidAction {
+  ToggleRaidPrayerAction(this.prayer);
+  final Prayer prayer;
+
+  @override
+  GlobalState? reduce() {
+    if (state.golbinRaid.run == null) return null;
+    if (state.raidPrayerBlocker(prayer) != null) return null;
+    return state.toggleRaidPrayer(prayer);
+  }
+}
+
+class DeactivateRaidPrayersAction extends _RaidAction {
+  @override
+  GlobalState? reduce() =>
+      state.golbinRaid.run == null ? null : state.deactivateRaidPrayers();
+}
+
+class RestoreRaidPrayersAction extends _RaidAction {
+  @override
+  GlobalState? reduce() =>
+      state.golbinRaid.run == null ? null : state.restoreRaidPrayers();
+}
+
 /// Opens a Golbin Crate; [unlocked] holds the item it unlocked.
 class OpenGolbinCrateAction extends _RaidAction {
   OpenGolbinCrateAction({super.random});

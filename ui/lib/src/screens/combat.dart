@@ -1007,9 +1007,11 @@ class _PlayerCombatStatsCard extends StatelessWidget {
     // Calculate hit chance if there's an active monster
     double? hitChance;
     if (activeMonster != null) {
-      final monsterStats = MonsterCombatStats.fromAction(
+      final monsterStats = MonsterCombatStats.withEffects(
         activeMonster!,
+        EffectContributions.none,
         areaPassives: state.enemyAreaPassives(activeMonster!),
+        fromPlayer: state.enemyModifiers(ConditionContext.empty),
       );
       // Player attacks against the monster's evasion for player's combat type
       final monsterEvasion = switch (combatType) {
@@ -1205,6 +1207,8 @@ class _MonsterCard extends StatelessWidget {
       action,
       EffectContributions.of(effects, effectRegistry),
       areaPassives: state.enemyAreaPassives(action),
+      // UI display only.
+      fromPlayer: state.enemyModifiers(ConditionContext.empty),
     );
     final playerStats = computePlayerStats(
       state,

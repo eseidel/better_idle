@@ -57,6 +57,27 @@ void main() {
     expect(find.text('75.0%'), findsOneWidget);
   });
 
+  testScreen('Golbin Raid page shows raid counters', (t) async {
+    final state = GlobalState.test(
+      t.registries,
+      statistics: const Statistics.empty().recordingRaid(
+        kills: 321,
+        waves: 17,
+        ticks: 600,
+        coins: 456,
+        died: true,
+      ),
+    );
+    await t.pumpRoute('/statistics', state);
+    await t.tap(find.widgetWithText(ChoiceChip, 'Golbin Raid'));
+
+    expect(find.text('Golbins killed'), findsOneWidget);
+    expect(find.text('321'), findsOneWidget);
+    expect(find.text('Raid Coins earned'), findsOneWidget);
+    expect(find.text('456'), findsOneWidget);
+    expect(find.text('Most waves in a raid'), findsOneWidget);
+  });
+
   testScreen('remembers the selected page across navigation', (t) async {
     await t.pumpRoute('/statistics', t.state());
     await t.tap(find.widgetWithText(ChoiceChip, 'Thieving'));
