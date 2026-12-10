@@ -4415,17 +4415,24 @@ void _dropKillRewards(
   // (CombatManager.dropEnemyLoot).
   final stackLoot = combatModifiers.allowLootContainerStacking > 0;
 
-  final combatDoublingChance =
-      combatLootDoublingPercent(combatModifiers, action) / 100.0;
+  final combatDoublingPercent = combatLootDoublingPercent(
+    combatModifiers,
+    action,
+  );
 
-  // Helper to apply combat loot doubling to an item stack.
-  ItemStack applyLootDoubling(ItemStack stack) {
-    if (combatDoublingChance > 0 &&
-        random.nextDouble() < combatDoublingChance) {
+  // Helper to apply loot doubling at [percent] (combat loot doubling by
+  // default) to an item stack.
+  ItemStack applyLootDoubling(ItemStack stack, {num? percent}) {
+    final chance = percent ?? combatDoublingPercent;
+    if (chance > 0 && random.nextDouble() * 100 < chance) {
       return ItemStack(stack.item, count: stack.count * 2);
     }
     return stack;
   }
+
+  // noCombatDropChance: no bones, loot or signet half this kill; the
+  // currency above is still paid.
+  if (rollNoCombatDrops(combatModifiers, random)) return;
 
   // Drop bones if the monster has them (bones stack in loot).
   // In dungeons, bones only drop when the dungeon's dropBones flag is true.
@@ -4433,16 +4440,24 @@ void _dropKillRewards(
   if (bones != null && (dungeon?.dropBones ?? true)) {
     // convertBoneDropsIntoCake swaps the bones for cake before they are
     // buried or looted (CombatManager.dropEnemyBones).
-    // doubleBoneDrops doubles real bones (CombatManager.dropEnemyBones).
     final boneItem = builder.registries.items.byId(bones.itemId);
-    final quantity = boneItem.isBone && combatModifiers.doubleBoneDrops > 0
-        ? bones.quantity * 2
-        : bones.quantity;
+    final quantity = boneDropQuantity(
+      boneItem,
+      bones.quantity,
+      combatModifiers,
+    );
     final item = combatModifiers.convertBoneDropsIntoCake > 0
         ? builder.registries.items.byId(_birthdayCakeSliceId)
         : boneItem;
     var stack = ItemStack(item, count: quantity);
-    stack = applyLootDoubling(stack);
+    stack = applyLootDoubling(
+      stack,
+      percent: boneDropDoublingPercent(
+        boneItem,
+        combatDoublingPercent,
+        combatModifiers,
+      ),
+    );
     final autoBurying = combatModifiers.autoBurying;
     if (autoBurying > 0 && item.isBone) {
       // Auto-buried bones never reach the loot
