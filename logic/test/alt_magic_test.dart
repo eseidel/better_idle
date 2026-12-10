@@ -87,6 +87,28 @@ void main() {
       final alchemy = spell('melvorF:ItemAlchemyI');
       expect(ready(alchemy).cannotStartReason(alchemy), 'Select an item');
     });
+
+    // AltMagic.getSpellItemSelection: only items that sell for the spell's
+    // specialCost currency (GP for Item Alchemy) can be picked.
+    test('takes only items that sell for GP', () async {
+      final abyss = await loadCachedRegistries(
+        expansions: {Expansion.intoTheAbyss},
+      );
+      final alchemy = abyss.altMagic.byId(
+        const MelvorId('melvorF:ItemAlchemyI'),
+      )!;
+      expect(alchemy.costCurrency, Currency.gp);
+      final state = GlobalState.test(abyss);
+      const biter = MelvorId('melvorItA:Raw_Crimson_Biter');
+      expect(
+        state.altMagicPickProblem(alchemy, biter),
+        'Raw Crimson Biter does not sell for GP',
+      );
+      expect(
+        state.altMagicPickProblem(alchemy, const MelvorId('melvorD:Oak_Logs')),
+        isNull,
+      );
+    });
   });
 
   group('Superheat', () {
