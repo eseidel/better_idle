@@ -375,6 +375,15 @@ class EffectBattle {
     _dispatch(effect, EffectEvent.effectRemoved);
   }
 
+  /// Whether [side] has the effect [effectId] active.
+  bool hasEffect(CombatSide side, MelvorId effectId) =>
+      _find(side, effectId) != null;
+
+  /// The percent chance [side] shrugs off [effect]
+  /// (Character.getEffectIgnoreChance).
+  num ignoreChance(CombatSide side, CombatEffect effect) =>
+      _ignoreChance(side, effect);
+
   num _ignoreChance(CombatSide side, CombatEffect effect) {
     final holder = view(side);
     final groups = effect.effectGroups;

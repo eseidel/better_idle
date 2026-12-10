@@ -20,6 +20,7 @@ TownshipBuilding testBuilding({
   bool canDegrade = true,
   int maxUpgrades = 0,
   MelvorId? upgradesFrom,
+  ModifierDataSet modifiers = const ModifierDataSet([]),
 }) {
   final biomeData = <MelvorId, BuildingBiomeData>{};
   for (final biomeId in validBiomes) {
@@ -42,8 +43,17 @@ TownshipBuilding testBuilding({
     canDegrade: canDegrade,
     maxUpgrades: maxUpgrades,
     upgradesFrom: upgradesFrom,
+    modifiers: modifiers,
   );
 }
+
+/// The Town Hall's modifier in melvorFull.json.
+const _townHallTax = ModifierDataSet([
+  ModifierData(
+    name: 'townshipTaxPerCitizen',
+    entries: [ModifierEntry(value: 10)],
+  ),
+]);
 
 void main() {
   group('TownshipTaskState', () {
@@ -648,33 +658,11 @@ void main() {
         );
       });
 
-      // Melvor (`Township.getGPGainRate`, `taxRate`): population * 15 GP at
-      // the tax rate (capped at 80%), changed by townshipGPProduction.
-      test('tax pays GP per citizen, scaled by townshipGPProduction', () {
-        const tax = TownshipModifiers(taxPerCitizen: 10);
-        expect(TownshipModifiers.none.taxIncome(100), 0);
-        // 100 * 15 * 10% = 150.
-        expect(tax.taxIncome(100), 150);
-        // +50% GP production.
-        expect(
-          const TownshipModifiers(
-            taxPerCitizen: 10,
-            gpProductionPercent: 50,
-          ).taxIncome(100),
-          225,
-        );
-        // Capped at an 80% tax rate: 100 * 15 * 80% = 1200.
-        expect(
-          const TownshipModifiers(taxPerCitizen: 200).taxIncome(100),
-          1200,
-        );
-      });
-
       test('the hourly update pays the tax to the player', () {
         final state = herbTown();
         final registry = state.registry;
         const tax = TownshipModifiers(taxPerCitizen: 10);
-        final stats = TownshipStats.calculate(state, registry);
+        final stats = TownshipStats.calculate(state, registry, modifiers: tax);
         final result = processTownUpdate(
           state,
           registry,
@@ -682,7 +670,7 @@ void main() {
           townshipLevel: 1,
           modifiers: tax,
         );
-        expect(result.gpProduced, tax.taxIncome(stats.effectivePopulation));
+        expect(result.gpProduced, stats.gpPerUpdate);
         expect(result.gpProduced, greaterThan(0));
         expect(
           townshipIncomePerUpdate(state, registry, modifiers: tax).gp,
@@ -1164,6 +1152,120 @@ void main() {
       );
     });
 
+    group('citizen tax', () {
+      const biomeId = MelvorId('melvorD:Grasslands');
+      const otherBiomeId = MelvorId('melvorD:Forest');
+      const hallId = MelvorId('melvorD:Town_Hall');
+
+      final registry = TownshipRegistry(
+        buildings: [
+          testBuilding(
+            id: hallId,
+            name: 'Town Hall',
+            validBiomes: {biomeId, otherBiomeId},
+            modifiers: _townHallTax,
+          ),
+        ],
+        biomes: const [
+          TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1),
+          TownshipBiome(id: otherBiomeId, name: 'Forest', tier: 1),
+        ],
+      );
+
+      TownshipStats statsWith(
+        Map<MelvorId, BuildingState> halls, {
+        TownshipModifiers modifiers = TownshipModifiers.none,
+        double health = 100,
+      }) {
+        final state = TownshipState(
+          registry: registry,
+          health: health,
+          biomes: {
+            for (final MapEntry(:key, :value) in halls.entries)
+              key: BiomeState(buildings: {hallId: value}),
+          },
+        );
+        return TownshipStats.calculate(state, registry, modifiers: modifiers);
+      }
+
+      test('no Town Hall means no tax and no GP', () {
+        final stats = statsWith({});
+        expect(stats.taxRate, 0);
+        expect(stats.gpPerUpdate, 0);
+      });
+
+      test('each Town Hall adds 10% tax', () {
+        final stats = statsWith({biomeId: const BuildingState(count: 3)});
+        expect(stats.taxRate, 30);
+        // 7 citizens * 15 GP * 30% = 31.5, floored.
+        expect(stats.gpPerUpdate, 31);
+      });
+
+      test('efficiency scales tax, but a biome counts at least once', () {
+        // setBuildingProvidedStatsMultiplier: max(1, count * efficiency).
+        int taxWith(Map<MelvorId, BuildingState> halls) =>
+            statsWith(halls).taxRate;
+        expect(
+          taxWith({biomeId: const BuildingState(count: 1, efficiency: 50)}),
+          10,
+        );
+        expect(
+          taxWith({biomeId: const BuildingState(count: 4, efficiency: 50)}),
+          20,
+        );
+        expect(
+          taxWith({
+            biomeId: const BuildingState(count: 1, efficiency: 50),
+            otherBiomeId: const BuildingState(count: 1, efficiency: 50),
+          }),
+          20,
+        );
+      });
+
+      test('player tax adds to the Town Hall, capped at 80%', () {
+        // Township.taxRate: Math.min(baseRate + modifier, 80).
+        expect(
+          statsWith({
+            biomeId: const BuildingState(count: 2),
+          }, modifiers: const TownshipModifiers(taxPerCitizen: 5)).taxRate,
+          25,
+        );
+        expect(
+          statsWith({
+            biomeId: const BuildingState(count: 8),
+          }, modifiers: const TownshipModifiers(taxPerCitizen: 15)).taxRate,
+          TownshipStats.maxTaxRate,
+        );
+      });
+
+      test('GP follows health and the GP production modifier', () {
+        // 7 citizens at 50% health is 3 (applyModifier type 3 floors).
+        final stats = statsWith(
+          {biomeId: const BuildingState(count: 8)},
+          health: 50,
+          modifiers: const TownshipModifiers(gpProductionPercent: 25),
+        );
+        // 3 * 15 * 80% = 36, then +25% = 45.
+        expect(stats.gpPerUpdate, 45);
+      });
+    });
+
+    test('the Town Hall provides 10% tax per copy (melvorFull.json)', () async {
+      await loadTestRegistries();
+      final registry = testRegistries.township;
+      final hall = registry.buildingById(const MelvorId('melvorF:Town_Hall'))!;
+      final grasslands = hall.validBiomes.single;
+      final state = TownshipState(
+        registry: registry,
+        biomes: {
+          grasslands: BiomeState(
+            buildings: {hall.id: const BuildingState(count: 2)},
+          ),
+        },
+      );
+      expect(state.unmodifiedStats.taxRate, 20);
+    });
+
     test('health cannot fall below 20%', () {
       // Currently health starts at 100% and nothing decreases it,
       // but the constraint ensures it can never go below 20%.
@@ -1221,20 +1323,30 @@ void main() {
   });
 
   group('processTownUpdate', () {
-    test('produces GP from buildings', () {
+    test('pays citizen tax in GP, not building GP production', () {
       const biomeId = MelvorId('melvorD:Grasslands');
-      const buildingId = MelvorId('melvorD:Test_Building');
+      const hallId = MelvorId('melvorD:Town_Hall');
+      const homeId = MelvorId('melvorD:Home');
       final gpId = Currency.gp.id;
 
-      final building = testBuilding(
-        id: buildingId,
-        name: 'Test Building',
-        validBiomes: {biomeId},
-        production: {gpId: 100},
-      );
-
+      // A building listing GP production gives nothing: Melvor's
+      // computeTownResourceGain pays GP only from getGPGainRate.
       final registry = TownshipRegistry(
-        buildings: [building],
+        buildings: [
+          testBuilding(
+            id: hallId,
+            name: 'Town Hall',
+            validBiomes: {biomeId},
+            production: {gpId: 100},
+            modifiers: _townHallTax,
+          ),
+          testBuilding(
+            id: homeId,
+            name: 'Home',
+            validBiomes: {biomeId},
+            population: 93,
+          ),
+        ],
         biomes: const [TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1)],
         resources: [TownshipResource(id: gpId, name: 'GP', type: 'Currency')],
       );
@@ -1243,22 +1355,24 @@ void main() {
         registry: registry,
         biomes: {
           biomeId: BiomeState(
-            buildings: {buildingId: const BuildingState(count: 1)},
+            buildings: {
+              hallId: const BuildingState(count: 1),
+              homeId: const BuildingState(count: 1),
+            },
           ),
         },
       );
 
-      final random = Random(42);
       final result = processTownUpdate(
         state,
         registry,
-        random,
+        Random(42),
         townshipLevel: 1,
       );
 
-      // GP should be produced (100 base * 1 building * 100% efficiency * 1.5
-      // education modifier)
-      expect(result.gpProduced, greaterThan(0));
+      // getGPGainRate: population (7 + 93) * GP_PER_CITIZEN (15) * 10%.
+      expect(result.gpProduced, 150);
+      expect(result.state.resourceAmount(gpId), 0);
 
       // The planner's income estimate matches what the update gives.
       final income = townshipIncomePerUpdate(state, registry);
