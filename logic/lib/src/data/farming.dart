@@ -122,17 +122,16 @@ class FarmingPlot {
 /// A farming crop parsed from Melvor data.
 ///
 /// Crops are never the player's active action - they grow in the background
-/// and are harvested - but they do track mastery, so [canBeActiveAction] is
-/// false while the rest of the [SkillAction] machinery (xp, unlockLevel,
-/// maxDuration) drives the mastery calculations.
+/// and are harvested - so a crop is not a [SkillAction]. It earns skill XP and
+/// mastery on harvest, so it is [Masterable].
 @immutable
-class FarmingCrop extends SkillAction {
+class FarmingCrop extends Action implements Masterable {
   FarmingCrop({
     required super.id,
     required super.name,
     required this.categoryId,
-    required super.unlockLevel,
-    required super.xp,
+    required this.unlockLevel,
+    required this.xp,
     required this.seedCost,
     required int baseInterval,
     required this.seedId,
@@ -140,10 +139,8 @@ class FarmingCrop extends SkillAction {
     required this.baseQuantity,
     required this.media,
     this.masteryXPDivider = 1,
-  }) : super(
-         skill: Skill.farming,
-         duration: Duration(milliseconds: baseInterval),
-       );
+  }) : growthDuration = Duration(milliseconds: baseInterval),
+       super(skill: Skill.farming);
 
   /// Creates a test crop with sensible defaults.
   FarmingCrop.test({
@@ -210,6 +207,16 @@ class FarmingCrop extends SkillAction {
   @override
   final MelvorId categoryId;
 
+  @override
+  final int unlockLevel;
+
+  /// Farming XP granted on harvest, before modifiers.
+  @override
+  final int xp;
+
+  /// How long the crop takes to grow once planted, before modifiers.
+  final Duration growthDuration;
+
   final int seedCost;
   final MelvorId seedId;
   final MelvorId productId;
@@ -226,14 +233,7 @@ class FarmingCrop extends SkillAction {
   /// multi-hour trees and short allotments on a comparable scale.
   @override
   double get masteryActionTime =>
-      maxDuration.inSeconds / max(1, masteryXPDivider);
-
-  /// Crops grow in the background; they are never the active action.
-  @override
-  bool get canBeActiveAction => false;
-
-  /// Growth duration for this crop.
-  Duration get growthDuration => maxDuration;
+      growthDuration.inSeconds / max(1, masteryXPDivider);
 
   /// Growth time in ticks.
   int get growthTicks => ticksFromDuration(growthDuration);

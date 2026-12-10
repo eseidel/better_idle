@@ -9,9 +9,9 @@ small, behavior-preserving PR.
 | stage | what | status |
 |---|---|---|
 | 1 | `masteryActionTime` supplied by each action | landed ([#277](https://github.com/eseidel/better_idle/pull/277)) |
-| 2 | activities stop copying the recipe choice | proposed |
-| 3 | `Masterable` interface; mastery queries return it | proposed |
-| 4 | `FarmingCrop` leaves `SkillAction`; `canBeActiveAction` dies | proposed |
+| 2 | activities stop copying the recipe choice | landed ([#323](https://github.com/eseidel/better_idle/pull/323)) |
+| 3 | `Masterable` interface; mastery queries return it | landed ([#336](https://github.com/eseidel/better_idle/pull/336)) |
+| 4 | `FarmingCrop` leaves `SkillAction`; `canBeActiveAction` dies | landed |
 | 5 | combat state lives only on `CombatActivity` | proposed |
 | 6 | `Recipe` extracted from `SkillAction` | deferred |
 

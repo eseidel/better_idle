@@ -961,7 +961,6 @@ void main() {
     });
 
     test('crops track mastery but are never the active action', () {
-      expect(allotmentCrop.canBeActiveAction, isFalse);
       expect(
         testRegistries.masteryActionsForSkill(Skill.farming),
         isNotEmpty,
@@ -971,6 +970,13 @@ void main() {
         testRegistries.actionsForSkill(Skill.farming),
         isEmpty,
         reason: 'crops must not be offered as an activity to switch to',
+      );
+      expect(
+        () => GlobalState.test(
+          testRegistries,
+        ).startAction(allotmentCrop, random: Random(0)),
+        throwsException,
+        reason: 'a crop is not performable, so it cannot be started',
       );
     });
 
