@@ -1,0 +1,156 @@
+import 'package:logic/logic.dart';
+import 'package:logic/src/solver/analysis/estimate_rates.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
+import 'package:logic/src/solver/analysis/wait_for.dart';
+import 'package:logic/src/solver/execution/state_advance.dart';
+import 'package:logic/src/solver/interactions/interaction.dart';
+import 'package:test/test.dart';
+
+import '../test_helper.dart';
+
+void main() {
+  late GlobalState fresh;
+  late RateOracle oracle;
+
+  setUpAll(() async {
+    await loadTestRegistries();
+    fresh = GlobalState.empty(testRegistries);
+    oracle = RateOracle.of(testRegistries);
+  });
+
+  GlobalState withMastery(GlobalState state, SkillAction action, int level) =>
+      state.addActionMasteryXp(
+        action.id,
+        startXpForLevel(level) - state.actionState(action.id).masteryXp,
+      );
+
+  group('RateOracle', () {
+    test('measures cooking burns, which the hand model missed (#302)', () {
+      // completeCookingAction: 70% success +0.6% per mastery level; a burn
+      // gives 1 XP and no food. The band 1-4 is measured at mastery 3.
+      final shrimp = testRegistries.cookingAction('Shrimp');
+      final rates = oracle.ratesFor(fresh, shrimp);
+      final ticks = fresh.meanDurationWithModifiers(shrimp);
+      const success = 0.70 + 3 * 0.006;
+      final expectedXp = (success * shrimp.xp + (1 - success)) / ticks;
+      expect(
+        rates.xpPerTickBySkill[Skill.cooking],
+        closeTo(expectedXp, expectedXp * 0.1),
+      );
+      expect(
+        rates.xpPerTickBySkill[Skill.cooking],
+        lessThan(shrimp.xp / ticks),
+      );
+      // Burnt or not, every attempt uses a raw shrimp.
+      expect(
+        rates.itemsConsumedPerTick[const MelvorId('melvorD:Raw_Shrimp')],
+        closeTo(1 / ticks, 0.1 / ticks),
+      );
+    });
+
+    test('measures consuming actions without their inputs in the bank', () {
+      final bar = testRegistries.smithingAction('Bronze Bar');
+      expect(fresh.inventory.items, isEmpty);
+      final rates = oracle.ratesFor(fresh, bar);
+      expect(rates.itemFlowsPerTick[bar.recipe.outputs.keys.first], gt0);
+      expect(rates.xpPerTickBySkill[Skill.smithing], gt0);
+    });
+
+    test('thieving gets faster with mastery (stealth, #388)', () {
+      final man = testRegistries.thievingAction('Man');
+      final low = oracle.ratesFor(fresh, man);
+      final high = oracle.ratesFor(withMastery(fresh, man, 60), man);
+      expect(
+        high.xpPerTickBySkill[Skill.thieving],
+        greaterThan(low.xpPerTickBySkill[Skill.thieving]!),
+      );
+      expect(low.hpLossPerTick, gt0);
+    });
+
+    test('rare drops take the drop table expectation', () {
+      // Bird nests drop 0.5% per log; 200 measured completions would see
+      // about one, so the measurement uses the table's rate.
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final rates = oracle.ratesFor(fresh, tree);
+      final ticks = fresh.meanDurationWithModifiers(tree);
+      expect(
+        rates.itemFlowsPerTick[const MelvorId('melvorD:Bird_Nest')],
+        closeTo(0.005 / ticks, 0.0005 / ticks),
+      );
+    });
+
+    test('caches by key: same mastery band shares, a new band measures', () {
+      final tree = testRegistries.woodcuttingAction('Oak Tree');
+      oracle.ratesFor(withMastery(fresh, tree, 10), tree);
+      final count = oracle.measurements;
+      oracle.ratesFor(withMastery(fresh, tree, 12), tree);
+      expect(oracle.measurements, count);
+      oracle.ratesFor(withMastery(fresh, tree, 15), tree);
+      expect(oracle.measurements, count + 1);
+    });
+
+    test('a measurement does not depend on XP within the level', () {
+      final tree = testRegistries.woodcuttingAction('Willow Tree');
+      final a = oracle.ratesFor(fresh, tree);
+      final b = RateOracle.of(
+        testRegistries,
+      ).ratesFor(fresh.addSkillXp(Skill.woodcutting, 50), tree);
+      expect(identical(a, b), isTrue);
+    });
+
+    test('key equality covers shop purchases by value', () {
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final bought = fresh.copyWith(
+        shop: ShopState(
+          purchaseCounts: {const MelvorId('melvorD:Iron_Axe'): 1},
+        ),
+      );
+      final again = fresh.copyWith(
+        shop: ShopState(
+          purchaseCounts: {const MelvorId('melvorD:Iron_Axe'): 1},
+        ),
+      );
+      expect(RateKey(bought, tree), RateKey(again, tree));
+      expect(RateKey(bought, tree), isNot(RateKey(fresh, tree)));
+    });
+  });
+
+  group('advanceUntil', () {
+    test('earns the faster rates a long stretch grows into', () {
+      final man = testRegistries.thievingAction('Man');
+      final start = fresh.startActionDeterministic(man);
+      final wait = WaitForSkillXp(Skill.thieving, startXpForLevel(15));
+      final frozen = wait.estimateTicks(start, estimateRates(start));
+      final integrated = advanceUntil(start, wait)!;
+      expect(integrated.ticks, lessThan(frozen));
+      expect(wait.isSatisfied(integrated.state), isTrue);
+    });
+
+    test('returns null when the wait is unreachable', () {
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final start = fresh.startActionDeterministic(tree);
+      expect(
+        advanceUntil(start, const WaitForSkillXp(Skill.fishing, 1000)),
+        isNull,
+      );
+    });
+  });
+
+  test('credits wait ignores the value of items the policy keeps', () {
+    final tree = testRegistries.woodcuttingAction('Normal Tree');
+    final start = fresh.startActionDeterministic(tree);
+    final rates = estimateRates(start);
+    const logs = MelvorId('melvorD:Normal_Logs');
+    const sellAll = WaitForEffectiveCredits(100, sellPolicy: SellAllPolicy());
+    final keepLogs = WaitForEffectiveCredits(
+      100,
+      sellPolicy: SellExceptPolicy({logs}),
+    );
+    expect(
+      keepLogs.estimateTicks(start, rates),
+      greaterThan(sellAll.estimateTicks(start, rates)),
+    );
+  });
+}
+
+final Matcher gt0 = greaterThan(0);

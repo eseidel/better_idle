@@ -2,6 +2,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
@@ -22,6 +23,7 @@ class AgilityObstacle extends SkillAction {
     this.currencyCosts = CurrencyCosts.empty,
     this.currencyRewards = const [],
     this.modifiers = const ModifierDataSet([]),
+    this.requirements = const [],
     super.recipe,
   }) : super(skill: Skill.agility);
 
@@ -98,6 +100,10 @@ class AgilityObstacle extends SkillAction {
       currencyCosts: currencyCosts,
       currencyRewards: currencyRewards,
       modifiers: modifiers,
+      requirements: ShopRequirement.parseEntryRequirements(
+        json['skillRequirements'] as List<dynamic>?,
+        namespace: namespace,
+      ),
     );
   }
 
@@ -116,6 +122,10 @@ class AgilityObstacle extends SkillAction {
   /// Passive modifiers applied while this obstacle is built in a course.
   /// These can be positive or negative bonuses that affect the game globally.
   final ModifierDataSet modifiers;
+
+  /// What the player must have before building this obstacle, such as
+  /// Thieving 50 for Rooftop Run (`skillRequirements`).
+  final List<ShopRequirement> requirements;
 }
 
 /// An agility course configuration.

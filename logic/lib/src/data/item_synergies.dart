@@ -78,6 +78,7 @@ class ItemSynergy {
   const ItemSynergy({
     required this.requirements,
     this.modifiers = const ModifierDataSet([]),
+    this.enemyModifiers = const ModifierDataSet([]),
     this.conditionalModifiers = const [],
     this.equipmentStats = EquipmentStats.empty,
   });
@@ -95,6 +96,10 @@ class ItemSynergy {
       modifiers: modifiersJson != null
           ? ModifierDataSet.fromJson(modifiersJson, namespace: namespace)
           : const ModifierDataSet([]),
+      enemyModifiers: ModifierDataSet.fromJson(
+        json['enemyModifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
       conditionalModifiers:
           maybeList<ConditionalModifier>(
             json['conditionalModifiers'],
@@ -111,6 +116,10 @@ class ItemSynergy {
 
   /// Modifiers applied while the synergy is active.
   final ModifierDataSet modifiers;
+
+  /// Modifiers this gives the enemy the player fights (Melvor's
+  /// `enemyModifiers`), such as lowering its resistance.
+  final ModifierDataSet enemyModifiers;
 
   /// Modifiers applied while the synergy is active and a condition holds.
   final List<ConditionalModifier> conditionalModifiers;

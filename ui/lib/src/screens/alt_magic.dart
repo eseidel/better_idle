@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/alt_magic_item_selector.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
@@ -72,6 +73,11 @@ class AltMagicPage extends StatelessWidget {
                       );
                     },
                   ),
+                  if (selectedAction is AltMagicAction &&
+                      selectedAction.cost.needsSelection) ...[
+                    const SizedBox(height: 12),
+                    AltMagicItemSelector(spell: selectedAction),
+                  ],
                   const SizedBox(height: 24),
                   _SpellList(
                     actions: actions,

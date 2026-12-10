@@ -10,6 +10,16 @@ import 'package:logic/src/passive_cooking.dart';
 int combatLootDoublingPercent(ModifierAccessors modifiers) =>
     modifiers.globalItemDoublingChance + modifiers.combatLootDoublingChance;
 
+/// The percentage XP modifier for [skill]: `skillXP` scoped to it, plus
+/// `nonCombatSkillXP` outside combat skills and `altMagicSkillXP` for Alt.
+/// Magic (Melvor: `Skill.getXPModifier`).
+num skillXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
+  var percent = modifiers.skillXP(skillId: skill.id);
+  if (!skill.isCombatSkill) percent += modifiers.nonCombatSkillXP;
+  if (skill == Skill.altMagic) percent += modifiers.altMagicSkillXP;
+  return percent;
+}
+
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
 
@@ -270,6 +280,22 @@ class StateUpdateBuilder {
     return true;
   }
 
+  /// Equips freshly made food straight into a food slot, so it never takes a
+  /// bank slot (`Player.autoEquipFood`). The slot is the one already holding
+  /// that food, else the first empty one. Returns false, changing nothing,
+  /// when there is none.
+  bool autoEquipFood(ItemStack stack) {
+    final equipment = _state.equipment;
+    if (!equipment.canEquipFood(stack.item)) return false;
+    // Passing through the inventory counts the food as found.
+    _inventory
+      ..add(stack)
+      ..remove(stack);
+    _state = _state.copyWith(equipment: equipment.equipFood(stack));
+    _changes = _changes.adding(stack);
+    return true;
+  }
+
   void removeInventory(ItemStack stack) {
     _inventory.remove(stack);
     _changes = _changes.removing(stack);
@@ -291,8 +317,8 @@ class StateUpdateBuilder {
 
   /// Adds an item to the loot container.
   /// Items lost due to overflow are tracked in Changes.
-  void addToLoot(ItemStack stack, {required bool isBones}) {
-    final (newLoot, lostItems) = _state.loot.addItem(stack, isBones: isBones);
+  void addToLoot(ItemStack stack, {required bool merge}) {
+    final (newLoot, lostItems) = _state.loot.addItem(stack, merge: merge);
     _state = _state.copyWith(loot: newLoot);
 
     // Track any lost items due to overflow
@@ -348,6 +374,21 @@ class StateUpdateBuilder {
 
     // Track task progress for skillXP goals
     _updateTaskProgressForSkillXP(skill, earned);
+  }
+
+  /// Adds [baseXp] to [skill] after its XP modifiers
+  /// ([skillXpModifierPercent]), rounded to whole XP (Melvor: `Skill.addXP`,
+  /// `Skill.modifyXP`). For XP that comes as a fractional amount, like
+  /// combat XP per damage.
+  void addModifiedSkillXp(
+    Skill skill,
+    double baseXp,
+    ModifierAccessors modifiers,
+  ) {
+    if (baseXp <= 0) return;
+    final percent = skillXpModifierPercent(modifiers, skill);
+    final xp = (baseXp * (1 + percent / 100)).round();
+    if (xp > 0) addSkillXp(skill, xp);
   }
 
   /// Updates task progress for all uncompleted tasks with skillXP goals.
@@ -890,11 +931,17 @@ class StateUpdateBuilder {
 
   /// Adds a summoning mark for a familiar.
   void addSummoningMark(MelvorId familiarId) {
+    final levelBefore = _state.summoning.markLevel(familiarId);
     _state = _state.copyWith(
       summoning: _state.summoning.withMarks(familiarId, 1),
     );
     // Track for welcome back dialog
     _changes = _changes.recordingMarkFound(familiarId);
+    if (_state.summoning.markLevel(familiarId) > levelBefore &&
+        !_state.unlockedPets.contains(markPetId) &&
+        _state.qualifiesForMarkPet) {
+      _unlockPet(markPetId);
+    }
   }
 
   /// Increments the completion count for a dungeon or stronghold.
@@ -1131,7 +1178,7 @@ class StateUpdateBuilder {
         consumesOnType != null &&
         synergy.appliesTo(consumesOnType);
 
-    for (final slot in [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
+    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
       final tablet = equipment.gearInSlot(slot);
       if (tablet == null) continue;
 
@@ -1200,7 +1247,15 @@ class StateUpdateBuilder {
   ///
   /// [attackType] is only used for PlayerAttack/EnemyAttack to filter by
   /// melee/ranged/magic.
-  void consumeConsumable(ConsumesOnType triggerType, {CombatType? attackType}) {
+  ///
+  /// `consumablePreservationChance` (capped at 80%) may save the use
+  /// (`Player.consumeItemQuantities`).
+  void consumeConsumable(
+    ConsumesOnType triggerType, {
+    required ModifierAccessors modifiers,
+    required Random random,
+    CombatType? attackType,
+  }) {
     final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
     if (consumable == null) return;
 
@@ -1209,6 +1264,9 @@ class StateUpdateBuilder {
     );
 
     if (!shouldConsume) return;
+
+    final preserved = modifiers.consumablePreservationChance.clamp(0, 80);
+    if (preserved > 0 && random.nextDouble() * 100 < preserved) return;
 
     // Consume one from the stack
     final equipment = _state.equipment.consumeStackSlotCharges(
@@ -1336,7 +1394,14 @@ class StateUpdateBuilder {
   ///
   /// When charges reach the potion's max charges, consumes one potion from
   /// inventory and resets charges. Clears selection when inventory is depleted.
-  void consumePotionCharge(SkillAction action, Random random) {
+  ///
+  /// [modifiers], the action's provider if the caller already has one, saves
+  /// building another.
+  void consumePotionCharge(
+    SkillAction action,
+    Random random, {
+    ModifierProvider? modifiers,
+  }) {
     final skill = action.skill;
     final skillId = skill.id;
     final potionId = _state.selectedPotions[skillId];
@@ -1345,7 +1410,7 @@ class StateUpdateBuilder {
     final potion = registries.items.byId(potionId);
 
     // Check charge preservation chance
-    final modifiers = _state.createActionModifierProvider(
+    modifiers ??= _state.createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty, // Skill action, no combat.
       consumesOnType: null,

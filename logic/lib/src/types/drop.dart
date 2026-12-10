@@ -281,9 +281,14 @@ class RareDrop extends Droppable {
     required this.chance,
     this.count = 1,
     this.requiredItemId,
+    this.altItemId,
   });
 
   final MelvorId itemId;
+
+  /// Item dropped instead of [itemId] while the `allowSignetDrops` modifier
+  /// is active (the Gold Topaz Ring becomes a Signet Ring half), or null.
+  final MelvorId? altItemId;
 
   /// How the drop chance is calculated.
   final DropChanceCalculator chance;
@@ -319,6 +324,7 @@ class RareDrop extends Droppable {
     required int totalMastery,
     required bool hasRequiredItem,
     double chanceMultiplier = 1,
+    bool useAltItem = false,
   }) {
     // Check requirements
     if (requiredItemId != null && !hasRequiredItem) {
@@ -331,8 +337,10 @@ class RareDrop extends Droppable {
     if (random.nextDouble() >= rate) {
       return null;
     }
-    final item = items.byId(itemId);
-    return ItemStack(item, count: count);
+    // Skill.rollForRareDrops: `drop.altItem !== undefined &&
+    // game.modifiers.allowSignetDrops`.
+    final dropped = useAltItem ? (altItemId ?? itemId) : itemId;
+    return ItemStack(items.byId(dropped), count: count);
   }
 }
 

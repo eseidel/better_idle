@@ -183,6 +183,7 @@ class AstrologyAction extends SkillAction {
     required this.skillIds,
     required this.standardModifiers,
     required this.uniqueModifiers,
+    this.masteryXpModifier,
   }) : super(skill: Skill.astrology, duration: _astrologyStudyDuration);
 
   factory AstrologyAction.fromJson(
@@ -232,6 +233,7 @@ class AstrologyAction extends SkillAction {
       skillIds: skillIds,
       standardModifiers: standardModifiers,
       uniqueModifiers: uniqueModifiers,
+      masteryXpModifier: json['masteryXPModifier'] as String?,
     );
   }
 
@@ -246,6 +248,10 @@ class AstrologyAction extends SkillAction {
 
   /// Unique modifiers that can be purchased with golden stardust.
   final List<AstrologyModifier> uniqueModifiers;
+
+  /// The modifier (`skillMasteryXPPerDeedree`, ...) that gives mastery XP for
+  /// every fully upgraded modifier of this constellation, or null.
+  final String? masteryXpModifier;
 }
 
 /// Registry for astrology skill data.

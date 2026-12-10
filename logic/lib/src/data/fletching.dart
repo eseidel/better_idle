@@ -33,6 +33,8 @@ class FletchingCategory {
   final String media;
 }
 
+const _arrowShafts = MelvorId('melvorF:Arrow_Shafts');
+
 /// A fletching action parsed from Melvor data.
 ///
 /// Fletching actions consume logs/materials and produce arrows, bows, etc.
@@ -47,6 +49,7 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
     required this.productId,
     required this.baseQuantity,
     required this.categoryId,
+    super.subcategoryIds,
   }) : super(skill: Skill.fletching, duration: _fletchingDuration);
 
   factory FletchingAction.fromJson(
@@ -103,6 +106,7 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
       ),
       productId: productId,
       baseQuantity: baseQuantity,
+      subcategoryIds: parseSubcategoryIds(json, namespace: namespace),
       categoryId: json['categoryID'] != null
           ? MelvorId.fromJsonWithNamespace(
               json['categoryID'] as String,
@@ -148,6 +152,24 @@ class FletchingRegistry {
 
   /// Look up a fletching action by its local ID.
   FletchingAction? byId(MelvorId localId) => _byId[localId];
+
+  /// The Arrow Shafts one fletch of [logId] makes, as (item, quantity): the
+  /// recipe's base quantity times the log's quantity multiplier. Null if the
+  /// recipe cannot use that log.
+  (MelvorId, int)? arrowShaftsFromLog(MelvorId logId) {
+    final recipe = _byId[_arrowShafts];
+    final alternatives = recipe?.recipe.alternatives;
+    if (recipe == null || alternatives == null) return null;
+    for (final alternative in alternatives) {
+      if (alternative.inputs.keys.first == logId) {
+        return (
+          recipe.productId,
+          recipe.baseQuantity * alternative.quantityMultiplier,
+        );
+      }
+    }
+    return null;
+  }
 
   /// Returns a fletching category by ID, or null if not found.
   FletchingCategory? categoryById(MelvorId id) => _categoryById[id];

@@ -41,6 +41,7 @@ class MiningAction extends SkillAction {
     required this.media,
     this.superiorGemChancePercent,
     this.gemReplacementId,
+    this.totalMasteryRequired = 0,
     super.placement,
   }) : respawnTime = Duration(seconds: respawnSeconds),
        super(skill: Skill.mining, duration: _miningSwingDuration);
@@ -77,6 +78,7 @@ class MiningAction extends SkillAction {
       media: json['media'] as String,
       superiorGemChancePercent: (json['superiorGemChance'] as num?)?.toDouble(),
       gemReplacementId: gemReplacementId,
+      totalMasteryRequired: json['totalMasteryRequired'] as int? ?? 0,
       placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
@@ -114,6 +116,11 @@ class MiningAction extends SkillAction {
 
   /// The media path for the rock icon.
   final String media;
+
+  /// The sum of Mining mastery levels needed to mine this rock, on top of
+  /// its level: 270 for Dragonite (Melvor: rockTicking.js
+  /// `isMasteryActionUnlocked`).
+  final int totalMasteryRequired;
 
   /// Number of ticks for the rock to respawn.
   int get respawnTicks => ticksFromDuration(respawnTime);

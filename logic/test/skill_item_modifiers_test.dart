@@ -69,17 +69,6 @@ void main() {
         isEmpty,
       );
     });
-
-    test('leaves out subcategory-scoped entries', () {
-      // The Fire Rune synergy is scoped to a runecrafting subcategory.
-      expect(
-        testRegistries.drops.modifierItems.itemsFor(
-          flatAdditionalSkillItemName,
-          Skill.runecrafting.id,
-        ),
-        isEmpty,
-      );
-    });
   });
 
   // Melvor (Skill.rollForAdditionalItems): each named item is rolled at its

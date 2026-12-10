@@ -106,6 +106,37 @@ extension ArchaeologyActions on GlobalState {
     );
   }
 
+  /// Chooses the map at [index] for Cartography to upgrade at [site].
+  GlobalState selectDigSiteUpgradeMap(DigSite site, int index) {
+    final id = site.id.localId;
+    return copyWith(
+      archaeology: archaeology.withDigSite(
+        id,
+        archaeology.digSite(id).selectingUpgradeMap(index),
+      ),
+    );
+  }
+
+  /// What one upgrade action on [map] of [site] costs: its tier's entry in
+  /// [DigSite.mapUpgradeCosts], nothing past the last (`getMapUpgradeCosts`).
+  Map<MelvorId, int> mapUpgradeInputs(DigSite site, DigSiteMap? map) {
+    if (map == null) return const {};
+    final costs = site.mapUpgradeCosts;
+    final tier = map.tier.index;
+    return tier < costs.length ? costs[tier].items : const {};
+  }
+
+  /// Why [action] can't upgrade a map right now, ignoring its item cost
+  /// (checked with every action's inputs), or null if it can.
+  String? cannotUpgradeMapReason(MapUpgradeAction action) {
+    final site = action.site;
+    if (!isDigSiteDiscovered(site)) return '${site.name} is undiscovered';
+    final map = archaeology.digSite(site.id.localId).upgradeMap;
+    if (map == null) return 'Needs a map of ${site.name}';
+    if (map.atMaxTier) return 'The map is at its best tier';
+    return null;
+  }
+
   /// Turns [size]'s tool on or off for [site]. Turning off the last tool
   /// while excavating the site stops the excavation.
   GlobalState toggleArchaeologyTool(DigSite site, ArtefactSize size) {
@@ -163,6 +194,19 @@ extension ArchaeologyActions on GlobalState {
     return copyWith(
       inventory: inventory.removing(ItemStack(item, count: 1)),
     )._withDonations({itemId});
+  }
+
+  /// The artefacts in the bank that are donated one at a time (every
+  /// non-generic one) and that the museum doesn't hold yet.
+  List<MelvorId> get artefactsToDonate {
+    final archaeologyData = registries.archaeology;
+    return [
+      for (final id in archaeologyData.artefactIds)
+        if (!archaeologyData.genericArtefactIds.contains(id) &&
+            !archaeology.donatedArtefacts.contains(id) &&
+            inventory.countById(id) > 0)
+          id,
+    ];
   }
 
   /// The generic artefacts a bulk donation would give, and how many of

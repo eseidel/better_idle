@@ -5,6 +5,22 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
+/// A Random whose nextDouble always returns [_value].
+class _FixedRandom implements Random {
+  _FixedRandom(this._value);
+
+  final double _value;
+
+  @override
+  double nextDouble() => _value;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
+}
+
 void main() {
   late CombatAction cow;
   late Item whetstone;
@@ -92,6 +108,8 @@ void main() {
       final builder = StateUpdateBuilder(state)
         ..consumeConsumable(
           ConsumesOnType.playerAttack,
+          modifiers: StubModifierProvider({}),
+          random: Random(1),
           attackType: CombatType.melee,
         );
       state = builder.build();
@@ -201,6 +219,8 @@ void main() {
       final builder = StateUpdateBuilder(state)
         ..consumeConsumable(
           ConsumesOnType.playerAttack,
+          modifiers: StubModifierProvider({}),
+          random: Random(1),
           attackType: CombatType.melee,
         );
       state = builder.build();
@@ -208,6 +228,44 @@ void main() {
       // Whetstone should be unequipped (depleted)
       expect(state.equipment.gearInSlot(EquipmentSlot.consumable), isNull);
       expect(state.equipment.stackCountInSlot(EquipmentSlot.consumable), 0);
+    });
+  });
+
+  // Player.consumeItemQuantities: a consumable use is saved with
+  // consumablePreservationChance, capped at 80%
+  // (getConsumablePreservationChance).
+  group('consumablePreservationChance', () {
+    int left({required num chance, required double roll}) {
+      final (equipment, _) = const Equipment.empty().equipStackedItem(
+        whetstone,
+        EquipmentSlot.consumable,
+        10,
+      );
+      final builder =
+          StateUpdateBuilder(
+            GlobalState.test(testRegistries, equipment: equipment),
+          )..consumeConsumable(
+            ConsumesOnType.playerAttack,
+            modifiers: StubModifierProvider({
+              'consumablePreservationChance': chance,
+            }),
+            random: _FixedRandom(roll),
+            attackType: CombatType.melee,
+          );
+      return builder.state.equipment.stackCountInSlot(EquipmentSlot.consumable);
+    }
+
+    test('a roll under the chance keeps the consumable', () {
+      expect(left(chance: 50, roll: 0.4), 10);
+    });
+
+    test('a roll over the chance uses it up', () {
+      expect(left(chance: 50, roll: 0.6), 9);
+    });
+
+    test('the chance is capped at 80%', () {
+      expect(left(chance: 100, roll: 0.85), 9);
+      expect(left(chance: 100, roll: 0.75), 10);
     });
   });
 

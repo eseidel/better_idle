@@ -400,7 +400,7 @@ void main() {
     test('merges pending loot preferring non-empty', () {
       final item = testRegistries.items.byName('Normal Logs');
       final stack = ItemStack(item, count: 5);
-      final (loot, _) = const LootState.empty().addItem(stack, isBones: false);
+      final (loot, _) = const LootState.empty().addItem(stack, merge: false);
       final t1 = TimeAway.test(testRegistries, pendingLoot: loot);
       final t2 = TimeAway.test(testRegistries);
       final merged = t1.maybeMergeInto(t2);
