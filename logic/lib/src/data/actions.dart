@@ -552,9 +552,19 @@ Map<MelvorId, int> applySkillCostReduction(
   num percent,
 ) {
   if (percent <= 0 || inputs.isEmpty) return inputs;
-  final factor = 1 - min(percent, maxSkillCostReduction) / 100;
   return {
     for (final entry in inputs.entries)
-      entry.key: max(1, (entry.value * factor).ceil()),
+      entry.key: reducedItemCost(entry.value, percent),
   };
+}
+
+/// [quantity] of an input after a cost reduction of [percent] (at most
+/// 80), rounded up, never below 1 (Melvor: `Skill.modifyItemCost`).
+///
+/// Multiplies before dividing so a whole result stays whole: Melvor's
+/// `100 * (1 - 0.45)` is 55.000000000000007 and rounds up to 56.
+int reducedItemCost(int quantity, num percent) {
+  if (percent <= 0) return quantity;
+  final kept = 100 - min(percent, maxSkillCostReduction);
+  return max(1, (quantity * kept / 100).ceil());
 }

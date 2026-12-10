@@ -202,34 +202,26 @@ class RunecraftingRegistry {
   static MelvorId? _randomOf(List<MelvorId> runes, math.Random random) =>
       runes.isEmpty ? null : runes[random.nextInt(runes.length)];
 
-  /// Applies rune cost reduction to a set of inputs.
-  ///
-  /// [reductionPercent] is the total percentage reduction (e.g., 45 = 45%).
-  /// Only items that are runes have their costs reduced.
-  Map<MelvorId, int> applyRuneCostReduction(
-    Map<MelvorId, int> inputs,
-    int reductionPercent,
-  ) => applyItemCostReduction(inputs, reductionPercent, isRune);
-}
-
-/// Reduces input costs by [reductionPercent] for items matching [isAffected].
-///
-/// Each matching item's cost becomes `max(1, floor(cost * (1 - pct/100)))`.
-/// Non-matching items are returned unchanged.
-Map<MelvorId, int> applyItemCostReduction(
-  Map<MelvorId, int> inputs,
-  int reductionPercent,
-  bool Function(MelvorId) isAffected,
-) {
-  if (reductionPercent <= 0) return inputs;
-  final result = <MelvorId, int>{};
-  for (final entry in inputs.entries) {
-    if (isAffected(entry.key)) {
-      final reduced = (entry.value * (1 - reductionPercent / 100)).floor();
-      result[entry.key] = math.max(1, reduced);
-    } else {
-      result[entry.key] = entry.value;
-    }
+  /// A Runecrafting recipe's [inputs] after its cost reductions
+  /// (`Runecrafting.getUncappedCostReduction`, `Skill.modifyItemCost`): every
+  /// input takes [skillCostReduction]; runes, and every input of a recipe
+  /// that [makesEquipment], also take [runeCostReduction]. The sum is capped
+  /// at 80% and rounded up.
+  Map<MelvorId, int> applyCostReduction(
+    Map<MelvorId, int> inputs, {
+    required num skillCostReduction,
+    required num runeCostReduction,
+    required bool makesEquipment,
+  }) {
+    if (skillCostReduction <= 0 && runeCostReduction <= 0) return inputs;
+    return {
+      for (final entry in inputs.entries)
+        entry.key: reducedItemCost(
+          entry.value,
+          makesEquipment || isRune(entry.key)
+              ? skillCostReduction + runeCostReduction
+              : skillCostReduction,
+        ),
+    };
   }
-  return result;
 }
