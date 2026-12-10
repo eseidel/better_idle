@@ -1,4 +1,5 @@
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -146,6 +147,69 @@ void main() {
         ],
       }, namespace: 'melvorD');
       expect(spell.requirements.single, isA<UnsupportedRequirement>());
+    });
+  });
+
+  group('Archaic Magicks', () {
+    late Registries herald;
+    setUpAll(() async {
+      herald = await loadCachedRegistries(
+        expansions: {Expansion.throneOfTheHerald},
+      );
+    });
+
+    test('forbids weapon specials; every spell has its own special, '
+        'and combination runes', () {
+      final book = herald.spells.spellbook(
+        const MelvorId('melvorTotH:Archaic'),
+      )!;
+      expect(book.allowSpecialAttacks, isFalse);
+      const standard = MelvorId('melvorD:Standard');
+      expect(herald.spells.spellbook(standard)!.allowSpecialAttacks, isTrue);
+      final spells = herald.spells.attackSpellsIn(book);
+      expect(spells, hasLength(10));
+      for (final spell in spells) {
+        expect(spell.specialAttackId, isNotNull, reason: spell.name);
+      }
+      final pods = herald.spells.attackSpell(
+        const MelvorId('melvorTotH:PoisonPods'),
+      )!;
+      expect(pods.categories, {const MelvorId('melvorTotH:Poison')});
+      expect(pods.baseRuneCost(useCombinationRunes: true), {
+        const MelvorId('melvorD:Mist_Rune'): 5,
+        const MelvorId('melvorF:Mud_Rune'): 5,
+        const MelvorId('melvorTotH:Archaic_Rune'): 5,
+      });
+    });
+
+    test("a Poison wizard's hat makes Poison spells more accurate", () {
+      final hat = herald.items.byId(
+        const MelvorId('melvorTotH:Poison_Master_Wizard_Hat'),
+      );
+      final state = GlobalState.test(
+        herald,
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {EquipmentSlot.helmet: hat},
+        ),
+      );
+      final bonuses = state.createCombatModifierProvider(
+        conditionContext: ConditionContext.empty,
+      );
+      num accuracy(String id) {
+        final spell = herald.spells.attackSpell(MelvorId(id))!;
+        return bonuses.actionModifier(
+          'magicAccuracyRating',
+          skillId: null,
+          actionId: spell.id,
+          categoryId: spell.spellbookId,
+          subcategoryIds: spell.categories,
+        );
+      }
+
+      expect(accuracy('melvorTotH:PoisonPods'), 5);
+      expect(accuracy('melvorD:WindStrike'), 0);
     });
   });
 }

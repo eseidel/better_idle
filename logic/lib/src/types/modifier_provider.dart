@@ -301,6 +301,7 @@ class ModifierProvider with ModifierAccessors {
     MelvorId? itemId,
     MelvorId? categoryId,
     MelvorId? currencyId,
+    Set<MelvorId>? subcategoryIds,
   }) => _total(
     name,
     ModifierQuery(
@@ -309,9 +310,11 @@ class ModifierProvider with ModifierAccessors {
       itemId: itemId,
       categoryId: categoryId,
       currencyId: currencyId,
-      subcategoryIds: skillId != null && actionId != null
-          ? registries.subcategoriesOf(ActionId(skillId, actionId))
-          : const {},
+      subcategoryIds:
+          subcategoryIds ??
+          (skillId != null && actionId != null
+              ? registries.subcategoriesOf(ActionId(skillId, actionId))
+              : const {}),
       // Entries scoped to an effect group apply while the player has an
       // effect in it (Ice Prison's damage taken while stunned).
       effectGroups: combatEffects.groups,

@@ -19,6 +19,7 @@ class Spellbook extends Equatable {
     this.allowCurses = true,
     this.allowAuras = true,
     this.allowDamageModifiers = true,
+    this.allowSpecialAttacks = true,
   });
 
   factory Spellbook.fromJson(
@@ -35,6 +36,7 @@ class Spellbook extends Equatable {
       allowCurses: json['allowCurses'] as bool? ?? true,
       allowAuras: json['allowAuroras'] as bool? ?? true,
       allowDamageModifiers: json['allowDamageModifiers'] as bool? ?? true,
+      allowSpecialAttacks: json['allowSpecialAttacks'] as bool? ?? true,
     );
   }
 
@@ -52,6 +54,12 @@ class Spellbook extends Equatable {
   /// book's spells. When false a spell always hits for its base max hit.
   final bool allowDamageModifiers;
 
+  /// Whether weapon special attacks are made while casting this book's
+  /// spells. Melvor only tells the player: a spell with its own special
+  /// attack already replaces the weapon's (Player.computeAttackSelection),
+  /// and every spell of a book that forbids them has one.
+  final bool allowSpecialAttacks;
+
   @override
   List<Object?> get props => [
     id,
@@ -60,6 +68,7 @@ class Spellbook extends Equatable {
     allowCurses,
     allowAuras,
     allowDamageModifiers,
+    allowSpecialAttacks,
   ];
 }
 
@@ -204,6 +213,7 @@ class AttackSpell extends CombatSpell {
     required this.spellbookId,
     this.specialAttackId,
     this.combatEffects = const [],
+    this.categories = const {},
     super.media,
     super.combinationRunes,
     super.requiredItemId,
@@ -240,8 +250,19 @@ class AttackSpell extends CombatSpell {
         json['combatEffects'],
         namespace: namespace,
       ),
+      categories: {
+        for (final id in json['categories'] as List<dynamic>? ?? const [])
+          MelvorId.fromJsonWithNamespace(
+            id as String,
+            defaultNamespace: namespace,
+          ),
+      },
     );
   }
+
+  /// The spell's categories (Air, Elemental, Bolt, Poison, ...), which gear
+  /// scopes magic modifiers to by subcategory.
+  final Set<MelvorId> categories;
 
   /// Effects the player applies while attacking with this spell.
   final List<EffectApplicator> combatEffects;

@@ -328,6 +328,7 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     ..writeln('    MelvorId? itemId,')
     ..writeln('    MelvorId? categoryId,')
     ..writeln('    MelvorId? currencyId,')
+    ..writeln('    Set<MelvorId>? subcategoryIds,')
     ..writeln('  });')
     ..writeln()
     ..writeln('  /// Modifier [name] as it applies to an action, with the full')
@@ -336,16 +337,22 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     ..writeln(
       '  /// expansions scope further (by action or category) needs this.',
     )
+    ..writeln(
+      "  /// [subcategoryIds], when given, are the action's subcategories;",
+    )
+    ..writeln('  /// otherwise they come from the registries.')
     ..writeln('  num actionModifier(')
     ..writeln('    String name, {')
     ..writeln('    required MelvorId? skillId,')
     ..writeln('    required MelvorId? actionId,')
     ..writeln('    required MelvorId? categoryId,')
+    ..writeln('    Set<MelvorId>? subcategoryIds,')
     ..writeln('  }) => getModifier(')
     ..writeln('    name,')
     ..writeln('    skillId: skillId,')
     ..writeln('    actionId: actionId,')
     ..writeln('    categoryId: categoryId,')
+    ..writeln('    subcategoryIds: subcategoryIds,')
     ..writeln('  );')
     ..writeln();
 

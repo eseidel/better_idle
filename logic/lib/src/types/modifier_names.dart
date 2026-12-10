@@ -27,22 +27,27 @@ mixin ModifierAccessors {
     MelvorId? itemId,
     MelvorId? categoryId,
     MelvorId? currencyId,
+    Set<MelvorId>? subcategoryIds,
   });
 
   /// Modifier [name] as it applies to an action, with the full
   /// scope. The typed accessors only take the scope fields the
   /// base game data uses for their modifier, so one the
   /// expansions scope further (by action or category) needs this.
+  /// [subcategoryIds], when given, are the action's subcategories;
+  /// otherwise they come from the registries.
   num actionModifier(
     String name, {
     required MelvorId? skillId,
     required MelvorId? actionId,
     required MelvorId? categoryId,
+    Set<MelvorId>? subcategoryIds,
   }) => getModifier(
     name,
     skillId: skillId,
     actionId: actionId,
     categoryId: categoryId,
+    subcategoryIds: subcategoryIds,
   );
 
   int get ablazeDOTDamageTaken => getModifier('ablazeDOTDamageTaken').toInt();

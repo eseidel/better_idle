@@ -327,6 +327,17 @@ class PlayerCombatStats extends Stats {
     final rangedLevel = effective(Skill.ranged, levels.ranged);
     final magicLevel = effective(Skill.magic, levels.magic);
 
+    // Magic's max hit, min hit and accuracy modifiers are asked for the
+    // attack spell: entries scoped to it, its spellbook or one of its
+    // categories apply (AttackSpell.modQuery, Character.spellModifierQuery).
+    num spellModifier(String name) => bonuses.actionModifier(
+      name,
+      skillId: null,
+      actionId: attackSpell?.id,
+      categoryId: attackSpell?.spellbookId,
+      subcategoryIds: attackSpell?.categories,
+    );
+
     // --- Max Hit Calculation ---
     // Melee and ranged use Character.calculateStandardMaxHit:
     // floor(M * (2.2 + EffectiveLevel/10 + (EffectiveLevel+17)*StrBonus/640))
@@ -364,8 +375,8 @@ class PlayerCombatStats extends Stats {
               )
             // A book without damage modifiers always hits for its base.
             : (10 * spell.maxHit).round();
-        maxHitPercent = bonuses.maxHit + bonuses.magicMaxHit;
-        flatMaxHit = bonuses.flatMaxHit + bonuses.flatMagicMaxHit;
+        maxHitPercent = bonuses.maxHit + spellModifier('magicMaxHit');
+        flatMaxHit = bonuses.flatMaxHit + spellModifier('flatMagicMaxHit');
     }
 
     // Character.modifyMaxHit: percentage modifiers, then flat ones (already
@@ -386,7 +397,7 @@ class PlayerCombatStats extends Stats {
     // Add style-specific flat min hit modifiers
     switch (attackStyle.combatType) {
       case CombatType.magic:
-        minHit += bonuses.flatMagicMinHit.toInt();
+        minHit += spellModifier('flatMagicMinHit').toInt();
       case CombatType.melee:
       case CombatType.ranged:
         // No style-specific flat min hit modifiers for melee/ranged
@@ -410,7 +421,7 @@ class PlayerCombatStats extends Stats {
                     ? bonuses.rangedMinHitBasedOnMaxHitSlayerTask
                     : 0),
           CombatType.magic =>
-            bonuses.magicMinHitBasedOnMaxHit +
+            spellModifier('magicMinHitBasedOnMaxHit') +
                 (isFightingSlayerTask
                     ? bonuses.magicMinHitBasedOnMaxHitSlayerTask
                     : 0),
@@ -489,7 +500,7 @@ class PlayerCombatStats extends Stats {
         // Magic uses magic level for accuracy calculation
         accuracyLevel = magicLevel;
         accuracyBonus = bonuses.flatMagicAttackBonus;
-        accuracyModifier = bonuses.magicAccuracyRating;
+        accuracyModifier = spellModifier('magicAccuracyRating').toInt();
     }
 
     // Character.getAccuracyModifier: the global accuracyRating plus the
