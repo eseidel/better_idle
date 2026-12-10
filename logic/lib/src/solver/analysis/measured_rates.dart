@@ -373,6 +373,7 @@ class RateOracle {
     for (final drop in state.registries.drops.allDropsForAction(
       action,
       selection,
+      gameModeId: state.gameMode.id,
     )) {
       for (final MapEntry(:key, :value) in drop.expectedItems.entries) {
         result[key] = (result[key] ?? 0) + value * multiplier;

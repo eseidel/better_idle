@@ -1888,6 +1888,14 @@ Map<Skill, List<Droppable>> parseSkillDrops(
             defaultNamespace: namespace,
           );
           final quantity = rareDropMap['quantity'] as int? ?? 1;
+          final gameModeIds = {
+            for (final id
+                in rareDropMap['gamemodes'] as List<dynamic>? ?? const [])
+              MelvorId.fromJsonWithNamespace(
+                id as String,
+                defaultNamespace: namespace,
+              ),
+          };
           final altItemJson = rareDropMap['altItemID'] as String?;
           final altItemId = altItemJson == null
               ? null
@@ -1948,6 +1956,7 @@ Map<Skill, List<Droppable>> parseSkillDrops(
                 for (final realm in realmsJson)
                   Realm.fromJsonField(realm, namespace: namespace),
               },
+              gameModeIds: gameModeIds,
             ),
           );
         }

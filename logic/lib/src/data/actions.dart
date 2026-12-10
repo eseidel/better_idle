@@ -5,6 +5,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/astrology.dart';
 import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/fishing.dart';
+import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/mining.dart';
 import 'package:logic/src/data/modifier_items.dart';
@@ -469,17 +470,23 @@ class DropsRegistry {
 
   final _astrologyDrops = <MelvorId, List<Drop>>{};
 
-  /// The skill-level drops [skill]'s actions in [realm] roll: rare drops
-  /// scoped to another realm are left out (Skill.rollForRareDrops).
-  List<Droppable> forSkill(Skill skill, {Realm realm = Realm.melvor}) =>
-      _skillDropsByRealm.putIfAbsent((skill, realm), () {
-        return [
-          for (final drop in _skillDrops[skill] ?? const <Droppable>[])
-            if (drop is! RareDrop || drop.dropsIn(realm)) drop,
-        ];
-      });
+  /// The skill-level drops [skill]'s actions in [realm] roll in game mode
+  /// [gameModeId]: rare drops scoped to another realm or mode are left out
+  /// (Skill.rollForRareDrops).
+  List<Droppable> forSkill(
+    Skill skill, {
+    Realm realm = Realm.melvor,
+    MelvorId gameModeId = GameModeRegistry.standardId,
+  }) => _skillDropsByScope.putIfAbsent((skill, realm, gameModeId), () {
+    return [
+      for (final drop in _skillDrops[skill] ?? const <Droppable>[])
+        if (drop is! RareDrop ||
+            (drop.dropsIn(realm) && drop.happensIn(gameModeId)))
+          drop,
+    ];
+  });
 
-  final _skillDropsByRealm = <(Skill, Realm), List<Droppable>>{};
+  final _skillDropsByScope = <(Skill, Realm, MelvorId), List<Droppable>>{};
 
   /// Returns the mastery token drop for a skill, or null if the skill
   /// doesn't have mastery tokens (combat skills, Township, Alt. Magic).
@@ -500,14 +507,22 @@ class DropsRegistry {
   /// Mastery token drops are NOT included here because they require context
   /// (unlocked action count) to roll. They are handled separately in
   /// rollAndCollectDrops.
+  ///
+  /// Rare drops limited to other game modes than [gameModeId] (the save's)
+  /// are left out.
   List<Droppable> allDropsForAction(
     SkillAction action,
-    RecipeSelection selection,
-  ) {
+    RecipeSelection selection, {
+    MelvorId gameModeId = GameModeRegistry.standardId,
+  }) {
     return [
       ...action.rewardsForSelection(selection),
       // Skill-level drops (may include DropTables).
-      ...forSkill(action.skill, realm: action.placement.realm),
+      ...forSkill(
+        action.skill,
+        realm: action.placement.realm,
+        gameModeId: gameModeId,
+      ),
       if (action is MiningAction) ..._miningGemDrops(action),
       if (action is AstrologyAction) ...astrologyDrops(action),
       // Fishing junk/special drops based on area's chances.

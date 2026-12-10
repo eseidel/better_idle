@@ -1031,7 +1031,11 @@ bool rollAndCollectDrops(
 
   final offItem = offItemMultiplier(modifiers);
 
-  for (final drop in registries.drops.allDropsForAction(action, selection)) {
+  for (final drop in registries.drops.allDropsForAction(
+    action,
+    selection,
+    gameModeId: builder.state.gameMode.id,
+  )) {
     final isPickpocketDrop = pickpocketDrops.contains(drop);
     if (isPickpocketDrop && !pickpocket.givesItems) continue;
     ItemStack? itemStack;
@@ -2344,6 +2348,7 @@ void _completeSecondaryWoodcutting(
   for (final drop in builder.registries.drops.allDropsForAction(
     secondaryAction,
     selection,
+    gameModeId: builder.state.gameMode.id,
   )) {
     ItemStack? itemStack;
     if (drop is Drop) {

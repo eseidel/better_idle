@@ -284,6 +284,7 @@ class RareDrop extends Droppable {
     this.requiredItemId,
     this.altItemId,
     this.realms = const {},
+    this.gameModeIds = const {},
   });
 
   final MelvorId itemId;
@@ -295,6 +296,15 @@ class RareDrop extends Droppable {
 
   /// Whether an action in [realm] rolls this drop.
   bool dropsIn(Realm realm) => realms.isEmpty || realms.contains(realm);
+
+  /// The game modes the drop happens in; empty means every mode
+  /// (`RareSkillDrop.gamemodes`, such as Ancient Relics' Lesser Relics).
+  final Set<MelvorId> gameModeIds;
+
+  /// Whether the drop happens in the game mode [gameModeId]
+  /// (`Skill.rollForRareDrops` skips drops for other modes).
+  bool happensIn(MelvorId gameModeId) =>
+      gameModeIds.isEmpty || gameModeIds.contains(gameModeId);
 
   /// Item dropped instead of [itemId] while the `allowSignetDrops` modifier
   /// is active (the Gold Topaz Ring becomes a Signet Ring half), or null.
