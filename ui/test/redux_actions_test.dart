@@ -2083,8 +2083,19 @@ void main() {
         standardModifiers: const [
           AstrologyModifier(
             type: AstrologyModifierType.standard,
-            modifierKey: 'skillXP',
-            skills: [MelvorId('melvorD:Woodcutting')],
+            modifiers: ModifierDataSet([
+              ModifierData(
+                name: 'skillXP',
+                entries: [
+                  ModifierEntry(
+                    value: 1,
+                    scope: ModifierScope(
+                      skillId: MelvorId('melvorD:Woodcutting'),
+                    ),
+                  ),
+                ],
+              ),
+            ]),
             maxCount: 5,
             costs: [10, 20, 30, 40, 50],
             unlockMasteryLevel: 1,
@@ -2093,8 +2104,19 @@ void main() {
         uniqueModifiers: const [
           AstrologyModifier(
             type: AstrologyModifierType.unique,
-            modifierKey: 'masteryXP',
-            skills: [MelvorId('melvorD:Woodcutting')],
+            modifiers: ModifierDataSet([
+              ModifierData(
+                name: 'masteryXP',
+                entries: [
+                  ModifierEntry(
+                    value: 1,
+                    scope: ModifierScope(
+                      skillId: MelvorId('melvorD:Woodcutting'),
+                    ),
+                  ),
+                ],
+              ),
+            ]),
             maxCount: 3,
             costs: [5, 10, 15],
             unlockMasteryLevel: 1,

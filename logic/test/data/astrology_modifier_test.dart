@@ -1,8 +1,51 @@
-import 'package:logic/src/data/actions.dart';
-import 'package:logic/src/types/modifier_metadata.dart';
+import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 void main() {
+  // Astrology.addAstroModProvidedStats: a purchase adds the data's whole
+  // stats object (every stat, value and scope), n purchases n times over.
+  group('constellation modifiers from data', () {
+    late AstrologyAction iridan;
+    late AstrologyAction deedree;
+
+    setUpAll(() async {
+      final registries = await loadCachedRegistries();
+      AstrologyAction byName(String name) =>
+          registries.astrology.actions.firstWhere((a) => a.name == name);
+      iridan = byName('Iridan');
+      deedree = byName('Deedree');
+    });
+
+    ModifierEntry entry(ModifierDataSet set, String name) =>
+        set.byName(name)!.entries.single;
+
+    test('keeps every stat of a purchase', () {
+      final mod = iridan.standardModifiers[0].modifiersAt(2);
+      expect(entry(mod, 'skillXP').value, 2);
+      expect(entry(mod, 'skillXP').scope?.skillId, Skill.attack.id);
+      expect(entry(mod, 'accuracyRating').value, 2);
+    });
+
+    test('keeps the per-purchase value and its sign', () {
+      final interval = iridan.uniqueModifiers[1].modifiersAt(3);
+      expect(entry(interval, 'skillInterval').value, -3);
+      expect(
+        entry(interval, 'skillInterval').scope?.skillId,
+        Skill.smithing.id,
+      );
+    });
+
+    test('keeps item scopes', () {
+      final nest = entry(
+        deedree.uniqueModifiers[0].modifiersAt(1),
+        'randomProductChance',
+      );
+      expect(nest.scope?.skillId, Skill.woodcutting.id);
+      expect(nest.scope?.itemId, const MelvorId('melvorD:Bird_Nest'));
+    });
+  });
+
   group('AstrologyModifier.formatDescriptionLines', () {
     test('shows current total at different levels', () {
       final registry = ModifierMetadataRegistry(const [
@@ -24,8 +67,7 @@ void main() {
 
       final modifier = AstrologyModifier(
         type: AstrologyModifierType.standard,
-        modifierKey: 'skillXP',
-        skills: [Skill.woodcutting.id],
+        modifiers: _perLevel('skillXP', [Skill.woodcutting.id]),
         maxCount: 5,
         costs: const [1, 2, 3, 4, 5],
         unlockMasteryLevel: 1,
@@ -64,8 +106,10 @@ void main() {
 
       final modifier = AstrologyModifier(
         type: AstrologyModifierType.standard,
-        modifierKey: 'skillXP',
-        skills: [Skill.woodcutting.id, Skill.fishing.id],
+        modifiers: _perLevel('skillXP', [
+          Skill.woodcutting.id,
+          Skill.fishing.id,
+        ]),
         maxCount: 5,
         costs: const [1, 2, 3, 4, 5],
         unlockMasteryLevel: 1,
@@ -92,12 +136,11 @@ void main() {
         ),
       ]);
 
-      const modifier = AstrologyModifier(
+      final modifier = AstrologyModifier(
         type: AstrologyModifierType.unique,
-        modifierKey: 'globalXP',
-        skills: [],
+        modifiers: _perLevel('globalXP'),
         maxCount: 3,
-        costs: [10, 20, 30],
+        costs: const [10, 20, 30],
         unlockMasteryLevel: 1,
       );
 
@@ -128,8 +171,7 @@ void main() {
 
       final modifier = AstrologyModifier(
         type: AstrologyModifierType.standard,
-        modifierKey: 'skillXP',
-        skills: [Skill.woodcutting.id],
+        modifiers: _perLevel('skillXP', [Skill.woodcutting.id]),
         maxCount: 5,
         costs: const [1, 2, 3, 4, 5],
         unlockMasteryLevel: 1,
@@ -141,12 +183,11 @@ void main() {
     test('uses fallback for unknown modifier', () {
       const registry = ModifierMetadataRegistry.empty();
 
-      const modifier = AstrologyModifier(
+      final modifier = AstrologyModifier(
         type: AstrologyModifierType.standard,
-        modifierKey: 'unknownModifier',
-        skills: [],
+        modifiers: _perLevel('unknownModifier'),
         maxCount: 2,
-        costs: [5, 10],
+        costs: const [5, 10],
         unlockMasteryLevel: 1,
       );
 
@@ -156,12 +197,11 @@ void main() {
 
   group('AstrologyModifier.costForLevel', () {
     test('returns first cost at level 0', () {
-      const modifier = AstrologyModifier(
+      final modifier = AstrologyModifier(
         type: AstrologyModifierType.standard,
-        modifierKey: 'test',
-        skills: [],
+        modifiers: _perLevel('test'),
         maxCount: 3,
-        costs: [10, 20, 30],
+        costs: const [10, 20, 30],
         unlockMasteryLevel: 1,
       );
 
@@ -169,12 +209,11 @@ void main() {
     });
 
     test('returns correct cost at each level', () {
-      const modifier = AstrologyModifier(
+      final modifier = AstrologyModifier(
         type: AstrologyModifierType.standard,
-        modifierKey: 'test',
-        skills: [],
+        modifiers: _perLevel('test'),
         maxCount: 5,
-        costs: [5, 15, 30, 50, 75],
+        costs: const [5, 15, 30, 50, 75],
         unlockMasteryLevel: 1,
       );
 
@@ -186,12 +225,11 @@ void main() {
     });
 
     test('returns null when at max level', () {
-      const modifier = AstrologyModifier(
+      final modifier = AstrologyModifier(
         type: AstrologyModifierType.standard,
-        modifierKey: 'test',
-        skills: [],
+        modifiers: _perLevel('test'),
         maxCount: 3,
-        costs: [10, 20, 30],
+        costs: const [10, 20, 30],
         unlockMasteryLevel: 1,
       );
 
@@ -199,12 +237,11 @@ void main() {
     });
 
     test('returns null when beyond max level', () {
-      const modifier = AstrologyModifier(
+      final modifier = AstrologyModifier(
         type: AstrologyModifierType.standard,
-        modifierKey: 'test',
-        skills: [],
+        modifiers: _perLevel('test'),
         maxCount: 2,
-        costs: [10, 20],
+        costs: const [10, 20],
         unlockMasteryLevel: 1,
       );
 
@@ -213,3 +250,18 @@ void main() {
     });
   });
 }
+
+/// One purchase's worth of [name]: +1 for each of [skills], or +1 for all.
+ModifierDataSet _perLevel(String name, [List<MelvorId> skills = const []]) =>
+    ModifierDataSet([
+      ModifierData(
+        name: name,
+        entries: [
+          if (skills.isEmpty)
+            const ModifierEntry(value: 1)
+          else
+            for (final skill in skills)
+              ModifierEntry(value: 1, scope: ModifierScope(skillId: skill)),
+        ],
+      ),
+    ]);

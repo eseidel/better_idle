@@ -1511,8 +1511,7 @@ void main() {
         standardModifiers: [
           AstrologyModifier(
             type: AstrologyModifierType.standard,
-            modifierKey: 'skillXP',
-            skills: [Skill.woodcutting.id],
+            modifiers: _perLevel('skillXP', [Skill.woodcutting.id]),
             maxCount: 5,
             costs: const [10, 20, 30, 40, 50],
             unlockMasteryLevel: 1,
@@ -1567,13 +1566,12 @@ void main() {
         xp: 10,
         media: 'test.png',
         skillIds: const [],
-        standardModifiers: const [
+        standardModifiers: [
           AstrologyModifier(
             type: AstrologyModifierType.standard,
-            modifierKey: 'skillXP',
-            skills: [], // Global - applies to all skills
+            modifiers: _perLevel('skillXP'),
             maxCount: 3,
-            costs: [100, 200, 300],
+            costs: const [100, 200, 300],
             unlockMasteryLevel: 1,
           ),
         ],
@@ -1623,8 +1621,10 @@ void main() {
         standardModifiers: [
           AstrologyModifier(
             type: AstrologyModifierType.standard,
-            modifierKey: 'skillXP',
-            skills: [Skill.woodcutting.id, Skill.farming.id],
+            modifiers: _perLevel('skillXP', [
+              Skill.woodcutting.id,
+              Skill.farming.id,
+            ]),
             maxCount: 5,
             costs: const [10, 20, 30, 40, 50],
             unlockMasteryLevel: 1,
@@ -1667,3 +1667,18 @@ void main() {
     });
   });
 }
+
+/// One purchase's worth of [name]: +1 for each of [skills], or +1 for all.
+ModifierDataSet _perLevel(String name, [List<MelvorId> skills = const []]) =>
+    ModifierDataSet([
+      ModifierData(
+        name: name,
+        entries: [
+          if (skills.isEmpty)
+            const ModifierEntry(value: 1)
+          else
+            for (final skill in skills)
+              ModifierEntry(value: 1, scope: ModifierScope(skillId: skill)),
+        ],
+      ),
+    ]);

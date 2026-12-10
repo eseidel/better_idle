@@ -112,19 +112,23 @@ void main() {
   });
 
   group('astrology', () {
-    final enemyModifier = AstrologyModifier.fromJson(const {
-      'enemyModifiers': {
-        'flatResistance': [
-          {'damageTypeID': 'melvorD:Normal', 'value': -1},
-        ],
+    final enemyModifier = AstrologyModifier.fromJson(
+      const {
+        'enemyModifiers': {
+          'flatResistance': [
+            {'damageTypeID': 'melvorD:Normal', 'value': -1},
+          ],
+        },
+        'maxCount': 5,
+        'costs': [1, 2, 3, 4, 5],
       },
-      'maxCount': 5,
-      'costs': [1, 2, 3, 4, 5],
-    }, AstrologyModifierType.unique);
+      AstrologyModifierType.unique,
+      namespace: 'melvorTotH',
+    );
 
     test('parses enemy modifiers as enemy-targeting', () {
       expect(enemyModifier.targetsEnemy, isTrue);
-      expect(enemyModifier.modifierKey, 'flatResistance');
+      expect(enemyModifier.modifiers.modifiers.single.name, 'flatResistance');
     });
 
     test('does not apply enemy modifiers to the player', () {
