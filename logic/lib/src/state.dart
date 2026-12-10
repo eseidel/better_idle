@@ -2110,14 +2110,38 @@ class GlobalState {
             summoning.markLevel(familiar.productId) >= markPetMarkLevel,
       );
 
+  /// Modifiers from equipment, shop, potions and the rest, without an active
+  /// synergy or area effect. For rules those two depend on, so they don't
+  /// recurse into themselves.
+  ModifierProvider _baseModifierProvider() => ModifierProvider(
+    registries: registries,
+    table: modifierTable,
+    equipment: equipment,
+    selectedPotions: selectedPotions,
+    potionChargesUsed: potionChargesUsed,
+    inventory: inventory,
+    actionStateGetter: actionState,
+    skillStateGetter: skillState,
+    agility: agility,
+    activeSynergy: null,
+  );
+
+  /// Whether the synergy between familiars [a] and [b] is unlocked
+  /// (Melvor: `Summoning.isSynergyUnlocked`): each familiar's mark level must
+  /// exceed the other's tier, so a tier 1 pair unlocks at mark level 2 and a
+  /// tier 3 partner needs level 4. `unlockAllSummoningSynergies` unlocks
+  /// every pair.
+  bool isSynergyUnlocked(SummoningAction a, SummoningAction b) {
+    if (_baseModifierProvider().getModifier('unlockAllSummoningSynergies') >
+        0) {
+      return true;
+    }
+    return a.tier < summoning.markLevel(b.productId) &&
+        b.tier < summoning.markLevel(a.productId);
+  }
+
   /// Returns the active synergy if both summon slots have tablets equipped,
-  /// both familiars have mark level >= 3, and a synergy exists for the pair.
-  ///
-  /// Returns null if:
-  /// - Either summon slot is empty
-  /// - Either item is not a summoning tablet
-  /// - Either familiar has mark level < 3
-  /// - No synergy exists for the pair of familiars
+  /// a synergy exists for the pair and it is unlocked ([isSynergyUnlocked]).
   SummoningSynergy? getActiveSynergy() => _getActiveSynergy();
 
   SummoningSynergy? _getActiveSynergy() {
@@ -2133,11 +2157,7 @@ class GlobalState {
     final action2 = registries.summoning.actionForTablet(tablet2.id);
     if (action1 == null || action2 == null) return null;
 
-    // Both familiars must have mark level >= 3
-    if (summoning.markLevel(action1.productId) < 3) return null;
-    if (summoning.markLevel(action2.productId) < 3) return null;
-
-    // Look up synergy for this pair
+    if (!isSynergyUnlocked(action1, action2)) return null;
     return registries.summoningSynergies.findSynergy(
       action1.summonId,
       action2.summonId,
@@ -2221,20 +2241,8 @@ class GlobalState {
     if (effect == null || effect.isEmpty) return null;
 
     // Compute negation from equipment/shop/etc (without area effect itself).
-    final baseProvider = ModifierProvider(
-      registries: registries,
-      table: modifierTable,
-      equipment: equipment,
-      selectedPotions: selectedPotions,
-      potionChargesUsed: potionChargesUsed,
-      inventory: inventory,
-      actionStateGetter: actionState,
-      skillStateGetter: skillState,
-      agility: agility,
-      activeSynergy: null,
-    );
     final magnitude = effect.magnitudeAfter(
-      baseProvider.flatSlayerAreaEffectNegation,
+      _baseModifierProvider().flatSlayerAreaEffectNegation,
     );
     if (magnitude == 0) return null;
     return (area: area, effect: effect, magnitude: magnitude);
