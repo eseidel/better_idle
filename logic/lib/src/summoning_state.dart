@@ -17,6 +17,17 @@ int markLevelForCount(int marks) {
   return 0;
 }
 
+/// How much an equipped familiar raises the chance of finding its own mark
+/// (Melvor: `Summoning.getChanceForMark`): 2.5x in a skill with mastery,
+/// 2x in one without (combat, Hitpoints), 1x when it isn't equipped.
+double familiarMarkChanceModifier({
+  required bool familiarEquipped,
+  required bool skillHasMastery,
+}) {
+  if (!familiarEquipped) return 1;
+  return skillHasMastery ? 2.5 : 2;
+}
+
 /// Calculates the chance of discovering a summoning mark.
 ///
 /// Formula: (actionTimeSeconds / ((tier + 1)² × 200)) × equipmentModifier

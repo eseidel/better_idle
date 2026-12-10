@@ -1267,15 +1267,9 @@ void _rollMarkDiscovery(
   // Get player's summoning level
   final summoningLevel = state.skillState(Skill.summoning).skillLevel;
 
-  // Calculate action time in seconds (use average of min/max duration)
-  final avgDurationMs =
-      (action.minDuration.inMilliseconds + action.maxDuration.inMilliseconds) /
-      2;
-  final actionTimeSeconds = avgDurationMs / 1000.0;
-
-  // TODO(eseidel): Calculate equipment modifier based on equipped familiars
-  // 2.5× for non-combat skills with familiar equipped, 2× for combat
-  const equipmentModifier = 1.0;
+  // Melvor rolls marks with the skill's masteryModifiedInterval, the same
+  // interval the mastery XP formula charges (skill.js addCommonRewards).
+  final actionTimeSeconds = action.masteryActionTime;
 
   for (final familiar in familiars) {
     // Check if player has required summoning level
@@ -1284,11 +1278,13 @@ void _rollMarkDiscovery(
     // Check if mark discovery is blocked for this familiar
     if (state.summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
 
-    // Calculate discovery chance
     final chance = markDiscoveryChance(
       actionTimeSeconds: actionTimeSeconds,
       tier: familiar.tier,
-      equipmentModifier: equipmentModifier,
+      equipmentModifier: familiarMarkChanceModifier(
+        familiarEquipped: state.equipment.hasItemEquipped(familiar.productId),
+        skillHasMastery: action.skill.hasMastery,
+      ),
     );
 
     // Roll for discovery
