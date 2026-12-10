@@ -467,6 +467,37 @@ void main() {
     });
   });
 
+  group('melee accuracy', () {
+    // Bronze Sword: stab 9, slash 2, block 1.
+    int accuracyWith(AttackStyle style) {
+      final sword = testItems.byName('Bronze Sword');
+      final state = GlobalState.test(
+        testRegistries,
+        attackStyle: style,
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {EquipmentSlot.weapon: sword},
+        ),
+      );
+      return testCombatStats(state).accuracy;
+    }
+
+    // Player.getAccuracyValues uses only the bonus for the style in use:
+    // (Attack 1 + 9) * (bonus + 64).
+    test('stab uses the stab attack bonus', () {
+      expect(accuracyWith(AttackStyle.stab), 10 * (9 + 64));
+    });
+
+    test('slash uses the slash attack bonus', () {
+      expect(accuracyWith(AttackStyle.slash), 10 * (2 + 64));
+    });
+
+    test('block uses the block attack bonus', () {
+      expect(accuracyWith(AttackStyle.block), 10 * (1 + 64));
+    });
+  });
+
   group('AttackStyle', () {
     test('can be serialized and deserialized', () {
       for (final style in AttackStyle.values) {
