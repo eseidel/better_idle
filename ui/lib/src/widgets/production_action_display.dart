@@ -42,7 +42,6 @@ class ProductionActionDisplay extends StatelessWidget {
     this.effectText,
     this.showInputShopBadge = false,
     this.onInputItemTap,
-    this.currencyCosts = CurrencyCosts.empty,
     super.key,
   });
 
@@ -64,10 +63,6 @@ class ProductionActionDisplay extends StatelessWidget {
   /// Optional callback when an input item is tapped
   /// (e.g., for purchase dialog).
   final void Function(Item item)? onInputItemTap;
-
-  /// Currency costs (e.g. GP) charged each time the action completes.
-  /// Rendered as an additional "Cost:" row below "Requires:" when non-empty.
-  final CurrencyCosts currencyCosts;
 
   bool get _isUnlocked =>
       skillLevel == null || skillLevel! >= action.unlockLevel;
@@ -164,8 +159,8 @@ class ProductionActionDisplay extends StatelessWidget {
           _buildRequiresHaveRow(context, inputs),
           const SizedBox(height: 12),
 
-          if (currencyCosts.isNotEmpty) ...[
-            _buildCostRow(state),
+          if (state.effectiveCurrencyCosts(action).isNotEmpty) ...[
+            _buildCostRow(state, state.effectiveCurrencyCosts(action)),
             const SizedBox(height: 12),
           ],
 
@@ -317,7 +312,9 @@ class ProductionActionDisplay extends StatelessWidget {
     );
   }
 
-  Widget _buildCostRow(GlobalState state) {
+  /// Currency (e.g. GP) charged each time the action completes, shown as a
+  /// "Cost:" row below "Requires:".
+  Widget _buildCostRow(GlobalState state, CurrencyCosts currencyCosts) {
     final canAffordCosts = {
       for (final cost in currencyCosts.costs)
         cost.currency: state.currency(cost.currency) >= cost.amount,

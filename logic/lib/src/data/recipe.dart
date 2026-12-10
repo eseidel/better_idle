@@ -1,10 +1,13 @@
 import 'package:logic/src/action_state.dart';
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
-/// The items an action consumes and produces per completion.
+/// The items and currency an action consumes, and the items it produces, per
+/// completion.
 ///
-/// A recipe is the only place inputs, outputs and alternative costs live.
+/// A recipe is the only place inputs, outputs, currency costs and alternative
+/// costs live.
 /// Actions with nothing to consume or produce (Astrology) use [Recipe.none].
 ///
 /// These are base quantities: cost reduction, doubling and other modifiers
@@ -15,6 +18,7 @@ class Recipe {
     this.inputs = const {},
     this.outputs = const {},
     this.alternatives,
+    this.currencyCosts = CurrencyCosts.empty,
   });
 
   /// A recipe with no inputs and no outputs.
@@ -30,11 +34,19 @@ class Recipe {
   /// the player picks one, and it replaces [inputs].
   final List<AlternativeRecipe>? alternatives;
 
+  /// Currency (GP, Slayer Coins) consumed per completion alongside the item
+  /// inputs (Melvor's recipe `currencyCosts`). Preservation keeps it too.
+  final CurrencyCosts currencyCosts;
+
   /// Whether the player has alternative input sets to choose from.
   bool get hasAlternatives => alternatives != null && alternatives!.isNotEmpty;
 
   /// Whether this recipe neither consumes nor produces anything.
-  bool get isEmpty => inputs.isEmpty && outputs.isEmpty && !hasAlternatives;
+  bool get isEmpty =>
+      inputs.isEmpty &&
+      outputs.isEmpty &&
+      !hasAlternatives &&
+      currencyCosts.isEmpty;
 
   AlternativeRecipe _alternative(int index) =>
       alternatives![index.clamp(0, alternatives!.length - 1)];

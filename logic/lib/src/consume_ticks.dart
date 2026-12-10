@@ -1359,6 +1359,11 @@ bool completeAction(
         ..removeInventory(ItemStack(item, count: requirement.value))
         ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
     }
+    // Melvor's CraftingSkill.action consumes the currency costs with the
+    // items, so a preserved action keeps both.
+    for (final cost in builder.state.effectiveCurrencyCosts(action).costs) {
+      builder.addCurrency(cost.currency, -cost.amount);
+    }
   }
 
   // Roll drops with doubling applied (using recipe for output multiplier)
@@ -1406,12 +1411,8 @@ bool completeAction(
 
   // Mark tablet as crafted when completing a summoning action
   // This unblocks further mark discovery for that familiar.
-  // Currency costs (e.g. GP) are charged regardless of preservation.
   if (action is SummoningAction) {
     builder.markTabletCrafted(action.productId);
-    for (final cost in action.currencyCosts.costs) {
-      builder.addCurrency(cost.currency, -cost.amount);
-    }
   }
 
   // Apply mining swing damage/depletion. Depletion does not short-circuit
