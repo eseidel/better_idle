@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/firemaking_oil_card.dart';
 import 'package:ui/src/widgets/action_display_parts.dart';
 import 'package:ui/src/widgets/action_grid.dart';
 import 'package:ui/src/widgets/cached_image.dart';
@@ -95,6 +96,12 @@ class _FiremakingPageState extends State<FiremakingPage> {
                     constraints: const BoxConstraints(maxWidth: 500),
                     child: _BonfireCard(action: selectedAction),
                   ),
+                  // Every oil's effect is for abyssal logs.
+                  if (realm == Realm.abyssal || state.firemakingOil.isOiling)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 500),
+                      child: const FiremakingOilCard(),
+                    ),
                 ],
               ),
             ],
