@@ -1,0 +1,209 @@
+import 'dart:convert';
+
+import 'package:logic/logic.dart';
+import 'package:test/test.dart';
+
+import '../test_helper.dart';
+
+void main() {
+  late Item normalLogs;
+  late Item oakLogs;
+  late Item lobster;
+
+  setUpAll(() async {
+    await loadTestRegistries();
+    normalLogs = testItems.byName('Normal Logs');
+    oakLogs = testItems.byName('Oak Logs');
+    lobster = testItems.byName('Lobster');
+  });
+
+  GlobalState stateWith(List<ItemStack> stacks) => GlobalState.test(
+    testRegistries,
+    inventory: Inventory.fromItems(testItems, stacks),
+  );
+
+  group('BankTabs', () {
+    test('starts with one tab and everything in it', () {
+      const tabs = BankTabs.empty();
+      expect(tabs.tabCount, 1);
+      expect(tabs.tabOf(normalLogs.id), 0);
+    });
+
+    test('addTab stops at maxTabs', () {
+      var tabs = const BankTabs(tabCount: BankTabs.maxTabs - 1);
+      tabs = tabs.addTab();
+      expect(tabs.tabCount, BankTabs.maxTabs);
+      expect(tabs.addTab().tabCount, BankTabs.maxTabs);
+    });
+
+    test('moveItems ignores out of range tabs and tab 0 clears entry', () {
+      var tabs = const BankTabs(tabCount: 2).moveItems([normalLogs.id], 1);
+      expect(tabs.tabOf(normalLogs.id), 1);
+      expect(tabs.moveItems([normalLogs.id], 5).tabOf(normalLogs.id), 1);
+      tabs = tabs.moveItems([normalLogs.id], 0);
+      expect(tabs.itemTabs, isEmpty);
+    });
+
+    test('removeTab sends items home and shifts later tabs', () {
+      final tabs = const BankTabs(
+        tabCount: 3,
+      ).moveItems([normalLogs.id], 1).moveItems([oakLogs.id], 2).removeTab(1);
+      expect(tabs.tabCount, 2);
+      expect(tabs.tabOf(normalLogs.id), 0);
+      expect(tabs.tabOf(oakLogs.id), 1);
+      expect(tabs.removeTab(0).tabCount, 2);
+    });
+
+    test('moveTab reorders tabs and their items but never tab 0', () {
+      final tabs = const BankTabs(tabCount: 4)
+          .moveItems([normalLogs.id], 1)
+          .moveItems([oakLogs.id], 2)
+          .moveItems([lobster.id], 3)
+          .moveTab(1, 3);
+      expect(tabs.tabOf(normalLogs.id), 3);
+      expect(tabs.tabOf(oakLogs.id), 1);
+      expect(tabs.tabOf(lobster.id), 2);
+      expect(tabs.moveTab(0, 2), same(tabs));
+      expect(tabs.moveTab(2, 0), same(tabs));
+    });
+
+    test('selected tab is remembered and follows tab changes', () {
+      var tabs = const BankTabs(tabCount: 4).select(2);
+      expect(tabs.selectedTab, 2);
+      expect(tabs.select(9).selectedTab, 2);
+      expect(tabs.moveTab(2, 3).selectedTab, 3);
+      expect(tabs.removeTab(1).selectedTab, 1);
+      tabs = tabs.removeTab(2);
+      expect(tabs.selectedTab, 0);
+      final json = const BankTabs(tabCount: 3).select(2).toJson();
+      expect(BankTabs.fromJson(json).selectedTab, 2);
+    });
+
+    test('JSON round trip', () {
+      final tabs = const BankTabs(
+        tabCount: 3,
+      ).moveItems([normalLogs.id], 2).setLocked([oakLogs.id], locked: true);
+      final copy = BankTabs.fromJson(
+        jsonDecode(jsonEncode(tabs.toJson())) as Map<String, dynamic>,
+      );
+      expect(copy.tabCount, 3);
+      expect(copy.tabOf(normalLogs.id), 2);
+      expect(copy.isLocked(oakLogs.id), isTrue);
+      expect(BankTabs.maybeFromJson(null), isNull);
+    });
+  });
+
+  group('GlobalState bank tabs', () {
+    test('survive a GlobalState JSON round trip', () {
+      var state = stateWith([ItemStack(normalLogs, count: 3)]);
+      state = state
+          .addBankTab()
+          .moveItemsToBankTab([normalLogs], 1)
+          .setItemsLocked([normalLogs], locked: true);
+      final restored = GlobalState.fromJson(
+        testRegistries,
+        jsonDecode(jsonEncode(state.toJson())) as Map<String, dynamic>,
+      );
+      expect(restored.bankTabs.tabCount, 2);
+      expect(restored.bankTabs.tabOf(normalLogs.id), 1);
+      expect(restored.bankTabs.isLocked(normalLogs.id), isTrue);
+    });
+
+    test('new items land in their remembered tab', () {
+      var state = stateWith([
+        ItemStack(oakLogs, count: 1),
+        ItemStack(normalLogs, count: 1),
+      ]).addBankTab().moveItemsToBankTab([normalLogs], 1);
+      expect(state.stacksInTab(0).map((s) => s.item), [oakLogs]);
+      expect(state.stacksInTab(1).map((s) => s.item), [normalLogs]);
+
+      // Sell out and restock: it returns to tab 1.
+      state = state.sellItem(ItemStack(normalLogs, count: 1));
+      expect(state.stacksInTab(1), isEmpty);
+      state = state.copyWith(
+        inventory: state.inventory.adding(ItemStack(normalLogs, count: 2)),
+      );
+      expect(state.stacksInTab(1).single.count, 2);
+    });
+
+    test('default sort order applies within a tab', () {
+      var state = stateWith([
+        ItemStack(oakLogs, count: 1),
+        ItemStack(normalLogs, count: 1),
+      ]).addBankTab().moveItemsToBankTab([oakLogs, normalLogs], 1);
+      state = state.sortInventory();
+      final names = state.stacksInTab(1).map((s) => s.item.name).toList();
+      expect(names, ['Normal Logs', 'Oak Logs']);
+    });
+
+    test('moving an item that is not banked does nothing', () {
+      final state = stateWith([]).addBankTab().moveItemsToBankTab([lobster], 1);
+      expect(state.bankTabs.itemTabs, isEmpty);
+    });
+
+    test('locked items cannot be sold, singly or in bulk', () {
+      var state = stateWith([
+        ItemStack(normalLogs, count: 5),
+        ItemStack(oakLogs, count: 5),
+      ]).setItemsLocked([normalLogs], locked: true);
+
+      final single = state.sellItem(ItemStack(normalLogs, count: 5));
+      expect(single.inventory.countOfItem(normalLogs), 5);
+      expect(single.gp, state.gp);
+
+      final bulk = state.sellItems([
+        ItemStack(normalLogs, count: 5),
+        ItemStack(oakLogs, count: 5),
+      ]);
+      expect(bulk.inventory.countOfItem(normalLogs), 5);
+      expect(bulk.inventory.countOfItem(oakLogs), 0);
+      expect(bulk.gp, state.gp + oakLogs.sellsFor * 5);
+
+      state = state.setItemsLocked([normalLogs], locked: false);
+      final unlockedSale = state.sellItem(ItemStack(normalLogs, count: 5));
+      expect(unlockedSale.inventory.countOfItem(normalLogs), 0);
+    });
+
+    test('sellUnlockedInTab only sells unlocked items of that tab', () {
+      final state =
+          stateWith([
+            ItemStack(normalLogs, count: 2),
+            ItemStack(oakLogs, count: 2),
+            ItemStack(lobster, count: 2),
+          ]).addBankTab().moveItemsToBankTab([lobster], 1).setItemsLocked([
+            oakLogs,
+          ], locked: true);
+      expect(state.unlockedStacksInTab(0).map((s) => s.item), [normalLogs]);
+      final sold = state.sellUnlockedInTab(0);
+      expect(sold.inventory.countOfItem(normalLogs), 0);
+      expect(sold.inventory.countOfItem(oakLogs), 2);
+      expect(sold.inventory.countOfItem(lobster), 2);
+    });
+
+    test('lock and unlock a whole tab or the whole bank', () {
+      var state = stateWith([
+        ItemStack(normalLogs, count: 1),
+        ItemStack(lobster, count: 1),
+      ]).addBankTab().moveItemsToBankTab([lobster], 1);
+      state = state.setTabLocked(1, locked: true);
+      expect(state.bankTabs.isLocked(lobster.id), isTrue);
+      expect(state.bankTabs.isLocked(normalLogs.id), isFalse);
+      state = state.setAllItemsLocked(locked: true);
+      expect(state.bankTabs.isLocked(normalLogs.id), isTrue);
+      state = state.setAllItemsLocked(locked: false);
+      expect(state.bankTabs.lockedItems, isEmpty);
+    });
+
+    test('removeBankTab and moveBankTab go through state', () {
+      var state = stateWith([ItemStack(lobster, count: 1)])
+          .addBankTab()
+          .addBankTab()
+          .moveItemsToBankTab([lobster], 1)
+          .moveBankTab(1, 2);
+      expect(state.bankTabs.tabOf(lobster.id), 2);
+      state = state.removeBankTab(2);
+      expect(state.bankTabs.tabCount, 2);
+      expect(state.stacksInTab(0).single.item, lobster);
+    });
+  });
+}

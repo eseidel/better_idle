@@ -26,6 +26,7 @@ import 'package:logic/src/summoning_state.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_state.dart';
 import 'package:logic/src/township_update.dart';
+import 'package:logic/src/types/bank_tabs.dart';
 import 'package:logic/src/types/drop.dart' show MasteryTokenDrop;
 import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -341,6 +342,7 @@ class GlobalState {
     this.stunned = const StunnedState.fresh(),
     this.attackStyle = AttackStyle.stab,
     this.readItems = const <MelvorId>{},
+    this.bankTabs = const BankTabs.empty(),
     this.agility = const AgilityState.empty(),
     this.cooking = const CookingState.empty(),
     this.summoning = const SummoningState.empty(),
@@ -415,6 +417,7 @@ class GlobalState {
     Map<Skill, MelvorId> selectedSkillActions = const {},
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
+    BankTabs bankTabs = const BankTabs.empty(),
   }) {
     // Support both gp parameter (for existing tests) and currencies map
     final currenciesMap = currencies ?? (gp > 0 ? {Currency.gp: gp} : const {});
@@ -452,6 +455,7 @@ class GlobalState {
       selectedSkillActions: selectedSkillActions,
       readItems: readItems,
       statistics: statistics,
+      bankTabs: bankTabs,
     );
   }
 
@@ -538,10 +542,12 @@ class GlobalState {
           _astrologyFromJson(json['astrology']) ?? const AstrologyState.empty(),
       selectedSkillActions = _selectedSkillActionsFromJson(json),
       readItems = _readItemsFromJson(json),
-      unlockedPets = _unlockedPetsFromJson(json),
       statistics =
           Statistics.maybeFromJson(json['statistics']) ??
-          const Statistics.empty();
+          const Statistics.empty(),
+      bankTabs =
+          BankTabs.maybeFromJson(json['bankTabs']) ?? const BankTabs.empty(),
+      unlockedPets = _unlockedPetsFromJson(json);
 
   /// Parses activeActivity from JSON.
   static ActiveActivity? _parseActiveActivity(Map<String, dynamic> json) {
@@ -725,6 +731,7 @@ class GlobalState {
       ),
       'readItems': readItems.map((e) => e.toJson()).toList(),
       'statistics': statistics.toJson(),
+      'bankTabs': bankTabs.toJson(),
     };
   }
 
@@ -911,6 +918,9 @@ class GlobalState {
 
   /// Whether the player has ever found [itemId] (Melvor's item log).
   bool hasFoundItem(MelvorId itemId) => inventory.hasEverAcquired(itemId);
+
+  /// Bank tab layout and item locks.
+  final BankTabs bankTabs;
 
   /// The player's health state.
   final HealthState health;
@@ -2325,7 +2335,10 @@ class GlobalState {
     return copyWith(actionStates: newActionStates);
   }
 
+  /// Sells [stack]. Locked items are never sold (Melvor hides the sell
+  /// controls for locked items and skips them in bulk sales).
   GlobalState sellItem(ItemStack stack) {
+    if (bankTabs.isLocked(stack.item.id)) return this;
     final newInventory = inventory.removing(stack);
     return addCurrency(
       Currency.gp,
@@ -3778,6 +3791,57 @@ class GlobalState {
   // Batch Operations
   // =========================================================================
 
+  /// The stacks in bank tab [tab], in inventory order (so the default bank sort
+  /// order applies within a tab).
+  List<ItemStack> stacksInTab(int tab) => inventory.items
+      .where((stack) => bankTabs.tabOf(stack.item.id) == tab)
+      .toList();
+
+  /// The unlocked stacks in [tab]; what "sell all unlocked" would sell.
+  /// Melvor `sellUnlockedItemsOnClick`.
+  List<ItemStack> unlockedStacksInTab(int tab) => stacksInTab(
+    tab,
+  ).where((stack) => !bankTabs.isLocked(stack.item.id)).toList();
+
+  /// Sells every unlocked item in bank tab [tab].
+  GlobalState sellUnlockedInTab(int tab) => sellItems(unlockedStacksInTab(tab));
+
+  /// Remembers which bank tab is being viewed.
+  GlobalState selectBankTab(int tab) =>
+      copyWith(bankTabs: bankTabs.select(tab));
+
+  /// Adds a bank tab.
+  GlobalState addBankTab() => copyWith(bankTabs: bankTabs.addTab());
+
+  /// Removes bank tab [index], moving its items to the first tab.
+  GlobalState removeBankTab(int index) =>
+      copyWith(bankTabs: bankTabs.removeTab(index));
+
+  /// Reorders bank tabs.
+  GlobalState moveBankTab(int from, int to) =>
+      copyWith(bankTabs: bankTabs.moveTab(from, to));
+
+  /// Moves the banked [items] to bank tab [tab]. The tab is remembered, so
+  /// restocked items land back there (Melvor `defaultItemTabs`).
+  GlobalState moveItemsToBankTab(Iterable<Item> items, int tab) {
+    final banked = items.where((i) => inventory.countOfItem(i) > 0);
+    return copyWith(bankTabs: bankTabs.moveItems(banked.map((i) => i.id), tab));
+  }
+
+  /// Locks or unlocks [items] (Melvor `toggleItemLock`).
+  GlobalState setItemsLocked(Iterable<Item> items, {required bool locked}) =>
+      copyWith(
+        bankTabs: bankTabs.setLocked(items.map((i) => i.id), locked: locked),
+      );
+
+  /// Locks or unlocks every item in [tab] (Melvor `setLockOfSelectedTab`).
+  GlobalState setTabLocked(int tab, {required bool locked}) =>
+      setItemsLocked(stacksInTab(tab).map((s) => s.item), locked: locked);
+
+  /// Locks or unlocks everything in the bank (Melvor `setLockOfAllItems`).
+  GlobalState setAllItemsLocked({required bool locked}) =>
+      setItemsLocked(inventory.items.map((s) => s.item), locked: locked);
+
   /// Sells multiple item stacks at once.
   GlobalState sellItems(List<ItemStack> stacks) {
     var newState = this;
@@ -4091,6 +4155,7 @@ class GlobalState {
     Map<Skill, MelvorId>? selectedSkillActions,
     Set<MelvorId>? readItems,
     Statistics? statistics,
+    BankTabs? bankTabs,
     DateTime? updatedAt,
   }) {
     if (clearActiveActivity && activeActivity != null) {
@@ -4141,6 +4206,7 @@ class GlobalState {
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,
+      bankTabs: bankTabs ?? this.bankTabs,
     );
   }
 

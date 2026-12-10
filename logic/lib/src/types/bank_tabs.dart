@@ -1,0 +1,157 @@
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:meta/meta.dart';
+
+/// How the bank is organized into tabs, and which items are locked.
+///
+/// Mirrors Melvor's `Bank.defaultItemTabs`, `Bank.lockedItems` and tab count
+/// (bank2.js). Which tab an item sits in is remembered even after the item
+/// leaves the bank, so a restocked item lands back in its tab
+/// (`Bank.getItemDefaultTab`). Order within a tab is the inventory order, so
+/// the default bank sort order keeps working inside each tab.
+///
+/// Tab index 0 is the first tab; items with no assignment live in tab 0.
+@immutable
+class BankTabs {
+  const BankTabs({
+    this.tabCount = 1,
+    this.selectedTab = 0,
+    this.itemTabs = const {},
+    this.lockedItems = const {},
+  }) : assert(tabCount >= 1, 'A bank always has at least one tab');
+
+  const BankTabs.empty() : this();
+
+  factory BankTabs.fromJson(Map<String, dynamic> json) {
+    final tabCount = json['tabCount'] as int;
+    final itemTabsJson = json['itemTabs'] as Map<String, dynamic>? ?? {};
+    final lockedJson = json['lockedItems'] as List<dynamic>? ?? [];
+    return BankTabs(
+      tabCount: tabCount,
+      selectedTab: (json['selectedTab'] as int? ?? 0).clamp(0, tabCount - 1),
+      itemTabs: itemTabsJson.map(
+        (key, value) => MapEntry(MelvorId.fromJson(key), value as int),
+      ),
+      lockedItems: lockedJson
+          .map((id) => MelvorId.fromJson(id as String))
+          .toSet(),
+    );
+  }
+
+  static BankTabs? maybeFromJson(dynamic json) {
+    if (json == null) return null;
+    return BankTabs.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Melvor's `Bank.MAXIMUM_TABS`.
+  static const int maxTabs = 255;
+
+  final int tabCount;
+
+  /// The tab the player last viewed, so the bank reopens where they left it.
+  final int selectedTab;
+
+  /// Remembered tab for each item that was moved off tab 0.
+  final Map<MelvorId, int> itemTabs;
+
+  final Set<MelvorId> lockedItems;
+
+  bool get canAddTab => tabCount < maxTabs;
+
+  /// The tab [item] belongs in.
+  int tabOf(MelvorId item) {
+    final tab = itemTabs[item] ?? 0;
+    return tab < tabCount ? tab : 0;
+  }
+
+  bool isLocked(MelvorId item) => lockedItems.contains(item);
+
+  BankTabs _copy({
+    int? tabCount,
+    int? selectedTab,
+    Map<MelvorId, int>? itemTabs,
+    Set<MelvorId>? lockedItems,
+  }) => BankTabs(
+    tabCount: tabCount ?? this.tabCount,
+    selectedTab: selectedTab ?? this.selectedTab,
+    itemTabs: itemTabs ?? this.itemTabs,
+    lockedItems: lockedItems ?? this.lockedItems,
+  );
+
+  /// Remembers [tab] as the one being viewed.
+  BankTabs select(int tab) =>
+      tab < 0 || tab >= tabCount ? this : _copy(selectedTab: tab);
+
+  /// Adds an empty tab at the end. No-op at [maxTabs].
+  BankTabs addTab() => canAddTab ? _copy(tabCount: tabCount + 1) : this;
+
+  /// Removes tab [index], moving its items to tab 0 and shifting later tabs
+  /// down. The first tab cannot be removed.
+  BankTabs removeTab(int index) {
+    if (index <= 0 || index >= tabCount) return this;
+    final tabs = <MelvorId, int>{};
+    for (final entry in itemTabs.entries) {
+      final tab = entry.value;
+      if (tab == index) continue; // Falls back to tab 0.
+      final shifted = tab > index ? tab - 1 : tab;
+      if (shifted != 0) tabs[entry.key] = shifted;
+    }
+    var selected = selectedTab;
+    if (selected == index) {
+      selected = 0;
+    } else if (selected > index) {
+      selected--;
+    }
+    return _copy(tabCount: tabCount - 1, selectedTab: selected, itemTabs: tabs);
+  }
+
+  /// Moves tab [from] to position [to], carrying its items along. The first
+  /// tab is where unassigned items live, so it stays put and nothing moves
+  /// before it.
+  BankTabs moveTab(int from, int to) {
+    if (from < 1 || from >= tabCount || to < 1 || to >= tabCount) return this;
+    if (from == to) return this;
+    int remap(int tab) {
+      if (tab == from) return to;
+      if (from < to && tab > from && tab <= to) return tab - 1;
+      if (from > to && tab >= to && tab < from) return tab + 1;
+      return tab;
+    }
+
+    return _copy(
+      selectedTab: remap(selectedTab),
+      itemTabs: itemTabs.map((id, tab) => MapEntry(id, remap(tab))),
+    );
+  }
+
+  /// Moves [items] to [tab]. They land after the tab's existing items.
+  BankTabs moveItems(Iterable<MelvorId> items, int tab) {
+    if (tab < 0 || tab >= tabCount) return this;
+    final tabs = Map<MelvorId, int>.from(itemTabs);
+    for (final id in items) {
+      if (tab == 0) {
+        tabs.remove(id);
+      } else {
+        tabs[id] = tab;
+      }
+    }
+    return _copy(itemTabs: tabs);
+  }
+
+  /// Locks or unlocks [items] (Melvor `toggleItemLock`).
+  BankTabs setLocked(Iterable<MelvorId> items, {required bool locked}) {
+    final set = Set<MelvorId>.from(lockedItems);
+    if (locked) {
+      set.addAll(items);
+    } else {
+      set.removeAll(items);
+    }
+    return _copy(lockedItems: set);
+  }
+
+  Map<String, dynamic> toJson() => {
+    'tabCount': tabCount,
+    'selectedTab': selectedTab,
+    'itemTabs': itemTabs.map((key, value) => MapEntry(key.toJson(), value)),
+    'lockedItems': lockedItems.map((id) => id.toJson()).toList(),
+  };
+}
