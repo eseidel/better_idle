@@ -611,6 +611,7 @@ class PlayerCombatStats extends Stats {
 @immutable
 class MonsterCombatStats extends Stats {
   const MonsterCombatStats._({
+    required this.maxHitpoints,
     required super.minHit,
     required super.maxHit,
     required super.damageReduction,
@@ -832,9 +833,31 @@ class MonsterCombatStats extends Stats {
     if (modifier('halveResistance') > 0) resistance *= 0.5;
     final damageReduction = (resistance / 100).clamp(0.0, 0.95);
 
+    // Character.modifyMinHit: a share of max hit plus flat min hit, between
+    // 1 and max hit.
+    final cappedMaxHit = max(maxHit, 1);
+    final minHitPercent =
+        modifier('minHitBasedOnMaxHit') +
+        modifier('${style}MinHitBasedOnMaxHit');
+    final minHit =
+        (1 +
+                (cappedMaxHit * minHitPercent / 100).floor() +
+                10 * modifier('flatMinHit'))
+            .floor()
+            .clamp(1, cappedMaxHit);
+
+    // Character.modifyMaxHP: flat, then percent, at least 10.
+    final maxHitpoints = max(
+      ((10 * levels.hitpoints + 10 * modifier('flatMaxHitpoints')) *
+              (1 + modifier('maxHitpoints') / 100))
+          .floor(),
+      10,
+    );
+
     return MonsterCombatStats._(
-      minHit: 1,
-      maxHit: max(maxHit, 1),
+      minHit: minHit,
+      maxHit: cappedMaxHit,
+      maxHitpoints: maxHitpoints,
       damageReduction: damageReduction,
       attackSpeed: attackInterval / 1000,
       accuracy: accuracy,
@@ -857,6 +880,10 @@ class MonsterCombatStats extends Stats {
   /// Character.modifyAttackDamage: `floor(damage * (1 - resistance / 100))`.
   int applyDamageReduction(int damage) =>
       (damage * (1 - damageReduction)).floor();
+
+  /// Monster's max hitpoints, with its passives' and effects' `maxHitpoints`
+  /// and `flatMaxHitpoints`.
+  final int maxHitpoints;
 
   /// Monster's accuracy rating.
   final int accuracy;
