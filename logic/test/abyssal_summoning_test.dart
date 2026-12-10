@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
 import 'package:test/test.dart';
@@ -93,5 +95,41 @@ void main() {
         'Abyssal_Ent': 0,
       });
     });
+  });
+
+  // Summoning.addXPForTabletConsumption: a tablet with baseAbyssalExperience
+  // grants getTabletConsumptionAXP = (abyssalLevel + 120) * abyssalLevel / 2
+  // abyssal XP per charge, whatever the interval. The Abyssal Ent (abyssal
+  // level 5, 0 base XP) consumes on Woodcutting actions.
+  test('a used-up abyssal tablet grants abyssal Summoning XP', () {
+    expect(summoningTabletAbyssalXp(5), 312.5);
+
+    final state = GlobalState.test(
+      abyss,
+      skillStates: {
+        Skill.summoning: SkillState(
+          xp: startXpForLevel(99),
+          masteryPoolXp: 0,
+          abyssalXp: startXpForAbyssalLevel(5),
+        ),
+      },
+      dungeonCompletions: {const MelvorId('melvorItA:Into_The_Abyss'): 1},
+    );
+    final (equipment, _) = state.equipment.equipSummonTablet(
+      abyss.items.byId(abyssalEnt.productId),
+      EquipmentSlot.summon1,
+      10,
+    );
+    final tree = abyss.woodcutting.actions.firstWhere(
+      (t) => t.placement.realm == Realm.abyssal,
+    );
+    final builder = StateUpdateBuilder(state.copyWith(equipment: equipment))
+      ..consumeSummonChargesForSkill(tree, Random(0));
+    final after = builder.build();
+
+    expect(after.equipment.summonCountInSlot(EquipmentSlot.summon1), 9);
+    final summoning = after.skillState(Skill.summoning);
+    expect(summoning.abyssalXp, startXpForAbyssalLevel(5) + 313);
+    expect(summoning.xp, startXpForLevel(99), reason: 'no base XP');
   });
 }
