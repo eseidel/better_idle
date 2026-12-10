@@ -447,8 +447,8 @@ class AstrologyActionCell extends StatelessWidget {
     final actionState = state.actionState(action.id);
     final isRunning = state.isActionActive(action);
 
-    // Get skill drops for astrology (stardust, golden stardust, etc.)
-    final skillDrops = state.registries.drops.forSkill(Skill.astrology);
+    // The stardust this constellation can find.
+    final stardustDrops = state.registries.drops.astrologyDrops(action);
 
     return UnlockedActionCell(
       action: action,
@@ -488,10 +488,10 @@ class AstrologyActionCell extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           // Show potential drops
-          if (skillDrops.isNotEmpty)
+          if (stardustDrops.isNotEmpty)
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: skillDrops.whereType<Drop>().map((drop) {
+              children: stardustDrops.map((drop) {
                 final item = state.registries.items.byId(drop.itemId);
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),

@@ -44,9 +44,10 @@ void main() {
         Realm.melvor,
         Realm.abyssal,
       ]);
-      // Astrology's abyssal constellations don't load yet.
+      // Abyssal constellations count once the Abyssal realm is open.
       expect(abyssalWoodcutter().realmsForSkill(Skill.astrology), [
         Realm.melvor,
+        Realm.abyssal,
       ]);
     });
   });

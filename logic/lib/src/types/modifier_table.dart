@@ -252,6 +252,10 @@ class ModifierTable {
         // The purchases with conditional modifiers can be bought only once.
         for (final (purchase, _) in purchases)
           ...purchase.contains.conditionalModifiers,
+        for (final MapEntry(key: id, value: constellationState)
+            in astrology.constellationStates.entries)
+          if (registries.astrology.byId(id) case final constellation?)
+            ...constellationState.activeConditionalModifiers(constellation),
         for (final node in nodes) ...node.conditionalModifiers,
       ],
       enemyModifiers: [

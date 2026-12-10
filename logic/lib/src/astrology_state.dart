@@ -1,6 +1,7 @@
 import 'package:logic/src/data/astrology.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/json.dart';
+import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
@@ -10,6 +11,7 @@ class ConstellationModifierState {
   const ConstellationModifierState({
     this.standardLevels = const [],
     this.uniqueLevels = const [],
+    this.abyssalLevels = const [],
   });
 
   const ConstellationModifierState.empty() : this();
@@ -18,6 +20,7 @@ class ConstellationModifierState {
     return ConstellationModifierState(
       standardLevels: _parseIntList(json['standardLevels']),
       uniqueLevels: _parseIntList(json['uniqueLevels']),
+      abyssalLevels: _parseIntList(json['abyssalLevels']),
     );
   }
 
@@ -32,15 +35,26 @@ class ConstellationModifierState {
   /// Purchased level for each unique modifier (index matches modifier index).
   final List<int> uniqueLevels;
 
+  /// Purchased level for each abyssal modifier (index matches modifier index).
+  final List<int> abyssalLevels;
+
   Map<String, dynamic> toJson() {
-    return {'standardLevels': standardLevels, 'uniqueLevels': uniqueLevels};
+    return {
+      'standardLevels': standardLevels,
+      'uniqueLevels': uniqueLevels,
+      if (abyssalLevels.isNotEmpty) 'abyssalLevels': abyssalLevels,
+    };
   }
+
+  List<int> _levelsOf(AstrologyModifierType type) => switch (type) {
+    AstrologyModifierType.standard => standardLevels,
+    AstrologyModifierType.unique => uniqueLevels,
+    AstrologyModifierType.abyssal => abyssalLevels,
+  };
 
   /// Get the purchased level for a modifier at the given index.
   int levelFor(AstrologyModifierType type, int index) {
-    final levels = type == AstrologyModifierType.standard
-        ? standardLevels
-        : uniqueLevels;
+    final levels = _levelsOf(type);
     if (index >= levels.length) return 0;
     return levels[index];
   }
@@ -50,10 +64,7 @@ class ConstellationModifierState {
   int maxedCount(AstrologyAction constellation) {
     var count = 0;
     for (final type in AstrologyModifierType.values) {
-      final modifiers = switch (type) {
-        AstrologyModifierType.standard => constellation.standardModifiers,
-        AstrologyModifierType.unique => constellation.uniqueModifiers,
-      };
+      final modifiers = constellation.modifiersOf(type);
       for (var i = 0; i < modifiers.length; i++) {
         if (levelFor(type, i) >= modifiers[i].maxCount) count++;
       }
@@ -71,10 +82,7 @@ class ConstellationModifierState {
     bool enemy = false,
   }) sync* {
     for (final type in AstrologyModifierType.values) {
-      final modifiers = switch (type) {
-        AstrologyModifierType.standard => constellation.standardModifiers,
-        AstrologyModifierType.unique => constellation.uniqueModifiers,
-      };
+      final modifiers = constellation.modifiersOf(type);
       for (var i = 0; i < modifiers.length; i++) {
         final level = levelFor(type, i);
         if (level > 0 && modifiers[i].targetsEnemy == enemy) {
@@ -84,26 +92,37 @@ class ConstellationModifierState {
     }
   }
 
+  /// The conditional modifiers the purchased levels give.
+  Iterable<ConditionalModifier> activeConditionalModifiers(
+    AstrologyAction constellation,
+  ) sync* {
+    for (final type in AstrologyModifierType.values) {
+      final modifiers = constellation.modifiersOf(type);
+      for (var i = 0; i < modifiers.length; i++) {
+        final level = levelFor(type, i);
+        if (level > 0) yield* modifiers[i].conditionalModifiersAt(level);
+      }
+    }
+  }
+
   /// Create a copy with an incremented level for the specified modifier.
   ConstellationModifierState withIncrementedLevel(
     AstrologyModifierType type,
     int index,
   ) {
-    if (type == AstrologyModifierType.standard) {
-      final newLevels = _ensureLength(standardLevels, index + 1);
-      newLevels[index]++;
-      return ConstellationModifierState(
-        standardLevels: newLevels,
-        uniqueLevels: uniqueLevels,
-      );
-    } else {
-      final newLevels = _ensureLength(uniqueLevels, index + 1);
-      newLevels[index]++;
-      return ConstellationModifierState(
-        standardLevels: standardLevels,
-        uniqueLevels: newLevels,
-      );
-    }
+    final newLevels = _ensureLength(_levelsOf(type), index + 1);
+    newLevels[index]++;
+    return ConstellationModifierState(
+      standardLevels: type == AstrologyModifierType.standard
+          ? newLevels
+          : standardLevels,
+      uniqueLevels: type == AstrologyModifierType.unique
+          ? newLevels
+          : uniqueLevels,
+      abyssalLevels: type == AstrologyModifierType.abyssal
+          ? newLevels
+          : abyssalLevels,
+    );
   }
 
   List<int> _ensureLength(List<int> list, int length) {

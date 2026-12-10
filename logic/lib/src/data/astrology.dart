@@ -1,6 +1,10 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
+import 'package:logic/src/data/shop.dart' show ShopRequirement;
+import 'package:logic/src/json.dart';
+import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_metadata.dart';
 import 'package:meta/meta.dart';
@@ -8,17 +12,30 @@ import 'package:meta/meta.dart';
 /// The base interval for studying constellations (3 seconds).
 const _astrologyStudyDuration = Duration(seconds: 3);
 
-/// Type of astrology modifier (standard uses stardust, unique uses golden).
+/// Type of astrology modifier: standard ones are bought with Stardust,
+/// unique ones with Golden Stardust and Into the Abyss's abyssal ones with
+/// Abyssal Stardust.
 enum AstrologyModifierType {
   standard,
-  unique;
+  unique,
+  abyssal;
 
   /// The item ID for the currency used to buy this modifier type.
   MelvorId get currencyItemId => switch (this) {
     AstrologyModifierType.standard => const MelvorId('melvorF:Stardust'),
     AstrologyModifierType.unique => const MelvorId('melvorF:Golden_Stardust'),
+    AstrologyModifierType.abyssal => const MelvorId(
+      'melvorItA:Abyssal_Stardust',
+    ),
   };
 }
+
+/// The items a constellation without its own `randomItems` can find
+/// (`AstrologyRecipe.DEFAULT_RANDOM_ITEMS`).
+const _defaultRandomItems = [
+  MelvorId('melvorF:Stardust'),
+  MelvorId('melvorF:Golden_Stardust'),
+];
 
 /// A single modifier that can be purchased multiple times on a constellation.
 @immutable
@@ -30,6 +47,8 @@ class AstrologyModifier {
     required this.costs,
     required this.unlockMasteryLevel,
     this.targetsEnemy = false,
+    this.otherRequirements = const [],
+    this.conditionalModifiers = const [],
   });
 
   factory AstrologyModifier.fromJson(
@@ -38,32 +57,49 @@ class AstrologyModifier {
     required String namespace,
   }) {
     // Throne of the Herald adds constellation modifiers that apply to the
-    // enemy instead.
+    // enemy instead, and Into the Abyss ones that only have conditional
+    // modifiers.
     final playerModifiers = json['modifiers'] as Map<String, dynamic>?;
-    final modifiers =
-        playerModifiers ?? json['enemyModifiers'] as Map<String, dynamic>;
+    final enemyModifiers = json['enemyModifiers'] as Map<String, dynamic>?;
+    final modifiers = playerModifiers ?? enemyModifiers;
 
     // Parse costs
     final costsJson = json['costs'] as List<dynamic>;
     final costs = costsJson.map((c) => c as int).toList();
 
-    // Parse unlock requirements (mastery level)
+    // The constellation's own mastery level gates every modifier; Into the
+    // Abyss's also ask for another skill's abyssal level.
     var unlockMasteryLevel = 1;
-    final requirements = json['unlockRequirements'] as List<dynamic>?;
-    if (requirements != null && requirements.isNotEmpty) {
-      final req = requirements[0] as Map<String, dynamic>;
+    final otherRequirements = <Map<String, dynamic>>[];
+    for (final req
+        in (json['unlockRequirements'] as List<dynamic>? ?? [])
+            .cast<Map<String, dynamic>>()) {
       if (req['type'] == 'MasteryLevel') {
         unlockMasteryLevel = req['level'] as int;
+      } else {
+        otherRequirements.add(req);
       }
     }
 
     return AstrologyModifier(
       type: type,
-      modifiers: ModifierDataSet.fromJson(modifiers, namespace: namespace),
+      modifiers: modifiers == null
+          ? const ModifierDataSet([])
+          : ModifierDataSet.fromJson(modifiers, namespace: namespace),
       maxCount: json['maxCount'] as int,
       costs: costs,
       unlockMasteryLevel: unlockMasteryLevel,
-      targetsEnemy: playerModifiers == null,
+      targetsEnemy: playerModifiers == null && enemyModifiers != null,
+      otherRequirements: ShopRequirement.parseEntryRequirements(
+        otherRequirements,
+        namespace: namespace,
+      ),
+      conditionalModifiers:
+          maybeList<ConditionalModifier>(
+            json['conditionalModifiers'],
+            (e) => ConditionalModifier.fromJson(e, namespace: namespace),
+          ) ??
+          const [],
     );
   }
 
@@ -83,11 +119,23 @@ class AstrologyModifier {
   /// Mastery level required to unlock this modifier.
   final int unlockMasteryLevel;
 
+  /// What else unlocking this modifier needs, such as another skill's
+  /// abyssal level. A requirement this game can't check keeps it locked.
+  final List<ShopRequirement> otherRequirements;
+
   /// Whether this modifies the enemy in combat rather than the player.
   final bool targetsEnemy;
 
+  /// Modifiers that apply only while their condition holds, such as an
+  /// abyssal modifier that needs the enemy corrupted.
+  final List<ConditionalModifier> conditionalModifiers;
+
   /// The modifiers [level] purchases give.
   ModifierDataSet modifiersAt(int level) => modifiers.scaled(level);
+
+  /// The conditional modifiers [level] purchases give.
+  Iterable<ConditionalModifier> conditionalModifiersAt(int level) =>
+      conditionalModifiers.map((conditional) => conditional.scaled(level));
 
   /// One display line per stat and scope for the total effect at
   /// [currentLevel] (e.g. "+3% Woodcutting Skill XP").
@@ -129,9 +177,12 @@ class AstrologyAction extends SkillAction {
     required this.skillIds,
     required this.standardModifiers,
     required this.uniqueModifiers,
+    this.abyssalModifiers = const [],
+    this.randomItems = _defaultRandomItems,
     this.masteryXpModifier,
     this.canLocateMeteorites = true,
     this.canLocateStarfalls = false,
+    super.placement,
   }) : super(skill: Skill.astrology, duration: _astrologyStudyDuration);
 
   factory AstrologyAction.fromJson(
@@ -174,6 +225,18 @@ class AstrologyAction extends SkillAction {
         )
         .toList();
 
+    // Into the Abyss's constellations have abyssal modifiers instead (use
+    // abyssal stardust).
+    final abyssalModifiers = [
+      for (final m in json['abyssalModifiers'] as List<dynamic>? ?? const [])
+        AstrologyModifier.fromJson(
+          m as Map<String, dynamic>,
+          AstrologyModifierType.abyssal,
+          namespace: namespace,
+        ),
+    ];
+    final randomItems = json['randomItems'] as List<dynamic>?;
+
     return AstrologyAction(
       id: ActionId(Skill.astrology.id, localId),
       name: json['name'] as String,
@@ -183,9 +246,20 @@ class AstrologyAction extends SkillAction {
       skillIds: skillIds,
       standardModifiers: standardModifiers,
       uniqueModifiers: uniqueModifiers,
+      abyssalModifiers: abyssalModifiers,
+      randomItems: randomItems == null
+          ? _defaultRandomItems
+          : [
+              for (final id in randomItems)
+                MelvorId.fromJsonWithNamespace(
+                  id as String,
+                  defaultNamespace: namespace,
+                ),
+            ],
       masteryXpModifier: json['masteryXPModifier'] as String?,
       canLocateMeteorites: json['canLocateMeteorites'] as bool? ?? true,
       canLocateStarfalls: json['canLocateStarfalls'] as bool? ?? false,
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
 
@@ -200,6 +274,30 @@ class AstrologyAction extends SkillAction {
 
   /// Unique modifiers that can be purchased with golden stardust.
   final List<AstrologyModifier> uniqueModifiers;
+
+  /// Abyssal modifiers that can be purchased with abyssal stardust.
+  final List<AstrologyModifier> abyssalModifiers;
+
+  /// The modifiers of [type].
+  List<AstrologyModifier> modifiersOf(AstrologyModifierType type) =>
+      switch (type) {
+        AstrologyModifierType.standard => standardModifiers,
+        AstrologyModifierType.unique => uniqueModifiers,
+        AstrologyModifierType.abyssal => abyssalModifiers,
+      };
+
+  /// The stardust this constellation deals in: what studying it finds and
+  /// what its modifiers cost.
+  Set<MelvorId> get stardustIds => {
+    ...randomItems,
+    for (final type in AstrologyModifierType.values)
+      if (modifiersOf(type).isNotEmpty) type.currencyItemId,
+  };
+
+  /// The items studying this constellation can find (stardust), each at
+  /// the skill's base chance for it (`AstrologyRecipe.randomItems`,
+  /// `DropsRegistry.astrologyRandomItemChances`).
+  final List<MelvorId> randomItems;
 
   /// The modifier (`skillMasteryXPPerDeedree`, ...) that gives mastery XP for
   /// every fully upgraded modifier of this constellation, or null.

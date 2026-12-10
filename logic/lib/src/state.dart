@@ -7216,15 +7216,16 @@ class GlobalState {
       throw StateError('Constellation not found: $constellationId');
     }
 
-    final modifiers = modifierType == AstrologyModifierType.standard
-        ? constellation.standardModifiers
-        : constellation.uniqueModifiers;
+    final modifiers = constellation.modifiersOf(modifierType);
 
     if (modifierIndex >= modifiers.length) {
       throw StateError('Invalid modifier index: $modifierIndex');
     }
 
     final modifier = modifiers[modifierIndex];
+    if (!isAstrologyModifierUnlocked(constellation, modifier)) {
+      throw StateError('Modifier is locked');
+    }
 
     // Get current level and check if maxed
     final currentState = astrology.stateFor(constellationId);
@@ -7263,6 +7264,18 @@ class GlobalState {
     return copyWith(inventory: newInventory, astrology: newAstrology);
   }
 
+  /// Whether [modifier] of [constellation] can be bought: the
+  /// constellation's mastery level and its other requirements, such as
+  /// another skill's abyssal level, are met
+  /// (`Astrology.isModifierUnlocked`).
+  bool isAstrologyModifierUnlocked(
+    AstrologyAction constellation,
+    AstrologyModifier modifier,
+  ) =>
+      actionState(constellation.id).masteryLevel >=
+          modifier.unlockMasteryLevel &&
+      modifier.otherRequirements.every((req) => req.isMet(this));
+
   /// Returns true if the player can purchase the specified modifier.
   bool canPurchaseAstrologyModifier({
     required MelvorId constellationId,
@@ -7272,9 +7285,7 @@ class GlobalState {
     final constellation = registries.astrology.byId(constellationId);
     if (constellation == null) return false;
 
-    final modifiers = modifierType == AstrologyModifierType.standard
-        ? constellation.standardModifiers
-        : constellation.uniqueModifiers;
+    final modifiers = constellation.modifiersOf(modifierType);
 
     if (modifierIndex >= modifiers.length) return false;
 
@@ -7285,10 +7296,7 @@ class GlobalState {
     // Check if maxed
     if (currentLevel >= modifier.maxCount) return false;
 
-    // Check mastery level requirement
-    final actionState = this.actionState(constellation.id);
-    final masteryLevel = actionState.masteryLevel;
-    if (masteryLevel < modifier.unlockMasteryLevel) return false;
+    if (!isAstrologyModifierUnlocked(constellation, modifier)) return false;
 
     // Check currency
     final cost = astrologyUpgradeCost(constellation, modifier, currentLevel)!;
