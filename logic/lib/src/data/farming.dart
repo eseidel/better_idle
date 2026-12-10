@@ -4,6 +4,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/tick.dart';
 import 'package:meta/meta.dart';
 
@@ -213,6 +214,10 @@ class FarmingCrop extends Action implements Masterable {
   /// Farming XP granted on harvest, before modifiers.
   @override
   final int xp;
+
+  // Abyssal crops are not loaded yet, so every crop is in the Melvor realm.
+  @override
+  RealmPlacement get placement => RealmPlacement.melvor;
 
   /// How long the crop takes to grow once planted, before modifiers.
   final Duration growthDuration;

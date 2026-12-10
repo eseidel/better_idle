@@ -6,6 +6,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/prayer.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
@@ -186,6 +187,7 @@ class ModifierProvider with ModifierAccessors {
     required this.agility,
     this.combatTypeSkills,
     this.currentActionId,
+    this.realm = Realm.melvor,
     this.conditionContext = ConditionContext.empty,
     this.slayerAreaEffect,
     this.activePrayers = const [],
@@ -240,6 +242,10 @@ class ModifierProvider with ModifierAccessors {
   /// lookups need the full ActionId, not just the local MelvorId.
   final ActionId? currentActionId;
 
+  /// The realm the modifiers are asked for, the current action's. Realm-
+  /// scoped modifiers apply only in their realm.
+  final Realm realm;
+
   /// Context for evaluating conditional modifiers (combat state, HP, etc.).
   /// Defaults to empty context where all conditions evaluate to false.
   final ConditionContext conditionContext;
@@ -263,6 +269,7 @@ class ModifierProvider with ModifierAccessors {
       // Entries scoped to an effect group apply while the player has an
       // effect in it (Ice Prison's damage taken while stunned).
       effectGroups: combatEffects.groups,
+      realm: realm,
     ),
   );
 
@@ -270,7 +277,7 @@ class ModifierProvider with ModifierAccessors {
   /// entries plus those scoped to one of the groups (`effectImmunity`,
   /// `effectIgnoreChance`).
   num effectGroupModifier(String name, Set<MelvorId> effectGroups) =>
-      _total(name, ModifierQuery(effectGroups: effectGroups));
+      _total(name, ModifierQuery(effectGroups: effectGroups, realm: realm));
 
   num _total(String name, ModifierQuery scope) {
     final skillId = scope.skillId;
@@ -344,9 +351,19 @@ class ModifierProvider with ModifierAccessors {
       );
       if (poolBonuses != null) {
         final skillState = skillStateGetter(skill);
-        final poolPercent = skillState.masteryPoolPercent(registries, skill);
-
+        // Each checkpoint is reached by its own realm's pool; its modifiers
+        // are realm-scoped where they should be.
+        final poolPercents = <Realm, double>{};
         for (final bonus in poolBonuses.bonuses) {
+          final bonusRealm = bonus.realm;
+          final poolPercent = poolPercents.putIfAbsent(
+            bonusRealm,
+            () => skillState.masteryPoolPercent(
+              registries,
+              skill,
+              realm: bonusRealm,
+            ),
+          );
           if (!bonus.isActiveAt(poolPercent)) continue;
           total += sumOf(bonus.modifiers);
         }

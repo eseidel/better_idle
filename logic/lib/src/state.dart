@@ -322,12 +322,17 @@ class SkillState {
   /// Returns the mastery pool percentage (0-100) for this skill.
   ///
   /// Requires registries to calculate max pool XP (based on action count).
-  double masteryPoolPercent(Registries registries, Skill skill) {
-    final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill);
+  double masteryPoolPercent(
+    Registries registries,
+    Skill skill, {
+    Realm realm = Realm.melvor,
+  }) {
+    final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill, realm: realm);
     if (maxPoolXp <= 0) return 0;
     // Checkpoints are measured against the base cap and top out at 100%, even
     // when the masteryPoolCap modifier lets the pool grow past it.
-    return ((masteryPoolXp / maxPoolXp) * 100).clamp(0.0, 100.0);
+    final poolXp = masteryPoolXpIn(realm);
+    return ((poolXp / maxPoolXp) * 100).clamp(0.0, 100.0);
   }
 
   SkillState copyWith({int? xp, int? masteryPoolXp, int? abyssalXp}) {
@@ -1651,6 +1656,7 @@ class GlobalState {
       agility: agility,
       activeSynergy: applicableSynergy,
       currentActionId: action.id,
+      realm: action.placement.realm,
       conditionContext: _withStateContext(conditionContext),
     );
   }
@@ -2716,33 +2722,49 @@ class GlobalState {
       registries.realms.hasAbyssalLevels(skill) &&
       isRealmUnlocked(Realm.abyssal);
 
-  /// Returns the number of actions unlocked for a skill based on skill level.
-  int unlockedActionsCount(Skill skill) {
-    final level = skillState(skill).skillLevel;
+  /// Whether [action]'s skill levels allow it: its level and, for an
+  /// abyssal action, its abyssal level (`Skill.isBasicSkillRecipeUnlocked`).
+  /// Whether its realm is open is [isRealmUnlocked]'s question.
+  bool meetsLevelRequirements(Masterable action) {
+    final state = skillState(action.skill);
+    return state.skillLevel >= action.unlockLevel &&
+        state.abyssalLevel >= action.placement.abyssalLevel;
+  }
+
+  /// Returns the number of [realm]'s mastery actions in [skill] the
+  /// player's levels unlock.
+  int unlockedActionsCount(Skill skill, {Realm realm = Realm.melvor}) {
     return registries
-        .masteryActionsForSkill(skill)
-        .where((action) => action.unlockLevel <= level)
+        .masteryActionsForSkill(skill, realm: realm)
+        .where(meetsLevelRequirements)
         .length;
   }
 
   /// Returns the mastery XP earned for one completed [action].
   int masteryXpPerAction(Masterable action) {
+    final realm = action.placement.realm;
     return calculateMasteryXpPerAction(
       registries: registries,
       action: action,
-      unlockedActions: unlockedActionsCount(action.skill),
-      playerTotalMasteryLevel: totalMasteryLevelForSkill(action.skill),
+      unlockedActions: unlockedActionsCount(action.skill, realm: realm),
+      playerTotalMasteryLevel: totalMasteryLevelForSkill(
+        action.skill,
+        realm: realm,
+      ),
       itemMasteryLevel: actionState(action.id).masteryLevel,
       bonus: 0,
     );
   }
 
-  /// Returns the sum of all mastery levels for all actions in a skill.
+  /// Returns the sum of mastery levels over [realm]'s actions in a skill.
   /// Used in the mastery XP formula which operates on levels (1-99), not XP.
   /// All actions default to level 1 even if untrained.
-  int totalMasteryLevelForSkill(Skill skill) {
+  int totalMasteryLevelForSkill(Skill skill, {Realm realm = Realm.melvor}) {
     var total = 0;
-    for (final action in registries.masteryActionsForSkill(skill)) {
+    for (final action in registries.masteryActionsForSkill(
+      skill,
+      realm: realm,
+    )) {
       total += actionState(action.id).masteryLevel;
     }
     return total;
@@ -2797,32 +2819,61 @@ class GlobalState {
     return oldState.copyWith(xp: newXp);
   }
 
-  /// Returns the most mastery pool XP [skill] can hold: the base cap
-  /// (500,000 per action) raised by the masteryPoolCap modifier
-  /// (Melvor: `Skill.getMasteryPoolCap`).
-  int masteryPoolCap(Skill skill) {
-    final baseCap = maxMasteryPoolXpForSkill(registries, skill);
+  /// Adds [amount] abyssal XP to [skill]. A skill without abyssal levels,
+  /// or a locked one, earns nothing (`Skill.addAbyssalXP`).
+  GlobalState addSkillAbyssalXp(Skill skill, int amount) {
+    final updated = skillStateAddingAbyssalXp(skill, amount);
+    if (updated == null) return this;
+    return _updateSkillState(skill, updated);
+  }
+
+  /// The state of [skill] after [addSkillAbyssalXp], or null when it earns
+  /// nothing.
+  SkillState? skillStateAddingAbyssalXp(Skill skill, int amount) {
+    if (amount == 0 || !registries.realms.hasAbyssalLevels(skill)) return null;
+    if (!isSkillUnlocked(skill)) return null;
+    final oldState = skillState(skill);
+    return oldState.copyWith(abyssalXp: oldState.abyssalXp + amount);
+  }
+
+  /// Returns the most mastery pool XP [skill]'s [realm] pool can hold: the
+  /// base cap (500,000 per action in the realm) raised by the masteryPoolCap
+  /// modifier (Melvor: `Skill.getMasteryPoolCap`).
+  int masteryPoolCap(Skill skill, {Realm realm = Realm.melvor}) {
+    final baseCap = maxMasteryPoolXpForSkill(registries, skill, realm: realm);
     final capModifier = createGlobalModifierProvider(
       conditionContext: ConditionContext.empty,
     ).masteryPoolCap;
     return (baseCap * (100 + capModifier) / 100).floor();
   }
 
-  /// Adds [amount] to the mastery pool of [skill], never past
+  /// Adds [amount] to [skill]'s [realm] mastery pool, never past
   /// [masteryPoolCap]. A negative [amount] spends from the pool.
-  GlobalState addSkillMasteryXp(Skill skill, int amount) =>
-      _updateSkillState(skill, skillStateAddingMasteryPoolXp(skill, amount));
+  GlobalState addSkillMasteryXp(
+    Skill skill,
+    int amount, {
+    Realm realm = Realm.melvor,
+  }) => _updateSkillState(
+    skill,
+    skillStateAddingMasteryPoolXp(skill, amount, realm: realm),
+  );
 
   /// The state of [skill] after [addSkillMasteryXp].
-  SkillState skillStateAddingMasteryPoolXp(Skill skill, int amount) {
+  SkillState skillStateAddingMasteryPoolXp(
+    Skill skill,
+    int amount, {
+    Realm realm = Realm.melvor,
+  }) {
     final oldState = skillState(skill);
-    var newXp = oldState.masteryPoolXp + amount;
+    final oldXp = oldState.masteryPoolXpIn(realm);
+    var newXp = oldXp + amount;
     // The cap is only looked up when the base cap is exceeded, which keeps
     // the modifier lookup off the per-action hot path.
-    if (amount > 0 && newXp > maxMasteryPoolXpForSkill(registries, skill)) {
-      newXp = min(newXp, max(masteryPoolCap(skill), oldState.masteryPoolXp));
+    if (amount > 0 &&
+        newXp > maxMasteryPoolXpForSkill(registries, skill, realm: realm)) {
+      newXp = min(newXp, max(masteryPoolCap(skill, realm: realm), oldXp));
     }
-    return oldState.copyWith(masteryPoolXp: newXp);
+    return oldState.withMasteryPoolXpIn(realm, newXp);
   }
 
   GlobalState _updateSkillState(Skill skill, SkillState state) {

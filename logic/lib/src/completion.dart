@@ -1,5 +1,6 @@
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/expansion.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/state.dart';
@@ -194,8 +195,11 @@ class Completion {
     if (!skill.hasMastery) return CompletionProgress.zero;
     var current = 0;
     var actions = 0;
-    for (final action in state.registries.masteryActionsForSkill(skill)) {
+    for (final action in state.registries.allMasteryActionsForSkill(skill)) {
       if (!scope.includes(action.id.localId.namespace)) continue;
+      // The Eternal realm doesn't count toward completion (its
+      // `ignoreCompletion`).
+      if (action.placement.realm == Realm.eternal) continue;
       actions++;
       current += state
           .actionState(action.id)

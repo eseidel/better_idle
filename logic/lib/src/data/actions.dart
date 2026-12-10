@@ -6,6 +6,7 @@ import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/fishing.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/mining.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/recipe.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/types/drop.dart';
@@ -232,6 +233,10 @@ abstract interface class Masterable implements Action {
 
   /// The category this action belongs to, for category-scoped modifiers.
   MelvorId? get categoryId;
+
+  /// The realm the action belongs to and the abyssal level and XP it asks
+  /// for and grants.
+  RealmPlacement get placement;
 }
 
 /// Artisan skills charge a flat mastery action time regardless of how long
@@ -261,6 +266,7 @@ class SkillAction extends Action implements Masterable {
     required this.unlockLevel,
     this.recipe = Recipe.none,
     this.rewardsAtLevel = defaultRewards,
+    this.placement = RealmPlacement.melvor,
   }) : minDuration = duration,
        maxDuration = duration;
 
@@ -274,10 +280,13 @@ class SkillAction extends Action implements Masterable {
     required this.unlockLevel,
     this.recipe = Recipe.none,
     this.rewardsAtLevel = defaultRewards,
+    this.placement = RealmPlacement.melvor,
   });
 
   @override
   final int xp;
+  @override
+  final RealmPlacement placement;
   @override
   final int unlockLevel;
   final Duration minDuration;
@@ -374,7 +383,7 @@ class DropsRegistry {
     this.randomSuperiorGems,
     this.randomJewelry,
     this.fishingJunk,
-    this.fishingSpecial,
+    this.fishingSpecialByRealm = const {},
   });
 
   final Map<Skill, List<Droppable>> _skillDrops;
@@ -403,8 +412,12 @@ class DropsRegistry {
   /// The junk drop table for fishing (shared across all areas).
   final DropTable? fishingJunk;
 
-  /// The special drop table for fishing (shared across all areas).
-  final DropTable? fishingSpecial;
+  /// Fishing's special catch per realm (`Fishing.specialItems`): every area
+  /// of a realm shares its realm's table.
+  final Map<Realm, DropTable> fishingSpecialByRealm;
+
+  /// The Melvor realm's special catch table.
+  DropTable? get fishingSpecial => fishingSpecialByRealm[Realm.melvor];
 
   /// Returns all skill-level drops for a given skill.
   List<Droppable> forSkill(Skill skill) {
@@ -465,11 +478,12 @@ class DropsRegistry {
   /// Returns fishing junk/special drops for the given action's area.
   List<Droppable> _fishingDrops(FishingAction action) {
     final area = action.area;
+    final special = fishingSpecialByRealm[area.realm];
     return [
       if (fishingJunk != null && area.junkChance > 0)
         FishingJunkDrop(fishingJunk!, rate: area.junkChance),
-      if (fishingSpecial != null && area.specialChance > 0)
-        FishingSpecialDrop(fishingSpecial!, rate: area.specialChance),
+      if (special != null && area.specialChance > 0)
+        FishingSpecialDrop(special, rate: area.specialChance),
     ];
   }
 }

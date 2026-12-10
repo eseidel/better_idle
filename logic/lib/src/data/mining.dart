@@ -4,6 +4,7 @@ import 'package:logic/src/activity/mining_persistent_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:meta/meta.dart';
@@ -40,6 +41,7 @@ class MiningAction extends SkillAction {
     required this.media,
     this.superiorGemChancePercent,
     this.gemReplacementId,
+    super.placement,
   }) : respawnTime = Duration(seconds: respawnSeconds),
        super(skill: Skill.mining, duration: _miningSwingDuration);
 
@@ -75,6 +77,7 @@ class MiningAction extends SkillAction {
       media: json['media'] as String,
       superiorGemChancePercent: (json['superiorGemChance'] as num?)?.toDouble(),
       gemReplacementId: gemReplacementId,
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
 

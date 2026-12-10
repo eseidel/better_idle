@@ -391,6 +391,18 @@ class Registries {
     return map;
   }();
 
+  /// [_masteryActionsForSkill] split by realm.
+  late final Map<(Skill, Realm), List<Masterable>> _masteryActionsByRealm = () {
+    final map = <(Skill, Realm), List<Masterable>>{};
+    for (final MapEntry(key: skill, value: actions)
+        in _masteryActionsForSkill.entries) {
+      for (final action in actions) {
+        (map[(skill, action.placement.realm)] ??= []).add(action);
+      }
+    }
+    return map;
+  }();
+
   /// Map from Skill to the SkillActions the player can actively perform.
   late final Map<Skill, List<SkillAction>> _actionsForSkill = () {
     final map = <Skill, List<SkillAction>>{};
@@ -415,9 +427,26 @@ class Registries {
   /// This is a superset of [actionsForSkill]: it also includes actions that
   /// only run in the background, like farming crops, which earn mastery even
   /// though they are never the active action.
-  List<Masterable> masteryActionsForSkill(Skill skill) {
+  ///
+  /// Only [realm]'s actions: each realm's mastery is separate, sharing its
+  /// own pool and entering the mastery XP formula on its own.
+  List<Masterable> masteryActionsForSkill(
+    Skill skill, {
+    Realm realm = Realm.melvor,
+  }) {
+    return _masteryActionsByRealm[(skill, realm)] ?? const [];
+  }
+
+  /// Every mastery action of [skill], in every realm.
+  List<Masterable> allMasteryActionsForSkill(Skill skill) {
     return _masteryActionsForSkill[skill] ?? const [];
   }
+
+  /// The realms in which [skill] has mastery actions, in [Realm] order.
+  List<Realm> masteryRealmsForSkill(Skill skill) => [
+    for (final realm in Realm.values)
+      if (_masteryActionsByRealm.containsKey((skill, realm))) realm,
+  ];
 
   /// Items the item log tracks, in registry order.
   late final List<Item> completionItems = items.all

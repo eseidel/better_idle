@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:meta/meta.dart';
 
@@ -146,8 +147,16 @@ final int maxMasteryXp = _xpTable[99];
 
 /// Maximum mastery pool XP for a skill is 500,000 multiplied by the total
 /// number of actions in that skill.
-int maxMasteryPoolXpForSkill(Registries registries, Skill skill) {
-  final actionCount = registries.masteryActionsForSkill(skill).length;
+///
+/// Each realm has its own pool, sized by that realm's actions.
+int maxMasteryPoolXpForSkill(
+  Registries registries,
+  Skill skill, {
+  Realm realm = Realm.melvor,
+}) {
+  final actionCount = registries
+      .masteryActionsForSkill(skill, realm: realm)
+      .length;
   return actionCount * 500000;
 }
 
@@ -314,7 +323,12 @@ int calculateMasteryXpPerAction({
   required int itemMasteryLevel,
   required double bonus, // e.g. 0.1 for +10%
 }) {
-  final masteryActions = registries.masteryActionsForSkill(action.skill);
+  // Every term is over the action's own realm (`Skill.
+  // getBaseMasteryXPToAddForAction`).
+  final masteryActions = registries.masteryActionsForSkill(
+    action.skill,
+    realm: action.placement.realm,
+  );
   final totalItemsInSkill = masteryActions.length;
   // A skill with no registered actions has no mastery to spread; bail out
   // rather than dividing by zero below.

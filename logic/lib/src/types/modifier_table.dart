@@ -2,6 +2,7 @@ import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
@@ -20,6 +21,7 @@ class ModifierQuery {
     this.itemId,
     this.categoryId,
     this.effectGroups = const {},
+    this.realm = Realm.melvor,
   });
 
   final MelvorId? skillId;
@@ -31,6 +33,11 @@ class ModifierQuery {
   /// group applies only when its group is one of these.
   final Set<MelvorId> effectGroups;
 
+  /// The realm the query is made in: the action's realm. A modifier scoped
+  /// to a realm applies only there, so an abyssal mastery bonus never
+  /// speeds up a Melvor action.
+  final Realm realm;
+
   /// Whether an entry with [scope] applies to this query.
   bool matches(ModifierScope? scope) {
     if (scope == null) return true; // Global modifier
@@ -40,6 +47,7 @@ class ModifierQuery {
     if (effectGroup != null && !effectGroups.contains(effectGroup)) {
       return false;
     }
+    if (scope.realmId != null && scope.realmId != realm.id) return false;
     if (scope.skillId != null && scope.skillId != skillId) return false;
     if (scope.actionId != null && scope.actionId != actionId) return false;
     if (scope.itemId != null && scope.itemId != itemId) return false;
@@ -58,6 +66,7 @@ class ModifierQuery {
 
     // For autoScopeToAction = true, the actionId in scope is a template
     // placeholder. We only check skillId and categoryId.
+    if (scope.realmId != null && scope.realmId != realm.id) return false;
     if (scope.skillId != null && scope.skillId != skillId) return false;
     if (scope.categoryId != null && scope.categoryId != categoryId) {
       return false;
