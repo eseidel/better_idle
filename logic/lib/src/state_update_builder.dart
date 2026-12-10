@@ -1529,17 +1529,13 @@ class StateUpdateBuilder {
   }
 
   /// Consumes one ammo from the quiver slot during a ranged attack.
-  /// Rolls ammoPreservationChance first; if preserved, no ammo is consumed.
+  /// Rolls [ammoPreservationChance] first; if preserved, no ammo is consumed.
   void consumeAmmo(ModifierAccessors modifiers, Random random) {
     final ammo = _state.equipment.gearInSlot(EquipmentSlot.quiver);
     if (ammo == null) return;
 
-    // Roll ammo preservation chance (capped at 80%)
-    final chance = modifiers.ammoPreservationChance;
-    if (chance > 0) {
-      final effective = chance.clamp(0, 80).toDouble() / 100.0;
-      if (random.nextDouble() < effective) return; // Preserved
-    }
+    final chance = ammoPreservationChance(modifiers);
+    if (chance > 0 && random.nextDouble() < chance / 100.0) return;
 
     final equipment = _state.equipment.consumeStackSlotCharges(
       EquipmentSlot.quiver,

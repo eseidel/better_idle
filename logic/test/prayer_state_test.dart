@@ -212,6 +212,33 @@ void main() {
       expect(always.roll(5, _FixedRandom(0.81)), 5);
       expect(PointCosts.none.roll(5, _FixedRandom(0)), 5);
     });
+
+    test('preservation per point grows with the modified cost', () {
+      // Player.applyPreservationToPrayerCost: prayerPointPreservationChance
+      // plus prayerPointPreservationChancePerPoint times the cost after the
+      // cost modifiers, capped at 80%.
+      const perPoint = PointCosts(
+        flat: 1,
+        preservationChance: 10,
+        preservationChancePerPoint: 5,
+      );
+      // A cost of 3 + 1 = 4: 10% + 4 * 5% = 30%.
+      expect(perPoint.roll(3, _FixedRandom(0.29)), 0);
+      expect(perPoint.roll(3, _FixedRandom(0.31)), 4);
+      // A cost of 20: 10% + 100% is capped at 80%.
+      expect(perPoint.roll(19, _FixedRandom(0.79)), 0);
+      expect(perPoint.roll(19, _FixedRandom(0.81)), 20);
+    });
+
+    test('per-point preservation reads the Book of Prayers modifier', () {
+      final costs = PrayerCosts.fromModifiers(
+        StubModifierProvider({'prayerPointPreservationChancePerPoint': 1}),
+      );
+      expect(costs.prayerPoints.preservationChancePerPoint, 1);
+      expect(costs.unholyPrayerPoints.preservationChancePerPoint, 1);
+      // Soul points don't take it (Player.applyPreservationToSoulPointCost).
+      expect(costs.soulPoints.preservationChancePerPoint, 0);
+    });
   });
 
   group('GlobalState prayers', () {

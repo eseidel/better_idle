@@ -330,6 +330,7 @@ class PointCosts {
     this.flat = 0,
     this.percent = 0,
     this.preservationChance = 0,
+    this.preservationChancePerPoint = 0,
   });
 
   static const none = PointCosts();
@@ -344,6 +345,11 @@ class PointCosts {
   /// Percent chance a cost is waived, capped at 80 when rolled.
   final int preservationChance;
 
+  /// Percent added to [preservationChance] per point a payment costs
+  /// (`prayerPointPreservationChancePerPoint`, the Book of Prayers), so a
+  /// dearer payment is likelier waived.
+  final int preservationChancePerPoint;
+
   /// A base cost after the cost modifiers, at least 1
   /// (`Player.applyCostModifiersToPrayerCost`,
   /// `Player.applyCostModifiersToSoulPointCost`).
@@ -355,7 +361,8 @@ class PointCosts {
   /// `Player.applyPreservationToSoulPointCost`).
   int roll(int base, Random random) {
     final cost = modifiedCost(base);
-    final chance = preservationChance.clamp(0, 80);
+    final chance = (preservationChance + preservationChancePerPoint * cost)
+        .clamp(0, 80);
     if (chance > 0 && random.nextDouble() * 100 < chance) return 0;
     return cost;
   }
@@ -376,6 +383,8 @@ class PrayerCosts {
       flat: modifiers.flatPrayerPointCost,
       percent: modifiers.prayerPointCost,
       preservationChance: modifiers.prayerPointPreservationChance,
+      preservationChancePerPoint:
+          modifiers.prayerPointPreservationChancePerPoint,
     ),
     // Player.applyPreservationToPrayerCost adds
     // unholyPrayerPointPreservationChance for unholy prayers.
@@ -385,6 +394,8 @@ class PrayerCosts {
       preservationChance:
           modifiers.prayerPointPreservationChance +
           modifiers.unholyPrayerPointPreservationChance,
+      preservationChancePerPoint:
+          modifiers.prayerPointPreservationChancePerPoint,
     ),
     soulPoints: PointCosts(
       flat: modifiers.flatSoulPointCost,
