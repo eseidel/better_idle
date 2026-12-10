@@ -7,6 +7,8 @@ import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effect_engine.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
+import 'package:logic/src/combat_effects/special_attacks.dart';
+import 'package:logic/src/combat_stats.dart' show CombatCalculator;
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/special_attack.dart';
 
@@ -282,6 +284,56 @@ abstract class EffectRound {
       consumed.parameter,
     );
     return attack.attackCount + (extra ?? 0).toInt();
+  }
+
+  /// Records hit [hitIndex] of [attack] by [side] in [attacks]: whether
+  /// more hits follow (the attack's hits plus any consumed effect's,
+  /// unless [side] was interrupted) and, for a special attack, its
+  /// progress.
+  (CombatAttacksState, bool) afterHit(
+    CombatAttacksState attacks,
+    CombatSide side,
+    SpecialAttack attack, {
+    required int hitIndex,
+    required bool landed,
+  }) {
+    if (attack.isNormal) return (attacks.withSide(side, null), false);
+    final hitsDone = hitIndex + 1;
+    final continues =
+        hitsDone < totalHits(side, attack) && !battle.wasInterrupted(side);
+    final landedBefore = hitIndex == 0 ? 0 : attacks[side]?.hitsLanded ?? 0;
+    final progress = SpecialAttackProgress(
+      attackId: attack.id,
+      hitsDone: hitsDone,
+      hitsLanded: landedBefore + (landed ? 1 : 0),
+      continues: continues,
+    );
+    return (attacks.withSide(side, progress), continues);
+  }
+
+  /// Hit points [side], at [hitpoints], loses to hit [hitIndex] of its
+  /// attack, given the attack's [progress] before this hit
+  /// ([CombatCalculator.attackSelfDamage]). Melvor's `firstHit` and
+  /// `firstMiss` are the first hit landed and the first missed in the attack.
+  int attackSelfDamage(
+    CombatSide side,
+    SpecialAttackProgress? progress, {
+    required int hitpoints,
+    required int hitIndex,
+    required bool landed,
+  }) {
+    final attacker = battle.view(side);
+    final landedBefore = hitIndex == 0 ? 0 : progress?.hitsLanded ?? 0;
+    return CombatCalculator.attackSelfDamage(
+      attacker.modifier,
+      hitpoints: hitpoints,
+      maxHitpoints: attacker.maxHitpoints,
+      resistance: attacker.resistance / 100,
+      landed: landed,
+      firstLanded: landedBefore == 0,
+      firstMissed: hitIndex == landedBefore,
+      startsAttack: hitIndex == 0,
+    );
   }
 
   /// Removes the effect [attack] consumes from [attacker]'s target, once

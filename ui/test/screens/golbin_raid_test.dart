@@ -32,6 +32,34 @@ void main() {
     expect(store.state.golbinRaid.run?.phase, isA<RaidSpawning>());
   });
 
+  // RaidManager.getItemChoices: an alt offer shows its random specials.
+  testScreen('an alt offer names its special attacks', (t) async {
+    final started = GlobalState.test(
+      t.registries,
+    ).selectRaidDifficulty(RaidDifficulty.easy).startRaid(Random(2));
+    final special = t.registries.combatEffects.attack(
+      t.registries.golbinRaid.specialAttackIds.first,
+    );
+    final sword = t.registries.items.byName('Bronze Sword');
+    final run = started.golbinRaid.run!.copyWith(
+      phase: RaidChoosingItem(
+        category: RaidItemCategory.weapons,
+        offers: [
+          RaidItemOffer(sword, 1, altAttackIds: [special.id]),
+        ],
+      ),
+    );
+    final state = started.copyWith(golbinRaid: started.golbinRaid.withRun(run));
+    final store = await t.pumpRoute('/golbin_raid', state);
+
+    expect(find.text('Special: ${special.name}'), findsOneWidget);
+    await t.tap(find.text('Bronze Sword'));
+    expect(
+      store.state.golbinRaid.run!.player.altAttacks[EquipmentSlot.weapon],
+      [special.id],
+    );
+  });
+
   testScreen('between waves: category, then item, in two taps', (t) async {
     final started = GlobalState.test(
       t.registries,

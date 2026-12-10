@@ -12,12 +12,16 @@ import 'package:logic/src/action_state.dart' show calculateMonsterSpawnTicks;
 import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
+import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/consume_ticks.dart'
     show HpRegenParams, applyHpRegenTicks;
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectGroupIds;
+import 'package:logic/src/data/combat_effects/special_attack.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -185,6 +189,21 @@ const _raidSpawnInterval = Duration(milliseconds: 1500);
 
 /// Hit points a new wave's first spawn heals (RaidManager.spawnEnemy).
 const _waveHeal = 10;
+
+/// Always an alt offer, with two random specials.
+const _mysteryWand = MelvorId('melvorD:Mystery_Wand');
+
+/// The last raid attack selection built: it changes only with the gear,
+/// alt attacks, combat type or spell.
+({
+  Map<EquipmentSlot, Item> gear,
+  Map<EquipmentSlot, List<MelvorId>> alt,
+  CombatType combatType,
+  MelvorId? spell,
+  Object registry,
+  AttackSelection selection,
+})?
+_selectionCache;
 
 /// Golbin Raid on the game state.
 extension GolbinRaid on GlobalState {
@@ -362,7 +381,11 @@ extension GolbinRaid on GlobalState {
           offer.item.id,
           offer.quantity,
         ),
-        _ => player.equip(offer.item, quantity: offer.quantity),
+        _ => player.equip(
+          offer.item,
+          quantity: offer.quantity,
+          altAttackIds: offer.altAttackIds,
+        ),
       };
     }
     return _withRun(_nextSpawn(run.copyWith(player: player)));
@@ -725,7 +748,30 @@ extension GolbinRaid on GlobalState {
           ..shuffle(random);
     return [
       for (final item in pool.take(category.offerCount))
-        RaidItemOffer(item, _offerQuantity(run, category, random)),
+        RaidItemOffer(
+          item,
+          _offerQuantity(run, category, random),
+          altAttackIds: _rollAltAttacks(item, random),
+        ),
+    ];
+  }
+
+  /// The random special attacks an offer of [item] comes with, or none
+  /// (RaidManager.getItemChoices and equipItemCallback): equipment with
+  /// specials is an alt offer [RaidRules.altAttackChance] percent of the
+  /// time, and always for the Mystery Wand, which gets two.
+  List<MelvorId> _rollAltAttacks(Item item, Random random) {
+    final pool = registries.golbinRaid.specialAttackIds;
+    if (!item.isEquippable || item.specialAttacks.isEmpty || pool.isEmpty) {
+      return const [];
+    }
+    final isWand = item.id == _mysteryWand;
+    if (!isWand && random.nextInt(100) >= RaidRules.altAttackChance) {
+      return const [];
+    }
+    return [
+      for (var i = 0; i < (isWand ? 2 : 1); i++)
+        pool[random.nextInt(pool.length)],
     ];
   }
 
@@ -978,9 +1024,14 @@ extension GolbinRaid on GlobalState {
       type: run.difficulty.combatTriangle,
     );
 
+    var attacks = fight.attacks;
     if (playerTicks <= 0 && golbinHp > 0) {
-      golbinHp = _playerTurn(round, triangle, random, golbinHp);
-      playerTicks = secondsToTicks(raidPlayerStats(round.raid).attackSpeed);
+      final turn = _playerTurn(round, triangle, random, golbinHp, attacks);
+      golbinHp = turn.golbinHp;
+      attacks = turn.attacks;
+      playerTicks = turn.continues
+          ? hitIntervalTicks(turn.attack)
+          : secondsToTicks(raidPlayerStats(round.raid).attackSpeed);
     }
 
     if (golbinHp > 0 && golbinTicks <= 0) {
@@ -1011,9 +1062,11 @@ extension GolbinRaid on GlobalState {
       return (_endRaid(current, died: true), next);
     }
 
-    // An interrupted turn (a stun) starts the attack timer over.
+    // An interrupted turn (a stun) starts the attack timer over and ends a
+    // multi-hit special attack.
     if (round.battle.wasInterrupted(CombatSide.player)) {
       playerTicks = secondsToTicks(round.player.stats.attackSpeed);
+      attacks = attacks.withSide(CombatSide.player, attacks.player?.stopped);
     }
     if (round.battle.wasInterrupted(CombatSide.monster)) {
       golbinTicks = secondsToTicks(round.golbin.stats.attackSpeed);
@@ -1026,6 +1079,7 @@ extension GolbinRaid on GlobalState {
             golbinHp: golbinHp,
             playerTicks: playerTicks,
             golbinTicks: golbinTicks,
+            attacks: attacks,
           ),
         ),
       ),
@@ -1048,28 +1102,127 @@ extension GolbinRaid on GlobalState {
   }
 
   /// The raid player's turn: an attack unless an effect stops it
-  /// (`cantAttack`, a stun), with its effect hooks, then the turn's end.
-  /// Returns the golbin's hit points.
-  int _playerTurn(
+  /// (`cantAttack`, a stun), with its effect hooks, then the turn's end
+  /// once the attack has made all its hits. The attack is the next hit of
+  /// a special under way, else one picked from the raid gear's specials
+  /// (Character.queueNextAction).
+  ({
+    int golbinHp,
+    CombatAttacksState attacks,
+    SpecialAttack attack,
+    bool continues,
+  })
+  _playerTurn(
     RaidRound round,
     CombatTriangleModifiers triangle,
     Random random,
     int golbinHp,
+    CombatAttacksState attacks,
   ) {
     const player = CombatSide.player;
     var hp = golbinHp;
-    if (round.player.modifier('cantAttack') <= 0) {
-      hp = round.beforeAttack(player, hp);
-      final attack = _playerAttack(round, triangle, random);
-      if (attack != null) {
-        hp -= attack.damage;
-        hp = attack.hit
-            ? round.onHit(player, hp, damage: attack.damage, first: true)
+    var nextAttacks = attacks;
+    var continues = false;
+    final canAttack = round.player.modifier('cantAttack') <= 0;
+    final (:attack, hit: hitIndex) = canAttack
+        ? nextAttack(
+            side: player,
+            progress: attacks.player,
+            selection: raidAttackSelection(round.raid),
+            cantSpecialAttack: round.player.modifier('cantSpecialAttack') > 0,
+            effects: round.battle.state,
+            registry: registries.combatEffects,
+            roll: random.nextDouble,
+          )
+        : (attack: SpecialAttack.normal, hit: 0);
+    if (canAttack) {
+      hp = round.beforeAttack(player, hp, attack: attack);
+      final result = _playerAttack(
+        round,
+        triangle,
+        random,
+        attack: attack,
+        hitIndex: hitIndex,
+        golbinHp: hp,
+      );
+      if (result == null) {
+        nextAttacks = attacks.withSide(player, null);
+      } else {
+        hp -= result.damage;
+        final first = hitIndex == 0 || (attacks.player?.hitsLanded ?? 0) == 0;
+        hp = result.hit
+            ? round.onHit(
+                player,
+                hp,
+                damage: result.damage,
+                first: first,
+                attack: attack,
+              )
             : round.onMiss(player, hp);
-        hp = round.afterAttack(player, hp, damage: attack.damage);
+        hp = round.afterAttack(player, hp, damage: result.damage);
+        final selfDamage = round.attackSelfDamage(
+          player,
+          attacks.player,
+          hitpoints: round.playerHp,
+          hitIndex: hitIndex,
+          landed: result.hit,
+        );
+        if (selfDamage > 0) round.playerHp -= selfDamage;
+        (nextAttacks, continues) = round.afterHit(
+          attacks,
+          player,
+          attack,
+          hitIndex: hitIndex,
+          landed: result.hit,
+        );
+        if (!continues) hp = round.consumeEffect(player, attack, hp);
       }
+    } else {
+      nextAttacks = attacks.withSide(player, null);
     }
-    return round.endTurn(player, hp);
+    if (!continues) hp = round.endTurn(player, hp);
+    return (
+      golbinHp: hp,
+      attacks: nextAttacks,
+      attack: attack,
+      continues: continues,
+    );
+  }
+
+  /// The raid player's attacks: the casting spell's special, else the
+  /// specials of the gear worn, alt offers' in place of their items' own
+  /// (RaidPlayer.getSlotAttacks).
+  AttackSelection raidAttackSelection(RaidRun run) {
+    final player = run.player;
+    final combatType = player.combatType;
+    final spellAttackId = combatType == CombatType.magic
+        ? raidAttackSpell(run)?.specialAttackId
+        : null;
+    final cached = _selectionCache;
+    if (cached != null &&
+        identical(cached.gear, player.gear) &&
+        identical(cached.alt, player.altAttacks) &&
+        cached.combatType == combatType &&
+        cached.spell == spellAttackId &&
+        identical(cached.registry, registries.combatEffects)) {
+      return cached.selection;
+    }
+    final selection = gearAttackSelection(
+      gear: player.gear,
+      altAttacks: player.altAttacks,
+      combatType: combatType,
+      spellAttackId: spellAttackId,
+      registry: registries.combatEffects,
+    );
+    _selectionCache = (
+      gear: player.gear,
+      alt: player.altAttacks,
+      combatType: combatType,
+      spell: spellAttackId,
+      registry: registries.combatEffects,
+      selection: selection,
+    );
+    return selection;
   }
 
   /// The golbin's turn, like [_playerTurn], then auto-eat. Returns the
@@ -1106,23 +1259,38 @@ extension GolbinRaid on GlobalState {
     return hp;
   }
 
-  /// The raid player's attack in [round]: pays runes or ammo, falling back
-  /// to the default weapon when it can't (RaidPlayer.onMagicAttackFailure
-  /// and onRangedAttackFailure), then rolls the hit. Returns whether it
-  /// hit and the damage, or null when it couldn't attack.
+  /// Hit [hitIndex] of [attack] by the raid player in [round]: pays runes
+  /// or ammo on the first hit (and runes every hit for attacks that use
+  /// them per hit), falling back to the default weapon when it can't
+  /// (RaidPlayer.onMagicAttackFailure and onRangedAttackFailure), then
+  /// rolls the hit. Returns whether it hit and the damage, or null when it
+  /// couldn't attack.
   ({bool hit, int damage})? _playerAttack(
     RaidRound round,
     CombatTriangleModifiers triangle,
-    Random random,
-  ) {
+    Random random, {
+    required SpecialAttack attack,
+    required int hitIndex,
+    required int golbinHp,
+  }) {
     final run = round.raid;
     final golbin = round.golbin;
     final modifiers = raidModifiersFor(run);
     var player = run.player;
+    final firstHit = hitIndex == 0;
     switch (player.combatType) {
-      case CombatType.magic:
+      case CombatType.magic when firstHit || attack.usesRunesPerProc:
         final spell = raidAttackSpell(run);
-        final cost = spell == null ? null : _runeCost(player, spell, modifiers);
+        final spellCost = spell == null
+            ? null
+            : _runeCost(player, spell, modifiers);
+        final cost = spellCost == null
+            ? null
+            : {
+                ...spellCost,
+                for (final MapEntry(:key, :value) in attack.extraRunes.entries)
+                  key: (spellCost[key] ?? 0) + value,
+              };
         if (cost == null || !_hasRunes(player, cost)) {
           round.raid = run.copyWith(
             player: _withDefaultWeapon(player, modifiers),
@@ -1132,7 +1300,7 @@ extension GolbinRaid on GlobalState {
         if (!rollRunePreservation(modifiers, random)) {
           player = player.spendingRunes(cost);
         }
-      case CombatType.ranged:
+      case CombatType.ranged when firstHit:
         final ammo = player.gear[EquipmentSlot.quiver];
         final required = player.weapon?.ammoTypeRequired;
         if (required != null &&
@@ -1148,7 +1316,7 @@ extension GolbinRaid on GlobalState {
         if (ammo != null && random.nextInt(100) >= preserve) {
           player = player.spendingAmmo();
         }
-      case CombatType.melee:
+      case CombatType.melee || CombatType.magic || CombatType.ranged:
         break;
     }
     final stats = round.player.stats;
@@ -1158,21 +1326,28 @@ extension GolbinRaid on GlobalState {
       CombatType.ranged => AttackType.ranged,
       CombatType.magic => AttackType.magic,
     };
-    final hitChance = golbin.modifier('cantEvade') > 0
+    final hitChance =
+        golbin.modifier('cantEvade') > 0 || attack.cantMissWith(stats.accuracy)
         ? 1.0
         : CombatCalculator.withAttackRolls(
             CombatCalculator.playerHitChance(stats, target, evasionType),
             modifiers.attackRolls,
           );
-    // Prayers are paid for after the attack, so they help it.
+    // Prayers are paid for after the attack, so they help it: once per
+    // attack, or every hit for attacks that use prayer points per hit.
     round.raid = run.copyWith(
-      player: _drainPrayer(player, PrayerTrigger.playerAttack, random),
+      player: firstHit || attack.usesPrayerPointsPerProc
+          ? _drainPrayer(player, PrayerTrigger.playerAttack, random)
+          : player,
     );
     if (!CombatCalculator.rollHit(random, hitChance)) {
       return (hit: false, damage: 0);
     }
+    final rolled = attack.isNormal
+        ? stats.rollDamage(random)
+        : round.rollAttackDamage(CombatSide.player, attack, hitIndex, golbinHp);
     final damage = CombatCalculator.playerHitDamage(
-      stats.rollDamage(random),
+      rolled,
       triangle: triangle,
       target: target,
       // The golbin's damageTaken (a stun's +30%) adds to the player's
@@ -1186,6 +1361,24 @@ extension GolbinRaid on GlobalState {
           ) +
           golbin.modifier('damageTaken'),
     );
+    // Character.lifesteal: the player's lifesteal plus the attack's.
+    final healed = CombatCalculator.attackLifesteal(
+      modifiers.getModifier,
+      player.combatType,
+      min(damage, max(0, golbinHp)),
+      targetHp: golbinHp,
+      targetCursed: round.battle.hasGroup(
+        CombatSide.monster,
+        EffectGroupIds.curse,
+      ),
+      attackLifesteal: attack.lifesteal,
+    );
+    if (healed > 0) {
+      final health = round.raid.player.health;
+      round.raid = round.raid.copyWith(
+        player: round.raid.player.withHealth(health.heal(healed)),
+      );
+    }
     return (hit: true, damage: damage);
   }
 

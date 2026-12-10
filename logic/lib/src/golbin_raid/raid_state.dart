@@ -5,6 +5,7 @@ library;
 
 import 'package:collection/collection.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
+import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/golbin_raid/raid_data.dart';
@@ -236,7 +237,7 @@ class RaidModifierOffer {
 /// An item offered between waves.
 @immutable
 class RaidItemOffer {
-  const RaidItemOffer(this.item, this.quantity);
+  const RaidItemOffer(this.item, this.quantity, {this.altAttackIds = const []});
 
   factory RaidItemOffer.fromJson(
     ItemRegistry items,
@@ -244,14 +245,27 @@ class RaidItemOffer {
   ) => RaidItemOffer(
     items.byId(MelvorId.fromJson(json['item'] as String)),
     json['quantity'] as int,
+    altAttackIds: [
+      for (final id in json['altAttacks'] as List<dynamic>? ?? const [])
+        MelvorId.fromJson(id as String),
+    ],
   );
 
   final Item item;
   final int quantity;
 
+  /// For an alt offer, the random special attacks the item comes with in
+  /// place of its own (RaidManager.equipItemCallback); rolled with the
+  /// offer. Empty for a plain offer.
+  final List<MelvorId> altAttackIds;
+
+  /// Whether the item comes with random special attacks.
+  bool get isAlt => altAttackIds.isNotEmpty;
+
   Map<String, dynamic> toJson() => {
     'item': item.id.toJson(),
     'quantity': quantity,
+    if (isAlt) 'altAttacks': [for (final id in altAttackIds) id.toJson()],
   };
 }
 
@@ -308,6 +322,7 @@ class RaidPlayer {
     this.runes = const {},
     this.health = const HealthState.full(),
     this.prayer = const PrayerState.empty(),
+    this.altAttacks = const {},
   });
 
   factory RaidPlayer.fromJson(ItemRegistry items, Map<String, dynamic> json) {
@@ -334,6 +349,15 @@ class RaidPlayer {
       prayer:
           PrayerState.maybeFromJson(json['prayer']) ??
           const PrayerState.empty(),
+      altAttacks: {
+        for (final MapEntry(:key, :value)
+            in (json['altAttacks'] as Map<String, dynamic>? ?? const {})
+                .entries)
+          EquipmentSlot.fromJson(key): [
+            for (final id in value as List<dynamic>)
+              MelvorId.fromJson(id as String),
+          ],
+      },
     );
   }
 
@@ -354,6 +378,10 @@ class RaidPlayer {
   /// Prayer points and the prayers on, apart from the main player's.
   final PrayerState prayer;
 
+  /// Slots whose item came from an alt offer, with the special attacks it
+  /// attacks with in place of its own (RaidPlayer.altAttacks).
+  final Map<EquipmentSlot, List<MelvorId>> altAttacks;
+
   /// The weapon, if any.
   Item? get weapon => gear[EquipmentSlot.weapon];
 
@@ -373,12 +401,22 @@ class RaidPlayer {
   /// This player with [item] equipped in its first valid slot, replacing
   /// what was there and whatever the item's extra slots hold (a two-handed
   /// weapon takes the shield slot too). Equipping more of the equipped
-  /// ammo adds to the stack (RaidPlayer.equipItem).
-  RaidPlayer equip(Item item, {int quantity = 1, EquipmentSlot? slot}) {
+  /// ammo adds to the stack (RaidPlayer.equipItem). The slot attacks
+  /// with [altAttackIds] in place of the item's own specials when given.
+  RaidPlayer equip(
+    Item item, {
+    int quantity = 1,
+    EquipmentSlot? slot,
+    List<MelvorId> altAttackIds = const [],
+  }) {
     final target = slot ?? item.validSlots.first;
     if (target == EquipmentSlot.quiver) {
       final count = gear[target] == item ? quiverCount + quantity : quantity;
-      return _copyWith(gear: {...gear, target: item}, quiverCount: count);
+      return _copyWith(
+        gear: {...gear, target: item},
+        quiverCount: count,
+        altAttacks: _altAttacksWith(target, altAttackIds),
+      );
     }
     final freed = {target, ...item.occupiesSlots};
     final newGear = {
@@ -386,8 +424,24 @@ class RaidPlayer {
         if (!freed.contains(s) && !worn.occupiesSlots.contains(target)) s: worn,
       target: item,
     };
-    return _copyWith(gear: newGear);
+    return _copyWith(
+      gear: newGear,
+      altAttacks: {
+        for (final MapEntry(:key, :value) in altAttacks.entries)
+          if (newGear.containsKey(key) && key != target) key: value,
+        if (altAttackIds.isNotEmpty) target: altAttackIds,
+      },
+    );
   }
+
+  Map<EquipmentSlot, List<MelvorId>> _altAttacksWith(
+    EquipmentSlot slot,
+    List<MelvorId> ids,
+  ) => {
+    for (final MapEntry(:key, :value) in altAttacks.entries)
+      if (key != slot) key: value,
+    if (ids.isNotEmpty) slot: ids,
+  };
 
   /// This player with [stack] as food: added to the slot when it holds the
   /// same food, replacing it otherwise (RaidPlayer.equipFood).
@@ -452,6 +506,7 @@ class RaidPlayer {
     runes: runes,
     health: health,
     prayer: prayer,
+    altAttacks: altAttacks,
   );
 
   RaidPlayer _copyWith({
@@ -461,6 +516,7 @@ class RaidPlayer {
     Map<MelvorId, int>? runes,
     HealthState? health,
     PrayerState? prayer,
+    Map<EquipmentSlot, List<MelvorId>>? altAttacks,
   }) => RaidPlayer(
     gear: gear ?? this.gear,
     quiverCount: quiverCount ?? this.quiverCount,
@@ -468,6 +524,7 @@ class RaidPlayer {
     runes: runes ?? this.runes,
     health: health ?? this.health,
     prayer: prayer ?? this.prayer,
+    altAttacks: altAttacks ?? this.altAttacks,
   );
 
   Map<String, dynamic> toJson() => {
@@ -484,6 +541,11 @@ class RaidPlayer {
       },
     'health': health.toJson(),
     if (prayer != const PrayerState.empty()) 'prayer': prayer.toJson(),
+    if (altAttacks.isNotEmpty)
+      'altAttacks': {
+        for (final MapEntry(:key, :value) in altAttacks.entries)
+          key.toJson(): [for (final id in value) id.toJson()],
+      },
   };
 }
 
@@ -521,6 +583,7 @@ sealed class RaidPhase {
           golbinHp: json['golbinHp'] as int,
           playerTicks: json['playerTicks'] as int,
           golbinTicks: json['golbinTicks'] as int,
+          attacks: CombatAttacksState.maybeFromJson(json['attacks']),
         );
     }
     throw ArgumentError('Unknown raid phase: ${json['type']}');
@@ -605,6 +668,7 @@ class RaidFighting extends RaidPhase {
     required this.golbinHp,
     required this.playerTicks,
     required this.golbinTicks,
+    this.attacks = CombatAttacksState.none,
   });
 
   final Golbin golbin;
@@ -612,13 +676,22 @@ class RaidFighting extends RaidPhase {
   final int playerTicks;
   final int golbinTicks;
 
-  RaidFighting copyWith({int? golbinHp, int? playerTicks, int? golbinTicks}) =>
-      RaidFighting(
-        golbin: golbin,
-        golbinHp: golbinHp ?? this.golbinHp,
-        playerTicks: playerTicks ?? this.playerTicks,
-        golbinTicks: golbinTicks ?? this.golbinTicks,
-      );
+  /// The special attack the player is making or made last; golbins have
+  /// none.
+  final CombatAttacksState attacks;
+
+  RaidFighting copyWith({
+    int? golbinHp,
+    int? playerTicks,
+    int? golbinTicks,
+    CombatAttacksState? attacks,
+  }) => RaidFighting(
+    golbin: golbin,
+    golbinHp: golbinHp ?? this.golbinHp,
+    playerTicks: playerTicks ?? this.playerTicks,
+    golbinTicks: golbinTicks ?? this.golbinTicks,
+    attacks: attacks ?? this.attacks,
+  );
 
   @override
   Map<String, dynamic> toJson() => {
@@ -627,6 +700,7 @@ class RaidFighting extends RaidPhase {
     'golbinHp': golbinHp,
     'playerTicks': playerTicks,
     'golbinTicks': golbinTicks,
+    'attacks': ?attacks.toJson(),
   };
 }
 

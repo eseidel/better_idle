@@ -2,13 +2,17 @@
 /// special attack it is (character.js `queueNextAction`, `attack`, `act`).
 library;
 
+import 'dart:math';
+
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_effects/special_attack.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart' show CombatType;
+import 'package:logic/src/tick.dart';
 import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:meta/meta.dart';
@@ -179,6 +183,10 @@ bool _anyActive(
   return attack.prehitEffects.any(applied) || attack.onhitEffects.any(applied);
 }
 
+/// Ticks between the hits of a multi-hit [attack], at least one.
+Tick hitIntervalTicks(SpecialAttack attack) =>
+    max(1, msToTicks(attack.attackIntervalMs));
+
 /// The player's attacks (Player.computeAttackSelection): the attack spell's
 /// special, for a magic user casting one; otherwise the specials of every
 /// worn item that allow [combatType], each at the item's chance or the
@@ -195,11 +203,11 @@ AttackSelection playerAttackSelection({
       ? spell?.specialAttackId
       : null;
   final byKey = _playerSelections[equipment] ??= {};
-  return byKey[(combatType, spellAttack, registry)] ??= _playerSelection(
-    equipment,
-    combatType,
-    spellAttack,
-    registry,
+  return byKey[(combatType, spellAttack, registry)] ??= gearAttackSelection(
+    gear: equipment.gearSlots,
+    combatType: combatType,
+    spellAttackId: spellAttack,
+    registry: registry,
   );
 }
 
@@ -208,15 +216,21 @@ final _playerSelections =
       Map<(CombatType, MelvorId?, CombatEffectRegistry), AttackSelection>
     >('playerAttackSelection');
 
-AttackSelection _playerSelection(
-  Equipment equipment,
-  CombatType combatType,
-  MelvorId? spellAttack,
-  CombatEffectRegistry registry,
-) {
-  if (spellAttack != null) {
+/// The attacks of [gear] for [combatType] (Player.computeAttackSelection),
+/// or [spellAttackId]'s alone when casting a spell with one.
+///
+/// A slot in [altAttacks] attacks with those specials, at their default
+/// chances, in place of its item's own (RaidPlayer.getSlotAttacks).
+AttackSelection gearAttackSelection({
+  required Map<EquipmentSlot, Item> gear,
+  required CombatType combatType,
+  required CombatEffectRegistry registry,
+  MelvorId? spellAttackId,
+  Map<EquipmentSlot, List<MelvorId>> altAttacks = const {},
+}) {
+  if (spellAttackId != null) {
     return AttackSelection([
-      (attack: registry.attack(spellAttack), chance: 100),
+      (attack: registry.attack(spellAttackId), chance: 100),
     ]);
   }
   final type = switch (combatType) {
@@ -225,10 +239,14 @@ AttackSelection _playerSelection(
     CombatType.magic => SpecialAttackType.magic,
   };
   final attacks = <AttackChance>[];
-  for (final MapEntry(key: slot, value: item) in equipment.gearSlots.entries) {
+  for (final MapEntry(key: slot, value: item) in gear.entries) {
     // The passive slot's item gives its modifiers, not its attacks.
     if (slot == EquipmentSlot.passive) continue;
-    for (final (:attackId, :chance) in item.specialAttacks) {
+    final alt = altAttacks[slot];
+    for (final (:attackId, :chance)
+        in alt == null
+            ? item.specialAttacks
+            : [for (final id in alt) (attackId: id, chance: null)]) {
       final attack = registry.attack(attackId);
       final types = attack.attackTypes;
       if (types != null && !types.contains(type)) continue;

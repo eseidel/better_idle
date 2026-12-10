@@ -4,7 +4,6 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/combatants.dart' show MonsterCombatant;
-import 'package:logic/src/combat_effects/effect_engine.dart' show CombatantView;
 import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectGroupIds;
@@ -3055,8 +3054,8 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           }
         }
       }
-      final selfDamage = _attackSelfDamage(
-        round.player,
+      final selfDamage = round.attackSelfDamage(
+        CombatSide.player,
         attacks.player,
         hitpoints: builder.state.playerHp,
         hitIndex: hitIndex,
@@ -3065,8 +3064,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       if (selfDamage > 0) {
         builder.setHealth(builder.state.health.takeDamage(selfDamage));
       }
-      (attacks, continues) = _afterHit(
-        round,
+      (attacks, continues) = round.afterHit(
         attacks,
         CombatSide.player,
         attack,
@@ -3083,7 +3081,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     health = builder.state.health;
 
     resetPlayerTicks = continues
-        ? _hitIntervalTicks(attack)
+        ? hitIntervalTicks(attack)
         : ticksFromDuration(
             Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
           );
@@ -3528,15 +3526,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         monsterHp,
         damage: monsterDamage,
       );
-      monsterHp -= _attackSelfDamage(
-        round.monster,
+      monsterHp -= round.attackSelfDamage(
+        CombatSide.monster,
         attacks.monster,
         hitpoints: max(0, monsterHp),
         hitIndex: hitIndex,
         landed: landed,
       );
-      (attacks, continues) = _afterHit(
-        round,
+      (attacks, continues) = round.afterHit(
         attacks,
         CombatSide.monster,
         attack,
@@ -3556,7 +3553,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     builder.drainPrayer(PrayerTrigger.enemyAttack, random);
 
     resetMonsterTicks = continues
-        ? _hitIntervalTicks(attack)
+        ? hitIntervalTicks(attack)
         : ticksFromDuration(
             Duration(milliseconds: (mStats.attackSpeed * 1000).round()),
           );
@@ -3723,56 +3720,6 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
   return (monsterHp: hpLeft, nextTicks: nextTicks);
 }
 
-/// Records hit [hitIndex] of [attack] by [side]: whether more hits follow
-/// (the attack's hits plus any consumed effect's, unless [side] was
-/// interrupted) and, for a special attack, its progress.
-(CombatAttacksState, bool) _afterHit(
-  CombatRound round,
-  CombatAttacksState attacks,
-  CombatSide side,
-  SpecialAttack attack, {
-  required int hitIndex,
-  required bool landed,
-}) {
-  if (attack.isNormal) return (attacks.withSide(side, null), false);
-  final hitsDone = hitIndex + 1;
-  final continues =
-      hitsDone < round.totalHits(side, attack) &&
-      !round.battle.wasInterrupted(side);
-  final landedBefore = hitIndex == 0 ? 0 : attacks[side]?.hitsLanded ?? 0;
-  final progress = SpecialAttackProgress(
-    attackId: attack.id,
-    hitsDone: hitsDone,
-    hitsLanded: landedBefore + (landed ? 1 : 0),
-    continues: continues,
-  );
-  return (attacks.withSide(side, progress), continues);
-}
-
-/// Hit points [attacker], at [hitpoints], loses to hit [hitIndex] of its
-/// attack, given the attack's [progress] before this hit
-/// ([CombatCalculator.attackSelfDamage]). Melvor's `firstHit` and
-/// `firstMiss` are the first hit landed and the first missed in the attack.
-int _attackSelfDamage(
-  CombatantView attacker,
-  SpecialAttackProgress? progress, {
-  required int hitpoints,
-  required int hitIndex,
-  required bool landed,
-}) {
-  final landedBefore = hitIndex == 0 ? 0 : progress?.hitsLanded ?? 0;
-  return CombatCalculator.attackSelfDamage(
-    attacker.modifier,
-    hitpoints: hitpoints,
-    maxHitpoints: attacker.maxHitpoints,
-    resistance: attacker.resistance / 100,
-    landed: landed,
-    firstLanded: landedBefore == 0,
-    firstMissed: hitIndex == landedBefore,
-    startsAttack: hitIndex == 0,
-  );
-}
-
 /// A critical hit (Character.attack): with [chance] percent, [damage]
 /// times (150 + [multiplier]) / 100. Rolls only when a crit is possible.
 int _rollCrit(
@@ -3810,10 +3757,6 @@ int _monsterReflect(
   reflect = monster.applyDamageModifiers(reflect) * (1 - playerResistance);
   return min(reflect.floor(), playerHp - 1);
 }
-
-/// Ticks between the hits of a multi-hit [attack], at least one.
-Tick _hitIntervalTicks(SpecialAttack attack) =>
-    max(1, msToTicks(attack.attackIntervalMs));
 
 /// Character.modifyAttackDamage: dragonbreath damage scaled by the
 /// target's `dragonBreathDamage` (negative for dragonfire shields).
