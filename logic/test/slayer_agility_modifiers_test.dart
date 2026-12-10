@@ -461,4 +461,94 @@ void main() {
       );
     });
   });
+
+  group('slayer area effects reach auto-eat', () {
+    // Melvor adds the area's modifiers to player.modifiers (baseManager.js),
+    // so Arid Plains' -30% autoEatEfficiency applies to every auto-eat.
+    const aridPlains = MelvorId('melvorF:Arid_Plains');
+
+    /// HP one auto-eaten Shrimp heals in the first monster attack, fighting
+    /// an Arid Plains monster in the area or (with [inArea] false) on its
+    /// own. The ring makes the player eat at any HP and take no damage.
+    int healFromOneShrimp({required bool inArea}) {
+      final area = testRegistries.slayer.areas.byId(aridPlains)!;
+      final monster = testRegistries.allActions
+          .whereType<CombatAction>()
+          .firstWhere((a) => a.id.localId == area.monsterIds.first);
+      const ring = Item(
+        id: MelvorId('test:autoEatRing'),
+        name: 'Test Ring',
+        itemType: 'Equipment',
+        sellsFor: 0,
+        validSlots: [EquipmentSlot.ring],
+        modifiers: ModifierDataSet([
+          ModifierData(
+            name: 'autoEatThreshold',
+            entries: [ModifierEntry(value: 100)],
+          ),
+          ModifierData(
+            name: 'autoEatHPLimit',
+            entries: [ModifierEntry(value: 100)],
+          ),
+          ModifierData(
+            name: 'autoEatEfficiency',
+            entries: [ModifierEntry(value: 100)],
+          ),
+          ModifierData(
+            name: 'damageTaken',
+            entries: [ModifierEntry(value: -100)],
+          ),
+        ]),
+      );
+      final shrimp = testRegistries.items.byName('Shrimp');
+      var state = GlobalState.test(
+        testRegistries,
+        skillStates: const {
+          Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+          Skill.slayer: highSkill,
+        },
+        equipment: Equipment(
+          foodSlots: [ItemStack(shrimp, count: 1), null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {
+            EquipmentSlot.ring: ring,
+            // Arid Plains' entry requirement.
+            EquipmentSlot.helmet: testRegistries.items.byId(
+              const MelvorId('melvorF:Desert_Hat'),
+            ),
+          },
+        ),
+        health: const HealthState(lostHp: 980),
+      ).startAction(monster, random: Random(0));
+      if (inArea) {
+        final activity = state.activeActivity! as CombatActivity;
+        state = state.copyWith(
+          activeActivity: activity.copyWith(
+            context: SlayerAreaCombatContext(
+              slayerAreaId: area.id,
+              monsterId: monster.id.localId,
+            ),
+          ),
+        );
+      }
+
+      final random = Random(0);
+      for (var tick = 0; tick < 1000; tick++) {
+        final before = state.playerHp;
+        final builder = StateUpdateBuilder(state);
+        consumeTicks(builder, 1, random: random);
+        state = builder.build();
+        if (state.equipment.selectedFood == null) {
+          return state.playerHp - before;
+        }
+      }
+      fail('The shrimp was never eaten');
+    }
+
+    test("Arid Plains' -30% autoEatEfficiency cuts the heal", () {
+      final heal = healFromOneShrimp(inArea: false);
+      expect(heal, greaterThan(0));
+      expect(healFromOneShrimp(inArea: true), (heal * 0.7).ceil());
+    });
+  });
 }
