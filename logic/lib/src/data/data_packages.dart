@@ -127,8 +127,12 @@ Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
 ///
 /// Kinds not applied yet, because nothing here models them: `modifiers`
 /// (aliases and scoped descriptions), `gamemodes`, `pages`, `damageTypes`,
-/// `shopUpgradeChains`, `skillLevelCapIncreases`, and gamemode-only patches
-/// to `dungeons` and `slayerAreas`.
+/// `skillLevelCapIncreases`, and gamemode-only patches to `dungeons` and
+/// `slayerAreas`.
+///
+/// `shopUpgradeChains` needs no patch: it only moves a chain's root to the
+/// expansion's top tier, and `ShopRegistry` walks its chains from the
+/// purchase requirements, which already lead there.
 // TODO(eseidel): Apply the remaining kinds as their systems land
 // (#294, #295, #296).
 void applyDataModifications(

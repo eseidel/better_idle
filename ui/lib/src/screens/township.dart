@@ -960,6 +960,24 @@ class _TownshipStatsCard extends StatelessWidget {
               stat: TownshipStat.worship,
               value: '${stats.worship} / 2000',
             ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: _StatItem(
+                    label: 'Tax Rate',
+                    value: percentValueToString(stats.taxRate),
+                  ),
+                ),
+                Expanded(
+                  child: _StatItem(
+                    label: 'Taxes per Update',
+                    value: preciseNumberString(stats.gpPerUpdate),
+                    valueIconPath: Currency.gp.assetPath,
+                  ),
+                ),
+              ],
+            ),
             const Divider(),
             Row(
               children: [

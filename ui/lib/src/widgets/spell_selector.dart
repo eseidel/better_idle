@@ -8,8 +8,8 @@ import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Picks the combat spells cast while attacking with magic: the attack spell
-/// and an optional aura, with their rune costs and how many attacks the bank
-/// can pay for.
+/// and an optional aura and curse, with their rune costs and how many
+/// attacks the bank can pay for.
 ///
 /// Each slot shows the current pick; one tap opens a sheet listing every
 /// spell, and a second picks one. Picks are remembered in the save.
@@ -60,8 +60,26 @@ class SpellSelector extends StatelessWidget {
               label: 'Aura',
               spell: aura,
               modifiers: modifiers,
-              emptyText: _auraEmptyText(state),
+              emptyText: _emptyText(
+                state,
+                state.registries.spells.aura,
+                state.spellSelection.auraId,
+                allowed: state.canAura,
+              ),
               onTap: () => _pickAura(context),
+            ),
+            const SizedBox(height: 8),
+            _SpellSlot(
+              label: 'Curse',
+              spell: state.activeCurse,
+              modifiers: modifiers,
+              emptyText: _emptyText(
+                state,
+                state.registries.spells.curse,
+                state.spellSelection.curseId,
+                allowed: state.canCurse,
+              ),
+              onTap: () => _pickCurse(context),
             ),
             if (hasComboRecipes)
               SwitchListTile(
@@ -79,13 +97,19 @@ class SpellSelector extends StatelessWidget {
     );
   }
 
-  /// Why no aura is shown: none picked, or the pick can't be used now.
-  static String _auraEmptyText(GlobalState state) {
-    final id = state.spellSelection.auraId;
+  /// Why an optional slot is empty: none picked ([id] is null), or the
+  /// pick can't be used now; [allowed] says whether the attack and
+  /// spellbook permit the slot at all.
+  static String _emptyText(
+    GlobalState state,
+    CombatSpell? Function(MelvorId) lookup,
+    MelvorId? id, {
+    required bool allowed,
+  }) {
     if (id == null) return 'None';
-    final picked = state.registries.spells.aura(id);
+    final picked = lookup(id);
     if (picked == null) return 'None';
-    if (!state.canAura) {
+    if (!allowed) {
       return state.attackStyle.combatType == CombatType.magic
           ? '${picked.name} (not with this spellbook)'
           : '${picked.name} (needs a magic attack)';
@@ -130,6 +154,23 @@ class SpellSelector extends StatelessWidget {
     );
     if (picked == null || !context.mounted) return;
     await context.dispatch(SelectAuraAction(aura: picked.spell));
+  }
+
+  Future<void> _pickCurse(BuildContext context) async {
+    final state = context.state;
+    final picked = await showModalBottomSheet<_Pick<CurseSpell>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _SpellPickerSheet<CurseSpell>(
+        title: 'Curse',
+        state: state,
+        sections: [('Curses', state.registries.spells.curses)],
+        selected: state.activeCurse,
+        allowNone: true,
+      ),
+    );
+    if (picked == null || !context.mounted) return;
+    await context.dispatch(SelectCurseAction(curse: picked.spell));
   }
 }
 

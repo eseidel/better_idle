@@ -66,22 +66,6 @@ class TownshipModifiers {
   /// (`townshipResourceProduction`). It adds to education.
   final Map<MelvorId, int> resourceProductionPercent;
 
-  /// The GP one hourly update pays for [population] citizens: each yields
-  /// [gpPerCitizen] GP at the tax rate, then `townshipGPProduction`
-  /// (Melvor: `Township.getGPGainRate`).
-  int taxIncome(int population) {
-    final taxRate = min(taxPerCitizen, maxTaxRate);
-    if (taxRate <= 0) return 0;
-    final gain = population * gpPerCitizen * taxRate / 100;
-    return (gain * (1 + gpProductionPercent / 100)).floor().clamp(0, 1 << 52);
-  }
-
-  /// GP a citizen yields at a tax rate of 100%.
-  static const int gpPerCitizen = 15;
-
-  /// The tax rate never goes above this percentage (`Township.taxRate`).
-  static const int maxTaxRate = 80;
-
   /// What multiplies [resourceId]'s production: education and the resource's
   /// own production modifier add up, as a percentage (Melvor:
   /// `Township.getResourceGainModifier`).
@@ -98,6 +82,8 @@ class TownshipStats {
     required this.health,
     required this.storage,
     required this.worship,
+    this.taxRate = 0,
+    this.gpProductionPercent = 0,
   });
 
   /// Calculates stats from current state and registry.
@@ -157,6 +143,14 @@ class TownshipStats {
     health = health.clamp(minHealth, maxHealth);
     worship = worship.clamp(0, 2000);
 
+    // Township.taxRate: buildings (the Town Hall) plus the player's own
+    // townshipTaxPerCitizen, capped.
+    final taxRate =
+        (state.buildingModifier('townshipTaxPerCitizen') +
+                modifiers.taxPerCitizen)
+            .floor()
+            .clamp(0, maxTaxRate);
+
     return TownshipStats(
       population: population,
       happiness: happiness,
@@ -164,8 +158,16 @@ class TownshipStats {
       health: health,
       storage: storage,
       worship: worship,
+      taxRate: taxRate,
+      gpProductionPercent: modifiers.gpProductionPercent,
     );
   }
+
+  /// GP a citizen yields at a tax rate of 100%.
+  static const int gpPerCitizen = 15;
+
+  /// The tax rate never goes above this percentage (`Township.taxRate`).
+  static const int maxTaxRate = 80;
 
   /// Base population when Township starts (matches Melvor Idle).
   static const int basePopulation = 7;
@@ -182,6 +184,22 @@ class TownshipStats {
   final double health; // 0-100%
   final int storage;
   final int worship; // 0-2000
+
+  /// Percent of [gpPerCitizen] each citizen pays per update: the Town Hall's
+  /// `townshipTaxPerCitizen` plus the player's, capped at [maxTaxRate].
+  final int taxRate;
+
+  /// Percentage change to tax GP (`townshipGPProduction`).
+  final int gpProductionPercent;
+
+  /// The GP one hourly update pays: each current citizen yields
+  /// [gpPerCitizen] GP at [taxRate], then `townshipGPProduction` (Melvor:
+  /// `Township.getGPGainRate`).
+  int get gpPerUpdate {
+    if (taxRate <= 0) return 0;
+    final gain = effectivePopulation * gpPerCitizen * taxRate / 100;
+    return max(0, (gain * (1 + gpProductionPercent / 100)).floor());
+  }
 
   /// Happiness modifier for XP (1% bonus per 1% happiness).
   double get happinessXpMultiplier => 1.0 + (happiness / 100.0);
@@ -259,8 +277,10 @@ Map<MelvorId, int> _calculateProduction(
       final efficiencyMultiplier = buildingState.efficiency / 100.0;
 
       // Calculate production for each resource this building produces
+      // Currencies (GP) are never produced; the town pays GP in taxes.
       for (final prodEntry in biomeData.production.entries) {
         final resourceId = prodEntry.key;
+        if (registry.resourceById(resourceId).depositsToBank) continue;
         final baseAmount = prodEntry.value;
 
         // Production is scaled by:
@@ -310,27 +330,18 @@ TownshipUpdateResult processTownUpdate(
   // 3. Calculate resource production
   final production = _calculateProduction(state, registry, stats, modifiers);
 
-  // 4. Add produced resources to storage (except GP which goes to player)
+  // 4. Add produced resources to storage. The town's tax pays the player
+  // GP (Melvor: `Township.addResources`).
   final newResources = Map<MelvorId, int>.from(state.resources);
-  // The town's tax pays the player GP (Melvor: `Township.addResources`).
-  var gpProduced = modifiers.taxIncome(stats.effectivePopulation);
+  final gpProduced = stats.gpPerUpdate;
   var totalStoredResources = newResources.values.fold<int>(0, (a, b) => a + b);
 
   for (final entry in production.entries) {
-    final resource = registry.resourceById(entry.key);
-    final amount = entry.value;
-
-    if (resource.depositsToBank) {
-      // GP goes directly to player
-      gpProduced += amount;
-    } else {
-      // Other resources go to township storage (up to capacity)
-      final spaceAvailable = stats.storage - totalStoredResources;
-      final amountToAdd = amount.clamp(0, spaceAvailable);
-      if (amountToAdd > 0) {
-        newResources[entry.key] = (newResources[entry.key] ?? 0) + amountToAdd;
-        totalStoredResources += amountToAdd;
-      }
+    final spaceAvailable = stats.storage - totalStoredResources;
+    final amountToAdd = entry.value.clamp(0, spaceAvailable);
+    if (amountToAdd > 0) {
+      newResources[entry.key] = (newResources[entry.key] ?? 0) + amountToAdd;
+      totalStoredResources += amountToAdd;
     }
   }
 
@@ -372,10 +383,8 @@ TownshipUpdateResult processTownUpdate(
   TownshipModifiers modifiers = TownshipModifiers.none,
 }) {
   final stats = TownshipStats.calculate(state, registry, modifiers: modifiers);
-  final production = _calculateProduction(state, registry, stats, modifiers);
-  var gp = modifiers.taxIncome(stats.effectivePopulation);
-  for (final entry in production.entries) {
-    if (registry.resourceById(entry.key).depositsToBank) gp += entry.value;
-  }
-  return (gp: gp, xp: stats.effectivePopulation * stats.happinessXpMultiplier);
+  return (
+    gp: stats.gpPerUpdate,
+    xp: stats.effectivePopulation * stats.happinessXpMultiplier,
+  );
 }

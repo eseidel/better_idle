@@ -4,6 +4,12 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/passive_cooking.dart';
 
+/// Percent chance that a stack of combat loot doubles: the
+/// `globalItemDoublingChance` that skills also get plus
+/// `combatLootDoublingChance` (Melvor: `CombatManager.getLootDoublingChance`).
+int combatLootDoublingPercent(ModifierAccessors modifiers) =>
+    modifiers.globalItemDoublingChance + modifiers.combatLootDoublingChance;
+
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
 
@@ -939,7 +945,7 @@ class StateUpdateBuilder {
       conditionContext: ConditionContext.empty,
     );
     final lootMultiplier =
-        _rollPercent(modifiers.combatLootDoublingChance, random) ? 2 : 1;
+        _rollPercent(combatLootDoublingPercent(modifiers), random) ? 2 : 1;
     if (_rollPercent(tier.rewardChance, random)) {
       for (final reward in tier.rewardItems) {
         addInventory(
@@ -1247,6 +1253,24 @@ class StateUpdateBuilder {
         _state = _state.toggleAura(aura);
       }
     }
+    return true;
+  }
+
+  /// Pays the runes for casting [curse] (Player.castCurseSpell).
+  ///
+  /// Returns false, spending nothing, when the runes are short; the curse
+  /// is then deselected so attacks carry on without it.
+  bool payCurseRunes(
+    CurseSpell curse,
+    ModifierAccessors modifiers,
+    Random random,
+  ) {
+    final cost = _state.runeCost(curse, modifiers);
+    if (!_state.hasRunes(cost)) {
+      _state = _state.selectCurse(null);
+      return false;
+    }
+    _consumeRunes(cost, modifiers, random);
     return true;
   }
 
