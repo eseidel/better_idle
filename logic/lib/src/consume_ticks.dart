@@ -621,27 +621,26 @@ void _applyBackgroundTicks(
   // Apply township background processing (seasons and town updates)
   _applyTownshipTicks(builder, ticks, random);
 
-  // Apply bonfire countdown only when firemaking is active
-  // (bonfire pauses when firemaking stops, resumes when it starts again)
-  if (builder.state.bonfire.isActive && activeActionId != null) {
-    final action = builder.registries.actionById(activeActionId);
-    if (action is FiremakingAction) {
-      final bonfire = builder.state.bonfire;
-      builder.stats.addSkill(
-        Skill.firemaking,
-        SkillStat.passiveTicks,
-        min(ticks, bonfire.ticksRemaining),
-      );
-      final newBonfire = bonfire.consumeTicks(ticks);
-      builder.setBonfire(newBonfire);
+  // A bonfire and an oil coating burn down only while logs burn (they pause
+  // when firemaking stops and resume when it starts again).
+  if (activeActionId?.skillId != Skill.firemaking.id) return;
+  if (builder.state.firemakingOil.isOiling) builder.burnFiremakingOil(ticks);
+  final bonfire = builder.state.bonfire;
+  if (bonfire.isActive) {
+    builder.stats.addSkill(
+      Skill.firemaking,
+      SkillStat.passiveTicks,
+      min(ticks, bonfire.ticksRemaining),
+    );
+    final newBonfire = bonfire.consumeTicks(ticks);
+    builder.setBonfire(newBonfire);
 
-      // Auto-restart bonfire if it burned out and we have logs
-      if (newBonfire.isEmpty) {
-        final bonfireAction = builder.registries.firemaking.byId(
-          bonfire.actionId!.localId,
-        )!;
-        builder.restartBonfire(bonfireAction, random);
-      }
+    // Auto-restart bonfire if it burned out and we have logs
+    if (newBonfire.isEmpty) {
+      final bonfireAction = builder.registries.firemaking.byId(
+        bonfire.actionId!.localId,
+      )!;
+      builder.restartBonfire(bonfireAction, random);
     }
   }
 }

@@ -623,6 +623,7 @@ class Item {
     this.isGenericArtefact = false,
     this.specialAttacks = const [],
     this.combatEffects = const [],
+    this.oilInterval,
   });
 
   /// Creates a simple test item with minimal required fields.
@@ -676,7 +677,8 @@ class Item {
        equipmentStats = EquipmentStats.empty,
        consumesChargesOn = const [],
        consumesItemOn = null,
-       masteryTokenSkillId = null;
+       masteryTokenSkillId = null,
+       oilInterval = null;
 
   /// Creates an Item from a JSON map.
   factory Item.fromJson(
@@ -872,6 +874,9 @@ class Item {
       ),
       ammoType: json['ammoType'] as String?,
       golbinRaidExclusive: json['golbinRaidExclusive'] as bool? ?? false,
+      oilInterval: json['itemType'] == 'FiremakingOil'
+          ? Duration(milliseconds: json['oilInterval'] as int)
+          : null,
       specialAttacks: _specialAttacks(json, namespace: namespace),
       combatEffects: EffectApplicator.listFromJson(
         json['combatEffects'],
@@ -1056,6 +1061,14 @@ class Item {
   /// Soul points gained from releasing one of these, before modifiers.
   /// Null for items that aren't souls.
   final int? soulPoints;
+
+  /// How long one oiling with this Firemaking oil lasts while logs burn
+  /// (`FiremakingOil.oilInterval`). Null for items that aren't oils.
+  final Duration? oilInterval;
+
+  /// Whether this item is a Firemaking oil, which coats burning logs to
+  /// give its [modifiers] (Into the Abyss).
+  bool get isFiremakingOil => oilInterval != null;
 
   /// Whether this item is a bone, which can be buried for prayer points.
   bool get isBone => prayerPoints != null;
