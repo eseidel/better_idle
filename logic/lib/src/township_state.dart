@@ -361,7 +361,8 @@ class TownshipState {
   /// Minimum health percentage (health can never fall below this).
   static const double minHealth = 20;
 
-  /// Maximum health percentage.
+  /// Maximum health percentage without `townshipHealth`
+  /// ([TownshipModifiers.maxHealth]; Melvor's `BASE_MAX_HEALTH`).
   static const double maxHealth = 100;
 
   // ---------------------------------------------------------------------------
@@ -1129,7 +1130,7 @@ class TownshipState {
     final costPer = costPerHealthPercent(resource, modifiers: modifiers);
     if (costPer == 0) return 0;
     final maxFromResources = amount ~/ costPer;
-    final healthNeeded = (maxHealth - health).ceil();
+    final healthNeeded = (modifiers.maxHealth - health).ceil();
     return maxFromResources.clamp(0, healthNeeded);
   }
 
@@ -1149,7 +1150,7 @@ class TownshipState {
         'Insufficient ${resource.name}: have $available, need $cost',
       );
     }
-    final newHealth = (health + amount).clamp(minHealth, maxHealth);
+    final newHealth = (health + amount).clamp(minHealth, modifiers.maxHealth);
     return removeResource(resource.id, cost).copyWith(health: newHealth);
   }
 
