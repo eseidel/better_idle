@@ -340,15 +340,6 @@ class SkillAction extends Action implements Masterable {
   @override
   double get masteryActionTime => maxDuration.inSeconds.toDouble();
 
-  /// Whether the player can select this action as their active action.
-  ///
-  /// False for actions that only ever run in the background, like farming
-  /// crops, which grow on their own and are harvested rather than performed.
-  /// Such actions still track mastery, so they are excluded from
-  /// `Registries.actionsForSkill` but included in
-  /// `Registries.masteryActionsForSkill`.
-  bool get canBeActiveAction => true;
-
   double expectedOutputPerTick(MelvorId itemId) {
     return (outputs[itemId] ?? 0) / ticksFromDuration(meanDuration).toDouble();
   }

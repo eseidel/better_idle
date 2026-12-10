@@ -289,7 +289,7 @@ class Registries {
   late final Map<Skill, List<SkillAction>> _actionsForSkill = () {
     final map = <Skill, List<SkillAction>>{};
     for (final action in allActions) {
-      if (action is SkillAction && action.canBeActiveAction) {
+      if (action is SkillAction) {
         (map[action.skill] ??= []).add(action);
       }
     }
