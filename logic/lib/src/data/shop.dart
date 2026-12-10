@@ -817,6 +817,8 @@ class ShopPurchase extends Equatable {
     required this.contains,
     required this.defaultBuyLimit,
     this.buyLimitOverrides = const {},
+    this.gameModeCosts = const {},
+    this.gameModePurchaseRequirements = const {},
     this.description,
     this.media,
   });
@@ -869,6 +871,29 @@ class ShopPurchase extends Equatable {
                 .cast<Map<String, dynamic>>())
           MelvorId(o['gamemodeID'] as String): o['maximum'] as int,
       },
+      // Per-gamemode overrides recorded by applyDataModifications, a later
+      // entry for a mode replacing an earlier one
+      // (ShopPurchase.applyDataModification).
+      gameModeCosts: {
+        for (final o
+            in (json['gamemodeCosts'] as List<dynamic>? ?? [])
+                .cast<Map<String, dynamic>>())
+          MelvorId(o['gamemodeID'] as String): ShopCost.fromJson(
+            o['newCosts'] as Map<String, dynamic>,
+            namespace: namespace,
+          ),
+      },
+      gameModePurchaseRequirements: {
+        for (final o
+            in (json['gamemodePurchaseRequirements'] as List<dynamic>? ?? [])
+                .cast<Map<String, dynamic>>())
+          MelvorId(
+            o['gamemodeID'] as String,
+          ): ShopRequirement.parseEntryRequirements(
+            o['newRequirements'] as List<dynamic>,
+            namespace: namespace,
+          ),
+      },
     );
   }
 
@@ -880,10 +905,31 @@ class ShopPurchase extends Equatable {
   final String? media;
 
   final MelvorId category;
+
+  /// What a purchase costs in modes without an override. See [costIn].
   final ShopCost cost;
   final List<ShopRequirement> unlockRequirements;
+
+  /// What must be met to buy this in modes without an override. See
+  /// [purchaseRequirementsIn].
   final List<ShopRequirement> purchaseRequirements;
   final ShopContents contains;
+
+  /// Costs that replace [cost] in a game mode, by mode id: Ancient Relics
+  /// charges 5M GP for Auto Swap Food.
+  final Map<MelvorId, ShopCost> gameModeCosts;
+
+  /// Requirements that replace [purchaseRequirements] in a game mode, by
+  /// mode id.
+  final Map<MelvorId, List<ShopRequirement>> gameModePurchaseRequirements;
+
+  /// What a purchase costs in [mode] (`ShopPurchase.costs`).
+  ShopCost costIn(GameMode mode) => gameModeCosts[mode.id] ?? cost;
+
+  /// What must be met to buy this in [mode]
+  /// (`ShopPurchase.purchaseRequirements`).
+  List<ShopRequirement> purchaseRequirementsIn(GameMode mode) =>
+      gameModePurchaseRequirements[mode.id] ?? purchaseRequirements;
 
   /// The maximum number of times this can be purchased in modes without an
   /// override. 0 = unlimited.
@@ -991,6 +1037,8 @@ class ShopPurchase extends Equatable {
     contains,
     defaultBuyLimit,
     buyLimitOverrides,
+    gameModeCosts,
+    gameModePurchaseRequirements,
   ];
 }
 

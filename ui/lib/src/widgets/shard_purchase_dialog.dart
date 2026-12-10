@@ -82,11 +82,13 @@ class _PurchaseOption extends StatelessWidget {
 
   /// Calculate how many times the player can afford this purchase.
   int _calculateMaxAffordable(GlobalState state) {
-    final currencyCosts = purchase.cost.currencyCosts(
-      bankSlotsPurchased: state.shop.bankSlotsPurchased,
-      hasMerchantsPermit: state.hasMerchantsPermit,
-    );
-    final itemCosts = purchase.cost.items;
+    final currencyCosts = purchase
+        .costIn(state.gameMode)
+        .currencyCosts(
+          bankSlotsPurchased: state.shop.bankSlotsPurchased,
+          hasMerchantsPermit: state.hasMerchantsPermit,
+        );
+    final itemCosts = purchase.costIn(state.gameMode).items;
 
     var maxAffordable = 99999; // Reasonable upper limit
 
@@ -122,16 +124,18 @@ class _PurchaseOption extends StatelessWidget {
         .fold(0, (sum, cost) => sum + cost.quantity);
 
     // Get base currency costs (for 1 purchase)
-    final baseCurrencyCosts = purchase.cost.currencyCosts(
-      bankSlotsPurchased: state.shop.bankSlotsPurchased,
-      hasMerchantsPermit: state.hasMerchantsPermit,
-    );
+    final baseCurrencyCosts = purchase
+        .costIn(state.gameMode)
+        .currencyCosts(
+          bankSlotsPurchased: state.shop.bankSlotsPurchased,
+          hasMerchantsPermit: state.hasMerchantsPermit,
+        );
 
     // Check purchase requirements (skill levels, etc.)
     final unmetRequirements = <ShopRequirement>[];
     for (final req in [
       ...purchase.unlockRequirements,
-      ...purchase.purchaseRequirements,
+      ...purchase.purchaseRequirementsIn(state.gameMode),
     ]) {
       if (!req.isMet(state)) {
         unmetRequirements.add(req);
@@ -183,7 +187,7 @@ class _PurchaseOption extends StatelessWidget {
                 const Text('Cost: ', style: TextStyle(fontSize: 12)),
                 CostRow(
                   currencyCosts: baseCurrencyCosts,
-                  itemCosts: purchase.cost.items.map((cost) {
+                  itemCosts: purchase.costIn(state.gameMode).items.map((cost) {
                     final costItem = state.registries.items.byId(cost.itemId);
                     return (costItem, cost.quantity, true);
                   }).toList(),
@@ -350,14 +354,16 @@ class _QuantityButtons extends StatelessWidget {
     final state = context.state;
 
     // Calculate costs for the quantity
-    final baseCurrencyCosts = purchase.cost.currencyCosts(
-      bankSlotsPurchased: state.shop.bankSlotsPurchased,
-      hasMerchantsPermit: state.hasMerchantsPermit,
-    );
+    final baseCurrencyCosts = purchase
+        .costIn(state.gameMode)
+        .currencyCosts(
+          bankSlotsPurchased: state.shop.bankSlotsPurchased,
+          hasMerchantsPermit: state.hasMerchantsPermit,
+        );
     final currencyCosts = baseCurrencyCosts
         .map((c) => (c.$1, c.$2 * quantity))
         .toList();
-    final itemCosts = purchase.cost.items.map((cost) {
+    final itemCosts = purchase.costIn(state.gameMode).items.map((cost) {
       final costItem = state.registries.items.byId(cost.itemId);
       return (costItem, cost.quantity * quantity, true);
     }).toList();
