@@ -1128,7 +1128,13 @@ class HealTownshipAction extends ReduxAction<GlobalState> {
 
   @override
   GlobalState reduce() {
-    return state.copyWith(township: state.township.healWith(resource, amount));
+    return state.copyWith(
+      township: state.township.healWith(
+        resource,
+        amount,
+        modifiers: state.townshipModifiers,
+      ),
+    );
   }
 }
 

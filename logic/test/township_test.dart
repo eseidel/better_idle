@@ -375,7 +375,7 @@ void main() {
     group('productionRatesPerHour', () {
       test('returns empty map when no buildings produce resources', () {
         const state = TownshipState.empty();
-        expect(state.productionRatesPerHour, isEmpty);
+        expect(state.productionRatesPerHour(), isEmpty);
       });
 
       test('calculates production for single building type', () {
@@ -409,7 +409,7 @@ void main() {
           },
         );
 
-        final rates = state.productionRatesPerHour;
+        final rates = state.productionRatesPerHour();
         // 100 base × 2 buildings × 1.0 efficiency × 1.5 education multiplier
         // (50% from spring)
         expect(rates[woodId], 300);
@@ -448,7 +448,7 @@ void main() {
           },
         );
 
-        final rates = state.productionRatesPerHour;
+        final rates = state.productionRatesPerHour();
         // 100 base × 1 building × 0.5 efficiency × 1.5 education
         expect(rates[woodId], 75);
       });
@@ -497,7 +497,7 @@ void main() {
           worshipId: deityId,
         );
 
-        final rates = state.productionRatesPerHour;
+        final rates = state.productionRatesPerHour();
         // 100 base × 1 building × 1.0 efficiency × 1.5 education × 1.5 deity
         expect(rates[woodId], 225);
       });
@@ -545,11 +545,86 @@ void main() {
           },
         );
 
-        final rates = state.productionRatesPerHour;
+        final rates = state.productionRatesPerHour();
         // Biome 1: 100 × 2 × 1.0 × 1.5 = 300
         // Biome 2: 50 × 3 × 1.0 × 1.5 = 225
         // Total: 525
         expect(rates[woodId], 525);
+      });
+    });
+
+    group('player modifiers', () {
+      const herbsId = MelvorId('melvorF:Herbs');
+      const biomeId = MelvorId('melvorD:Grasslands');
+      const buildingId = MelvorId('melvorD:Test_Building');
+
+      // One building makes 100 herbs/hr at the base education of 50%
+      // (x1.5), so 150/hr unmodified.
+      TownshipState herbTown() {
+        final building = testBuilding(
+          id: buildingId,
+          name: 'Test Building',
+          validBiomes: {biomeId},
+          production: {herbsId: 100},
+        );
+        final registry = TownshipRegistry(
+          buildings: [building],
+          biomes: const [
+            TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1),
+          ],
+          resources: const [
+            TownshipResource(id: herbsId, name: 'Herbs', type: 'Raw'),
+          ],
+        );
+        return TownshipState(
+          registry: registry,
+          resources: {herbsId: 1000},
+          health: 50,
+          biomes: {
+            biomeId: BiomeState(
+              buildings: {buildingId: const BuildingState(count: 1)},
+            ),
+          },
+        );
+      }
+
+      const education = TownshipModifiers(flatEducation: 10);
+
+      test('flat education raises production rates', () {
+        final state = herbTown();
+        expect(state.productionRatesPerHour()[herbsId], 150);
+        // Education 60% -> x1.6, the multiplier processTownUpdate applies.
+        expect(
+          state.productionRatesPerHour(modifiers: education)[herbsId],
+          closeTo(160, 1e-9),
+        );
+      });
+
+      test('healing cost follows the modified production rate', () {
+        final state = herbTown();
+        expect(state.costPerHealthPercent(HealingResource.herbs), 15);
+        // ceil(160 * 0.1) = 16
+        expect(
+          state.costPerHealthPercent(
+            HealingResource.herbs,
+            modifiers: education,
+          ),
+          16,
+        );
+        expect(
+          state.maxHealableWith(HealingResource.herbs, modifiers: education),
+          50,
+        );
+      });
+
+      test('healWith charges the modified cost', () {
+        final healed = herbTown().healWith(
+          HealingResource.herbs,
+          10,
+          modifiers: education,
+        );
+        expect(healed.resourceAmount(herbsId), 1000 - 16 * 10);
+        expect(healed.health, 60);
       });
     });
 

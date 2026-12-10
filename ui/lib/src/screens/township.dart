@@ -725,9 +725,13 @@ class TownshipViewModel {
     return township.getGoalProgress(taskId, goal);
   }
 
+  /// Township modifiers (equipment, potions, pets) that scale production and
+  /// so the cost of healing.
+  TownshipModifiers get modifiers => _state.townshipModifiers;
+
   bool canHealOneWith(HealingResource resource) =>
       township.healingResourceAmount(resource) >=
-      township.costPerHealthPercent(resource);
+      township.costPerHealthPercent(resource, modifiers: modifiers);
 
   bool hasHealingResource(HealingResource resource) =>
       township.healingResourceAmount(resource) > 0;
@@ -1164,9 +1168,15 @@ class _HealSection extends StatelessWidget {
 
   Widget _buildResourceRow(BuildContext context, HealingResource resource) {
     final township = viewModel.township;
-    final maxHeal = township.maxHealableWith(resource);
+    final maxHeal = township.maxHealableWith(
+      resource,
+      modifiers: viewModel.modifiers,
+    );
     final canHealOne = viewModel.canHealOneWith(resource);
-    final costPerPercent = township.costPerHealthPercent(resource);
+    final costPerPercent = township.costPerHealthPercent(
+      resource,
+      modifiers: viewModel.modifiers,
+    );
     final resourceData = viewModel.healingResourceData(resource);
 
     return Row(
@@ -1300,7 +1310,9 @@ class _TownshipResourcesCard extends StatelessWidget {
               runSpacing: 8,
               children: nonZeroResources.map((resource) {
                 final amount = township.resourceAmount(resource.id);
-                final rates = township.productionRatesPerHour;
+                final rates = township.productionRatesPerHour(
+                  modifiers: viewModel.modifiers,
+                );
                 final rate = rates[resource.id] ?? 0;
                 return _ResourceChip(
                   media: resource.media,
