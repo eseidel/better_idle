@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
 
 const _runecraftingDuration = Duration(seconds: 2);
@@ -14,6 +15,7 @@ class RunecraftingCategory {
     required this.id,
     required this.name,
     required this.media,
+    this.realm = Realm.melvor,
   });
 
   factory RunecraftingCategory.fromJson(
@@ -27,12 +29,17 @@ class RunecraftingCategory {
       ),
       name: json['name'] as String,
       media: json['media'] as String,
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
     );
   }
 
   final MelvorId id;
   final String name;
   final String media;
+
+  /// The realm whose recipes this category holds (the page's tabs follow
+  /// the selected realm).
+  final Realm realm;
 }
 
 /// A runecrafting action parsed from Melvor data.
@@ -51,6 +58,7 @@ class RunecraftingAction extends SkillAction with ArtisanMasteryTime {
     required this.baseQuantity,
     required this.categoryId,
     super.subcategoryIds,
+    super.placement,
   }) : super(skill: Skill.runecrafting, duration: _runecraftingDuration);
 
   factory RunecraftingAction.fromJson(
@@ -82,6 +90,7 @@ class RunecraftingAction extends SkillAction with ArtisanMasteryTime {
     );
     return RunecraftingAction(
       id: ActionId(Skill.runecrafting.id, localId),
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
       name: productId.name,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
