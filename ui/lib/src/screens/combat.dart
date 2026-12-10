@@ -6,6 +6,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/compact_food_selector.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/currency_display.dart';
+import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/item_image.dart';
@@ -41,6 +42,7 @@ class CombatPage extends StatelessWidget {
           spacing: 16,
           runSpacing: 16,
           children: [
+            PermadeathBanner(mode: state.gameMode),
             // Select Combat Area, Dungeon, and Slayer Task buttons
             SizedBox(
               width: double.infinity,
