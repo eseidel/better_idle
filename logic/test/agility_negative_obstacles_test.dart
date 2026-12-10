@@ -19,10 +19,10 @@ void main() {
   test('an obstacle has negatives when a modifier hurts its holder', () {
     final state = GlobalState.test(testRegistries);
     // skillXP -4 for Agility hurts.
-    expect(state.agilityObstacleHasNegatives(obstacle('PitJump')), isTrue);
+    expect(state.hasNegativeModifiers(obstacle('PitJump')), isTrue);
     // skillInterval -4 for Firemaking helps.
-    expect(state.agilityObstacleHasNegatives(obstacle('MonkeyBars')), isFalse);
-    expect(state.agilityObstacleHasNegatives(obstacle('CargoNet')), isFalse);
+    expect(state.hasNegativeModifiers(obstacle('MonkeyBars')), isFalse);
+    expect(state.hasNegativeModifiers(obstacle('CargoNet')), isFalse);
   });
 
   GlobalState withRing(Map<String, num> modifiers) => GlobalState.test(
@@ -68,6 +68,16 @@ void main() {
     final more = xp(boosted, pitJump);
     expect(more.xp, greaterThan(base.xp));
     expect(more.masteryXp, greaterThan(base.masteryXp));
+    // Added once: Pit Jump's own -4% plus 100%.
+    final plainPercent = skillXpModifierPercent(
+      plain.createActionModifierProvider(
+        pitJump,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      ),
+      Skill.agility,
+    );
+    expect(more.xp, (pitJump.xp * (1 + (plainPercent + 100) / 100)).round());
     // An obstacle without negatives gets nothing.
     final cargoNet = obstacle('CargoNet');
     expect(xp(boosted, cargoNet).xp, xp(plain, cargoNet).xp);
@@ -96,9 +106,15 @@ void main() {
     expect(cargoNetGp(const {'currencyGainFromNegativeObstacles': 100}), base);
     // One active obstacle: +50%. Cargo Net's own currencyGain (+3%) is in
     // base; the total percent is what scales its reward.
+    // Added once, then rounded down (Skill.modifyCurrencyReward).
+    final reward = obstacle('CargoNet').currencyRewards.single.amount;
     expect(
       cargoNetGp(const {'currencyGainFromAgilityPerActiveObstacle': 50}),
-      greaterThan(base),
+      (reward * (1 + 53 / 100)).floor(),
+    );
+    expect(
+      cargoNetGp(const {'flatCurrencyGain': 7}),
+      (reward * (1 + 3 / 100)).floor() + 7,
     );
   });
 }
