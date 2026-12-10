@@ -402,7 +402,8 @@ class PlayerCombatStats extends Stats {
   /// raid halves it, RaidPlayer.modifyAttackInterval). [weapon] and
   /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
   /// depend on them; [enemyAttackType] (null out of a fight) the max hit
-  /// and evasion bonuses against a combat style, and with it
+  /// and evasion bonuses against a combat style (and evasion against
+  /// [enemyDamageType]), and with it
   /// [enemyHpPercent] and the enemy's gear stats ([enemyEquipment]) the
   /// other in-fight max hit modifiers. [hitpointsPercent] (0 to 100) scales
   /// evasion under `globalEvasionHPScaling`. [isFightingBoss] and
@@ -731,17 +732,23 @@ class PlayerCombatStats extends Stats {
     // the global evasion modifier added to each (getEvasionModifiers).
     final effectiveDefence = defenceLevel;
     // Character and Player.getEvasionModifiers: with a two-handed weapon,
-    // and in a fight against the enemy's attack type.
+    // and in a fight against the enemy's attack type and its damage type
+    // (`evasionAgainstDamageType`, the Vanir pet's against Abyssal). No
+    // player data grants evasionAgainstMelee or evasionBasedOnResistance.
     final evasion =
         bonuses.evasion +
         (isTwoHanded ? bonuses.evasionWith2HWeapon : 0) +
         switch (enemyAttackType) {
-          // No data grants evasionAgainstMelee.
           CombatType.melee => 0,
           CombatType.ranged => bonuses.evasionAgainstRanged,
           CombatType.magic => bonuses.evasionAgainstMagic,
           null => 0,
-        };
+        } +
+        (enemyAttackType == null
+            ? 0
+            : bonuses
+                  .damageTypeModifier('evasionAgainstDamageType', against.type)
+                  .toInt());
 
     // Player.getMelee/RangedDefenceBonus: defence bonus per point of
     // resistance.

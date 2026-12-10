@@ -241,6 +241,37 @@ void main() {
         expect(oneHanded.accuracy, base.accuracy);
         expect(twoHanded.accuracy, greaterThan(base.accuracy));
       });
+
+      test('evasionAgainstDamageType: in a fight, the enemy damage type', () {
+        // Character.getEvasionModifiers adds evasionAgainstDamageType for
+        // the opponent's damage type while fighting (the Vanir pet: +10%
+        // against Abyssal).
+        const abyssal = DamageTypeDefinition(
+          type: DamageType.abyssal,
+          name: 'Abyssal',
+          resistanceName: 'Abyssal Resistance',
+          resistanceCap: 75,
+        );
+        PlayerCombatStats vanir({
+          CombatType? enemy,
+          DamageTypeDefinition? damageType,
+        }) => PlayerCombatStats.compute(
+          levels: _levels,
+          attackStyle: AttackStyle.stab,
+          bonuses: _OnlyForDamageType(DamageType.abyssal, const {
+            'evasionAgainstDamageType': 10,
+          }),
+          enemyAttackType: enemy,
+          enemyDamageType: damageType,
+        );
+        expect(
+          vanir(enemy: CombatType.melee, damageType: abyssal).meleeEvasion,
+          boosted(base.meleeEvasion, 10),
+        );
+        // A Normal-damage enemy, or out of a fight: no bonus.
+        expect(vanir(enemy: CombatType.melee).meleeEvasion, base.meleeEvasion);
+        expect(vanir(damageType: abyssal).meleeEvasion, base.meleeEvasion);
+      });
     });
 
     test('attackIntervalScale halves the raid player interval', () {
@@ -401,4 +432,16 @@ void main() {
       10,
     );
   });
+}
+
+/// Answers damage-type-scoped lookups only for [damageType], like entries
+/// scoped to it.
+class _OnlyForDamageType extends StubModifierProvider {
+  _OnlyForDamageType(this.damageType, super.values);
+
+  final DamageType damageType;
+
+  @override
+  num damageTypeModifier(String name, DamageType type) =>
+      type == damageType ? values[name] ?? 0 : 0;
 }
