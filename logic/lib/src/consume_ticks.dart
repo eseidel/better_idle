@@ -27,13 +27,14 @@ const signetRingHalfBId = MelvorId('melvorD:Signet_Ring_Half_B');
 /// a Gold Topaz Ring, or Signet Ring (b) with `allowSignetDrops`; null when
 /// nothing drops (Melvor: `CombatManager.dropSignetHalfB`).
 ///
-/// Melvor only drops it while the player deals Normal damage; every weapon
-/// is treated as Normal until damage types land (#596).
+/// Melvor only drops it while the player deals Normal damage.
 MelvorId? rollSignetDrop(
   CombatAction monster,
   ModifierAccessors modifiers,
-  Random random,
-) {
+  Random random, {
+  required DamageType playerDamageType,
+}) {
+  if (playerDamageType != DamageType.normal) return null;
   if (random.nextDouble() * 100 >= monster.combatLevel / 5000) return null;
   return modifiers.allowSignetDrops > 0 ? signetRingHalfBId : goldTopazRingId;
 }
@@ -4463,7 +4464,12 @@ void _dropKillRewards(
     }
   }
   // The signet half goes straight to the bank; a full bank loses it.
-  final signet = rollSignetDrop(action, combatModifiers, random);
+  final signet = rollSignetDrop(
+    action,
+    combatModifiers,
+    random,
+    playerDamageType: builder.state.playerDamageType,
+  );
   if (signet != null) {
     builder.addInventory(
       ItemStack(builder.registries.items.byId(signet), count: 1),

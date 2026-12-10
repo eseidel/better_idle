@@ -159,7 +159,12 @@ void main() {
     test('drops a Gold Topaz Ring under the chance', () {
       final roll = _FixedRandom((chance(dragon) - 1e-6) / 100);
       expect(
-        rollSignetDrop(dragon, StubModifierProvider(), roll),
+        rollSignetDrop(
+          dragon,
+          StubModifierProvider(),
+          roll,
+          playerDamageType: DamageType.normal,
+        ),
         goldTopazRingId,
       );
     });
@@ -171,6 +176,7 @@ void main() {
           dragon,
           StubModifierProvider({'allowSignetDrops': 1}),
           roll,
+          playerDamageType: DamageType.normal,
         ),
         signetRingHalfBId,
       );
@@ -178,7 +184,15 @@ void main() {
 
     test('drops nothing at the chance', () {
       final roll = _FixedRandom(chance(dragon) / 100);
-      expect(rollSignetDrop(dragon, StubModifierProvider(), roll), isNull);
+      expect(
+        rollSignetDrop(
+          dragon,
+          StubModifierProvider(),
+          roll,
+          playerDamageType: DamageType.normal,
+        ),
+        isNull,
+      );
     });
 
     test('both rings exist in the data', () {
