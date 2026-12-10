@@ -16,6 +16,17 @@ const double areaUniqueDropRate = 1 / 500;
 /// Chance that a thieving loot table drops something (vs nothing).
 const double lootTableDropChance = 0.75;
 
+/// The Miner NPC, whose common drops can come with a random bar
+/// (`thievingMinerRandomBarChance`).
+const minerNpcId = MelvorId('melvorF:MINER');
+
+/// Bob the Farmer, whose common drops can come with a Herb Sack
+/// (`thievingFarmerHerbSackChance`).
+const farmerNpcId = MelvorId('melvorF:BOB_THE_FARMER');
+
+/// The Herb Sack (Melvor: the thieving data's `bearLeprechaunItem`).
+const herbSackItemId = MelvorId('melvorF:Herb_Sack');
+
 /// Thieving area - groups NPCs together.
 /// May include area-level drops that apply to all NPCs in the area.
 @immutable
@@ -49,7 +60,9 @@ class ThievingArea {
         defaultNamespace: namespace,
       );
       final quantity = dropMap['quantity'] as int? ?? 1;
-      uniqueDrops.add(Drop(itemId, count: quantity, rate: areaUniqueDropRate));
+      uniqueDrops.add(
+        ThievingAreaDrop(itemId, count: quantity, rate: areaUniqueDropRate),
+      );
     }
 
     return ThievingArea(
@@ -191,7 +204,10 @@ class ThievingAction extends SkillAction {
             ),
           )
           .toList();
-      dropTable = DropChance(DropTable(entries), rate: lootTableDropChance);
+      dropTable = ThievingLootDrop(
+        DropTable(entries),
+        rate: lootTableDropChance,
+      );
     }
 
     // maxHit in JSON is in units of 10 HP (e.g., 2.2 = 22 damage).
@@ -269,10 +285,14 @@ class ThievingAction extends SkillAction {
     return 1 + random.nextInt(maxHit);
   }
 
-  /// Rolls gold granted on success (1 to maxGold inclusive).
-  int rollGold(Random random) {
-    if (maxGold <= 1) return 1;
-    return 1 + random.nextInt(maxGold);
+  /// Rolls gold granted on success, between the floor and maxGold inclusive.
+  ///
+  /// [minPercent] is the `minThievingCurrencyGain` modifier: the floor is that
+  /// percentage of maxGold, and at least 1 (Melvor: `getMinCurrencyRoll`).
+  int rollGold(Random random, {int minPercent = 0}) {
+    final floor = max(1, maxGold * minPercent ~/ 100);
+    if (maxGold <= floor) return floor;
+    return floor + random.nextInt(maxGold - floor + 1);
   }
 
   /// Determines if the thieving attempt succeeds.

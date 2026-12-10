@@ -134,6 +134,7 @@ class SmithingRegistry {
     const MelvorId('melvorD:Bars'),
     const MelvorId('melvorItA:AbyssalBars'),
   };
+  static const _barsCategory = MelvorId('melvorD:Bars');
   static const _coalOre = MelvorId('melvorD:Coal_Ore');
 
   final List<SmithingAction> _actions;
@@ -147,6 +148,12 @@ class SmithingRegistry {
 
   /// All smithing categories.
   List<SmithingCategory> get categories => _categories;
+
+  /// The bars smithing smelts (not abyssal bars), in recipe order.
+  late final List<MelvorId> bars = [
+    for (final action in _actions)
+      if (action.categoryId == _barsCategory) action.productId,
+  ];
 
   /// Look up a smithing action by its local ID.
   SmithingAction? byId(MelvorId localId) => _byId[localId];
