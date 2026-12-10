@@ -7,6 +7,7 @@ import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/statistics.dart';
+import 'package:meta/meta.dart';
 
 /// [currency] for a successful pickpocket of [action] after the thieving
 /// and currency modifiers for that currency: [amount] plus
@@ -25,6 +26,97 @@ int thievingCurrencyReward(
     currency: currency,
   );
   return (flat * (1.0 + gain / 100.0)).round().clamp(1, max(1, flat * 10));
+}
+
+/// How the Leprechaun synergies shape one successful pickpocket
+/// (Thieving.actionRewards, thieving2.js).
+///
+/// - Leprechaun + Devil rolls `LEPRECHAUN_DEVIL_TABLE`: 50% double gold,
+///   35% four times the items, 15% neither gold nor items.
+/// - Ent + Leprechaun on the Lumberjack: no gold, but that many Bird Nests.
+/// - Octopus + Leprechaun on the Fisherman: +2 base quantity on every item
+///   (its interval penalty is in `GlobalState.intervalWithModifiers`).
+@immutable
+class PickpocketRewards {
+  const PickpocketRewards({
+    this.givesGold = true,
+    this.goldMultiplier = 1,
+    this.givesItems = true,
+    this.itemMultiplier = 1,
+    this.baseQuantityBonus = 0,
+    this.birdNests = 0,
+  });
+
+  /// Rolls the synergies in [modifiers] for pickpocketing [action]. Draws
+  /// from [random] only with Leprechaun + Devil active.
+  factory PickpocketRewards.roll(
+    ModifierAccessors modifiers,
+    ThievingAction action,
+    Random random,
+  ) {
+    var givesGold = true;
+    var goldMultiplier = 1;
+    var givesItems = true;
+    var itemMultiplier = 1;
+    if (modifiers.summoningSynergyLeprechaunDevil > 0) {
+      final roll = random.nextInt(100);
+      if (roll < 50) {
+        goldMultiplier = 2;
+      } else if (roll < 85) {
+        itemMultiplier = 4;
+      } else {
+        givesGold = false;
+        givesItems = false;
+      }
+    }
+    final id = action.id.localId;
+    final nests = id == lumberjackNpcId
+        ? modifiers.summoningSynergyEntLeprechaun
+        : 0;
+    if (nests > 0) givesGold = false;
+    final fisherman =
+        id == fishermanNpcId && modifiers.summoningSynergyOctopusLeprechaun > 0;
+    return PickpocketRewards(
+      givesGold: givesGold,
+      goldMultiplier: goldMultiplier,
+      givesItems: givesItems,
+      itemMultiplier: itemMultiplier,
+      baseQuantityBonus: fisherman ? 2 : 0,
+      birdNests: nests,
+    );
+  }
+
+  /// No synergy at work.
+  static const plain = PickpocketRewards();
+
+  final bool givesGold;
+  final int goldMultiplier;
+
+  /// Whether the NPC's drops (common, area, NPC unique and general rares)
+  /// roll at all.
+  final bool givesItems;
+
+  /// Multiplies each of those drops' quantity.
+  final int itemMultiplier;
+
+  /// Added to each of those drops' quantity before [itemMultiplier].
+  final int baseQuantityBonus;
+
+  /// Bird Nests given on top (Ent + Leprechaun).
+  final int birdNests;
+
+  /// Whether the NPC's drops come as they are.
+  bool get leavesItems =>
+      givesItems && itemMultiplier == 1 && baseQuantityBonus == 0;
+
+  /// [stack], one of the NPC's drops, with the bonus and multiplier.
+  ItemStack apply(ItemStack stack) {
+    if (baseQuantityBonus == 0 && itemMultiplier == 1) return stack;
+    return ItemStack(
+      stack.item,
+      count: (stack.count + baseQuantityBonus) * itemMultiplier,
+    );
+  }
 }
 
 /// What an NPC's common drop turns into once the thieving modifiers act on it.

@@ -27,6 +27,17 @@ const farmerNpcId = MelvorId('melvorF:BOB_THE_FARMER');
 /// The Herb Sack (Melvor: the thieving data's `bearLeprechaunItem`).
 const herbSackItemId = MelvorId('melvorF:Herb_Sack');
 
+/// The Lumberjack, who gives Bird Nests instead of gold with Ent +
+/// Leprechaun (`summoningSynergy_Ent_Leprechaun`).
+const lumberjackNpcId = MelvorId('melvorF:LUMBERJACK');
+
+/// The Fisherman, slower but richer with Octopus + Leprechaun
+/// (`summoningSynergy_Octopus_Leprechaun`).
+const fishermanNpcId = MelvorId('melvorF:FISHERMAN');
+
+/// The Bird Nest (Melvor: the thieving data's `entLeprechaunItem`).
+const birdNestItemId = MelvorId('melvorD:Bird_Nest');
+
 /// Thieving area - groups NPCs together.
 /// May include area-level drops that apply to all NPCs in the area.
 @immutable
