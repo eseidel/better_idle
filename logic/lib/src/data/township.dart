@@ -6,6 +6,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart' show compareByIndex;
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/types/inventory.dart';
+import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/time_away.dart';
 import 'package:meta/meta.dart';
 
@@ -105,6 +106,7 @@ class TownshipBuilding {
     this.maxUpgrades = 0,
     this.upgradesFrom,
     this.canDegrade = true,
+    this.modifiers = const ModifierDataSet([]),
   });
 
   factory TownshipBuilding.fromJson(
@@ -173,6 +175,10 @@ class TownshipBuilding {
             )
           : null,
       canDegrade: json['canDegrade'] as bool? ?? true,
+      modifiers: ModifierDataSet.fromJson(
+        json['modifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
     );
   }
 
@@ -199,6 +205,29 @@ class TownshipBuilding {
 
   /// Whether this building degrades over time.
   final bool canDegrade;
+
+  /// Modifiers the town gets from having this building, such as the Town
+  /// Hall's `townshipTaxPerCitizen`. See [TownshipBuilding.modifierScale].
+  final ModifierDataSet modifiers;
+
+  /// How many times [modifiers] apply when [built] copies of this building
+  /// stand at the given efficiencies (percent), one entry per biome.
+  ///
+  /// A negative modifier applies once per copy. A positive one is scaled by
+  /// efficiency, but each biome with the building counts at least once.
+  /// See `setBuildingProvidedStatsMultiplier` in Melvor's township.js.
+  static ({double positive, double negative}) modifierScale(
+    Iterable<({int count, double efficiency})> built,
+  ) {
+    var positive = 0.0;
+    var negative = 0.0;
+    for (final (:count, :efficiency) in built) {
+      if (count <= 0) continue;
+      negative += count;
+      positive += max(1, count * efficiency / 100);
+    }
+    return (positive: positive, negative: negative);
+  }
 
   /// Returns true if this building can be built in the given biome.
   bool canBuildInBiome(MelvorId biomeId) => validBiomes.contains(biomeId);

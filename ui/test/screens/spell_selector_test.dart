@@ -80,7 +80,8 @@ void main() {
 
   testScreen('an aura can be picked and cleared', (t) async {
     await t.pumpRoute('/combat', mage(t));
-    await t.tap(find.text('None'));
+    // The aura slot's 'None'; the curse slot's follows it.
+    await t.tap(find.text('None').first);
     await t.tap(find.text('Surge I  (Lv 15)'));
     expect(
       t.store.state.spellSelection.auraId,
@@ -95,6 +96,25 @@ void main() {
     );
     await t.tap(find.text('None').last);
     expect(t.store.state.spellSelection.auraId, isNull);
+  });
+
+  testScreen('a curse can be picked and cleared', (t) async {
+    await t.pumpRoute('/combat', mage(t));
+    await t.tap(find.text('None').last);
+    await t.tap(find.text('Blinding I  (Lv 10)'));
+    expect(
+      t.store.state.spellSelection.curseId,
+      const MelvorId('melvorF:BlindingI'),
+    );
+
+    await t.tap(
+      find.descendant(
+        of: find.byType(SpellSelector),
+        matching: find.text('Blinding I'),
+      ),
+    );
+    await t.tap(find.text('None').last);
+    expect(t.store.state.spellSelection.curseId, isNull);
   });
 
   testScreen('shows how many attacks the runes pay for', (t) async {

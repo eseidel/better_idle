@@ -1,3 +1,4 @@
+// cspell:words asura
 import 'dart:math';
 
 import 'package:logic/logic.dart';
@@ -218,6 +219,40 @@ void main() {
       // One completion at level 1 is a vanishingly small chance.
       consumeTicks(builder, 30, random: random);
       expect(builder.state.unlockedPets, isEmpty);
+    });
+  });
+
+  // Player.rewardXPAndPetsForDamage rolls the pets of the skills a damaging
+  // attack trains, with the player's attack interval.
+  group('combat attacks', () {
+    const bruce = MelvorId('melvorD:Bruce');
+    const lilRon = MelvorId('melvorD:LilRon');
+    const finn = MelvorId('melvorD:FinnTheCat');
+    const monkey = MelvorId('melvorF:Monkey');
+    const asura = MelvorId('melvorF:Asura');
+
+    Set<MelvorId> petsAfterFight(Random random) {
+      final state = GlobalState.test(
+        testRegistries,
+        attackStyle: AttackStyle.stab,
+      ).startAction(testRegistries.combatAction('Plant'), random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 300, random: random);
+      return builder.state.unlockedPets;
+    }
+
+    test('a stab attack can find the Attack and Hitpoints pets', () {
+      // A fixed random of 0 hits every attack and wins every roll.
+      final pets = petsAfterFight(_FixedRandom(0));
+      expect(pets, containsAll([bruce, finn]));
+      // Not trained by stab, no prayer active, no slayer task.
+      expect(pets, isNot(contains(lilRon)));
+      expect(pets, isNot(contains(monkey)));
+      expect(pets, isNot(contains(asura)));
+    });
+
+    test('no combat pet is found without luck', () {
+      expect(petsAfterFight(Random(1)), isEmpty);
     });
   });
 

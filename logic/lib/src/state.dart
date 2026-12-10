@@ -34,6 +34,7 @@ import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
 import 'package:logic/src/data/xp.dart';
+import 'package:logic/src/golbin_raid/raid_state.dart';
 import 'package:logic/src/json.dart';
 import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
@@ -489,6 +490,7 @@ class GlobalState {
     this.spellSelection = const SpellSelection.empty(),
     this.readItems = const <MelvorId>{},
     this.bankTabs = const BankTabs.empty(),
+    this.golbinRaid = const GolbinRaidState(),
     this.prayer = const PrayerState.empty(),
     this.equipmentSets = const EquipmentSets(),
     this.agility = const AgilityState.empty(),
@@ -595,6 +597,7 @@ class GlobalState {
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
     BankTabs bankTabs = const BankTabs.empty(),
+    GolbinRaidState golbinRaid = const GolbinRaidState(),
     PrayerState prayer = const PrayerState.empty(),
     EquipmentSets equipmentSets = const EquipmentSets(),
     GameMode? gameMode,
@@ -647,6 +650,7 @@ class GlobalState {
       readItems: readItems,
       statistics: statistics,
       bankTabs: bankTabs,
+      golbinRaid: golbinRaid,
       prayer: prayer,
       equipmentSets: equipmentSets,
       gameMode: gameMode ?? registries.gameModes.standard,
@@ -772,6 +776,9 @@ class GlobalState {
           const Statistics.empty(),
       bankTabs =
           BankTabs.maybeFromJson(json['bankTabs']) ?? const BankTabs.empty(),
+      golbinRaid =
+          GolbinRaidState.maybeFromJson(registries.items, json['golbinRaid']) ??
+          const GolbinRaidState(),
       prayer =
           PrayerState.maybeFromJson(json['prayer']) ??
           const PrayerState.empty(),
@@ -1005,6 +1012,7 @@ class GlobalState {
       'readItems': readItems.map((e) => e.toJson()).toList(),
       'statistics': statistics.toJson(),
       'bankTabs': bankTabs.toJson(),
+      if (!golbinRaid.isEmpty) 'golbinRaid': golbinRaid.toJson(),
       'prayer': prayer.toJson(),
       'equipmentSets': equipmentSets.toJson(),
       'gameMode': gameMode.id.toJson(),
@@ -1143,18 +1151,28 @@ class GlobalState {
   /// Overall game completion, 0 to 100.
   double get completionPercent => completion.percent;
 
-  /// Returns how many Slayer tasks have been completed in a category or higher.
-  /// Checks all categories at or above the given category tier.
+  /// How many Slayer tasks of [category] or a higher tier were completed.
+  ///
+  /// A tier is higher when its `previousCategory` chain leads back to
+  /// [category] ("Requires 20 Legendary or higher Slayer Task completions"),
+  /// so Mythical counts toward Legendary and Master, but Into the Abyss's
+  /// tiers, which start their own chain, count toward none of the base ones.
   int completedSlayerTaskCount(MelvorId category) {
-    var count = slayerTaskCompletions[category] ?? 0;
-    // Also count tasks from higher tiers
-    // In Melvor, completing higher tier tasks counts toward lower tier counts
-    final categories = registries.slayer.taskCategories.all;
-    final categoryIndex = categories.indexWhere((c) => c.id == category);
-    if (categoryIndex >= 0) {
-      for (var i = categoryIndex + 1; i < categories.length; i++) {
-        count += slayerTaskCompletions[categories[i].id] ?? 0;
+    final categories = registries.slayer.taskCategories;
+    bool isAtOrAbove(MelvorId start) {
+      MelvorId? id = start;
+      for (var seen = 0; id != null; seen++) {
+        if (id == category) return true;
+        // Guards against a cycle in modded data.
+        if (seen > categories.all.length) return false;
+        id = categories.maybeById(id)?.previousCategoryId;
       }
+      return false;
+    }
+
+    var count = 0;
+    for (final MapEntry(:key, :value) in slayerTaskCompletions.entries) {
+      if (isAtOrAbove(key)) count += value;
     }
     return count;
   }
@@ -1222,6 +1240,9 @@ class GlobalState {
 
   /// Bank tab layout and item locks.
   final BankTabs bankTabs;
+
+  /// Golbin Raid: the raid in progress, its history and unlocks.
+  final GolbinRaidState golbinRaid;
 
   /// Prayer points and the prayers that are on.
   final PrayerState prayer;
@@ -4069,31 +4090,23 @@ class GlobalState {
       return copyWith(inventory: newInventory, equipment: newEquipment);
     }
 
-    // Regular equipment: remove one item
-    // Check if we're swapping and have room in inventory
-    final previousItem = equipment.gearInSlot(slot);
-    if (previousItem != null) {
-      if (!inventory.canAdd(previousItem, capacity: inventoryCapacity)) {
+    // Regular equipment: remove one item, and return whatever it displaces
+    // (the item in its slot, or a two-handed weapon and a shield) to the
+    // inventory, which must have room for all of them.
+    final (newEquipment, displaced) = equipment.equipGear(item, slot);
+    var newInventory = inventory;
+    for (final previous in displaced) {
+      if (!newInventory.canAdd(previous, capacity: inventoryCapacity)) {
         throw StateError(
-          'Inventory is full, cannot swap ${previousItem.name} for '
-          '${item.name}',
+          'Inventory is full, cannot swap ${previous.name} for ${item.name}',
         );
       }
-    }
-
-    // Remove item from inventory
-    var newInventory = inventory.removing(ItemStack(item, count: 1));
-
-    // Equip the item
-    final (newEquipment, swappedItem) = equipment.equipGear(item, slot);
-
-    // Add swapped item back to inventory if there was one
-    if (swappedItem != null) {
       newInventory = newInventory.adding(
-        ItemStack(swappedItem, count: 1),
+        ItemStack(previous, count: 1),
         found: false,
       );
     }
+    newInventory = newInventory.removing(ItemStack(item, count: 1));
 
     return copyWith(inventory: newInventory, equipment: newEquipment);
   }
@@ -4627,6 +4640,7 @@ class GlobalState {
     final currencyCosts = purchase.cost.currencyCosts(
       bankSlotsPurchased: shop.bankSlotsPurchased,
       hasMerchantsPermit: hasMerchantsPermit,
+      purchased: shop.purchaseCount(purchase.id),
     );
     final canAffordCurrencyMap = <Currency, bool>{
       for (final (curr, amount) in currencyCosts)
@@ -4709,6 +4723,7 @@ class GlobalState {
     final currencyCosts = purchase.cost.currencyCosts(
       bankSlotsPurchased: shop.bankSlotsPurchased,
       hasMerchantsPermit: hasMerchantsPermit,
+      purchased: shop.purchaseCount(purchase.id),
     );
     for (final (currency, amount) in currencyCosts) {
       final balance = newState.currency(currency);
@@ -5214,6 +5229,7 @@ class GlobalState {
     Set<MelvorId>? readItems,
     Statistics? statistics,
     BankTabs? bankTabs,
+    GolbinRaidState? golbinRaid,
     PrayerState? prayer,
     EquipmentSets? equipmentSets,
     Gravestone? gravestone,
@@ -5272,6 +5288,7 @@ class GlobalState {
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,
       bankTabs: bankTabs ?? this.bankTabs,
+      golbinRaid: golbinRaid ?? this.golbinRaid,
       prayer: prayer ?? this.prayer,
       equipmentSets: equipmentSets ?? this.equipmentSets,
       gameMode: gameMode,

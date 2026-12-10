@@ -46,6 +46,51 @@ void main() {
     fail('the thieving action never completed');
   }
 
+  // Melvor gameEvents.js SkillActionEventMatcher.doesEventMatch: realms,
+  // actions and categories each narrow the event when present. Mining's
+  // matcher names its category list `categories`.
+  group('ConsumesOn.admits', () {
+    const ore = MelvorId('melvorD:Ore');
+    const copper = MelvorId('melvorD:Copper');
+    const melvor = MelvorId('melvorD:Melvor');
+    const abyssal = MelvorId('melvorItA:Abyssal');
+
+    test('Perfect Swing narrows mining to its categories and realm', () {
+      final potion = testItems.byId(
+        const MelvorId('melvorF:Perfect_Swing_Potion_I'),
+      );
+      final entry = potion.consumesOn.single;
+      expect(entry.type, ConsumesOnType.miningAction);
+      expect(
+        entry.admits(actionId: copper, categoryId: ore, realm: melvor),
+        isTrue,
+      );
+      expect(
+        entry.admits(
+          actionId: copper,
+          categoryId: const MelvorId('melvorD:Gem'),
+          realm: melvor,
+        ),
+        isFalse,
+      );
+    });
+
+    test('realms narrow the event', () {
+      final entry = ConsumesOn.fromJson(const {
+        'type': 'WoodcuttingAction',
+        'realms': ['melvorD:Melvor'],
+      }, namespace: 'melvorD');
+      expect(
+        entry.admits(actionId: copper, categoryId: null, realm: melvor),
+        isTrue,
+      );
+      expect(
+        entry.admits(actionId: copper, categoryId: null, realm: abyssal),
+        isFalse,
+      );
+    });
+  });
+
   group('ConsumesOn.matches', () {
     test('matches its own event type only', () {
       const entry = ConsumesOn(type: ConsumesOnType.thievingAction);

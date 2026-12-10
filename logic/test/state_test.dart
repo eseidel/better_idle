@@ -1134,6 +1134,67 @@ void main() {
     });
   });
 
+  group('two-handed weapons', () {
+    // Melvor: Equipment.getSlotsToUnequip (equipment.js) clears every slot
+    // the new item needs, including the shield slot a 2H weapon occupies.
+    late Item twoHanded;
+    setUp(() => twoHanded = testItems.byName('Bronze 2H Sword'));
+
+    GlobalState holding(List<Item> items, Map<EquipmentSlot, Item> gear) =>
+        GlobalState.test(
+          testRegistries,
+          inventory: Inventory.fromItems(testItems, [
+            for (final item in items) ItemStack(item, count: 1),
+          ]),
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: gear,
+          ),
+        );
+
+    test('a 2H weapon removes both the weapon and the shield', () {
+      final state = holding(
+        [twoHanded],
+        {EquipmentSlot.weapon: bronzeSword, EquipmentSlot.shield: bronzeShield},
+      ).equipGear(twoHanded, EquipmentSlot.weapon);
+
+      expect(state.equipment.gearInSlot(EquipmentSlot.weapon), twoHanded);
+      expect(state.equipment.gearInSlot(EquipmentSlot.shield), isNull);
+      expect(state.inventory.countOfItem(bronzeSword), 1);
+      expect(state.inventory.countOfItem(bronzeShield), 1);
+      expect(state.inventory.countOfItem(twoHanded), 0);
+    });
+
+    test('a shield removes an equipped 2H weapon', () {
+      final state = holding(
+        [bronzeShield],
+        {EquipmentSlot.weapon: twoHanded},
+      ).equipGear(bronzeShield, EquipmentSlot.shield);
+
+      expect(state.equipment.gearInSlot(EquipmentSlot.shield), bronzeShield);
+      expect(state.equipment.gearInSlot(EquipmentSlot.weapon), isNull);
+      expect(state.inventory.countOfItem(twoHanded), 1);
+    });
+
+    test('a one-handed weapon leaves the shield on', () {
+      final state = holding(
+        [bronzeDagger],
+        {EquipmentSlot.weapon: twoHanded},
+      ).equipGear(bronzeDagger, EquipmentSlot.weapon);
+      expect(state.inventory.countOfItem(twoHanded), 1);
+
+      final withShield = holding(
+        [bronzeDagger],
+        {EquipmentSlot.weapon: bronzeSword, EquipmentSlot.shield: bronzeShield},
+      ).equipGear(bronzeDagger, EquipmentSlot.weapon);
+      expect(
+        withShield.equipment.gearInSlot(EquipmentSlot.shield),
+        bronzeShield,
+      );
+    });
+  });
+
   group('GlobalState.unequipGear', () {
     test('moves item from equipment slot to inventory', () {
       final equipment = Equipment(
