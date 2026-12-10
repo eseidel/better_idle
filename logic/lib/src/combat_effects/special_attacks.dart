@@ -185,7 +185,7 @@ bool _anyActive(
 
 /// Ticks between the hits of a multi-hit [attack], at least one.
 Tick hitIntervalTicks(SpecialAttack attack) =>
-    max(1, msToTicks(attack.attackIntervalMs));
+    attackIntervalMsToTicks(attack.attackIntervalMs);
 
 /// The player's attacks (Player.computeAttackSelection): the attack spell's
 /// special, for a magic user casting one; otherwise the specials of every

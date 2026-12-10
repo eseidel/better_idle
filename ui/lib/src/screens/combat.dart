@@ -164,7 +164,7 @@ class CombatPage extends StatelessWidget {
                       )
                     : null,
                 totalAttackTicks: activeMonster != null
-                    ? secondsToTicks(
+                    ? attackIntervalTicks(
                         computePlayerStats(
                           state,
                           // UI display only, no live combat state.

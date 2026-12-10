@@ -902,8 +902,8 @@ extension GolbinRaid on GlobalState {
           phase: RaidFighting(
             golbin: golbin,
             golbinHp: golbinHp,
-            playerTicks: secondsToTicks(round.player.stats.attackSpeed),
-            golbinTicks: secondsToTicks(round.golbin.stats.attackSpeed),
+            playerTicks: attackIntervalTicks(round.player.stats.attackSpeed),
+            golbinTicks: attackIntervalTicks(round.golbin.stats.attackSpeed),
             // Enemy.setStatsFromMonster starts the regen timer on spawn.
             regen: MonsterRegenState.start(round.golbin.modifier),
           ),
@@ -1050,12 +1050,12 @@ extension GolbinRaid on GlobalState {
       );
       playerTicks = turn.continues
           ? hitIntervalTicks(turn.attack)
-          : secondsToTicks(raidPlayerStats(round.raid).attackSpeed);
+          : attackIntervalTicks(raidPlayerStats(round.raid).attackSpeed);
     }
 
     if (golbinHp > 0 && golbinTicks <= 0) {
       golbinHp = _golbinTurn(round, triangle, random, golbinHp);
-      golbinTicks = secondsToTicks(round.golbin.stats.attackSpeed);
+      golbinTicks = attackIntervalTicks(round.golbin.stats.attackSpeed);
     }
 
     if (golbinHp <= 0) {
@@ -1084,11 +1084,11 @@ extension GolbinRaid on GlobalState {
     // An interrupted turn (a stun) starts the attack timer over and ends a
     // multi-hit special attack.
     if (round.battle.wasInterrupted(CombatSide.player)) {
-      playerTicks = secondsToTicks(round.player.stats.attackSpeed);
+      playerTicks = attackIntervalTicks(round.player.stats.attackSpeed);
       attacks = attacks.withSide(CombatSide.player, attacks.player?.stopped);
     }
     if (round.battle.wasInterrupted(CombatSide.monster)) {
-      golbinTicks = secondsToTicks(round.golbin.stats.attackSpeed);
+      golbinTicks = attackIntervalTicks(round.golbin.stats.attackSpeed);
     }
 
     return (

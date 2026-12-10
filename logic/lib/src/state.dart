@@ -3201,9 +3201,7 @@ class GlobalState {
       prepared,
       conditionContext: ConditionContext.empty, // Combat not yet started.
     );
-    final totalTicks = ticksFromDuration(
-      Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
-    );
+    final totalTicks = attackIntervalTicks(pStats.attackSpeed);
 
     final modifiers = prepared.createCombatModifierProvider(
       conditionContext: ConditionContext.empty, // Combat not yet started.
@@ -3635,9 +3633,7 @@ class GlobalState {
       this,
       conditionContext: ConditionContext.empty, // Combat not yet started.
     );
-    final totalTicks = ticksFromDuration(
-      Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
-    );
+    final totalTicks = attackIntervalTicks(pStats.attackSpeed);
     // Spawn time with modifiers (e.g., Monster Hunter Scroll).
     final modifiers = createCombatModifierProvider(
       conditionContext: ConditionContext.empty, // Combat not yet started.
