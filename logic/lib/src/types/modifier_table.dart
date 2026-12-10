@@ -16,8 +16,8 @@ import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
 /// The scope a modifier is asked for: which skill, action, item, category
-/// and currency the caller is acting on. A modifier entry applies when every field its
-/// scope names matches.
+/// and currency the caller is acting on. A modifier entry applies when
+/// every field its scope names matches.
 @immutable
 class ModifierQuery {
   const ModifierQuery({
