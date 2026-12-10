@@ -8,19 +8,6 @@ import 'test_helper.dart';
 void main() {
   setUpAll(loadTestRegistries);
 
-  // Each skill's masteryModifiedInterval: Fletching 1300ms, Crafting 1650ms,
-  // Summoning 4850ms; Smithing, Runecrafting and Herblore 1700ms.
-  test('artisan skills count their own mastery action time', () {
-    double time(Iterable<SkillAction> actions) =>
-        actions.first.masteryActionTime;
-    expect(time(testRegistries.fletching.actions), 1.3);
-    expect(time(testRegistries.crafting.actions), 1.65);
-    expect(time(testRegistries.summoning.actions), 4.85);
-    expect(time(testRegistries.smithing.actions), 1.7);
-    expect(time(testRegistries.runecrafting.actions), 1.7);
-    expect(time(testRegistries.herblore.actions), 1.7);
-  });
-
   // Herblore.actionRewards passes the potion through
   // modifyPrimaryProductQuantity, so additionalPrimaryProductChance (the
   // Superior Herblore Skillcape) adds a potion.

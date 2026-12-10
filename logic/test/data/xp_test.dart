@@ -369,21 +369,22 @@ void main() {
       expect(action.masteryActionTime, 1.7);
     });
 
-    test('every artisan skill uses the flat artisan time', () {
-      // ArtisanMasteryTime is shared rather than repeated per skill, so one
-      // action from each artisan skill should agree.
-      for (final skill in [
-        Skill.smithing,
-        Skill.fletching,
-        Skill.crafting,
-        Skill.herblore,
-        Skill.runecrafting,
-        Skill.summoning,
-        Skill.altMagic,
-      ]) {
+    // Each skill's masteryModifiedInterval: Fletching 1300ms, Crafting
+    // 1650ms, Summoning 4850ms, the other artisan skills 1700ms.
+    test('artisan skills count their own mastery action time', () {
+      const times = {
+        Skill.smithing: 1.7,
+        Skill.fletching: 1.3,
+        Skill.crafting: 1.65,
+        Skill.herblore: 1.7,
+        Skill.runecrafting: 1.7,
+        Skill.summoning: 4.85,
+        Skill.altMagic: 1.7,
+      };
+      for (final MapEntry(key: skill, value: time) in times.entries) {
         final actions = testRegistries.actionsForSkill(skill);
         expect(actions, isNotEmpty, reason: '$skill has no actions');
-        expect(actions.first.masteryActionTime, 1.7, reason: '$skill');
+        expect(actions.first.masteryActionTime, time, reason: '$skill');
       }
     });
 
