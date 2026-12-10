@@ -4,6 +4,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
+import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Picks the combat spells cast while attacking with magic: the attack spell
@@ -373,12 +374,7 @@ String? spellLockReason(GlobalState state, CombatSpell spell) {
     return 'Requires $name equipped';
   }
   for (final req in spell.requirements) {
-    if (req.isMet(state)) continue;
-    if (req is DungeonCompletionRequirement) {
-      final dungeon = state.registries.dungeons.byId(req.dungeonId);
-      return 'Complete ${dungeon.name} ${req.count} times';
-    }
-    return 'Locked';
+    if (!req.isMet(state)) return describeRequirement(req, state.registries);
   }
   return null;
 }

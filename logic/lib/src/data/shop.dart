@@ -8,6 +8,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_metadata.dart';
+import 'package:logic/src/types/modifier_provider.dart';
 import 'package:meta/meta.dart';
 
 /// An item cost for a shop purchase.
@@ -241,6 +242,72 @@ sealed class ShopRequirement extends Equatable {
       _ => null, // Ignore unsupported requirement types
     };
   }
+
+  /// Parses the `entryRequirements` of a place the player fights in.
+  ///
+  /// Unlike [fromJson], a type this game does not implement becomes an
+  /// [UnsupportedRequirement], so the place stays locked rather than
+  /// becoming free. A `SlayerItem` requirement learns the place's Slayer
+  /// level, which decides whether `bypassSlayerItems` waives it (Melvor:
+  /// `Game.postDataRegistration` sets `SlayerArea.slayerLevelRequired`).
+  static List<ShopRequirement> parseEntryRequirements(
+    List<dynamic>? json, {
+    required String namespace,
+  }) {
+    final raw = [
+      for (final e in json ?? const <dynamic>[]) e as Map<String, dynamic>,
+    ];
+    var slayerLevel = 0;
+    for (final req in raw) {
+      if (req['type'] == 'SkillLevel' && req['skillID'] == 'melvorD:Slayer') {
+        slayerLevel = req['level'] as int;
+      }
+    }
+    return [
+      for (final req in raw)
+        if (req['type'] == 'SlayerItem')
+          SlayerItemRequirement(
+            itemId: MelvorId.fromJsonWithNamespace(
+              req['itemID'] as String,
+              defaultNamespace: namespace,
+            ),
+            areaSlayerLevel: slayerLevel,
+          )
+        else
+          fromJson(req, namespace: namespace) ??
+              UnsupportedRequirement(req['type'] as String),
+    ];
+  }
+}
+
+/// Requires an item to be worn, such as the Mirror Shield for the Strange
+/// Cave. The `bypassAllSlayerItems` modifier always waives it, and
+/// `bypassSlayerItems` (the Slayer Skillcape) waives it for places needing
+/// under Slayer level 100. Melvor: `SlayerItemRequirement.isMet`.
+@immutable
+class SlayerItemRequirement extends ShopRequirement {
+  const SlayerItemRequirement({required this.itemId, this.areaSlayerLevel = 0});
+
+  final MelvorId itemId;
+
+  /// The Slayer level the place this gates asks for, or 0 if none.
+  final int areaSlayerLevel;
+
+  /// Whether a modifier waives wearing [itemId].
+  bool isBypassed(GlobalState state) {
+    final modifiers = state.createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    return modifiers.bypassAllSlayerItems > 0 ||
+        (areaSlayerLevel < 100 && modifiers.bypassSlayerItems > 0);
+  }
+
+  @override
+  bool isMet(GlobalState state) =>
+      isBypassed(state) || state.equipment.hasItemEquipped(itemId);
+
+  @override
+  List<Object?> get props => [itemId, areaSlayerLevel];
 }
 
 /// Requires a skill to be at a certain level.

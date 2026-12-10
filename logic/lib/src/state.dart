@@ -2056,6 +2056,12 @@ class GlobalState {
     required int Function(SkillAction) skillDuration,
   }) {
     _checkCanStartAction(action.skill);
+    if (action is CombatAction) {
+      // A monster is fought in its area (Melvor: `CombatManager.selectMonster`
+      // with `Game.getMonsterArea`), so that area's requirements apply.
+      final area = registries.monsterArea(action.id.localId);
+      if (area != null) _requireEntryRequirements(area);
+    }
 
     // Prepare state for activity switch (handles cooking cleanup, etc.)
     final stayingInCooking = action is CookingAction;
@@ -2181,15 +2187,16 @@ class GlobalState {
   /// Starts a dungeon run, fighting monsters in order.
   ///
   /// [random] fills any random monster slots (e.g. Into the Mist).
-  GlobalState startDungeon(Dungeon dungeon, {required Random random}) =>
-      _startSequence(
-        type: SequenceType.dungeon,
-        id: dungeon.id,
-        monsterIds: registries.combat.rollMonsterIds(
-          dungeon.monsterIds,
-          random,
-        ),
-      );
+  ///
+  /// Throws [StateError] if [dungeon]'s entry requirements aren't met.
+  GlobalState startDungeon(Dungeon dungeon, {required Random random}) {
+    _requireEntryRequirements(dungeon);
+    return _startSequence(
+      type: SequenceType.dungeon,
+      id: dungeon.id,
+      monsterIds: registries.combat.rollMonsterIds(dungeon.monsterIds, random),
+    );
+  }
 
   /// The items [stronghold] needs worn at [tier] that the player isn't
   /// wearing. Empty when the player can fight that tier.
@@ -2205,12 +2212,14 @@ class GlobalState {
 
   /// Starts a stronghold run at [tier], fighting monsters in order.
   ///
-  /// Throws [StateError] if the tier's required items aren't worn.
+  /// Throws [StateError] if the stronghold's entry requirements aren't met
+  /// or the tier's required items aren't worn.
   GlobalState startStronghold(
     Stronghold stronghold, {
     required Random random,
     StrongholdTier tier = StrongholdTier.standard,
   }) {
+    _requireEntryRequirements(stronghold);
     final missing = missingStrongholdTierItems(stronghold, tier);
     if (missing.isNotEmpty) {
       throw StateError(
@@ -2298,7 +2307,9 @@ class GlobalState {
 
     if (selection is CombatLevelSelection) {
       for (final monster in registries.combat.monsters) {
-        if (selection.contains(monster.combatLevel) && monster.canSlayer) {
+        if (selection.contains(monster.combatLevel) &&
+            monster.canSlayer &&
+            _canFightInArea(monster)) {
           eligibleMonsters.add(monster);
         }
       }
@@ -2334,6 +2345,14 @@ class GlobalState {
       killsRequired: killsRequired,
       killsCompleted: 0,
     );
+  }
+
+  /// Whether [monster]'s area lets the player in, so a slayer task never
+  /// asks for a monster behind a locked area (slayer.js
+  /// `getMonsterSelection`).
+  bool _canFightInArea(CombatAction monster) {
+    final area = registries.monsterArea(monster.id.localId);
+    return area == null || meetsEntryRequirements(area);
   }
 
   /// Starts a slayer task for the given category.
@@ -2438,36 +2457,21 @@ class GlobalState {
     );
   }
 
-  /// Checks whether the player meets all requirements for a slayer area.
-  bool meetsSlayerAreaRequirements(SlayerArea area) {
-    return unmetSlayerAreaRequirements(area).isEmpty;
-  }
+  /// Whether the player meets every entry requirement of [zone].
+  bool meetsEntryRequirements(CombatZone zone) =>
+      zone.entryRequirements.every((req) => req.isMet(this));
 
-  /// Returns the list of unmet requirements for entering a slayer area.
-  ///
-  /// If the player has the bypassSlayerItems modifier, SlayerItemRequirements
-  /// are automatically satisfied (e.g., no Mirror Shield needed).
-  List<SlayerAreaRequirement> unmetSlayerAreaRequirements(SlayerArea area) {
-    final modifiers = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
-    // e.g. Slayer Skillcape (melvorF:Slayer_Skillcape) provides this modifier.
-    final bypass = modifiers.bypassSlayerItems > 0;
-    return area.entryRequirements.where((req) {
-      return switch (req) {
-        SlayerLevelRequirement(:final level) =>
-          skillState(Skill.slayer).skillLevel < level,
-        SlayerItemRequirement() when bypass => false,
-        SlayerItemRequirement(:final itemId) => !equipment.gearSlots.values.any(
-          (item) => item.id == itemId,
-        ),
-        SlayerDungeonRequirement(:final dungeonId, :final count) =>
-          (dungeonCompletions[dungeonId] ?? 0) < count,
-        SlayerShopPurchaseRequirement(:final purchaseId, :final count) =>
-          shop.purchaseCount(purchaseId) < count,
-        SlayerUnsupportedRequirement() => true,
-      };
-    }).toList();
+  /// The entry requirements of [zone] the player hasn't met. Empty when a
+  /// fight there can start. Melvor: `CombatManager.checkAreaEntryRequirements`.
+  List<ShopRequirement> unmetEntryRequirements(CombatZone zone) =>
+      zone.entryRequirements.where((req) => !req.isMet(this)).toList();
+
+  /// Throws [StateError] unless the player meets [zone]'s entry
+  /// requirements.
+  void _requireEntryRequirements(CombatZone zone) {
+    if (!meetsEntryRequirements(zone)) {
+      throw StateError('Cannot enter ${zone.name}: requirements not met');
+    }
   }
 
   /// Returns the active slayer area ID if the player is in one, or null.
@@ -2492,9 +2496,7 @@ class GlobalState {
         'Cannot start slayer area combat while stunned',
       );
     }
-    if (!meetsSlayerAreaRequirements(area)) {
-      throw StateError('Cannot enter ${area.name}: requirements not met');
-    }
+    _requireEntryRequirements(area);
     if (!area.monsterIds.contains(monster.id.localId)) {
       throw ArgumentError('${monster.name} is not in slayer area ${area.name}');
     }
@@ -3969,12 +3971,10 @@ class GlobalState {
     final areaId = activeSlayerAreaId;
     final area = areaId == null ? null : registries.slayer.areas.byId(areaId);
     if (area == null) return null;
-    final modifiers = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
-    if (modifiers.bypassSlayerItems > 0) return null;
     for (final req in area.entryRequirements) {
-      if (req is SlayerItemRequirement && !target.contains(req.itemId)) {
+      if (req is SlayerItemRequirement &&
+          !req.isBypassed(this) &&
+          !target.contains(req.itemId)) {
         final item = registries.items.byId(req.itemId);
         return '${equipmentSets.nameOf(index)} is missing ${item.name}, '
             'required by ${area.name}';

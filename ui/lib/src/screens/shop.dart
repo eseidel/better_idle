@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
 
 class ShopPage extends StatefulWidget {
@@ -159,7 +160,7 @@ class _ShopPageState extends State<ShopPage> {
           resolvedCost: resolved,
           descriptionSpan: descriptionSpan,
           unmetRequirements: resolved.unmetRequirements,
-          dungeonRegistry: viewModel._state.registries.dungeons,
+          registries: viewModel._state.registries,
           onTap: resolved.canPurchase
               ? () {
                   final remaining = viewModel.remainingPurchases(purchase);
@@ -477,7 +478,7 @@ class _ShopItemRow extends StatelessWidget {
   const _ShopItemRow({
     required this.name,
     required this.resolvedCost,
-    required this.dungeonRegistry,
+    required this.registries,
     this.onTap,
     this.media,
     this.descriptionSpan,
@@ -501,8 +502,8 @@ class _ShopItemRow extends StatelessWidget {
   /// Requirements the player hasn't met yet.
   final List<ShopRequirement> unmetRequirements;
 
-  /// Registry for looking up dungeon data.
-  final DungeonRegistry dungeonRegistry;
+  /// For naming what [unmetRequirements] refer to.
+  final Registries registries;
 
   @override
   Widget build(BuildContext context) {
@@ -531,7 +532,10 @@ class _ShopItemRow extends StatelessWidget {
                   ],
                   if (unmetRequirements.isNotEmpty) ...[
                     const SizedBox(height: 4),
-                    _buildRequirementsRow(),
+                    UnmetRequirements(
+                      requirements: unmetRequirements,
+                      registries: registries,
+                    ),
                   ],
                   const SizedBox(height: 4),
                   CostRow.fromResolved(resolvedCost),
@@ -541,93 +545,6 @@ class _ShopItemRow extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildRequirementsRow() {
-    final color = Style.unmetRequirementColor;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: unmetRequirements.map((req) {
-        if (req is SkillLevelRequirement) {
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Requires ', style: TextStyle(color: color, fontSize: 12)),
-              CachedImage(assetPath: req.skill.assetPath, size: 14),
-              const SizedBox(width: 4),
-              Text(
-                'Level ${req.level}',
-                style: TextStyle(color: color, fontSize: 12),
-              ),
-            ],
-          );
-        } else if (req is DungeonCompletionRequirement) {
-          // Look up dungeon from registry
-          final dungeon = dungeonRegistry.byId(req.dungeonId);
-          final dungeonName = dungeon.name;
-          final completionText = req.count == 1 ? 'once' : '${req.count} times';
-
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Complete ', style: TextStyle(color: color, fontSize: 12)),
-              if (dungeon.media != null) ...[
-                CachedImage(assetPath: dungeon.media, size: 14),
-                const SizedBox(width: 4),
-              ],
-              Text(
-                '$dungeonName $completionText',
-                style: TextStyle(color: color, fontSize: 12),
-              ),
-            ],
-          );
-        } else if (req is TownshipTaskRequirement) {
-          final taskText = req.count == 1 ? 'task' : 'tasks';
-          return Text(
-            'Complete ${req.count} Township $taskText',
-            style: TextStyle(color: color, fontSize: 12),
-          );
-        } else if (req is CompletionRequirement) {
-          return Text(
-            'Requires ${req.percent}% game completion',
-            style: TextStyle(color: color, fontSize: 12),
-          );
-        } else if (req is SlayerTaskRequirement) {
-          final categoryName = req.category.name.replaceAll('_', ' ');
-          final taskText = req.count == 1 ? 'task' : 'tasks';
-          return Text(
-            'Complete ${req.count} $categoryName Slayer $taskText',
-            style: TextStyle(color: color, fontSize: 12),
-          );
-        } else if (req is TownshipBuildingRequirement) {
-          final buildingName = req.buildingId.name.replaceAll('_', ' ');
-          final buildingText = req.count == 1 ? 'building' : 'buildings';
-          return Text(
-            'Build ${req.count} $buildingName $buildingText',
-            style: TextStyle(color: color, fontSize: 12),
-          );
-        } else if (req is AllSkillLevelsRequirement) {
-          return Text(
-            'Requires all skills at level ${req.level}',
-            style: TextStyle(color: color, fontSize: 12),
-          );
-        } else if (req is ItemFoundRequirement) {
-          return Text(
-            'Requires finding ${req.itemId.name}',
-            style: TextStyle(color: color, fontSize: 12),
-          );
-        } else if (req is MonsterKilledRequirement) {
-          final times = req.count == 1 ? '' : ' ${req.count} times';
-          return Text(
-            'Requires killing ${req.monsterId.name}'
-            '$times',
-            style: TextStyle(color: color, fontSize: 12),
-          );
-        }
-        // Unknown requirement type, skip it
-        return const SizedBox.shrink();
-      }).toList(),
     );
   }
 }

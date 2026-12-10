@@ -331,6 +331,18 @@ class Registries {
   DungeonRegistry get dungeons => combat.dungeons;
   StrongholdRegistry get strongholds => combat.strongholds;
 
+  /// The combat or slayer area each monster is fought in outside dungeons
+  /// and strongholds. A monster in several takes the last slayer area it
+  /// appears in. Melvor: `Game.getMonsterArea`.
+  late final Map<MelvorId, CombatZone> _monsterAreas = {
+    for (final CombatZone area in [...combat.areas.all, ...slayer.areas.all])
+      for (final monsterId in area.monsterIds) monsterId: area,
+  };
+
+  /// The area [monsterId] is fought in, or null if it has none (dungeon
+  /// and stronghold monsters).
+  CombatZone? monsterArea(MelvorId monsterId) => _monsterAreas[monsterId];
+
   // For test fixtures: stores generic actions directly instead of using
   // specialized registries. Null for production registries.
   final List<Action>? _testActions;

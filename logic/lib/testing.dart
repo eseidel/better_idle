@@ -9,4 +9,5 @@
 /// Populate the cache first with `dart run tool/warm_cache.dart`.
 library;
 
+export 'src/data/entry_requirement_fixtures.dart';
 export 'src/data/registries_io.dart' show loadCachedRegistries;

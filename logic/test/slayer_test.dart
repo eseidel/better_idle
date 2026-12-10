@@ -458,7 +458,7 @@ void main() {
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) =>
             a.entryRequirements.isNotEmpty &&
-            a.entryRequirements.every((r) => r is SlayerLevelRequirement),
+            a.entryRequirements.every((r) => r is SkillLevelRequirement),
       );
       final monsterId = area.monsterIds.first;
       final monster = testRegistries.allActions
@@ -500,7 +500,7 @@ void main() {
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) =>
             a.entryRequirements.isNotEmpty &&
-            a.entryRequirements.every((r) => r is SlayerLevelRequirement),
+            a.entryRequirements.every((r) => r is SkillLevelRequirement),
       );
       final monsterId = area.monsterIds.first;
       final monster = testRegistries.allActions
@@ -619,33 +619,33 @@ void main() {
     });
   });
 
-  group('meetsSlayerAreaRequirements', () {
+  group('meetsEntryRequirements', () {
     test('returns true when all requirements are met', () {
       // Penumbra requires slayer level 1, which every player meets.
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) => a.entryRequirements.every(
-          (r) => r is SlayerLevelRequirement && r.level <= 1,
+          (r) => r is SkillLevelRequirement && r.level <= 1,
         ),
       );
       final state = GlobalState.test(testRegistries);
-      expect(state.meetsSlayerAreaRequirements(area), isTrue);
+      expect(state.meetsEntryRequirements(area), isTrue);
     });
 
     test('returns false when slayer level requirement is unmet', () {
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) => a.entryRequirements.any(
-          (r) => r is SlayerLevelRequirement && r.level > 1,
+          (r) => r is SkillLevelRequirement && r.level > 1,
         ),
       );
       // Level 1 player should not meet higher level requirements.
       final state = GlobalState.test(testRegistries);
-      expect(state.meetsSlayerAreaRequirements(area), isFalse);
+      expect(state.meetsEntryRequirements(area), isFalse);
     });
 
     test('returns true when slayer level requirement is met', () {
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) => a.entryRequirements.any(
-          (r) => r is SlayerLevelRequirement && r.level > 1,
+          (r) => r is SkillLevelRequirement && r.level > 1,
         ),
       );
       final state = GlobalState.test(
@@ -655,33 +655,33 @@ void main() {
       // High slayer level should meet level requirements (item reqs may
       // still fail, so check only the level requirement specifically).
       final levelReqs = state
-          .unmetSlayerAreaRequirements(area)
-          .whereType<SlayerLevelRequirement>();
+          .unmetEntryRequirements(area)
+          .whereType<SkillLevelRequirement>();
       expect(levelReqs, isEmpty);
     });
   });
 
-  group('unmetSlayerAreaRequirements', () {
+  group('unmetEntryRequirements', () {
     test('returns empty list when all requirements are met', () {
       // Penumbra requires slayer level 1, which every player meets.
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) => a.entryRequirements.every(
-          (r) => r is SlayerLevelRequirement && r.level <= 1,
+          (r) => r is SkillLevelRequirement && r.level <= 1,
         ),
       );
       final state = GlobalState.test(testRegistries);
-      expect(state.unmetSlayerAreaRequirements(area), isEmpty);
+      expect(state.unmetEntryRequirements(area), isEmpty);
     });
 
     test('returns all unmet requirements for under-leveled player', () {
       // Find an area requiring a slayer level above 1.
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) => a.entryRequirements.any(
-          (r) => r is SlayerLevelRequirement && r.level > 1,
+          (r) => r is SkillLevelRequirement && r.level > 1,
         ),
       );
       final state = GlobalState.test(testRegistries);
-      final unmet = state.unmetSlayerAreaRequirements(area);
+      final unmet = state.unmetEntryRequirements(area);
       expect(unmet, isNotEmpty);
     });
 
@@ -695,7 +695,7 @@ void main() {
         skillStates: highCombatSkills,
       );
       final itemReqs = state
-          .unmetSlayerAreaRequirements(area)
+          .unmetEntryRequirements(area)
           .whereType<SlayerItemRequirement>();
       expect(itemReqs, isNotEmpty);
     });
@@ -719,7 +719,7 @@ void main() {
         ),
       );
       final itemReqs = state
-          .unmetSlayerAreaRequirements(area)
+          .unmetEntryRequirements(area)
           .whereType<SlayerItemRequirement>();
       expect(itemReqs, isEmpty);
     });
@@ -730,7 +730,7 @@ void main() {
     SlayerArea levelOnlyArea() => testRegistries.slayer.areas.all.firstWhere(
       (a) =>
           a.entryRequirements.isNotEmpty &&
-          a.entryRequirements.every((r) => r is SlayerLevelRequirement),
+          a.entryRequirements.every((r) => r is SkillLevelRequirement),
     );
 
     CombatAction monsterInArea(SlayerArea area) {
@@ -765,7 +765,7 @@ void main() {
       // Find an area requiring a slayer level above 1.
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) => a.entryRequirements.any(
-          (r) => r is SlayerLevelRequirement && r.level > 1,
+          (r) => r is SkillLevelRequirement && r.level > 1,
         ),
       );
       final monsterId = area.monsterIds.first;
@@ -838,7 +838,7 @@ void main() {
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) =>
             a.entryRequirements.isNotEmpty &&
-            a.entryRequirements.every((r) => r is SlayerLevelRequirement),
+            a.entryRequirements.every((r) => r is SkillLevelRequirement),
       );
       final monsterId = area.monsterIds.first;
       final state = GlobalState.test(

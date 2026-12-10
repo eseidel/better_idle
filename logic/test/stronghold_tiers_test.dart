@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -83,7 +84,9 @@ void main() {
 
   group('startStronghold', () {
     test('needs the tier items worn (canFightInStrongholdTier)', () {
-      final bare = GlobalState.test(testRegistries);
+      final bare = GlobalState.test(
+        testRegistries,
+      ).meetingEntryRequirementsOf(undead);
       expect(
         bare.missingStrongholdTierItems(undead, StrongholdTier.augmented),
         augmentedItems,
@@ -100,14 +103,13 @@ void main() {
 
     test('records the tier on the run and keeps it across monsters', () {
       final state =
-          GlobalState.test(
-            testRegistries,
-            equipment: wearing(augmentedItems),
-          ).startStronghold(
-            undead,
-            random: Random(0),
-            tier: StrongholdTier.augmented,
-          );
+          GlobalState.test(testRegistries, equipment: wearing(augmentedItems))
+              .meetingEntryRequirementsOf(undead)
+              .startStronghold(
+                undead,
+                random: Random(0),
+                tier: StrongholdTier.augmented,
+              );
       final run =
           (state.activeActivity! as CombatActivity).context
               as SequenceCombatContext;
@@ -136,14 +138,16 @@ void main() {
         );
       }
       return GlobalState.test(
-        testRegistries,
-        shop: shop,
-        equipment: wearing(augmentedItems),
-      ).startStronghold(
-        undead,
-        random: Random(0),
-        tier: StrongholdTier.augmented,
-      );
+            testRegistries,
+            shop: shop,
+            equipment: wearing(augmentedItems),
+          )
+          .meetingEntryRequirementsOf(undead)
+          .startStronghold(
+            undead,
+            random: Random(0),
+            tier: StrongholdTier.augmented,
+          );
     }
 
     test('tier items must remain equipped even with swapping unlocked', () {

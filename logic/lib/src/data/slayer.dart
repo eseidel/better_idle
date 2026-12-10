@@ -1,5 +1,7 @@
+import 'package:logic/src/data/combat.dart' show CombatZone;
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
 import 'package:meta/meta.dart';
 
@@ -157,135 +159,9 @@ class SlayerAreaEffect {
   final int magnitude;
 }
 
-/// Requirement to enter a slayer area.
-@immutable
-sealed class SlayerAreaRequirement {
-  const SlayerAreaRequirement();
-
-  factory SlayerAreaRequirement.fromJson(
-    Map<String, dynamic> json, {
-    required String namespace,
-  }) {
-    final type = json['type'] as String;
-    return switch (type) {
-      'SkillLevel' => SlayerLevelRequirement.fromJson(json),
-      'SlayerItem' => SlayerItemRequirement.fromJson(
-        json,
-        namespace: namespace,
-      ),
-      'DungeonCompletion' => SlayerDungeonRequirement.fromJson(
-        json,
-        namespace: namespace,
-      ),
-      'ShopPurchase' => SlayerShopPurchaseRequirement.fromJson(
-        json,
-        namespace: namespace,
-      ),
-      // TODO(eseidel): ItemFound, AbyssalLevel and AbyssDepthCompletion
-      // gate expansion areas; implement them with their systems (#295, #296).
-      'ItemFound' ||
-      'AbyssalLevel' ||
-      'AbyssDepthCompletion' => SlayerUnsupportedRequirement(type),
-      _ => throw ArgumentError('Unknown slayer area requirement type: $type'),
-    };
-  }
-}
-
-/// A requirement on a system this game does not implement yet. It is never
-/// met, so the area it gates stays locked rather than becoming free.
-@immutable
-class SlayerUnsupportedRequirement extends SlayerAreaRequirement {
-  const SlayerUnsupportedRequirement(this.type);
-
-  /// The Melvor requirement type, e.g. `AbyssalLevel`.
-  final String type;
-}
-
-/// Requires a minimum slayer level.
-@immutable
-class SlayerLevelRequirement extends SlayerAreaRequirement {
-  const SlayerLevelRequirement({required this.level});
-
-  factory SlayerLevelRequirement.fromJson(Map<String, dynamic> json) {
-    return SlayerLevelRequirement(level: json['level'] as int);
-  }
-
-  final int level;
-}
-
-/// Requires a specific item equipped (like Mirror Shield).
-@immutable
-class SlayerItemRequirement extends SlayerAreaRequirement {
-  const SlayerItemRequirement({required this.itemId});
-
-  factory SlayerItemRequirement.fromJson(
-    Map<String, dynamic> json, {
-    required String namespace,
-  }) {
-    return SlayerItemRequirement(
-      itemId: MelvorId.fromJsonWithNamespace(
-        json['itemID'] as String,
-        defaultNamespace: namespace,
-      ),
-    );
-  }
-
-  final MelvorId itemId;
-}
-
-/// Requires completing a dungeon a certain number of times.
-@immutable
-class SlayerDungeonRequirement extends SlayerAreaRequirement {
-  const SlayerDungeonRequirement({
-    required this.dungeonId,
-    required this.count,
-  });
-
-  factory SlayerDungeonRequirement.fromJson(
-    Map<String, dynamic> json, {
-    required String namespace,
-  }) {
-    return SlayerDungeonRequirement(
-      dungeonId: MelvorId.fromJsonWithNamespace(
-        json['dungeonID'] as String,
-        defaultNamespace: namespace,
-      ),
-      count: json['count'] as int,
-    );
-  }
-
-  final MelvorId dungeonId;
-  final int count;
-}
-
-/// Requires purchasing a shop item.
-@immutable
-class SlayerShopPurchaseRequirement extends SlayerAreaRequirement {
-  const SlayerShopPurchaseRequirement({
-    required this.purchaseId,
-    required this.count,
-  });
-
-  factory SlayerShopPurchaseRequirement.fromJson(
-    Map<String, dynamic> json, {
-    required String namespace,
-  }) {
-    return SlayerShopPurchaseRequirement(
-      purchaseId: MelvorId.fromJsonWithNamespace(
-        json['purchaseID'] as String,
-        defaultNamespace: namespace,
-      ),
-      count: json['count'] as int,
-    );
-  }
-
-  final MelvorId purchaseId;
-  final int count;
-}
-
 /// A slayer area containing monsters that require slayer level/items.
 @immutable
-class SlayerArea {
+class SlayerArea implements CombatZone {
   const SlayerArea({
     required this.id,
     required this.name,
@@ -313,12 +189,10 @@ class SlayerArea {
     final difficultyRaw = json['difficulty'] as List<dynamic>? ?? [];
     final difficulty = difficultyRaw.map((e) => e as int).toList();
 
-    final requirements =
-        maybeList(
-          json['entryRequirements'],
-          (e) => SlayerAreaRequirement.fromJson(e, namespace: namespace),
-        ) ??
-        [];
+    final requirements = ShopRequirement.parseEntryRequirements(
+      json['entryRequirements'] as List<dynamic>?,
+      namespace: namespace,
+    );
 
     SlayerAreaEffect? areaEffect;
     final areaEffectJson = json['areaEffect'] as Map<String, dynamic>?;
@@ -341,11 +215,16 @@ class SlayerArea {
     );
   }
 
+  @override
   final MelvorId id;
+  @override
   final String name;
+  @override
   final List<MelvorId> monsterIds;
   final List<int> difficulty;
-  final List<SlayerAreaRequirement> entryRequirements;
+  @override
+  final List<ShopRequirement> entryRequirements;
+  @override
   final String? media;
   final SlayerAreaEffect? areaEffect;
   final String? areaEffectDescription;

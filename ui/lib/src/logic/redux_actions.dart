@@ -4,6 +4,7 @@ import 'package:async_redux/async_redux.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/services/logger.dart';
 import 'package:ui/src/services/toast_service.dart';
+import 'package:ui/src/widgets/requirements.dart';
 
 export 'package:async_redux/async_redux.dart';
 
@@ -321,6 +322,8 @@ class StartCombatAction extends ReduxAction<GlobalState> {
     if (state.isActionActive(combatAction)) {
       return null;
     }
+    final area = state.registries.monsterArea(combatAction.id.localId);
+    if (area != null && !_canEnter(state, area)) return null;
     // Start the combat action (this stops any other active action)
     return state.startAction(combatAction, random: random);
   }
@@ -364,9 +367,19 @@ class StartDungeonAction extends ReduxAction<GlobalState> {
     if (state.isStunned) {
       return null;
     }
-    // Start the dungeon
+    if (!_canEnter(state, dungeon)) return null;
     return state.startDungeon(dungeon, random: random);
   }
+}
+
+/// Whether [state] meets [zone]'s entry requirements; if not, toasts the
+/// first one still to meet.
+bool _canEnter(GlobalState state, CombatZone zone) {
+  final unmet = state.unmetEntryRequirements(zone);
+  if (unmet.isEmpty) return true;
+  final needs = describeRequirement(unmet.first, state.registries);
+  toastService.showError('${zone.name} requires: $needs');
+  return false;
 }
 
 /// Starts a stronghold run at [tier], or toasts which tier item is missing.
@@ -385,6 +398,7 @@ class StartStrongholdAction extends ReduxAction<GlobalState> {
     if (state.isStunned) {
       return null;
     }
+    if (!_canEnter(state, stronghold)) return null;
     final missing = state.missingStrongholdTierItems(stronghold, tier);
     if (missing.isNotEmpty) {
       toastService.showError('Equip ${missing.first.name} to enter');
@@ -435,6 +449,7 @@ class StartSlayerAreaCombatAction extends ReduxAction<GlobalState> {
   @override
   GlobalState? reduce() {
     if (state.isStunned) return null;
+    if (!_canEnter(state, area)) return null;
     return state.startSlayerAreaCombat(
       area: area,
       monster: monster,

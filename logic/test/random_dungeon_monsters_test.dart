@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -50,9 +51,9 @@ void main() {
       final pool = testRegistries
           .combat
           .randomMonsterPools[CombatRegistry.randomItmMonsterId]!;
-      final state = GlobalState.test(
-        testRegistries,
-      ).startDungeon(intoTheMist, random: Random(1));
+      final state = GlobalState.test(testRegistries)
+          .meetingEntryRequirementsOf(intoTheMist)
+          .startDungeon(intoTheMist, random: Random(1));
 
       final context =
           (state.activeActivity! as CombatActivity).context
