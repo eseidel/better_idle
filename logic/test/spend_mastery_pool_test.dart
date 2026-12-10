@@ -265,6 +265,41 @@ void main() {
     });
   });
 
+  group('spreadMasteryPoolXpClaimingTokens', () {
+    test('keeps claiming tokens as spreading makes room', () {
+      const tokenId = MelvorId('melvorD:Mastery_Token_Woodcutting');
+      final token = testRegistries.items.byId(tokenId);
+      final empty = GlobalState.empty(testRegistries);
+      final perPool =
+          empty.masteryPoolCap(Skill.woodcutting) ~/
+          empty.masteryTokenXpPerClaim(Skill.woodcutting);
+      // Three pools' worth of tokens and an empty pool.
+      final state = empty.copyWith(
+        inventory: empty.inventory.adding(ItemStack(token, count: perPool * 3)),
+      );
+      expect(state.spreadMasteryPoolXp(Skill.woodcutting), isNull);
+
+      final result = state.spreadMasteryPoolXpClaimingTokens(
+        Skill.woodcutting,
+      )!;
+      // One pool's worth, claimed and spent, then more claimed after it.
+      final onePool = state.claimAllMasteryTokens(Skill.woodcutting);
+      final onePoolLevels = onePool
+          .spreadMasteryPoolXp(Skill.woodcutting)!
+          .levelsAdded;
+      expect(result.levelsAdded, greaterThan(onePoolLevels));
+      expect(result.state.inventory.countOfItem(token), lessThan(perPool * 2));
+    });
+
+    test('null with no pool XP and no tokens', () {
+      final state = GlobalState.empty(testRegistries);
+      expect(
+        state.spreadMasteryPoolXpClaimingTokens(Skill.woodcutting),
+        isNull,
+      );
+    });
+  });
+
   // Melvor's levelUpMasteryWithPoolXP spends a whole increment or nothing;
   // we buy as many of the levels as the pool covers.
   group('spendMasteryPoolXpOnLevels', () {

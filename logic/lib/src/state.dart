@@ -4633,6 +4633,45 @@ class GlobalState {
     );
   }
 
+  /// [spreadMasteryPoolXp], also spending the [skill]'s held mastery tokens:
+  /// claims them into the pool first, then again whenever spreading makes
+  /// room for more, until the tokens or the levels to buy run out. Tokens
+  /// fill the Melvor pool only, so other realms spread as usual.
+  SpreadMasteryResult? spreadMasteryPoolXpClaimingTokens(
+    Skill skill, {
+    int floorPercent = 0,
+    Realm realm = Realm.melvor,
+  }) {
+    if (realm != Realm.melvor) {
+      return spreadMasteryPoolXp(
+        skill,
+        floorPercent: floorPercent,
+        realm: realm,
+      );
+    }
+    var state = claimAllMasteryTokens(skill);
+    var levelsAdded = 0;
+    var xpSpent = 0.0;
+    while (true) {
+      final spread = state.spreadMasteryPoolXp(
+        skill,
+        floorPercent: floorPercent,
+      );
+      if (spread == null) break;
+      levelsAdded += spread.levelsAdded;
+      xpSpent += spread.xpSpent;
+      final refilled = spread.state.claimAllMasteryTokens(skill);
+      state = refilled;
+      if (identical(refilled, spread.state)) break;
+    }
+    if (levelsAdded == 0) return null;
+    return SpreadMasteryResult(
+      state: state,
+      levelsAdded: levelsAdded,
+      xpSpent: xpSpent,
+    );
+  }
+
   /// Returns which mastery pool checkpoint would be crossed if [xpCost] were
   /// spent from the pool for [skill]. Returns null if no checkpoint is crossed.
   int? masteryPoolCheckpointCrossed(
