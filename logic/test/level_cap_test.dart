@@ -61,9 +61,6 @@ void main() {
     );
     final loaded = GlobalState.fromJson(throneData, base.toJson());
     expect(loaded.skillState(Skill.woodcutting).skillLevel, 110);
-
-    final backToBase = GlobalState.fromJson(testRegistries, loaded.toJson());
-    expect(backToBase.skillState(Skill.woodcutting).skillLevel, 99);
   });
 
   test('a new game starts with the cap of its data', () {

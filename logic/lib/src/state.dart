@@ -14,6 +14,7 @@ import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
@@ -640,7 +641,24 @@ class GlobalState {
     );
   }
 
-  GlobalState.fromJson(this.registries, Map<String, dynamic> json)
+  /// Reads a save written by [toJson]. [registries] must include every
+  /// expansion the save was played with ([expansionsInSave]).
+  factory GlobalState.fromJson(
+    Registries registries,
+    Map<String, dynamic> json,
+  ) {
+    final missing = expansionsInSave(json).difference(registries.expansions);
+    if (missing.isNotEmpty) {
+      throw ArgumentError.value(
+        missing.map((e) => e.displayName).join(', '),
+        'json',
+        'Save needs expansions the game data was loaded without',
+      );
+    }
+    return GlobalState._fromJson(registries, json);
+  }
+
+  GlobalState._fromJson(this.registries, Map<String, dynamic> json)
     : gameMode = _gameModeFromJson(registries, json['gameMode']),
       gravestone = Gravestone.maybeFromJson(json['gravestone']),
       purchasedSkills = _purchasedSkillsFromJson(json['purchasedSkills']),
@@ -880,6 +898,20 @@ class GlobalState {
     return petsJson.map((e) => MelvorId.fromJson(e as String)).toSet();
   }
 
+  /// The expansions a save written by [toJson] was played with. Load the
+  /// game data with these before calling [GlobalState.fromJson].
+  static Set<Expansion> expansionsInSave(Map<String, dynamic> json) => {
+    for (final id in json['expansions'] as List<dynamic>? ?? const [])
+      Expansion.fromJson(id as String),
+  };
+
+  /// This game re-read with [registries], which must include every expansion
+  /// it is played with. Turning an expansion on for a save is this with game
+  /// data that adds it; it can't be turned off again, since the save may
+  /// then hold the expansion's items and progress.
+  GlobalState withRegistries(Registries registries) =>
+      GlobalState.fromJson(registries, toJson());
+
   bool validate() {
     // Confirm that the active action id is a valid action.
     final actionId = currentActionId;
@@ -892,6 +924,11 @@ class GlobalState {
 
   Map<String, dynamic> toJson() {
     return {
+      if (registries.expansions.isNotEmpty)
+        'expansions': [
+          for (final expansion in Expansion.values)
+            if (registries.expansions.contains(expansion)) expansion.toJson(),
+        ],
       'updatedAt': updatedAt.toIso8601String(),
       'inventory': inventory.toJson(),
       'activeActivity': activeActivity?.toJson(),

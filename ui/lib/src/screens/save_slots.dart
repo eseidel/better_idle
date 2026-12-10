@@ -59,6 +59,19 @@ class _SaveSlotsPageState extends State<SaveSlotsPage> {
     }
   }
 
+  Future<void> _enableExpansion(int slot, Expansion expansion) async {
+    final manager = SaveSlotManager.of(context);
+    final confirmed = await confirmEnableExpansion(
+      context,
+      slot: slot,
+      expansion: expansion,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _isLoading = true);
+    await manager.enableExpansion(slot, expansion);
+    await _loadMeta();
+  }
+
   /// The mode a slot plays, as far as its metadata says.
   GameMode? _modeOf(SlotInfo? info) {
     final id = info?.gameModeId;
@@ -87,25 +100,80 @@ class _SaveSlotsPageState extends State<SaveSlotsPage> {
         final isEmpty = slotInfo?.isEmpty ?? true;
         final isActive = index == manager.activeSlot;
 
-        return _SaveSlotCard(
+        return SaveSlotCard(
           slotIndex: index,
           isEmpty: isEmpty,
           isActive: isActive,
           gameMode: _modeOf(slotInfo),
           isGameOver: slotInfo?.isGameOver ?? false,
+          expansions: slotInfo?.expansions ?? const {},
           lastPlayedFormatted: slotInfo?.lastPlayed != null
               ? timeAgo(slotInfo!.lastPlayed!)
               : '',
           onTap: () => _selectSlot(index, isEmpty: isEmpty),
           onDelete: isEmpty ? null : () => _deleteSlot(index),
+          onEnableExpansion: isEmpty
+              ? null
+              : (expansion) => _enableExpansion(index, expansion),
         );
       },
     );
   }
 }
 
-class _SaveSlotCard extends StatelessWidget {
-  const _SaveSlotCard({
+/// Asks the player to confirm turning [expansion] on for the save in
+/// [slot], saying what it adds and that it is for good.
+Future<bool> confirmEnableExpansion(
+  BuildContext context, {
+  required int slot,
+  required Expansion expansion,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Add ${expansion.displayName} to Slot ${slot + 1}?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(_expansionSummary(expansion)),
+          const SizedBox(height: 12),
+          const Text(
+            'Your progress carries over. '
+            'An expansion stays on for this save once added.',
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Add expansion'),
+        ),
+      ],
+    ),
+  );
+  return confirmed ?? false;
+}
+
+String _expansionSummary(Expansion expansion) => switch (expansion) {
+  Expansion.throneOfTheHerald =>
+    'Skill levels go up to 120, with new trees, ores, fish, recipes and '
+        'superior skillcapes past level 99. XP you already earned past 99 '
+        'counts right away.',
+  Expansion.atlasOfDiscovery || Expansion.intoTheAbyss => throw ArgumentError(
+    '${expansion.displayName} is not playable yet',
+  ),
+};
+
+/// One save slot: its mode, when it was last played, its expansions, and
+/// the actions on it.
+class SaveSlotCard extends StatelessWidget {
+  const SaveSlotCard({
+    super.key,
     required this.slotIndex,
     required this.isEmpty,
     required this.isActive,
@@ -113,7 +181,9 @@ class _SaveSlotCard extends StatelessWidget {
     required this.onTap,
     this.gameMode,
     this.isGameOver = false,
+    this.expansions = const {},
     this.onDelete,
+    this.onEnableExpansion,
   });
 
   final int slotIndex;
@@ -124,6 +194,12 @@ class _SaveSlotCard extends StatelessWidget {
   final String lastPlayedFormatted;
   final VoidCallback onTap;
   final VoidCallback? onDelete;
+
+  /// The expansions this slot's save plays.
+  final Set<Expansion> expansions;
+
+  /// Turns an expansion on for this slot, or null for an empty slot.
+  final ValueChanged<Expansion>? onEnableExpansion;
 
   @override
   Widget build(BuildContext context) {
@@ -207,6 +283,23 @@ class _SaveSlotCard extends StatelessWidget {
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
+                    if (!isEmpty) ...[
+                      for (final expansion in expansions)
+                        Text(
+                          expansion.displayName,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colorScheme.tertiary,
+                          ),
+                        ),
+                      if (onEnableExpansion != null)
+                        for (final expansion in Expansion.playable)
+                          if (!expansions.contains(expansion))
+                            TextButton.icon(
+                              icon: const Icon(Icons.add),
+                              label: Text('Add ${expansion.displayName}'),
+                              onPressed: () => onEnableExpansion!(expansion),
+                            ),
+                    ],
                   ],
                 ),
               ),
