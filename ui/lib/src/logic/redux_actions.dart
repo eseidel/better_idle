@@ -1532,6 +1532,33 @@ class StopBonfireAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Chooses [oil] for the Firemaking logs and, if they aren't coated and
+/// the bank holds enough, oils them with it at once: picking an oil is
+/// one tap, not Melvor's select-then-oil.
+class SelectFiremakingOilAction extends ReduxAction<GlobalState> {
+  SelectFiremakingOilAction(this.oil);
+  final Item oil;
+
+  @override
+  GlobalState reduce() {
+    final chosen = state.selectFiremakingOil(oil);
+    if (chosen.firemakingOil.isOiling || !chosen.canOilLogs) return chosen;
+    return chosen.oilLogs();
+  }
+}
+
+/// Oils the Firemaking logs with the chosen oil.
+class OilLogsAction extends ReduxAction<GlobalState> {
+  @override
+  GlobalState? reduce() => state.canOilLogs ? state.oilLogs() : null;
+}
+
+/// Stops oiling the Firemaking logs, keeping the chosen oil.
+class StopOilingLogsAction extends ReduxAction<GlobalState> {
+  @override
+  GlobalState reduce() => state.stopOilingLogs();
+}
+
 // ============================================================================
 // Astrology Actions
 // ============================================================================
