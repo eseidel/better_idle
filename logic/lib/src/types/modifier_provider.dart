@@ -598,8 +598,6 @@ class ModifierProvider with ModifierAccessors {
         table: table,
         equipment: equipment,
         selectedPotions: selectedPotions,
-        potionChargesUsed: potionChargesUsed,
-        inventory: inventory,
         actionStateGetter: actionStateGetter,
         activeSynergy: activeSynergy,
         agility: agility,
