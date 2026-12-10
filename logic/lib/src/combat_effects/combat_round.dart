@@ -12,6 +12,8 @@ import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/combat_stats.dart';
+import 'package:logic/src/consume_ticks.dart'
+    show HpRegenParams, payCombatCurrencies;
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
@@ -89,6 +91,7 @@ class CombatRound extends EffectRound {
           condition,
         ),
       },
+      onDamage: (damage) => _onEffectDamage(builder, player, damage),
     );
     return CombatRound._(
       builder,
@@ -189,6 +192,42 @@ class CombatRound extends EffectRound {
       combat.copyWith(monsterHp: monsterHp, effects: effects),
     );
     return builder.build();
+  }
+
+  /// The player's side of one instance of effect damage: prayer points
+  /// for damage taken (Player.damage), and currency for poison the
+  /// player's effects dealt (the DamageCharacter behavior in
+  /// combatEffects.js: `currencyGainPerPoisonDamage` percent of the
+  /// displayed damage, for Poison and DeadlyPoison).
+  static void _onEffectDamage(
+    StateUpdateBuilder builder,
+    PlayerCombatant player,
+    EffectDamage damage,
+  ) {
+    if (damage.holder == CombatSide.player) {
+      builder.addPrayerPoints(
+        CombatCalculator.prayerPointsForDamageTaken(
+          damage.amount,
+          player.modifier('damageTakenAddedAsPrayerPoints'),
+        ),
+      );
+    }
+    if (damage.source == CombatSide.player &&
+        (damage.damageType == 'Poison' ||
+            damage.damageType == 'DeadlyPoison')) {
+      const name = 'currencyGainPerPoisonDamage';
+      final modifiers = player.modifiers;
+      if (modifiers.anyCurrencyModifier(name) == 0) return;
+      payCombatCurrencies(
+        builder,
+        modifiers,
+        (currency) =>
+            damage.dealt /
+            HpRegenParams.numberMultiplier *
+            modifiers.currencyModifier(name, currency) /
+            100,
+      );
+    }
   }
 
   static int _hpOf(GlobalState state, PlayerCombatant player) {

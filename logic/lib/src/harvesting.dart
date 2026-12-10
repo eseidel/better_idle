@@ -105,6 +105,38 @@ HarvestRoll rollHarvest(
   return (product: product, quantity: quantity, unique: unique);
 }
 
+/// What the Imp + Devil synergy does to one harvest
+/// (`Harvesting.IMP_DEVIL_TABLE`, weighed 5 / 25 / 30 / 40).
+enum ImpDevilResult {
+  /// The harvest is unchanged.
+  unchanged(1),
+
+  /// The harvest gives no items (it still grants XP).
+  noItems(0),
+
+  /// The harvest gives three times the items.
+  tripleItems(3),
+
+  /// The harvest also pays Abyssal Pieces: twice the Harvesting level,
+  /// after the skill's currency modifiers.
+  abyssalPieces(1);
+
+  const ImpDevilResult(this.itemMultiplier);
+
+  /// What the harvest's product and unique product are multiplied by.
+  final int itemMultiplier;
+
+  /// Rolls the synergy, or [unchanged] without it (drawing nothing).
+  static ImpDevilResult roll(ModifierAccessors modifiers, Random random) {
+    if (modifiers.summoningSynergyImpDevil <= 0) return unchanged;
+    final roll = random.nextInt(100);
+    if (roll < 5) return unchanged;
+    if (roll < 30) return noItems;
+    if (roll < 60) return tripleItems;
+    return abyssalPieces;
+  }
+}
+
 /// A vein's intensity after a harvest (`Harvesting.postAction`): one more,
 /// plus flatHarvestingIntensity, doubled on a doubleHarvestingIntensityChance
 /// roll, up to [maximum].

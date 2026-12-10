@@ -6,6 +6,7 @@ import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
+import 'package:logic/src/solver/strategy/unlocks.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -56,11 +57,45 @@ void main() {
       expect(boughtAt, lessThan(with_.ticks / 10));
     });
 
-    test('is null when the goal needs something not unlocked', () {
+    test('trains the skill that unlocks a missing input first (#305)', () {
+      // Herblore's first potion takes Garum Herb and Potato Seeds, which
+      // Thieving's Merchant (31) and Bob the Farmer (39) drop.
+      const goal = ReachSkillLevelGoal(Skill.herblore, 5);
+      final projection = projectGoal(fresh, goal)!;
+      final first = projection.stages.first.shares.keys;
+      expect(first.map((a) => a.skill).toSet(), {Skill.thieving});
       expect(
-        projectGoal(fresh, const ReachSkillLevelGoal(Skill.herblore, 5)),
+        projection.stages.last.shares.keys.map((a) => a.skill),
+        contains(Skill.herblore),
+      );
+    });
+
+    test('accrues mastery (#388)', () {
+      final man = testRegistries.thievingAction('Man');
+      final end = projectGoal(
+        fresh,
+        const ReachSkillLevelGoal(Skill.thieving, 20),
+      )!.end;
+      expect(end.actionState(man.id).masteryXp, greaterThan(0));
+    });
+
+    test('is null when the goal needs something nothing plans', () {
+      // Summoning tablets need the familiar's mark, which the stage LP does
+      // not model yet.
+      expect(
+        projectGoal(fresh, const ReachSkillLevelGoal(Skill.summoning, 5)),
         isNull,
       );
+    });
+  });
+
+  group('unlocksFor', () {
+    test('Herblore needs Thieving 39 from a fresh state', () {
+      expect(unlocksFor(fresh, Skill.herblore), {Skill.thieving: 39});
+    });
+
+    test('a skill whose inputs are at hand needs no unlock', () {
+      expect(unlocksFor(fresh, Skill.firemaking), isNull);
     });
   });
 
@@ -179,10 +214,20 @@ void main() {
       expect(run.failure, contains('ran out of ticks'));
     });
 
+    test('reaches Herblore by thieving its herbs first (#305)', () {
+      const goal = ReachSkillLevelGoal(Skill.herblore, 5);
+      final run = runStrategy(fresh, goal, random: Random(1));
+      expect(run.goalReached, isTrue, reason: run.failure);
+      expect(
+        run.state.skillState(Skill.thieving).skillLevel,
+        greaterThanOrEqualTo(39),
+      );
+    });
+
     test('reports a goal the stage LP cannot reach', () {
       final run = runStrategy(
         fresh,
-        const ReachSkillLevelGoal(Skill.herblore, 5),
+        const ReachSkillLevelGoal(Skill.summoning, 5),
         random: Random(1),
       );
       expect(run.goalReached, isFalse);

@@ -255,10 +255,7 @@ void main() {
       expect(melvorQuery.matches(melvorScope), isTrue);
       expect(abyssalQuery.matches(abyssalScope), isTrue);
       expect(abyssalQuery.matches(melvorScope), isFalse);
-      expect(
-        melvorQuery.matchesMastery(abyssalScope, autoScopeToAction: true),
-        isFalse,
-      );
+      expect(melvorQuery.matchesMastery(abyssalScope), isFalse);
     });
 
     test('abyssal pool checkpoints need the abyssal pool', () {

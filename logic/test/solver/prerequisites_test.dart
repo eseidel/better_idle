@@ -210,4 +210,34 @@ void main() {
       });
     });
   });
+
+  group('producer lookups count drops (#744)', () {
+    late MelvorId garum;
+
+    setUpAll(() {
+      garum = testItems.byName('Garum Herb').id;
+    });
+
+    test('findAnyProducerForItem finds a thieving target that drops it', () {
+      final producer = findAnyProducerForItem(
+        GlobalState.empty(testRegistries),
+        garum,
+      );
+      expect(producer, isA<ThievingAction>());
+      expect(producer!.name, 'Merchant');
+    });
+
+    test('findProducerActionForItem needs it unlocked', () {
+      final fresh = GlobalState.empty(testRegistries);
+      expect(findProducerActionForItem(fresh, garum), isNull);
+      final thief = fresh.addSkillXp(Skill.thieving, startXpForLevel(31));
+      expect(
+        findProducerActionForItem(thief, garum),
+        testRegistries
+            .actionsForSkill(Skill.thieving)
+            .firstWhere((a) => a.name == 'Merchant')
+            .id,
+      );
+    });
+  });
 }

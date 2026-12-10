@@ -2016,8 +2016,9 @@ class GlobalState {
   bool get hasAutoEat => shop.owns(const MelvorId('melvorD:Auto_Eat_Tier_I'));
 
   /// Modifiers from shop purchases, pets, astrology, gear, skill trees,
-  /// the town's season and deity, and Cartography's journeys, indexed
-  /// by name; rebuilt only when one of those changes.
+  /// the town's season and deity, Cartography's journeys and the global
+  /// mastery bonuses reached, indexed by name; rebuilt only when one of
+  /// those changes.
   ModifierTable get modifierTable {
     final deity = township.worshipId == null
         ? null
@@ -2042,6 +2043,7 @@ class GlobalState {
         cartographyBonuses: cartography.bonuses,
         standingOnPoi: standingOnPoi,
         skillTrees: skillTrees,
+        masteryBonuses: registries.modifierTables.masteryBonusesFor(this),
       ),
     );
   }
@@ -2113,7 +2115,6 @@ class GlobalState {
       potionChargesUsed: potionChargesUsed,
       inventory: inventory,
       actionStateGetter: actionState,
-      skillStateGetter: skillState,
       agility: agility,
       activeSynergy: synergy,
       currentActionId: action.id,
@@ -2190,6 +2191,7 @@ class GlobalState {
       enemyMagicLevel: enemyAction.levels.magic,
       isFightingSlayerTask: isOnSlayerTask,
       isFightingBoss: enemyAction.isBoss,
+      enemyEquipment: enemyAction.equipmentStats,
       activeEffectGroups: activity is CombatActivity
           ? activeEffectGroupKeys(activity.progress.effects)
           : const {},
@@ -2241,7 +2243,6 @@ class GlobalState {
       potionChargesUsed: potionChargesUsed,
       inventory: inventory,
       actionStateGetter: actionState,
-      skillStateGetter: skillState,
       agility: agility,
       activeSynergy: applicableSynergy,
       combatTypeSkills: attackStyle.combatType.skills,
@@ -2305,7 +2306,6 @@ class GlobalState {
       potionChargesUsed: potionChargesUsed,
       inventory: inventory,
       actionStateGetter: actionState,
-      skillStateGetter: skillState,
       agility: agility,
       activeSynergy: _getActiveSynergy(),
       damageType: playerDamageType,
@@ -2396,7 +2396,6 @@ class GlobalState {
     potionChargesUsed: potionChargesUsed,
     inventory: inventory,
     actionStateGetter: actionState,
-    skillStateGetter: skillState,
     agility: agility,
     activeSynergy: null,
   );
