@@ -26,12 +26,13 @@ const _longAction = SkillAction(
   unlockLevel: 1,
 );
 
-/// A very short action for testing timer firing (minimum 1 tick = 100ms).
+/// The shortest action a skill allows: Melvor floors intervals at 250ms,
+/// which is 3 ticks.
 const _quickAction = SkillAction(
   id: ActionId(MelvorId('melvorD:Woodcutting'), MelvorId('test:QuickAction')),
   skill: Skill.woodcutting,
   name: 'Quick Action',
-  duration: Duration(milliseconds: 100), // 1 tick
+  duration: Duration(milliseconds: 250), // 3 ticks
   xp: 1,
   unlockLevel: 1,
 );
@@ -474,7 +475,7 @@ void main() {
         final store = Store<GlobalState>(initialState: initialState);
         final testRandom = Random(42);
 
-        // Start a quick action (100ms = 1 tick)
+        // Start a quick action (250ms = 3 ticks)
         store.dispatch(
           _SetStateAction(
             initialState.startAction(_quickAction, random: testRandom),
@@ -490,8 +491,8 @@ void main() {
         // Initial dispatch from setting up action
         final initialDispatchCount = dispatchCount;
 
-        // Advance time past the timer (minimum delay is 100ms)
-        async.elapse(const Duration(milliseconds: 150));
+        // Advance time past the action's completion (3 ticks)
+        async.elapse(const Duration(milliseconds: 350));
 
         // A dispatch should have occurred from timer firing
         expect(dispatchCount, greaterThan(initialDispatchCount));
