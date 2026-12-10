@@ -62,7 +62,7 @@ class MelvorData {
     final slayerTaskCategories = <SlayerTaskCategory>[];
     final bankSortEntries = <DisplayOrderEntry>[];
     final equipmentSlots = <EquipmentSlotDef>[];
-    final itmMonsterIds = <MelvorId>[];
+    final randomMonsterPools = <MelvorId, List<MelvorId>>{};
 
     final namespaces = {for (final file in dataFiles) file['namespace']};
     _expansions = {
@@ -97,16 +97,22 @@ class MelvorData {
             .add(SkillDataEntry(namespace, skillContent));
       }
 
-      // The Into the Mist random monster pool.
-      final itmJson = data['itmMonsters'] as List<dynamic>? ?? [];
-      itmMonsterIds.addAll(
-        itmJson.map(
-          (id) => MelvorId.fromJsonWithNamespace(
-            id as String,
-            defaultNamespace: namespace,
-          ),
-        ),
-      );
+      // Random monster pools (Into the Mist, the Spider Lair).
+      for (final (:placeholder, :dataKey)
+          in CombatRegistry.randomMonsterPoolKeys) {
+        final poolJson = data[dataKey] as List<dynamic>? ?? const [];
+        if (poolJson.isEmpty) continue;
+        randomMonsterPools
+            .putIfAbsent(placeholder, () => [])
+            .addAll(
+              poolJson.map(
+                (id) => MelvorId.fromJsonWithNamespace(
+                  id as String,
+                  defaultNamespace: namespace,
+                ),
+              ),
+            );
+      }
 
       // Combat areas (not skill-based)
       combatAreas.addAll(parseCombatAreas(json, namespace: namespace));
@@ -212,10 +218,7 @@ class MelvorData {
       areas: _combatAreas,
       dungeons: _dungeons,
       strongholds: _strongholds,
-      randomMonsterPools: {
-        if (itmMonsterIds.isNotEmpty)
-          CombatRegistry.randomItmMonsterId: itmMonsterIds,
-      },
+      randomMonsterPools: randomMonsterPools,
     );
 
     // Build slayer registry

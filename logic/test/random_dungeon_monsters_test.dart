@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -68,6 +69,52 @@ void main() {
         }
       }
       expect(state.currentActionId!.localId, context.monsterIds.first);
+    });
+  });
+
+  group('Lair of the Spider Queen', () {
+    late Registries throne;
+    late Dungeon lair;
+
+    setUpAll(() async {
+      throne = await loadCachedRegistries(
+        expansions: {Expansion.throneOfTheHerald},
+      );
+      lair = throne.combat.dungeons.byId(
+        const MelvorId('melvorTotH:Lair_of_the_Spider_Queen'),
+      );
+    });
+
+    test('loads the spiderLairMonsters pool for its placeholder', () {
+      final pool = throne
+          .combat
+          .randomMonsterPools[CombatRegistry.randomSpiderLairMonsterId];
+      expect(pool, hasLength(6));
+      for (final id in pool!) {
+        expect(throne.combat.monsterById(id).name, contains('Spider'));
+      }
+    });
+
+    test('starting a run draws every spider slot from the pool', () {
+      final pool = throne
+          .combat
+          .randomMonsterPools[CombatRegistry.randomSpiderLairMonsterId]!;
+      final state = GlobalState.test(
+        throne,
+      ).startDungeon(lair, random: Random(1));
+
+      final context =
+          (state.activeActivity! as CombatActivity).context
+              as SequenceCombatContext;
+      expect(context.monsterIds.take(19), everyElement(isIn(pool)));
+      expect(context.monsterIds.last, const MelvorId('melvorTotH:SpiderQueen'));
+    });
+
+    test('the base game has no spider pool', () {
+      expect(
+        testRegistries.combat.randomMonsterPools.keys,
+        isNot(contains(CombatRegistry.randomSpiderLairMonsterId)),
+      );
     });
   });
 
