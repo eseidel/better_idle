@@ -979,6 +979,24 @@ bool rollAndCollectDrops(
     } else if (drop is FishingSpecialDrop) {
       if (random.nextDouble() < fishingSpecialRate(drop, action, modifiers)) {
         itemStack = drop.child.roll(registries.items, random);
+        // Mole + Octopus: a gem fished up may bring one more random gem
+        // (Fishing.actionRewards, summoningSynergy_4_5).
+        final anotherGem = modifiers.summoningSynergy45;
+        if (itemStack?.item.type == 'Gem' &&
+            anotherGem > 0 &&
+            random.nextDouble() * 100 < anotherGem) {
+          final gem = registries.drops.randomGems.roll(
+            registries.items,
+            random,
+          );
+          if (gem != null) {
+            if (builder.addInventory(ItemStack(gem.item, count: 1))) {
+              builder.stats.addSkill(action.skill, SkillStat.itemsGained, 1);
+            } else {
+              allItemsAdded = false;
+            }
+          }
+        }
       }
     } else if (drop is MiningGemDrop) {
       // miningGemChance adds percentage points to the 1% gem chance.
