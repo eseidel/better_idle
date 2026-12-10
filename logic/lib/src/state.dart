@@ -2977,19 +2977,7 @@ class GlobalState {
     required SlayerTaskCategory category,
     required Random random,
   }) {
-    final selection = category.monsterSelection;
-    final eligibleMonsters = <CombatAction>[];
-
-    if (selection is CombatLevelSelection) {
-      for (final monster in registries.combat.monsters) {
-        if (selection.contains(monster.combatLevel) &&
-            monster.canSlayer &&
-            _canFightInArea(monster)) {
-          eligibleMonsters.add(monster);
-        }
-      }
-    }
-
+    final eligibleMonsters = slayerTaskMonsters(category);
     if (eligibleMonsters.isEmpty) return null;
 
     // A new task never repeats the monster of the one it replaces, unless it
@@ -3001,33 +2989,70 @@ class GlobalState {
 
     final monster = eligibleMonsters[random.nextInt(eligibleMonsters.length)];
 
-    // Apply slayerTaskLength modifier (percentage increase to task length).
-    final modifiers = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
-    final taskLengthMod = modifiers.slayerTaskLength;
-    final baseKills = category.baseTaskLength;
-    final modifiedKills = (baseKills * (1.0 + taskLengthMod.toPercent()))
-        .round()
-        .clamp(1, 999999);
-    final variance = (modifiedKills * 0.2).toInt().clamp(1, 100);
-    final killsRequired =
-        modifiedKills + random.nextInt(variance * 2 + 1) - variance;
-
     return SlayerTask(
       categoryId: category.id,
       monsterId: monster.id.localId,
-      killsRequired: killsRequired,
+      killsRequired: slayerTaskLength(category, random),
       killsCompleted: 0,
     );
   }
 
-  /// Whether [monster]'s area lets the player in, so a slayer task never
-  /// asks for a monster behind a locked area (slayer.js
-  /// `getMonsterSelection`).
-  bool _canFightInArea(CombatAction monster) {
+  /// The monsters a new task of [category] can ask for
+  /// (`Slayer.getMonsterSelection`): slayer monsters in the category's
+  /// combat level range whose area lets the player in
+  /// ([_slayerTaskCanTarget]).
+  List<CombatAction> slayerTaskMonsters(SlayerTaskCategory category) {
+    final selection = category.monsterSelection;
+    if (selection is! CombatLevelSelection) return const [];
+    final softItems = !autoSlayerEnabled;
+    return [
+      for (final monster in registries.combat.monsters)
+        if (selection.contains(monster.combatLevel) &&
+            monster.canSlayer &&
+            _slayerTaskCanTarget(monster, softItems: softItems))
+          monster,
+    ];
+  }
+
+  /// How many kills a new task of [category] asks for
+  /// (`SlayerTask.getTaskLength`): the base length plus 4 per a roll up to
+  /// the Slayer level, then the `slayerTaskLength` modifier, rounded down.
+  /// At least 1.
+  // TODO(eseidel): abyssal categories roll half the base, a random share of
+  // the other half and the abyssal level instead (#628).
+  int slayerTaskLength(SlayerTaskCategory category, Random random) {
+    final level = skillState(Skill.slayer).skillLevel;
+    final length =
+        category.baseTaskLength + 4 * (random.nextDouble() * level + 1).floor();
+    final modifier = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    ).slayerTaskLength;
+    return max(1, (length * (1 + modifier / 100)).floor());
+  }
+
+  /// Whether Auto Slayer is unlocked and switched on, so a finished task
+  /// rolls the next one and sends the player to it.
+  bool get autoSlayerEnabled =>
+      settings[GameplaySetting.autoSlayer] &&
+      createGlobalModifierProvider(
+            conditionContext: ConditionContext.empty,
+          ).autoSlayerUnlocked >
+          0;
+
+  /// Whether a slayer task can ask for [monster]: its area lets the player
+  /// in, so a task never asks for a monster behind a locked area (slayer.js
+  /// `getMonsterSelection`). With [softItems] (Auto Slayer off), an area's
+  /// slayer item only needs to have been found, not worn
+  /// (`Slayer.checkRequirements`).
+  bool _slayerTaskCanTarget(CombatAction monster, {required bool softItems}) {
     final area = registries.monsterArea(monster.id.localId);
-    return area == null || meetsEntryRequirements(area);
+    if (area == null) return true;
+    return area.entryRequirements.every(
+      (requirement) => switch (requirement) {
+        SlayerItemRequirement() when softItems => requirement.isFound(this),
+        _ => requirement.isMet(this),
+      },
+    );
   }
 
   /// Starts a slayer task for the given category.

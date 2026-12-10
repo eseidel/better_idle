@@ -342,6 +342,24 @@ class SlayerItemRequirement extends ShopRequirement {
   bool isMet(GlobalState state) =>
       isBypassed(state) || state.equipment.hasItemEquipped(itemId);
 
+  /// Whether the player has ever found [itemId] or gear that waives it (a
+  /// `bypassAllSlayerItems` item, or below Slayer level 100 a
+  /// `bypassSlayerItems` one): enough for a slayer task to ask for a monster
+  /// behind it (`Slayer.checkRequirements` with a soft requirement).
+  bool isFound(GlobalState state) {
+    if (state.hasFoundItem(itemId)) return true;
+    for (final item in state.registries.items.all) {
+      if (item.validSlots.isEmpty) continue;
+      final modifiers = item.modifiers;
+      final bypasses =
+          modifiers.byName('bypassAllSlayerItems') != null ||
+          (areaSlayerLevel < 100 &&
+              modifiers.byName('bypassSlayerItems') != null);
+      if (bypasses && state.hasFoundItem(item.id)) return true;
+    }
+    return false;
+  }
+
   @override
   List<Object?> get props => [itemId, areaSlayerLevel];
 }

@@ -89,22 +89,125 @@ void main() {
       );
     });
 
-    test('no modifier leaves task length at base', () {
+    // SlayerTask.getTaskLength: baseTaskLength + 4 * floor(random * level
+    // + 1), then slayerTaskLength, rounded down.
+    test('task length grows with the Slayer level', () {
+      final category = easyCategory();
+      final base = category.baseTaskLength;
+      GlobalState atSlayer(int level, [Map<String, num> ring = const {}]) =>
+          GlobalState.test(
+            testRegistries,
+            skillStates: {
+              Skill.slayer: SkillState(
+                xp: startXpForLevel(level),
+                masteryPoolXp: 0,
+              ),
+            },
+            equipment: ring.isEmpty
+                ? const Equipment.empty()
+                : ringWithModifier(ring.keys.single, ring.values.single),
+          );
+
+      // The lowest roll is one step of 4.
+      expect(atSlayer(99).slayerTaskLength(category, FixedRandom(0)), base + 4);
+      // The highest roll at level 99 is 99 steps.
+      expect(
+        atSlayer(99).slayerTaskLength(category, FixedRandom(0.999)),
+        base + 4 * 99,
+      );
+      // At level 1 every roll is one step.
+      expect(
+        atSlayer(1).slayerTaskLength(category, FixedRandom(0.999)),
+        base + 4,
+      );
+      // At level 50, a 0.5 roll is floor(25 + 1) = 26 steps.
+      expect(
+        atSlayer(50).slayerTaskLength(category, FixedRandom(0.5)),
+        base + 4 * 26,
+      );
+      // +25% task length, rounded down.
+      expect(
+        atSlayer(50, const {
+          'slayerTaskLength': 25,
+        }).slayerTaskLength(category, FixedRandom(0.5)),
+        ((base + 4 * 26) * 1.25).floor(),
+      );
+    });
+
+    test('a rolled task uses the task length', () {
       final category = easyCategory();
       final state = GlobalState.test(
         testRegistries,
         skillStates: highCombatSkills,
       );
       final task = state.rollSlayerTask(category: category, random: Random(42));
-      expect(task, isNotNull);
-
-      // killsRequired should be within 20% of baseTaskLength.
-      final base = category.baseTaskLength;
-      final variance = (base * 0.2).toInt().clamp(1, 100);
+      final level = state.skillState(Skill.slayer).skillLevel;
       expect(
         task!.killsRequired,
-        inInclusiveRange(base - variance, base + variance),
+        inInclusiveRange(
+          category.baseTaskLength + 4,
+          category.baseTaskLength + 4 * level,
+        ),
       );
+    });
+  });
+
+  // Slayer.checkRequirements: with Auto Slayer off, a task can ask for a
+  // monster whose area needs a slayer item once the item (or a skillcape
+  // that bypasses it) has been found; it needn't be worn.
+  group('slayer task monsters and slayer items', () {
+    late CombatAction griffin;
+    late SlayerTaskCategory category;
+
+    setUp(() {
+      griffin = testRegistries.combatAction('Griffin');
+      category = testRegistries.slayer.taskCategories.all.firstWhere(
+        (c) => switch (c.monsterSelection) {
+          final CombatLevelSelection levels => levels.contains(
+            griffin.combatLevel,
+          ),
+          _ => false,
+        },
+      );
+    });
+
+    GlobalState withFound(List<String> found, {Equipment? equipment}) {
+      var inventory = Inventory.empty(testItems);
+      for (final name in found) {
+        inventory = inventory.adding(
+          ItemStack(testItems.byName(name), count: 1),
+        );
+      }
+      return GlobalState.test(
+        testRegistries,
+        skillStates: const {Skill.slayer: highSkill},
+        equipment: equipment ?? const Equipment.empty(),
+        inventory: inventory,
+      );
+    }
+
+    test('needs the area item found', () {
+      expect(
+        withFound(const []).slayerTaskMonsters(category),
+        isNot(contains(griffin)),
+      );
+      expect(
+        withFound(const ['Magical Ring']).slayerTaskMonsters(category),
+        contains(griffin),
+      );
+      expect(
+        withFound(const ['Slayer Skillcape']).slayerTaskMonsters(category),
+        contains(griffin),
+      );
+    });
+
+    test('Auto Slayer needs the item worn', () {
+      final state = withFound(
+        const ['Magical Ring'],
+        equipment: ringWithModifier('autoSlayerUnlocked', 1),
+      ).withGameplaySetting(GameplaySetting.autoSlayer, value: true);
+      expect(state.autoSlayerEnabled, isTrue);
+      expect(state.slayerTaskMonsters(category), isNot(contains(griffin)));
     });
   });
 
