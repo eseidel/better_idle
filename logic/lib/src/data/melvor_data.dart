@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
+import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/data_packages.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_upgrades.dart';
@@ -48,7 +49,6 @@ class MelvorData {
     final slayerTaskCategories = <SlayerTaskCategory>[];
     final bankSortEntries = <DisplayOrderEntry>[];
     final equipmentSlots = <EquipmentSlotDef>[];
-    final attackSpellMaxHits = <MelvorId, double>{};
     final itmMonsterIds = <MelvorId>[];
 
     // Step 1: Collect items and skill data entries (preserving namespace)
@@ -77,11 +77,6 @@ class MelvorData {
             .putIfAbsent(skillId, () => [])
             .add(SkillDataEntry(namespace, skillContent));
       }
-
-      // Attack spell max hits, needed to compute magic monsters' max hit.
-      attackSpellMaxHits.addAll(
-        parseAttackSpellMaxHits(json, namespace: namespace),
-      );
 
       // The Into the Mist random monster pool.
       final itmJson = data['itmMonsters'] as List<dynamic>? ?? [];
@@ -160,16 +155,15 @@ class MelvorData {
     _astrology = parseAstrology(skillDataById['melvorD:Astrology']);
     _altMagic = parseAltMagic(skillDataById['melvorD:Magic']);
 
+    // Spells come before monsters, whose magic max hit is their spell's.
+    _spells = parseSpells(dataFiles);
+
     // Parse combat (monsters, areas, dungeons)
     final monsters = <CombatAction>[];
     for (final json in dataFiles) {
       final namespace = json['namespace'] as String;
       monsters.addAll(
-        parseCombatActions(
-          json,
-          namespace: namespace,
-          attackSpellMaxHits: attackSpellMaxHits,
-        ),
+        parseCombatActions(json, namespace: namespace, spells: _spells),
       );
     }
     // Melvor lists areas in their category's order, which the data packages
@@ -279,6 +273,7 @@ class MelvorData {
   late final AstrologyRegistry _astrology;
   late final AltMagicRegistry _altMagic;
   late final CombatRegistry _combat;
+  late final SpellRegistry _spells;
 
   // Other registries
   late final CombatAreaRegistry _combatAreas;
@@ -320,6 +315,7 @@ class MelvorData {
       astrology: _astrology,
       altMagic: _altMagic,
       combat: _combat,
+      spells: _spells,
       shop: _shop,
       masteryBonuses: _masteryBonuses,
       masteryUnlocks: _masteryUnlocks,
@@ -932,27 +928,10 @@ ThievingRegistry parseThieving(List<SkillDataEntry>? entries) {
   return ThievingRegistry(actions: actions, areas: areas);
 }
 
-/// Parses each attack spell's base max hit, keyed by spell ID.
-Map<MelvorId, double> parseAttackSpellMaxHits(
-  Map<String, dynamic> json, {
-  required String namespace,
-}) {
-  final data = json['data'] as Map<String, dynamic>?;
-  final spells = data?['attackSpells'] as List<dynamic>? ?? [];
-  return {
-    for (final spell in spells.cast<Map<String, dynamic>>())
-      MelvorId.fromJsonWithNamespace(
-        spell['id'] as String,
-        defaultNamespace: namespace,
-      ): (spell['maxHit'] as num)
-          .toDouble(),
-  };
-}
-
 List<CombatAction> parseCombatActions(
   Map<String, dynamic> json, {
   required String namespace,
-  Map<MelvorId, double> attackSpellMaxHits = const {},
+  SpellRegistry? spells,
 }) {
   final data = json['data'] as Map<String, dynamic>?;
   if (data == null) {
@@ -966,7 +945,7 @@ List<CombatAction> parseCombatActions(
         (monsterJson) => CombatAction.fromJson(
           monsterJson,
           namespace: namespace,
-          attackSpellMaxHits: attackSpellMaxHits,
+          spells: spells,
         ),
       )
       .toList();

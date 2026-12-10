@@ -20,6 +20,7 @@ export 'src/data/actions.dart';
 export 'src/data/astrology.dart';
 export 'src/data/cache.dart';
 export 'src/data/combat.dart';
+export 'src/data/combat_spells.dart';
 export 'src/data/currency.dart';
 export 'src/data/farming.dart';
 export 'src/data/fishing.dart';
