@@ -132,4 +132,43 @@ void main() {
     expect(summoning.abyssalXp, startXpForAbyssalLevel(5) + 313);
     expect(summoning.xp, startXpForLevel(99), reason: 'no base XP');
   });
+
+  // Player.removeSummonCharge fires SummonTabletUsed for each tablet charge
+  // used, preserved or not; the Dark Summon Consumables are spent on it.
+  test('a used tablet charge spends a Dark Summon Consumable', () {
+    final dark = abyss.items.byId(
+      const MelvorId('melvorItA:Dark_Summon_Consumable_I'),
+    );
+    expect(dark.consumesOn.single.type, ConsumesOnType.summonTabletUsed);
+
+    final leprechaun = abyss.items.byName('Leprechaun');
+    var state = GlobalState.test(abyss);
+    final (withTablet, _) = state.equipment.equipSummonTablet(
+      leprechaun,
+      EquipmentSlot.summon1,
+      10,
+    );
+    final (equipment, _) = withTablet.equipStackedItem(
+      dark,
+      EquipmentSlot.consumable,
+      5,
+    );
+    state = state.copyWith(equipment: equipment);
+
+    final man = abyss.thievingAction('Man');
+    final builder = StateUpdateBuilder(state)
+      ..consumeSummonChargesForSkill(man, Random(0));
+    expect(
+      builder.state.equipment.stackCountInSlot(EquipmentSlot.consumable),
+      4,
+    );
+
+    // A tablet use that doesn't happen spends nothing.
+    final unused = StateUpdateBuilder(state)
+      ..consumeSummonChargesForSkill(man, Random(0), successful: false);
+    expect(
+      unused.state.equipment.stackCountInSlot(EquipmentSlot.consumable),
+      5,
+    );
+  });
 }

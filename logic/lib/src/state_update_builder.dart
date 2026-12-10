@@ -1352,6 +1352,7 @@ class StateUpdateBuilder {
     double? interval;
     var xp = 0.0;
     var abyssalXp = 0.0;
+    var tabletUses = 0;
     for (final slot in slots) {
       final tablet = equipment.gearInSlot(slot);
       if (tablet == null) continue;
@@ -1375,6 +1376,7 @@ class StateUpdateBuilder {
         tablet.id,
         modifiers,
       );
+      tabletUses += charges * completions;
       var spent = 0;
       if (completions == 1) {
         for (var i = 0; i < charges; i++) {
@@ -1393,7 +1395,17 @@ class StateUpdateBuilder {
       _stats.addGeneral(GeneralStat.summoningTabletsUsed, spent);
     }
     _state = _state.copyWith(equipment: equipment);
+    // Each charge used fires SummonTabletUsed, which spends the Dark Summon
+    // Consumables (Player.removeSummonCharge).
     if (modifiers != null) {
+      for (var i = 0; i < tabletUses; i++) {
+        if (!_consumableFires(ConsumesOnType.summonTabletUsed)) break;
+        consumeConsumable(
+          ConsumesOnType.summonTabletUsed,
+          modifiers: modifiers,
+          random: random,
+        );
+      }
       // Summoning's XP and abyssal XP modifiers apply to each event
       // (Skill.addXP, Skill.addAbyssalXP).
       final percent = skillXpModifierPercent(modifiers, Skill.summoning);
@@ -1434,14 +1446,7 @@ class StateUpdateBuilder {
     required Random random,
     CombatType? attackType,
   }) {
-    final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
-    if (consumable == null) return;
-
-    final shouldConsume = consumable.consumesOn.any(
-      (c) => c.matches(triggerType, attackType: attackType),
-    );
-
-    if (!shouldConsume) return;
+    if (!_consumableFires(triggerType, attackType: attackType)) return;
 
     final preserved = modifiers.consumablePreservationChance.clamp(0, 80);
     if (preserved > 0 && random.nextDouble() * 100 < preserved) return;
@@ -1452,6 +1457,15 @@ class StateUpdateBuilder {
       1,
     );
     _state = _state.copyWith(equipment: equipment);
+  }
+
+  /// Whether the equipped consumable is spent by [triggerType].
+  bool _consumableFires(ConsumesOnType triggerType, {CombatType? attackType}) {
+    final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
+    return consumable != null &&
+        consumable.consumesOn.any(
+          (c) => c.matches(triggerType, attackType: attackType),
+        );
   }
 
   /// Uses up one charge of each equipped item that spends charges on
