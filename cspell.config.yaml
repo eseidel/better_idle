@@ -30,6 +30,8 @@ ignorePaths:
   - "ui/windows/runner/*.h"
 words:
   - Skillcape
+  - Beavis
+  - Snek
   - adamant
   - appiconset
   - adamantite

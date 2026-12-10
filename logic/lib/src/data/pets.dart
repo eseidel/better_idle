@@ -11,6 +11,7 @@ class Pet {
     required this.media,
     required this.ignoreCompletion,
     required this.modifiers,
+    this.scaleChanceWithMasteryPool = false,
   });
 
   factory Pet.fromJson(Map<String, dynamic> json, {required String namespace}) {
@@ -24,6 +25,8 @@ class Pet {
       media: json['media'] as String?,
       ignoreCompletion: json['ignoreCompletion'] as bool? ?? false,
       modifiers: ModifierDataSet.fromJson(modifiersJson, namespace: namespace),
+      scaleChanceWithMasteryPool:
+          json['scaleChanceWithMasteryPool'] as bool? ?? false,
     );
   }
 
@@ -34,17 +37,55 @@ class Pet {
 
   /// Modifiers provided when this pet is unlocked.
   final ModifierDataSet modifiers;
+
+  /// Whether the chance to find this pet grows with the skill's mastery pool
+  /// progress (Ty).
+  final bool scaleChanceWithMasteryPool;
+
+  /// Larry rolls ten times as often as other skill pets.
+  static const larryTheLonelyLizard = MelvorId('melvorD:LarryTheLonelyLizard');
+
+  /// Chance (0 to 1) of finding this pet from one completed skill action.
+  ///
+  /// [intervalSeconds] is the action's interval and [level] the skill level.
+  /// Melvor's `rollForSkillPet` in pets.js gives a percentage chance of
+  /// `seconds * level / 250000` (`/ 25000` for Larry), scaled by the
+  /// `skillPetLocationChance` modifier ([locationChancePercent]).
+  double skillChance({
+    required double intervalSeconds,
+    required int level,
+    double locationChancePercent = 0,
+  }) {
+    final divisor = id == larryTheLonelyLizard ? 25000 : 250000;
+    final percent =
+        intervalSeconds * level / divisor * (1 + locationChancePercent / 100);
+    return percent / 100;
+  }
 }
 
 /// Registry of all pets in the game.
 @immutable
 class PetRegistry {
-  PetRegistry(this.pets) : _byId = {for (final pet in pets) pet.id: pet};
+  PetRegistry(this.pets, {Map<MelvorId, List<MelvorId>> skillPetIds = const {}})
+    : _byId = {for (final pet in pets) pet.id: pet},
+      _skillPetIds = skillPetIds;
 
-  const PetRegistry.empty() : pets = const [], _byId = const {};
+  const PetRegistry.empty()
+    : pets = const [],
+      _byId = const {},
+      _skillPetIds = const {};
 
   final List<Pet> pets;
   final Map<MelvorId, Pet> _byId;
+
+  /// Pet ids each skill can drop, keyed by skill id (the `pets` list in the
+  /// skill's data, which is how shared pets like Ty reach several skills).
+  final Map<MelvorId, List<MelvorId>> _skillPetIds;
+
+  /// The pets that can drop from completing actions in the skill [skillId].
+  List<Pet> petsForSkill(MelvorId skillId) => [
+    for (final id in _skillPetIds[skillId] ?? const <MelvorId>[]) ?_byId[id],
+  ];
 
   /// Returns the pet with the given [id], or throws if not found.
   Pet byId(MelvorId id) {
