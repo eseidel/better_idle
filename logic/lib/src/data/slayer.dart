@@ -244,6 +244,9 @@ class SlayerTaskCategoryRegistry {
   /// Returns all task categories.
   List<SlayerTaskCategory> get all => _categories;
 
+  /// The category with [id], or null if there is none.
+  SlayerTaskCategory? maybeById(MelvorId id) => _byId[id];
+
   /// Returns a category by ID, or throws if not found.
   SlayerTaskCategory byId(MelvorId id) {
     final category = _byId[id];

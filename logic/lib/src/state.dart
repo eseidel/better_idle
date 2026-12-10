@@ -1141,18 +1141,28 @@ class GlobalState {
   /// Overall game completion, 0 to 100.
   double get completionPercent => completion.percent;
 
-  /// Returns how many Slayer tasks have been completed in a category or higher.
-  /// Checks all categories at or above the given category tier.
+  /// How many Slayer tasks of [category] or a higher tier were completed.
+  ///
+  /// A tier is higher when its `previousCategory` chain leads back to
+  /// [category] ("Requires 20 Legendary or higher Slayer Task completions"),
+  /// so Mythical counts toward Legendary and Master, but Into the Abyss's
+  /// tiers, which start their own chain, count toward none of the base ones.
   int completedSlayerTaskCount(MelvorId category) {
-    var count = slayerTaskCompletions[category] ?? 0;
-    // Also count tasks from higher tiers
-    // In Melvor, completing higher tier tasks counts toward lower tier counts
-    final categories = registries.slayer.taskCategories.all;
-    final categoryIndex = categories.indexWhere((c) => c.id == category);
-    if (categoryIndex >= 0) {
-      for (var i = categoryIndex + 1; i < categories.length; i++) {
-        count += slayerTaskCompletions[categories[i].id] ?? 0;
+    final categories = registries.slayer.taskCategories;
+    bool isAtOrAbove(MelvorId start) {
+      MelvorId? id = start;
+      for (var seen = 0; id != null; seen++) {
+        if (id == category) return true;
+        // Guards against a cycle in modded data.
+        if (seen > categories.all.length) return false;
+        id = categories.maybeById(id)?.previousCategoryId;
       }
+      return false;
+    }
+
+    var count = 0;
+    for (final MapEntry(:key, :value) in slayerTaskCompletions.entries) {
+      if (isAtOrAbove(key)) count += value;
     }
     return count;
   }
