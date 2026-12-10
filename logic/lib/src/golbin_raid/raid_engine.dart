@@ -38,16 +38,17 @@ import 'package:logic/src/types/modifier_table.dart';
 class RaidPlayerModifiers with ModifierAccessors {
   RaidPlayerModifiers._(this._table);
 
-  /// The modifiers for [player] in a raid with [picks]; outside a raid,
-  /// pass neither for the shop's upgrades alone.
+  /// The modifiers for [player] attacking with [style] in a raid with
+  /// [picks]; outside a raid, pass none of them for the shop's upgrades
+  /// alone.
   factory RaidPlayerModifiers.of(
     Registries registries,
     ShopState shop, {
     RaidPlayer? player,
+    AttackStyle? style,
     List<RaidModifier> picks = const [],
   }) {
     final gear = player?.gear ?? const <EquipmentSlot, Item>{};
-    final style = player?.attackStyle;
     final prayers = player?.prayer.active ?? const <MelvorId>{};
     final cached = _cache;
     if (cached != null &&
@@ -167,6 +168,7 @@ extension GolbinRaid on GlobalState {
       registries,
       shop,
       player: run?.player,
+      style: run == null ? null : raidAttackStyle(run),
       picks: run?.playerModifiers ?? const [],
     );
   }
