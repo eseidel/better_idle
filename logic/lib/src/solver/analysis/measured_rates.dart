@@ -369,7 +369,7 @@ class RateOracle {
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
-    final multiplier = 1 + action.doublingChance(modifiers);
+    final multiplier = action.expectedPrimaryMultiplier(modifiers);
     final result = <MelvorId, double>{};
     for (final drop in state.registries.drops.allDropsForAction(
       action,

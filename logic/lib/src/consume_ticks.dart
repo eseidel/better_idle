@@ -1097,7 +1097,9 @@ double miningSuperiorGemRate(
 ) => drop.rate + modifiers.qualitySuperiorGemChance / 100;
 
 /// Rolls all drops for an action and adds them to inventory.
-/// Applies skillItemDoublingChance from modifiers to double items.
+/// Doubles the items Melvor doubles (see [SkillAction.doublingOf]): the
+/// primary product on the doubling chance and then the item multiplier,
+/// a few skills' own items on the chance alone.
 /// For Drop items, applies randomProductChance modifier bonus based on
 /// the item's ID and skill (e.g., bird nest potion boosts bird nest drops).
 /// [bonusDoublingPercent] adds a skill-specific doubling chance, in percent,
@@ -1128,6 +1130,7 @@ bool rollAndCollectDrops(
     modifiers,
     bonusDoublingPercent: bonusDoublingPercent,
   );
+  final itemMultiplier = action.itemMultiplier(modifiers);
 
   // Compute flat bonus to primary product quantity from mastery/modifiers.
   final flatProductBonus = modifiers
@@ -1331,8 +1334,14 @@ bool rollAndCollectDrops(
     }
 
     if (itemStack != null) {
-      if (doublingChance > 0 && random.nextDouble() < doublingChance) {
-        itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
+      final doubling = action.doublingOf(drop);
+      if (doubling != ItemDoubling.none) {
+        var count = itemStack.count;
+        if (doublingChance > 0 && random.nextDouble() < doublingChance) {
+          count *= 2;
+        }
+        if (doubling == ItemDoubling.primary) count *= itemMultiplier;
+        itemStack = ItemStack(itemStack.item, count: count);
       }
       // Fishing mastery doubles the catch, fish, junk or special, again on
       // its own roll (Fishing.applyPrimaryProductMultipliers): 0.4% per
@@ -1649,6 +1658,7 @@ bool completeCookingAction(
   if (doublingChance > 0 && random.nextDouble() < doublingChance) {
     quantity *= 2;
   }
+  quantity *= action.itemMultiplier(modifiers);
   quantity = primaryQuantity.afterDoubling(quantity, random);
 
   final product = ItemStack(outputItem, count: quantity);
@@ -2547,6 +2557,7 @@ void _completeSecondaryWoodcutting(
   var logs = primaryQuantity.beforeDoubling(1 + flatBonus, random);
   final doubling = itemDoublingChance(tree, modifiers);
   if (doubling > 0 && random.nextDouble() < doubling) logs *= 2;
+  logs *= tree.itemMultiplier(modifiers);
   logs = (primaryQuantity.afterDoubling(logs, random) * multiplier).floor();
   final logItem = items.byId(tree.productId);
   give(ItemStack(logItem, count: logs));
@@ -4896,7 +4907,7 @@ ConsumeTicksStopReason consumeTicksUntil(
       conditionContext: ConditionContext.empty, // Skill action, no combat.
       consumesOnType: null,
     );
-    doublingChance = action.doublingChance(modifierProvider);
+    doublingChance = action.expectedPrimaryMultiplier(modifierProvider) - 1;
     final actionState = state.actionState(action.id);
     recipeSelection = actionState.recipeSelection(action);
     effectiveInputs = state.effectiveInputs(action);

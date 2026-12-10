@@ -190,10 +190,12 @@ find would bias finds later).
 What one stretch of n completions draws:
 
 - Primary products: the +1 chance and base percentage split n into two base
-  amounts, each doubled by a binomial, then the flat and chance additions;
-  fish split again into raw and cooked first.
+  amounts, each doubled by a binomial and multiplied by the item multiplier
+  (`SkillAction.itemMultiplier`), then the flat and chance additions; fish
+  split again into raw and cooked first.
 - Random products, rare drops (signet halves swapped in) and Herblore's
-  mastery tier: a binomial each, then a binomial for doubling.
+  mastery tier: a binomial each, then a binomial for doubling if the item is
+  doubled at all (`SkillAction.doublingOf`: nests and rare drops are not).
 - Fishing catches: a multinomial splits n into fish, junk and special
   catches (one exclusive roll each, `FishingCatchChances`). The fish are the
   primary product; junk and specials draw a multinomial over their table,

@@ -6,6 +6,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/tick.dart';
+import 'package:logic/src/types/drop.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:meta/meta.dart';
 
@@ -208,6 +209,12 @@ class MiningAction extends SkillAction {
     if (remaining == null) return null;
     return 1.0 - (remaining / respawnTicks);
   }
+
+  /// A gem is doubled on the doubling chance alone
+  /// (Mining.addRandomGemReward, `chanceToDoubleGems`).
+  @override
+  ItemDoubling doublingOf(Droppable drop) =>
+      drop is MiningGemDrop ? ItemDoubling.chance : super.doublingOf(drop);
 }
 
 /// Registry for mining skill data.

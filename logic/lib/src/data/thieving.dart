@@ -362,6 +362,12 @@ class ThievingAction extends SkillAction {
   /// this NPC (Melvor: `Thieving.getNPCSleightOfHand`).
   double sleightOfHandPercent(int stealth) =>
       perception <= 0 ? 0 : 100 * stealth / 4 / perception;
+
+  /// A pickpocket's own items, its loot, uniques and Thieving's rare items,
+  /// share one doubling roll (Thieving.actionRewards, `quantityMultiplier`).
+  @override
+  ItemDoubling doublingOf(Droppable drop) =>
+      drop is RareDrop ? ItemDoubling.none : ItemDoubling.chance;
 }
 
 /// The player's stealth against an NPC: the Thieving level plus the
