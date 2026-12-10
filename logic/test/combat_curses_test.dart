@@ -5,10 +5,12 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// A Random that wins every roll and hits every attack.
-class _Lucky implements Random {
+/// A Random that rolls mid-range: no 1-in-N chance (pets, rune
+/// preservation) ever comes up, so every cast pays its runes. Always-zero
+/// rolls found Salem (+5% rune preservation) on the first attack.
+class _Even implements Random {
   @override
-  double nextDouble() => 0;
+  double nextDouble() => 0.5;
 
   @override
   int nextInt(int max) => 0;
@@ -49,7 +51,7 @@ void main() {
     consumeTicks(
       builder,
       builder.state.combatState!.spawnTicksRemaining!,
-      random: _Lucky(),
+      random: _Even(),
     );
     return builder;
   }
@@ -57,7 +59,7 @@ void main() {
   void attack(StateUpdateBuilder builder) => consumeTicks(
     builder,
     builder.state.combatState!.playerAttackTicksRemaining,
-    random: _Lucky(),
+    random: _Even(),
   );
 
   int count(StateUpdateBuilder builder, String rune) =>
