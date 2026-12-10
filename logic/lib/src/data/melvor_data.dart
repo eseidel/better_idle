@@ -539,7 +539,14 @@ FishingRegistry parseFishing(List<SkillDataEntry>? entries) {
     }
   }
 
-  return FishingRegistry(actions: actions, areas: areas);
+  FishingEasterEgg? easterEgg;
+  for (final entry in entries) {
+    if (entry.data['easterEgg'] case final Map<String, dynamic> json) {
+      easterEgg = FishingEasterEgg.fromJson(json, namespace: entry.namespace);
+    }
+  }
+
+  return FishingRegistry(actions: actions, areas: areas, easterEgg: easterEgg);
 }
 
 /// Parses fishing junk item IDs and builds a drop table.

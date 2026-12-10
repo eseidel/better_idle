@@ -968,6 +968,10 @@ bool rollAndCollectDrops(
       itemStack = applyNestJewelry(builder, itemStack, modifiers, random);
     }
 
+    if (itemStack != null && action is FishingAction) {
+      itemStack = _rollFishingEasterEgg(builder, action, itemStack, random);
+    }
+
     if (itemStack != null) {
       // fishingCookedChance: chance to receive cooked fish instead of raw.
       // Only applies to the primary fishing product (the raw fish).
@@ -3352,3 +3356,32 @@ const _intoTheMist = MelvorId('melvorF:Into_the_Mist');
 /// (CombatManager.onEnemyDeath).
 bool sequenceRestarts(GameplaySettings settings, MelvorId sequenceId) =>
     settings[GameplaySetting.autoRestartDungeon] && sequenceId != _intoTheMist;
+
+/// Swaps [catch_] for the easter egg's reward 0.01% of the time when it is
+/// the egg's fish, its item is equipped, the Fishing mastery pool is full
+/// and the fish is at mastery 99 (Melvor: fishing.js `easterEgg`). Rolls
+/// only when the rest holds, so other rolls keep their sequence.
+ItemStack _rollFishingEasterEgg(
+  StateUpdateBuilder builder,
+  FishingAction action,
+  ItemStack catch_,
+  Random random,
+) {
+  final state = builder.state;
+  final egg = state.registries.fishing.easterEgg;
+  if (egg == null ||
+      catch_.item.id != egg.originalId ||
+      !state.equipment.hasItemEquipped(egg.equippedId) ||
+      state.actionState(action.id).masteryLevel < 99 ||
+      state
+              .skillState(Skill.fishing)
+              .masteryPoolPercent(state.registries, Skill.fishing) <
+          100 ||
+      random.nextDouble() >= FishingEasterEgg.chance) {
+    return catch_;
+  }
+  return ItemStack(
+    state.registries.items.byId(egg.rewardId),
+    count: catch_.count,
+  );
+}
