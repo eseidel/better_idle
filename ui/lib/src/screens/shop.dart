@@ -574,7 +574,14 @@ class _BulkPurchaseDialog extends StatefulWidget {
 }
 
 class _BulkPurchaseDialogState extends State<_BulkPurchaseDialog> {
-  int _selectedQuantity = 1;
+  /// The quantity last bought of this purchase, so buying it again is one
+  /// tap. Clamped to what the player can afford now.
+  late int _selectedQuantity = (uiPreferences.getInt(_quantityKey) ?? 1).clamp(
+    1,
+    math.max(1, widget.maxAffordable),
+  );
+
+  String get _quantityKey => 'shopQuantity.${widget.purchase.id.toJson()}';
 
   static const _presets = [1, 10, 100, 1000, 10000];
 
@@ -722,7 +729,10 @@ class _BulkPurchaseDialogState extends State<_BulkPurchaseDialog> {
           child: const Text('Cancel'),
         ),
         TextButton(
-          onPressed: () => widget.onConfirm(_selectedQuantity),
+          onPressed: () {
+            uiPreferences.setInt(_quantityKey, _selectedQuantity);
+            widget.onConfirm(_selectedQuantity);
+          },
           child: Text('Buy ${_formatQuantity(_selectedQuantity)}'),
         ),
       ],

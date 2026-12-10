@@ -1,9 +1,12 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
+/// The player's selected food with eat, cycle, unequip and equip-from-bank
+/// controls, so food never needs a trip to the bank.
 class CompactFoodSelector extends StatelessWidget {
   const CompactFoodSelector({
     required this.equipment,
@@ -128,6 +131,17 @@ class CompactFoodSelector extends StatelessWidget {
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
         ),
+        IconButton(
+          icon: const Icon(Icons.add, size: 20),
+          tooltip: 'Equip food',
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => const FoodPickerDialog(),
+          ),
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        ),
         const SizedBox(width: 4),
         // Eat button
         SizedBox(
@@ -145,6 +159,70 @@ class CompactFoodSelector extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Lists the food in the bank, best healing first; tapping one equips the
+/// whole stack.
+class FoodPickerDialog extends StatelessWidget {
+  const FoodPickerDialog({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final food =
+        state.inventory.items.where((s) => s.item.isConsumable).toList()
+          ..sort((a, b) => (b.item.healsFor ?? 0) - (a.item.healsFor ?? 0));
+    return AlertDialog(
+      title: const Text('Equip Food'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: food.isEmpty
+            ? const Text('No food in the bank.')
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final stack in food)
+                    _FoodTile(
+                      stack: stack,
+                      canEquip: state.equipment.canEquipFood(stack.item),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+}
+
+class _FoodTile extends StatelessWidget {
+  const _FoodTile({required this.stack, required this.canEquip});
+
+  final ItemStack stack;
+  final bool canEquip;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = stack.item;
+    return ListTile(
+      leading: ItemImage(item: item, size: 32),
+      title: Text(item.name),
+      subtitle: Text(
+        canEquip
+            ? 'Heals ${item.healsFor} - x${approximateCountString(stack.count)}'
+            : 'Food slots full',
+      ),
+      enabled: canEquip,
+      onTap: () {
+        context.dispatch(QuickEquipAction(stack: stack));
+        Navigator.of(context).pop();
+      },
     );
   }
 }
