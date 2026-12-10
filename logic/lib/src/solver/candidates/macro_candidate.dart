@@ -1280,6 +1280,26 @@ class TrainConsumingSkillUntil extends MacroCandidate {
     // This prevents infinite escalation where each boundary requires more.
     const minBufferToStart = 20;
 
+    // XP still needed in the consuming skill before the macro stops, when
+    // the stop is an XP target. Producing a buffer of inputs can earn it on
+    // its own (smelting bars trains Smithing); a buffer that does leaves
+    // this macro nothing to plan, so the buffer stays below it (#303).
+    final stopWait = primaryStop.toWaitFor(state, context.boundaries);
+    final xpToStop =
+        stopWait is WaitForSkillXp && stopWait.skill == consumingSkill
+        ? stopWait.targetXp - state.skillState(consumingSkill).xp
+        : null;
+    int bufferBelowStop(int target, ActionId producer, MelvorId item) {
+      if (xpToStop == null) return target;
+      final action = registries.actionById(producer);
+      if (action is! SkillAction || action.skill != consumingSkill) {
+        return target;
+      }
+      final xpPerUnit = action.xp / (action.recipe.outputs[item] ?? 1);
+      if (xpPerUnit <= 0) return target;
+      return min(target, ((xpToStop - 1) / xpPerUnit).floor());
+    }
+
     for (final inputEntry in consumeAction.recipe.inputs.entries) {
       final inputItem = inputEntry.key;
       final inputItemData = itemRegistry.byId(inputItem);
@@ -1308,18 +1328,17 @@ class TrainConsumingSkillUntil extends MacroCandidate {
           // Multi-tier chain - only require minimum buffer to start.
           // Once we have minBufferToStart, proceed to execution.
           // The coupled loop will produce more as needed.
-          if (currentCount < minBufferToStart) {
-            // Use discrete bucket for the minimum buffer
-            final target = MacroPlanContext.discreteHardTarget(
-              minBufferToStart,
-            );
-            // INVARIANT: TCU prereq targets are bounded by minBufferToStart's
-            // discrete bucket, preventing escalation across re-expansions.
-            assert(
-              target == 20, // discreteHardTarget(20) == 20
-              'TCU prereq target should be exactly 20 for minBufferToStart=20, '
-              'got $target',
-            );
+          // Use discrete bucket for the minimum buffer
+          final bucket = MacroPlanContext.discreteHardTarget(minBufferToStart);
+          // INVARIANT: TCU prereq targets are bounded by minBufferToStart's
+          // discrete bucket, preventing escalation across re-expansions.
+          assert(
+            bucket == 20, // discreteHardTarget(20) == 20
+            'TCU prereq target should be exactly 20 for minBufferToStart=20, '
+            'got $bucket',
+          );
+          final target = bufferBelowStop(bucket, producer, inputItem);
+          if (currentCount < target) {
             allPrereqs.add(EnsureStock(inputItem, target));
           }
         } else {
@@ -1328,16 +1347,17 @@ class TrainConsumingSkillUntil extends MacroCandidate {
           switch (prereqResult) {
             case ExecReady():
               // Producer is ready - only require minimum buffer to start
-              if (currentCount < minBufferToStart) {
-                final target = MacroPlanContext.discreteHardTarget(
-                  minBufferToStart,
-                );
-                // INVARIANT: Same as multi-tier case - bounded prereqs.
-                assert(
-                  target == 20,
-                  'TCU prereq target should be exactly 20 for '
-                  'minBufferToStart=20, got $target',
-                );
+              final bucket = MacroPlanContext.discreteHardTarget(
+                minBufferToStart,
+              );
+              // INVARIANT: Same as multi-tier case - bounded prereqs.
+              assert(
+                bucket == 20,
+                'TCU prereq target should be exactly 20 for '
+                'minBufferToStart=20, got $bucket',
+              );
+              final target = bufferBelowStop(bucket, producer, inputItem);
+              if (currentCount < target) {
                 allPrereqs.add(EnsureStock(inputItem, target));
               }
             case ExecNeedsMacros(macros: final prereqMacros):
