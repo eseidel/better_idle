@@ -19,6 +19,9 @@ class ToastService {
   final _skillMilestoneController = StreamController<Skill>.broadcast();
   Stream<Skill> get skillMilestoneStream => _skillMilestoneController.stream;
 
+  final _achievementController = StreamController<Achievement>.broadcast();
+  Stream<Achievement> get achievementStream => _achievementController.stream;
+
   void showToast(Changes changes) {
     _toastController.add(changes);
   }
@@ -37,6 +40,10 @@ class ToastService {
 
   void showSkillMilestone(Skill skill) {
     _skillMilestoneController.add(skill);
+  }
+
+  void showAchievement(Achievement achievement) {
+    _achievementController.add(achievement);
   }
 }
 

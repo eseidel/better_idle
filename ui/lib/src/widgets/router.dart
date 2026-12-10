@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
+import 'package:ui/src/screens/achievements.dart';
 import 'package:ui/src/screens/agility.dart';
 import 'package:ui/src/screens/alt_magic.dart';
 import 'package:ui/src/screens/astrology.dart';
@@ -89,6 +90,7 @@ final GoRouter router = GoRouter(
         _route('debug', const DebugPage()),
         _route('statistics', const StatisticsPage()),
         _route('completion_log', const CompletionLogPage()),
+        _route('achievements', const AchievementsPage()),
         _route('save_slots', const SaveSlotsPage()),
       ],
     ),

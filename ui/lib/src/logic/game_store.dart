@@ -1,16 +1,63 @@
 import 'package:async_redux/async_redux.dart';
 import 'package:logic/logic.dart';
+import 'package:ui/src/services/toast_service.dart';
 
 /// Creates the app's store.
+///
+/// Achievements the loaded save already meets are earned here, silently:
+/// nothing is listening for toasts yet, and a save from before achievements
+/// existed would otherwise announce dozens at once.
 Store<GlobalState> createGameStore({
   required GlobalState initialState,
   Persistor<GlobalState>? persistor,
 }) {
   return Store<GlobalState>(
-    initialState: initialState,
+    initialState: checkAchievements(initialState).state,
     persistor: persistor,
-    wrapReduce: StampUserActions(),
+    wrapReduce: ProcessEachChange([StampUserActions(), EarnAchievements()]),
   );
+}
+
+/// Runs several [WrapReduce] steps, in order, on every state change.
+class ProcessEachChange extends WrapReduce<GlobalState> {
+  ProcessEachChange(this.steps);
+
+  final List<WrapReduce<GlobalState>> steps;
+
+  @override
+  GlobalState process({
+    required GlobalState oldState,
+    required GlobalState newState,
+  }) {
+    var state = newState;
+    for (final step in steps) {
+      state = step.process(oldState: oldState, newState: state);
+    }
+    return state;
+  }
+}
+
+/// Earns the achievements a state change could have earned, and announces
+/// each one.
+///
+/// Runs after every action, ticks included, but only re-checks achievements
+/// whose triggers fired (see [achievementTriggersBetween]); a tick that
+/// changes nothing relevant costs a few identity comparisons.
+class EarnAchievements extends WrapReduce<GlobalState> {
+  EarnAchievements({void Function(Achievement)? onEarned})
+    : _onEarned = onEarned;
+
+  final void Function(Achievement)? _onEarned;
+
+  @override
+  GlobalState process({
+    required GlobalState oldState,
+    required GlobalState newState,
+  }) {
+    final (:state, :earned) = checkAchievementsAfter(oldState, newState);
+    earned.forEach(_onEarned ?? toastService.showAchievement);
+    return state;
+  }
 }
 
 /// Stamps the wall-clock time on states changed by the player.
