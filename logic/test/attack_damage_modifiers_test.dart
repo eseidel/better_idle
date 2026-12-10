@@ -38,6 +38,18 @@ void main() {
     test('damageBasedOnMaxHitpointsSelf reads the attacker', () {
       expect(bonus(const {'damageBasedOnMaxHitpointsSelf': 10}), 99);
     });
+
+    // Character.getNormalFlatAttackDamageBonus: the lifesteal modifier adds
+    // damage too, uncapped (getFlatLifestealBonus heals the same amount).
+    test('lifestealDamageBasedOnCurrentHitpoints adds uncapped damage', () {
+      expect(bonus(const {'lifestealDamageBasedOnCurrentHitpoints': 2}), 100);
+      expect(
+        bonus(const {
+          'lifestealDamageBasedOnCurrentHitpoints': 50,
+        }, targetHp: 50000),
+        25000,
+      );
+    });
   });
 
   // Character.getDamageModifiers: getDamageDealtModifier and the target's

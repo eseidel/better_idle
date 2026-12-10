@@ -1565,8 +1565,8 @@ class CombatCalculator {
   /// and `damageBasedOnMaxHitpoints` percent of its [targetMaxHp], each
   /// capped at 1000 displayed hit points, plus
   /// `damageBasedOnMaxHitpointsSelf` percent of the attacker's own
-  /// [selfMaxHp]. (Melvor's `lifestealDamageBasedOnCurrentHitpoints` part
-  /// is in [attackLifesteal].)
+  /// [selfMaxHp], plus `lifestealDamageBasedOnCurrentHitpoints` percent of
+  /// [targetHp], uncapped (which [attackLifesteal] also heals).
   static num flatAttackDamageBonus(
     num Function(String name) modifier, {
     required int targetHp,
@@ -1575,6 +1575,8 @@ class CombatCalculator {
   }) {
     const cap = 1000 * _numberMultiplier;
     num bonus = 0;
+    final lifesteal = modifier('lifestealDamageBasedOnCurrentHitpoints');
+    if (lifesteal > 0) bonus += targetHp * lifesteal / 100;
     final current = modifier('damageBasedOnCurrentHitpoints');
     if (current > 0) bonus += min(targetHp * current / 100, cap);
     final maximum = modifier('damageBasedOnMaxHitpoints');
