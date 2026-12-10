@@ -14,8 +14,10 @@
 // literal (`actionModifier('name', ...)`) or builds it in one
 // (`modifier('${style}MaxHit')`, see [modifierNameTemplates]), uses the
 // accessor bare inside an extension on the modifier accessors, or when the
-// data names it in a field the code reads modifiers through (see
-// [_namedByDataFields]).
+// data names it where the code reads modifiers by name: a field such as a
+// constellation's `masteryXPModifier` (see [_namedByDataFields]), or a combat
+// effect expression the effect engine evaluates (`s.modifier.healWhenStunned`,
+// see [modifiersInExpressions]).
 // ignore_for_file: avoid_print
 
 import 'dart:io';
@@ -247,12 +249,22 @@ void _collectNamedByData(dynamic json, Set<String> names) {
         _collectNamedByData(value, names);
       }
     }
+  } else if (json is String) {
+    names.addAll(modifiersInExpressions(json));
   } else if (json is List) {
     for (final item in json) {
       _collectNamedByData(item, names);
     }
   }
 }
+
+/// The modifiers a combat effect expression in [text] reads
+/// (`floor(s.modifier.healWhenStunned * ...)`,
+/// `t.modifier.melvorD:decreaseEnemyEvasionOnStun`): the effect engine
+/// evaluates these by name (`CharacterProperty.modifier`).
+Iterable<String> modifiersInExpressions(String text) => RegExp(
+  r'\bmodifier\.(?:\w+:)?(\w+)',
+).allMatches(text).map((match) => match.group(1)!);
 
 /// Every reader Dart file's text, the generated accessors left out.
 Future<String> _readerSource() async {

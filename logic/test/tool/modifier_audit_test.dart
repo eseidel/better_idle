@@ -67,6 +67,22 @@ extension Gems on ModifierAccessors {
     });
   });
 
+  group('modifiersInExpressions', () {
+    test('finds the modifiers a combat effect expression reads', () {
+      expect(
+        modifiersInExpressions(
+          'floor((s.modifier.healWhenStunned * s.stats.maxHitpoints) / 100)',
+        ),
+        ['healWhenStunned'],
+      );
+      expect(
+        modifiersInExpressions('t.modifier.melvorD:decreaseEnemyEvasionOnStun'),
+        ['decreaseEnemyEvasionOnStun'],
+      );
+      expect(modifiersInExpressions('s.stats.maxHitpoints'), isEmpty);
+    });
+  });
+
   group('modifierNameTemplates', () {
     test('a leading interpolation is a lowercase word, later ones capital', () {
       final [template] = modifierNameTemplates(r"modifier('${style}MaxHit')");
