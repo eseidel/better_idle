@@ -37,6 +37,7 @@ class CombatRound extends EffectRound {
     CombatEffectsState effects, {
     required int monsterHp,
     required Random random,
+    AttackType? rolledAttackType,
   }) {
     final state = builder.state;
     final areaPassives = state.enemyAreaPassives(action);
@@ -49,6 +50,7 @@ class CombatRound extends EffectRound {
       () => state.buildCombatConditionContext(
         enemyAction: action,
         enemyCurrentHp: monsterHp,
+        enemyRolledAttackType: rolledAttackType,
       ),
     );
     final monster = MonsterCombatant(
@@ -60,6 +62,7 @@ class CombatRound extends EffectRound {
       ),
       areaPassives: areaPassives,
       opponentType: state.attackStyle.combatType,
+      rolledAttackType: rolledAttackType,
     );
     final battle = EffectBattle(
       registry: registry,

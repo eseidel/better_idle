@@ -743,6 +743,7 @@ class StateUpdateBuilder {
         summonAttackTicksRemaining: newCombat.summonAttackTicksRemaining,
         attacks: newCombat.attacks,
         paused: newCombat.paused,
+        rolledAttackType: newCombat.rolledAttackType,
       );
 
       // Update context if dungeon monster index changed

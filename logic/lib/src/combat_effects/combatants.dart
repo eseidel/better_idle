@@ -88,9 +88,13 @@ class MonsterCombatant implements CombatantView {
     this.modifiers, {
     required this.opponentType,
     this.areaPassives = const [],
-  });
+    AttackType? rolledAttackType,
+  }) : attackType = action.attackTypeFor(rolledAttackType);
 
   final CombatAction action;
+
+  /// The attack type the monster fights with this spawn.
+  final AttackType attackType;
 
   /// Modifiers from the monster's passives, [areaPassives] included, and
   /// its active effects.
@@ -107,6 +111,7 @@ class MonsterCombatant implements CombatantView {
     modifiers.effects,
     areaPassives: areaPassives,
     fromPlayer: modifiers.fromPlayer,
+    rolled: attackType,
   );
 
   @override
@@ -122,7 +127,7 @@ class MonsterCombatant implements CombatantView {
   late final bool isImmuneToOpponent =
       modifiers('${opponentType.name}Immunity') > 0 ||
       (modifiers('otherStyleImmunity') > 0 &&
-          opponentType != action.attackType.combatType);
+          opponentType != attackType.combatType);
 
   @override
   num modifier(String name, {Set<MelvorId> effectGroups = const {}}) =>

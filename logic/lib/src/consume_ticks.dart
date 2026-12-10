@@ -448,6 +448,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     EffectContributions.none,
     areaPassives: state.enemyAreaPassives(action),
     fromPlayer: state.enemyModifiers(conditionContext),
+    rolled: combatState.rolledAttackType,
   );
 
   return HpRegenParams.fromModifiers(
@@ -2237,9 +2238,11 @@ void _startFight(
   Random random,
 ) {
   final spawnHp = builder.state.enemyMaxHitpoints(monster);
+  final rolledAttackType = monster.rollAttackType(random);
   final context = builder.state.buildCombatConditionContext(
     enemyAction: monster,
     enemyCurrentHp: spawnHp,
+    enemyRolledAttackType: rolledAttackType,
   );
   final pStats = computePlayerStats(builder.state, conditionContext: context);
   final round = CombatRound(
@@ -2248,6 +2251,7 @@ void _startFight(
     combat.effects,
     monsterHp: spawnHp,
     random: random,
+    rolledAttackType: rolledAttackType,
   );
   final monsterHp = round.startFight(spawnHp);
   builder.updateCombatState(
@@ -2260,6 +2264,7 @@ void _startFight(
       dungeonId: combat.dungeonId,
       dungeonMonsterIndex: combat.dungeonMonsterIndex,
       effects: round.battle.state,
+      rolledAttackType: rolledAttackType,
     ),
   );
 }
@@ -2376,6 +2381,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     effects,
     monsterHp: monsterHp,
     random: random,
+    rolledAttackType: currentCombat.rolledAttackType,
   );
   if (timersDue) {
     monsterHp = round.run(
@@ -2494,7 +2500,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       // Get combat triangle modifiers based on player vs monster combat types
       final triangleModifiers = CombatTriangle.getModifiers(
         playerCombatType,
-        action.attackType,
+        round.monster.attackType,
         type: builder.state.gameMode.combatTriangle,
       );
 
@@ -3048,7 +3054,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           ConsumesOnType.enemyAttack,
           modifiers: defenceModifiers,
           random: random,
-          attackType: action.attackType.combatType,
+          attackType: round.monster.attackType.combatType,
         )
         ..consumeCombatPotionCharge(
           ConsumesOnType.enemyAttack,
@@ -3061,17 +3067,20 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     final playerCombatType = builder.state.attackStyle.combatType;
     final triangleModifiers = CombatTriangle.getModifiers(
       playerCombatType,
-      action.attackType,
+      round.monster.attackType,
       type: builder.state.gameMode.combatTriangle,
     );
 
     // Calculate hit chance and roll to see if monster hits.
     final hitChance = monsterHitChanceAgainstPlayer(
       defenceModifiers,
-      action.attackType,
+      round.monster.attackType,
       cantMiss: attack.cantMissWith(mStats.accuracy),
-      evasionHitChance: () =>
-          CombatCalculator.monsterHitChance(mStats, pStats, action.attackType),
+      evasionHitChance: () => CombatCalculator.monsterHitChance(
+        mStats,
+        pStats,
+        round.monster.attackType,
+      ),
     );
 
     if (monsterAttacks) {
@@ -3088,7 +3097,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       // No attack this turn.
     } else if (CombatCalculator.rollHit(random, hitChance)) {
       landed = true;
-      final style = action.attackType.combatType.name;
+      final style = round.monster.attackType.combatType.name;
       final baseDamage = _rollCrit(
         attack.isNormal
             ? mStats.rollDamage(random)
@@ -3109,7 +3118,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       final reducedDamage = CombatCalculator.enemyHitDamage(
         baseDamage,
         damageDealtPercent: round.monster.modifier('damageDealt'),
-        resistance: pStats.damageReductionAgainst(action.attackType),
+        resistance: pStats.damageReductionAgainst(round.monster.attackType),
         triangle: triangleModifiers,
         defender: defenceModifiers,
         dragonBreathDamage: attack.isDragonbreath
@@ -3162,7 +3171,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
                 isFightingSlayerTask: combatCtx.isFightingSlayerTask,
               ) +
               round.monster.modifier('damageTaken'),
-          resistance: pStats.damageReductionAgainst(action.attackType),
+          resistance: pStats.damageReductionAgainst(round.monster.attackType),
           enemyHp: monsterHp,
           random: random,
         );
@@ -3328,7 +3337,7 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
       )) {
     final triangle = CombatTriangle.getModifiers(
       combatType,
-      action.attackType,
+      round.monster.attackType,
       type: state.gameMode.combatTriangle,
     );
     final rolled = 1 + random.nextInt(maxHit);
