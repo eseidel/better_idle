@@ -1615,6 +1615,7 @@ class GlobalState {
         inputs,
         percentModifier: modifiers.smithingCoalCost,
         flatModifier: modifiers.flatSmithingCoalCost,
+        removeCoalCost: modifiers.removeSmithingCoalCosts > 0,
       );
     }
     if (action is CraftingAction && action.categoryId == dragonhideCategory) {
