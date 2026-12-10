@@ -196,4 +196,28 @@ class HerbloreRegistry {
   /// Returns the herblore recipe local ID for a potion item ID.
   MelvorId? recipeIdForPotionItem(MelvorId potionItemId) =>
       _recipeByPotionItemId[potionItemId];
+
+  final _activeRecipeIds = _LastSelection();
+
+  /// The recipe ids of the potions in [selectedPotions] (skill id to potion
+  /// item id), unmodifiable.
+  ///
+  /// Every modifier provider asks for this, several times per completion.
+  /// The selection is copied, never changed in place, so the last answer is
+  /// reused while the same map is passed.
+  Set<MelvorId> activeRecipeIds(Map<MelvorId, MelvorId> selectedPotions) {
+    final memo = _activeRecipeIds;
+    if (identical(selectedPotions, memo.selection)) return memo.recipeIds;
+    memo.selection = selectedPotions;
+    return memo.recipeIds = Set.unmodifiable({
+      for (final potionItemId in selectedPotions.values)
+        ?_recipeByPotionItemId[potionItemId],
+    });
+  }
+}
+
+/// The last potion selection [HerbloreRegistry.activeRecipeIds] answered.
+class _LastSelection {
+  Map<MelvorId, MelvorId>? selection;
+  Set<MelvorId> recipeIds = const {};
 }
