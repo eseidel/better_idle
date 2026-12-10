@@ -29,6 +29,21 @@ Inspired by Melvor Idle, built with Flutter for mobile. Two packages:
   generate`, which drops the two hand-added cache-warming steps. They are
   marked with comments; re-add them after regenerating.
 
+## Design Goals
+
+- **Better than Melvor, not a port.** Melvor Idle's code quality is poor. Its
+  JS source is a reference for what the game does (formulas, rules, what the
+  data means), never for how to structure code here. Write idiomatic,
+  well-typed Dart.
+- **Fix Melvor's frustrations.** Remember the player's choices (selections,
+  filters, last recipe, tab, scroll position), make common actions one tap,
+  and keep screens fast.
+- **The simulator must be fast.** Offline progress and the solver play far
+  forward. Avoid per-tick allocation and recomputation in hot paths, and
+  measure before and after changing the tick loop.
+- **Fix design mistakes rather than work around them.** Do it in a focused
+  refactor first (e.g. `logic/doc/action_capabilities.md`).
+
 ## Key Architecture
 
 - **GlobalState** (logic/lib/src/state.dart) - immutable state, JSON-serializable
