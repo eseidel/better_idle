@@ -3174,13 +3174,24 @@ class GlobalState {
 
   /// [ticks] of [action] after interval modifiers: percentages first, then
   /// flat ones, at least 1 tick.
-  int _modifiedTicks(SkillAction action, int ticks) {
-    final modifiers = createActionModifierProvider(
+  int _modifiedTicks(SkillAction action, int ticks) => intervalWithModifiers(
+    action,
+    ticks,
+    createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty, // Skill action, no combat.
       consumesOnType: null,
-    );
+    ),
+  );
 
+  /// [baseTicks], one roll of [action]'s duration, with skillInterval (and
+  /// Cartography's intervals) and flatSkillInterval applied: at least one
+  /// tick.
+  int intervalWithModifiers(
+    SkillAction action,
+    Tick baseTicks,
+    ModifierAccessors modifiers,
+  ) {
     // skillInterval is percentage points (e.g., -5 = 5% reduction), plus
     // Cartography's interval for each kind of action
     // (`Cartography.getPercentageIntervalModifier`).
@@ -3204,7 +3215,7 @@ class GlobalState {
         ) /
         100.0;
 
-    final result = ticks * (1.0 + percentPoints / 100.0) + flatTicks;
+    final result = baseTicks * (1.0 + percentPoints / 100.0) + flatTicks;
     return result.round().clamp(1, double.maxFinite.toInt());
   }
 
