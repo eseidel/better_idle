@@ -609,11 +609,8 @@ List<SkillAction> findProducersFor(
 
   // For each input item the consumer needs
   for (final inputItemId in consumingAction.recipe.inputs.keys) {
-    // Find all actions that output this item
-    for (final action in registries.allActions) {
-      if (action is! SkillAction) continue;
-      if (!action.recipe.outputs.containsKey(inputItemId)) continue;
-
+    // Find all actions that make this item, as an output or a drop
+    for (final action in producersOf(registries, inputItemId)) {
       // Check if producer is unlocked for its skill
       final producerSkillLevel = state.skillState(action.skill).skillLevel;
       if (action.unlockLevel > producerSkillLevel) continue;
@@ -628,8 +625,8 @@ List<SkillAction> findProducersFor(
   // Sort by production rate (items per tick) for the required input
   producers.sort((a, b) {
     final inputItemId = consumingAction.recipe.inputs.keys.first;
-    final aRate = a.expectedOutputPerTick(inputItemId);
-    final bRate = b.expectedOutputPerTick(inputItemId);
+    final aRate = outputPerTick(state, a, inputItemId);
+    final bRate = outputPerTick(state, b, inputItemId);
     // Higher is better.
     return bRate.compareTo(aRate);
   });

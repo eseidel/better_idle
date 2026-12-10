@@ -9,6 +9,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart';
+import 'package:logic/src/solver/analysis/feasibility.dart';
 import 'package:logic/src/solver/candidates/macro_candidate.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/core/value_model.dart';
@@ -50,11 +51,11 @@ class ExecUnknown extends EnsureExecResult {
 ActionId? findProducerActionForItem(GlobalState state, MelvorId item) {
   int skillLevel(Skill skill) => state.skillState(skill).skillLevel;
 
-  // Find all actions that produce this item
-  final producers = state.registries.allActions
-      .whereType<SkillAction>()
-      .where((action) => action.recipe.outputs.containsKey(item))
-      .where((action) => action.unlockLevel <= skillLevel(action.skill));
+  // Every unlocked action that makes this item, as an output or a drop.
+  final producers = producersOf(
+    state.registries,
+    item,
+  ).where((action) => action.unlockLevel <= skillLevel(action.skill));
 
   if (producers.isEmpty) return null;
 
@@ -75,15 +76,13 @@ ActionId? findProducerActionForItem(GlobalState state, MelvorId item) {
   return best;
 }
 
-/// Finds an action that produces the given item, even if locked.
+/// Finds an action that produces the given item, even if locked: the
+/// lowest-level one whose recipe outputs it, else the lowest-level one
+/// that drops it.
 ///
 /// Returns null if no action produces this item at all.
-SkillAction? findAnyProducerForItem(GlobalState state, MelvorId item) {
-  return state.registries.allActions
-      .whereType<SkillAction>()
-      .where((action) => action.recipe.outputs.containsKey(item))
-      .firstOrNull;
-}
+SkillAction? findAnyProducerForItem(GlobalState state, MelvorId item) =>
+    producersOf(state.registries, item).firstOrNull;
 
 /// Returns prerequisite check result for an action.
 ///

@@ -7,6 +7,7 @@ library;
 
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/solver/analysis/estimate_rates.dart';
 import 'package:logic/src/solver/analysis/unlock_boundaries.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/execution/prerequisites.dart' as prereqs;
@@ -238,10 +239,7 @@ class MacroPlanContext {
 
       // Recurse into inputs for consuming actions
       for (final inputEntry in producerAction.recipe.inputs.entries) {
-        final actionsNeeded = producerAction.actionsNeededForOutput(
-          itemId,
-          qty,
-        );
+        final actionsNeeded = actionsToProduce(s, producerAction, itemId, qty);
         final inputQty = actionsNeeded * inputEntry.value;
         countNewSlots(inputEntry.key, inputQty);
       }
