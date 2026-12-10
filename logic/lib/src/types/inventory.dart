@@ -152,6 +152,26 @@ class Inventory {
     return copy.inventory;
   }
 
+  /// Where [item] sits in the bank order, or null if none are held.
+  int? positionOf(Item item) {
+    final index = _orderedItems.indexOf(item);
+    return index < 0 ? null : index;
+  }
+
+  /// Returns a copy with [stack] put back, as when a sale is undone: a new
+  /// slot goes back at [position] (clamped to the bank) rather than the end,
+  /// and the item log is untouched.
+  Inventory restoring(ItemStack stack, {required int position}) {
+    final editor = InventoryEditor(this)..add(stack, found: false);
+    final ordered = editor.inventory._orderedItems;
+    if (!_counts.containsKey(stack.item)) {
+      ordered
+        ..removeLast()
+        ..insert(position.clamp(0, ordered.length), stack.item);
+    }
+    return editor.inventory;
+  }
+
   int _itemRegistryOrder(Item a, Item b) {
     final indexA = _items.indexForItem(a);
     final indexB = _items.indexForItem(b);

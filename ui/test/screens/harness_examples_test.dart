@@ -38,7 +38,6 @@ void main() {
     // On wide screens the item details are a side panel.
     await t.tap(find.byTooltip('Normal Logs'));
     await t.tap(find.widgetWithText(ElevatedButton, 'Sell'));
-    await t.tap(find.text('Confirm Sell'));
 
     expect(t.store.state.inventory.countOfItem(logs), 0);
     expect(t.store.state.gp, greaterThan(0));

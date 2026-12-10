@@ -26,6 +26,12 @@ class BankPage extends StatefulWidget {
   State<BankPage> createState() => _BankPageState();
 }
 
+/// Selling a stack worth at least this much GP asks to confirm; cheaper
+/// sales happen at once with an Undo. 100k is well above what a stack of
+/// gathering or processing output sells for, and around a single piece of
+/// high-tier gear or a big pile of gems.
+const confirmSaleAtGp = 100000;
+
 /// Shows [values], one amount per currency, side by side.
 class _SaleValueDisplay extends StatelessWidget {
   const _SaleValueDisplay(this.values);
@@ -574,6 +580,63 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
     _lastKnownMaxCount = widget.stack.count;
   }
 
+  /// Sells [stack] at once with an Undo on the snackbar. Only a sale worth
+  /// at least [confirmSaleAtGp] asks first: one tap for the junk sold all
+  /// day, and a pause before a mistake that undo might not fix (the bank
+  /// could fill up, or the gold be spent, before the player notices).
+  Future<void> _sell(ItemStack stack) async {
+    if (stack.item.sellsForCurrency == Currency.gp &&
+        stack.sellsFor >= confirmSaleAtGp) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (_) => _SellConfirmationDialog(stacks: [stack]),
+      );
+      if (!mounted || !(confirmed ?? false)) return;
+    }
+    // The details close on sale, so hold on to what the Undo needs.
+    final messenger = ScaffoldMessenger.of(context);
+    final store = StoreProvider.backdoorInheritedWidget<GlobalState>(context);
+    store.dispatch(
+      SellItemAction(
+        item: stack.item,
+        count: stack.count,
+        onSold: (sale) => _showUndo(messenger, store, sale),
+      ),
+    );
+    widget.onClose();
+  }
+
+  static void _showUndo(
+    ScaffoldMessengerState messenger,
+    Store<GlobalState> store,
+    ItemSale sale,
+  ) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'Sold ${preciseNumberString(sale.stack.count)} '
+            '${sale.stack.item.name} for '
+            '${preciseNumberString(sale.amount)} ${sale.currency.abbreviation}',
+          ),
+          duration: const Duration(seconds: 6),
+          persist: false,
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => store.dispatch(
+              UndoSaleAction(
+                sale,
+                onBlocked: (reason) => messenger.showSnackBar(
+                  SnackBar(content: Text("Can't undo: $reason")),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+  }
+
   int _getCurrentMaxCount(BuildContext context) {
     final currentItem = context.state.inventory.items.firstWhereOrNull(
       (i) => i.item == widget.stack.item,
@@ -865,27 +928,9 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: sellCountInt > 0 && !isLocked
-                    ? () async {
-                        final stack = ItemStack(
-                          widget.stack.item,
-                          count: sellCountInt,
-                        );
-                        final confirmed = await showDialog<bool>(
-                          context: context,
-                          builder: (dialogContext) =>
-                              _SellConfirmationDialog(stacks: [stack]),
-                        );
-                        if (!context.mounted) return;
-                        if (confirmed ?? false) {
-                          context.dispatch(
-                            SellItemAction(
-                              item: widget.stack.item,
-                              count: sellCountInt,
-                            ),
-                          );
-                          widget.onClose();
-                        }
-                      }
+                    ? () => _sell(
+                        ItemStack(widget.stack.item, count: sellCountInt),
+                      )
                     : null,
                 child: Text(isLocked ? 'Locked' : 'Sell'),
               ),
