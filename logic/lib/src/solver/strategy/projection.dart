@@ -9,9 +9,10 @@
 /// given list of purchases bought in order as soon as the GP from selling
 /// what the plan makes covers each.
 ///
-/// The projection is analytic: it adds XP and GP at the LP's rates rather
-/// than playing the engine, so it costs one LP solve per stage. Mastery is
-/// held where it starts, which makes long projections a little pessimistic.
+/// The projection is analytic: it adds XP, mastery and GP at the LP's rates
+/// rather than playing the engine, so it costs one LP solve per stage.
+/// Mastery moves rates only from one stage to the next, which makes long
+/// stages a little pessimistic.
 library;
 
 import 'dart:math';
@@ -25,6 +26,7 @@ import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
 import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
+import 'package:logic/src/solver/strategy/unlocks.dart';
 import 'package:logic/src/state.dart';
 import 'package:meta/meta.dart';
 
@@ -94,11 +96,16 @@ class Projection {
   const Projection({
     required this.ticks,
     required this.stages,
+    required this.end,
     this.boughtInputs = const {},
   });
 
   /// Ticks to the goal.
   final double ticks;
+
+  /// The state the projection reaches the goal in: levels, mastery and
+  /// purchases as projected (its GP is the last stage's start).
+  final GlobalState end;
 
   final List<ProjectedStage> stages;
 
@@ -151,6 +158,7 @@ Projection? projectGoal(
     if (xpNeeded.isEmpty) {
       return Projection(
         ticks: tick,
+        end: s,
         stages: stages,
         boughtInputs: boughtInputs,
       );
@@ -177,7 +185,14 @@ Projection? projectGoal(
 
     // The LP buys inputs with the GP the projection has made so far.
     s = s.addCurrency(Currency.gp, gp.floor() - s.gp);
-    final solution = solveStageLp(s, xpNeeded: xpNeeded, noBuy: noBuy);
+    var solution = solveStageLp(s, xpNeeded: xpNeeded, noBuy: noBuy);
+    if (solution == null) {
+      // A goal skill can't start yet: train what unlocks its inputs.
+      final unblocked = unblockedXpNeeded(s, goal);
+      if (unblocked != null) {
+        solution = solveStageLp(s, xpNeeded: unblocked, noBuy: noBuy);
+      }
+    }
     if (solution == null || solution.ticks <= 0) return null;
     final total = solution.ticks;
     final flows = StageFlows(s, solution);
@@ -209,6 +224,13 @@ Projection? projectGoal(
     for (final MapEntry(key: skill, value: rate) in xpPerTick.entries) {
       s = s.addSkillXp(skill, (rate * dt).ceil());
     }
+    // Mastery grows too, and moves rates (thieving stealth most of all):
+    // the next stage measures at the mastery this one reached. The mastery
+    // pool is left as it was: filling it made the plans optimistic (#888).
+    for (final MapEntry(key: action, value: rate)
+        in flows.masteryPerTick.entries) {
+      s = s.addActionMasteryXp(action.id, (rate * dt).floor());
+    }
     gp += gpPerTick * dt;
     for (final MapEntry(key: purchase, value: count)
         in solution.bought.entries) {
@@ -237,6 +259,7 @@ class StageFlows {
       final share = t / solution.ticks;
       shares[action] = share;
       final r = oracle.ratesFor(state, action);
+      masteryPerTick[action] = share * r.masteryXpPerTick;
       for (final MapEntry(:key, :value) in r.xpPerTickBySkill.entries) {
         xpPerTick[key] = (xpPerTick[key] ?? 0) + share * value;
       }
@@ -266,6 +289,9 @@ class StageFlows {
   final GlobalState state;
   final Map<SkillAction, double> shares = {};
   final Map<Skill, double> xpPerTick = {};
+
+  /// Mastery XP per tick on each action, at its share of the time.
+  final Map<SkillAction, double> masteryPerTick = {};
   double gpPerTick = 0;
 
   /// The first trained skill to reach a level where rates change, and the
