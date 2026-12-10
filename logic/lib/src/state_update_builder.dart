@@ -1350,13 +1350,7 @@ class StateUpdateBuilder {
       conditionContext: ConditionContext.empty, // Skill action, no combat.
       consumesOnType: null,
     );
-    final maxCharges = modifiedPotionCharges(
-      potion.potionCharges ?? 1,
-      flat: modifiers.flatPotionCharges,
-      percent: modifiers.potionCharges(
-        actionId: registries.herblore.recipeIdForPotionItem(potionId),
-      ),
-    );
+    final maxCharges = _state.potionMaxCharges(potion, modifiers);
     final preserveChance = modifiers.potionChargePreservationChance;
     if (preserveChance > 0 && random.nextDouble() * 100 < preserveChance) {
       return; // Charge preserved, don't consume
