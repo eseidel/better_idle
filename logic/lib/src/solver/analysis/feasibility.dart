@@ -13,6 +13,7 @@
 library;
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/item_sources.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
@@ -136,7 +137,7 @@ class Reachability {
       pending.removeWhere((action) {
         if (!_isUsable(action)) return false;
         _trainable.add(action.skill);
-        _obtainable.addAll(_outputsOf(action));
+        _obtainable.addAll(ItemSources.outputsOf(action));
         changed = true;
         return true;
       });
@@ -185,14 +186,6 @@ Iterable<Map<MelvorId, int>> _recipes(SkillAction action) {
   return recipe.alternatives!.map((r) => r.inputs);
 }
 
-/// Items an action yields: its outputs and its drops.
-Iterable<MelvorId> _outputsOf(SkillAction action) sync* {
-  yield* action.recipe.outputs.keys;
-  for (final drop in action.rewardsForSelection(const NoSelectedRecipe())) {
-    yield* drop.expectedItems.keys;
-  }
-}
-
 /// Names where [itemId] comes from, for a failure reason.
 String _describeSources(Registries registries, MelvorId itemId) {
   final producers = producersOf(registries, itemId);
@@ -212,7 +205,7 @@ String _describeSources(Registries registries, MelvorId itemId) {
 /// item come first, then those that only drop it (an ore a thieving target
 /// drops now and then); each lowest unlock level first.
 List<SkillAction> producersOf(Registries registries, MelvorId itemId) =>
-    _sourceIndex(registries).producers[itemId] ?? const [];
+    ItemSources.of(registries).producersOf(itemId);
 
 /// Whether [action] makes [itemId], as an output or a drop.
 bool producesItem(Registries registries, SkillAction action, MelvorId itemId) =>
@@ -230,10 +223,9 @@ Set<UnplannedSource> unplannedSourcesFor(
   MelvorId itemId,
 ) => _sourceIndex(registries).unplanned[itemId] ?? const {};
 
-/// Where each item comes from: the actions the solver plans that produce it
-/// (lowest level first), and the sources the solver does not plan.
+/// Where each item comes from beyond skill actions ([ItemSources]): the
+/// shop's buy columns, and the sources the solver does not plan.
 typedef _SourceIndex = ({
-  Map<MelvorId, List<SkillAction>> producers,
   Map<MelvorId, List<ShopPurchase>> shop,
   Map<MelvorId, Set<UnplannedSource>> unplanned,
 });
@@ -245,23 +237,6 @@ _SourceIndex _sourceIndex(Registries registries) =>
     _sourceIndexes[registries] ??= _buildSourceIndex(registries);
 
 _SourceIndex _buildSourceIndex(Registries registries) {
-  final producers = <MelvorId, List<SkillAction>>{};
-  for (final skill in Skill.values) {
-    for (final action in registries.actionsForSkill(skill)) {
-      for (final itemId in _outputsOf(action).toSet()) {
-        producers.putIfAbsent(itemId, () => []).add(action);
-      }
-    }
-  }
-  for (final MapEntry(key: itemId, value: list) in producers.entries) {
-    int rank(SkillAction a) => a.recipe.outputs.containsKey(itemId) ? 0 : 1;
-    list.sort(
-      (a, b) => rank(a) != rank(b)
-          ? rank(a).compareTo(rank(b))
-          : a.unlockLevel.compareTo(b.unlockLevel),
-    );
-  }
-
   final unplanned = <MelvorId, Set<UnplannedSource>>{};
   void add(MelvorId itemId, UnplannedSource source) =>
       unplanned.putIfAbsent(itemId, () => {}).add(source);
@@ -289,5 +264,5 @@ _SourceIndex _buildSourceIndex(Registries registries) {
   for (final crop in registries.farmingCrops) {
     add(crop.productId, UnplannedSource.farming);
   }
-  return (producers: producers, shop: shop, unplanned: unplanned);
+  return (shop: shop, unplanned: unplanned);
 }

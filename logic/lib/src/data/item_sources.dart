@@ -1,0 +1,138 @@
+import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/registries.dart';
+import 'package:logic/src/data/shop.dart';
+import 'package:meta/meta.dart';
+
+/// Where each item comes from and what uses it: the game's item graph,
+/// indexed once per [Registries].
+///
+/// Melvor leaves this to its wiki; the item sheet shows it so the player can
+/// go from an item to whatever makes it in one tap (#896).
+@immutable
+class ItemSources {
+  const ItemSources._({
+    required Map<MelvorId, List<SkillAction>> producers,
+    required Map<MelvorId, List<SkillAction>> consumers,
+    required Map<MelvorId, List<CombatAction>> monsters,
+    required Map<MelvorId, List<Item>> containers,
+    required Map<MelvorId, List<ShopPurchase>> shop,
+  }) : _producers = producers,
+       _consumers = consumers,
+       _monsters = monsters,
+       _containers = containers,
+       _shop = shop;
+
+  /// The index for [registries], built on first use.
+  factory ItemSources.of(Registries registries) =>
+      _cache[registries] ??= ItemSources._build(registries);
+
+  factory ItemSources._build(Registries registries) {
+    final producers = <MelvorId, List<SkillAction>>{};
+    final consumers = <MelvorId, List<SkillAction>>{};
+    for (final skill in Skill.values) {
+      for (final action in registries.actionsForSkill(skill)) {
+        for (final itemId in outputsOf(action).toSet()) {
+          producers.putIfAbsent(itemId, () => []).add(action);
+        }
+        for (final itemId in inputsOf(action).toSet()) {
+          consumers.putIfAbsent(itemId, () => []).add(action);
+        }
+      }
+    }
+    int byLevel(SkillAction a, SkillAction b) =>
+        a.unlockLevel.compareTo(b.unlockLevel);
+    // Actions whose recipe outputs the item come before those that only drop
+    // it now and then (an ore a thieving target drops).
+    for (final MapEntry(key: itemId, value: list) in producers.entries) {
+      int rank(SkillAction a) => a.recipe.outputs.containsKey(itemId) ? 0 : 1;
+      list.sort(
+        (a, b) =>
+            rank(a) != rank(b) ? rank(a).compareTo(rank(b)) : byLevel(a, b),
+      );
+    }
+    for (final list in consumers.values) {
+      list.sort(byLevel);
+    }
+
+    final monsters = <MelvorId, List<CombatAction>>{};
+    for (final monster in registries.combat.monsters) {
+      final dropped = {
+        ?monster.bones?.itemId,
+        ...?monster.lootTable?.expectedItems.keys,
+      };
+      for (final itemId in dropped) {
+        monsters.putIfAbsent(itemId, () => []).add(monster);
+      }
+    }
+
+    final containers = <MelvorId, List<Item>>{};
+    for (final item in registries.items.all) {
+      final contents = item.dropTable?.expectedItems.keys ?? const [];
+      for (final itemId in contents) {
+        containers.putIfAbsent(itemId, () => []).add(item);
+      }
+    }
+
+    final shop = <MelvorId, List<ShopPurchase>>{};
+    for (final purchase in registries.shop.all) {
+      for (final stack in purchase.contains.items) {
+        shop.putIfAbsent(stack.itemId, () => []).add(purchase);
+      }
+    }
+
+    return ItemSources._(
+      producers: producers,
+      consumers: consumers,
+      monsters: monsters,
+      containers: containers,
+      shop: shop,
+    );
+  }
+
+  static final Expando<ItemSources> _cache = Expando('ItemSources');
+
+  final Map<MelvorId, List<SkillAction>> _producers;
+  final Map<MelvorId, List<SkillAction>> _consumers;
+  final Map<MelvorId, List<CombatAction>> _monsters;
+  final Map<MelvorId, List<Item>> _containers;
+  final Map<MelvorId, List<ShopPurchase>> _shop;
+
+  /// Items an action yields: its outputs and its drops.
+  static Iterable<MelvorId> outputsOf(SkillAction action) sync* {
+    yield* action.recipe.outputs.keys;
+    for (final drop in action.rewardsForSelection(const NoSelectedRecipe())) {
+      yield* drop.expectedItems.keys;
+    }
+  }
+
+  /// Items an action can use up: its inputs, or those of any of its
+  /// alternative recipes.
+  static Iterable<MelvorId> inputsOf(SkillAction action) sync* {
+    final recipe = action.recipe;
+    yield* recipe.inputs.keys;
+    for (final alternative in [...?recipe.alternatives]) {
+      yield* alternative.inputs.keys;
+    }
+  }
+
+  /// Skill actions that yield [itemId]: those that output it, then those
+  /// that only drop it; each lowest unlock level first.
+  List<SkillAction> producersOf(MelvorId itemId) =>
+      _producers[itemId] ?? const [];
+
+  /// Skill actions that use [itemId] up, lowest unlock level first.
+  List<SkillAction> consumersOf(MelvorId itemId) =>
+      _consumers[itemId] ?? const [];
+
+  /// Monsters that drop [itemId], as loot or as their bones.
+  List<CombatAction> monstersDropping(MelvorId itemId) =>
+      _monsters[itemId] ?? const [];
+
+  /// Items (chests, bags) that can hold [itemId] when opened.
+  List<Item> containersOf(MelvorId itemId) => _containers[itemId] ?? const [];
+
+  /// Shop purchases that give [itemId].
+  List<ShopPurchase> shopPurchasesOf(MelvorId itemId) =>
+      _shop[itemId] ?? const [];
+}
