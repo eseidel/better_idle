@@ -15,9 +15,9 @@ library;
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/solver/analysis/estimate_rates.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/state.dart';
-import 'package:logic/src/tick.dart';
 
 // ---------------------------------------------------------------------------
 // Forbidden-Until Cache
@@ -263,8 +263,7 @@ BuildChainResult buildChainForItem(
 
       // Calculate how many actions needed
       final actionsNeeded = action.actionsNeededForOutput(itemId, quantity);
-      final ticksPerAction = ticksFromDuration(action.meanDuration);
-      final ticksNeeded = actionsNeeded * ticksPerAction;
+      final ticksNeeded = ticksToProduce(state, actionId, itemId, quantity);
 
       // Build children for each input
       final children = <PlannedChain>[];
