@@ -19,6 +19,7 @@ import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/skill_products.dart';
+import 'package:logic/src/data/skill_tree.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
@@ -298,6 +299,12 @@ class MelvorData {
 
     _realms = parseRealms(dataFiles);
     _damageTypes = parseDamageTypes(dataFiles);
+    _skillTrees = parseSkillTrees([
+      for (final MapEntry(key: id, value: entries) in skillDataById.entries)
+        if (Skill.maybeFromId(MelvorId(id)) case final skill?)
+          for (final entry in entries)
+            (skill: skill, namespace: entry.namespace, data: entry.data),
+    ]);
     _golbinRaid = parseGolbinRaid(
       dataFiles,
       items: _items,
@@ -388,6 +395,7 @@ class MelvorData {
   late final AchievementRegistry _achievements;
   late final RealmRegistry _realms;
   late final DamageTypeRegistry _damageTypes;
+  late final SkillTreeRegistry _skillTrees;
   late final GolbinRaidRegistry _golbinRaid;
 
   /// Creates a Registries instance from this MelvorData.
@@ -437,6 +445,7 @@ class MelvorData {
       readables: _readables,
       realms: _realms,
       damageTypes: _damageTypes,
+      skillTrees: _skillTrees,
       golbinRaid: _golbinRaid,
     );
   }

@@ -1,11 +1,14 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/cached_image.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/mastery_unlocks_dialog.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_milestones_dialog.dart';
+import 'package:ui/src/widgets/skill_tree_dialog.dart';
 
-/// An overflow menu for skill pages with mastery unlocks and skill milestones.
+/// An overflow menu for skill pages with mastery unlocks, skill milestones
+/// and, with Into the Abyss, the skill tree.
 class SkillOverflowMenu extends StatelessWidget {
   const SkillOverflowMenu({required this.skill, super.key});
 
@@ -40,6 +43,17 @@ class SkillOverflowMenu extends StatelessWidget {
             ],
           ),
         ),
+        if (context.state.skillTreesFor(skill).isNotEmpty)
+          const PopupMenuItem(
+            value: _SkillMenuItem.skillTree,
+            child: Row(
+              children: [
+                Icon(Icons.account_tree, size: 20),
+                SizedBox(width: 12),
+                Text('Skill Tree'),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -56,8 +70,13 @@ class SkillOverflowMenu extends StatelessWidget {
           context: context,
           builder: (context) => SkillMilestonesDialog(skill: skill),
         );
+      case _SkillMenuItem.skillTree:
+        showDialog<void>(
+          context: context,
+          builder: (context) => SkillTreeDialog(skill: skill),
+        );
     }
   }
 }
 
-enum _SkillMenuItem { masteryUnlocks, skillMilestones }
+enum _SkillMenuItem { masteryUnlocks, skillMilestones, skillTree }
