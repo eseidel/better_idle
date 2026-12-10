@@ -958,8 +958,9 @@ class TownshipState {
     TownshipModifiers modifiers = TownshipModifiers.none,
   }) => productionRatesPerHour(modifiers: modifiers)[resource.id] ?? 0;
 
-  /// Returns the cost in resource to heal 1% health.
-  /// Cost = 10% of hourly production rate (minimum 1).
+  /// Returns the cost in resource to heal 1% health: 10% of the hourly
+  /// production rate, rounded down, at least 1 (Melvor:
+  /// `getIncreaseHealthCost`).
   int costPerHealthPercent(
     HealingResource resource, {
     TownshipModifiers modifiers = TownshipModifiers.none,
@@ -968,8 +969,7 @@ class TownshipState {
       resource,
       modifiers: modifiers,
     );
-    final cost = (rate * 0.1).ceil();
-    return cost < 1 ? 1 : cost;
+    return max((rate / 10).floor(), 1);
   }
 
   /// Returns the maximum health percent that can be gained with the resource.
