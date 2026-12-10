@@ -152,7 +152,7 @@ class SmithingRegistry {
   SmithingAction? byId(MelvorId localId) => _byId[localId];
 
   /// The bar smelted from [oreId] (never coal), or null when the item is not
-  /// an ore with a bar. Melvor: `Smithing.getSmithedVersionOfOre`.
+  /// an ore with a bar. Melvor keeps the same ore to bar map.
   MelvorId? barForOre(MelvorId oreId) => _barForOre[oreId];
 
   /// Returns a smithing category by ID, or null if not found.

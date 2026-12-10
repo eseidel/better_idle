@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
+import 'synergy_test_helper.dart';
 import 'test_helper.dart';
 
 /// A Random whose nextDouble always returns [_value].
@@ -88,7 +89,7 @@ void main() {
   });
 
   // Melvor (rockTicking.js, Mining.actionRewards): miningBarChance gives the
-  // smithed version of the ore (smithing recipe in the Bars category).
+  // bar version of the ore (smelting recipes in the Bars category).
   group('miningBarChance', () {
     const bronzeBar = MelvorId('melvorD:Bronze_Bar');
 
@@ -121,6 +122,16 @@ void main() {
         }, 0.5).state.inventory.countById(bronzeBar),
         0,
       );
+    });
+
+    test('the Mole + Salamander synergy turns mined ore into bars', () {
+      final synergy = synergyWithModifier('miningBarChance');
+      var state = withSynergyActive(GlobalState.test(testRegistries), synergy);
+      final random = _FixedRandom(0);
+      state = state.startAction(copper, random: random);
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 30, random: random);
+      expect(builder.state.inventory.countById(bronzeBar), greaterThan(0));
     });
 
     test('rocks without a smelted version give no bar', () {
