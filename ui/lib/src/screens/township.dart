@@ -867,8 +867,9 @@ class _DeityCard extends StatelessWidget {
         title: Text('Select ${deity.name}?'),
         content: const Text(
           'Are you sure you want to choose this deity? '
-          'You can change your deity later, but your worship '
-          'progress will be reset.',
+          'You can change your deity later, but changing it tears '
+          'down your Statues and Chapels and drops every other '
+          'building to 50% efficiency.',
         ),
         actions: [
           TextButton(

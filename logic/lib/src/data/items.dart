@@ -399,6 +399,7 @@ class Item {
     this.media,
     this.validSlots = const <EquipmentSlot>[],
     this.modifiers = const ModifierDataSet([]),
+    this.enemyModifiers = const ModifierDataSet([]),
     this.conditionalModifiers = const <ConditionalModifier>[],
     this.equipmentStats = EquipmentStats.empty,
     this.attackType,
@@ -439,6 +440,7 @@ class Item {
     this.consumesOn = const [],
     this.dropTable,
     this.modifiers = const ModifierDataSet([]),
+    this.enemyModifiers = const ModifierDataSet([]),
     this.ignoreCompletion = false,
     this.prayerPoints,
     this.providedRunes = const {},
@@ -576,6 +578,10 @@ class Item {
       validSlots: validSlots,
       description: json['customDescription'] as String?,
       modifiers: modifiers,
+      enemyModifiers: ModifierDataSet.fromJson(
+        json['enemyModifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
       conditionalModifiers: conditionalModifiers,
       equipmentStats: equipmentStats,
       attackType: json['attackType'] != null
@@ -695,6 +701,10 @@ class Item {
   /// The modifiers this item provides when equipped.
   /// Empty set means no modifiers.
   final ModifierDataSet modifiers;
+
+  /// Modifiers this gives the enemy the player fights (Melvor's
+  /// `enemyModifiers`), such as lowering its resistance.
+  final ModifierDataSet enemyModifiers;
 
   /// Conditional modifiers that apply only when certain conditions are met.
   /// For example, extra defense when fighting specific enemy types.

@@ -6,20 +6,59 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
-/// The combat screen's prayer card: prayer points, a grid of the unlocked
-/// prayers to toggle with one tap, and one tap to bring back the last set.
-///
-/// Melvor forgets the selection once points run out; here the last set
-/// stays one tap away.
+/// The combat screen's prayer card for the main player.
 class PrayerSelector extends StatelessWidget {
   const PrayerSelector({super.key});
 
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final prayerState = state.prayer;
-    final level = state.skillState(Skill.prayer).skillLevel;
-    final book = state.registries.prayers.inBook(PrayerBook.standard);
+    return PrayerPanel(
+      prayers: state.prayer,
+      level: state.skillState(Skill.prayer).skillLevel,
+      blocker: state.prayerBlocker,
+      onToggle: (prayer) =>
+          context.dispatch(TogglePrayerAction(prayer: prayer)),
+      onAllOff: () => context.dispatch(DeactivatePrayersAction()),
+      onRestore: () => context.dispatch(RestorePrayersAction()),
+    );
+  }
+}
+
+/// A prayer card: prayer points, a grid of the unlocked prayers to toggle
+/// with one tap, and one tap to bring back the last set. Shared by the
+/// main player and the Golbin Raid player, which pray separately.
+///
+/// Melvor forgets the selection once points run out; here the last set
+/// stays one tap away.
+class PrayerPanel extends StatelessWidget {
+  const PrayerPanel({
+    required this.prayers,
+    required this.level,
+    required this.blocker,
+    required this.onToggle,
+    required this.onAllOff,
+    required this.onRestore,
+    super.key,
+  });
+
+  /// The praying character's points and prayers.
+  final PrayerState prayers;
+
+  /// The praying character's Prayer level.
+  final int level;
+
+  /// Why a prayer can't be turned on, or null if it can.
+  final PrayerBlocker? Function(Prayer prayer) blocker;
+
+  final void Function(Prayer prayer) onToggle;
+  final VoidCallback onAllOff;
+  final VoidCallback onRestore;
+
+  @override
+  Widget build(BuildContext context) {
+    final prayerState = prayers;
+    final book = context.state.registries.prayers.inBook(PrayerBook.standard);
     final unlocked = book.where((p) => p.level <= level).toList();
     final nextLocked = book.where((p) => p.level > level).firstOrNull;
 
@@ -44,14 +83,10 @@ class PrayerSelector extends StatelessWidget {
                 ),
                 const Spacer(),
                 if (prayerState.hasActive)
-                  TextButton(
-                    onPressed: () =>
-                        context.dispatch(DeactivatePrayersAction()),
-                    child: const Text('All off'),
-                  )
+                  TextButton(onPressed: onAllOff, child: const Text('All off'))
                 else if (prayerState.canRestore)
                   TextButton.icon(
-                    onPressed: () => context.dispatch(RestorePrayersAction()),
+                    onPressed: onRestore,
                     icon: const Icon(Icons.replay, size: 18),
                     label: const Text('Restore'),
                   ),
@@ -72,7 +107,8 @@ class PrayerSelector extends StatelessWidget {
                     _PrayerButton(
                       prayer: prayer,
                       isActive: prayerState.isActive(prayer.id),
-                      blocker: state.prayerBlocker(prayer),
+                      blocker: blocker(prayer),
+                      onToggle: () => onToggle(prayer),
                     ),
                 ],
               ),
@@ -98,11 +134,13 @@ class _PrayerButton extends StatelessWidget {
     required this.prayer,
     required this.isActive,
     required this.blocker,
+    required this.onToggle,
   });
 
   final Prayer prayer;
   final bool isActive;
   final PrayerBlocker? blocker;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -114,9 +152,7 @@ class _PrayerButton extends StatelessWidget {
         selected: isActive,
         label: prayer.name,
         child: InkWell(
-          onTap: enabled
-              ? () => context.dispatch(TogglePrayerAction(prayer: prayer))
-              : () => _explainBlocked(context),
+          onTap: enabled ? onToggle : () => _explainBlocked(context),
           borderRadius: BorderRadius.circular(8),
           child: Opacity(
             opacity: enabled ? 1 : 0.4,

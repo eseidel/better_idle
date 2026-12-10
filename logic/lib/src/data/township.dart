@@ -23,6 +23,7 @@ class BuildingBiomeData {
     required this.education,
     required this.storage,
     required this.production,
+    this.worship = 0,
   });
 
   factory BuildingBiomeData.fromJson(
@@ -69,6 +70,7 @@ class BuildingBiomeData {
       education: (providesJson['education'] as num?)?.toDouble() ?? 0,
       storage: providesJson['storage'] as int? ?? 0,
       production: production,
+      worship: (providesJson['worship'] as num?)?.toDouble() ?? 0,
     );
   }
 
@@ -88,6 +90,9 @@ class BuildingBiomeData {
 
   /// Storage provided by this building in this biome.
   final int storage;
+
+  /// Worship provided by this building in this biome (Statues, Chapel).
+  final double worship;
 
   /// Resources produced per town update (resourceId -> amount per tick).
   final Map<MelvorId, double> production;

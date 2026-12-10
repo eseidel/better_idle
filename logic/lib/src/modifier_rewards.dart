@@ -43,19 +43,29 @@ bool rollModifierRewards(
   }
 
   // additionalRandomSkillItemChance and flatAdditionalSkillItem: items the
-  // modifiers name, for this skill (Melvor: `rollForAdditionalItems`).
+  // modifiers name, for this skill (Melvor: `rollForAdditionalItems`). An
+  // item's flat chance and its per-second chance (scaled by the action's
+  // interval) add up to one roll.
   final skillId = action.skill.id;
   final named = builder.registries.drops.modifierItems;
   final items = builder.registries.items;
-  for (final itemId in named.itemsFor(
-    additionalRandomSkillItemChanceName,
-    skillId,
-  )) {
-    final chance = modifiers.additionalRandomSkillItemChance(
-      skillId: skillId,
-      actionId: action.id.localId,
-      itemId: itemId,
-    );
+  final intervalSeconds = builder.state.displayDurationSeconds(action);
+  final chanceItems = {
+    ...named.itemsFor(additionalRandomSkillItemChanceName, skillId),
+    ...named.itemsFor(additionalRandomSkillItemChancePerIntervalName, skillId),
+  };
+  for (final itemId in chanceItems) {
+    final chance =
+        modifiers.additionalRandomSkillItemChance(
+          skillId: skillId,
+          actionId: action.id.localId,
+          itemId: itemId,
+        ) +
+        modifiers.additionalRandomSkillItemChancePerInterval(
+              skillId: skillId,
+              itemId: itemId,
+            ) *
+            intervalSeconds;
     if (_rollPercent(random, chance)) {
       give(ItemStack(items.byId(itemId), count: 1));
     }
@@ -71,6 +81,10 @@ bool rollModifierRewards(
 
   if (action is RunecraftingAction) {
     _bonusRunes(builder, action, modifiers, random).forEach(give);
+  }
+
+  if (action is WoodcuttingTree) {
+    give(_arrowShafts(builder, action, modifiers, random));
   }
 
   if (action is MiningAction) {
@@ -131,6 +145,47 @@ ItemStack? _miningBar(
   if (barId == null) return null;
   if (!_rollPercent(random, modifiers.miningBarChance)) return null;
   return ItemStack(registries.items.byId(barId), count: 1);
+}
+
+/// fletchingItemToCurrencyChance: a chance for a fletched [product] to be
+/// sold on the spot for 150% of its sale price, before the skill's currency
+/// modifiers, instead of being added (Melvor: `Fletching.actionRewards`).
+///
+/// Returns the gold to pay, or null if the product is kept.
+int? fletchingSaleGold(
+  ModifierAccessors modifiers,
+  FletchingAction action,
+  ItemStack product,
+  Random random,
+) {
+  if (!_rollPercent(random, modifiers.fletchingItemToCurrencyChance)) {
+    return null;
+  }
+  final base = product.item.sellsFor * product.count * 1.5;
+  final gain = modifiers.currencyGain(
+    skillId: action.skill.id,
+    actionId: action.id.localId,
+  );
+  // Skill.modifyCurrencyReward: percentage, rounded down, then the flat gain.
+  final gold = (base * (1 + gain / 100)).floor() + modifiers.flatCurrencyGain;
+  return max(gold, 0);
+}
+
+/// woodcuttingArrowShaftChance: a chance for the Arrow Shafts a fletcher
+/// makes from the tree's logs, in the amount one fletch of those logs gives
+/// (Melvor: `Woodcutting.addArrowShaftReward`, a synergy). Not doubled.
+ItemStack? _arrowShafts(
+  StateUpdateBuilder builder,
+  WoodcuttingTree tree,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  if (!_rollPercent(random, modifiers.woodcuttingArrowShaftChance)) return null;
+  final shafts = builder.registries.fletching.arrowShaftsFromLog(
+    tree.productId,
+  );
+  if (shafts == null) return null;
+  return ItemStack(builder.registries.items.byId(shafts.$1), count: shafts.$2);
 }
 
 const _oreCategory = MelvorId('melvorD:Ore');
@@ -212,24 +267,33 @@ ItemStack applySeedConversion(
 /// (base quantity, the random flat addition, the percentage change) and
 /// [afterDoubling] (additions that doubling does not touch).
 class PrimaryQuantityModifiers {
-  PrimaryQuantityModifiers(ModifierAccessors modifiers, SkillAction action)
-    : _flatBaseChance = _read(
-        modifiers,
-        'flatBasePrimaryProductQuantityChance',
-        action,
-      ),
-      _basePercent = _read(modifiers, 'basePrimaryProductQuantity', action),
-      _flatAdditional = max(
-        0,
-        _read(modifiers, 'flatAdditionalPrimaryProductQuantity', action),
-      ),
-      _additionalChances = [
-        (1, _read(modifiers, 'additionalPrimaryProductChance', action)),
-        (2, _read(modifiers, 'additional2PrimaryProductChance', action)),
-        (3, _read(modifiers, 'additional3PrimaryProductChance', action)),
-        (5, _read(modifiers, 'additional5PrimaryProductChance', action)),
-        (8, _read(modifiers, 'additional8PrimaryProductChance', action)),
-      ];
+  /// Reads the modifiers for [action] from [modifiers].
+  ///
+  /// [extraAdditionalChances] are further `(quantity, percent)` chances to add
+  /// to the product after doubling, for a source the action's own modifiers
+  /// do not cover (a perfect cook's `additionalPerfectItemChance`).
+  PrimaryQuantityModifiers(
+    ModifierAccessors modifiers,
+    SkillAction action, {
+    List<(int, num)> extraAdditionalChances = const [],
+  }) : _flatBaseChance = _read(
+         modifiers,
+         'flatBasePrimaryProductQuantityChance',
+         action,
+       ),
+       _basePercent = _read(modifiers, 'basePrimaryProductQuantity', action),
+       _flatAdditional = max(
+         0,
+         _read(modifiers, 'flatAdditionalPrimaryProductQuantity', action),
+       ),
+       _additionalChances = [
+         (1, _read(modifiers, 'additionalPrimaryProductChance', action)),
+         (2, _read(modifiers, 'additional2PrimaryProductChance', action)),
+         (3, _read(modifiers, 'additional3PrimaryProductChance', action)),
+         (5, _read(modifiers, 'additional5PrimaryProductChance', action)),
+         (8, _read(modifiers, 'additional8PrimaryProductChance', action)),
+         ...extraAdditionalChances,
+       ];
 
   // The typed accessors only take the scope fields the base game uses, so
   // one an expansion scopes by category or action would be missed.

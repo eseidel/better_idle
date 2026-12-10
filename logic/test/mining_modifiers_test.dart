@@ -54,7 +54,7 @@ void main() {
       },
     );
     if (obstacleBuilt) {
-      state = state.buildAgilityObstacle(obstacle.category, obstacle.id);
+      state = state.withObstacleBuilt(obstacle);
     }
     return state;
   }

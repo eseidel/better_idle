@@ -178,7 +178,10 @@ class MelvorData {
     _runecrafting = parseRunecrafting(skillDataById['melvorD:Runecrafting']);
     _thieving = parseThieving(skillDataById['melvorD:Thieving']);
     _agility = parseAgility(skillDataById['melvorD:Agility']);
-    _summoning = parseSummoning(skillDataById['melvorD:Summoning']);
+    _summoning = parseSummoning(
+      skillDataById['melvorD:Summoning'],
+      items: _items,
+    );
     _astrology = parseAstrology(skillDataById['melvorD:Astrology']);
     _altMagic = parseAltMagic(skillDataById['melvorD:Magic']);
     _archaeology = parseArchaeology(
@@ -188,6 +191,7 @@ class MelvorData {
     _cartography = parseCartography(
       skillDataById['melvorAoD:Cartography'],
       items: _items,
+      digSites: _archaeology.digSites,
     );
 
     // Spells come before monsters, whose magic max hit is their spell's.
@@ -1386,7 +1390,10 @@ AgilityRegistry parseAgility(List<SkillDataEntry>? entries) {
 }
 
 /// Parses all summoning data. Returns SummoningRegistry.
-SummoningRegistry parseSummoning(List<SkillDataEntry>? entries) {
+SummoningRegistry parseSummoning(
+  List<SkillDataEntry>? entries, {
+  required ItemRegistry items,
+}) {
   if (entries == null) return SummoningRegistry(const []);
 
   final actions = <SummoningAction>[];
@@ -1398,6 +1405,7 @@ SummoningRegistry parseSummoning(List<SkillDataEntry>? entries) {
           (json) => SummoningAction.fromJson(
             json as Map<String, dynamic>,
             namespace: entry.namespace,
+            sellsFor: (id) => items.byId(id).sellsFor,
           ),
         ),
       );
@@ -1432,7 +1440,15 @@ AltMagicRegistry parseAltMagic(List<SkillDataEntry>? entries) {
   if (entries == null) return const AltMagicRegistry([]);
 
   final actions = <AltMagicAction>[];
+  DropTable? randomShards;
   for (final entry in entries) {
+    final shards = entry.data['randomShards'] as List<dynamic>?;
+    if (shards != null && shards.isNotEmpty) {
+      randomShards = DropTable([
+        for (final shard in shards)
+          DropTableEntry.fromJson(shard as Map<String, dynamic>),
+      ]);
+    }
     final altSpells = entry.data['altSpells'] as List<dynamic>?;
     if (altSpells != null) {
       actions.addAll(
@@ -1445,7 +1461,7 @@ AltMagicRegistry parseAltMagic(List<SkillDataEntry>? entries) {
       );
     }
   }
-  return AltMagicRegistry(actions).withCache();
+  return AltMagicRegistry(actions, randomShards: randomShards).withCache();
 }
 
 /// Parses all township data. Returns TownshipRegistry.
@@ -1759,6 +1775,13 @@ Map<Skill, List<Droppable>> parseSkillDrops(
             defaultNamespace: namespace,
           );
           final quantity = rareDropMap['quantity'] as int? ?? 1;
+          final altItemJson = rareDropMap['altItemID'] as String?;
+          final altItemId = altItemJson == null
+              ? null
+              : MelvorId.fromJsonWithNamespace(
+                  altItemJson,
+                  defaultNamespace: namespace,
+                );
 
           // Parse chance object
           final chanceJson = rareDropMap['chance'] as Map<String, dynamic>;
@@ -1806,6 +1829,7 @@ Map<Skill, List<Droppable>> parseSkillDrops(
               chance: calculator,
               count: quantity,
               requiredItemId: requiredItemId,
+              altItemId: altItemId,
             ),
           );
         }
@@ -2014,14 +2038,16 @@ PetRegistry parsePets(List<Map<String, dynamic>> dataFiles) {
   return PetRegistry(pets, skillPetIds: skillPetIds);
 }
 
-/// Parses Archaeology's dig sites, tools and museum rewards.
-/// Parses Cartography's paper recipes from every package that adds some.
+/// Parses Cartography's paper recipes from every package that adds some,
+/// with a map upgrade action for each of [digSites].
 CartographyRegistry parseCartography(
   List<SkillDataEntry>? entries, {
   required ItemRegistry items,
+  required List<DigSite> digSites,
 }) {
   if (entries == null) return const CartographyRegistry.empty();
   return CartographyRegistry(
+    digSites: digSites,
     paperRecipes: [
       for (final entry in entries)
         for (final json
@@ -2036,6 +2062,7 @@ CartographyRegistry parseCartography(
   );
 }
 
+/// Parses Archaeology's dig sites, tools and museum rewards.
 ArchaeologyRegistry parseArchaeology(
   List<SkillDataEntry>? entries, {
   required ItemRegistry items,

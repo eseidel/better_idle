@@ -6,6 +6,16 @@ import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_update.dart';
 import 'package:meta/meta.dart';
 
+/// A building the town has built in one biome: what it provides there,
+/// how many copies stand and the efficiency that scales them.
+typedef BuiltBuilding = ({
+  MelvorId biomeId,
+  TownshipBuilding building,
+  BuildingBiomeData provides,
+  int count,
+  double efficiency,
+});
+
 /// The four seasons in Township, rotating every 3 days.
 enum Season {
   spring,
@@ -214,7 +224,6 @@ class TownshipState {
     this.biomes = const {},
     this.resources = const {},
     this.worshipId,
-    this.worship = 0,
     this.health = 100.0,
     this.season = Season.spring,
     this.seasonTicksRemaining = ticksPerSeasonCycle,
@@ -286,7 +295,6 @@ class TownshipState {
       worshipId: json['worshipId'] != null
           ? MelvorId.fromJson(json['worshipId'] as String)
           : null,
-      worship: json['worship'] as int? ?? 0,
       health: (json['health'] as num?)?.toDouble() ?? 100.0,
       season: json['season'] != null
           ? Season.fromJson(json['season'] as String)
@@ -318,9 +326,6 @@ class TownshipState {
 
   /// Selected deity for worship (null if none selected).
   final MelvorId? worshipId;
-
-  /// Current worship points (0-2000).
-  final int worship;
 
   /// Current town health percentage (20-100%).
   /// Health decreases over time at Township level 15+ and can be restored
@@ -411,6 +416,60 @@ class TownshipState {
     }).toList();
   }
 
+  /// Every building the town has built, by biome, with what it provides
+  /// there and the efficiency that scales it.
+  Iterable<BuiltBuilding> get builtBuildings sync* {
+    for (final MapEntry(key: biomeId, value: biome) in biomes.entries) {
+      for (final MapEntry(key: id, value: state) in biome.buildings.entries) {
+        if (state.count <= 0) continue;
+        final building = registry.buildingById(id);
+        final provides = building?.dataForBiome(biomeId);
+        if (building == null || provides == null) continue;
+        yield (
+          biomeId: biomeId,
+          building: building,
+          provides: provides,
+          count: state.count,
+          efficiency: providedEfficiency(biomeId, building),
+        );
+      }
+    }
+  }
+
+  /// The efficiency that scales what [building] provides in [biomeId]: that
+  /// of the building its upgrade chain has reached there, so damage to an
+  /// upgrade also lowers what the buildings under it provide (Melvor:
+  /// `getCurrentBuildingInUpgradeChain`).
+  double providedEfficiency(MelvorId biomeId, TownshipBuilding building) {
+    var root = building;
+    while (root.upgradesFrom != null) {
+      final from = registry.buildingById(root.upgradesFrom!);
+      if (from == null) break;
+      root = from;
+    }
+    final biome = biomeState(biomeId);
+    var current = root;
+    var previous = root;
+    while (true) {
+      final nextId = registry.upgradesTo[previous.id];
+      final next = nextId == null ? null : registry.buildingById(nextId);
+      if (next == null) break;
+      if (biome.buildingCount(next.id) > 0 ||
+          biome.buildingCount(previous.id) == previous.maxUpgrades) {
+        current = next;
+      }
+      previous = next;
+    }
+    return biome.buildingState(current.id).efficiency;
+  }
+
+  /// Whether [buildingId] has been built to its maximum in [biomeId] and has
+  /// an upgrade, so its upgrade has taken over (Melvor:
+  /// `hasBuildingBeenUpgraded`).
+  bool hasBeenUpgraded(MelvorId biomeId, MelvorId buildingId) =>
+      registry.upgradesTo[buildingId] != null &&
+      isBuildingMaxed(biomeId, buildingId);
+
   /// Returns true if a building has reached its max upgrades in a biome.
   bool isBuildingMaxed(MelvorId biomeId, MelvorId buildingId) {
     final building = registry.buildingById(buildingId);
@@ -438,7 +497,7 @@ class TownshipState {
   /// Township stats from buildings and season alone, ignoring player
   /// modifiers. Prefer `GlobalState.townshipStats` for anything displayed or
   /// applied to the game.
-  TownshipStats get unmodifiedStats => TownshipStats.calculate(this, registry);
+  TownshipStats get unmodifiedStats => TownshipStats.calculate(this);
 
   /// Returns true if a biome is unlocked based on current population.
   bool isBiomeUnlocked(TownshipBiome biome) {
@@ -472,55 +531,30 @@ class TownshipState {
   Map<MelvorId, double> productionRatesPerHour({
     TownshipModifiers modifiers = TownshipModifiers.none,
   }) {
-    final currentStats = TownshipStats.calculate(
-      this,
-      registry,
-      modifiers: modifiers,
-    );
+    final currentStats = TownshipStats.calculate(this, modifiers: modifiers);
     final production = <MelvorId, double>{};
+    final deityMultipliers = <MelvorId, double>{};
 
-    for (final biomeEntry in biomes.entries) {
-      final biomeId = biomeEntry.key;
-      final biomeState = biomeEntry.value;
+    for (final built in builtBuildings) {
+      // The selected deity's production bonus for the biome (25 = +25%).
+      final deityMultiplier = deityMultipliers[built.biomeId] ??=
+          1 + getProductionModifierForBiome(built.biomeId) / 100;
 
-      // Get deity production modifier for this biome (e.g., 25 = +25%)
-      final deityModifier = getProductionModifierForBiome(biomeId);
-      final deityMultiplier = 1.0 + (deityModifier / 100.0);
-
-      for (final buildingEntry in biomeState.buildings.entries) {
-        final building = registry.buildingById(buildingEntry.key);
-        if (building == null) continue;
-
-        // Get biome-specific data for this building
-        final biomeData = building.dataForBiome(biomeId);
-        if (biomeData == null) continue;
-
-        final buildingState = buildingEntry.value;
-        final count = buildingState.count;
-        final efficiencyMultiplier = buildingState.efficiency / 100.0;
-
-        // Calculate production for each resource this building produces
-        for (final prodEntry in biomeData.production.entries) {
-          final resourceId = prodEntry.key;
-          final baseAmount = prodEntry.value;
-
-          // Production is scaled by:
-          // - Building count
-          // - Building efficiency
-          // - Education bonus
-          // - Deity worship bonus (per-biome)
-          final amount =
-              baseAmount *
-              count *
-              efficiencyMultiplier *
-              modifiers.productionMultiplier(
-                resourceId,
-                currentStats.education,
-              ) *
-              deityMultiplier;
-
-          production[resourceId] = (production[resourceId] ?? 0) + amount;
-        }
+      for (final MapEntry(key: resourceId, value: baseAmount)
+          in built.provides.production.entries) {
+        // Currencies (GP) are never produced; the town pays GP in taxes.
+        if (registry.resourceById(resourceId).depositsToBank) continue;
+        // Melvor: getSingleResourceGainAmountInBiome. Education and the
+        // resource's own modifier, the deity, then efficiency.
+        final amount =
+            baseAmount *
+            built.count *
+            modifiers.productionMultiplier(resourceId, currentStats.education) *
+            deityMultiplier *
+            built.efficiency /
+            100;
+        if (amount <= 0) continue;
+        production[resourceId] = (production[resourceId] ?? 0) + amount;
       }
     }
 
@@ -591,19 +625,52 @@ class TownshipState {
   // ---------------------------------------------------------------------------
 
   /// Selects a deity for worship.
-  /// Resets worship points if changing to a different deity.
+  ///
+  /// Changing from one deity to another tears down every building that
+  /// provides worship and drops all other buildings to at most 50%
+  /// efficiency (Melvor: `confirmChangeOfWorship`).
   TownshipState selectWorship(MelvorId deityId) {
     final deity = registry.deityById(deityId);
     if (deity == null) throw StateError('Unknown deity: $deityId');
+    if (worshipId == null || worshipId == deityId) {
+      return copyWith(worshipId: deityId);
+    }
+    return copyWith(
+      worshipId: deityId,
+      biomes: {
+        for (final MapEntry(key: biomeId, value: biome) in biomes.entries)
+          biomeId: BiomeState(
+            buildings: {
+              for (final MapEntry(key: id, value: state)
+                  in biome.buildings.entries)
+                if ((registry
+                            .buildingById(id)
+                            ?.dataForBiome(biomeId)
+                            ?.worship ??
+                        0) <=
+                    0)
+                  id: state.copyWith(efficiency: min(state.efficiency, 50)),
+            },
+          ),
+      },
+    );
+  }
 
-    // Reset worship points if changing deity
-    final resetPoints = worshipId != null && worshipId != deityId;
+  /// Most worship a town can have.
+  static const int maxWorship = 2000;
 
-    return copyWith(worshipId: deityId, worship: resetPoints ? 0 : worship);
+  /// Worship the town's buildings provide (Statues, Chapels), each scaled by
+  /// its efficiency, from 0 to [maxWorship] (Melvor: `computeWorship`).
+  int get worship {
+    var total = 0.0;
+    for (final built in builtBuildings) {
+      total += built.count * built.provides.worship * built.efficiency / 100;
+    }
+    return total.floor().clamp(0, maxWorship);
   }
 
   /// Returns the current worship percentage (0-100).
-  double get worshipPercent => (worship / 20).clamp(0.0, 100.0);
+  double get worshipPercent => worship / maxWorship * 100;
 
   /// Gets the production modifier for a specific biome from the selected deity.
   /// Returns 0 if no deity is selected.
@@ -764,7 +831,6 @@ class TownshipState {
     Map<MelvorId, BiomeState>? biomes,
     Map<MelvorId, int>? resources,
     MelvorId? worshipId,
-    int? worship,
     double? health,
     Season? season,
     Tick? seasonTicksRemaining,
@@ -779,7 +845,6 @@ class TownshipState {
       biomes: biomes ?? this.biomes,
       resources: resources ?? this.resources,
       worshipId: worshipId ?? this.worshipId,
-      worship: worship ?? this.worship,
       health: health ?? this.health,
       season: season ?? this.season,
       seasonTicksRemaining: seasonTicksRemaining ?? this.seasonTicksRemaining,
@@ -894,7 +959,7 @@ class TownshipState {
     return removeResource(resource.id, cost).copyWith(health: newHealth);
   }
 
-  /// Clears worship selection and resets points.
+  /// Clears the worship selection.
   TownshipState clearWorship() {
     return TownshipState(
       registry: registry,
@@ -922,7 +987,6 @@ class TownshipState {
           (key, value) => MapEntry(key.toJson(), value),
         ),
       if (worshipId != null) 'worshipId': worshipId!.toJson(),
-      if (worship != 0) 'worship': worship,
       if (health != 100.0) 'health': health,
       if (season != Season.spring) 'season': season.toJson(),
       if (seasonTicksRemaining != ticksPerSeasonCycle)

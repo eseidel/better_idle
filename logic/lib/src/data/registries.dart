@@ -15,6 +15,7 @@ import 'package:logic/src/data/readables.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/slayer.dart';
+import 'package:logic/src/data/subcategories.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
 import 'package:logic/src/data/xp.dart';
@@ -159,7 +160,7 @@ class Registries {
         ...actions,
         ...?farming?.crops,
         ...?archaeology?.digSites,
-        ...?cartography?.paperRecipes,
+        ...?cartography?.actions,
       ],
       archaeology: archaeology,
       cartography: cartography,
@@ -395,7 +396,7 @@ class Registries {
         ...astrology.actions,
         ...altMagic.actions,
         ...archaeology.digSites,
-        ...cartography.paperRecipes,
+        ...cartography.actions,
         ...combat.monsters,
       ];
 
@@ -415,6 +416,37 @@ class Registries {
     return action;
   }
 
+  /// Every subcategory of each skill action: those in the data plus the ones
+  /// Melvor derives from the product (`getRecipeAutoSubcategory`).
+  late final Map<ActionId, Set<MelvorId>> _subcategories = {
+    for (final action in allActions)
+      if (action is SkillAction)
+        if (_withDerivedSubcategories(action) case final ids
+            when ids.isNotEmpty)
+          action.id: ids,
+  };
+
+  Set<MelvorId> _withDerivedSubcategories(SkillAction action) {
+    final derived = switch (action) {
+      CraftingAction(:final productId) => craftingSubcategory(
+        items.maybeById(productId),
+      ),
+      FletchingAction(:final productId) => fletchingSubcategory(
+        items.maybeById(productId),
+      ),
+      RunecraftingAction(:final productId) => runecraftingSubcategory(
+        items.maybeById(productId),
+      ),
+      _ => null,
+    };
+    return derived == null
+        ? action.subcategoryIds
+        : {...action.subcategoryIds, derived};
+  }
+
+  /// The subcategories [id] is in, for modifiers scoped to one.
+  Set<MelvorId> subcategoriesOf(ActionId id) => _subcategories[id] ?? const {};
+
   /// Modifier tables for the states played with these registries, reused
   /// while their sources are unchanged.
   late final ModifierTableCache modifierTables = ModifierTableCache(this);
@@ -431,17 +463,27 @@ class Registries {
     return map;
   }();
 
-  /// [_masteryActionsForSkill] split by realm.
-  late final Map<(Skill, Realm), List<Masterable>> _masteryActionsByRealm = () {
-    final map = <(Skill, Realm), List<Masterable>>{};
+  /// [_masteryActionsForSkill] split by realm, indexed by
+  /// [_skillRealmIndex]. A flat list rather than a map keyed by a record:
+  /// this is read on every completion and records hash slowly on the web.
+  late final List<List<Masterable>?> _masteryActionsByRealm = () {
+    final lists = List<List<Masterable>?>.filled(
+      Skill.values.length * Realm.values.length,
+      null,
+    );
     for (final MapEntry(key: skill, value: actions)
         in _masteryActionsForSkill.entries) {
       for (final action in actions) {
-        (map[(skill, action.placement.realm)] ??= []).add(action);
+        (lists[_skillRealmIndex(skill, action.placement.realm)] ??= []).add(
+          action,
+        );
       }
     }
-    return map;
+    return lists;
   }();
+
+  static int _skillRealmIndex(Skill skill, Realm realm) =>
+      skill.index * Realm.values.length + realm.index;
 
   /// Map from Skill to the SkillActions the player can actively perform.
   late final Map<Skill, List<SkillAction>> _actionsForSkill = () {
@@ -474,7 +516,7 @@ class Registries {
     Skill skill, {
     Realm realm = Realm.melvor,
   }) {
-    return _masteryActionsByRealm[(skill, realm)] ?? const [];
+    return _masteryActionsByRealm[_skillRealmIndex(skill, realm)] ?? const [];
   }
 
   /// Every mastery action of [skill], in every realm.
@@ -485,7 +527,7 @@ class Registries {
   /// The realms in which [skill] has mastery actions, in [Realm] order.
   List<Realm> masteryRealmsForSkill(Skill skill) => [
     for (final realm in Realm.values)
-      if (_masteryActionsByRealm.containsKey((skill, realm))) realm,
+      if (_masteryActionsByRealm[_skillRealmIndex(skill, realm)] != null) realm,
   ];
 
   /// Items the item log tracks, in registry order.

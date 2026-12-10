@@ -5,8 +5,8 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/fishing.dart';
 import 'package:logic/src/data/melvor_id.dart';
-import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/data/mining.dart';
+import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/recipe.dart';
 import 'package:logic/src/tick.dart';
@@ -270,6 +270,7 @@ class SkillAction extends Action implements Masterable {
     this.recipe = Recipe.none,
     this.rewardsAtLevel = defaultRewards,
     this.placement = RealmPlacement.melvor,
+    this.subcategoryIds = const {},
   }) : minDuration = duration,
        maxDuration = duration;
 
@@ -284,6 +285,7 @@ class SkillAction extends Action implements Masterable {
     this.recipe = Recipe.none,
     this.rewardsAtLevel = defaultRewards,
     this.placement = RealmPlacement.melvor,
+    this.subcategoryIds = const {},
   });
 
   @override
@@ -294,6 +296,11 @@ class SkillAction extends Action implements Masterable {
   final int unlockLevel;
   final Duration minDuration;
   final Duration maxDuration;
+
+  /// The subcategories the data puts this action in, for modifiers scoped to
+  /// one. `Registries.subcategoriesOf` adds those Melvor derives from the
+  /// product.
+  final Set<MelvorId> subcategoryIds;
 
   /// What one completion consumes and produces.
   final Recipe recipe;
@@ -493,4 +500,20 @@ class DropsRegistry {
         FishingSpecialDrop(special, rate: area.specialChance),
     ];
   }
+}
+
+/// The subcategories a recipe's [json] names: `subcategoryID` for one,
+/// `subcategories` for several.
+Set<MelvorId> parseSubcategoryIds(
+  Map<String, dynamic> json, {
+  required String namespace,
+}) {
+  final ids = <String>[
+    if (json['subcategoryID'] != null) json['subcategoryID'] as String,
+    ...(json['subcategories'] as List<dynamic>? ?? const []).cast<String>(),
+  ];
+  return {
+    for (final id in ids)
+      MelvorId.fromJsonWithNamespace(id, defaultNamespace: namespace),
+  };
 }

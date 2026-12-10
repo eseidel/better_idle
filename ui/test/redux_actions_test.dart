@@ -1119,13 +1119,35 @@ void main() {
       expect(store.state.township.worshipId, deity2);
     });
 
-    test('resets worship points when changing deity', () {
+    test('changing deity tears down the worship buildings', () {
       const deity1 = MelvorId('melvorF:Aeris');
       const deity2 = MelvorId('melvorF:Glacia');
+      const grasslands = MelvorId('melvorF:Grasslands');
+      const statueId = MelvorId('melvorF:Statues');
 
       final registries = Registries.test(
-        township: const TownshipRegistry(
-          deities: [
+        township: TownshipRegistry(
+          buildings: [
+            TownshipBuilding(
+              id: statueId,
+              name: 'Statues',
+              tier: 1,
+              validBiomes: <MelvorId>{grasslands},
+              biomeData: <MelvorId, BuildingBiomeData>{
+                grasslands: const BuildingBiomeData(
+                  biomeId: grasslands,
+                  costs: {},
+                  population: 0,
+                  happiness: 0,
+                  education: 0,
+                  storage: 0,
+                  production: {},
+                  worship: 20,
+                ),
+              },
+            ),
+          ],
+          deities: const [
             TownshipDeity(id: deity1, name: 'Aeris'),
             TownshipDeity(id: deity2, name: 'Glacia'),
           ],
@@ -1136,7 +1158,10 @@ void main() {
       initialState = initialState.copyWith(
         township: initialState.township
             .selectWorship(deity1)
-            .copyWith(worship: 500),
+            .withBiomeState(
+              grasslands,
+              BiomeState(buildings: {statueId: const BuildingState(count: 25)}),
+            ),
       );
       final store = Store<GlobalState>(initialState: initialState);
 
@@ -1144,7 +1169,7 @@ void main() {
 
       store.dispatch(SelectTownshipDeityAction(deityId: deity2));
 
-      // Worship points should be reset when changing deity
+      expect(store.state.township.worshipId, deity2);
       expect(store.state.township.worship, 0);
     });
   });
@@ -3138,7 +3163,7 @@ void main() {
       var state = GlobalState.empty(registries);
       final (loot, _) = const LootState.empty().addItem(
         ItemStack(item, count: 5),
-        isBones: false,
+        merge: false,
       );
       state = state.copyWith(loot: loot);
       final store = Store<GlobalState>(initialState: state)

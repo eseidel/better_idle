@@ -126,6 +126,16 @@ class SetRecipeAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Picks the item an Alt. Magic spell works on.
+class SelectAltMagicItemAction extends ReduxAction<GlobalState> {
+  SelectAltMagicItemAction(this.spell, this.itemId);
+  final AltMagicAction spell;
+  final MelvorId itemId;
+
+  @override
+  GlobalState reduce() => state.selectAltMagicItem(spell, itemId);
+}
+
 /// Sets the last selected action for a skill screen.
 class SetSelectedSkillAction extends ReduxAction<GlobalState> {
   SetSelectedSkillAction({required this.skill, required this.actionId});
@@ -1017,6 +1027,16 @@ class SetUseCombinationRunesAction extends ReduxAction<GlobalState> {
 // Prayer Actions
 // ============================================================================
 
+/// Turns gameplay [setting] on or off.
+class SetGameplaySettingAction extends ReduxAction<GlobalState> {
+  SetGameplaySettingAction(this.setting, {required this.value});
+  final GameplaySetting setting;
+  final bool value;
+
+  @override
+  GlobalState reduce() => state.withGameplaySetting(setting, value: value);
+}
+
 /// Turns a prayer on or off. A prayer that can't be turned on is ignored.
 class TogglePrayerAction extends ReduxAction<GlobalState> {
   TogglePrayerAction({required this.prayer});
@@ -1380,4 +1400,90 @@ class ClaimMasteryTokensAction extends ReduxAction<GlobalState> {
     if (actual < 1) return null;
     return state.claimMasteryTokens(skill, actual);
   }
+}
+
+/// Makes a new map of [site] for its cost.
+class CreateDigSiteMapAction extends ReduxAction<GlobalState> {
+  CreateDigSiteMapAction({required this.site, Random? random})
+    : random = random ?? Random();
+  final DigSite site;
+  final Random random;
+
+  @override
+  GlobalState reduce() => state.createDigSiteMap(site, random: random);
+}
+
+/// Chooses which of [site]'s maps excavations spend.
+class SelectDigSiteMapAction extends ReduxAction<GlobalState> {
+  SelectDigSiteMapAction({required this.site, required this.index});
+  final DigSite site;
+  final int index;
+
+  @override
+  GlobalState reduce() => state.selectDigSiteMap(site, index);
+}
+
+/// Turns one of [site]'s excavation tools on or off.
+class ToggleArchaeologyToolAction extends ReduxAction<GlobalState> {
+  ToggleArchaeologyToolAction({required this.site, required this.size});
+  final DigSite site;
+  final ArtefactSize size;
+
+  @override
+  GlobalState reduce() => state.toggleArchaeologyTool(site, size);
+}
+
+/// Starts or stops excavating [site]. A site with no tools chosen yet
+/// starts with every tool, saving the player a tap per tool.
+class ToggleExcavationAction extends ReduxAction<GlobalState> {
+  ToggleExcavationAction({required this.site, Random? random})
+    : random = random ?? Random();
+  final DigSite site;
+  final Random random;
+
+  @override
+  GlobalState? reduce() {
+    if (state.isStunned) return null;
+    if (state.isActionActive(site)) return state.clearAction();
+    return withDefaultArchaeologyTools(
+      state,
+      site,
+    ).startAction(site, random: random);
+  }
+}
+
+/// [state] with every tool chosen at [site] if none is yet.
+GlobalState withDefaultArchaeologyTools(GlobalState state, DigSite site) {
+  if (state.archaeology.digSite(site.id.localId).selectedTools.isNotEmpty) {
+    return state;
+  }
+  var next = state;
+  for (final size in ArtefactSize.values) {
+    next = next.toggleArchaeologyTool(site, size);
+  }
+  return next;
+}
+
+/// Donates one of each of [itemIds] to the museum.
+class DonateArtefactsAction extends ReduxAction<GlobalState> {
+  DonateArtefactsAction(this.itemIds);
+  final List<MelvorId> itemIds;
+
+  @override
+  GlobalState reduce() {
+    var next = state;
+    for (final id in itemIds) {
+      next = next.donateArtefact(id);
+    }
+    return next;
+  }
+}
+
+/// Donates the bank's generic artefacts for Museum Tokens.
+class DonateGenericArtefactsAction extends ReduxAction<GlobalState> {
+  DonateGenericArtefactsAction({required this.keepOne});
+  final bool keepOne;
+
+  @override
+  GlobalState reduce() => state.donateGenericArtefacts(keepOne: keepOne);
 }

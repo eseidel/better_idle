@@ -71,6 +71,34 @@ enum GeneralStat {
   hpFromFood,
 }
 
+/// A lifetime Golbin Raid counter (Melvor `RaidStats`, statistics.js).
+enum RaidStat {
+  /// Golbins killed (`GolbinsKilled`).
+  golbinsKilled,
+
+  /// Waves completed across every raid (`WavesCompleted`).
+  wavesCompleted,
+
+  /// Raids that ended in death (`TotalDeath`).
+  deaths,
+
+  /// Raid Coins raids paid out (`RaidCoinsEarned`).
+  raidCoinsEarned,
+
+  /// Ticks spent raiding (`TotalTimeSpent`).
+  ticksSpent,
+
+  /// The most ticks one raid lasted (`LongestRaid`).
+  longestRaidTicks,
+
+  /// The most waves one raid completed (`HighestWave`).
+  mostWavesCompleted;
+
+  /// Whether this stat keeps the largest value seen rather than a sum.
+  bool get isMaximum =>
+      this == RaidStat.longestRaidTicks || this == RaidStat.mostWavesCompleted;
+}
+
 /// Lifetime counters about what the player has done, kept across the whole
 /// save. Covers the parts of Melvor's `Statistics` (statistics.js) that are
 /// meaningful in this game and cheap to keep.
@@ -88,13 +116,15 @@ class Statistics {
     this.killedByMonster = const {},
     this.general = const {},
     this.skills = const {},
+    this.raid = const {},
   });
 
   const Statistics.empty()
     : monsterKills = const {},
       killedByMonster = const {},
       general = const {},
-      skills = const {};
+      skills = const {},
+      raid = const {};
 
   factory Statistics.fromJson(Map<String, dynamic> json) {
     Map<MelvorId, int> idCounts(String key) {
@@ -130,6 +160,7 @@ class Statistics {
             SkillStat.values,
           ),
       },
+      raid: enumCounts(json['raid'] as Map<String, dynamic>?, RaidStat.values),
     );
   }
 
@@ -155,6 +186,9 @@ class Statistics {
   /// Per-skill counters. Missing entries are zero.
   final Map<Skill, Map<SkillStat, int>> skills;
 
+  /// Golbin Raid counters. Missing entries are zero.
+  final Map<RaidStat, int> raid;
+
   /// How many times the player has killed [monsterId].
   int monsterKillCount(MelvorId monsterId) => monsterKills[monsterId] ?? 0;
 
@@ -170,6 +204,46 @@ class Statistics {
 
   /// The value of [stat] for [skill].
   int skillStat(Skill skill, SkillStat stat) => skills[skill]?[stat] ?? 0;
+
+  /// The value of Golbin Raid counter [stat].
+  int raidStat(RaidStat stat) => raid[stat] ?? 0;
+
+  /// Returns a copy with a finished raid recorded: it killed [kills]
+  /// golbins, completed [waves] waves, lasted [ticks] and paid [coins]
+  /// Raid Coins (RaidManager.stop and recordRaidHistory).
+  Statistics recordingRaid({
+    required int kills,
+    required int waves,
+    required int ticks,
+    required int coins,
+    required bool died,
+  }) {
+    int amount(RaidStat stat) => switch (stat) {
+      RaidStat.golbinsKilled => kills,
+      RaidStat.wavesCompleted || RaidStat.mostWavesCompleted => waves,
+      RaidStat.deaths => died ? 1 : 0,
+      RaidStat.raidCoinsEarned => coins,
+      RaidStat.ticksSpent || RaidStat.longestRaidTicks => ticks,
+    };
+    final next = Map<RaidStat, int>.of(raid);
+    for (final stat in RaidStat.values) {
+      final value = amount(stat);
+      final old = raidStat(stat);
+      final updated = stat.isMaximum
+          ? (value > old ? value : old)
+          : old + value;
+      if (updated != 0) next[stat] = updated;
+    }
+    return _copyWith(raid: next);
+  }
+
+  Statistics _copyWith({Map<RaidStat, int>? raid}) => Statistics(
+    monsterKills: monsterKills,
+    killedByMonster: killedByMonster,
+    general: general,
+    skills: skills,
+    raid: raid ?? this.raid,
+  );
 
   /// Whether any counter has been recorded for [skill].
   bool hasSkillStats(Skill skill) => skills[skill]?.isNotEmpty ?? false;
@@ -218,6 +292,7 @@ class Statistics {
       killedByMonster: merged(killedByMonster, tally._killedByMonster),
       general: newGeneral,
       skills: newSkills,
+      raid: raid,
     );
   }
 
@@ -237,6 +312,7 @@ class Statistics {
           for (final MapEntry(:key, :value) in skills.entries)
             key.id.toJson(): enumCounts(value),
         },
+      if (raid.isNotEmpty) 'raid': enumCounts(raid),
     };
   }
 }
@@ -270,6 +346,9 @@ class StatisticsTally {
         amount;
     _isEmpty = false;
   }
+
+  /// Kills of [monsterId] recorded since the last [clear].
+  int monsterKillCount(MelvorId monsterId) => _monsterKills[monsterId] ?? 0;
 
   /// Records a player kill of [monsterId].
   void recordMonsterKill(MelvorId monsterId) {

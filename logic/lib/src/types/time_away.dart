@@ -4,6 +4,7 @@ import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/json.dart';
+import 'package:logic/src/types/gameplay_settings.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/loot_state.dart';
 
@@ -26,6 +27,14 @@ enum ActionStopReason {
 
   /// Ran out of runes for the combat attack spell.
   outOfRunes,
+
+  /// A thieving stun ended with [GameplaySetting.continueThievingOnStun]
+  /// off.
+  stunned,
+
+  /// A dungeon or stronghold was cleared and won't restart (Into the Mist,
+  /// or [GameplaySetting.autoRestartDungeon] off).
+  sequenceComplete,
 }
 
 class LevelChange {

@@ -93,5 +93,26 @@ void main() {
     test('maybeFromJson returns null for null', () {
       expect(Statistics.maybeFromJson(null), isNull);
     });
+
+    test('recordingRaid sums counters and keeps the best raid', () {
+      final stats = const Statistics.empty()
+          .recordingRaid(kills: 12, waves: 3, ticks: 900, coins: 40, died: true)
+          .recordingRaid(kills: 5, waves: 1, ticks: 300, coins: 0, died: false);
+      expect(stats.raidStat(RaidStat.golbinsKilled), 17);
+      expect(stats.raidStat(RaidStat.wavesCompleted), 4);
+      expect(stats.raidStat(RaidStat.deaths), 1);
+      expect(stats.raidStat(RaidStat.raidCoinsEarned), 40);
+      expect(stats.raidStat(RaidStat.ticksSpent), 1200);
+      expect(stats.raidStat(RaidStat.longestRaidTicks), 900);
+      expect(stats.raidStat(RaidStat.mostWavesCompleted), 3);
+
+      final loaded = Statistics.fromJson(stats.toJson());
+      for (final stat in RaidStat.values) {
+        expect(loaded.raidStat(stat), stats.raidStat(stat), reason: '$stat');
+      }
+      // Adding a tally keeps raid counters.
+      final added = stats.addingGeneral(GeneralStat.deaths, 1);
+      expect(added.raidStat(RaidStat.golbinsKilled), 17);
+    });
   });
 }

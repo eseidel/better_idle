@@ -175,6 +175,7 @@ class CombatAction extends Action {
     this.canSlayer = true,
     this.isBoss = false,
     this.ignoreCompletion = false,
+    this.killPet,
     this.equipmentStats = EquipmentStats.empty,
     this.attackSpellMaxHit,
     this.passives = const [],
@@ -277,6 +278,7 @@ class CombatAction extends Action {
       canSlayer: json['canSlayer'] as bool? ?? true,
       isBoss: json['isBoss'] as bool? ?? false,
       ignoreCompletion: json['ignoreCompletion'] as bool? ?? false,
+      killPet: MonsterKillPet.maybeFromJson(json['pet'], namespace: namespace),
       equipmentStats: EquipmentStats.fromJson(
         json['equipmentStats'] as List<dynamic>?,
       ),
@@ -359,6 +361,9 @@ class CombatAction extends Action {
 
   /// Whether this monster is left out of the monster log and completion.
   final bool ignoreCompletion;
+
+  /// The pet for killing this monster enough times, if any.
+  final MonsterKillPet? killPet;
 
   /// The monster's equipment stats (attack/defence/strength bonuses and
   /// damage reduction), which feed its combat stat formulas.
@@ -476,10 +481,61 @@ class CombatAreaRegistry {
   CombatArea? byId(MelvorId id) => _byId[id];
 }
 
-/// A pet drop from completing a dungeon.
+/// A pet the player earns by killing a monster [kills] times (Melvor:
+/// `BaseManager.onEnemyDeath`, the monster's `pet`): the Golden Golbin.
+@immutable
+class MonsterKillPet {
+  const MonsterKillPet({required this.petId, required this.kills});
+
+  /// Parses a monster's `pet` ({id, quantity}) if present.
+  static MonsterKillPet? maybeFromJson(
+    Object? json, {
+    required String namespace,
+  }) {
+    if (json == null) return null;
+    final map = json as Map<String, dynamic>;
+    return MonsterKillPet(
+      petId: MelvorId.fromJsonWithNamespace(
+        map['id'] as String,
+        defaultNamespace: namespace,
+      ),
+      kills: map['quantity'] as int,
+    );
+  }
+
+  final MelvorId petId;
+
+  /// The kills that earn the pet.
+  final int kills;
+}
+
+/// A 1-in-[weight] pet chance for completing a dungeon or stronghold, or
+/// for a kill in a slayer area (Melvor: `PetManager.rollForPet`).
 @immutable
 class DungeonPetDrop {
   const DungeonPetDrop({required this.petId, required this.weight});
+
+  factory DungeonPetDrop.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) => DungeonPetDrop(
+    petId: MelvorId.fromJsonWithNamespace(
+      json['petID'] as String,
+      defaultNamespace: namespace,
+    ),
+    weight: json['weight'] as int,
+  );
+
+  /// Parses [json] if present.
+  static DungeonPetDrop? maybeFromJson(
+    Object? json, {
+    required String namespace,
+  }) => json == null
+      ? null
+      : DungeonPetDrop.fromJson(
+          json as Map<String, dynamic>,
+          namespace: namespace,
+        );
 
   final MelvorId petId;
   final int weight;
@@ -530,16 +586,7 @@ class Dungeon implements CombatZone {
         )
         .toList();
 
-    final petJson = json['pet'] as Map<String, dynamic>?;
-    final pet = petJson != null
-        ? DungeonPetDrop(
-            petId: MelvorId.fromJsonWithNamespace(
-              petJson['petID'] as String,
-              defaultNamespace: namespace,
-            ),
-            weight: petJson['weight'] as int,
-          )
-        : null;
+    final pet = DungeonPetDrop.maybeFromJson(json['pet'], namespace: namespace);
     final oneTimeRewardId = json['oneTimeRewardID'] as String?;
 
     return Dungeon(
