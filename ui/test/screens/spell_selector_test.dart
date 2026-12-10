@@ -1,0 +1,124 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:logic/logic.dart';
+import 'package:ui/src/widgets/spell_selector.dart';
+
+import '../helpers/ui_harness.dart';
+
+void main() {
+  GlobalState mage(
+    UiTester t, {
+    int level = 20,
+    AttackStyle attackStyle = AttackStyle.standard,
+    Map<String, int> runes = const {},
+    Map<MelvorId, int> dungeonCompletions = const {},
+  }) => GlobalState.test(
+    t.registries,
+    attackStyle: attackStyle,
+    skillStates: {
+      Skill.magic: SkillState(xp: startXpForLevel(level), masteryPoolXp: 0),
+    },
+    dungeonCompletions: dungeonCompletions,
+    inventory: Inventory.fromItems(t.registries.items, [
+      for (final MapEntry(key: name, value: count) in runes.entries)
+        ItemStack(
+          t.registries.items.byId(MelvorId('melvorD:${name}_Rune')),
+          count: count,
+        ),
+    ]),
+  );
+
+  testScreen('magic style shows the spell card; melee hides it', (t) async {
+    await t.pumpRoute('/combat', mage(t));
+    expect(find.byType(SpellSelector), findsOneWidget);
+    expect(find.text('Wind Strike'), findsOneWidget);
+
+    await t.pumpRoute('/combat', mage(t, attackStyle: AttackStyle.stab));
+    expect(find.byType(SpellSelector), findsNothing);
+  });
+
+  testScreen('picking an attack spell takes two taps and is remembered', (
+    t,
+  ) async {
+    await t.pumpRoute('/combat', mage(t));
+    await t.tap(find.text('Wind Strike'));
+    await t.tap(find.textContaining('Fire Strike'));
+
+    expect(
+      t.store.state.spellSelection.attackSpellId,
+      const MelvorId('melvorD:FireStrike'),
+    );
+    expect(find.text('Fire Strike'), findsOneWidget);
+  });
+
+  testScreen('spells above the Magic level cannot be picked', (t) async {
+    await t.pumpRoute('/combat', mage(t, level: 1));
+    await t.tap(find.text('Wind Strike'));
+    expect(find.text('Requires Magic level 3'), findsOneWidget);
+
+    await t.tap(find.textContaining('Water Strike'));
+    expect(t.store.state.spellSelection.attackSpellId, isNull);
+  });
+
+  testScreen('an aura can be picked and cleared', (t) async {
+    await t.pumpRoute('/combat', mage(t));
+    await t.tap(find.text('None'));
+    await t.tap(find.text('Surge I  (Lv 15)'));
+    expect(
+      t.store.state.spellSelection.auraId,
+      const MelvorId('melvorF:SurgeI'),
+    );
+
+    await t.tap(
+      find.descendant(
+        of: find.byType(SpellSelector),
+        matching: find.text('Surge I'),
+      ),
+    );
+    await t.tap(find.text('None').last);
+    expect(t.store.state.spellSelection.auraId, isNull);
+  });
+
+  testScreen('shows how many attacks the runes pay for', (t) async {
+    await t.pumpRoute('/combat', mage(t, runes: {'Air': 20, 'Mind': 4}));
+    // Wind Strike: 2 air + 1 mind, so mind runs out after 4.
+    expect(find.text('4 casts left'), findsOneWidget);
+  });
+
+  testScreen('the combination rune switch is remembered', (t) async {
+    await t.pumpRoute('/combat', mage(t));
+    await t.tap(find.text('Use combination runes'));
+    expect(t.store.state.spellSelection.useCombinationRunes, isTrue);
+  });
+
+  testScreen('lock reasons name the item or dungeon', (t) async {
+    final registries = t.registries;
+    final spells = registries.spells;
+    final state = GlobalState.test(
+      registries,
+      skillStates: {
+        Skill.magic: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+      },
+    );
+    expect(
+      spellLockReason(
+        state,
+        spells.attackSpell(const MelvorId('melvorF:NaturesCall'))!,
+      ),
+      "Requires Nature's Call Staff equipped",
+    );
+    expect(
+      spellLockReason(
+        state,
+        spells.attackSpell(const MelvorId('melvorF:SlicingWinds'))!,
+      ),
+      'Complete Volcanic Cave 100 times',
+    );
+    expect(
+      spellLockReason(
+        state,
+        spells.attackSpell(const MelvorId('melvorD:WindStrike'))!,
+      ),
+      isNull,
+    );
+  });
+}

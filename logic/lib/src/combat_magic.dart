@@ -174,14 +174,17 @@ extension CombatMagic on GlobalState {
     return copyWith(spellSelection: spellSelection.withCurse(curse.id));
   }
 
-  /// Selects [aura], or clears it if it is already selected.
-  GlobalState toggleAura(AuraSpell aura) {
-    if (spellSelection.auraId == aura.id) {
-      return copyWith(spellSelection: spellSelection.withAura(null));
+  /// Selects [aura], or clears the aura when null.
+  GlobalState selectAura(AuraSpell? aura) {
+    if (aura != null && !canCastSpell(aura)) {
+      throw StateError('Cannot cast ${aura.name}');
     }
-    if (!canCastSpell(aura)) throw StateError('Cannot cast ${aura.name}');
-    return copyWith(spellSelection: spellSelection.withAura(aura.id));
+    return copyWith(spellSelection: spellSelection.withAura(aura?.id));
   }
+
+  /// Selects [aura], or clears it if it is already selected.
+  GlobalState toggleAura(AuraSpell aura) =>
+      selectAura(spellSelection.auraId == aura.id ? null : aura);
 
   /// Sets whether spells are paid for with combination runes.
   GlobalState setUseCombinationRunes({required bool enabled}) => copyWith(
