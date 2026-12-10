@@ -120,7 +120,7 @@ class _TownView extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       children: [
-        SkillProgress(xp: viewModel.townshipXp),
+        SkillProgress(skillState: viewModel.townshipState),
         _TownshipStatsCard(viewModel: viewModel),
         _TownshipResourcesCard(viewModel: viewModel),
         _BuildingFilterHeader(
@@ -218,7 +218,7 @@ class _TasksViewState extends State<_TasksView> {
 
     return ListView(
       children: [
-        SkillProgress(xp: viewModel.townshipXp),
+        SkillProgress(skillState: viewModel.townshipState),
         _CasualTasksHeader(viewModel: viewModel),
         for (final task in viewModel.activeCasualTasks)
           _TaskCard(viewModel: viewModel, task: task),
@@ -652,7 +652,7 @@ class TownshipViewModel {
   /// Access to all game registries.
   Registries get registries => _state.registries;
 
-  int get townshipXp => _state.skillState(Skill.town).xp;
+  SkillState get townshipState => _state.skillState(Skill.town);
   int get townshipLevel => _state.skillState(Skill.town).skillLevel;
 
   int get gp => _state.gp;

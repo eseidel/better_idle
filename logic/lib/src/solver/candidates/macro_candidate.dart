@@ -1501,15 +1501,15 @@ class TrainConsumingSkillUntil extends MacroCandidate {
       skillStates: {
         for (final skill in Skill.values)
           skill: skill == consumingSkill
-              ? SkillState(
-                  xp: consumingSkillXp,
-                  masteryPoolXp: state.skillState(skill).masteryPoolXp,
-                )
+              ? state.skillState(skill).copyWith(xp: consumingSkillXp)
               : producerSkillXpGains.containsKey(skill)
-              ? SkillState(
-                  xp: state.skillState(skill).xp + producerSkillXpGains[skill]!,
-                  masteryPoolXp: state.skillState(skill).masteryPoolXp,
-                )
+              ? state
+                    .skillState(skill)
+                    .copyWith(
+                      xp:
+                          state.skillState(skill).xp +
+                          producerSkillXpGains[skill]!,
+                    )
               : state.skillState(skill),
       },
       activeActivity: SkillActivity(

@@ -54,6 +54,12 @@ class MelvorData {
     final equipmentSlots = <EquipmentSlotDef>[];
     final itmMonsterIds = <MelvorId>[];
 
+    final namespaces = {for (final file in dataFiles) file['namespace']};
+    _expansions = {
+      for (final expansion in Expansion.values)
+        if (namespaces.contains(expansion.namespace)) expansion,
+    };
+
     // Step 1: Collect items and skill data entries (preserving namespace)
     for (final json in dataFiles) {
       final namespace = json['namespace'] as String;
@@ -261,6 +267,7 @@ class MelvorData {
   }
 
   late final ItemRegistry _items;
+  late final Set<Expansion> _expansions;
   late final EquipmentSlotRegistry _equipmentSlots;
   late final Map<MelvorId, int> _bankSortIndex;
 
@@ -343,6 +350,7 @@ class MelvorData {
       gameModes: _gameModes,
       itemSynergies: _itemSynergies,
       combatEffects: _combatEffects,
+      expansions: _expansions,
     );
   }
 }

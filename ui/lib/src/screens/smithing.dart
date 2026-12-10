@@ -61,7 +61,7 @@ class _SmithingPageState extends State<SmithingPage> {
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(xp: skillState.xp),
+          SkillProgress(skillState: skillState),
           const MasteryPoolProgress(skill: skill),
           Expanded(
             child: SingleChildScrollView(

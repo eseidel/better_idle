@@ -37,7 +37,7 @@ class CookingPage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            SkillProgress(xp: skillState.xp),
+            SkillProgress(skillState: skillState),
             const MasteryPoolProgress(skill: skill),
             const SizedBox(height: 16),
             const Wrap(
