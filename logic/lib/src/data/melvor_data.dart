@@ -1357,9 +1357,21 @@ TownshipRegistry parseTownship(List<SkillDataEntry>? entries) {
               itemMap['itemID'] as String,
               defaultNamespace: entry.namespace,
             );
-            // Use item ID as trade ID since trades don't have explicit IDs
             trades.add(
-              TownshipTrade(id: itemId, resourceId: resourceId, itemId: itemId),
+              TownshipTrade(
+                itemId: itemId,
+                resourceId: resourceId,
+                baseCost: itemMap['baseCost'] as int? ?? 0,
+                requirements: [
+                  for (final req
+                      in itemMap['unlockRequirements'] as List<dynamic>? ??
+                          const <dynamic>[])
+                    ?ShopRequirement.fromJson(
+                      req as Map<String, dynamic>,
+                      namespace: entry.namespace,
+                    ),
+                ],
+              ),
             );
           }
         }

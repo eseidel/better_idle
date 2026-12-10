@@ -2581,73 +2581,69 @@ class GlobalState {
   // Township Trading Methods
   // ---------------------------------------------------------------------------
 
-  /// Checks if a Township trade can be executed.
+  /// Whether the player has a Trading Post, which every trade requires.
+  bool get hasTownshipTradingPost =>
+      township.totalBuildingCount(_tradingPostId) > 0;
+
+  static const _tradingPostId = MelvorId('melvorF:Trading_Post');
+
+  /// Whether [trade] is offered to the player yet.
+  bool isTownshipTradeUnlocked(TownshipTrade trade) =>
+      trade.requirements.every((req) => req.isMet(this));
+
+  /// The township resource cost of one item from [trade].
+  int townshipTradeCost(TownshipTrade trade) => trade.costPerItem(
+    itemValue: registries.items.byId(trade.itemId).sellsFor,
+    traderCostPercent: createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    ).townshipTraderCost,
+  );
+
+  /// The most items of [trade] the player can buy right now, limited by the
+  /// resource on hand. Inventory space is checked when buying.
+  int maxTownshipTradeQuantity(TownshipTrade trade) {
+    final cost = townshipTradeCost(trade);
+    return township.resourceAmount(trade.resourceId) ~/ cost;
+  }
+
+  /// Checks if [quantity] of a Township trade can be bought.
   /// Returns null if valid, or an error message if not.
   String? canExecuteTownshipTrade(MelvorId tradeId, {int quantity = 1}) {
     final trade = registries.township.tradeById(tradeId);
     if (trade == null) return 'Unknown trade: $tradeId';
-
     if (quantity < 1) return 'Quantity must be at least 1';
+    if (!hasTownshipTradingPost) return 'Requires a Trading Post';
+    if (!isTownshipTradeUnlocked(trade)) return 'Trade is locked';
 
-    // Get Trading Post count for discount calculation
-    // TODO(eseidel): Use actual Trading Post building ID from data.
-    const tradingPostId = MelvorId('melvorF:Trading_Post');
-    final tradingPostCount = township.totalBuildingCount(tradingPostId);
-
-    // Calculate costs with discount
-    final costs = trade.costsWithDiscount(tradingPostCount);
-
-    // Check if player has enough township resources
-    for (final entry in costs.entries) {
-      final resourceId = entry.key;
-      final required = entry.value * quantity;
-      final available = township.resourceAmount(resourceId);
-      if (available < required) {
-        final resource = registries.township.resourceById(resourceId);
-        return 'Not enough ${resource.name} '
-            '(need $required, have $available)';
-      }
+    final required = townshipTradeCost(trade) * quantity;
+    final available = township.resourceAmount(trade.resourceId);
+    if (available < required) {
+      final resource = registries.township.resourceById(trade.resourceId);
+      return 'Not enough ${resource.name} (need $required, have $available)';
     }
 
-    // Check if inventory has space for the item
     final item = registries.items.byId(trade.itemId);
     if (!inventory.canAdd(item, capacity: inventoryCapacity)) {
       return 'Inventory is full';
     }
-
-    return null; // All checks passed
+    return null;
   }
 
-  /// Executes a Township trade, converting resources to items.
+  /// Buys [quantity] of a Township trade, spending township resources.
   /// Throws StateError if validation fails.
   GlobalState executeTownshipTrade(MelvorId tradeId, {int quantity = 1}) {
     final error = canExecuteTownshipTrade(tradeId, quantity: quantity);
     if (error != null) throw StateError(error);
 
     final trade = registries.township.tradeById(tradeId)!;
-
-    // Get Trading Post count for discount
-    const tradingPostId = MelvorId('melvorF:Trading_Post');
-    final tradingPostCount = township.totalBuildingCount(tradingPostId);
-    final costs = trade.costsWithDiscount(tradingPostCount);
-
-    // Deduct township resources
-    var newTownship = township;
-    for (final entry in costs.entries) {
-      newTownship = newTownship.removeResource(
-        entry.key,
-        entry.value * quantity,
-      );
-    }
-
-    // Add items to inventory
     final item = registries.items.byId(trade.itemId);
-    final totalQuantity = trade.itemQuantity * quantity;
-    final newInventory = inventory.adding(
-      ItemStack(item, count: totalQuantity),
+    return copyWith(
+      township: township.removeResource(
+        trade.resourceId,
+        townshipTradeCost(trade) * quantity,
+      ),
+      inventory: inventory.adding(ItemStack(item, count: quantity)),
     );
-
-    return copyWith(township: newTownship, inventory: newInventory);
   }
 
   // ---------------------------------------------------------------------------

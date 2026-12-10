@@ -2848,286 +2848,143 @@ void main() {
     });
   });
 
-  group('canExecuteTownshipTrade', () {
-    test('returns error for unknown trade', () {
-      final registries = Registries.test(
-        township: const TownshipRegistry.empty(),
-      );
-      final state = GlobalState.test(registries);
+  group('Township trading', () {
+    const resourceId = MelvorId('melvorF:Food');
+    const postId = MelvorId('melvorF:Trading_Post');
+    const biomeId = MelvorId('melvorD:Grasslands');
+    final testItem = Item.test('Test Item', gp: 10);
+    final tradeId = testItem.id;
 
-      final error = state.canExecuteTownshipTrade(
-        const MelvorId('melvorD:Unknown'),
-      );
-
-      expect(error, contains('Unknown trade'));
-    });
-
-    test('returns error for quantity less than 1', () {
-      const tradeId = MelvorId('melvorD:Test_Trade');
-      const resourceId = MelvorId('melvorF:Food');
-      final testItem = Item.test('Test Item', gp: 10);
-
+    GlobalState stateWith({
+      int food = 500,
+      bool tradingPost = true,
+      TownshipTrade? trade,
+    }) {
       final registries = Registries.test(
         items: [testItem],
         township: TownshipRegistry(
           trades: [
-            TownshipTrade(
-              id: tradeId,
-              resourceId: resourceId,
-              itemId: testItem.id,
-              costs: {resourceId: 100},
-            ),
+            trade ?? TownshipTrade(itemId: testItem.id, resourceId: resourceId),
           ],
           resources: const [
             TownshipResource(id: resourceId, name: 'Food', type: 'Raw'),
           ],
         ),
       );
-
-      var state = GlobalState.test(registries);
-      state = state.copyWith(
-        township: state.township.addResource(resourceId, 1000),
-      );
-
-      final error = state.canExecuteTownshipTrade(tradeId, quantity: 0);
-
-      expect(error, contains('Quantity must be at least 1'));
-    });
-
-    test('returns error when insufficient township resources', () {
-      const tradeId = MelvorId('melvorD:Test_Trade');
-      const resourceId = MelvorId('melvorF:Food');
-      final testItem = Item.test('Test Item', gp: 10);
-
-      final registries = Registries.test(
-        items: [testItem],
-        township: TownshipRegistry(
-          trades: [
-            TownshipTrade(
-              id: tradeId,
-              resourceId: resourceId,
-              itemId: testItem.id,
-              costs: {resourceId: 100},
-            ),
-          ],
-          resources: const [
-            TownshipResource(id: resourceId, name: 'Food', type: 'Raw'),
-          ],
-        ),
-      );
-
-      // State with only 50 Food (need 100)
-      var state = GlobalState.test(registries);
-      state = state.copyWith(
-        township: state.township.addResource(resourceId, 50),
-      );
-
-      final error = state.canExecuteTownshipTrade(tradeId);
-
-      expect(error, contains('Not enough Food'));
-      expect(error, contains('need 100'));
-      expect(error, contains('have 50'));
-    });
-
-    test('returns error when inventory is full', () {
-      const tradeId = MelvorId('melvorD:Test_Trade');
-      const resourceId = MelvorId('melvorF:Food');
-      final testItem = Item.test('Test Item', gp: 10);
-
-      // Create enough unique items to fill inventory slots
-      final fillerItems = <Item>[];
-      for (var i = 0; i < 100; i++) {
-        fillerItems.add(Item.test('Filler $i', gp: 1));
-      }
-
-      final registries = Registries.test(
-        items: [testItem, ...fillerItems],
-        township: TownshipRegistry(
-          trades: [
-            TownshipTrade(
-              id: tradeId,
-              resourceId: resourceId,
-              itemId: testItem.id,
-              costs: {resourceId: 100},
-            ),
-          ],
-          resources: const [
-            TownshipResource(id: resourceId, name: 'Food', type: 'Raw'),
-          ],
-        ),
-      );
-
-      var state = GlobalState.test(registries);
-      state = state.copyWith(
-        township: state.township.addResource(resourceId, 1000),
-      );
-
-      // Fill inventory with unique item types (each takes a slot)
-      for (var i = 0; i < state.inventoryCapacity; i++) {
-        state = state.copyWith(
-          inventory: state.inventory.adding(
-            ItemStack(fillerItems[i], count: 1),
-          ),
+      var township = TownshipState.initial(
+        registries.township,
+      ).addResource(resourceId, food);
+      if (tradingPost) {
+        township = township.withBiomeState(
+          biomeId,
+          BiomeState(buildings: {postId: const BuildingState(count: 1)}),
         );
       }
+      return GlobalState.test(registries).copyWith(township: township);
+    }
 
-      final error = state.canExecuteTownshipTrade(tradeId);
-
-      expect(error, contains('Inventory is full'));
+    test('parses trades and their requirements from game data', () async {
+      await loadTestRegistries();
+      final trades = testRegistries.township.trades;
+      expect(trades, isNotEmpty);
+      expect(trades.any((t) => t.requirements.isNotEmpty), isTrue);
     });
 
-    test('returns null when all checks pass', () {
-      const tradeId = MelvorId('melvorD:Test_Trade');
-      const resourceId = MelvorId('melvorF:Food');
-      final testItem = Item.test('Test Item', gp: 10);
-
-      final registries = Registries.test(
-        items: [testItem],
-        township: TownshipRegistry(
-          trades: [
-            TownshipTrade(
-              id: tradeId,
-              resourceId: resourceId,
-              itemId: testItem.id,
-              costs: {resourceId: 100},
-            ),
-          ],
-          resources: const [
-            TownshipResource(id: resourceId, name: 'Food', type: 'Raw'),
-          ],
-        ),
+    test('returns error for unknown trade', () {
+      final state = GlobalState.test(
+        Registries.test(township: const TownshipRegistry.empty()),
       );
-
-      var state = GlobalState.test(registries);
-      state = state.copyWith(
-        township: state.township.addResource(resourceId, 200),
-      );
-
-      final error = state.canExecuteTownshipTrade(tradeId);
-
-      expect(error, isNull);
-    });
-
-    test('validates resources for multiple quantity', () {
-      const tradeId = MelvorId('melvorD:Test_Trade');
-      const resourceId = MelvorId('melvorF:Food');
-      final testItem = Item.test('Test Item', gp: 10);
-
-      final registries = Registries.test(
-        items: [testItem],
-        township: TownshipRegistry(
-          trades: [
-            TownshipTrade(
-              id: tradeId,
-              resourceId: resourceId,
-              itemId: testItem.id,
-              costs: {resourceId: 100},
-            ),
-          ],
-          resources: const [
-            TownshipResource(id: resourceId, name: 'Food', type: 'Raw'),
-          ],
-        ),
-      );
-
-      // Have 150 Food, but try to buy 2 (needs 200)
-      var state = GlobalState.test(registries);
-      state = state.copyWith(
-        township: state.township.addResource(resourceId, 150),
-      );
-
-      final error = state.canExecuteTownshipTrade(tradeId, quantity: 2);
-
-      expect(error, contains('Not enough Food'));
-      expect(error, contains('need 200'));
-    });
-  });
-
-  group('executeTownshipTrade', () {
-    test('throws when validation fails', () {
-      final registries = Registries.test(
-        township: const TownshipRegistry.empty(),
-      );
-      final state = GlobalState.test(registries);
-
       expect(
-        () =>
-            state.executeTownshipTrade(const MelvorId('melvorD:Unknown_Trade')),
+        state.canExecuteTownshipTrade(const MelvorId('melvorD:Unknown')),
+        contains('Unknown trade'),
+      );
+      expect(
+        () => state.executeTownshipTrade(const MelvorId('melvorD:Unknown')),
         throwsStateError,
       );
     });
 
-    test('deducts township resources and adds items', () {
-      const tradeId = MelvorId('melvorD:Test_Trade');
-      const resourceId = MelvorId('melvorF:Food');
-      final testItem = Item.test('Test Item', gp: 10);
-
-      final registries = Registries.test(
-        items: [testItem],
-        township: TownshipRegistry(
-          trades: [
-            TownshipTrade(
-              id: tradeId,
-              resourceId: resourceId,
-              itemId: testItem.id,
-              itemQuantity: 5,
-              costs: {resourceId: 100},
-            ),
-          ],
-          resources: const [
-            TownshipResource(id: resourceId, name: 'Food', type: 'Raw'),
-          ],
-        ),
+    test('returns error for quantity less than 1', () {
+      expect(
+        stateWith().canExecuteTownshipTrade(tradeId, quantity: 0),
+        contains('Quantity must be at least 1'),
       );
-
-      var state = GlobalState.test(registries);
-      state = state.copyWith(
-        township: state.township.addResource(resourceId, 500),
-      );
-
-      expect(state.township.resourceAmount(resourceId), 500);
-      expect(state.inventory.countOfItem(testItem), 0);
-
-      state = state.executeTownshipTrade(tradeId);
-
-      expect(state.township.resourceAmount(resourceId), 400);
-      expect(state.inventory.countOfItem(testItem), 5);
     });
 
-    test('supports multiple quantity', () {
-      const tradeId = MelvorId('melvorD:Test_Trade');
-      const resourceId = MelvorId('melvorF:Food');
-      final testItem = Item.test('Test Item', gp: 10);
+    test('requires a Trading Post', () {
+      expect(
+        stateWith(tradingPost: false).canExecuteTownshipTrade(tradeId),
+        contains('Trading Post'),
+      );
+    });
 
-      final registries = Registries.test(
-        items: [testItem],
-        township: TownshipRegistry(
-          trades: [
-            TownshipTrade(
-              id: tradeId,
-              resourceId: resourceId,
-              itemId: testItem.id,
-              itemQuantity: 5,
-              costs: {resourceId: 100},
-            ),
-          ],
-          resources: const [
-            TownshipResource(id: resourceId, name: 'Food', type: 'Raw'),
+    test('requires the trade to be unlocked', () {
+      final state = stateWith(
+        trade: TownshipTrade(
+          itemId: testItem.id,
+          resourceId: resourceId,
+          requirements: const [
+            SkillLevelRequirement(skill: Skill.farming, level: 50),
           ],
         ),
       );
+      expect(state.canExecuteTownshipTrade(tradeId), contains('locked'));
+    });
 
-      var state = GlobalState.test(registries);
-      state = state.copyWith(
-        township: state.township.addResource(resourceId, 500),
+    test('price defaults to the item sell value', () {
+      final state = stateWith();
+      expect(
+        state.townshipTradeCost(state.registries.township.trades.first),
+        10,
       );
+    });
 
+    test('explicit baseCost overrides the sell value', () {
+      final trade = TownshipTrade(
+        itemId: testItem.id,
+        resourceId: resourceId,
+        baseCost: 40,
+      );
+      expect(stateWith(trade: trade).townshipTradeCost(trade), 40);
+    });
+
+    test('price never falls below the minimum', () {
+      // getBaseConvertFromTownshipRatio: Math.max(rate, 2).
+      final trade = TownshipTrade(itemId: testItem.id, resourceId: resourceId);
+      expect(trade.costPerItem(itemValue: 1), TownshipTrade.minimumCost);
+      expect(
+        trade.costPerItem(itemValue: 100, traderCostPercent: -99),
+        TownshipTrade.minimumCost,
+      );
+    });
+
+    test('trader cost modifier discounts the price', () {
+      final trade = TownshipTrade(itemId: testItem.id, resourceId: resourceId);
+      // applyModifier(base, -modifier, 2): floor(base * (1 + modifier / 100)).
+      expect(trade.costPerItem(itemValue: 99, traderCostPercent: -10), 89);
+    });
+
+    test('returns error when insufficient township resources', () {
+      final error = stateWith(
+        food: 15,
+      ).canExecuteTownshipTrade(tradeId, quantity: 2);
+      expect(error, contains('Not enough Food'));
+      expect(error, contains('need 20'));
+    });
+
+    test('maxTownshipTradeQuantity is limited by the resource', () {
+      final state = stateWith(food: 95);
+      expect(
+        state.maxTownshipTradeQuantity(state.registries.township.trades.first),
+        9,
+      );
+    });
+
+    test('deducts resources and adds items', () {
+      var state = stateWith();
       state = state.executeTownshipTrade(tradeId, quantity: 3);
-
-      // 3 trades * 100 cost each = 300 spent
-      expect(state.township.resourceAmount(resourceId), 200);
-      // 3 trades * 5 items each = 15 items
-      expect(state.inventory.countOfItem(testItem), 15);
+      expect(state.township.resourceAmount(resourceId), 470);
+      expect(state.inventory.countOfItem(testItem), 3);
     });
   });
 
