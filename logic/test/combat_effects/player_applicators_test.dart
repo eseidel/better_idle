@@ -93,13 +93,13 @@ void main() {
       final state = _wearing({
         EquipmentSlot.ring: _item('melvorF:Poison_Virulence_Ring'),
       });
-      final applicators = CombatRound.playerApplicators(state);
+      final applicators = CombatRound.playerApplicatorsOf(state);
       expect(applicators.single.chances.single.chance, 20);
       expect(
-        CombatRound.playerApplicators(state.copyWith()),
+        CombatRound.playerApplicatorsOf(state.copyWith()),
         same(applicators),
       );
-      expect(CombatRound.playerApplicators(_wearing(const {})), isEmpty);
+      expect(CombatRound.playerApplicatorsOf(_wearing(const {})), isEmpty);
     });
 
     test("a ring's poison lands on the monster when the player hits", () {
