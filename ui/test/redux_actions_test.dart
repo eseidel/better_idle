@@ -3713,8 +3713,6 @@ void main() {
     test('sync path processes ticks and sets timeAway', () {
       // The sync path computes ticks from updatedAt to now, so we set
       // updatedAt in the past to simulate being away.
-      // Note: copyWith() always resets updatedAt to now, so we must use
-      // GlobalState.test() with activeActivity pre-set.
       runScoped(() {
         final testAction = SkillAction(
           id: ActionId.test(Skill.woodcutting, 'Test Tree'),
@@ -3839,15 +3837,14 @@ void main() {
         );
         final store = Store<GlobalState>(initialState: state);
 
-        // Process 50 of 150 ticks, then "cancel" by committing with
-        // an updatedAt that reflects only the processed ticks.
+        // Process 50 of 150 ticks, then "cancel" by committing what was
+        // computed; its updatedAt reflects only the processed ticks.
         final (ta1, s1) = consumeManyTicks(store.state, 50, random: random);
         final partialUpdatedAt = t0.add(durationFromTicks(50));
         store.dispatch(
           ResumeFromPauseAction.precomputed(
             computedState: s1,
             computedTimeAway: ta1,
-            updatedAt: partialUpdatedAt,
           ),
         );
 
@@ -3868,9 +3865,9 @@ void main() {
           ResumeFromPauseAction.precomputed(
             computedState: s2,
             computedTimeAway: ta2,
-            updatedAt: DateTime.timestamp(),
           ),
         );
+        expect(store.state.updatedAt, t0.add(durationFromTicks(150)));
 
         // TimeAway should have merged both resumes.
         expect(store.state.timeAway, isNotNull);

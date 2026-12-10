@@ -2418,6 +2418,7 @@ ConsumeTicksStopReason _consumeTicksCore(
   while (ticksRemaining > 0) {
     // Check stop condition at the start of each iteration
     if (stopCondition != null && stopCondition(builder.state)) {
+      builder.advanceClock(maxTicks - ticksRemaining);
       return ConsumeTicksStopReason.conditionSatisfied;
     }
 
@@ -2454,6 +2455,7 @@ ConsumeTicksStopReason _consumeTicksCore(
           ticksRemaining,
           random,
         );
+        builder.advanceClock(maxTicks);
         return ConsumeTicksStopReason.actionStopped;
       }
       ticksThisIteration = ticksUsed;
@@ -2480,16 +2482,20 @@ ConsumeTicksStopReason _consumeTicksCore(
     if (activeActionId == null &&
         backgroundActions.isEmpty &&
         !hasPlayerHpRegen) {
+      // Nothing more can happen, but the time still passes.
+      builder.advanceClock(maxTicks);
       return ConsumeTicksStopReason.noProgressPossible;
     }
 
     // Safety: if no ticks were consumed, break to avoid infinite loop
     if (ticksThisIteration == 0) {
+      builder.advanceClock(maxTicks);
       return ConsumeTicksStopReason.noProgressPossible;
     }
   }
 
   // Exhausted all ticks without condition being satisfied
+  builder.advanceClock(maxTicks);
   return ConsumeTicksStopReason.maxTicksReached;
 }
 

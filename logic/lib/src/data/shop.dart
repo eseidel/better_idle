@@ -742,14 +742,14 @@ class ShopRegistry {
     this._categories, {
     List<CookingCategory>? cookingCategories,
   }) : _cookingCategories = cookingCategories {
-    _byId = {for (final p in _purchases) p.id.toJson(): p};
+    _byId = {for (final p in _purchases) p.id: p};
     _buildUpgradeChains();
   }
 
   final List<ShopPurchase> _purchases;
   final List<ShopCategory> _categories;
   final List<CookingCategory>? _cookingCategories;
-  late final Map<String, ShopPurchase> _byId;
+  late final Map<MelvorId, ShopPurchase> _byId;
 
   /// Ordered upgrade chains keyed by skill (for skillInterval upgrades).
   late final Map<Skill, List<MelvorId>> _skillUpgradeChains;
@@ -860,7 +860,7 @@ class ShopRegistry {
   }
 
   /// Returns the purchase by ID, or null if not found.
-  ShopPurchase? byId(MelvorId id) => _byId[id.toJson()];
+  ShopPurchase? byId(MelvorId id) => _byId[id];
 
   /// Returns all purchases that contain the given item.
   ///

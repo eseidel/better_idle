@@ -150,11 +150,17 @@ class SummoningRegistry {
   SummoningRegistry(List<SummoningAction> actions) : _actions = actions {
     _byId = {for (final a in _actions) a.id.localId: a};
     _byProductId = {for (final a in _actions) a.productId: a};
+    for (final action in _actions) {
+      for (final skillId in action.markSkillIds) {
+        (_familiarsByMarkSkill[skillId] ??= []).add(action);
+      }
+    }
   }
 
   final List<SummoningAction> _actions;
   late final Map<MelvorId, SummoningAction> _byId;
   late final Map<MelvorId, SummoningAction> _byProductId;
+  final Map<MelvorId, List<SummoningAction>> _familiarsByMarkSkill = {};
 
   /// All summoning actions (familiars).
   List<SummoningAction> get actions => _actions;
@@ -171,9 +177,9 @@ class SummoningRegistry {
   ///
   /// Alt Magic uses the Magic skill's familiars, since Melvor treats alt magic
   /// as part of the Magic skill for mark discovery.
-  Iterable<SummoningAction> familiarsForSkill(Skill skill) {
+  List<SummoningAction> familiarsForSkill(Skill skill) {
     final id = skill == Skill.altMagic ? Skill.magic.id : skill.id;
-    return _actions.where((action) => action.markSkillIds.contains(id));
+    return _familiarsByMarkSkill[id] ?? const [];
   }
 
   /// Returns true if the familiar (tablet) is relevant to the given skill.
