@@ -116,7 +116,10 @@ void main() {
     ).startAction(turnedMan, random: Random(1));
     final builder = StateUpdateBuilder(state);
     // A roll of 0 succeeds and gives the least of each currency.
-    expect(completeThievingAction(builder, turnedMan, _FixedRandom(0)), isTrue);
+    expect(
+      completeThievingAction(builder, turnedMan, _FixedRandom(0)),
+      ThievingOutcome.succeeded,
+    );
     final after = builder.build();
     expect(after.currency(Currency.abyssalPieces), 1);
     expect(after.gp, 0);

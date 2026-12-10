@@ -432,9 +432,9 @@ void main() {
         nextIntValue: 49, // Gold = 1 + 49 = 50
       );
 
-      final playerAlive = completeThievingAction(builder, manAction, rng);
+      final outcome = completeThievingAction(builder, manAction, rng);
 
-      expect(playerAlive, isTrue);
+      expect(outcome, ThievingOutcome.succeeded);
 
       final newState = builder.build();
       // Base gold = 1 + 49 = 50
@@ -487,9 +487,9 @@ void main() {
         nextIntValue: 49, // Base gold = 1 + 49 = 50
       );
 
-      final playerAlive = completeThievingAction(builder, manAction, rng);
+      final outcome = completeThievingAction(builder, manAction, rng);
 
-      expect(playerAlive, isTrue);
+      expect(outcome, ThievingOutcome.succeeded);
 
       final newState = builder.build();
       // Base gold = 50, +50% from gloves, +1% from mastery level 1
@@ -535,9 +535,9 @@ void main() {
       // Use a mock random that always succeeds
       final rng = MockRandom(nextIntValue: 49);
 
-      final playerAlive = completeThievingAction(builder, manAction, rng);
+      final outcome = completeThievingAction(builder, manAction, rng);
 
-      expect(playerAlive, isTrue);
+      expect(outcome, ThievingOutcome.succeeded);
 
       final newState = builder.build();
       // Man action gives 5 XP, with -20% modifier: 5 * 0.8 = 4
@@ -593,9 +593,9 @@ void main() {
         nextIntValue: 10, // Damage = 1 + 10 = 11
       );
 
-      final playerAlive = completeThievingAction(builder, manAction, rng);
+      final outcome = completeThievingAction(builder, manAction, rng);
 
-      expect(playerAlive, isTrue);
+      expect(outcome, ThievingOutcome.failed);
 
       final newState = builder.build();
       // Should have taken damage
@@ -631,9 +631,9 @@ void main() {
         nextIntValue: 21, // Damage = 1 + 21 = 22 (max)
       );
 
-      final playerAlive = completeThievingAction(builder, manAction, rng);
+      final outcome = completeThievingAction(builder, manAction, rng);
 
-      expect(playerAlive, isFalse);
+      expect(outcome, ThievingOutcome.died);
 
       final newState = builder.build();
       // Revived at a fifth of 100 max HP (Player.processDeath).
