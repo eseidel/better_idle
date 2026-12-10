@@ -993,6 +993,13 @@ bool rollAndCollectDrops(
           count: primaryQuantity.afterDoubling(itemStack.count, random),
         );
         totalPrimary += itemStack.count;
+        if (action is FletchingAction) {
+          final gold = fletchingSaleGold(modifiers, action, itemStack, random);
+          if (gold != null) {
+            builder.addCurrency(Currency.gp, gold);
+            continue;
+          }
+        }
       }
       final success = builder.addInventory(itemStack);
       if (success) {
@@ -2141,6 +2148,8 @@ int _adjustedCombatCurrency(
     final playerCombatType = builder.state.attackStyle.combatType;
     builder.consumeConsumable(
       ConsumesOnType.playerAttack,
+      modifiers: combatModifiers,
+      random: random,
       attackType: playerCombatType,
     );
 
@@ -2549,6 +2558,8 @@ int _adjustedCombatCurrency(
     // Monster attack type is the same as its combat type
     builder.consumeConsumable(
       ConsumesOnType.enemyAttack,
+      modifiers: defenceModifiers,
+      random: random,
       attackType: action.attackType.combatType,
     );
 
