@@ -16,14 +16,18 @@ class ItemStack {
   int get sellsFor => item.sellsFor * count;
 }
 
-/// What [stacks] sell for, one total per sale currency in [Currency] order,
-/// before sale modifiers (Melvor: `Bank.getBankValue`). Nothing sells for
-/// 0 GP.
-List<CurrencyStack> saleValue(Iterable<ItemStack> stacks) {
+/// What [stacks] sell for, one total per sale currency in [Currency] order
+/// (Melvor: `Bank.getBankValue`). Each stack sells for [price], by default
+/// its base price before sale modifiers (`GlobalState.saleValueOf` applies
+/// them). Nothing sells for 0 GP.
+List<CurrencyStack> saleValue(
+  Iterable<ItemStack> stacks, {
+  int Function(ItemStack stack) price = _basePrice,
+}) {
   final totals = <Currency, int>{};
   for (final stack in stacks) {
     final currency = stack.item.sellsForCurrency;
-    totals[currency] = (totals[currency] ?? 0) + stack.sellsFor;
+    totals[currency] = (totals[currency] ?? 0) + price(stack);
   }
   if (totals.isEmpty) return const [CurrencyStack(Currency.gp, 0)];
   return [
@@ -31,6 +35,8 @@ List<CurrencyStack> saleValue(Iterable<ItemStack> stacks) {
       if (totals[currency] case final amount?) CurrencyStack(currency, amount),
   ];
 }
+
+int _basePrice(ItemStack stack) => stack.sellsFor;
 
 class Inventory {
   Inventory.fromJson(ItemRegistry items, Map<String, dynamic> json)

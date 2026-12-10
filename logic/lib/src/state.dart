@@ -4078,21 +4078,34 @@ class GlobalState {
     return copyWith(actionStates: newActionStates);
   }
 
-  /// What selling [stack] pays in its item's sale currency: logs get
-  /// `currencyGainFromLogSales` and raw fish `currencyGainFromRawFishSales`,
-  /// rounded down (Melvor: `Bank.getItemSalePrice`).
-  int salePrice(ItemStack stack) {
-    final item = stack.item;
-    final isLogs = item.type == 'Logs';
-    final isRawFish = item.type == 'Raw Fish' || item.id == rawMagicFishId;
-    if (!isLogs && !isRawFish) return stack.sellsFor;
+  /// What [stack] sells for, in its item's sale currency, after the sale
+  /// modifiers of that currency (Melvor: `Bank.getItemSalePrice`):
+  /// `itemSaleCurrencyGain` for every item, `currencyGainFromLogSales` for
+  /// logs and `currencyGainFromRawFishSales` for raw fish and Raw Magic
+  /// Fish, rounded down and never below 0.
+  int salePrice(ItemStack stack) => _salePrice(stack, _baseModifierProvider());
+
+  /// What [stacks] sell for at [salePrice], one total per sale currency
+  /// (Melvor: `Bank.getBankValue`).
+  List<CurrencyStack> saleValueOf(Iterable<ItemStack> stacks) {
     final modifiers = _baseModifierProvider();
+    return saleValue(stacks, price: (stack) => _salePrice(stack, modifiers));
+  }
+
+  static int _salePrice(ItemStack stack, ModifierProvider modifiers) {
+    final item = stack.item;
     final currency = item.sellsForCurrency;
-    final percent =
-        (isLogs ? modifiers.currencyGainFromLogSales(currency: currency) : 0) +
-        (isRawFish
-            ? modifiers.currencyGainFromRawFishSales(currency: currency)
-            : 0);
+    var percent = modifiers.getModifier(
+      'itemSaleCurrencyGain',
+      currencyId: currency.id,
+    );
+    if (item.type == 'Logs') {
+      percent += modifiers.currencyGainFromLogSales(currency: currency);
+    }
+    if (item.type == 'Raw Fish' || item.id == rawMagicFishId) {
+      percent += modifiers.currencyGainFromRawFishSales(currency: currency);
+    }
+    if (percent == 0) return stack.sellsFor;
     return max(0, (stack.sellsFor * (1 + percent / 100)).floor());
   }
 

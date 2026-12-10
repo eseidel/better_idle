@@ -217,7 +217,7 @@ class _BankPageState extends State<BankPage> {
 
   @override
   Widget build(BuildContext context) {
-    final sellValue = saleValue(context.state.inventory.items);
+    final sellValue = context.state.saleValueOf(context.state.inventory.items);
     final state = context.state;
     final inventoryUsed = state.inventoryUsed;
     final inventoryCapacity = state.inventoryCapacity;
@@ -708,7 +708,9 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
     final itemData = widget.stack.item;
     final isLocked = context.state.bankTabs.isLocked(itemData.id);
     final sellCountInt = _sellCount.round();
-    final totalSaleValue = itemData.sellsFor * sellCountInt;
+    final totalSaleValue = context.state.salePrice(
+      ItemStack(itemData, count: sellCountInt),
+    );
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -763,7 +765,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
             const SizedBox(height: 8),
             CurrencyDisplay(
               currency: itemData.sellsForCurrency,
-              amount: itemData.sellsFor,
+              amount: context.state.salePrice(ItemStack(itemData, count: 1)),
             ),
             ItemHistory(itemId: itemData.id),
             // Show Claim button for mastery tokens
@@ -1620,7 +1622,8 @@ class _SellConfirmationDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final grandTotal = saleValue(stacks);
+    final state = context.state;
+    final grandTotal = state.saleValueOf(stacks);
 
     return AlertDialog(
       title: const Text('Confirm Sale'),
@@ -1643,8 +1646,10 @@ class _SellConfirmationDialog extends StatelessWidget {
                 itemCount: stacks.length,
                 itemBuilder: (context, index) {
                   final stack = stacks[index];
-                  final unitPrice = stack.item.sellsFor;
-                  final lineTotal = stack.sellsFor;
+                  final unitPrice = state.salePrice(
+                    ItemStack(stack.item, count: 1),
+                  );
+                  final lineTotal = state.salePrice(stack);
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
