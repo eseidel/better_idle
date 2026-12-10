@@ -14,6 +14,7 @@ class ResumeTarget {
     required this.name,
     required this.skill,
     required this.start,
+    this.run,
   });
 
   factory ResumeTarget._action(Action action) {
@@ -84,6 +85,7 @@ class ResumeTarget {
           key: ('dungeon', dungeon.id),
           name: dungeon.name,
           skill: Skill.attack,
+          run: dungeon,
           start: () => StartDungeonAction(dungeon: dungeon),
         );
       case SequenceCombatContext(
@@ -96,6 +98,7 @@ class ResumeTarget {
           key: ('stronghold', stronghold.id, strongholdTier),
           name: stronghold.name,
           skill: Skill.attack,
+          run: stronghold,
           start: () => StartStrongholdAction(
             stronghold: stronghold,
             tier: strongholdTier,
@@ -115,6 +118,9 @@ class ResumeTarget {
 
   /// The skill whose icon the button shows (Attack for combat).
   final Skill skill;
+
+  /// The dungeon or stronghold, when this is a run through one.
+  final CombatZone? run;
 
   /// The action that starts it again, with the same checks and messages as
   /// starting it from its own page.
