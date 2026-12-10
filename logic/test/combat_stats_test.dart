@@ -151,17 +151,82 @@ void main() {
   });
 
   group('MonsterCombatStats', () {
-    test('fromAction computes stats from monster levels', () {
-      // Find a combat action (monster)
-      final monster = testRegistries.allActions
-          .whereType<CombatAction>()
-          .firstWhere((a) => a.name == 'Plant');
-
+    test('Stone Snake uses its real levels, equipment and spell', () {
+      final monster = testRegistries.combatAction('Stone Snake');
       final stats = MonsterCombatStats.fromAction(monster);
 
-      expect(stats.maxHit, greaterThan(0));
-      expect(stats.accuracy, greaterThan(0));
-      expect(stats.meleeEvasion, greaterThan(0));
+      // Magic 75, Fire Strike (maxHit 9.5), magicDamageBonus -9:
+      // floor(10 * 9.5 * 0.91 * (1 + 76/200)) = floor(119.30) = 119
+      expect(stats.maxHit, 119);
+      // (Magic 75 + 9) * (magicAttackBonus 30 + 64)
+      expect(stats.accuracy, 84 * 94);
+      // (Defence 60 + 9) * 64
+      expect(stats.meleeEvasion, 69 * 64);
+      // floor(60 * 0.3 + 75 * 0.7) = 70; (70 + 9) * (magicDefenceBonus 40 + 64)
+      expect(stats.magicEvasion, 79 * 104);
+      expect(stats.attackSpeed, 3.0);
+    });
+
+    test('monster damageReduction comes from its equipment stats', () {
+      final armored = testRegistries.combat.monsters.firstWhere(
+        (m) =>
+            m.equipmentStats.valueOf(EquipmentStatModifier.flatResistance) > 0,
+      );
+      final resistance = armored.equipmentStats.valueOf(
+        EquipmentStatModifier.flatResistance,
+      );
+      expect(
+        MonsterCombatStats.fromAction(armored).damageReduction,
+        closeTo(resistance / 100, 1e-9),
+      );
+    });
+  });
+
+  group('monster damage reduction in combat', () {
+    int damageDealtTo(Map<String, int> monsterEquipment) {
+      final monster = CombatAction(
+        id: ActionId.test(Skill.combat, 'Dummy'),
+        name: 'Dummy',
+        levels: const MonsterLevels(
+          hitpoints: 10000,
+          attack: 1,
+          strength: 1,
+          defense: 1,
+          ranged: 1,
+          magic: 1,
+        ),
+        attackType: AttackType.melee,
+        attackSpeed: 2.4,
+        lootChance: 0,
+        minGpDrop: 0,
+        maxGpDrop: 0,
+        equipmentStats: EquipmentStats(monsterEquipment),
+      );
+      final registries = Registries.test(
+        actions: [monster],
+        combat: CombatRegistry.test([monster]),
+      );
+      final state = GlobalState.test(
+        registries,
+        skillStates: const {
+          Skill.attack: SkillState(xp: 13034431, masteryPoolXp: 0),
+          Skill.strength: SkillState(xp: 13034431, masteryPoolXp: 0),
+          Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+        },
+      ).startAction(monster, random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 300, random: Random(7));
+      final hp = builder.state.actionState(monster.id).combat!.monsterHp;
+      return monster.maxHp - hp;
+    }
+
+    test("player hits are reduced by the monster's damage reduction", () {
+      final unarmored = damageDealtTo(const {});
+      final armored = damageDealtTo(const {'damageReduction': 50});
+      expect(unarmored, greaterThan(0));
+      expect(armored, greaterThan(0));
+      // Same seed, so the same hits land; each is floor(damage * 0.5).
+      expect(armored, lessThanOrEqualTo(unarmored ~/ 2));
     });
   });
 

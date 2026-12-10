@@ -45,6 +45,7 @@ class MelvorData {
     final slayerTaskCategories = <SlayerTaskCategory>[];
     final bankSortEntries = <DisplayOrderEntry>[];
     final equipmentSlots = <EquipmentSlotDef>[];
+    final attackSpellMaxHits = <MelvorId, double>{};
 
     // Step 1: Collect items and skill data entries (preserving namespace)
     for (final json in dataFiles) {
@@ -72,6 +73,11 @@ class MelvorData {
             .putIfAbsent(skillId, () => [])
             .add(SkillDataEntry(namespace, skillContent));
       }
+
+      // Attack spell max hits, needed to compute magic monsters' max hit.
+      attackSpellMaxHits.addAll(
+        parseAttackSpellMaxHits(json, namespace: namespace),
+      );
 
       // Combat areas (not skill-based)
       combatAreas.addAll(parseCombatAreas(json, namespace: namespace));
@@ -173,7 +179,13 @@ class MelvorData {
     final monsters = <CombatAction>[];
     for (final json in dataFiles) {
       final namespace = json['namespace'] as String;
-      monsters.addAll(parseCombatActions(json, namespace: namespace));
+      monsters.addAll(
+        parseCombatActions(
+          json,
+          namespace: namespace,
+          attackSpellMaxHits: attackSpellMaxHits,
+        ),
+      );
     }
     _combatAreas = CombatAreaRegistry(combatAreas);
     _dungeons = DungeonRegistry(dungeons);
@@ -869,9 +881,27 @@ ThievingRegistry parseThieving(List<SkillDataEntry>? entries) {
   return ThievingRegistry(actions: actions, areas: areas);
 }
 
+/// Parses each attack spell's base max hit, keyed by spell ID.
+Map<MelvorId, double> parseAttackSpellMaxHits(
+  Map<String, dynamic> json, {
+  required String namespace,
+}) {
+  final data = json['data'] as Map<String, dynamic>?;
+  final spells = data?['attackSpells'] as List<dynamic>? ?? [];
+  return {
+    for (final spell in spells.cast<Map<String, dynamic>>())
+      MelvorId.fromJsonWithNamespace(
+        spell['id'] as String,
+        defaultNamespace: namespace,
+      ): (spell['maxHit'] as num)
+          .toDouble(),
+  };
+}
+
 List<CombatAction> parseCombatActions(
   Map<String, dynamic> json, {
   required String namespace,
+  Map<MelvorId, double> attackSpellMaxHits = const {},
 }) {
   final data = json['data'] as Map<String, dynamic>?;
   if (data == null) {
@@ -882,8 +912,11 @@ List<CombatAction> parseCombatActions(
   return monsters
       .map((monsterJson) => monsterJson as Map<String, dynamic>)
       .map(
-        (monsterJson) =>
-            CombatAction.fromJson(monsterJson, namespace: namespace),
+        (monsterJson) => CombatAction.fromJson(
+          monsterJson,
+          namespace: namespace,
+          attackSpellMaxHits: attackSpellMaxHits,
+        ),
       )
       .toList();
 }

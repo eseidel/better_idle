@@ -1022,9 +1022,7 @@ class _MonsterCard extends StatelessWidget {
           ticksRemaining: combatState?.monsterAttackTicksRemaining,
           totalTicks: isInCombat
               ? ticksFromDuration(
-                  Duration(
-                    milliseconds: (action.stats.attackSpeed * 1000).round(),
-                  ),
+                  Duration(milliseconds: (action.attackSpeed * 1000).round()),
                 )
               : null,
           animate: state.isMonsterActive,
@@ -1050,8 +1048,8 @@ class _MonsterCard extends StatelessWidget {
                 label: 'Damage Type',
                 value: attackTypeName,
               ),
-              _StatRow(label: 'Minimum Hit', value: '${action.stats.minHit}'),
-              _StatRow(label: 'Maximum Hit', value: '${action.stats.maxHit}'),
+              _StatRow(label: 'Minimum Hit', value: '${monsterStats.minHit}'),
+              _StatRow(label: 'Maximum Hit', value: '${monsterStats.maxHit}'),
               _StatRow(
                 label: 'Chance to Hit',
                 value: '${(monsterHitChance * 100).toStringAsFixed(1)}%',
@@ -1060,10 +1058,7 @@ class _MonsterCard extends StatelessWidget {
                 label: 'Accuracy Rating',
                 value: '${monsterStats.accuracy}',
               ),
-              _StatRow(
-                label: 'Attack Speed',
-                value: '${action.stats.attackSpeed}s',
-              ),
+              _StatRow(label: 'Attack Speed', value: '${action.attackSpeed}s'),
             ],
           ),
         ),

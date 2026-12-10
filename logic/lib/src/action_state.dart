@@ -47,7 +47,7 @@ class CombatActionState {
     required Tick spawnTicks,
   }) {
     final playerAttackTicks = secondsToTicks(playerStats.attackSpeed);
-    final monsterAttackTicks = secondsToTicks(action.stats.attackSpeed);
+    final monsterAttackTicks = secondsToTicks(action.attackSpeed);
     return CombatActionState(
       monsterId: action.id,
       monsterHp: 0,
@@ -68,7 +68,7 @@ class CombatActionState {
     required Tick spawnTicks,
   }) {
     final playerAttackTicks = secondsToTicks(playerStats.attackSpeed);
-    final monsterAttackTicks = secondsToTicks(firstMonster.stats.attackSpeed);
+    final monsterAttackTicks = secondsToTicks(firstMonster.attackSpeed);
     return CombatActionState(
       monsterId: firstMonster.id,
       monsterHp: 0,

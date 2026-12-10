@@ -148,11 +148,18 @@ class CombatAction extends Action {
     this.canSlayer = true,
     this.isBoss = false,
     this.ignoreCompletion = false,
+    this.equipmentStats = EquipmentStats.empty,
+    this.attackSpellMaxHit,
   }) : super(skill: Skill.attack);
 
+  /// Parses a monster from Melvor JSON.
+  ///
+  /// [attackSpellMaxHits] maps attack spell IDs to their base max hit, used
+  /// to resolve the monster's `selectedSpell` for magic attacks.
   factory CombatAction.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
+    Map<MelvorId, double> attackSpellMaxHits = const {},
   }) {
     final levels = MonsterLevels.fromJson(
       json['levels'] as Map<String, dynamic>,
@@ -213,6 +220,13 @@ class CombatAction extends Action {
       json['id'] as String,
       defaultNamespace: namespace,
     );
+    final selectedSpell = json['selectedSpell'] as String?;
+    final attackSpellMaxHit = selectedSpell == null
+        ? null
+        : attackSpellMaxHits[MelvorId.fromJsonWithNamespace(
+            selectedSpell,
+            defaultNamespace: namespace,
+          )];
     return CombatAction(
       id: ActionId(Skill.combat.id, localId),
       name: json['name'] as String,
@@ -228,6 +242,10 @@ class CombatAction extends Action {
       canSlayer: json['canSlayer'] as bool? ?? true,
       isBoss: json['isBoss'] as bool? ?? false,
       ignoreCompletion: json['ignoreCompletion'] as bool? ?? false,
+      equipmentStats: EquipmentStats.fromJson(
+        json['equipmentStats'] as List<dynamic>?,
+      ),
+      attackSpellMaxHit: attackSpellMaxHit,
     );
   }
 
@@ -267,41 +285,19 @@ class CombatAction extends Action {
   /// Whether this monster is left out of the monster log and completion.
   final bool ignoreCompletion;
 
+  /// The monster's equipment stats (attack/defence/strength bonuses and
+  /// damage reduction), which feed its combat stat formulas.
+  final EquipmentStats equipmentStats;
+
+  /// Base max hit of the monster's selected attack spell, used when it
+  /// attacks with magic. Null if it has no known spell.
+  final double? attackSpellMaxHit;
+
   /// The monster's max HP (hitpoints level * 10 in Melvor).
   int get maxHp => levels.hitpoints * 10;
 
   /// The monster's combat level.
   int get combatLevel => levels.combatLevel;
-
-  /// Calculate monster stats for combat.
-  /// This is a simplified calculation - full Melvor has more complex formulas.
-  // TODO(eseidel): Add more complete formulas.
-  Stats get stats {
-    // Calculate max hit based on attack type and levels.
-    // Simplified formula: strength-based for melee, ranged/magic for others.
-    final effectiveLevel = switch (attackType) {
-      AttackType.melee => levels.strength,
-      AttackType.ranged => levels.ranged,
-      AttackType.magic => levels.magic,
-      AttackType.random => [
-        levels.strength,
-        levels.ranged,
-        levels.magic,
-      ].reduce((a, b) => a > b ? a : b),
-    };
-
-    // Simplified max hit calculation.
-    // In Melvor, max hit = floor(0.5 + effectiveLevel * (1 + strengthBonus/64))
-    // We'll use a simpler formula for now.
-    final maxHit = (effectiveLevel * 1.3).round().clamp(1, 9999);
-
-    return Stats(
-      minHit: 0,
-      maxHit: maxHit,
-      damageReduction: 0, // Monsters don't have damage reduction in base game
-      attackSpeed: attackSpeed,
-    );
-  }
 
   /// Roll a random GP drop between minGpDrop and maxGpDrop (inclusive).
   int rollGpDrop(Random random) {
