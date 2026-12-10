@@ -410,6 +410,53 @@ void main() {
       final newState = state.eatSelectedFood(Random(0));
 
       expect(newState, isNull);
+      expect(state.canEatFood, isFalse);
+    });
+
+    // Melvor Player.eatFood: an empty selected slot switches to the first
+    // slot with food when autoSwapFoodUnlocked and enableAutoSwapFood.
+    group('with the selected slot empty', () {
+      GlobalState emptySelected({
+        bool purchased = true,
+        bool settingOn = true,
+      }) => GlobalState.test(
+        testRegistries,
+        equipment: Equipment(
+          foodSlots: [null, ItemStack(shrimp, count: 5), null],
+          selectedFoodSlot: 0,
+        ),
+        health: const HealthState(lostHp: 50),
+        shop: purchased
+            ? const ShopState.empty().withPurchase(
+                const MelvorId('melvorD:AutoSwapFood'),
+              )
+            : const ShopState.empty(),
+        settings: const GameplaySettings().withValue(
+          GameplaySetting.autoSwapFood,
+          value: settingOn,
+        ),
+      );
+
+      test('eats from the next slot with Auto Swap Food', () {
+        final state = emptySelected();
+        expect(state.canEatFood, isTrue);
+        final eaten = state.eatSelectedFood(Random(0))!;
+        expect(eaten.equipment.selectedFoodSlot, 1);
+        expect(eaten.equipment.foodSlots[1]?.count, 4);
+        expect(eaten.health.lostHp, lessThan(50));
+      });
+
+      test('does nothing without the purchase', () {
+        final state = emptySelected(purchased: false);
+        expect(state.canEatFood, isFalse);
+        expect(state.eatSelectedFood(Random(0)), isNull);
+      });
+
+      test('does nothing with the setting off', () {
+        final state = emptySelected(settingOn: false);
+        expect(state.canEatFood, isFalse);
+        expect(state.eatSelectedFood(Random(0)), isNull);
+      });
     });
 
     test('returns null when player is at full health', () {

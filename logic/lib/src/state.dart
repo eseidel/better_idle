@@ -5585,10 +5585,31 @@ class GlobalState {
     return copyWith(inventory: newInventory, equipment: newEquipment);
   }
 
+  /// Whether eating may switch from an empty selected food slot to the
+  /// next one with food: the Auto Swap Food upgrade
+  /// (`autoSwapFoodUnlocked`) with its setting on (Melvor
+  /// `enableAutoSwapFood`).
+  bool canAutoSwapFood(ModifierAccessors modifiers) =>
+      modifiers.autoSwapFoodUnlocked > 0 &&
+      settings[GameplaySetting.autoSwapFood];
+
+  /// Whether the eat button would eat: the player is hurt and has food
+  /// selected or, with [canAutoSwapFood], food in another slot.
+  bool get canEatFood {
+    if (health.isFullHealth) return false;
+    if (equipment.selectedFood != null) return true;
+    if (equipment.nextNonEmptyFoodSlot == null) return false;
+    return canAutoSwapFood(
+      createGlobalModifierProvider(conditionContext: ConditionContext.empty),
+    );
+  }
+
   /// Eats the currently selected food, healing the player (the eat
-  /// button). [random] rolls food preservation and the Combat potion's
+  /// button). When the selected slot is empty and [canAutoSwapFood],
+  /// first selects the next slot with food, as Melvor's `Player.eatFood`
+  /// does. [random] rolls food preservation and the Combat potion's
   /// FoodEaten charge, as auto-eat does.
-  /// Returns null if no food is selected or player is at full health.
+  /// Returns null if there is no food to eat or player is at full health.
   GlobalState? eatSelectedFood(Random random) {
     // Melvor's Player.eatFood does nothing at full health.
     if (health.isFullHealth) return null;
@@ -5596,6 +5617,7 @@ class GlobalState {
     final modifiers = createGlobalModifierProvider(
       conditionContext: ConditionContext.empty,
     );
+    if (!builder.selectFoodToEat(modifiers)) return null;
     if (!builder.eatSelectedFood(modifiers, random: random)) return null;
     return builder.build();
   }

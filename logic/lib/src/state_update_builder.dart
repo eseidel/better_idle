@@ -958,28 +958,12 @@ class StateUpdateBuilder {
     // Calculate efficiency
     final efficiency = modifiers.autoEatEfficiency;
 
-    final canAutoSwap =
-        modifiers.autoSwapFoodUnlocked > 0 &&
-        _state.settings[GameplaySetting.autoSwapFood];
-
     var foodConsumed = 0;
     // Player.autoEat: each eat takes as many bites of the selected food as
     // reach the target, and swaps to the next slot when it runs out.
     while (_state.playerHp < targetHp) {
-      var food = _state.equipment.selectedFood;
-
-      // If current slot is empty, try auto-swap to next non-empty slot.
-      if (food == null && canAutoSwap) {
-        final nextSlot = _state.equipment.nextNonEmptyFoodSlot;
-        if (nextSlot != null) {
-          _state = _state.copyWith(
-            equipment: _state.equipment.copyWith(selectedFoodSlot: nextSlot),
-          );
-          food = _state.equipment.selectedFood;
-        }
-      }
-
-      if (food == null) break;
+      if (!selectFoodToEat(modifiers)) break;
+      final food = _state.equipment.selectedFood!;
 
       final heal = foodHealAmount(
         food.item,
@@ -1006,6 +990,23 @@ class StateUpdateBuilder {
     }
 
     return foodConsumed;
+  }
+
+  /// Makes sure a food is selected before eating: when the selected slot
+  /// is empty and [GlobalState.canAutoSwapFood], selects the next slot
+  /// holding food (Melvor `Player.eatFood` and `Player.autoEat`).
+  ///
+  /// Returns whether a food is selected afterwards.
+  bool selectFoodToEat(ModifierAccessors modifiers) {
+    final equipment = _state.equipment;
+    if (equipment.selectedFood != null) return true;
+    if (!_state.canAutoSwapFood(modifiers)) return false;
+    final nextSlot = equipment.nextNonEmptyFoodSlot;
+    if (nextSlot == null) return false;
+    _state = _state.copyWith(
+      equipment: equipment.copyWith(selectedFoodSlot: nextSlot),
+    );
+    return true;
   }
 
   /// Eats [quantity] of the selected food at once, as the eat button (one)

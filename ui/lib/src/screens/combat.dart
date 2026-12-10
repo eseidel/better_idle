@@ -1047,9 +1047,6 @@ class _PlayerStatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final selectedFood = equipment.selectedFood;
-    final canEat = selectedFood != null && playerHp < maxPlayerHp;
-
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1094,7 +1091,7 @@ class _PlayerStatsCard extends StatelessWidget {
             const SizedBox(height: 12),
             const EquipmentSetSelector(),
             // Compact food selector
-            CompactFoodSelector(equipment: equipment, canEat: canEat),
+            CompactFoodSelector(equipment: equipment),
           ],
         ),
       ),

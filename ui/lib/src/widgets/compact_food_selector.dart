@@ -9,19 +9,16 @@ import 'package:ui/src/widgets/style.dart';
 /// The player's selected food with eat, cycle, unequip and equip-from-bank
 /// controls, so food never needs a trip to the bank.
 class CompactFoodSelector extends StatelessWidget {
-  const CompactFoodSelector({
-    required this.equipment,
-    required this.canEat,
-    super.key,
-  });
+  const CompactFoodSelector({required this.equipment, super.key});
 
   final Equipment equipment;
-  final bool canEat;
 
   @override
   Widget build(BuildContext context) {
     final selectedSlot = equipment.selectedFoodSlot;
     final selectedFood = equipment.selectedFood;
+    // With Auto Swap Food an empty selected slot still eats the next food.
+    final canEat = context.state.canEatFood;
 
     // Find previous/next slots with food for navigation
     int? findPrevSlot() {
