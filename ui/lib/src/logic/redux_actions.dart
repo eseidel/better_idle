@@ -431,9 +431,22 @@ class EquipFoodAction extends ReduxAction<GlobalState> {
   final int count;
 
   @override
-  GlobalState reduce() {
+  GlobalState? reduce() {
+    if (_equipmentLocked(state)) return null;
     return state.equipFood(ItemStack(item, count: count));
   }
+}
+
+/// Toasts and returns true if equipment can't be changed right now (e.g.
+/// mid-dungeon), so the caller drops the change.
+bool _equipmentLocked(GlobalState state) =>
+    _rejected(state.equipmentLockReason);
+
+/// Toasts [error] and returns true if there is one.
+bool _rejected(String? error) {
+  if (error == null) return false;
+  toastService.showError(error);
+  return true;
 }
 
 /// Eats the currently selected food to heal.
@@ -450,7 +463,8 @@ class SelectFoodSlotAction extends ReduxAction<GlobalState> {
   final int slotIndex;
 
   @override
-  GlobalState reduce() {
+  GlobalState? reduce() {
+    if (_equipmentLocked(state)) return null;
     return state.selectFoodSlot(slotIndex);
   }
 }
@@ -464,6 +478,7 @@ class UnequipFoodAction extends ReduxAction<GlobalState> {
   GlobalState? reduce() {
     final food = state.equipment.foodSlots[slotIndex];
     if (food == null) return null;
+    if (_equipmentLocked(state)) return null;
     if (!state.inventory.canAdd(food.item, capacity: state.inventoryCapacity)) {
       return null;
     }
@@ -603,14 +618,8 @@ class EquipGearAction extends ReduxAction<GlobalState> {
 
   @override
   GlobalState? reduce() {
-    // Check if swapping out a slayer-area-required item.
-    final currentInSlot = state.equipment.gearInSlot(slot);
-    if (currentInSlot != null && currentInSlot != item) {
-      final error = state.slayerAreaGearChangeError(currentInSlot);
-      if (error != null) {
-        toastService.showError(error);
-        return null;
-      }
+    if (_rejected(state.gearSlotChangeError(slot, replacement: item))) {
+      return null;
     }
     return state.equipGear(item, slot);
   }
@@ -628,6 +637,7 @@ class QuickEquipAction extends ReduxAction<GlobalState> {
     final item = stack.item;
 
     if (item.isConsumable) {
+      if (_equipmentLocked(state)) return null;
       if (!state.equipment.canEquipFood(item)) {
         toastService.showError('All food slots are full');
         return null;
@@ -641,14 +651,8 @@ class QuickEquipAction extends ReduxAction<GlobalState> {
         return null;
       }
       final slot = item.validSlots.first;
-      // Check slayer area restriction on the item being swapped out.
-      final currentInSlot = state.equipment.gearInSlot(slot);
-      if (currentInSlot != null && currentInSlot != item) {
-        final error = state.slayerAreaGearChangeError(currentInSlot);
-        if (error != null) {
-          toastService.showError(error);
-          return null;
-        }
+      if (_rejected(state.gearSlotChangeError(slot, replacement: item))) {
+        return null;
       }
       return state.equipGear(item, slot);
     }
@@ -664,14 +668,8 @@ class UnequipGearAction extends ReduxAction<GlobalState> {
 
   @override
   GlobalState? reduce() {
-    final item = state.equipment.gearInSlot(slot);
-    if (item != null) {
-      final error = state.slayerAreaGearChangeError(item);
-      if (error != null) {
-        toastService.showError(error);
-        return null;
-      }
-    }
+    if (state.equipment.gearInSlot(slot) == null) return null;
+    if (_rejected(state.gearSlotChangeError(slot))) return null;
     return state.unequipGear(slot);
   }
 }
@@ -683,11 +681,7 @@ class SwitchEquipmentSetAction extends ReduxAction<GlobalState> {
 
   @override
   GlobalState? reduce() {
-    final error = state.equipmentSetSwitchError(index);
-    if (error != null) {
-      toastService.showError(error);
-      return null;
-    }
+    if (_rejected(state.equipmentSetSwitchError(index))) return null;
     return state.switchEquipmentSet(index);
   }
 }
