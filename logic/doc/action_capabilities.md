@@ -163,9 +163,10 @@ consume runes). The recipe is non-nullable so the solver's inner loops read
   transient.
 - **`ActiveActivity` holds everything in flight and nothing remembered.**
   Combat's HP and timers live only on `CombatActivity`; the dungeon index only
-  on its `SequenceCombatContext`. `CombatActionState` and
-  `updateCombatState`'s dual write are deleted, and readers of
-  `actionState(id).combat` read the activity.
+  on its `SequenceCombatContext`. The tick loop, HP regen, next-event scan
+  and combat screen read and write `CombatActivity.progress` (through
+  `GlobalState.combatProgress` and `StateUpdateBuilder.updateCombatProgress`)
+  and its `context`; no other copy of either exists.
 - **Activities do not copy remembered choices.** The recipe is read from
   `ActionState` when needed, so changing it mid-action has one effect.
 
@@ -190,18 +191,19 @@ stage waits for open combat PRs to land.
    implements `Masterable` with its own `growthInterval`; `canBeActiveAction`
    and the borrowed duration are deleted; `actionsForSkill` no longer needs a
    filter. Behavior-preserving because nothing performable ever saw a crop.
-5. **Combat state on the activity only.** Delete `ActionState.combat` and
-   `CombatActionState`; the tick loop, HP regen, next-event scan and combat
-   screen read `CombatActivity.progress`/`context`. The activity is already
-   serialized with all of it, so in-flight combat survives a save round trip;
-   the stale per-monster copies simply stop being written. No migration.
+5. ~~**Combat state on the activity only.**~~ Landed in #349. Delete
+   `ActionState.combat` and `CombatActionState`; the tick loop, HP regen,
+   next-event scan and combat screen read `CombatActivity.progress`/`context`.
+   The activity is already serialized with all of it, so in-flight combat
+   survives a save round trip; the stale per-monster copies simply stop
+   being written. No migration.
    Landed by keeping `CombatActionState` as an unpersisted view built from
    the activity (`GlobalState.combatState`), so the combat tick code did
    not move while the combat lane is editing it.
-5b. **Fold `CombatActionState` away.** The tick loop reads and writes
-   `CombatProgressState` and the context directly; the view's
-   `dungeonId`/`dungeonMonsterIndex` duplicates of the context go. Wait
-   for combat work in `consume_ticks.dart` to settle.
+5b. ~~**Fold `CombatActionState` away.**~~ Landed for #350. The tick
+   loop reads and writes `CombatProgressState` and the context directly; the
+   view, its `dungeonId`/`dungeonMonsterIndex` duplicates of the context and
+   `updateCombatState`'s monster-id check are gone.
 6. ~~**Extract `Recipe`**~~ (see above).
 
 No stage needs a save migration. Stages 2 and 5 drop keys that are either

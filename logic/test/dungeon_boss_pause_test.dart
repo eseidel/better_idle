@@ -72,22 +72,22 @@ void main() {
   test('a boss spawns paused and no fight happens while paused', () {
     final boss = monster(monstersOf(mist)[firstBossIndex]);
     final paused = run(aboutToSpawn(mist, firstBossIndex), 1);
-    final combat = paused.combatState!;
+    final combat = paused.combatProgress!;
     expect(combat.paused, isTrue);
     expect(combat.isSpawning, isFalse);
     expect(combat.monsterHp, paused.enemyMaxHitpoints(boss));
 
     // An hour later the boss is untouched and the player unhurt.
     final later = run(paused, 36000);
-    expect(later.combatState!.paused, isTrue);
-    expect(later.combatState!.monsterHp, combat.monsterHp);
+    expect(later.combatProgress!.paused, isTrue);
+    expect(later.combatProgress!.monsterHp, combat.monsterHp);
     expect(later.health.lostHp, paused.health.lostHp);
   });
 
   test('the pause survives a save', () {
     final paused = run(aboutToSpawn(mist, firstBossIndex), 1);
     final restored = GlobalState.fromJson(testRegistries, paused.toJson());
-    expect(restored.combatState!.paused, isTrue);
+    expect(restored.combatProgress!.paused, isTrue);
   });
 
   test('resumeDungeon starts the fight', () {
@@ -95,12 +95,12 @@ void main() {
     final builder = StateUpdateBuilder(paused);
     resumeDungeon(builder, Random(0));
     final resumed = builder.build();
-    expect(resumed.combatState!.paused, isFalse);
+    expect(resumed.combatProgress!.paused, isFalse);
 
     // Now the fight runs: someone takes damage.
     final later = run(resumed, 600);
     final bossHurt =
-        later.combatState?.monsterHp != resumed.combatState!.monsterHp;
+        later.combatProgress?.monsterHp != resumed.combatProgress!.monsterHp;
     expect(bossHurt || later.health.lostHp > 0, isTrue);
   });
 
@@ -108,12 +108,12 @@ void main() {
     final state = aboutToSpawn(mist, firstBossIndex);
     final builder = StateUpdateBuilder(state);
     resumeDungeon(builder, Random(0));
-    expect(builder.build().combatState!.isSpawning, isTrue);
+    expect(builder.build().combatProgress!.isSpawning, isTrue);
   });
 
   test('non-boss monsters in Into the Mist start fighting at once', () {
     final spawned = run(aboutToSpawn(mist, 0), 1);
-    expect(spawned.combatState!.paused, isFalse);
+    expect(spawned.combatProgress!.paused, isFalse);
   });
 
   test('bosses in other dungeons start fighting at once', () {
@@ -123,6 +123,6 @@ void main() {
     final last = other.monsterIds.length - 1;
     expect(monster(monstersOf(other)[last]).isBoss, isTrue);
     final spawned = run(aboutToSpawn(other, last), 1);
-    expect(spawned.combatState!.paused, isFalse);
+    expect(spawned.combatProgress!.paused, isFalse);
   });
 }

@@ -428,12 +428,8 @@ List<BackgroundTickConsumer> _getBackgroundActions(
 /// slayer task) apply too.
 HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
   final attackType = state.attackStyle.combatType;
-  final combatState = state.combatState;
-  final inFight =
-      state.activeActivity is CombatActivity &&
-      activeActionId != null &&
-      combatState != null;
-  if (!inFight) {
+  final activity = state.activeActivity;
+  if (activity is! CombatActivity || activeActionId == null) {
     final modifiers = state.createGlobalModifierProvider(
       conditionContext: ConditionContext.empty,
     );
@@ -456,12 +452,13 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     );
   }
 
+  final combat = activity.progress;
   final action = state.registries.combat.monsterById(
-    combatState.monsterId.localId,
+    activity.context.currentMonsterId,
   );
   final conditionContext = state.buildCombatConditionContext(
     enemyAction: action,
-    enemyCurrentHp: combatState.monsterHp,
+    enemyCurrentHp: combat.monsterHp,
   );
   final modifiers = state.createCombatModifierProvider(
     conditionContext: conditionContext,
@@ -472,7 +469,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     EffectContributions.none,
     areaPassives: state.enemyAreaPassives(action),
     fromPlayer: state.enemyModifiers(conditionContext),
-    rolled: combatState.rolledAttackType,
+    rolled: combat.rolledAttackType,
   );
 
   return HpRegenParams.fromModifiers(
@@ -481,7 +478,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     maxHit: pStats.maxHit,
     // Only while the monster is up (Melvor's fightInProgress).
     enemyHasMoreEvasion:
-        combatState.spawnTicksRemaining == null &&
+        combat.spawnTicksRemaining == null &&
         pStats.averageEvasion < mStats.averageEvasion,
     isFightingSlayerTask: conditionContext.isFightingSlayerTask,
   );
@@ -2611,9 +2608,8 @@ bool _pausesBeforeFight(GlobalState state, CombatAction monster) {
 /// both sides' start-of-fight effects.
 void _startFight(
   StateUpdateBuilder builder,
-  ActionId activeActionId,
   CombatAction monster,
-  CombatActionState combat,
+  CombatProgressState combat,
   Random random,
 ) {
   final spawnHp = builder.state.enemyMaxHitpoints(monster);
@@ -2633,15 +2629,11 @@ void _startFight(
     rolledAttackType: rolledAttackType,
   );
   final monsterHp = round.startFight(spawnHp);
-  builder.updateCombatState(
-    activeActionId,
-    CombatActionState(
-      monsterId: monster.id,
+  builder.updateCombatProgress(
+    CombatProgressState(
       monsterHp: monsterHp,
       playerAttackTicksRemaining: secondsToTicks(pStats.attackSpeed),
       monsterAttackTicksRemaining: secondsToTicks(monster.attackSpeed),
-      dungeonId: combat.dungeonId,
-      dungeonMonsterIndex: combat.dungeonMonsterIndex,
       effects: round.battle.state,
       rolledAttackType: rolledAttackType,
       // Enemy.setStatsFromMonster starts the regen timer as it spawns.
@@ -2655,11 +2647,11 @@ void _startFight(
 /// Resumes a dungeon paused before a boss: the fight starts (Melvor:
 /// `CombatManager.resumeDungeon`). Does nothing unless the fight is paused.
 void resumeDungeon(StateUpdateBuilder builder, Random random) {
-  final combat = builder.state.combatState;
+  final combat = builder.state.combatProgress;
   final actionId = builder.state.currentActionId;
   if (combat == null || !combat.paused || actionId == null) return;
   final monster = builder.registries.actionById(actionId) as CombatAction;
-  _startFight(builder, actionId, monster, combat, random);
+  _startFight(builder, monster, combat, random);
 }
 
 /// Processes one iteration of a CombatAction foreground.
@@ -2675,13 +2667,13 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     return (ForegroundResult.stopped, 0);
   }
 
-  final combatState = builder.state.combatState;
-  if (combatState == null) {
+  final combatProgress = builder.state.combatProgress;
+  if (combatProgress == null) {
     return (ForegroundResult.stopped, 0);
   }
 
   final remainingTicks = ticksAvailable;
-  var currentCombat = combatState;
+  var currentCombat = combatProgress;
   var health = builder.state.health;
 
   // A boss waiting for the player to resume the dungeon: time passes, the
@@ -2693,23 +2685,19 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
   if (spawnTicks != null) {
     if (remainingTicks >= spawnTicks) {
       if (_pausesBeforeFight(builder.state, action)) {
-        builder.updateCombatState(
-          activeActionId,
-          CombatActionState(
-            monsterId: action.id,
+        builder.updateCombatProgress(
+          CombatProgressState(
             monsterHp: builder.state.enemyMaxHitpoints(action),
             playerAttackTicksRemaining:
                 currentCombat.playerAttackTicksRemaining,
             monsterAttackTicksRemaining:
                 currentCombat.monsterAttackTicksRemaining,
-            dungeonId: currentCombat.dungeonId,
-            dungeonMonsterIndex: currentCombat.dungeonMonsterIndex,
             effects: currentCombat.effects,
             paused: true,
           ),
         );
       } else {
-        _startFight(builder, activeActionId, action, currentCombat, random);
+        _startFight(builder, action, currentCombat, random);
       }
       return (ForegroundResult.continued, spawnTicks);
     } else {
@@ -2717,7 +2705,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       currentCombat = currentCombat.copyWith(
         spawnTicksRemaining: spawnTicks - remainingTicks,
       );
-      builder.updateCombatState(activeActionId, currentCombat);
+      builder.updateCombatProgress(currentCombat);
       return (ForegroundResult.continued, remainingTicks);
     }
   }
@@ -2754,7 +2742,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         .withSummonAttackTicks(
           summonTicks == null ? null : summonTicks - remainingTicks,
         );
-    builder.updateCombatState(activeActionId, currentCombat);
+    builder.updateCombatProgress(currentCombat);
     return (ForegroundResult.continued, remainingTicks);
   }
 
@@ -3242,18 +3230,16 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       final spawnTicks = calculateMonsterSpawnTicks(
         modifiers.flatMonsterRespawnInterval,
       );
-      currentCombat = CombatActionState(
-        monsterId: nextMonster.id,
-        monsterHp: 0,
-        playerAttackTicksRemaining: resetPlayerTicks,
-        monsterAttackTicksRemaining: fullMonsterAttackTicks,
-        spawnTicksRemaining: spawnTicks,
-        dungeonId: nextContext.sequenceId,
-        dungeonMonsterIndex: nextContext.currentMonsterIndex,
-        effects: carriedEffects,
-      );
       // Update to the next monster's combat state
-      builder.updateCombatState(nextMonster.id, currentCombat);
+      builder.updateCombatProgress(
+        CombatProgressState(
+          monsterHp: 0,
+          playerAttackTicksRemaining: resetPlayerTicks,
+          monsterAttackTicksRemaining: fullMonsterAttackTicks,
+          spawnTicksRemaining: spawnTicks,
+          effects: carriedEffects,
+        ),
+      );
       return (ForegroundResult.continued, ticksConsumed);
     }
 
@@ -3352,7 +3338,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       effects: carriedEffects,
       attacks: CombatAttacksState.none,
     );
-    builder.updateCombatState(activeActionId, currentCombat);
+    builder.updateCombatProgress(currentCombat);
     return (ForegroundResult.continued, ticksConsumed);
   }
 
@@ -3635,7 +3621,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
               ),
       )
       .withSummonAttackTicks(resetSummonTicks);
-  builder.updateCombatState(activeActionId, currentCombat);
+  builder.updateCombatProgress(currentCombat);
   return (ForegroundResult.continued, ticksConsumed);
 }
 
@@ -3676,7 +3662,7 @@ double _playerHitChance(
 ///
 /// Starts the timer at a full interval when a familiar is equipped and the
 /// timer isn't running (a new monster, or a familiar equipped mid-fight).
-Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
+Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
   if (!state.hasAttackingFamiliar) return null;
   return combat.summonAttackTicksRemaining ??
       state.familiarAttackTicks(
