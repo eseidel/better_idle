@@ -811,8 +811,11 @@ class _DeitySelectionView extends StatelessWidget {
           )
         else
           ...deities.map(
-            (TownshipDeity deity) =>
-                _DeityCard(deity: deity, registry: viewModel.township.registry),
+            (TownshipDeity deity) => _DeityCard(
+              deity: deity,
+              registry: viewModel.township.registry,
+              modifierMetadata: viewModel.registries.modifierMetadata,
+            ),
           ),
       ],
     );
@@ -820,15 +823,21 @@ class _DeitySelectionView extends StatelessWidget {
 }
 
 class _DeityCard extends StatelessWidget {
-  const _DeityCard({required this.deity, required this.registry});
+  const _DeityCard({
+    required this.deity,
+    required this.registry,
+    required this.modifierMetadata,
+  });
 
   final TownshipDeity deity;
   final TownshipRegistry registry;
+  final ModifierMetadataRegistry modifierMetadata;
 
   @override
   Widget build(BuildContext context) {
     final benefits = deity.describeModifiers(
       (id) => registry.biomeById(id)?.name ?? id.localId,
+      describeOthers: modifierMetadata.describeModifiers,
     );
     final theme = Theme.of(context);
     return Card(
