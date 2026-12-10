@@ -515,9 +515,9 @@ class AcquireItem extends MacroCandidate {
     // Check if producer has inputs (consuming action)
     final registries = state.registries;
     final producerAction = registries.actionById(producer) as SkillAction;
-    if (producerAction.inputs.isNotEmpty) {
+    if (producerAction.recipe.inputs.isNotEmpty) {
       // This is a consuming action - need to acquire its inputs first
-      for (final inputEntry in producerAction.inputs.entries) {
+      for (final inputEntry in producerAction.recipe.inputs.entries) {
         final inputId = inputEntry.key;
         final inputNeeded = inputEntry.value * quantity;
         final currentCount = state.inventory.countOfItem(
@@ -1266,7 +1266,7 @@ class TrainConsumingSkillUntil extends MacroCandidate {
 
     // Get the consuming action to find its inputs
     final consumeAction = registries.actionById(bestConsumeAction);
-    if (consumeAction is! SkillAction || consumeAction.inputs.isEmpty) {
+    if (consumeAction is! SkillAction || consumeAction.recipe.inputs.isEmpty) {
       return MacroCannotPlan(
         'Action $bestConsumeAction is not a valid consuming action',
       );
@@ -1280,7 +1280,7 @@ class TrainConsumingSkillUntil extends MacroCandidate {
     // This prevents infinite escalation where each boundary requires more.
     const minBufferToStart = 20;
 
-    for (final inputEntry in consumeAction.inputs.entries) {
+    for (final inputEntry in consumeAction.recipe.inputs.entries) {
       final inputItem = inputEntry.key;
       final inputItemData = itemRegistry.byId(inputItem);
       final currentCount = state.inventory.countOfItem(inputItemData);
@@ -1304,7 +1304,7 @@ class TrainConsumingSkillUntil extends MacroCandidate {
         // Check if producer has inputs (multi-tier chain)
         final producerActionData = registries.actionById(producer);
         if (producerActionData is SkillAction &&
-            producerActionData.inputs.isNotEmpty) {
+            producerActionData.recipe.inputs.isNotEmpty) {
           // Multi-tier chain - only require minimum buffer to start.
           // Once we have minBufferToStart, proceed to execution.
           // The coupled loop will produce more as needed.
@@ -1361,22 +1361,23 @@ class TrainConsumingSkillUntil extends MacroCandidate {
     var producerAction = primaryProducerAction;
     if (producerAction == null) {
       // Find a producer that doesn't require inputs
-      for (final inputEntry in consumeAction.inputs.entries) {
+      for (final inputEntry in consumeAction.recipe.inputs.entries) {
         final inputItemId = inputEntry.key;
         final producer = findProducerActionForItem(state, inputItemId);
         if (producer == null) continue;
         final producerActionData = registries.actionById(producer);
         if (producerActionData is SkillAction) {
-          if (producerActionData.inputs.isEmpty) {
+          if (producerActionData.recipe.inputs.isEmpty) {
             producerAction = producer;
             break;
           } else {
             // Look for sub-producers
-            for (final subInput in producerActionData.inputs.keys) {
+            for (final subInput in producerActionData.recipe.inputs.keys) {
               final subProducer = findProducerActionForItem(state, subInput);
               if (subProducer != null) {
                 final subProdData = registries.actionById(subProducer);
-                if (subProdData is SkillAction && subProdData.inputs.isEmpty) {
+                if (subProdData is SkillAction &&
+                    subProdData.recipe.inputs.isEmpty) {
                   producerAction = subProducer;
                   break;
                 }
@@ -1410,13 +1411,13 @@ class TrainConsumingSkillUntil extends MacroCandidate {
 
     // Calculate total production time for ALL inputs
     var totalProduceTicksPerCycle = 0.0;
-    for (final inputEntry in consumeAction.inputs.entries) {
+    for (final inputEntry in consumeAction.recipe.inputs.entries) {
       final inputItemId = inputEntry.key;
       final inputCount = inputEntry.value;
       final producer = findProducerActionForItem(state, inputItemId);
       if (producer == null) continue;
       final produceAction = registries.actionById(producer) as SkillAction;
-      final outputsPerAction = produceAction.outputs[inputItemId] ?? 1;
+      final outputsPerAction = produceAction.recipe.outputs[inputItemId] ?? 1;
       final produceActionsNeeded = inputCount / outputsPerAction;
       totalProduceTicksPerCycle +=
           produceActionsNeeded *
@@ -1469,13 +1470,13 @@ class TrainConsumingSkillUntil extends MacroCandidate {
     final numCycles = ticksUntilStop / totalTicksPerCycle;
     final producerSkillXpGains = <Skill, int>{};
 
-    for (final inputEntry in consumeAction.inputs.entries) {
+    for (final inputEntry in consumeAction.recipe.inputs.entries) {
       final inputItemId = inputEntry.key;
       final inputCount = inputEntry.value;
       final producer = findProducerActionForItem(state, inputItemId);
       if (producer == null) continue;
       final produceAction = registries.actionById(producer) as SkillAction;
-      final outputsPerAction = produceAction.outputs[inputItemId] ?? 1;
+      final outputsPerAction = produceAction.recipe.outputs[inputItemId] ?? 1;
       final produceActionsNeeded = inputCount / outputsPerAction;
       final produceTicksPerAction = ticksFromDuration(
         produceAction.meanDuration,
@@ -1531,7 +1532,7 @@ class TrainConsumingSkillUntil extends MacroCandidate {
     final producerByInputItemMap = <MelvorId, ActionId>{};
     final inputChainsMap = <MelvorId, PlannedChain>{};
 
-    for (final inputEntry in consumeAction.inputs.entries) {
+    for (final inputEntry in consumeAction.recipe.inputs.entries) {
       final inputItemId = inputEntry.key;
       final inputQty = inputEntry.value;
 

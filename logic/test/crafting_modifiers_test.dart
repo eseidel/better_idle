@@ -17,10 +17,10 @@ void main() {
     dragonhideRecipe = crafting.firstWhere(
       (a) =>
           a.categoryId == dragonhideCategory &&
-          a.inputs.values.any((count) => count > 1),
+          a.recipe.inputs.values.any((count) => count > 1),
     );
     leatherRecipe = crafting.firstWhere(
-      (a) => a.categoryId != dragonhideCategory && a.inputs.length == 1,
+      (a) => a.categoryId != dragonhideCategory && a.recipe.inputs.length == 1,
     );
     pigMonkey = synergyWithModifier('flatCraftingDragonhideCost');
   });
@@ -69,24 +69,30 @@ void main() {
 
   group('flatCraftingDragonhideCost', () {
     test('dragonhide recipes cost one less of each input with the synergy', () {
-      final plain = stateWith(dragonhideRecipe.inputs, synergy: false);
-      final boosted = stateWith(dragonhideRecipe.inputs, synergy: true);
+      final plain = stateWith(dragonhideRecipe.recipe.inputs, synergy: false);
+      final boosted = stateWith(dragonhideRecipe.recipe.inputs, synergy: true);
 
-      expect(plain.effectiveInputs(dragonhideRecipe), dragonhideRecipe.inputs);
+      expect(
+        plain.effectiveInputs(dragonhideRecipe),
+        dragonhideRecipe.recipe.inputs,
+      );
       expect(boosted.effectiveInputs(dragonhideRecipe), {
-        for (final entry in dragonhideRecipe.inputs.entries)
+        for (final entry in dragonhideRecipe.recipe.inputs.entries)
           entry.key: max(1, entry.value - 1),
       });
     });
 
     test('other recipes are unaffected by the synergy', () {
-      final boosted = stateWith(leatherRecipe.inputs, synergy: true);
-      expect(boosted.effectiveInputs(leatherRecipe), leatherRecipe.inputs);
+      final boosted = stateWith(leatherRecipe.recipe.inputs, synergy: true);
+      expect(
+        boosted.effectiveInputs(leatherRecipe),
+        leatherRecipe.recipe.inputs,
+      );
     });
 
     test('crafting consumes the reduced inputs', () {
       final reduced = {
-        for (final entry in dragonhideRecipe.inputs.entries)
+        for (final entry in dragonhideRecipe.recipe.inputs.entries)
           entry.key: max(1, entry.value - 1),
       };
       // Exactly the reduced amounts: only the synergy makes this craftable.

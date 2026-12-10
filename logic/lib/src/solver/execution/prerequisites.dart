@@ -54,7 +54,7 @@ ActionId? findProducerActionForItem(GlobalState state, MelvorId item) {
   // Find all actions that produce this item
   final producers = state.registries.allActions
       .whereType<SkillAction>()
-      .where((action) => action.outputs.containsKey(item))
+      .where((action) => action.recipe.outputs.containsKey(item))
       .where((action) => action.unlockLevel <= skillLevel(action.skill));
 
   if (producers.isEmpty) return null;
@@ -65,7 +65,7 @@ ActionId? findProducerActionForItem(GlobalState state, MelvorId item) {
 
   for (final action in producers) {
     final ticksPerAction = ticksFromDuration(action.meanDuration).toDouble();
-    final outputsPerAction = action.outputs[item] ?? 1;
+    final outputsPerAction = action.recipe.outputs[item] ?? 1;
     final outputsPerTick = outputsPerAction / ticksPerAction;
 
     if (outputsPerTick > bestRate) {
@@ -83,7 +83,7 @@ ActionId? findProducerActionForItem(GlobalState state, MelvorId item) {
 SkillAction? findAnyProducerForItem(GlobalState state, MelvorId item) {
   return state.registries.allActions
       .whereType<SkillAction>()
-      .where((action) => action.outputs.containsKey(item))
+      .where((action) => action.recipe.outputs.containsKey(item))
       .firstOrNull;
 }
 
@@ -130,8 +130,8 @@ EnsureExecResult ensureExecutable(
   }
 
   // 2. Check inputs - recursively ensure each can be produced
-  for (final inputId in action.inputs.keys) {
-    final inputCount = action.inputs[inputId]!;
+  for (final inputId in action.recipe.inputs.keys) {
+    final inputCount = action.recipe.inputs[inputId]!;
     final inputItem = registries.items.byId(inputId);
     final currentCount = state.inventory.countOfItem(inputItem);
 
@@ -205,12 +205,12 @@ ActionId? findBestActionForSkill(GlobalState state, Skill skill, Goal goal) {
   // Filter out actions with inputs that have no producer at all
   final viableActions = actions
       .where((action) {
-        if (action.inputs.isEmpty) return true;
+        if (action.recipe.inputs.isEmpty) return true;
 
         // For consuming actions, check that ALL inputs can be produced
         // (either directly or via prerequisite training).
         // Handles multi-input actions like Mithril Bar (Mithril Ore + Coal).
-        for (final inputItem in action.inputs.keys) {
+        for (final inputItem in action.recipe.inputs.keys) {
           // Check if any producer exists (locked or unlocked)
           final anyProducer = findAnyProducerForItem(state, inputItem);
           if (anyProducer == null) {

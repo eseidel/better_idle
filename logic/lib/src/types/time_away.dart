@@ -271,7 +271,7 @@ class TimeAway {
       return {};
     }
 
-    final inputs = _effectiveInputs ?? action.inputsForRecipe(recipeSelection);
+    final inputs = _effectiveInputs ?? action.recipe.inputsFor(recipeSelection);
     if (inputs.isEmpty) {
       return {};
     }

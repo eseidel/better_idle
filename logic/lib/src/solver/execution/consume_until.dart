@@ -202,16 +202,17 @@ ConsumeUntilResult consumeUntil(
         final currentAction = registries.actionById(originalActivityId);
 
         // Check if this is a consuming action (has inputs)
-        if (currentAction is SkillAction && currentAction.inputs.isNotEmpty) {
+        if (currentAction is SkillAction &&
+            currentAction.recipe.inputs.isNotEmpty) {
           // Find producers for the inputs this action needs
           final producers = findProducersFor(state, currentAction, registries);
 
           if (producers.isNotEmpty) {
             final producer = producers.first;
-            final inputItemId = currentAction.inputs.keys.first;
+            final inputItemId = currentAction.recipe.inputs.keys.first;
 
             // Calculate buffer: enough to consume for ~5 minutes
-            final consumptionRate = currentAction.inputs.values.first;
+            final consumptionRate = currentAction.recipe.inputs.values.first;
             final ticksPerConsume =
                 (currentAction.minDuration.inMilliseconds /
                         Duration.millisecondsPerSecond *
@@ -250,8 +251,8 @@ ConsumeUntilResult consumeUntil(
       final inputItemId = originalActivityId != null
           ? () {
               final action = registries.actionById(originalActivityId);
-              if (action is SkillAction && action.inputs.isNotEmpty) {
-                return action.inputs.keys.first;
+              if (action is SkillAction && action.recipe.inputs.isNotEmpty) {
+                return action.recipe.inputs.keys.first;
               }
               return null;
             }()

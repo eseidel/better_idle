@@ -465,7 +465,7 @@ void main() {
       final copperAction =
           testRegistries.actionById(copperPlan!.primaryProducer.actionId)
               as SkillAction;
-      final copperOutputs = copperAction.outputs[copperOreId] ?? 1;
+      final copperOutputs = copperAction.recipe.outputs[copperOreId] ?? 1;
       expect(
         copperPlan.ticksPerUnit,
         equals(copperPlan.primaryProducer.expectedTicks / copperOutputs),
@@ -513,7 +513,7 @@ void main() {
         unlockLevel: 1,
         duration: const Duration(seconds: 2),
         xp: 10,
-        outputs: {normalLogs.id: 2}, // 2 outputs per action
+        recipe: Recipe(outputs: {normalLogs.id: 2}), // 2 outputs per action
       );
 
       final mediumAction = SkillAction(
@@ -523,7 +523,7 @@ void main() {
         unlockLevel: 1,
         duration: const Duration(seconds: 3),
         xp: 12,
-        outputs: {normalLogs.id: 2}, // 2 outputs per action
+        recipe: Recipe(outputs: {normalLogs.id: 2}), // 2 outputs per action
       );
 
       final slowAction = SkillAction(
@@ -533,7 +533,7 @@ void main() {
         unlockLevel: 1,
         duration: const Duration(seconds: 5),
         xp: 15,
-        outputs: {normalLogs.id: 2}, // 2 outputs per action
+        recipe: Recipe(outputs: {normalLogs.id: 2}), // 2 outputs per action
       );
 
       // Create a test registry with these actions and the item
@@ -644,7 +644,7 @@ void main() {
         // Check if this action produces Raw Shrimp
         final action = testRegistries.actionById(s.actionId);
         if (action is! SkillAction) return false;
-        return action.outputs.containsKey(rawShrimpId);
+        return action.recipe.outputs.containsKey(rawShrimpId);
       }).toList();
 
       if (producers.isEmpty) {

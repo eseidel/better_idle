@@ -71,7 +71,7 @@ void main() {
     /// and enough inputs to brew.
     GlobalState stateWithMastery(int masteryLevel) {
       // Get the inputs needed for the recipe
-      final inputs = herbloreAction.inputs;
+      final inputs = herbloreAction.recipe.inputs;
       final inventoryItems = <ItemStack>[
         for (final entry in inputs.entries)
           ItemStack(testItems.byId(entry.key), count: entry.value * 10),

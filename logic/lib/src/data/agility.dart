@@ -22,8 +22,8 @@ class AgilityObstacle extends SkillAction {
     this.currencyCosts = CurrencyCosts.empty,
     this.currencyRewards = const [],
     this.modifiers = const ModifierDataSet([]),
-    super.inputs = const {},
-  }) : super(skill: Skill.agility, outputs: const {});
+    super.recipe,
+  }) : super(skill: Skill.agility);
 
   factory AgilityObstacle.fromJson(
     Map<String, dynamic> json, {
@@ -94,7 +94,7 @@ class AgilityObstacle extends SkillAction {
       duration: Duration(milliseconds: baseInterval),
       category: json['category'] as int,
       media: json['media'] as String?,
-      inputs: inputs,
+      recipe: Recipe(inputs: inputs),
       currencyCosts: currencyCosts,
       currencyRewards: currencyRewards,
       modifiers: modifiers,

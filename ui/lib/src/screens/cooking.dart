@@ -434,7 +434,7 @@ class _AreaStatusCard extends StatelessWidget {
     final actionState = state.actionState(recipe.id);
 
     // Check if player has inputs
-    final hasInputs = recipe.inputs.entries.every((entry) {
+    final hasInputs = recipe.recipe.inputs.entries.every((entry) {
       final item = state.registries.items.byId(entry.key);
       return state.inventory.countOfItem(item) >= entry.value;
     });
@@ -510,7 +510,9 @@ class _AreaStatusCard extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            Center(child: ItemCountBadgesRow.required(items: recipe.inputs)),
+            Center(
+              child: ItemCountBadgesRow.required(items: recipe.recipe.inputs),
+            ),
             const SizedBox(height: 16),
 
             // Grants section
@@ -534,7 +536,9 @@ class _AreaStatusCard extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            Center(child: ItemCountBadgesRow.inventory(items: recipe.inputs)),
+            Center(
+              child: ItemCountBadgesRow.inventory(items: recipe.recipe.inputs),
+            ),
             const SizedBox(height: 16),
 
             // Bonuses section

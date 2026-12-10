@@ -22,7 +22,7 @@ void main() {
         expect(action.unlockLevel, greaterThanOrEqualTo(1));
         expect(action.xp, greaterThan(0));
         expect(action.respawnTime.inSeconds, greaterThan(0));
-        expect(action.outputs, isNotEmpty);
+        expect(action.recipe.outputs, isNotEmpty);
       }
     });
 

@@ -280,7 +280,7 @@ Set<MelvorId> _computeKeepItemsForSkills(
       // Get input items for this action
       final actionState = state.actionState(action.id);
       final selection = actionState.recipeSelection(action);
-      final inputs = action.inputsForRecipe(selection);
+      final inputs = action.recipe.inputsFor(selection);
 
       // Add all input item IDs to keep set
       keepItems.addAll(inputs.keys);

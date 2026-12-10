@@ -143,7 +143,7 @@ List<Droppable> _thievingRewards(
     return [actionDropTable, ...areaDrops, ?npcUniqueDrop, ...generalRares];
   }
   assert(
-    thievingAction.outputs.isEmpty,
+    thievingAction.recipe.outputs.isEmpty,
     'ThievingAction ${thievingAction.name} has outputs but no drop table.',
   );
   return [...areaDrops, ?npcUniqueDrop, ...generalRares];
@@ -163,7 +163,7 @@ class ThievingAction extends SkillAction {
     required this.maxHit,
     required this.maxGold,
     required this.area,
-    super.outputs = const {},
+    super.recipe,
     this.dropTable,
     this.uniqueDrop,
     this.media,

@@ -37,7 +37,7 @@ void main() {
           testRegistries.smithingAction('Bronze Bar') as SmithingAction;
       expect(action.skill, Skill.smithing);
       expect(action.productId.localId, 'Bronze_Bar');
-      expect(action.inputs, isNotEmpty);
+      expect(action.recipe.inputs, isNotEmpty);
     });
   });
 

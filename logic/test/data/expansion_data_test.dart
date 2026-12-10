@@ -129,9 +129,9 @@ void main() {
             (a) => a.id.localId == const MelvorId('melvorF:Arrow_Shafts'),
           );
       // FletchingRecipe.applyDataModification appends the new costs.
-      List<MelvorId> logs(Registries r) => arrowShafts(
-        r,
-      ).alternativeRecipes!.map((recipe) => recipe.inputs.keys.single).toList();
+      List<MelvorId> logs(Registries r) => arrowShafts(r).recipe.alternatives!
+          .map((recipe) => recipe.inputs.keys.single)
+          .toList();
       final base = logs(testRegistries);
       final patched = logs(registries);
       expect(patched.take(base.length), base);

@@ -223,7 +223,7 @@ class _RecipeList extends StatelessWidget {
           child: ListTile(
             leading: ItemImage(item: productItem),
             title: Text(action.name),
-            subtitle: InputItemsRow(items: action.inputs),
+            subtitle: InputItemsRow(items: action.recipe.inputs),
             trailing: isSelected
                 ? const Icon(Icons.check_circle, color: Style.selectedColor)
                 : null,

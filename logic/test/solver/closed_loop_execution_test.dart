@@ -53,7 +53,7 @@ void main() {
       expect(result.boundary, isA<InputsDepleted>());
       final boundary = result.boundary! as InputsDepleted;
       expect(boundary.actionId, burnOak.id);
-      expect(boundary.missingItemId, burnOak.inputs.keys.first);
+      expect(boundary.missingItemId, burnOak.recipe.inputs.keys.first);
     });
 
     test('gives up on a wait that makes no progress within its window', () {

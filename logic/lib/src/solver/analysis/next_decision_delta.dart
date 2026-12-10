@@ -696,7 +696,7 @@ _DeltaCandidate? _deltaUntilInputsAvailable(
     // Get the inputs needed for this action
     final actionStateVal = state.actionState(action.id);
     final selection = actionStateVal.recipeSelection(action);
-    final inputs = action.inputsForRecipe(selection);
+    final inputs = action.recipe.inputsFor(selection);
 
     // Check if ALL inputs are either already satisfied or being produced
     // Track which item is the limiting factor
@@ -844,7 +844,7 @@ _DeltaCandidate? _deltaUntilSufficientInputsForGoal(
     // Get the inputs needed per action
     final actionStateVal = state.actionState(action.id);
     final selection = actionStateVal.recipeSelection(action);
-    final inputs = action.inputsForRecipe(selection);
+    final inputs = action.recipe.inputsFor(selection);
 
     if (inputs.isEmpty) continue;
 

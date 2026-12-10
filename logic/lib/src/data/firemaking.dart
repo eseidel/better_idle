@@ -21,17 +21,13 @@ class FiremakingAction extends SkillAction {
     required super.name,
     required super.unlockLevel,
     required super.xp,
-    required super.inputs,
+    required super.recipe,
     required super.duration,
     required this.logId,
     required this.bonfireInterval,
     required this.bonfireXPBonus,
     this.products = const [],
-  }) : super(
-         skill: Skill.firemaking,
-         outputs: const {},
-         rewardsAtLevel: _firemakingRewards,
-       );
+  }) : super(skill: Skill.firemaking, rewardsAtLevel: _firemakingRewards);
 
   factory FiremakingAction.fromJson(
     Map<String, dynamic> json, {
@@ -59,7 +55,7 @@ class FiremakingAction extends SkillAction {
       name: actionName,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
-      inputs: {logId: 1},
+      recipe: Recipe(inputs: {logId: 1}),
       duration: baseInterval,
       logId: logId,
       bonfireInterval: Duration(milliseconds: baseBonfireInterval),
