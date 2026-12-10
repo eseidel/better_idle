@@ -89,5 +89,66 @@ void main() {
   test('without the language file nothing has text', () {
     final registry = parseReadables(testItems.all, const {});
     expect(registry.itemIds, isEmpty);
+    expect(registry.loreBooks, isEmpty);
+  });
+
+  // lore.js Lore.registerLore and LoreBook: each data file's `lore` books,
+  // unlocked by their unlockRequirements.
+  group('lore books', () {
+    late Registries throne;
+    setUpAll(() async {
+      throne = await loadCachedRegistries(
+        expansions: {Expansion.throneOfTheHerald},
+      );
+    });
+
+    test('the base game has its five, Throne of the Herald adds eleven', () {
+      expect(testRegistries.readables.loreBooks.map((b) => b.id.localId), [
+        'Futures_Prophecy',
+        'Unknown_Evil',
+        'New_Dawn',
+        'Beginning_Of_The_End',
+        'Impending_Darkness',
+      ]);
+      final books = throne.readables.loreBooks;
+      expect(books, hasLength(16));
+      expect(books.where((b) => b.isThroneOfTheHerald), hasLength(11));
+      final book1 = throne.readables.loreBook(
+        const MelvorId('melvorTotH:Book1'),
+      )!;
+      expect(book1.title, 'Book I');
+      expect(book1.content.paragraphs, isNotEmpty);
+      expect(book1.media, 'assets/media/main/Book1.png');
+    });
+
+    test('a book unlocks with its dungeon completion', () {
+      const id = MelvorId('melvorTotH:Book1');
+      final book = throne.readables.loreBook(id)!;
+      final fresh = GlobalState.test(throne);
+      expect(book.isUnlockedIn(fresh), isFalse);
+      expect(book.unmetIn(fresh), hasLength(1));
+      expect(() => fresh.readLoreBook(id), throwsStateError);
+
+      final cleared = GlobalState.test(
+        throne,
+        dungeonCompletions: {const MelvorId('melvorF:Impending_Darkness'): 1},
+      );
+      expect(book.isUnlockedIn(cleared), isTrue);
+      expect(cleared.unreadLoreBooks.map((b) => b.id), contains(id));
+
+      final read = cleared.readLoreBook(id);
+      expect(read.readLoreBooks, {id});
+      expect(read.unreadLoreBooks.map((b) => b.id), isNot(contains(id)));
+      // Read books survive a save.
+      final reloaded = GlobalState.fromJson(throne, read.toJson());
+      expect(reloaded.readLoreBooks, {id});
+    });
+
+    test('Book II unlocks with the Labyrinth Solution purchase', () {
+      final book = throne.readables.loreBook(
+        const MelvorId('melvorTotH:Book2'),
+      )!;
+      expect(book.unlockRequirements.single, isA<ShopPurchaseRequirement>());
+    });
   });
 }

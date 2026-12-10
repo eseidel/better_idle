@@ -641,6 +641,15 @@ class ReadItemAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Opens a lore book, marking it read.
+class ReadLoreBookAction extends ReduxAction<GlobalState> {
+  ReadLoreBookAction({required this.bookId});
+  final MelvorId bookId;
+
+  @override
+  GlobalState reduce() => state.readLoreBook(bookId);
+}
+
 /// Claims token items, such as Bank Slot Tokens, for their bonus.
 class ClaimTokensAction extends ReduxAction<GlobalState> {
   ClaimTokensAction({required this.item, required this.count});
