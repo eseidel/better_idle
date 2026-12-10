@@ -41,7 +41,10 @@ void main() {
       .bankSpace;
 
   test('parses the base pillars with their modifiers', () {
-    expect(testRegistries.agility.pillarsForSlot(0), hasLength(3));
+    expect(
+      testRegistries.agility.pillarsForSlot(0, Realm.melvor),
+      hasLength(3),
+    );
     expect(
       generosity.modifiers.modifiers.map((m) => m.name),
       contains('bankSpace'),
@@ -54,7 +57,7 @@ void main() {
     expect(costs.items.values, everyElement(5000));
 
     final built = state.buildAgilityPillar(generosity);
-    expect(built.agility.pillars, {0: generosity.id});
+    expect(built.agility.course(Realm.melvor).pillars, {0: generosity.id});
     for (final MapEntry(key: itemId, value: quantity) in costs.items.entries) {
       expect(
         built.inventory.countById(itemId),
@@ -76,19 +79,19 @@ void main() {
 
   test('is active only with 10 obstacles built in a row', () {
     final pillarOnly = richState().buildAgilityPillar(generosity);
-    expect(pillarOnly.isAgilityPillarActive(0), isFalse);
+    expect(pillarOnly.isAgilityPillarActive(0, Realm.melvor), isFalse);
     expect(bankSpace(pillarOnly), 0);
 
     final active = withTenObstacles(pillarOnly);
-    expect(active.isAgilityPillarActive(0), isTrue);
+    expect(active.isAgilityPillarActive(0, Realm.melvor), isTrue);
     expect(bankSpace(active), 10);
 
     // A gap in the course turns the later obstacles and the pillar off.
     final gap = active.copyWith(
-      agility: active.agility.withObstacleDestroyed(4),
+      agility: active.agility.withObstacleDestroyed(Realm.melvor, 4),
     );
-    expect(gap.agility.activeObstacleCount, 4);
-    expect(gap.isAgilityPillarActive(0), isFalse);
+    expect(gap.agility.course(Realm.melvor).activeObstacleCount, 4);
+    expect(gap.isAgilityPillarActive(0, Realm.melvor), isFalse);
     expect(bankSpace(gap), 0);
   });
 
@@ -96,12 +99,26 @@ void main() {
     final state = richState()
         .buildAgilityPillar(generosity)
         .buildAgilityPillar(skilling);
-    expect(state.agility.pillars, {0: skilling.id});
-    expect(state.destroyAgilityPillar(0).agility.pillars, isEmpty);
+    expect(state.agility.course(Realm.melvor).pillars, {0: skilling.id});
+    expect(
+      state
+          .destroyAgilityPillar(0, realm: Realm.melvor)
+          .agility
+          .course(Realm.melvor)
+          .pillars,
+      isEmpty,
+    );
   });
 
   test('pillars round-trip through JSON', () {
-    final agility = const AgilityState.empty().withPillar(0, generosity.id);
-    expect(AgilityState.fromJson(agility.toJson()).pillars, {0: generosity.id});
+    final agility = const AgilityState.empty().withPillar(
+      Realm.melvor,
+      0,
+      generosity.id,
+    );
+    expect(
+      AgilityState.fromJson(agility.toJson()).course(Realm.melvor).pillars,
+      {0: generosity.id},
+    );
   });
 }

@@ -501,21 +501,27 @@ class ModifierProvider with ModifierAccessors {
     // (Melvor: agility.js forEachActiveObstacle). They stay out of the table
     // because a harmful one is halved by halveAgilityObstacleNegatives,
     // which comes from the obstacle's mastery. Pillars are in the table.
-    final activeObstacles = agility.activeObstacleCount;
-    for (var slot = 0; slot < activeObstacles; slot++) {
-      final obstacleId = agility.obstacleInSlot(slot)!;
-      final obstacle = registries.agility.byId(obstacleId.localId);
-      if (obstacle == null) continue;
-      for (final mod in obstacle.modifiers.modifiers) {
-        if (mod.name != name) continue;
-        // Melvor (agility.js, obstacle negative multiplier) halves the
-        // entries that hurt the player (`isNegative`), whatever their sign.
-        final definition = registries.modifierMetadata.byId(name);
-        for (final entry in mod.entries) {
-          if (!scope.matches(entry.scope)) continue;
-          final value = entry.value;
-          final harmful = definition?.isHarmful(value) ?? value < 0;
-          total += harmful ? _halveIfNegated(value, obstacleId.localId) : value;
+    // Every realm's course gives its active obstacles' modifiers.
+    for (final course in agility.courses.values) {
+      final activeObstacles = course.activeObstacleCount;
+      for (var slot = 0; slot < activeObstacles; slot++) {
+        final obstacleId = course.obstacleInSlot(slot)!;
+        final obstacle = registries.agility.byId(obstacleId.localId);
+        if (obstacle == null) continue;
+        for (final mod in obstacle.modifiers.modifiers) {
+          if (mod.name != name) continue;
+          // Melvor (agility.js, obstacle negative multiplier) halves the
+          // entries that hurt the player (`isNegative`), whatever their
+          // sign.
+          final definition = registries.modifierMetadata.byId(name);
+          for (final entry in mod.entries) {
+            if (!scope.matches(entry.scope)) continue;
+            final value = entry.value;
+            final harmful = definition?.isHarmful(value) ?? value < 0;
+            total += harmful
+                ? _halveIfNegated(value, obstacleId.localId)
+                : value;
+          }
         }
       }
     }

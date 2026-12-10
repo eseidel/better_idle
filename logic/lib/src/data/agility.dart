@@ -2,14 +2,16 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
 /// An agility obstacle that can be built in a course slot.
 ///
-/// Obstacles are categorized by slot (category 0-9 for standard course).
-/// Each obstacle provides modifiers and rewards when the course is run.
+/// Each obstacle belongs to one slot ([category]) of its realm's course,
+/// whose level and abyssal level it needs. It provides modifiers while
+/// built and rewards when the course runs it.
 @immutable
 class AgilityObstacle extends SkillAction {
   const AgilityObstacle({
@@ -24,12 +26,15 @@ class AgilityObstacle extends SkillAction {
     this.currencyRewards = const [],
     this.modifiers = const ModifierDataSet([]),
     this.requirements = const [],
+    super.placement,
     super.recipe,
   }) : super(skill: Skill.agility);
 
+  /// Parses an obstacle of the course in [courses] for its realm.
   factory AgilityObstacle.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
+    required Map<Realm, AgilityCourse> courses,
   }) {
     // Parse item costs as inputs
     final itemCosts = json['itemCosts'] as List<dynamic>? ?? [];
@@ -74,24 +79,28 @@ class AgilityObstacle extends SkillAction {
     // baseInterval is in milliseconds
     final baseInterval = json['baseInterval'] as int? ?? 3000;
 
-    // Compute unlock level from category.
-    // Slots 0-9 have levels 1, 10, 20, ... 90
-    // Slots 10+ have levels 100, 105, 110, 115, 118
+    // The obstacle's slot sets the levels it needs
+    // (AgilityCourse.getObstacleLevel, getObstacleAbyssalLevel).
     final category = json['category'] as int;
-    int unlockLevel;
-    if (category <= 9) {
-      unlockLevel = category == 0 ? 1 : category * 10;
-    } else {
-      // Slots 10-14 follow a different pattern
-      const highLevelSlots = [100, 105, 110, 115, 118];
-      final index = (category - 10).clamp(0, highLevelSlots.length - 1);
-      unlockLevel = highLevelSlots[index];
+    final realm = Realm.fromJsonField(json['realm'], namespace: namespace);
+    final course = courses[realm];
+    if (course == null || category >= course.obstacleSlots.length) {
+      throw ArgumentError('No $realm course slot $category for $localId');
     }
+    final slot = course.obstacleSlots[category];
+    final abyssalXp = json['baseAbyssalExperience'] as int? ?? 0;
 
     return AgilityObstacle(
       id: ActionId(Skill.agility.id, localId),
       name: json['name'] as String,
-      unlockLevel: unlockLevel,
+      unlockLevel: slot.level,
+      placement: realm == Realm.melvor && slot.abyssalLevel == 0
+          ? RealmPlacement.melvor
+          : RealmPlacement(
+              realm: realm,
+              abyssalLevel: slot.abyssalLevel,
+              abyssalXp: abyssalXp,
+            ),
       xp: json['baseExperience'] as int? ?? 0,
       duration: Duration(milliseconds: baseInterval),
       category: json['category'] as int,
@@ -107,7 +116,7 @@ class AgilityObstacle extends SkillAction {
     );
   }
 
-  /// The obstacle category/slot (0-9 for standard course slots).
+  /// The course slot this obstacle is built in.
   final int category;
 
   /// The media path for the obstacle icon.
@@ -144,7 +153,9 @@ class AgilityCourse {
     required String namespace,
   }) {
     final obstacleSlots = (json['obstacleSlots'] as List<dynamic>)
-        .map((slot) => (slot as Map<String, dynamic>)['level'] as int)
+        .map(
+          (slot) => AgilityObstacleSlot.fromJson(slot as Map<String, dynamic>),
+        )
         .toList();
 
     final pillarSlotsJson = json['pillarSlots'] as List<dynamic>? ?? [];
@@ -153,23 +164,38 @@ class AgilityCourse {
         .toList();
 
     return AgilityCourse(
-      realm: MelvorId.fromJsonWithNamespace(
-        json['realm'] as String,
-        defaultNamespace: namespace,
-      ),
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
       obstacleSlots: obstacleSlots,
       pillarSlots: pillarSlots,
     );
   }
 
-  /// The realm this course belongs to (e.g., melvorD:Melvor).
-  final MelvorId realm;
+  /// The realm this course belongs to.
+  final Realm realm;
 
-  /// Level requirements for each obstacle slot.
-  final List<int> obstacleSlots;
+  /// Each obstacle slot's level requirements, in course order.
+  final List<AgilityObstacleSlot> obstacleSlots;
 
   /// Pillar slot configurations.
   final List<AgilityPillarSlot> pillarSlots;
+}
+
+/// An obstacle slot of a course: the levels building in it needs.
+@immutable
+class AgilityObstacleSlot {
+  const AgilityObstacleSlot({required this.level, this.abyssalLevel = 0});
+
+  factory AgilityObstacleSlot.fromJson(Map<String, dynamic> json) =>
+      AgilityObstacleSlot(
+        level: json['level'] as int,
+        abyssalLevel: json['abyssalLevel'] as int? ?? 0,
+      );
+
+  /// Agility level required to build in this slot.
+  final int level;
+
+  /// Agility abyssal level required to build in this slot, or 0.
+  final int abyssalLevel;
 }
 
 /// A pillar slot configuration.
@@ -179,11 +205,13 @@ class AgilityPillarSlot {
     required this.level,
     required this.name,
     required this.obstacleCount,
+    this.abyssalLevel = 0,
   });
 
   factory AgilityPillarSlot.fromJson(Map<String, dynamic> json) {
     return AgilityPillarSlot(
       level: json['level'] as int,
+      abyssalLevel: json['abyssalLevel'] as int? ?? 0,
       name: json['name'] as String,
       obstacleCount: json['obstacleCount'] as int,
     );
@@ -191,6 +219,9 @@ class AgilityPillarSlot {
 
   /// Level required to unlock this pillar slot.
   final int level;
+
+  /// Abyssal level required to unlock this pillar slot, or 0.
+  final int abyssalLevel;
 
   /// Display name of the pillar slot.
   final String name;
@@ -209,7 +240,7 @@ class AgilityPillar {
     required this.itemCosts,
     this.currencyCosts = CurrencyCosts.empty,
     this.modifiers = const ModifierDataSet([]),
-    this.realm = melvorRealm,
+    this.realm = Realm.melvor,
   });
 
   factory AgilityPillar.fromJson(
@@ -247,17 +278,9 @@ class AgilityPillar {
         json['modifiers'] as Map<String, dynamic>? ?? const {},
         namespace: namespace,
       ),
-      realm: json['realm'] == null
-          ? melvorRealm
-          : MelvorId.fromJsonWithNamespace(
-              json['realm'] as String,
-              defaultNamespace: namespace,
-            ),
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
     );
   }
-
-  /// The base game's realm, where every course without a `realm` lives.
-  static const melvorRealm = MelvorId('melvorD:Melvor');
 
   /// The unique ID for this pillar.
   final MelvorId id;
@@ -278,7 +301,7 @@ class AgilityPillar {
   final ModifierDataSet modifiers;
 
   /// The realm whose course this pillar is built in.
-  final MelvorId realm;
+  final Realm realm;
 }
 
 /// Unified registry for all agility-related data.
@@ -312,7 +335,7 @@ class AgilityRegistry {
   AgilityObstacle? byId(MelvorId localId) => _byId[localId];
 
   /// Returns the course for a given realm, or null if not found.
-  AgilityCourse? courseForRealm(MelvorId realm) {
+  AgilityCourse? courseForRealm(Realm realm) {
     for (final course in _courses) {
       if (course.realm == realm) {
         return course;
@@ -321,16 +344,22 @@ class AgilityRegistry {
     return null;
   }
 
-  /// Returns the base game's pillars for a given slot.
-  List<AgilityPillar> pillarsForSlot(int slot) {
-    return _pillars
-        .where((p) => p.slot == slot && p.realm == AgilityPillar.melvorRealm)
-        .toList();
-  }
+  /// The obstacles that can be built in [slot] of [realm]'s course.
+  List<AgilityObstacle> obstaclesForSlot(int slot, Realm realm) => [
+    for (final obstacle in _obstacles)
+      if (obstacle.category == slot && obstacle.placement.realm == realm)
+        obstacle,
+  ];
 
-  /// Pillar slot [slot] of the base game's course, or null if it has none.
-  AgilityPillarSlot? pillarSlot(int slot) {
-    final slots = courseForRealm(AgilityPillar.melvorRealm)?.pillarSlots;
+  /// The pillars that can be built in [slot] of [realm]'s course.
+  List<AgilityPillar> pillarsForSlot(int slot, Realm realm) => [
+    for (final pillar in _pillars)
+      if (pillar.slot == slot && pillar.realm == realm) pillar,
+  ];
+
+  /// Pillar slot [slot] of [realm]'s course, or null if it has none.
+  AgilityPillarSlot? pillarSlot(int slot, Realm realm) {
+    final slots = courseForRealm(realm)?.pillarSlots;
     return slots != null && slot < slots.length ? slots[slot] : null;
   }
 

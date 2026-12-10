@@ -28,7 +28,9 @@ void main() {
     final buildButtons = find.text('Build');
     // Pillars are listed in data order: Combat, Skilling, Generosity.
     await t.tap(buildButtons.at(2));
-    expect(store.state.agility.pillars, {0: generosity.id});
+    expect(store.state.agility.course(Realm.melvor).pillars, {
+      0: generosity.id,
+    });
     expect(find.text('Passive Pillar: Pillar of Generosity'), findsOneWidget);
     expect(
       find.text('Inactive: needs 10 obstacles built in a row'),

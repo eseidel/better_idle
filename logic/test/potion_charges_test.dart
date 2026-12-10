@@ -69,7 +69,7 @@ void main() {
       Skill.agility,
       potion('Performance Enhancing Potion I'),
     );
-    state = state.startAgilityCourse(random: Random(0))!;
+    state = state.startAgilityCourse(random: Random(0), realm: Realm.melvor)!;
     final activity = state.activeActivity! as AgilityActivity;
     state = run(state, activity.totalTicks);
     expect(chargesUsed(state, Skill.agility), 1);

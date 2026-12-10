@@ -184,20 +184,19 @@ extension AgilityTestState on GlobalState {
   /// any empty earlier slot gets the first obstacle that has no modifiers,
   /// or failing that the first, of its category.
   GlobalState withObstacleBuilt(AgilityObstacle obstacle) {
+    final realm = obstacle.placement.realm;
     var course = agility;
     for (var slot = 0; slot < obstacle.category; slot++) {
-      if (course.hasObstacle(slot)) continue;
-      final options = registries.agility.obstacles
-          .where((o) => o.category == slot)
-          .toList();
+      if (course.course(realm).hasObstacle(slot)) continue;
+      final options = registries.agility.obstaclesForSlot(slot, realm);
       final filler = options.firstWhere(
         (o) => o.modifiers.modifiers.isEmpty,
         orElse: () => options.first,
       );
-      course = course.withObstacle(slot, filler.id);
+      course = course.withObstacle(realm, slot, filler.id);
     }
     return copyWith(
-      agility: course.withObstacle(obstacle.category, obstacle.id),
+      agility: course.withObstacle(realm, obstacle.category, obstacle.id),
     );
   }
 }

@@ -62,7 +62,11 @@ void main() {
       (p) => p.name == 'Pillar of Generosity',
     );
     final state = GlobalState.test(testRegistries).copyWith(
-      agility: const AgilityState.empty().withPillar(0, generosity.id),
+      agility: const AgilityState.empty().withPillar(
+        Realm.melvor,
+        0,
+        generosity.id,
+      ),
     );
     // Built but inactive until 10 obstacles stand in a row.
     expect(state.inventoryCapacity, initialBankSlots);

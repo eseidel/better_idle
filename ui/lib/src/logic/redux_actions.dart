@@ -864,14 +864,15 @@ class BuildAgilityObstacleAction extends ReduxAction<GlobalState> {
   }
 }
 
-/// Destroys the agility obstacle in a course slot.
+/// Destroys the agility obstacle in a slot of a realm's course.
 class DestroyAgilityObstacleAction extends ReduxAction<GlobalState> {
-  DestroyAgilityObstacleAction({required this.slot});
+  DestroyAgilityObstacleAction({required this.slot, required this.realm});
   final int slot;
+  final Realm realm;
 
   @override
   GlobalState reduce() {
-    return state.destroyAgilityObstacle(slot);
+    return state.destroyAgilityObstacle(slot, realm: realm);
   }
 }
 
@@ -888,19 +889,22 @@ class BuildAgilityPillarAction extends ReduxAction<GlobalState> {
   }
 }
 
-/// Destroys the agility pillar in a pillar slot.
+/// Destroys the agility pillar in a pillar slot of a realm's course.
 class DestroyAgilityPillarAction extends ReduxAction<GlobalState> {
-  DestroyAgilityPillarAction({required this.slot});
+  DestroyAgilityPillarAction({required this.slot, required this.realm});
   final int slot;
+  final Realm realm;
 
   @override
-  GlobalState reduce() => state.destroyAgilityPillar(slot);
+  GlobalState reduce() => state.destroyAgilityPillar(slot, realm: realm);
 }
 
-/// Starts running the agility course.
+/// Starts running [realm]'s agility course.
 /// Completes obstacles in sequence, looping when the course ends.
 class StartAgilityCourseAction extends ReduxAction<GlobalState> {
-  StartAgilityCourseAction({Random? random}) : random = random ?? actionRandom;
+  StartAgilityCourseAction({required this.realm, Random? random})
+    : random = random ?? actionRandom;
+  final Realm realm;
   final Random random;
 
   @override
@@ -914,7 +918,7 @@ class StartAgilityCourseAction extends ReduxAction<GlobalState> {
       return null;
     }
     // Start the course
-    return state.startAgilityCourse(random: random);
+    return state.startAgilityCourse(random: random, realm: realm);
   }
 }
 

@@ -27,7 +27,7 @@ void main() {
       final obstacle = t.registries.agility.obstacles.firstWhere(
         (o) => o.category == slot,
       );
-      agility = agility.withObstacle(slot, obstacle.id);
+      agility = agility.withObstacle(Realm.melvor, slot, obstacle.id);
     }
     await t.pumpRoute('/agility', state.copyWith(agility: agility));
     await t.tap(find.text('Build Obstacle'));

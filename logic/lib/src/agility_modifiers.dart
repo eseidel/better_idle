@@ -30,7 +30,10 @@ extension AgilityObstacleModifiers on GlobalState {
     ModifierAccessors modifiers,
   ) {
     final negative = hasNegativeModifiers(obstacle);
-    final activeObstacles = agility.activeObstacleCount;
+    // Each course counts its own (Agility.getCurrencyModifier).
+    final activeObstacles = agility
+        .course(obstacle.placement.realm)
+        .activeObstacleCount;
     final result = <ModifierData>[];
 
     void add(String name, num value, {Currency? currency}) {

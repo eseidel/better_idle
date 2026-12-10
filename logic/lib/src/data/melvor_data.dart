@@ -1431,9 +1431,7 @@ MasteryPoolBonusRegistry parseAllMasteryPoolBonuses(
 }
 
 /// Parses all agility data. Returns AgilityRegistry.
-AgilityRegistry parseAgility(List<SkillDataEntry>? allEntries) {
-  // The abyssal course waits for Into the Abyss support (#296).
-  final entries = allEntries.melvorRealmOnly;
+AgilityRegistry parseAgility(List<SkillDataEntry>? entries) {
   if (entries == null) {
     return AgilityRegistry(
       obstacles: const [],
@@ -1442,55 +1440,36 @@ AgilityRegistry parseAgility(List<SkillDataEntry>? allEntries) {
     );
   }
 
-  final obstacles = <AgilityObstacle>[];
-  final courses = <AgilityCourse>[];
-  final pillars = <AgilityPillar>[];
+  List<T> parse<T>(
+    String key,
+    T Function(Map<String, dynamic> json, String namespace) fromJson,
+  ) => [
+    for (final entry in entries)
+      for (final json in entry.data[key] as List<dynamic>? ?? const [])
+        fromJson(json as Map<String, dynamic>, entry.namespace),
+  ];
 
-  for (final entry in entries) {
-    // Parse obstacles
-    final obstaclesJson = entry.data['obstacles'] as List<dynamic>?;
-    if (obstaclesJson != null) {
-      obstacles.addAll(
-        obstaclesJson.map(
-          (json) => AgilityObstacle.fromJson(
-            json as Map<String, dynamic>,
-            namespace: entry.namespace,
-          ),
-        ),
-      );
-    }
-
-    // Parse courses
-    final coursesJson = entry.data['courses'] as List<dynamic>?;
-    if (coursesJson != null) {
-      courses.addAll(
-        coursesJson.map(
-          (json) => AgilityCourse.fromJson(
-            json as Map<String, dynamic>,
-            namespace: entry.namespace,
-          ),
-        ),
-      );
-    }
-
-    // Parse pillars
-    final pillarsJson = entry.data['pillars'] as List<dynamic>?;
-    if (pillarsJson != null) {
-      pillars.addAll(
-        pillarsJson.map(
-          (json) => AgilityPillar.fromJson(
-            json as Map<String, dynamic>,
-            namespace: entry.namespace,
-          ),
-        ),
-      );
-    }
-  }
-
+  // Courses first: an obstacle reads its levels from its course's slot, and
+  // expansions add obstacles to the base game's course.
+  final courses = parse(
+    'courses',
+    (json, namespace) => AgilityCourse.fromJson(json, namespace: namespace),
+  );
+  final coursesByRealm = {for (final course in courses) course.realm: course};
   return AgilityRegistry(
-    obstacles: obstacles,
+    obstacles: parse(
+      'obstacles',
+      (json, namespace) => AgilityObstacle.fromJson(
+        json,
+        namespace: namespace,
+        courses: coursesByRealm,
+      ),
+    ),
     courses: courses,
-    pillars: pillars,
+    pillars: parse(
+      'pillars',
+      (json, namespace) => AgilityPillar.fromJson(json, namespace: namespace),
+    ),
   );
 }
 
