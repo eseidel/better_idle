@@ -16,6 +16,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart';
+import 'package:logic/src/solver/analysis/feasibility.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/state.dart';
 
@@ -262,7 +263,7 @@ BuildChainResult buildChainForItem(
       visited.add(key);
 
       // Calculate how many actions needed
-      final actionsNeeded = action.actionsNeededForOutput(itemId, quantity);
+      final actionsNeeded = actionsToProduce(state, action, itemId, quantity);
       final ticksNeeded = ticksToProduce(state, actionId, itemId, quantity);
 
       // Build children for each input
@@ -363,10 +364,7 @@ _ProducerSearchResult _findBestProducer(
   int skillLevel(Skill skill) => state.skillState(skill).skillLevel;
 
   // Find all actions that produce this item
-  final allProducers = state.registries.allActions
-      .whereType<SkillAction>()
-      .where((action) => action.recipe.outputs.containsKey(itemId))
-      .toList();
+  final allProducers = producersOf(state.registries, itemId);
 
   if (allProducers.isEmpty) {
     return _NoProducer('No action produces ${itemId.localId}');
@@ -398,7 +396,7 @@ _ProducerSearchResult _findBestProducer(
     double bestRate = 0;
 
     for (final action in unlocked) {
-      final outputsPerTick = action.expectedOutputPerTick(itemId);
+      final outputsPerTick = outputPerTick(state, action, itemId);
 
       if (outputsPerTick > bestRate) {
         bestRate = outputsPerTick;
@@ -411,7 +409,7 @@ _ProducerSearchResult _findBestProducer(
 
   // No unlocked producers - return the locked one with lowest level requirement
   // and record it in the forbidden-until cache
-  locked.sort((a, b) => a.unlockLevel.compareTo(b.unlockLevel));
+  // [producersOf] orders them: recipe outputs first, lowest level first.
   final bestLocked = locked.first;
 
   // Record in cache for future lookups
