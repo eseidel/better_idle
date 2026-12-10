@@ -9,22 +9,31 @@
 /// Columns are the unlocked actions of the skills that need XP, plus the
 /// unlocked actions that make their inputs, found through the production
 /// graph ([producersOf]: outputs and drops, so thieving the Merchant counts
-/// as a source of herbs). When GP is needed, each item an action makes also
-/// gets a sell column. Rows are XP needed per skill, one balance row per
-/// item used or sold (made plus banked covers used plus sold), and a GP row:
+/// as a source of herbs). An input the shop sells on its own (Leather,
+/// summoning shards) also gets a buy column ([shopSourcesOf]). When GP is
+/// needed, to hold or to buy with, each item an action makes gets a sell
+/// column and every unlocked action is a candidate earner. Rows are XP
+/// needed per skill, one balance row per item used or sold (made plus bought
+/// plus banked covers used plus sold plus spent), and one row per currency:
 ///
-///     minimize   sum_a t_a + eps * sum_j s_j
+///     minimize   sum_a t_a + eps * (sum_j s_j + sum_p b_p)
 ///     subject to sum_a t_a * xp_ai                    >= xp needed_i
-///                sum_a t_a * (made_aj - used_aj) - s_j >= -banked_j
-///                sum_a t_a * gp_a + sum_j s_j * price_j >= gp needed - gp
+///                sum_a t_a * (made_aj - used_aj) - s_j
+///                  + sum_p b_p * (gets_pj - pays_pj)  >= -banked_j
+///                sum_a t_a * gp_a + sum_j s_j * price_j
+///                  - sum_p b_p * cost_p               >= gp needed - gp
 ///
-/// Selling is instant in the game, so a sell column costs only `eps`.
+/// Selling and buying are instant in the game, so their columns cost only
+/// `eps`. A currency nothing in the LP earns (slayer coins) is a row too,
+/// so the bank's balance bounds what it buys.
 library;
 
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
 import 'package:logic/src/solver/analysis/feasibility.dart';
 import 'package:logic/src/solver/analysis/measured_rates.dart';
@@ -43,6 +52,7 @@ class StageLpSolution {
     required this.sold,
     required this.ticksPerXp,
     required this.ticksPerGp,
+    this.bought = const {},
   });
 
   /// Ticks to earn everything asked, at the measured rates.
@@ -55,17 +65,44 @@ class StageLpSolution {
   /// Items sold toward the GP row, by count.
   final Map<MelvorId, double> sold;
 
+  /// Shop purchases made for inputs, by number of purchases.
+  final Map<ShopPurchase, double> bought;
+
   /// Shadow price of each skill's XP: ticks saved per XP no longer needed.
   final Map<Skill, double> ticksPerXp;
 
-  /// Shadow price of GP: ticks saved per GP no longer needed; zero when no
-  /// GP was asked for.
+  /// Shadow price of GP: ticks saved per GP no longer needed; zero when the
+  /// LP has no GP row.
   final double ticksPerGp;
 }
 
-/// Cost of selling one item: selling takes no game time, but a sell column
+/// The cost of each [purchase] from [state] by currency, or null if any
+/// part of it can't be bought there: a requirement unmet, a buy limit, or
+/// a price the bank can't meet in a currency nothing in the LP earns.
+Map<Currency, int>? _currencyCost(GlobalState state, ShopPurchase purchase) {
+  if (state.shopPurchasesRemaining(purchase) != null) return null;
+  for (final r in [
+    ...purchase.unlockRequirements,
+    ...purchase.purchaseRequirements,
+  ]) {
+    if (!r.isMet(state)) return null;
+  }
+  final costs = <Currency, int>{};
+  for (final (currency, amount) in purchase.cost.currencyCosts(
+    bankSlotsPurchased: state.shop.bankSlotsPurchased,
+    hasMerchantsPermit: state.hasMerchantsPermit,
+  )) {
+    if (currency != Currency.gp && state.currency(currency) < amount) {
+      return null;
+    }
+    costs[currency] = (costs[currency] ?? 0) + amount;
+  }
+  return costs;
+}
+
+/// Cost of selling or buying one item: instant in the game, but a column
 /// needs a positive cost for the covering LP.
-const _sellCost = 1e-6;
+const _tradeCost = 1e-6;
 
 /// Longest producer chain followed from an action that earns XP.
 const _maxChainDepth = 3;
@@ -80,18 +117,61 @@ Map<Skill, double> xpNeededFor(GlobalState state, Goal goal) => {
     if (g.remaining(state) > 0) g.skill: g.remaining(state),
 };
 
+/// A row of the stage LP.
+@immutable
+sealed class _Row {
+  const _Row();
+}
+
+@immutable
+class _XpRow extends _Row {
+  const _XpRow(this.skill);
+  final Skill skill;
+  @override
+  bool operator ==(Object other) => other is _XpRow && other.skill == skill;
+  @override
+  int get hashCode => skill.hashCode;
+}
+
+@immutable
+class _ItemRow extends _Row {
+  const _ItemRow(this.item);
+  final MelvorId item;
+  @override
+  bool operator ==(Object other) => other is _ItemRow && other.item == item;
+  @override
+  int get hashCode => item.hashCode;
+}
+
+@immutable
+class _CurrencyRow extends _Row {
+  const _CurrencyRow(this.currency);
+  final Currency currency;
+  @override
+  bool operator ==(Object other) =>
+      other is _CurrencyRow && other.currency == currency;
+  @override
+  int get hashCode => currency.hashCode;
+}
+
+const _gpRow = _CurrencyRow(Currency.gp);
+
+/// A column of the stage LP: what one unit of it adds to each row.
+typedef _Column = ({double cost, Map<_Row, double> entries});
+
 /// Solves the stage program from [state] for [xpNeeded] XP per skill and
 /// [gpNeeded] GP in hand (counting the GP the state already has), without
-/// the actions in [exclude].
+/// the actions in [exclude] and without buying the items in [noBuy].
 ///
 /// Returns null when the actions unlocked now can't earn it: a skill with no
-/// unlocked action, or an input that nothing unlocked makes or the bank
-/// holds too little of.
+/// unlocked action, or an input that nothing unlocked makes, the shop
+/// doesn't sell and the bank holds too little of.
 StageLpSolution? solveStageLp(
   GlobalState state, {
   Map<Skill, double> xpNeeded = const {},
   int gpNeeded = 0,
   Set<SkillAction> exclude = const {},
+  Set<MelvorId> noBuy = const {},
 }) {
   final oracle = RateOracle.of(state.registries);
   final gpShort = max(0, gpNeeded - state.gp);
@@ -109,10 +189,27 @@ StageLpSolution? solveStageLp(
     );
   }
 
-  // Columns: unlocked actions and the unlocked producers of their inputs.
+  // Columns: unlocked actions, the unlocked producers of their inputs, and
+  // the shop purchases of inputs nothing unlocked makes enough of.
   final rates = <SkillAction, Rates>{};
+  final buys = <ShopPurchase, Map<Currency, int>>{};
   bool unlocked(SkillAction a) =>
       a.unlockLevel <= state.skillState(a.skill).skillLevel;
+  void addBuys(MelvorId item) {
+    if (noBuy.contains(item)) return;
+    for (final purchase in shopSourcesOf(state.registries, item)) {
+      if (buys.containsKey(purchase)) continue;
+      final cost = _currencyCost(state, purchase);
+      // A purchase that sells back for its price would be free GP; the
+      // game prices them all above their sale value, but don't trust it.
+      final resale =
+          state.registries.items.byId(item).sellsFor *
+          purchase.contains.items.single.quantity;
+      final gp = cost?[Currency.gp];
+      if (cost != null && (gp == null || gp > resale)) buys[purchase] = cost;
+    }
+  }
+
   void add(SkillAction action, int depth) {
     if (!unlocked(action) ||
         rates.containsKey(action) ||
@@ -124,6 +221,7 @@ StageLpSolution? solveStageLp(
     rates[action] = r;
     if (depth >= _maxChainDepth) return;
     for (final input in r.itemsConsumedPerTick.keys) {
+      addBuys(input);
       for (final producer in producersOf(state.registries, input)) {
         add(producer, depth + 1);
       }
@@ -135,62 +233,98 @@ StageLpSolution? solveStageLp(
       add(action, 0);
     }
   }
-  // With GP to earn, anything that pays is a candidate, not only the
-  // goal's skills: thieving or selling another skill's output may fund a
-  // purchase faster.
-  if (gpShort > 0) {
+  // With GP to earn, to hold or to buy inputs with, anything that pays is a
+  // candidate, not only the goal's skills: thieving or selling another
+  // skill's output may fund it faster.
+  final needsGp =
+      gpShort > 0 || buys.values.any((c) => c.containsKey(Currency.gp));
+  if (needsGp) {
     for (final skill in Skill.values) {
       for (final action in state.registries.actionsForSkill(skill)) {
         add(action, _maxChainDepth);
       }
     }
   }
-  final actions = rates.keys.toList();
 
-  final sellable = <MelvorId>{
-    if (gpShort > 0)
+  final columns = <_Column>[];
+  final actions = rates.keys.toList();
+  for (final a in actions) {
+    final r = rates[a]!;
+    columns.add((
+      cost: 1,
+      entries: {
+        for (final MapEntry(:key, :value) in r.xpPerTickBySkill.entries)
+          _XpRow(key): value,
+        for (final id in {
+          ...r.itemFlowsPerTick.keys,
+          ...r.itemsConsumedPerTick.keys,
+        })
+          _ItemRow(id):
+              (r.itemFlowsPerTick[id] ?? 0) - (r.itemsConsumedPerTick[id] ?? 0),
+        if (needsGp && r.directGpPerTick > 0) _gpRow: r.directGpPerTick,
+      },
+    ));
+  }
+  final sellable = <MelvorId>[
+    if (needsGp) ...{
       for (final r in rates.values)
         for (final id in r.itemFlowsPerTick.keys)
           if (state.registries.items.byId(id).sellsFor > 0) id,
-  }.toList();
-  final items = <MelvorId>{
-    for (final r in rates.values) ...r.itemsConsumedPerTick.keys,
-    ...sellable,
-  }.toList();
+    },
+  ];
+  for (final id in sellable) {
+    columns.add((
+      cost: _tradeCost,
+      entries: {
+        _ItemRow(id): -1,
+        _gpRow: state.registries.items.byId(id).sellsFor.toDouble(),
+      },
+    ));
+  }
+  final bought = buys.keys.toList();
+  for (final p in bought) {
+    final gets = p.contains.items.single;
+    final entries = <_Row, double>{
+      _ItemRow(gets.itemId): gets.quantity.toDouble(),
+    };
+    for (final paid in p.cost.items) {
+      entries[_ItemRow(paid.itemId)] =
+          (entries[_ItemRow(paid.itemId)] ?? 0) - paid.quantity;
+    }
+    for (final MapEntry(:key, :value) in buys[p]!.entries) {
+      entries[_CurrencyRow(key)] = -value.toDouble();
+    }
+    columns.add((cost: _tradeCost, entries: entries));
+  }
 
-  final rows = <List<double>>[];
-  final demands = <double>[];
-  for (final skill in skills) {
-    rows.add([
-      for (final a in actions) rates[a]!.xpPerTickBySkill[skill] ?? 0,
-      for (final _ in sellable) 0,
-    ]);
-    demands.add(xpNeeded[skill]!);
+  // Rows: XP per skill, then every item and currency a column touches. An
+  // item only made (not used, sold or bought) constrains nothing.
+  final rowList = <_Row>[for (final s in skills) _XpRow(s)];
+  final seen = <_Row>{...rowList};
+  for (final c in columns) {
+    for (final MapEntry(key: row, value: v) in c.entries.entries) {
+      if (row is _XpRow || seen.contains(row)) continue;
+      if (row is _ItemRow && v >= 0) continue;
+      if (seen.add(row)) rowList.add(row);
+    }
   }
-  for (final item in items) {
-    rows.add([
-      for (final a in actions)
-        (rates[a]!.itemFlowsPerTick[item] ?? 0) -
-            (rates[a]!.itemsConsumedPerTick[item] ?? 0),
-      for (final s in sellable)
-        if (s == item) -1 else 0,
-    ]);
-    demands.add(-state.inventory.countById(item).toDouble());
-  }
-  if (gpShort > 0) {
-    rows.add([
-      for (final a in actions) rates[a]!.directGpPerTick,
-      for (final s in sellable)
-        state.registries.items.byId(s).sellsFor.toDouble(),
-    ]);
-    demands.add(gpShort.toDouble());
-  }
+  if (gpShort > 0 && seen.add(_gpRow)) rowList.add(_gpRow);
+
+  double demand(_Row row) => switch (row) {
+    _XpRow(:final skill) => xpNeeded[skill]!,
+    _ItemRow(:final item) => -state.inventory.countById(item).toDouble(),
+    _CurrencyRow(currency: Currency.gp) => (gpNeeded - state.gp).toDouble(),
+    _CurrencyRow(:final currency) => -state.currency(currency).toDouble(),
+  };
 
   final result = solveCoveringLp(
-    costs: [for (final _ in actions) 1, for (final _ in sellable) _sellCost],
-    rows: rows,
-    demands: demands,
+    costs: [for (final c in columns) c.cost],
+    rows: [
+      for (final row in rowList) [for (final c in columns) c.entries[row] ?? 0],
+    ],
+    demands: [for (final row in rowList) demand(row)],
   );
+  final gpRowIndex = rowList.indexOf(_gpRow);
   return switch (result) {
     CoveringLpInfeasible() => null,
     CoveringLpSolution(:final allocation, :final shadowPrices) =>
@@ -207,10 +341,15 @@ StageLpSolution? solveStageLp(
             if (allocation[actions.length + j] > 0)
               sellable[j]: allocation[actions.length + j],
         },
+        bought: {
+          for (var j = 0; j < bought.length; j++)
+            if (allocation[actions.length + sellable.length + j] > _minShare)
+              bought[j]: allocation[actions.length + sellable.length + j],
+        },
         ticksPerXp: {
           for (var i = 0; i < skills.length; i++) skills[i]: shadowPrices[i],
         },
-        ticksPerGp: gpShort > 0 ? shadowPrices.last : 0,
+        ticksPerGp: gpRowIndex < 0 ? 0 : shadowPrices[gpRowIndex],
       ),
   };
 }

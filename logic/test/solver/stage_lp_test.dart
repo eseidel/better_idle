@@ -111,4 +111,52 @@ void main() {
       containsAll(['Bird Nests Potion', 'Merchant', 'Bob the Farmer']),
     );
   });
+
+  test('buys inputs the shop sells: Crafting from Leather (#787)', () {
+    // Crafting's first recipe takes Leather, which no skill makes; the shop
+    // sells it for GP, and the GP comes from whatever pays fastest.
+    final xp = xpNeededFor(fresh, const ReachSkillLevelGoal(Skill.crafting, 5));
+    final solution = solveStageLp(fresh, xpNeeded: xp)!;
+    final leather = testItems.byName('Leather');
+    final bought = solution.bought.entries.single;
+    expect(bought.key.contains.items.single.itemId, leather.id);
+    expect(solution.ticksPerGp, greaterThan(0));
+    // Something other than Crafting earns the GP.
+    expect(
+      solution.ticksByAction.keys.where((a) => a.skill != Skill.crafting),
+      isNotEmpty,
+    );
+    // With the GP in hand, only the crafting is left.
+    final rich = fresh.copyWith(
+      currencies: {...fresh.currencies, Currency.gp: 10000000},
+    );
+    final paid = solveStageLp(rich, xpNeeded: xp)!;
+    expect(paid.ticksByAction.keys.map((a) => a.skill).toSet(), {
+      Skill.crafting,
+    });
+    expect(paid.ticks, lessThan(solution.ticks));
+  });
+
+  test('buys Summoning shards once a mark allows the tablet (#787)', () {
+    // Golbin Thief tablets take Red Shards (shop only) and Bronze Daggers
+    // (Smithing). Crafting a tablet needs the familiar's mark first.
+    final thief = testRegistries
+        .actionsForSkill(Skill.summoning)
+        .whereType<SummoningAction>()
+        .firstWhere((a) => a.name.contains('Golbin Thief'));
+    final xp = xpNeededFor(
+      fresh,
+      const ReachSkillLevelGoal(Skill.summoning, 2),
+    );
+    expect(solveStageLp(fresh, xpNeeded: xp), isNull);
+    final marked = fresh.copyWith(
+      summoning: fresh.summoning.withMarks(thief.productId, 1),
+    );
+    final solution = solveStageLp(marked, xpNeeded: xp)!;
+    expect(solution.bought.keys.map((p) => p.name), ['Summoning Shard Red']);
+    expect(
+      solution.ticksByAction.keys.map((a) => a.name),
+      containsAll([thief.name, 'Bronze Dagger']),
+    );
+  });
 }

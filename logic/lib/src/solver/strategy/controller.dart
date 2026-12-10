@@ -25,6 +25,7 @@ import 'package:logic/src/solver/strategy/projection.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/types/inventory.dart';
+import 'package:logic/src/types/time_away.dart' show ActionStopReason;
 import 'package:meta/meta.dart';
 
 /// What running a strategic plan did.
@@ -115,18 +116,34 @@ StrategicRun runStrategy(
     final lpState = idleRounds == 0
         ? s
         : s.copyWith(inventory: Inventory.empty(s.registries.items));
-    final solution = solveStageLp(
+    var solution = solveStageLp(
       lpState,
       xpNeeded: xpNeededFor(s, goal),
       exclude: refused,
+      noBuy: plan.noBuy,
     );
     solves++;
     if (solution == null || solution.ticksByAction.isEmpty) {
       return finish('the stage LP cannot reach the goal from here');
     }
-    final keep = {
-      for (final a in solution.ticksByAction.keys) ...s.effectiveInputs(a).keys,
-    };
+    // The LP is fractional about GP too: it may fund Leather by selling the
+    // gloves the Leather makes, which takes GP to start. When the bank
+    // can't pay for one of each input the LP buys, earn that first with
+    // what pays without them.
+    final startup = _startupGp(s, solution.bought);
+    if (startup > s.gp + _surplusValue(s, _inputsOf(s, solution))) {
+      final capital = solveStageLp(
+        s,
+        gpNeeded: startup,
+        exclude: refused,
+        noBuy: plan.noBuy,
+      );
+      solves++;
+      if (capital != null && capital.ticksByAction.isNotEmpty) {
+        solution = capital;
+      }
+    }
+    final keep = _inputsOf(s, solution);
     s = _buyAffordable(s, pending, purchased, keep);
 
     // A round ends where the projection's stage would: at the first level
@@ -149,6 +166,7 @@ StrategicRun runStrategy(
     var progressed = false;
     for (final MapEntry(key: action, value: share) in _producersFirst(
       solution.ticksByAction,
+      {for (final p in solution.bought.keys) p.contains.items.single.itemId},
     )) {
       // At least two completions: switching actions loses the one in
       // progress, so slivers of time would make no progress at all.
@@ -156,6 +174,7 @@ StrategicRun runStrategy(
         2 * s.meanDurationWithModifiers(action),
         (share / solution.ticks * round).round(),
       );
+      s = _buyInputs(s, action, budget, solution.bought, keep);
       final ran = _run(s, action, budget, stop, random);
       if (ran == null) continue;
       if (action is ThievingAction &&
@@ -189,38 +208,57 @@ StrategicRun runStrategy(
   StopCondition stop,
   Random random,
 ) {
+  // A failed steal stuns, and no action starts or stops until it wears off.
+  var current = state;
+  var waited = 0;
+  if (current.isStunned && current.currentActionId != action.id) {
+    final waiting = StateUpdateBuilder(current);
+    consumeTicksUntil(
+      waiting,
+      random: random,
+      stopCondition: (now) => !now.isStunned,
+      maxTicks: ticks,
+    );
+    current = waiting.build();
+    waited = waiting.ticksElapsed;
+  }
   GlobalState started;
   try {
-    started = state.currentActionId == action.id
-        ? state
-        : (state.activeActivity == null ? state : state.clearAction())
+    started = current.currentActionId == action.id
+        ? current
+        : (current.activeActivity == null ? current : current.clearAction())
               .startAction(action, random: random);
   } on Object {
-    return null;
+    return waited > 0 ? (state: current, ticks: waited) : null;
   }
-  final builder = StateUpdateBuilder(started);
-  consumeTicksUntil(
-    builder,
-    random: random,
-    stopCondition: stop,
-    maxTicks: ticks,
-  );
-  final after = builder.build();
-  if (builder.ticksElapsed > 0 || after.playerHp >= after.maxPlayerHp) {
-    return (state: after, ticks: builder.ticksElapsed);
+  var now = started;
+  var ran = 0;
+  while (ran < ticks) {
+    final builder = StateUpdateBuilder(now);
+    consumeTicksUntil(
+      builder,
+      random: random,
+      // Once the action stops (its inputs ran out) only HP regenerates;
+      // the round's other actions make better use of the time.
+      stopCondition: (s) => stop(s) || s.currentActionId != action.id,
+      maxTicks: ticks - ran,
+    );
+    now = builder.build();
+    ran += builder.ticksElapsed;
+    // A failed steal can kill; the player revives at a fifth of their HP
+    // and, with nothing equipped, loses nothing. Carry on stealing.
+    if (builder.stopReason != ActionStopReason.playerDied ||
+        builder.ticksElapsed == 0 ||
+        stop(now)) {
+      break;
+    }
+    try {
+      now = now.startAction(action, random: random);
+    } on Object {
+      break;
+    }
   }
-  // The action refused to run at this HP (thieving a target that could
-  // kill): rest until health is back, then the next round retries.
-  final resting = StateUpdateBuilder(
-    after.activeActivity == null ? after : after.clearAction(),
-  );
-  consumeTicksUntil(
-    resting,
-    random: random,
-    stopCondition: (s) => s.playerHp >= s.maxPlayerHp,
-    maxTicks: ticks,
-  );
-  return (state: resting.build(), ticks: resting.ticksElapsed);
+  return (state: now, ticks: waited + ran);
 }
 
 /// [shares] in production order: an action after every action in [shares]
@@ -228,6 +266,7 @@ StrategicRun runStrategy(
 /// what its consumers need before they run.
 Iterable<MapEntry<SkillAction, double>> _producersFirst(
   Map<SkillAction, double> shares,
+  Set<MelvorId> bought,
 ) {
   final depth = <SkillAction, int>{};
   int depthOf(SkillAction action, Set<SkillAction> visiting) {
@@ -246,8 +285,13 @@ Iterable<MapEntry<SkillAction, double>> _producersFirst(
     return depth[action] = d;
   }
 
+  // Actions that use bought inputs go last, after the round has earned the
+  // GP to buy them.
+  int order(SkillAction action) =>
+      depthOf(action, {}) +
+      (action.recipe.inputs.keys.any(bought.contains) ? shares.length : 0);
   return shares.entries.toList()
-    ..sort((a, b) => depthOf(a.key, {}).compareTo(depthOf(b.key, {})));
+    ..sort((a, b) => order(a.key).compareTo(order(b.key)));
 }
 
 /// The next level where rates change, for each skill [solution] trains.
@@ -280,6 +324,61 @@ GlobalState _buyAffordable(
     purchased.add(next.purchase);
   }
 }
+
+/// Buys from the shop the inputs of [action] that [bought] says to buy,
+/// enough for [ticks] of it beyond what the bank holds, as far as the GP
+/// (after selling the surplus) covers.
+GlobalState _buyInputs(
+  GlobalState state,
+  SkillAction action,
+  int ticks,
+  Map<ShopPurchase, double> bought,
+  Set<MelvorId> keep,
+) {
+  if (bought.isEmpty) return state;
+  var s = state;
+  final completions = (ticks / max(1, s.meanDurationWithModifiers(action)))
+      .ceil();
+  for (final MapEntry(key: id, value: perCompletion)
+      in s.effectiveInputs(action).entries) {
+    for (final purchase in bought.keys) {
+      final gets = purchase.contains.items.single;
+      if (gets.itemId != id) continue;
+      final short = completions * perCompletion - s.inventory.countById(id);
+      var count = (short / gets.quantity).ceil();
+      if (count <= 0) break;
+      if (s.gp < count * _gpPrice(s, purchase)) s = _sell(s, keep);
+      final item = s.registries.items.byId(id);
+      for (; count > 0; count--) {
+        if (!s.resolveShopCost(purchase).canAfford ||
+            !s.inventory.canAdd(item, capacity: s.inventoryCapacity)) {
+          break;
+        }
+        s = s.purchaseShopItem(purchase.id);
+      }
+      break;
+    }
+  }
+  return s;
+}
+
+/// The inputs of the actions [solution] spends time on.
+Set<MelvorId> _inputsOf(GlobalState state, StageLpSolution solution) => {
+  for (final a in solution.ticksByAction.keys) ...state.effectiveInputs(a).keys,
+};
+
+/// The GP part of [purchase]'s price.
+int _gpPrice(GlobalState state, ShopPurchase purchase) => [
+  for (final (currency, amount) in purchase.cost.currencyCosts(
+    bankSlotsPurchased: state.shop.bankSlotsPurchased,
+    hasMerchantsPermit: state.hasMerchantsPermit,
+  ))
+    if (currency == Currency.gp) amount,
+].fold(0, (a, b) => a + b);
+
+/// GP for one of each purchase in [bought].
+int _startupGp(GlobalState state, Map<ShopPurchase, double> bought) =>
+    bought.keys.fold(0, (total, p) => total + _gpPrice(state, p));
 
 /// GP the bank would sell for, keeping [keep].
 int _surplusValue(GlobalState state, Set<MelvorId> keep) => state

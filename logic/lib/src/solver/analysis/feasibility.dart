@@ -15,6 +15,7 @@ library;
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
+import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/state.dart';
 import 'package:meta/meta.dart';
@@ -211,6 +212,12 @@ String _describeSources(Registries registries, MelvorId itemId) {
 List<SkillAction> producersOf(Registries registries, MelvorId itemId) =>
     _sourceIndex(registries).producers[itemId] ?? const [];
 
+/// The shop purchases that sell [itemId] on its own: one item for currency
+/// (and maybe other items), with nothing else in the box. These are the
+/// stage LP's buy columns (Leather for Crafting, shards for Summoning).
+List<ShopPurchase> shopSourcesOf(Registries registries, MelvorId itemId) =>
+    _sourceIndex(registries).shop[itemId] ?? const [];
+
 /// The sources the solver does not plan that provide [itemId].
 Set<UnplannedSource> unplannedSourcesFor(
   Registries registries,
@@ -221,6 +228,7 @@ Set<UnplannedSource> unplannedSourcesFor(
 /// (lowest level first), and the sources the solver does not plan.
 typedef _SourceIndex = ({
   Map<MelvorId, List<SkillAction>> producers,
+  Map<MelvorId, List<ShopPurchase>> shop,
   Map<MelvorId, Set<UnplannedSource>> unplanned,
 });
 
@@ -246,9 +254,17 @@ _SourceIndex _buildSourceIndex(Registries registries) {
   final unplanned = <MelvorId, Set<UnplannedSource>>{};
   void add(MelvorId itemId, UnplannedSource source) =>
       unplanned.putIfAbsent(itemId, () => {}).add(source);
+  final shop = <MelvorId, List<ShopPurchase>>{};
   for (final purchase in registries.shop.all) {
     for (final item in purchase.contains.items) {
       add(item.itemId, UnplannedSource.shop);
+    }
+    final contents = purchase.contains;
+    if (contents.items.length == 1 &&
+        contents.modifiers.modifiers.isEmpty &&
+        contents.itemCharges == null &&
+        !contents.lootBox) {
+      shop.putIfAbsent(contents.items.single.itemId, () => []).add(purchase);
     }
   }
   for (final monster in registries.combat.monsters) {
@@ -262,5 +278,5 @@ _SourceIndex _buildSourceIndex(Registries registries) {
   for (final crop in registries.farmingCrops) {
     add(crop.productId, UnplannedSource.farming);
   }
-  return (producers: producers, unplanned: unplanned);
+  return (producers: producers, shop: shop, unplanned: unplanned);
 }

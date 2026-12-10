@@ -90,6 +90,30 @@ void main() {
     });
   });
 
+  group('shopInputsToSkip', () {
+    test('makes what training the input skill wins back (#787)', () {
+      // Bread from bought flour beats Shrimp at Cooking 1, stage by stage,
+      // but never trains Fishing; cooking fish wins the whole goal.
+      const goal = ReachSkillLevelGoal(Skill.cooking, 30);
+      final buying = projectGoal(fresh, goal)!;
+      final flour = testItems.byName('Bag of Flour').id;
+      expect(buying.boughtInputs, contains(flour));
+      final inputs = shopInputsToSkip(fresh, goal)!;
+      expect(inputs.noBuy, contains(flour));
+      expect(inputs.projection.ticks, lessThan(buying.ticks));
+    });
+
+    test('keeps buying what nothing makes (#787)', () {
+      const goal = ReachSkillLevelGoal(Skill.crafting, 10);
+      final inputs = shopInputsToSkip(fresh, goal)!;
+      expect(inputs.noBuy, isEmpty);
+      expect(
+        inputs.projection.boughtInputs,
+        contains(testItems.byName('Leather').id),
+      );
+    });
+  });
+
   group('runStrategy', () {
     test('runs the plan on the engine and buys what it planned', () {
       const goal = ReachSkillLevelGoal(Skill.woodcutting, 30);
@@ -117,6 +141,30 @@ void main() {
       expect(
         run.state.skillState(Skill.woodcutting).skillLevel,
         greaterThan(1),
+      );
+    });
+
+    test('buys inputs the shop sells and earns the GP for them (#787)', () {
+      const goal = ReachSkillLevelGoal(Skill.crafting, 10);
+      final run = runStrategy(fresh, goal, random: Random(1));
+      expect(run.goalReached, isTrue, reason: run.failure);
+      final leather = purchase('Leather');
+      expect(run.state.shop.purchaseCount(leather.id), greaterThan(0));
+      // Short runs drift: the first Leather waits on GP, and much of the
+      // LP's GP is the expected value of rare thieving drops.
+      expect(run.ticks, lessThan(run.plan!.projection.ticks * 2));
+    });
+
+    test('keeps stealing through deaths, at the projected pace', () {
+      // A failed steal can kill; the player revives at a fifth of their HP
+      // and, with nothing equipped, loses nothing. Resting to full HP
+      // instead made this run 25% slower than its projection.
+      const goal = ReachSkillLevelGoal(Skill.thieving, 30);
+      final run = runStrategy(fresh, goal, random: Random(1));
+      expect(run.goalReached, isTrue);
+      expect(
+        run.ticks,
+        closeTo(run.plan!.projection.ticks, run.plan!.projection.ticks * 0.15),
       );
     });
 

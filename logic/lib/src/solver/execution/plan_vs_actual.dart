@@ -172,6 +172,9 @@ final List<PlanVsActualCase> standardPlanVsActualCases = [
     Skill.fletching: 3,
     Skill.herblore: 5,
   }),
+  // Crafting's inputs come from the shop, which only the strategic layer
+  // buys from (#787).
+  _skill('Craft 20', Skill.crafting, 20),
 ];
 
 /// Long-horizon milestones toward "fastest path to 100% completion"
