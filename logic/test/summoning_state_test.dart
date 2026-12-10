@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -18,6 +19,7 @@ Item _itemById(MelvorId itemId) => Item.test(
         'melvorD:Dragon_Bar': 2000,
       }[itemId.fullId] ??
       20,
+  itemType: itemId.fullId.contains('Summoning_Shard') ? 'Shard' : null,
 );
 
 void main() {
@@ -1886,53 +1888,6 @@ void main() {
     });
   });
 
-  group('SummoningRegistry.applyShardCostModifiers', () {
-    test('reduces shard costs by flat amount', () {
-      const shardId = MelvorId('melvorF:Summoning_Shard_Green');
-      const nonShardId = MelvorId('melvorD:Normal_Logs');
-      final inputs = {shardId: 6, nonShardId: 6};
-      final result = SummoningRegistry.applyShardCostModifiers(
-        inputs,
-        {shardId},
-        flatShardCost: -2,
-        flatTierShardCost: 0,
-      );
-      expect(result[shardId], 4);
-      expect(result[nonShardId], 6);
-    });
-    test('combines general and tier-specific flat costs', () {
-      const shardId = MelvorId('melvorF:Summoning_Shard_Green');
-      final result = SummoningRegistry.applyShardCostModifiers(
-        {shardId: 10},
-        {shardId},
-        flatShardCost: -3,
-        flatTierShardCost: -2,
-      );
-      expect(result[shardId], 5);
-    });
-    test('clamps shard cost to minimum of 1', () {
-      const shardId = MelvorId('melvorF:Summoning_Shard_Green');
-      final result = SummoningRegistry.applyShardCostModifiers(
-        {shardId: 2},
-        {shardId},
-        flatShardCost: -5,
-        flatTierShardCost: -5,
-      );
-      expect(result[shardId], 1);
-    });
-    test('returns unchanged when flat costs are zero', () {
-      const shardId = MelvorId('melvorF:Summoning_Shard_Green');
-      final inputs = {shardId: 6};
-      final result = SummoningRegistry.applyShardCostModifiers(
-        inputs,
-        {shardId},
-        flatShardCost: 0,
-        flatTierShardCost: 0,
-      );
-      expect(identical(result, inputs), isTrue);
-    });
-  });
-
   // Melvor summoning.js addNonShardCosts and modifyCurrencyCost, on the real
   // data.
   group('summoning costs in game data', () {
@@ -1956,12 +1911,73 @@ void main() {
       expect(withReduction(10).effectiveCurrencyCosts(leprechaun).gpCost, 900);
       expect(withReduction(95).effectiveCurrencyCosts(leprechaun).gpCost, 200);
     });
+
+    // Summoning.getNonShardCostReduction adds skillCostReduction to
+    // nonShardSummoningCostReduction for the non-shard item and the GP.
+    GlobalState withBothReductions() => GlobalState.test(
+      testRegistries,
+      equipment: ringWithModifier('skillCostReduction', 20)
+          .equipGear(
+            const Item(
+              id: MelvorId('test:non_shard_amulet'),
+              name: 'non-shard amulet',
+              itemType: 'Equipment',
+              sellsFor: 1,
+              validSlots: [EquipmentSlot.amulet],
+              modifiers: ModifierDataSet([
+                ModifierData(
+                  name: 'nonShardSummoningCostReduction',
+                  entries: [ModifierEntry(value: 10)],
+                ),
+              ]),
+            ),
+            EquipmentSlot.amulet,
+          )
+          .$1,
+    );
+
+    test('the skill cost reduction cuts the shards, and with the '
+        'non-shard reduction the non-shard item and GP', () {
+      final state = withBothReductions();
+      // 6 Red Shards at 20% off: 4.8, rounded up. 50 Bronze Daggers at 30%
+      // off: 35.
+      expect(state.effectiveInputs(familiar('GolbinThief')), {
+        const MelvorId('melvorF:Summoning_Shard_Red'): 5,
+        const MelvorId('melvorD:Bronze_Dagger'): 35,
+      });
+      expect(state.effectiveCurrencyCosts(familiar('Leprechaun')).gpCost, 700);
+    });
+
+    test(
+      'a shard picked as the non-shard item adds to the same shard',
+      () async {
+        final herald = await loadCachedRegistries(
+          expansions: {Expansion.throneOfTheHerald},
+        );
+        // Fox: 14 Green Shards, and Green Shards (sell for 50) as its second
+        // non-shard choice: 1000 / 50 = 20 more.
+        final fox = herald.summoning.byId(const MelvorId('melvorTotH:Fox'))!;
+        final state = GlobalState.test(herald).copyWith(
+          actionStates: {
+            fox.id: ActionState(masteryXp: 0).copyWith(selectedRecipeIndex: 1),
+          },
+        );
+        expect(
+          state.effectiveInputs(fox)[const MelvorId(
+            'melvorF:Summoning_Shard_Green',
+          )],
+          34,
+        );
+      },
+    );
   });
 
-  // Melvor summoning.js modifyNonShardItemCost: the unrounded base is
-  // reduced, then rounded up, never below 1.
-  group('SummoningRegistry.applyNonShardCostReduction', () {
-    const shardId = MelvorId('melvorF:Summoning_Shard_Green');
+  // Melvor summoning.js getAltRecipeCosts: the shards through
+  // Skill.modifyItemCost, plus the non-shard item through
+  // modifyNonShardItemCost; the flat shard costs move every shard.
+  group('SummoningAction.costs', () {
+    const greenId = MelvorId('melvorF:Summoning_Shard_Green');
+    const blueId = MelvorId('melvorF:Summoning_Shard_Blue');
     const logsId = MelvorId('melvorD:Normal_Logs');
     const barId = MelvorId('melvorD:Mithril_Bar');
     late SummoningAction action;
@@ -1976,7 +1992,12 @@ void main() {
           'itemCosts': [
             {'id': 'melvorF:Summoning_Shard_Green', 'quantity': 6},
           ],
-          'nonShardItemCosts': ['melvorD:Normal_Logs', 'melvorD:Mithril_Bar'],
+          'nonShardItemCosts': [
+            'melvorD:Normal_Logs',
+            'melvorD:Mithril_Bar',
+            'melvorF:Summoning_Shard_Green',
+            'melvorF:Summoning_Shard_Blue',
+          ],
           'skillIDs': ['melvorD:Woodcutting'],
         },
         namespace: 'melvorF',
@@ -1984,34 +2005,53 @@ void main() {
       );
     });
 
-    test('reduces the unrounded base, then rounds up', () {
-      // Mithril: 1000 / 30 = 33.3; 25% off is exactly 25.
-      final result = SummoningRegistry.applyNonShardCostReduction(
-        {shardId: 6, barId: 34},
-        action,
-        25,
-      );
-      expect(result[shardId], 6);
-      expect(result[barId], 25);
-      // Logs: 50 at 50% off is 25.
-      expect(
-        SummoningRegistry.applyNonShardCostReduction(
-          {logsId: 50},
-          action,
-          50,
-        )[logsId],
-        25,
-      );
+    Map<MelvorId, int> costs(
+      int nonShardIndex, {
+      num costReduction = 0,
+      num nonShardReduction = 0,
+      int flatShardCost = 0,
+    }) => action.costs(
+      nonShardIndex: nonShardIndex,
+      costReduction: costReduction,
+      nonShardReduction: nonShardReduction,
+      flatShardCost: flatShardCost,
+    );
+
+    test('with no reductions, the shards and the chosen item', () {
+      // Logs: 1000 / 20 = 50. Mithril: 1000 / 30 = 33.3, rounded up.
+      expect(costs(0), {greenId: 6, logsId: 50});
+      expect(costs(1), {greenId: 6, barId: 34});
     });
 
-    test('returns unchanged when reduction is zero', () {
-      final inputs = {shardId: 6, logsId: 50};
-      final result = SummoningRegistry.applyNonShardCostReduction(
-        inputs,
-        action,
-        0,
-      );
-      expect(identical(result, inputs), isTrue);
+    test('the non-shard reduction cuts the unrounded base, then rounds up', () {
+      // Mithril: 33.3 at 25% off is exactly 25; the shards keep the skill
+      // cost reduction alone.
+      expect(costs(1, nonShardReduction: 25), {greenId: 6, barId: 25});
+      expect(costs(0, nonShardReduction: 50)[logsId], 25);
+    });
+
+    test('the skill cost reduction cuts the shards', () {
+      // 6 at 50% off is 3; the non-shard reduction (the caller's sum of
+      // both) cuts the logs.
+      expect(costs(0, costReduction: 50, nonShardReduction: 50), {
+        greenId: 3,
+        logsId: 25,
+      });
+    });
+
+    test('a non-shard shard adds to the same shard, each part reduced '
+        'on its own', () {
+      // Green as the non-shard item: 1000 / 20 = 50 more. With 50% off
+      // the shards and 60% off the non-shard part: 3 + 20.
+      expect(costs(2), {greenId: 56});
+      expect(costs(2, costReduction: 50, nonShardReduction: 60), {greenId: 23});
+    });
+
+    test('the flat shard cost moves every shard, never below 1', () {
+      expect(costs(0, flatShardCost: -2), {greenId: 4, logsId: 50});
+      // Blue is a shard too, though not among the item costs.
+      expect(costs(3, flatShardCost: -2), {greenId: 4, blueId: 48});
+      expect(costs(0, flatShardCost: -10)[greenId], 1);
     });
 
     test('never goes below 1', () {
