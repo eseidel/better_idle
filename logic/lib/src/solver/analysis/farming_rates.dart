@@ -2,21 +2,24 @@
 ///
 /// Farming is not an active action: a crop grows in a plot while the player
 /// does something else, so its rates are per plot and the number of plots
-/// bounds them, not the player's time. A measurement plants and harvests the
-/// crop on the engine ([GlobalState.plantCrop], [GlobalState.harvestCrop])
-/// many times from one canonical state, so every harvest rule the engine has
-/// (success chance and compost, quantity, seed return, mastery, plant XP for
-/// trees, the abyssal seed refund) is in the rates without a second model.
+/// bounds them, not the player's time. A measurement plants, grows and
+/// harvests the crop on the engine ([GlobalState.plantCrop], [consumeTicks],
+/// [GlobalState.harvestCrop]) many times from one canonical state, so every
+/// rule the engine has (growth chance and compost, quantity, seed return,
+/// mastery, plant XP for trees, the abyssal seed refund) is in the rates
+/// without a second model.
 library;
 
 import 'dart:math';
 
+import 'package:logic/src/consume_ticks.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/solver/analysis/measured_rates.dart' show RateKey;
 import 'package:logic/src/state.dart';
+import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/township_state.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:meta/meta.dart';
@@ -124,13 +127,16 @@ class FarmingRateOracle {
         s = s.applyCompost(plot, compost!);
       }
       s = s.plantCrop(plot, crop);
+      // The last tick of growth, where the crop lives or dies.
       s = s.copyWith(
         plotStates: {
           ...s.plotStates,
-          plot: s.plotStates[plot]!.copyWith(growthTicksRemaining: 0),
+          plot: s.plotStates[plot]!.copyWith(growthTicksRemaining: 1),
         },
       );
-      final (harvested, _) = s.harvestCrop(plot, random);
+      final grower = StateUpdateBuilder(s);
+      consumeTicks(grower, 1, random: random);
+      final (harvested, _) = grower.build().harvestCrop(plot, random);
       xp +=
           harvested.skillState(Skill.farming).xp -
           start.skillState(Skill.farming).xp;
