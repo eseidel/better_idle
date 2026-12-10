@@ -1337,6 +1337,36 @@ class SetTownshipResourceCapAction extends ReduxAction<GlobalState> {
       state.copyWith(township: state.township.setResourceCap(resourceId, cap));
 }
 
+/// Converts bank items into a Township resource at the Trading Post. A
+/// [quantity] beyond what fits is clamped, so "All but one" is one tap.
+class ConvertToTownshipAction extends ReduxAction<GlobalState> {
+  ConvertToTownshipAction({
+    required this.itemId,
+    required this.resourceId,
+    required this.quantity,
+  });
+
+  final MelvorId itemId;
+  final MelvorId resourceId;
+  final int quantity;
+
+  @override
+  GlobalState? reduce() {
+    final conversion = state.registries.township.conversion(itemId, resourceId);
+    if (conversion == null) return null;
+    final count = min(
+      quantity,
+      state.maxTownshipConversionQuantity(conversion),
+    );
+    final error = state.canConvertToTownship(conversion, quantity: count);
+    if (error != null) {
+      toastService.showError(error);
+      return null;
+    }
+    return state.convertToTownship(conversion, quantity: count);
+  }
+}
+
 /// Throws away up to [amount] of a Township resource to free storage.
 class DiscardTownshipResourceAction extends ReduxAction<GlobalState> {
   DiscardTownshipResourceAction({

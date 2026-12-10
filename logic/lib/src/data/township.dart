@@ -708,6 +708,44 @@ class TownshipTrade {
   }
 }
 
+/// A bank-to-Township conversion: turn an item into a Township resource
+/// at the Trading Post (`itemConversions.toTownship` in the data). Only
+/// Throne of the Herald defines any; the base game's list is empty.
+///
+/// See `getBaseConvertToTownshipRatio` in Melvor's township.js.
+@immutable
+class TownshipConversion {
+  const TownshipConversion({
+    required this.itemId,
+    required this.resourceId,
+    this.baseCost = 0,
+    this.requirements = const [],
+  });
+
+  /// Item that is given up.
+  final MelvorId itemId;
+
+  /// Resource that is received.
+  final MelvorId resourceId;
+
+  /// Explicit resources per item, or 0 to rate the item by its sell value.
+  final int baseCost;
+
+  /// What the player must have achieved before this conversion is offered.
+  final List<ShopRequirement> requirements;
+
+  /// An item's sell value is divided by this to get resources per item.
+  static const int sellValueDivisor = 25;
+
+  /// Resources one item gives, at least 1. [traderCostPercent] is the
+  /// `townshipTraderCost` modifier, which Melvor applies here too: a
+  /// cheaper Trading Post also gives fewer resources per item.
+  int resourcesPerItem({required int itemValue, double traderCostPercent = 0}) {
+    final base = baseCost > 0 ? baseCost : itemValue / sellValueDivisor;
+    return max(1, (base * (1 + traderCostPercent / 100)).floor());
+  }
+}
+
 /// A Township season definition.
 @immutable
 class TownshipSeason {
@@ -1164,6 +1202,7 @@ class TownshipRegistry {
     this.resources = const [],
     this.deities = const [],
     this.trades = const [],
+    this.conversions = const [],
     this.seasons = const [],
     this.tasks = const [],
     this.casualTasks = const [],
@@ -1179,6 +1218,9 @@ class TownshipRegistry {
   final List<TownshipResource> resources;
   final List<TownshipDeity> deities;
   final List<TownshipTrade> trades;
+
+  /// Bank items that convert into Township resources.
+  final List<TownshipConversion> conversions;
   final List<TownshipSeason> seasons;
 
   /// Main tasks, each completable once.
@@ -1279,6 +1321,20 @@ class TownshipRegistry {
   /// Returns all trades for a resource.
   List<TownshipTrade> tradesForResource(MelvorId resourceId) {
     return trades.where((t) => t.resourceId == resourceId).toList();
+  }
+
+  /// The bank items that convert into [resourceId].
+  List<TownshipConversion> conversionsForResource(MelvorId resourceId) =>
+      conversions.where((c) => c.resourceId == resourceId).toList();
+
+  /// The conversion of [itemId] into [resourceId], or null if none.
+  TownshipConversion? conversion(MelvorId itemId, MelvorId resourceId) {
+    for (final conversion in conversions) {
+      if (conversion.itemId == itemId && conversion.resourceId == resourceId) {
+        return conversion;
+      }
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------------------

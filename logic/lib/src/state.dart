@@ -4241,13 +4241,78 @@ class GlobalState {
   /// The township resource cost of one item from [trade].
   int townshipTradeCost(TownshipTrade trade) => trade.costPerItem(
     itemValue: registries.items.byId(trade.itemId).sellsFor,
-    // The player's plus the Trading Post's.
-    traderCostPercent:
-        createGlobalModifierProvider(
-          conditionContext: ConditionContext.empty,
-        ).townshipTraderCost +
-        township.buildingModifier('townshipTraderCost'),
+    traderCostPercent: _townshipTraderCost,
   );
+
+  /// `townshipTraderCost`: the player's plus the Trading Post's.
+  double get _townshipTraderCost =>
+      createGlobalModifierProvider(
+        conditionContext: ConditionContext.empty,
+      ).townshipTraderCost +
+      township.buildingModifier('townshipTraderCost');
+
+  /// Whether [conversion] is offered: it needs a Trading Post, like every
+  /// trade, and its own requirements.
+  bool isTownshipConversionUnlocked(TownshipConversion conversion) =>
+      hasTownshipTradingPost &&
+      conversion.requirements.every((req) => req.isMet(this));
+
+  /// Resources one item of [conversion] gives (Melvor:
+  /// `getBaseConvertToTownshipRatio`).
+  int townshipConversionRate(TownshipConversion conversion) =>
+      conversion.resourcesPerItem(
+        itemValue: registries.items.byId(conversion.itemId).sellsFor,
+        traderCostPercent: _townshipTraderCost,
+      );
+
+  /// The most items of [conversion] that can be converted now: those in the
+  /// bank, as far as the resources they give fit in free storage (Melvor:
+  /// `getMaxPossibleConvertToTownshipValue`).
+  int maxTownshipConversionQuantity(TownshipConversion conversion) {
+    final item = registries.items.byId(conversion.itemId);
+    final free = max(0, townshipStats.storage - township.totalResourcesStored);
+    return min(
+      inventory.countOfItem(item),
+      free ~/ townshipConversionRate(conversion),
+    );
+  }
+
+  /// Why [quantity] items of [conversion] can't be converted, or null.
+  String? canConvertToTownship(
+    TownshipConversion conversion, {
+    required int quantity,
+  }) {
+    if (!isTownshipConversionUnlocked(conversion)) {
+      return 'Conversion is locked';
+    }
+    if (quantity < 1) return 'Nothing to convert';
+    final item = registries.items.byId(conversion.itemId);
+    if (inventory.countOfItem(item) < quantity) {
+      return 'Not enough ${item.name}';
+    }
+    if (quantity > maxTownshipConversionQuantity(conversion)) {
+      return 'Not enough Township storage';
+    }
+    return null;
+  }
+
+  /// Converts [quantity] items of [conversion] from the bank into Township
+  /// resources (Melvor: `processConversionToTownship`).
+  GlobalState convertToTownship(
+    TownshipConversion conversion, {
+    required int quantity,
+  }) {
+    final error = canConvertToTownship(conversion, quantity: quantity);
+    if (error != null) throw StateError(error);
+    final item = registries.items.byId(conversion.itemId);
+    return copyWith(
+      inventory: inventory.removing(ItemStack(item, count: quantity)),
+      township: township.addResource(
+        conversion.resourceId,
+        townshipConversionRate(conversion) * quantity,
+      ),
+    );
+  }
 
   /// The most items of [trade] the player can buy right now, limited by the
   /// resource on hand. Inventory space is checked when buying.

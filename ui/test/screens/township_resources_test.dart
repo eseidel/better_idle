@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/screens/township_resources.dart';
 
@@ -41,5 +44,54 @@ void main() {
     await t.tester.drag(find.byType(Slider), const Offset(-2000, 0));
     await t.settle();
     expect(t.store.state.township.resourceCap(woodId), 0);
+  });
+
+  testScreen('bank items convert into the resource, remembering quantity', (
+    t,
+  ) async {
+    // Only Throne of the Herald has conversions.
+    final registries = (await t.tester.runAsync(
+      () => loadCachedRegistries(
+        cacheDir: Directory('.cache'),
+        expansions: {Expansion.throneOfTheHerald},
+      ),
+    ))!;
+    const food = MelvorId('melvorF:Food');
+    final fish = registries.items.byId(const MelvorId('melvorTotH:Lava_Fish'));
+    final tradingPost = registries.township.buildingById(
+      const MelvorId('melvorF:Trading_Post'),
+    )!;
+    final state = GlobalState.test(
+      registries,
+      inventory: Inventory.fromItems(registries.items, [
+        ItemStack(fish, count: 500),
+      ]),
+      township: TownshipState(
+        registry: registries.township,
+        worshipId: registries.township.deities.first.id,
+        biomes: {
+          tradingPost.validBiomes.first: BiomeState(
+            buildings: {tradingPost.id: const BuildingState(count: 1)},
+          ),
+        },
+      ),
+    );
+    await t.pump(const TownshipResourceDialog(resourceId: food), state);
+    expect(find.text('Lava Fish'), findsOneWidget);
+
+    await t.tap(find.widgetWithText(ChoiceChip, '10'));
+    final rate = state.townshipConversionRate(
+      registries.township.conversion(fish.id, food)!,
+    );
+    await t.tap(find.widgetWithText(OutlinedButton, '+${rate * 10}'));
+    expect(t.store.state.inventory.countOfItem(fish), 490);
+    expect(t.store.state.township.resourceAmount(food), rate * 10);
+
+    // The chosen quantity comes back with the dialog.
+    await t.pump(const TownshipResourceDialog(resourceId: food), state);
+    final ten = t.tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '10'),
+    );
+    expect(ten.selected, isTrue);
   });
 }
