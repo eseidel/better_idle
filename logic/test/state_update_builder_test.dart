@@ -10,6 +10,66 @@ void main() {
     await loadTestRegistries();
   });
 
+  group('updating in place', () {
+    late SkillAction normalTree;
+    setUp(() => normalTree = testRegistries.woodcuttingAction('Normal Tree'));
+
+    ({int xp, int pool, int mastery, int ticks, int gp}) snapshot(
+      GlobalState s,
+    ) => (
+      xp: s.skillState(Skill.woodcutting).xp,
+      pool: s.skillState(Skill.woodcutting).masteryPoolXp,
+      mastery: s.actionState(normalTree.id).masteryXp,
+      ticks: s.actionState(normalTree.id).cumulativeTicks,
+      gp: s.currency(Currency.gp),
+    );
+
+    void update(StateUpdateBuilder b) => b
+      ..addSkillXp(Skill.woodcutting, 10)
+      ..addSkillMasteryXp(Skill.woodcutting, 5)
+      ..addActionMasteryXp(normalTree.id, 3)
+      ..addActionTicks(normalTree.id, 30)
+      ..addCurrency(Currency.gp, 7);
+
+    test('never changes the state it started from', () {
+      final start = GlobalState.test(testRegistries, gp: 1);
+      final before = snapshot(start);
+      final builder = StateUpdateBuilder(start);
+      update(builder);
+      update(builder);
+      expect(snapshot(start), before);
+      expect(snapshot(builder.state), (
+        xp: 20,
+        pool: 10,
+        mastery: 6,
+        ticks: 60,
+        gp: 15,
+      ));
+    });
+
+    test('never changes a built state', () {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      update(builder);
+      final built = builder.build();
+      final atBuild = snapshot(built);
+      update(builder);
+      expect(snapshot(built), atBuild);
+      expect(snapshot(builder.build()).xp, 20);
+    });
+
+    test('keeps updating after a GlobalState method replaces a map', () {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      update(builder);
+      final viaState = builder.state.addSkillXp(Skill.woodcutting, 100);
+      final replaced = StateUpdateBuilder(viaState)
+        ..addSkillXp(Skill.woodcutting, 1);
+      update(builder);
+      expect(snapshot(viaState).xp, 110);
+      expect(snapshot(replaced.build()).xp, 111);
+      expect(snapshot(builder.build()).xp, 20);
+    });
+  });
+
   group('calculateTicksUntilNextEvent', () {
     test('includes township timers when deity is selected', () {
       // Set up a state with a deity selected.
