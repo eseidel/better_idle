@@ -110,7 +110,7 @@ class Registries {
       items: ItemRegistry(items),
       drops: DropsRegistry(
         {},
-        miningGems: const Drop(MelvorId('test:Gem'), rate: 0),
+        randomGems: const Drop(MelvorId('test:Gem'), rate: 0),
       ),
       equipmentSlots: const EquipmentSlotRegistry.empty(),
       shop: shop ?? ShopRegistry(const [], const []),

@@ -445,15 +445,19 @@ class SkillAction extends Action implements Masterable {
 class DropsRegistry {
   DropsRegistry(
     this._skillDrops, {
-    required this.miningGems,
+    required this.randomGems,
     this.fishingJunk,
     this.fishingSpecial,
   });
 
   final Map<Skill, List<Droppable>> _skillDrops;
 
+  /// The global random gem table, rolled by mining swings and by the
+  /// additionalRandomGemChance modifier.
+  final Droppable randomGems;
+
   /// The gem drop for mining (only applies to rocks with giveGems: true).
-  final Droppable miningGems;
+  late final MiningGemDrop miningGems = MiningGemDrop(randomGems);
 
   /// The junk drop table for fishing (shared across all areas).
   final DropTable? fishingJunk;
