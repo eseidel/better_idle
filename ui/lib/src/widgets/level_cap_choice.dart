@@ -10,8 +10,8 @@ import 'package:ui/src/widgets/style.dart';
 /// (`SkillCapIncreaseModalElement`).
 ///
 /// Melvor pops a modal the moment a dungeon earns picks and offers
-/// "Choose later"; here the pick waits on this card instead, so it never
-/// interrupts combat.
+/// "Choose later"; here a toast says so and the pick waits on this card
+/// (on the combat and Ancient Relics pages), so it never interrupts combat.
 class LevelCapChoiceCard extends StatelessWidget {
   const LevelCapChoiceCard({super.key});
 

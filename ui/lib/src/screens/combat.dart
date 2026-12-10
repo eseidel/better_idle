@@ -15,6 +15,7 @@ import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/level_cap_choice.dart';
 import 'package:ui/src/widgets/monster_drops_dialog.dart';
 import 'package:ui/src/widgets/prayer_selector.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
@@ -61,6 +62,12 @@ class CombatPage extends StatelessWidget {
             runSpacing: 16,
             children: [
               PermadeathBanner(mode: state.gameMode),
+              // Picks a dungeon just earned, one tap from where it was won.
+              if (state.nextLevelCapChoice != null)
+                const SizedBox(
+                  width: double.infinity,
+                  child: LevelCapChoiceCard(),
+                ),
               // Select Combat Area, Dungeon, and Slayer Task buttons
               SizedBox(
                 width: double.infinity,

@@ -33,6 +33,21 @@ void main() {
     expect(find.text('Ancient Relic found: ${relic.name}'), findsOneWidget);
   }, expansions: {Expansion.atlasOfDiscovery});
 
+  testScreen('a plain message is shown once and then hides', (t) async {
+    await t.pumpRoute('/woodcutting', t.state());
+    toastService
+      ..showMessage('Level cap increase earned: pick a skill')
+      ..showMessage('Level cap increase earned: pick a skill');
+    await t.tester.pump();
+    expect(
+      find.text('Level cap increase earned: pick a skill'),
+      findsOneWidget,
+    );
+    await t.tester.pump(const Duration(seconds: 2));
+    await t.tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Level cap increase earned: pick a skill'), findsNothing);
+  });
+
   Changes logsAndXp(Item logs) => const Changes.empty().copyWith(
     inventoryChanges: const Counts<MelvorId>.empty().addCount(logs.id, 3),
     skillXpChanges: const Counts<Skill>.empty().addCount(Skill.woodcutting, 7),

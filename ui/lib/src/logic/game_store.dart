@@ -14,7 +14,11 @@ Store<GlobalState> createGameStore({
   return Store<GlobalState>(
     initialState: checkAchievements(initialState).state,
     persistor: persistor,
-    wrapReduce: ProcessEachChange([StampUserActions(), EarnAchievements()]),
+    wrapReduce: ProcessEachChange([
+      StampUserActions(),
+      EarnAchievements(),
+      AnnounceLevelCapPicks(),
+    ]),
   );
 }
 
@@ -57,6 +61,34 @@ class EarnAchievements extends WrapReduce<GlobalState> {
     final (:state, :earned) = checkAchievementsAfter(oldState, newState);
     earned.forEach(_onEarned ?? toastService.showAchievement);
     return state;
+  }
+}
+
+/// Says so when a state change earns level cap picks (Ancient Relics mode),
+/// which wait on the combat and Ancient Relics pages rather than
+/// interrupting play with Melvor's modal.
+class AnnounceLevelCapPicks extends WrapReduce<GlobalState> {
+  AnnounceLevelCapPicks({void Function(String)? onMessage})
+    : _onMessage = onMessage;
+
+  final void Function(String)? _onMessage;
+
+  /// What the toast says.
+  static const message = 'Level cap increase earned: pick a skill';
+
+  @override
+  GlobalState process({
+    required GlobalState oldState,
+    required GlobalState newState,
+  }) {
+    final before = oldState.levelCaps.pending;
+    final after = newState.levelCaps.pending;
+    if (identical(before, after)) return newState;
+    final earned = after.entries.any(
+      (e) => e.value.left > (before[e.key]?.left ?? 0),
+    );
+    if (earned) (_onMessage ?? toastService.showMessage)(message);
+    return newState;
   }
 }
 
