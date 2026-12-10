@@ -1650,13 +1650,19 @@ SlayerTaskCategory? _rememberedSlayerCategory(GlobalState state) {
   return null;
 }
 
-void _rollSlayerTask(BuildContext context, SlayerTaskCategory category) {
+/// Rolls a task in [category] and, if [fight], starts fighting its monster.
+void _rollSlayerTask(
+  BuildContext context,
+  SlayerTaskCategory category, {
+  bool fight = false,
+}) {
   uiPreferences.setString(lastSlayerCategoryKey, category.id.toJson());
-  context.dispatch(StartSlayerTaskAction(category: category));
+  context.dispatch(StartSlayerTaskAction(category: category, fight: fight));
 }
 
-/// One-tap roll of the category the player used last, so repeating a task
-/// type does not need the selection dialog.
+/// One-tap roll of the category the player used last, which also starts the
+/// fight: repeating a task type is one tap instead of three (New Task, the
+/// category, Fight).
 class _QuickRollButton extends StatelessWidget {
   const _QuickRollButton();
 
@@ -1669,18 +1675,19 @@ class _QuickRollButton extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: _CostButton(
-        label: 'Roll ${category.name}',
+        label: 'Roll ${category.name} & fight',
         cost: cost,
         state: state,
         onPressed: state.isStunned
             ? null
-            : () => _rollSlayerTask(context, category),
+            : () => _rollSlayerTask(context, category, fight: true),
       ),
     );
   }
 }
 
-/// Extend and reroll for the active task.
+/// Extend and reroll for the active task. Rerolling while fighting the
+/// task's monster moves the fight to the new one.
 class _SlayerTaskActions extends StatelessWidget {
   const _SlayerTaskActions({required this.task});
 
@@ -1692,6 +1699,8 @@ class _SlayerTaskActions extends StatelessWidget {
     final category = state.registries.slayer.taskCategories.byId(
       task.categoryId,
     );
+    final fightingTask =
+        state.currentActionId == ActionId(Skill.combat.id, task.monsterId);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -1713,7 +1722,7 @@ class _SlayerTaskActions extends StatelessWidget {
           state: state,
           onPressed: state.isStunned
               ? null
-              : () => _rollSlayerTask(context, category),
+              : () => _rollSlayerTask(context, category, fight: fightingTask),
         ),
       ],
     );
