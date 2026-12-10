@@ -2190,6 +2190,7 @@ class GlobalState {
       enemyMagicLevel: enemyAction.levels.magic,
       isFightingSlayerTask: isOnSlayerTask,
       isFightingBoss: enemyAction.isBoss,
+      enemyEquipment: enemyAction.equipmentStats,
       activeEffectGroups: activity is CombatActivity
           ? activeEffectGroupKeys(activity.progress.effects)
           : const {},
