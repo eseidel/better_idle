@@ -109,6 +109,11 @@ bool rollModifierRewards(
     give(_bonusCoal(builder, action, modifiers));
   }
 
+  if (action is FishingAction) {
+    _fishSaleCurrency(builder, action, modifiers, random);
+    give(_sameAreaFish(builder, action, modifiers, random));
+  }
+
   return allAdded;
 }
 
@@ -222,6 +227,52 @@ CurrencyStack firemakingLogCurrency(
     currency,
     skillCurrencyReward(modifiers, action, base, currency: currency),
   );
+}
+
+/// fishingCurrencyGainChance: a chance to also earn the caught fish's sale
+/// price, in its sale currency, after the skill's currency modifiers
+/// (Melvor: `Fishing.actionRewards`).
+void _fishSaleCurrency(
+  StateUpdateBuilder builder,
+  FishingAction action,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final fish = builder.registries.items.byId(action.productId);
+  final currency = fish.sellsForCurrency;
+  if (!_rollPercent(
+    random,
+    modifiers.fishingCurrencyGainChance(currency: currency),
+  )) {
+    return;
+  }
+  final amount = skillCurrencyReward(
+    modifiers,
+    action,
+    fish.sellsFor,
+    currency: currency,
+  );
+  if (amount > 0) builder.addCurrency(currency, amount);
+}
+
+/// additionalSameAreaFishChance: a chance for one more fish, picked at
+/// random from the fishing area's fish (Melvor: `Fishing.actionRewards`).
+ItemStack? _sameAreaFish(
+  StateUpdateBuilder builder,
+  FishingAction action,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  if (!_rollPercent(random, modifiers.additionalSameAreaFishChance)) {
+    return null;
+  }
+  final fishIds = action.area.fishIDs;
+  if (fishIds.isEmpty) return null;
+  final fish = builder.registries.fishing.byId(
+    fishIds[random.nextInt(fishIds.length)],
+  );
+  if (fish == null) return null;
+  return ItemStack(builder.registries.items.byId(fish.productId), count: 1);
 }
 
 /// woodcuttingArrowShaftChance: a chance for the Arrow Shafts a fletcher
