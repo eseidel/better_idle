@@ -194,7 +194,7 @@ Iterable<MelvorId> _outputsOf(SkillAction action) sync* {
 
 /// Names where [itemId] comes from, for a failure reason.
 String _describeSources(Registries registries, MelvorId itemId) {
-  final producers = _sourceIndex(registries).producers[itemId] ?? const [];
+  final producers = producersOf(registries, itemId);
   final unplanned = unplannedSourcesFor(registries, itemId);
   final names = [
     for (final action in producers.take(3))
@@ -205,6 +205,11 @@ String _describeSources(Registries registries, MelvorId itemId) {
   final from = 'which comes from ${names.join(' or ')}';
   return producers.isEmpty ? '$from, which the solver does not plan' : from;
 }
+
+/// The skill actions that yield [itemId] as an output or a drop, lowest
+/// unlock level first: the production graph's edges into an item.
+List<SkillAction> producersOf(Registries registries, MelvorId itemId) =>
+    _sourceIndex(registries).producers[itemId] ?? const [];
 
 /// The sources the solver does not plan that provide [itemId].
 Set<UnplannedSource> unplannedSourcesFor(

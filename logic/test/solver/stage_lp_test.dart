@@ -1,0 +1,102 @@
+import 'package:logic/logic.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
+import 'package:logic/src/solver/analysis/stage_lp.dart';
+import 'package:logic/src/solver/core/goal.dart';
+import 'package:test/test.dart';
+
+import '../test_helper.dart';
+
+void main() {
+  late GlobalState fresh;
+  late RateOracle oracle;
+
+  setUpAll(() async {
+    await loadTestRegistries();
+    fresh = GlobalState.empty(testRegistries);
+    oracle = RateOracle.of(testRegistries);
+  });
+
+  GlobalState atLevel(GlobalState state, Skill skill, int level) =>
+      state.addSkillXp(skill, startXpForLevel(level));
+
+  test('one skill: all its time on the best unlocked action', () {
+    final tree = testRegistries.woodcuttingAction('Normal Tree');
+    final xp = xpNeededFor(
+      fresh,
+      const ReachSkillLevelGoal(Skill.woodcutting, 10),
+    );
+    final solution = solveStageLp(fresh, xpNeeded: xp)!;
+    expect(solution.ticksByAction.keys, [tree]);
+    final rate = oracle
+        .ratesFor(fresh, tree)
+        .xpPerTickBySkill[Skill.woodcutting]!;
+    expect(solution.ticks, closeTo(xp[Skill.woodcutting]! / rate, 1));
+    expect(solution.ticksPerXp[Skill.woodcutting], closeTo(1 / rate, 1e-9));
+  });
+
+  test('a consuming skill gets time for its producer too', () {
+    final solution = solveStageLp(
+      fresh,
+      xpNeeded: xpNeededFor(
+        fresh,
+        const ReachSkillLevelGoal(Skill.firemaking, 10),
+      ),
+    )!;
+    expect(
+      solution.ticksByAction.keys.map((a) => a.name),
+      containsAll(['Normal Tree', 'Burn Normal Logs']),
+    );
+  });
+
+  test('banked inputs need no producer time', () {
+    final logs = testItems.byName('Normal Logs');
+    final xp = xpNeededFor(
+      fresh,
+      const ReachSkillLevelGoal(Skill.firemaking, 2),
+    );
+    final banked = fresh.copyWith(
+      inventory: fresh.inventory.adding(ItemStack(logs, count: 1000)),
+    );
+    final solution = solveStageLp(banked, xpNeeded: xp)!;
+    expect(solution.ticksByAction.keys.map((a) => a.name), [
+      'Burn Normal Logs',
+    ]);
+  });
+
+  test('the GP row sells what actions make to raise GP', () {
+    final solution = solveStageLp(fresh, gpNeeded: 1000)!;
+    expect(solution.ticks, greaterThan(0));
+    expect(solution.ticksPerGp, greaterThan(0));
+    // GP already in hand counts against what is needed.
+    final rich = fresh.copyWith(
+      currencies: {...fresh.currencies, Currency.gp: 1000},
+    );
+    expect(solveStageLp(rich, gpNeeded: 1000)!.ticks, 0);
+  });
+
+  test('XP and GP together cost more than XP alone', () {
+    final xp = xpNeededFor(
+      fresh,
+      const ReachSkillLevelGoal(Skill.woodcutting, 10),
+    );
+    final alone = solveStageLp(fresh, xpNeeded: xp)!;
+    final withGp = solveStageLp(fresh, xpNeeded: xp, gpNeeded: 100000)!;
+    expect(withGp.ticks, greaterThan(alone.ticks));
+    // Selling the logs the XP makes pays for some of it.
+    expect(withGp.sold, isNotEmpty);
+  });
+
+  test('drops count as sources: Herblore from thieving drops (#305)', () {
+    // Bird Nests Potion, Herblore's first, takes Garum Herb (the Merchant
+    // drops it, Thieving 31) and Potato Seeds (Bob the Farmer, Thieving 39).
+    // At fresh levels nothing unlocked makes them.
+    final xp = xpNeededFor(fresh, const ReachSkillLevelGoal(Skill.herblore, 5));
+    expect(solveStageLp(fresh, xpNeeded: xp), isNull);
+    final thief = atLevel(fresh, Skill.thieving, 39);
+    final solution = solveStageLp(thief, xpNeeded: xp)!;
+    expect(
+      solution.ticksByAction.keys.map((a) => a.name),
+      containsAll(['Bird Nests Potion', 'Merchant', 'Bob the Farmer']),
+    );
+  });
+}
