@@ -13,6 +13,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/golbin_raid/raid_engine.dart';
 import 'package:logic/src/golbin_raid/raid_state.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 
 /// A raid fight's event: the raid player against one golbin, with the
@@ -75,6 +76,19 @@ class RaidRound extends EffectRound {
 
   @override
   final EffectBattle battle;
+
+  /// The raid player's damage modifier against [golbin], in percent, for
+  /// a player with [modifiers] (Character.getDamageModifiers): the
+  /// player's damage dealt to all monsters and to bosses, plus the
+  /// golbin's damageTaken (a stun's +30%). The raid has no slayer task
+  /// and no selected area (BaseManager.areaModQuery).
+  num playerDamageModifier(ModifierAccessors modifiers) =>
+      modifiers.targetDamageModifier(
+        isBoss: golbin.isBoss,
+        isFightingSlayerTask: false,
+        areaCategoryId: null,
+      ) +
+      golbin.modifier('damageTaken');
 
   @override
   int get playerHp => max(0, player.maxHitpoints - raid.player.health.lostHp);

@@ -133,6 +133,29 @@ class CombatRound extends EffectRound {
   @override
   final EffectBattle battle;
 
+  /// The combat triangle between the player's attack style and the
+  /// monster's attack type in this fight. Neither changes within an
+  /// event, so the player's attack, the monster's and the familiars'
+  /// share one lookup.
+  late final CombatTriangleModifiers triangle = builder.state.combatTriangle(
+    builder.state.attackStyle.combatType,
+    monster.attackType,
+  );
+
+  /// [attacker]'s damage modifier against this monster, in percent
+  /// (Character.getDamageModifiers): damageDealtToAllMonsters,
+  /// damageDealtToBosses, damageDealtToSlayerTasks,
+  /// damageDealtToMonstersInArea and the monster's damage type, plus the
+  /// monster's damageTaken (a stun's +30%).
+  num playerDamageModifier(PlayerCombatant attacker) =>
+      attacker.modifiers.targetDamageModifier(
+        isBoss: action.isBoss,
+        isFightingSlayerTask: attacker.conditionContext.isFightingSlayerTask,
+        areaCategoryId: builder.state.fightAreaCategoryId,
+        targetDamageType: action.damageType,
+      ) +
+      monster.modifier('damageTaken');
+
   /// The last merge onto each modifier table's applicators.
   static final _withLiveSources = Expando<_PlayerApplicators>();
 
