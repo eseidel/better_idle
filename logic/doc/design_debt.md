@@ -22,7 +22,7 @@ Growth that night (lines added minus removed, `logic/lib` and `ui/lib`):
 | Attack timers rounded to ticks two ways; now one `attackIntervalTicks` (#964) | #994 |
 | Batched skilling re-derived the mastery token odds and dropped the realm check (#965) | #1001 |
 | Requirement lists were parsed four ways and some dropped unknown types (#968); unknown requirements now fail closed | #1010 |
-| Golbin Raid's second combat engine (#963): the raid calls the shared `combat_rules.dart` (hit chance, crit, reflect, preservation rolls, auto-eat), `flatAttackDamageBonus`, `prayerPointsForDamageTaken`, `HpRegenParams` and `EffectRound.situationalDamageModifier`; all four combatant views share `CombatantStatsView` | #1022, #1069, #1073, #1062, #1083, this PR |
+| Golbin Raid's second combat engine (#963): the raid calls the shared `combat_rules.dart` (hit chance, crit, reflect, preservation rolls, auto-eat), `flatAttackDamageBonus`, `prayerPointsForDamageTaken`, `HpRegenParams` and `EffectRound.situationalDamageModifier`; all four combatant views share `CombatantStatsView` | #1022, #1069, #1073, #1062, #1083, #1098 |
 | The player's attack interval skipped Melvor's 50 ms rounding and 250 ms floor that monsters used; both share `computeAttackIntervalMs` | #1056 |
 
 ## Open, in proposed order
