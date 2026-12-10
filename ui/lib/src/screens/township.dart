@@ -13,6 +13,7 @@ import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart' show describeRequirement;
 import 'package:ui/src/widgets/skill_progress.dart';
+import 'package:ui/src/widgets/skill_tree_dialog.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Township statistics that can be displayed with icons.
@@ -95,6 +96,20 @@ class _TownshipPageState extends State<TownshipPage>
 
         return GameScaffold(
           title: const Text('Township'),
+          actions: [
+            // Into the Abyss's Township skill tree; Township has no mastery
+            // or milestones for the usual skill menu to show.
+            if (viewModel.state.skillTreesFor(Skill.town).isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.account_tree),
+                tooltip: 'Skill Tree',
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) =>
+                      const SkillTreeDialog(skill: Skill.town),
+                ),
+              ),
+          ],
           bottom: TabBar(
             controller: _tabController,
             tabs: const [
