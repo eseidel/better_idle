@@ -1073,6 +1073,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
                 child: Text(isLocked ? 'Locked' : 'Sell'),
               ),
             ),
+            _SellAllOfTypeButton(item: itemData, onClose: widget.onClose),
             const SizedBox(height: 16),
             Row(
               children: [
@@ -1828,6 +1829,48 @@ class _EquipRequirementsDisplay extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// Sells every unlocked stack of [item]'s type (all the logs, all the ores)
+/// after a confirmation: three taps instead of selecting each stack. Shown
+/// only when more than one stack of the type could be sold.
+class _SellAllOfTypeButton extends StatelessWidget {
+  const _SellAllOfTypeButton({required this.item, required this.onClose});
+
+  final Item item;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = item.type;
+    if (type == null) return const SizedBox.shrink();
+    final stacks = context.state.unlockedStacksOfType(type);
+    if (stacks.length < 2) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton(
+          onPressed: () => _confirm(context, type, stacks),
+          child: Text('Sell all $type (${stacks.length})'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirm(
+    BuildContext context,
+    String type,
+    List<ItemStack> stacks,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _SellConfirmationDialog(stacks: stacks),
+    );
+    if (!context.mounted || !(confirmed ?? false)) return;
+    context.dispatch(SellUnlockedOfTypeAction(type));
+    onClose();
   }
 }
 

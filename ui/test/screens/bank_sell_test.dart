@@ -60,4 +60,54 @@ void main() {
     expect(t.store.state.inventory.countOfItem(nest), 0);
     expect(find.text('Undo'), findsOneWidget);
   }, size: UiTester.wide);
+
+  // Before: long-press one stack, tap each other stack, Sell, confirm
+  // (N + 2 taps). After: the item, Sell all Logs, confirm (3 taps).
+  testScreen('sells every unlocked stack of the item type at once', (t) async {
+    final items = t.registries.items;
+    final logs = items.byName('Normal Logs');
+    final oak = items.byName('Oak Logs');
+    final willow = items.byName('Willow Logs');
+    final ore = items.byName('Copper Ore');
+    await t.pumpRoute(
+      '/bank',
+      t
+          .state(
+            inventory: Inventory.fromItems(items, [
+              ItemStack(logs, count: 10),
+              ItemStack(oak, count: 4),
+              ItemStack(willow, count: 2),
+              ItemStack(ore, count: 7),
+            ]),
+          )
+          .setItemsLocked([willow], locked: true),
+    );
+
+    await t.tap(find.byTooltip('Normal Logs'));
+    await t.tap(find.text('Sell all Logs (2)'));
+    await t.tap(find.text('Confirm Sell'));
+
+    final inventory = t.store.state.inventory;
+    expect(inventory.countOfItem(logs), 0);
+    expect(inventory.countOfItem(oak), 0);
+    // Locked and other types stay.
+    expect(inventory.countOfItem(willow), 2);
+    expect(inventory.countOfItem(ore), 7);
+    expect(t.store.state.gp, greaterThan(0));
+  }, size: UiTester.wide);
+
+  testScreen('no sell-all-of-type when it would sell one stack', (t) async {
+    final items = t.registries.items;
+    await t.pumpRoute(
+      '/bank',
+      t.state(
+        inventory: Inventory.fromItems(items, [
+          ItemStack(items.byName('Normal Logs'), count: 10),
+          ItemStack(items.byName('Copper Ore'), count: 7),
+        ]),
+      ),
+    );
+    await t.tap(find.byTooltip('Normal Logs'));
+    expect(find.textContaining('Sell all Logs'), findsNothing);
+  }, size: UiTester.wide);
 }

@@ -375,6 +375,28 @@ void main() {
       expect(sold.inventory.countOfItem(lobster), 2);
     });
 
+    test('sellUnlockedOfType sells unlocked items of that type in any tab', () {
+      final willowLogs = testItems.byName('Willow Logs');
+      final state =
+          stateWith([
+            ItemStack(normalLogs, count: 2),
+            ItemStack(oakLogs, count: 2),
+            ItemStack(willowLogs, count: 2),
+            ItemStack(lobster, count: 2),
+          ]).addBankTab().moveItemsToBankTab([oakLogs], 1).setItemsLocked([
+            willowLogs,
+          ], locked: true);
+      expect(state.unlockedStacksOfType('Logs').map((s) => s.item), [
+        normalLogs,
+        oakLogs,
+      ]);
+      final sold = state.sellUnlockedOfType('Logs');
+      expect(sold.inventory.countOfItem(normalLogs), 0);
+      expect(sold.inventory.countOfItem(oakLogs), 0);
+      expect(sold.inventory.countOfItem(willowLogs), 2);
+      expect(sold.inventory.countOfItem(lobster), 2);
+    });
+
     test('lock and unlock a whole tab or the whole bank', () {
       var state = stateWith([
         ItemStack(normalLogs, count: 1),
