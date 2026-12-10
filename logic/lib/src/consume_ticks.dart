@@ -815,6 +815,8 @@ bool rollAndCollectDrops(
 
   // The primary product IDs are the keys in the action's output map.
   final primaryProductIds = action.recipe.outputs.keys.toSet();
+  final primaryQuantity = PrimaryQuantityModifiers(modifiers, action);
+  var totalPrimary = 0;
 
   // offItemChance scales the chance of rare items, mastery tokens, mining
   // gems, bird nests and firemaking products (Melvor: `rollForOffItem`).
@@ -824,6 +826,7 @@ bool rollAndCollectDrops(
 
   for (final drop in registries.drops.allDropsForAction(action, selection)) {
     ItemStack? itemStack;
+    var isPrimary = false;
 
     if (drop is TieredDrop) {
       // Mastery-tiered drops (herblore potions): select item by mastery level.
@@ -867,11 +870,19 @@ bool rollAndCollectDrops(
       // Only roll if rate < 1.0 to preserve random sequence for other drops
       if (effectiveRate >= 1.0 || random.nextDouble() < effectiveRate) {
         itemStack = drop.toItemStack(registries.items);
-        // Apply flat primary product quantity bonus from mastery.
-        if (flatProductBonus > 0 && primaryProductIds.contains(drop.itemId)) {
+        if (primaryProductIds.contains(drop.itemId)) {
+          isPrimary = true;
           itemStack = ItemStack(
             itemStack.item,
-            count: itemStack.count + flatProductBonus,
+            count: primaryQuantity.beforeDoubling(
+              itemStack.count + flatProductBonus,
+              random,
+            ),
+          );
+        } else {
+          itemStack = ItemStack(
+            itemStack.item,
+            count: randomProductQuantity(modifiers, action, itemStack),
           );
         }
       }
@@ -968,6 +979,13 @@ bool rollAndCollectDrops(
       if (doublingChance > 0 && random.nextDouble() < doublingChance) {
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
       }
+      if (isPrimary) {
+        itemStack = ItemStack(
+          itemStack.item,
+          count: primaryQuantity.afterDoubling(itemStack.count, random),
+        );
+        totalPrimary += itemStack.count;
+      }
       final success = builder.addInventory(itemStack);
       if (success) {
         builder.stats.addSkill(
@@ -983,6 +1001,15 @@ bool rollAndCollectDrops(
 
   // Items that modifiers add on top of the action's own drops.
   if (!rollModifierRewards(builder, action, modifiers, random)) {
+    allItemsAdded = false;
+  }
+  if (!rollItemsBasedOnPrimaryQuantity(
+    builder,
+    action,
+    modifiers,
+    random,
+    totalPrimary,
+  )) {
     allItemsAdded = false;
   }
 
