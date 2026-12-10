@@ -2269,8 +2269,17 @@ class GlobalState {
       activeEffectGroups: activity is CombatActivity
           ? activeEffectGroupKeys(activity.progress.effects)
           : const {},
+      playerEquipment: playerEquipmentStats,
     );
   }
+
+  /// The stats of the gear in slots that provide them
+  /// (`Player.equipmentStats`), without modifiers.
+  EquipmentStats get playerEquipmentStats => EquipmentStats.sum([
+    for (final MapEntry(key: slot, value: item) in equipment.gearSlots.entries)
+      if (registries.equipmentSlots[slot]?.providesEquipStats ?? true)
+        item.equipmentStats,
+  ]);
 
   /// [ConditionContext.activeEffectGroups] keys for [effects].
   Set<String> activeEffectGroupKeys(CombatEffectsState effects) {

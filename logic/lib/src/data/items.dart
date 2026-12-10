@@ -109,6 +109,21 @@ class EquipmentStats extends Equatable {
     return EquipmentStats(values, typed);
   }
 
+  /// The sum of every stat in [all].
+  factory EquipmentStats.sum(Iterable<EquipmentStats> all) {
+    final values = <String, int>{};
+    final typed = <(String, DamageType), int>{};
+    for (final stats in all) {
+      for (final MapEntry(:key, :value) in stats._values.entries) {
+        values[key] = (values[key] ?? 0) + value;
+      }
+      for (final MapEntry(:key, :value) in stats._typed.entries) {
+        typed[key] = (typed[key] ?? 0) + value;
+      }
+    }
+    return EquipmentStats(values, typed);
+  }
+
   static const empty = EquipmentStats({});
 
   static const _summoningMaxHitKey = 'summoningMaxhit';
@@ -148,7 +163,20 @@ class EquipmentStats extends Equatable {
   };
 
   /// Gets an equipment stat value, or 0 if it isn't present.
-  int valueOf(EquipmentStatModifier modifier) => _values[modifier.statKey] ?? 0;
+  int valueOf(EquipmentStatModifier modifier) => valueOfKey(modifier.statKey);
+
+  /// Gets the stat with Melvor JSON key [key], or 0 if it isn't present.
+  int valueOfKey(String key) => _values[key] ?? 0;
+
+  /// Gets the stat with Melvor JSON key [key] for [damageType]: a
+  /// per-damage-type stat (`resistance`, `summoningMaxhit`) is read for that
+  /// type, any other stat as [valueOfKey]
+  /// (`DamageTypeEquipStatCompareCondition.getEquipStat`).
+  int valueOfKeyFor(String key, DamageType damageType) => switch (key) {
+    _resistanceKey => resistance(damageType),
+    _summoningMaxHitKey => summoningMaxHitFor(damageType),
+    _ => valueOfKey(key),
+  };
 
   /// Gets an equipment stat value by modifier.
   /// Returns null if this stat doesn't exist or is zero.
