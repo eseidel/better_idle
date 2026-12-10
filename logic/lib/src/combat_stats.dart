@@ -1524,6 +1524,47 @@ class CombatCalculator {
     return max(0, (damage * percent / 100 + flat).floor());
   }
 
+  /// Flat damage an attacker whose modifiers [modifier] reads adds to each
+  /// hit before the crit roll (Character.getNormalFlatAttackDamageBonus):
+  /// `damageBasedOnCurrentHitpoints` percent of the target's [targetHp]
+  /// and `damageBasedOnMaxHitpoints` percent of its [targetMaxHp], each
+  /// capped at 1000 displayed hit points, plus
+  /// `damageBasedOnMaxHitpointsSelf` percent of the attacker's own
+  /// [selfMaxHp]. (Melvor's `lifestealDamageBasedOnCurrentHitpoints` part
+  /// is in [attackLifesteal].)
+  static num flatAttackDamageBonus(
+    num Function(String name) modifier, {
+    required int targetHp,
+    required int targetMaxHp,
+    required int selfMaxHp,
+  }) {
+    const cap = 1000 * _numberMultiplier;
+    num bonus = 0;
+    final current = modifier('damageBasedOnCurrentHitpoints');
+    if (current > 0) bonus += min(targetHp * current / 100, cap);
+    final maximum = modifier('damageBasedOnMaxHitpoints');
+    if (maximum > 0) bonus += min(targetMaxHp * maximum / 100, cap);
+    final self = modifier('damageBasedOnMaxHitpointsSelf');
+    if (self > 0) bonus += selfMaxHp * self / 100;
+    return bonus;
+  }
+
+  /// The damage modifiers an attack takes from both sides beyond
+  /// `damageDealt` and `damageTaken` (Character.getDamageModifiers): the
+  /// attacker's `damageDealtPerEffect` per effect active on it
+  /// ([attackerEffects]), and the target's `damageTakenBasedOnHP` per
+  /// percent of hit points it has lost ([targetHpPercent], 0 to 100).
+  static num situationalDamageModifier({
+    required num damageDealtPerEffect,
+    required int attackerEffects,
+    required num damageTakenBasedOnHP,
+    required num targetHpPercent,
+  }) =>
+      damageDealtPerEffect * attackerEffects +
+      (damageTakenBasedOnHP > 0
+          ? (100 - targetHpPercent) * damageTakenBasedOnHP
+          : 0);
+
   /// Prayer points for one instance of [damage] the player takes
   /// (Player.addPrayerPointsBasedOnDamage): `damageTakenAddedAsPrayerPoints`
   /// ([modifier], in tenths of a percent) of the damage, rounded down.

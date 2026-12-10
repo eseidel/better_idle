@@ -3349,27 +3349,40 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       // attack misses while the area's requirements are unmet, and a
       // monster immune to the player's style or damage type is never hit
       // (Character.attack).
+      // convertMissIntoHit turns a miss into a hit (Character.rollToHit).
       final hit =
           builder.state.fightAreaRequirementsMet &&
           !round.monster.isImmuneToOpponent &&
-          CombatCalculator.rollHit(
-            random,
-            CombatCalculator.withAttackRolls(
-              hitChance,
-              combatModifiers.attackRolls,
-            ),
-          );
+          (CombatCalculator.rollHit(
+                random,
+                CombatCalculator.withAttackRolls(
+                  hitChance,
+                  combatModifiers.attackRolls,
+                ),
+              ) ||
+              _rollPercent(random, combatModifiers.convertMissIntoHit));
       var totalDamage = 0;
       // disableAttackDamage: the attack hits but deals no damage, so no XP.
       if (hit && combatModifiers.disableAttackDamage <= 0) {
-        final rolledDamage = attack.isNormal
-            ? pStats.rollDamage(random)
-            : round.rollAttackDamage(
-                CombatSide.player,
-                attack,
-                hitIndex,
-                monsterHp,
-              );
+        final skipsDamageModifiers = builder.state.attacksSkipDamageModifiers;
+        final rolledDamage =
+            (attack.isNormal
+                ? pStats.rollDamage(random)
+                : round.rollAttackDamage(
+                    CombatSide.player,
+                    attack,
+                    hitIndex,
+                    monsterHp,
+                  )) +
+            (skipsDamageModifiers
+                    ? 0
+                    : CombatCalculator.flatAttackDamageBonus(
+                        combatModifiers.getModifier,
+                        targetHp: max(0, monsterHp),
+                        targetMaxHp: round.monster.maxHitpoints,
+                        selfMaxHp: round.player.maxHitpoints,
+                      ))
+                .floor();
         final baseDamage = _rollCrit(
           rolledDamage,
           chance:
@@ -3390,7 +3403,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           baseDamage,
           triangle: triangleModifiers,
           target: mStats,
-          damageDealtPercent: builder.state.attacksSkipDamageModifiers
+          damageDealtPercent: skipsDamageModifiers
               ? 0
               : combatModifiers.totalDamageDealtModifier(
                       isBoss: action.isBoss,
@@ -3398,7 +3411,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
                       areaCategoryId: builder.state.fightAreaCategoryId,
                       targetDamageType: action.damageType,
                     ) +
-                    round.monster.modifier('damageTaken'),
+                    round.monster.modifier('damageTaken') +
+                    _situationalDamageModifier(
+                      round,
+                      CombatSide.player,
+                      monsterHp: monsterHp,
+                    ),
         );
         if (attack.isDragonbreath) {
           damage = _dragonbreath(
@@ -3879,14 +3897,20 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       landed = true;
       final style = round.monster.attackType.combatType.name;
       final baseDamage = _rollCrit(
-        attack.isNormal
-            ? mStats.rollDamage(random)
-            : round.rollAttackDamage(
-                CombatSide.monster,
-                attack,
-                hitIndex,
-                monsterHp,
-              ),
+        (attack.isNormal
+                ? mStats.rollDamage(random)
+                : round.rollAttackDamage(
+                    CombatSide.monster,
+                    attack,
+                    hitIndex,
+                    monsterHp,
+                  )) +
+            CombatCalculator.flatAttackDamageBonus(
+              round.monster.modifier,
+              targetHp: max(0, builder.state.playerHp),
+              targetMaxHp: round.player.maxHitpoints,
+              selfMaxHp: round.monster.maxHitpoints,
+            ).floor(),
         chance:
             round.monster.modifier('critChance') +
             round.monster.modifier('${style}CritChance'),
@@ -3897,7 +3921,13 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       // flatResistanceAgainstSlayerTasks.
       final reducedDamage = CombatCalculator.enemyHitDamage(
         baseDamage,
-        damageDealtPercent: round.monster.modifier('damageDealt'),
+        damageDealtPercent:
+            round.monster.modifier('damageDealt') +
+            _situationalDamageModifier(
+              round,
+              CombatSide.monster,
+              monsterHp: monsterHp,
+            ),
         resistance: pStats.damageReductionAgainst(round.monster.attackType),
         resistanceCap: pStats.resistanceCap / 100,
         triangle: triangleModifiers,
@@ -4203,6 +4233,32 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
     random: random,
   );
   return (monsterHp: hpLeft, nextTicks: nextTicks);
+}
+
+/// Whether a roll at [chance] percent succeeds; rolls only when it can.
+bool _rollPercent(Random random, num chance) =>
+    chance > 0 && random.nextDouble() * 100 < chance;
+
+/// [attacker]'s attack's damage modifiers from its own active effects and
+/// its target's hit points lost ([CombatCalculator.situationalDamageModifier]).
+num _situationalDamageModifier(
+  CombatRound round,
+  CombatSide attacker, {
+  required int monsterHp,
+}) {
+  final perEffect = round.battle
+      .view(attacker)
+      .modifier('damageDealtPerEffect');
+  final target = round.battle.view(attacker.opponent);
+  final takenByHp = target.modifier('damageTakenBasedOnHP');
+  if (perEffect == 0 && takenByHp <= 0) return 0;
+  final targetHp = attacker == CombatSide.player ? monsterHp : round.playerHp;
+  return CombatCalculator.situationalDamageModifier(
+    damageDealtPerEffect: perEffect,
+    attackerEffects: round.battle.state[attacker].effects.length,
+    damageTakenBasedOnHP: takenByHp,
+    targetHpPercent: 100 * max(0, targetHp) / target.maxHitpoints,
+  );
 }
 
 /// A critical hit (Character.attack): with [chance] percent, [damage]
@@ -4843,6 +4899,18 @@ void _dropKillRewards(
             currency,
           ) /
           100,
+    );
+  }
+  // ... and a flat amount per monster combat level (an Into the Abyss
+  // synergy's Abyssal Pieces).
+  const perLevel = 'flatCurrencyGainOnMonsterKillBasedOnCombatLevel';
+  if (combatModifiers.anyCurrencyModifier(perLevel) != 0) {
+    payCombatCurrencies(
+      builder,
+      combatModifiers,
+      (currency) =>
+          action.combatLevel *
+          combatModifiers.currencyModifier(perLevel, currency),
     );
   }
 
