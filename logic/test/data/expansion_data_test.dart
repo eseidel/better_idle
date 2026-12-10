@@ -198,10 +198,14 @@ void main() {
         count(registries, Skill.fishing),
         greaterThan(count(testRegistries, Skill.fishing)),
       );
-      // Skills whose parsers ignore the realm keep only Melvor content.
       expect(
         count(registries, Skill.cooking),
-        count(testRegistries, Skill.cooking),
+        greaterThan(count(testRegistries, Skill.cooking)),
+      );
+      // Skills whose parsers ignore the realm keep only Melvor content.
+      expect(
+        count(registries, Skill.smithing),
+        count(testRegistries, Skill.smithing),
       );
       expect(
         registries.combatAreas.all.length,

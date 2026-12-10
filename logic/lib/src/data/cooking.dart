@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
 
 /// A cooking category (Fire, Furnace, Pot) parsed from Melvor data.
@@ -82,6 +83,7 @@ class CookingAction extends SkillAction {
     required this.subcategoryId,
     required this.baseQuantity,
     super.subcategoryIds,
+    super.placement,
   }) : super(skill: Skill.cooking);
 
   factory CookingAction.fromJson(
@@ -147,6 +149,7 @@ class CookingAction extends SkillAction {
       subcategoryId: subcategoryId,
       baseQuantity: baseQuantity,
       subcategoryIds: {?subcategoryId},
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
 

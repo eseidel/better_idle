@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
@@ -11,6 +12,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/recycle_chance_badge_cell.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
@@ -21,14 +23,22 @@ import 'package:ui/src/widgets/style.dart';
 import 'package:ui/src/widgets/tweened_progress_indicator.dart';
 import 'package:ui/src/widgets/xp_badges_row.dart';
 
-class CookingPage extends StatelessWidget {
+class CookingPage extends StatefulWidget {
   const CookingPage({super.key});
+
+  @override
+  State<CookingPage> createState() => _CookingPageState();
+}
+
+class _CookingPageState extends State<CookingPage> {
+  Realm? _realm;
 
   @override
   Widget build(BuildContext context) {
     const skill = Skill.cooking;
     final state = context.state;
     final skillState = state.skillState(skill);
+    final realm = _realm ??= initialRealm(state, skill);
 
     return GameScaffold(
       title: const Text('Cooking'),
@@ -41,16 +51,21 @@ class CookingPage extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              SkillProgress(skillState: skillState),
-              const MasteryPoolProgress(skill: skill),
+              RealmSelector(
+                skill: skill,
+                realms: state.realmsForSkill(skill),
+                selected: realm,
+                onChanged: (realm) => setState(() => _realm = realm),
+              ),
+              SkillProgress(skillState: skillState, realm: realm),
+              MasteryPoolProgress(skill: skill, realm: realm),
               const SizedBox(height: 16),
-              const Wrap(
+              Wrap(
                 spacing: 16,
                 runSpacing: 16,
                 children: [
-                  _CookingAreaCard(area: CookingArea.fire),
-                  _CookingAreaCard(area: CookingArea.furnace),
-                  _CookingAreaCard(area: CookingArea.pot),
+                  for (final area in CookingArea.values)
+                    _CookingAreaCard(area: area, realm: realm),
                 ],
               ),
             ],
@@ -62,9 +77,13 @@ class CookingPage extends StatelessWidget {
 }
 
 class _CookingAreaCard extends StatefulWidget {
-  const _CookingAreaCard({required this.area});
+  const _CookingAreaCard({required this.area, required this.realm});
 
   final CookingArea area;
+
+  /// The realm whose recipes the area offers. The assigned recipe shows
+  /// whichever realm it is from (Melvor keeps one recipe per category).
+  final Realm realm;
 
   /// Maximum width for each cooking area card.
   static const double maxWidth = 400;
@@ -79,22 +98,27 @@ class _CookingAreaCardState extends State<_CookingAreaCard> {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final skillLevel = state.skillState(Skill.cooking).skillLevel;
     final areaState = state.cooking.areaState(area);
 
-    // Get recipes for this area, sorted by level
-    final recipes =
+    // This area's recipes in every realm, sorted by level, then those of
+    // the realm shown (Cooking.onRecipeSelectionOpenClick).
+    final areaRecipes =
         state.registries.cooking.actions
             .where((a) => a.categoryId?.localId == area.name.capitalize())
             .toList()
           ..sort(
             (CookingAction a, CookingAction b) =>
-                a.unlockLevel.compareTo(b.unlockLevel),
+                a.placement.abyssalLevel != b.placement.abyssalLevel
+                ? a.placement.abyssalLevel.compareTo(b.placement.abyssalLevel)
+                : a.unlockLevel.compareTo(b.unlockLevel),
           );
+    final recipes = areaRecipes
+        .where((r) => r.placement.realm == widget.realm)
+        .toList();
 
     // Get unlocked recipes
     final unlockedRecipes = recipes
-        .where((CookingAction r) => skillLevel >= r.unlockLevel)
+        .where(state.meetsLevelRequirements)
         .toList();
 
     // Auto-select the first unlocked recipe if none is selected
@@ -109,9 +133,9 @@ class _CookingAreaCardState extends State<_CookingAreaCard> {
 
     // Get the currently assigned recipe
     final assignedRecipe = areaState.recipeId != null
-        ? recipes.firstWhere(
+        ? areaRecipes.firstWhere(
             (CookingAction r) => r.id == areaState.recipeId,
-            orElse: () => recipes.first,
+            orElse: () => areaRecipes.first,
           )
         : null;
 
@@ -143,7 +167,6 @@ class _CookingAreaCardState extends State<_CookingAreaCard> {
         assignedRecipe: assignedRecipe,
         isActivelyCooking: isActivelyCooking,
         isPassivelyCooking: isPassivelyCooking,
-        skillLevel: skillLevel,
         recipes: recipes,
       ),
     );
@@ -157,7 +180,6 @@ class _AreaStatusCard extends StatelessWidget {
     required this.assignedRecipe,
     required this.isActivelyCooking,
     required this.isPassivelyCooking,
-    required this.skillLevel,
     required this.recipes,
   });
 
@@ -166,7 +188,6 @@ class _AreaStatusCard extends StatelessWidget {
   final CookingAction? assignedRecipe;
   final bool isActivelyCooking;
   final bool isPassivelyCooking;
-  final int skillLevel;
   final List<CookingAction> recipes;
 
   /// Returns the cooking category for this area.
@@ -406,7 +427,6 @@ class _AreaStatusCard extends StatelessWidget {
                     area: area,
                     recipes: recipes,
                     assignedRecipe: assignedRecipe,
-                    skillLevel: skillLevel,
                   );
                 }
               : null,
@@ -444,7 +464,7 @@ class _AreaStatusCard extends StatelessWidget {
       return state.inventory.countOfItem(item) >= entry.value;
     });
 
-    final canCook = skillLevel >= recipe.unlockLevel && hasInputs;
+    final canCook = state.meetsLevelRequirements(recipe) && hasInputs;
 
     // Get inventory count of the product
     final productCount = state.inventory.countOfItem(productItem);
@@ -767,7 +787,6 @@ Future<void> showRecipeSelectionDialog({
   required CookingArea area,
   required List<CookingAction> recipes,
   required CookingAction? assignedRecipe,
-  required int skillLevel,
 }) async {
   await showDialog<void>(
     context: context,
@@ -775,7 +794,6 @@ Future<void> showRecipeSelectionDialog({
       area: area,
       recipes: recipes,
       assignedRecipe: assignedRecipe,
-      skillLevel: skillLevel,
     ),
   );
 }
@@ -785,13 +803,11 @@ class _RecipeSelectionDialog extends StatelessWidget {
     required this.area,
     required this.recipes,
     required this.assignedRecipe,
-    required this.skillLevel,
   });
 
   final CookingArea area;
   final List<CookingAction> recipes;
   final CookingAction? assignedRecipe;
-  final int skillLevel;
 
   @override
   Widget build(BuildContext context) {
@@ -808,7 +824,7 @@ class _RecipeSelectionDialog extends StatelessWidget {
                 recipe: recipe,
                 area: area,
                 isSelected: recipe.id == assignedRecipe?.id,
-                isUnlocked: skillLevel >= recipe.unlockLevel,
+                isUnlocked: context.state.meetsLevelRequirements(recipe),
               );
             }).toList(),
           ),
@@ -859,7 +875,7 @@ class _RecipeCard extends StatelessWidget {
                 ),
                 const SkillImage(skill: Skill.cooking, size: 14),
                 Text(
-                  ' Level ${recipe.unlockLevel}',
+                  ' ${levelRequirementText(context.state, recipe)}',
                   style: const TextStyle(color: Style.textColorSecondary),
                 ),
               ],
@@ -989,7 +1005,11 @@ class _RecipeCard extends StatelessWidget {
                           children: [
                             const SkillImage(skill: Skill.cooking, size: 14),
                             const SizedBox(width: 4),
-                            Text('${perAction.xp} Skill XP'),
+                            Text(
+                              perAction.abyssalXp > 0
+                                  ? '${perAction.abyssalXp} Abyssal XP'
+                                  : '${perAction.xp} Skill XP',
+                            ),
                           ],
                         ),
                         if (healsFor != null) ...[

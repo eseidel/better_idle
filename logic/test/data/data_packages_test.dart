@@ -594,7 +594,7 @@ void main() {
         _package(
           'melvorItA',
           skillData: [
-            _skill('melvorD:Cooking', {
+            _skill('melvorD:Smithing', {
               'recipes': [
                 {'id': 'Plain'},
                 {'id': 'Melvor', 'realm': 'melvorD:Melvor'},
@@ -615,7 +615,7 @@ void main() {
       );
       final files = [file];
       expect(
-        _objects(files, 'melvorD:Cooking', 'recipes').map((t) => t['id']),
+        _objects(files, 'melvorD:Smithing', 'recipes').map((t) => t['id']),
         ['Plain', 'Melvor'],
       );
       final data = file['data'] as Map;

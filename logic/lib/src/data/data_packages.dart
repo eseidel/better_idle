@@ -66,6 +66,7 @@ const _realmScopedLists = {
 /// Skills whose parsers read each object's realm, abyssal level and abyssal
 /// XP, so their abyssal and eternal content loads.
 const _realmAwareSkills = {
+  'melvorD:Cooking',
   'melvorD:Woodcutting',
   'melvorD:Fishing',
   'melvorD:Mining',
