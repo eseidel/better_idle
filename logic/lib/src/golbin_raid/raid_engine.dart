@@ -1374,10 +1374,11 @@ extension GolbinRaid on GlobalState {
       rolled,
       triangle: triangle,
       target: target,
+      damageDealtPercent: modifiers.damageDealt,
       // The golbin's damageTaken (a stun's +30%) adds to the player's
-      // damage dealt.
-      damageDealtPercent:
-          modifiers.totalDamageDealtModifier(
+      // damage modifiers.
+      damageModifierPercent:
+          modifiers.targetDamageModifier(
             isBoss: golbin.isBoss,
             isFightingSlayerTask: false,
             // The raid has no selected area (BaseManager.areaModQuery).
@@ -1449,8 +1450,9 @@ extension GolbinRaid on GlobalState {
       modifiers,
       damageTaken: damage,
       triangle: triangle,
-      damageDealtPercent:
-          modifiers.totalDamageDealtModifier(
+      damageDealtPercent: modifiers.damageDealt,
+      damageModifierPercent:
+          modifiers.targetDamageModifier(
             isBoss: golbin.isBoss,
             isFightingSlayerTask: false,
             // The raid has no selected area (BaseManager.areaModQuery).

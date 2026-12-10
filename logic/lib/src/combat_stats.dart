@@ -110,12 +110,22 @@ class CombatTriangle {
     CombatTriangleModifiers mods, {
     double cap = 0.95,
   }) {
-    // Effective DR = base DR * modifier, capped at the damage type's cap
-    // (95% for Normal).
-    final effectiveDR = (baseDamageReduction * mods.damageReductionModifier)
-        .clamp(0.0, cap);
+    final effectiveDR = effectiveDamageReduction(
+      baseDamageReduction,
+      mods,
+      cap: cap,
+    );
     return (damage * (1 - effectiveDR)).round();
   }
+
+  /// The player's [baseDamageReduction] (a fraction) scaled by the
+  /// triangle's [mods] and capped at [cap], the damage type's cap (95% for
+  /// Normal).
+  static double effectiveDamageReduction(
+    double baseDamageReduction,
+    CombatTriangleModifiers mods, {
+    double cap = 0.95,
+  }) => (baseDamageReduction * mods.damageReductionModifier).clamp(0.0, cap);
 }
 
 /// Melvor's scale between displayed and internal hit points.
@@ -1573,50 +1583,77 @@ class CombatCalculator {
     return (damage * modifier / _numberMultiplier / 100).floor();
   }
 
-  /// Damage a player's hit of [baseDamage] deals to [target]: the combat
-  /// [triangle]'s damage modifier, then the target's resistance, then
-  /// [damageDealtPercent] (the attacker's damageDealt modifiers plus the
-  /// target's damageTaken; Character.getDamageModifiers).
+  /// [damage] scaled by an attacker's damage modifiers, one factor after
+  /// the other as Melvor multiplies them (Character.applyDamageModifiers):
+  /// the attacker's `damageDealt` ([damageDealtPercent], modifyDamageDealt),
+  /// then [damageModifierPercent] (the target's `damageTaken` plus, for the
+  /// player, [CombatModifierHelpers.targetDamageModifier];
+  /// getDamageModifiers).
+  static double applyDamageModifiers(
+    num damage, {
+    num damageDealtPercent = 0,
+    num damageModifierPercent = 0,
+  }) =>
+      damage *
+      (1 + damageDealtPercent / 100) *
+      (1 + damageModifierPercent / 100);
+
+  /// Damage a player's hit of [baseDamage] deals to [target], rounded down
+  /// once at the end (Character.modifyAttackDamage): the combat
+  /// [triangle]'s damage modifier, the [applyDamageModifiers] of
+  /// [damageDealtPercent] and [damageModifierPercent], the target's
+  /// [dragonBreathDamage] percent for dragonbreath, then the target's
+  /// resistance.
   static int playerHitDamage(
     int baseDamage, {
     required CombatTriangleModifiers triangle,
     required MonsterCombatStats target,
-    required num damageDealtPercent,
+    num damageDealtPercent = 0,
+    num damageModifierPercent = 0,
+    num dragonBreathDamage = 0,
   }) {
-    final damage = target.applyDamageReduction(
-      CombatTriangle.applyDamageModifier(baseDamage, triangle),
-    );
-    if (damageDealtPercent == 0) return damage;
-    return (damage * (1 + damageDealtPercent / 100).clamp(0, 10)).floor();
+    final damage =
+        applyDamageModifiers(
+          baseDamage * triangle.damageModifier,
+          damageDealtPercent: damageDealtPercent,
+          damageModifierPercent: damageModifierPercent,
+        ) *
+        (1 + dragonBreathDamage / 100) *
+        (1 - target.damageReduction);
+    return max(0, damage.floor());
   }
 
-  /// Damage an enemy's hit of [rolledDamage] deals to the player: the
-  /// enemy's [damageDealtPercent], then for dragonbreath the player's
-  /// [dragonBreathDamage] percent, then the player's [resistance] scaled
-  /// by the combat [triangle] and capped at [resistanceCap] (the enemy
-  /// damage type's), then the player's damageTaken modifier
-  /// (Character.modifyAttackDamage).
+  /// Damage an enemy's hit of [rolledDamage] deals to the player, rounded
+  /// down once at the end (Character.modifyAttackDamage): the
+  /// [applyDamageModifiers] of the enemy's [damageDealtPercent] and the
+  /// [defender]'s `damageTaken` plus [damageModifierPercent] (the
+  /// situational modifiers), the player's [dragonBreathDamage] percent
+  /// for dragonbreath, then the player's [resistance] scaled by the combat
+  /// [triangle] and capped at [resistanceCap] (the enemy damage type's).
   static int enemyHitDamage(
     int rolledDamage, {
     required num damageDealtPercent,
     required double resistance,
     required CombatTriangleModifiers triangle,
     required ModifierAccessors defender,
+    num damageModifierPercent = 0,
     num dragonBreathDamage = 0,
     double resistanceCap = 0.95,
   }) {
-    var damage = (rolledDamage * (1 + damageDealtPercent / 100)).floor();
-    if (dragonBreathDamage != 0) {
-      damage = max(0, (damage * (1 + dragonBreathDamage / 100)).floor());
-    }
-    return defender.applyDamageTakenModifier(
-      CombatTriangle.applyDamageReduction(
-        damage,
-        resistance,
-        triangle,
-        cap: resistanceCap,
-      ),
-    );
+    final damage =
+        applyDamageModifiers(
+          rolledDamage,
+          damageDealtPercent: damageDealtPercent,
+          damageModifierPercent: defender.damageTaken + damageModifierPercent,
+        ) *
+        (1 + dragonBreathDamage / 100) *
+        (1 -
+            CombatTriangle.effectiveDamageReduction(
+              resistance,
+              triangle,
+              cap: resistanceCap,
+            ));
+    return max(0, damage.floor());
   }
 
   /// Damage the player reflects when an enemy's first hit of an attack lands
@@ -1625,8 +1662,9 @@ class CombatCalculator {
   /// - `reflectDamage` percent of [damageTaken],
   /// - plus 10 x `flatReflectDamage`,
   /// - plus a roll of 0 to 10 x `rolledReflectDamage`,
-  /// - scaled by the combat [triangle]'s damage modifier and by
-  ///   [damageDealtPercent] (the player's damage modifiers),
+  /// - scaled by the combat [triangle]'s damage modifier and by the
+  ///   [applyDamageModifiers] of [damageDealtPercent] and
+  ///   [damageModifierPercent] (the player's damage modifiers),
   /// - reduced by [resistance], the player's resistance against the enemy,
   /// - floored, and capped at [enemyHp] - 1, so reflect never kills.
   ///
@@ -1636,6 +1674,7 @@ class CombatCalculator {
     required int damageTaken,
     required CombatTriangleModifiers triangle,
     required num damageDealtPercent,
+    required num damageModifierPercent,
     required double resistance,
     required int enemyHp,
     required Random random,
@@ -1646,7 +1685,11 @@ class CombatCalculator {
     if (rolled > 0) reflect += random.nextInt(_numberMultiplier * rolled + 1);
     if (reflect <= 0) return 0;
     reflect *= triangle.damageModifier;
-    reflect *= 1 + damageDealtPercent / 100;
+    reflect = applyDamageModifiers(
+      reflect,
+      damageDealtPercent: damageDealtPercent,
+      damageModifierPercent: damageModifierPercent,
+    );
     reflect *= 1 - resistance;
     return min(reflect.floor(), enemyHp - 1).clamp(0, enemyHp);
   }
@@ -1790,10 +1833,11 @@ class CombatXpGrant {
 /// These reduce repetitive switch statements when applying damage dealt,
 /// damage taken, and other combat-specific modifier calculations.
 extension CombatModifierHelpers on ModifierAccessors {
-  /// Returns the total percentage modifier to damage dealt against a monster.
+  /// The player's percentage damage modifier against the monster being
+  /// fought, on top of [damageDealt] (which is its own factor; see
+  /// [CombatCalculator.applyDamageModifiers]).
   ///
   /// Combines:
-  /// - [damageDealt] - percentage bonus to all damage dealt
   /// - [damageDealtToAllMonsters] - bonus vs all monsters
   /// - [damageDealtToBosses] - bonus vs bosses (when [isBoss] is true)
   /// - [damageDealtToSlayerTasks] - bonus vs slayer task monsters
@@ -1803,13 +1847,13 @@ extension CombatModifierHelpers on ModifierAccessors {
   ///   category of the area being fought in (null outside one)
   ///
   /// Player.getDamageModifiers in player.js.
-  int totalDamageDealtModifier({
+  int targetDamageModifier({
     required bool isBoss,
     required bool isFightingSlayerTask,
     required MelvorId? areaCategoryId,
     DamageType targetDamageType = DamageType.normal,
   }) {
-    var modifier = damageDealt + damageDealtToAllMonsters;
+    var modifier = damageDealtToAllMonsters;
     if (areaCategoryId != null) {
       modifier += damageDealtToMonstersInArea(categoryId: areaCategoryId);
     }
@@ -1825,15 +1869,5 @@ extension CombatModifierHelpers on ModifierAccessors {
           ).toInt();
     }
     return modifier;
-  }
-
-  /// Applies the [damageTaken] modifier to incoming damage.
-  ///
-  /// The `damageTaken` modifier is a percentage change to damage received.
-  /// Negative values reduce damage (e.g., -10 means 10% less damage taken).
-  int applyDamageTakenModifier(int damage) {
-    final modifier = damageTaken;
-    if (modifier == 0) return damage;
-    return (damage * (1 + modifier / 100)).floor().clamp(0, damage * 10);
   }
 }
