@@ -81,7 +81,8 @@ Map<Skill, double> xpNeededFor(GlobalState state, Goal goal) => {
 };
 
 /// Solves the stage program from [state] for [xpNeeded] XP per skill and
-/// [gpNeeded] GP in hand (counting the GP the state already has).
+/// [gpNeeded] GP in hand (counting the GP the state already has), without
+/// the actions in [exclude].
 ///
 /// Returns null when the actions unlocked now can't earn it: a skill with no
 /// unlocked action, or an input that nothing unlocked makes or the bank
@@ -90,6 +91,7 @@ StageLpSolution? solveStageLp(
   GlobalState state, {
   Map<Skill, double> xpNeeded = const {},
   int gpNeeded = 0,
+  Set<SkillAction> exclude = const {},
 }) {
   final oracle = RateOracle.of(state.registries);
   final gpShort = max(0, gpNeeded - state.gp);
@@ -112,7 +114,11 @@ StageLpSolution? solveStageLp(
   bool unlocked(SkillAction a) =>
       a.unlockLevel <= state.skillState(a.skill).skillLevel;
   void add(SkillAction action, int depth) {
-    if (!unlocked(action) || rates.containsKey(action)) return;
+    if (!unlocked(action) ||
+        rates.containsKey(action) ||
+        exclude.contains(action)) {
+      return;
+    }
     final r = oracle.ratesFor(state, action);
     if (r.xpPerTickBySkill.isEmpty && r.itemFlowsPerTick.isEmpty) return;
     rates[action] = r;

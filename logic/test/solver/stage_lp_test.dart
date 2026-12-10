@@ -48,6 +48,18 @@ void main() {
     );
   });
 
+  test('XP in the millions solves like XP in the thousands', () {
+    // The covering LP's tolerances are absolute; unscaled, pivoting noise
+    // at 13M XP once read as an unbounded dual and Fletching 99 came back
+    // infeasible.
+    double ticksTo(int level) => solveStageLp(
+      fresh,
+      xpNeeded: {Skill.fletching: startXpForLevel(level).toDouble()},
+    )!.ticks;
+    final perXp = ticksTo(10) / startXpForLevel(10);
+    expect(ticksTo(99) / startXpForLevel(99), closeTo(perXp, perXp * 0.01));
+  });
+
   test('banked inputs need no producer time', () {
     final logs = testItems.byName('Normal Logs');
     final xp = xpNeededFor(
