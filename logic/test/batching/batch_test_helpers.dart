@@ -138,6 +138,8 @@ const batchedCases = [
   BenchCase('woodcutting', 'Yew Tree'),
   BenchCase('firemaking', 'Burn Normal Logs'),
   BenchCase('firemaking', 'Burn Magic Logs'),
+  BenchCase('cooking', 'Shrimp'),
+  BenchCase('cooking', 'Swordfish'),
   BenchCase('fishing', 'Raw Shrimp'),
   BenchCase('fishing', 'Raw Lobster'),
   // Barbarian Fishing also trains Strength.
@@ -178,3 +180,17 @@ GlobalState saveFor(BenchCase c, BenchSave which) =>
 /// Whether [c] is a gathering skill (no inputs).
 bool isGathering(BenchCase c) =>
     const {'woodcutting', 'fishing', 'mining'}.contains(c.skill);
+
+/// [state] with [action]'s food already in the food slots if it is a cook:
+/// a late-game save auto-equips cooked food, and food that would take an
+/// empty slot is stepped until it has one.
+GlobalState withCookedFoodEquipped(GlobalState state, SkillAction action) {
+  if (action is! CookingAction) return state;
+  var equipment = state.equipment;
+  for (final id in [action.productId, ?action.perfectCookId]) {
+    equipment = equipment.equipFood(
+      ItemStack(batchRegistries.items.byId(id), count: 1),
+    );
+  }
+  return state.copyWith(equipment: equipment);
+}

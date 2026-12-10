@@ -18,7 +18,7 @@ void main() {
     for (final c in batchedCases) {
       for (final which in [BenchSave.lateGame]) {
         final builder = StateUpdateBuilder(
-          saveFor(c, which),
+          withCookedFoodEquipped(saveFor(c, which), actionFor(c)),
           batchCompletions: true,
         );
         final refusals = <String>[];
@@ -48,7 +48,12 @@ void main() {
         ModifierProvider.debugOnLookup = (name, _) => names.add(name);
         try {
           final builder = StateUpdateBuilder(saveFor(c, which));
-          completeAction(builder, actionFor(c), random: Random(1));
+          final action = actionFor(c);
+          if (action is CookingAction) {
+            completeCookingAction(builder, action, Random(1), isPassive: false);
+          } else {
+            completeAction(builder, action, random: Random(1));
+          }
         } finally {
           ModifierProvider.debugOnLookup = null;
         }

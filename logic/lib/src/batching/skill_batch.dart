@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/batching/passive_cooking_batch.dart';
 import 'package:logic/src/batching/sampler.dart';
 import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/modifier_rewards.dart';
@@ -87,6 +88,14 @@ const batchedModifiers = {
   'abyssalGemVeinChanceIncrease',
   'miningBarChance',
   'bonusCoalMining',
+  // Cooking: burning, perfect cooks, food slots, passive areas.
+  'successfulCookChance',
+  'cookingSuccessCap',
+  'perfectCookChance',
+  'additionalPerfectItemChance',
+  'flatCoalGainedOnCookingFailure',
+  'autoEquipFoodUnlocked',
+  'passiveCookingInterval',
   // Inputs (effectiveInputs, fixed for the stretch).
   'skillCostReduction',
   'removeSmithingCoalCosts',
@@ -122,11 +131,12 @@ const batchedModifiers = {
 };
 
 /// Whether stretches of [action]'s completions can be batched. The rest step
-/// (logic/doc/batching.md): thieving and agility, mining's rocks, cooking's
-/// passive areas, alt magic, archaeology.
+/// (logic/doc/batching.md): thieving and agility, mining's rocks, alt
+/// magic, archaeology.
 bool isBatchable(SkillAction action) => switch (action) {
   WoodcuttingTree() ||
   FiremakingAction() ||
+  CookingAction() ||
   FishingAction() ||
   SmithingAction() ||
   FletchingAction() ||
@@ -230,6 +240,41 @@ class _PrimaryOdds {
 
   /// The cooked fish fishingCookedChance gives on top, if any.
   final Item? cooked;
+}
+
+/// A cook: it succeeds or burns, and a success may be perfect
+/// (`completeCookingAction`). A cook rolls no drops.
+class _CookOdds {
+  _CookOdds({
+    required this.success,
+    required this.perfect,
+    required this.product,
+    required this.perfectItem,
+    required this.count,
+    required this.perfectExtra,
+    required this.coal,
+    required this.autoEquip,
+  });
+
+  /// The chance a cook succeeds rather than burns.
+  final double success;
+
+  /// The chance a successful cook is perfect.
+  final double perfect;
+  final Item product;
+  final Item? perfectItem;
+
+  /// The product's count before the quantity modifiers.
+  final int count;
+
+  /// additionalPerfectItemChance: one more of a perfect cook.
+  final double perfectExtra;
+
+  /// flatCoalGainedOnCookingFailure: coal for each burnt cook.
+  final ItemStack? coal;
+
+  /// Whether food the cook makes goes to a food slot holding it.
+  final bool autoEquip;
 }
 
 /// How the primary quantity modifiers change a primary product
@@ -421,6 +466,8 @@ class _BatchPlan {
     required this.firemakingAbyssalXp,
     required this.marks,
     required this.pets,
+    required this.cook,
+    required this.passive,
     required this.modifiers,
   });
 
@@ -506,6 +553,12 @@ class _BatchPlan {
   final int firemakingAbyssalXp;
   final List<(MelvorId, double)> marks;
   final List<(MelvorId, double)> pets;
+
+  /// A cook's outcome, for Cooking; null for every other skill.
+  final _CookOdds? cook;
+
+  /// The passive cooking areas, run alongside a batch of active cooks.
+  final PassiveCookingBatch? passive;
   final ModifierProvider modifiers;
 
   static _BatchPlan? tryCreate(
@@ -515,8 +568,13 @@ class _BatchPlan {
   ) {
     final state = builder.state;
     final activity = state.activeActivity;
-    if (activity is! SkillActivity ||
-        activity.secondaryActionId != null ||
+    final plain = switch (activity) {
+      SkillActivity(:final secondaryActionId) => secondaryActionId == null,
+      CookingActivity() => true,
+      _ => false,
+    };
+    if (activity == null ||
+        !plain ||
         state.isStunned ||
         activity.remainingTicks != activity.totalTicks) {
       return _refuse('not at the start of a plain completion');
@@ -530,6 +588,7 @@ class _BatchPlan {
     // rates: the batch ends before the next one.
     final background = builder.ticksUntilNextBackgroundEvent(
       exceptRock: action is MiningAction ? action.id : null,
+      exceptPassiveCooking: action is CookingAction,
     );
     var ticks = background == null
         ? ticksAvailable
@@ -629,6 +688,57 @@ class _BatchPlan {
     }
 
     final registries = builder.registries;
+    // A cook rolls no drops, tokens or modifier items; it succeeds or burns.
+    _CookOdds? cook;
+    PassiveCookingBatch? passive;
+    if (action is CookingAction) {
+      final perfectId = action.perfectCookId;
+      final product = registries.items.byId(action.productId);
+      final perfectItem = perfectId == null
+          ? null
+          : registries.items.byId(perfectId);
+      // Food goes to the slot already holding it for the whole batch; food
+      // that would take an empty slot is stepped until it has.
+      final autoEquip =
+          modifiers.autoEquipFoodUnlocked > 0 &&
+          state.settings[GameplaySetting.autoEquipFood];
+      final equipment = state.equipment;
+      if (autoEquip &&
+          [product, ?perfectItem].any(
+            (food) =>
+                equipment.canEquipFood(food) &&
+                equipment.foodSlotWithItem(food) < 0,
+          )) {
+        return _refuse('a cook would fill an empty food slot');
+      }
+      if (activity is CookingActivity) {
+        passive = PassiveCookingBatch.tryCreate(
+          builder,
+          activity,
+          action,
+          ticks,
+          refuse: _refuse,
+        );
+        if (passive == null) return null;
+      }
+      final coal = modifiers.flatCoalGainedOnCookingFailure;
+      cook = _CookOdds(
+        success: (state.cookingSuccessChance(action) / 100).clamp(0.0, 1.0),
+        perfect: (state.cookingPerfectChance(action) / 100).clamp(0.0, 1.0),
+        product: product,
+        perfectItem: perfectItem,
+        count: action.baseQuantity,
+        perfectExtra: (modifiers.additionalPerfectItemChance / 100).clamp(
+          0.0,
+          1.0,
+        ),
+        coal: coal > 0
+            ? ItemStack(registries.items.byId(smithingCoalId), count: coal)
+            : null,
+        autoEquip: autoEquip,
+      );
+    }
+    final rollsDrops = cook == null;
     final offItem = offItemMultiplier(modifiers);
     final flatProductBonus = modifiers
         .flatBasePrimaryProductQuantity(
@@ -658,7 +768,10 @@ class _BatchPlan {
           : null;
     }
 
-    for (final drop in registries.drops.allDropsForAction(action, selection)) {
+    for (final drop
+        in rollsDrops
+            ? registries.drops.allDropsForAction(action, selection)
+            : const <Droppable>[]) {
       switch (drop) {
         case Drop() when drop.runtimeType == Drop:
           final item = registries.items.byId(drop.itemId);
@@ -768,13 +881,15 @@ class _BatchPlan {
       }
     }
 
-    final tokenOdds = masteryTokenOdds(
-      registries,
-      action.skill,
-      realm: action.placement.realm,
-      unlockedActions: builder.unlockedActionsCount(action.skill),
-      modifiers: modifiers,
-    );
+    final tokenOdds = rollsDrops
+        ? masteryTokenOdds(
+            registries,
+            action.skill,
+            realm: action.placement.realm,
+            unlockedActions: builder.unlockedActionsCount(action.skill),
+            modifiers: modifiers,
+          )
+        : null;
     final token = tokenOdds == null
         ? null
         : _ItemOdds(
@@ -813,17 +928,18 @@ class _BatchPlan {
     ];
 
     final namedItems = [
-      for (final (item, percent) in namedItemChances(
-        registries,
-        action,
-        modifiers,
-        intervalSeconds: state.displayDurationSeconds(action),
-      ))
-        if (percent > 0)
-          _ItemOdds(item, chance: (percent / 100).clamp(0.0, 1.0), count: 1),
+      if (rollsDrops)
+        for (final (item, percent) in namedItemChances(
+          registries,
+          action,
+          modifiers,
+          intervalSeconds: state.displayDurationSeconds(action),
+        ))
+          if (percent > 0)
+            _ItemOdds(item, chance: (percent / 100).clamp(0.0, 1.0), count: 1),
     ];
     final flatItems = [
-      ...flatNamedItems(registries, action, modifiers),
+      if (rollsDrops) ...flatNamedItems(registries, action, modifiers),
       if (action is MiningAction) ?bonusCoal(registries, action, modifiers),
     ];
     if (action is MiningAction) {
@@ -898,6 +1014,8 @@ class _BatchPlan {
       if (shafts != null) shafts.item,
       for (final named in namedItems) named.item,
       for (final stack in flatItems) stack.item,
+      if (cook != null) ...[cook.product, ?cook.perfectItem, ?cook.coal?.item],
+      ...?passive?.products,
     };
     final newStacks = possible
         .where((item) => state.inventory.countOfItem(item) == 0)
@@ -1005,17 +1123,26 @@ class _BatchPlan {
       xp: xp,
       firemakingXp: firemakingXp,
       firemakingAbyssalXp: firemakingAbyssalXp,
-      marks: markDiscoveryChances(
-        state,
-        action.skill,
-        realm: action.placement.realm,
-        intervalSeconds: state.masteryIntervalSeconds(action, modifiers),
-      ),
-      pets: state.skillPetChances(
-        action.skill,
-        intervalSeconds: state.displayDurationSeconds(action),
-        realm: action.placement.realm,
-      ),
+      // Only a successful cook rolls for marks and pets.
+      marks: [
+        for (final (id, chance) in markDiscoveryChances(
+          state,
+          action.skill,
+          realm: action.placement.realm,
+          intervalSeconds: state.masteryIntervalSeconds(action, modifiers),
+        ))
+          (id, chance * (cook?.success ?? 1)),
+      ],
+      pets: [
+        for (final (id, chance) in state.skillPetChances(
+          action.skill,
+          intervalSeconds: state.displayDurationSeconds(action),
+          realm: action.placement.realm,
+        ))
+          (id, chance * (cook?.success ?? 1)),
+      ],
+      cook: cook,
+      passive: passive,
       modifiers: modifiers,
     );
   }
@@ -1247,6 +1374,18 @@ class _BatchPlan {
     // The completions that give the primary products.
     final primaryTimes = catches == null ? n : caught(FishingCatch.fish);
 
+    // Cooks that burn give only coal, and no XP. The completion that found
+    // a mark or pet succeeded; the batch ignores the tiny bias that a find
+    // makes the earlier cooks a little likelier to have burnt.
+    final rewarded = switch (cook) {
+      null => n,
+      final cook when found.isEmpty => sampler.binomial(n, cook.success),
+      final cook => 1 + sampler.binomial(n - 1, cook.success),
+    };
+    if (cook case final cook?) {
+      _applyCooks(builder, sampler, cook, rewarded, n);
+    }
+
     // Primary products, and one cooked fish on top of some catches.
     for (final primary in primaries) {
       _give(
@@ -1392,7 +1531,7 @@ class _BatchPlan {
     }
 
     final junk = catches == null ? 0 : caught(FishingCatch.junk);
-    builder.addActionXp(action, xp, times: n - junk);
+    builder.addActionXp(action, xp, times: rewarded - junk);
     if (junk > 0) {
       builder.addActionXp(action, junkCatchXp(xp, modifiers), times: junk);
     }
@@ -1435,6 +1574,7 @@ class _BatchPlan {
         builder.unlockPet(id);
       }
     }
+    passive?.apply(builder, ticks);
     // The next completion starts with its own roll, as a restart rolls.
     if (durations.length > 1) {
       builder.restartCurrentAction(action, random: sampler.random);
@@ -1477,6 +1617,56 @@ class _BatchPlan {
         count += size * sum(stacks - again) + 2 * size * sum(again);
       }
       _give(builder, table.items[i], count * multiplier);
+    }
+  }
+
+  /// Gives [successes] of [completions] cooks' products, and coal for the
+  /// rest.
+  void _applyCooks(
+    StateUpdateBuilder builder,
+    Sampler sampler,
+    _CookOdds cook,
+    int successes,
+    int completions,
+  ) {
+    final perfect = cook.perfectItem == null
+        ? 0
+        : sampler.binomial(successes, cook.perfect);
+    void give(Item food, int count) {
+      if (count > 0 &&
+          cook.autoEquip &&
+          builder.state.equipment.canEquipFood(food)) {
+        builder
+          ..autoEquipFood(ItemStack(food, count: count))
+          ..stats.addSkill(action.skill, SkillStat.itemsGained, count);
+      } else {
+        _give(builder, food, count);
+      }
+    }
+
+    give(
+      cook.product,
+      primaryQuantity.draw(
+        sampler,
+        successes - perfect,
+        cook.count,
+        doubling,
+        0,
+      ),
+    );
+    if (cook.perfectItem case final perfectItem? when perfect > 0) {
+      give(
+        perfectItem,
+        primaryQuantity.draw(sampler, perfect, cook.count, doubling, 0) +
+            sampler.binomial(perfect, cook.perfectExtra),
+      );
+    }
+    final burnt = completions - successes;
+    if (burnt == 0) return;
+    builder.stats.addSkill(action.skill, SkillStat.failures, burnt);
+    if (cook.coal case final coal?) {
+      // Not counted as gained, as stepping does not.
+      builder.addInventory(ItemStack(coal.item, count: coal.count * burnt));
     }
   }
 

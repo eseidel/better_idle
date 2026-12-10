@@ -1,6 +1,6 @@
 # Batching completions in fast-forward
 
-Status: Woodcutting, Firemaking, Fishing, Mining, Smithing, Fletching, Crafting,
+Status: Woodcutting, Firemaking, Fishing, Mining, Cooking, Smithing, Fletching, Crafting,
 Herblore, Runecrafting, Summoning and Astrology are batched
 (`lib/src/batching/`); the rest step. Builds on the cached modifier table (#383) and the tick loop
 updating its maps in place (#396).
@@ -94,9 +94,6 @@ hit) at a time:
 - **Mining** (batched since, see below): rocks deplete after a number of
   swings and respawn; rock HP couples completions.
 - **Agility**: obstacles of a course differ and run in sequence.
-- **Cooking** with passive areas running: background timers already end
-  stretches; batch the active action only between them. **Firemaking**
-  batches up to the moment a burning bonfire or an oil coating runs out.
 - **Alt Magic** and any action with item-charge or rune preservation that
   changes what is consumed per completion: batch only once preservation is
   modelled as a per-completion probability like the rest.
@@ -151,7 +148,7 @@ modifier table, combat stats caching and in-place state instead.
 steps). It covers the skills `completeAction` completes with nothing of their
 own between completions: Woodcutting (one tree), Firemaking, Fishing,
 Mining (rocks, not veins), Smithing, Fletching, Crafting, Herblore, Runecrafting,
-Summoning and Astrology. Thieving, Agility, Cooking (passive areas), Alt.
+Summoning and Astrology, and Cooking (below). Thieving, Agility, Alt.
 Magic and Archaeology step. A Firemaking batch ends when a burning bonfire
 burns out or an oil coating runs out, so their modifiers hold for the whole
 batch and the relight or re-oiling (which spend logs or oil) is stepped; the share of the log's price
@@ -227,3 +224,29 @@ batched-vs-stepped comparisons reach code only an expansion enables
 (meteorites, expansion gear's named items). They compare runs with the
 skill's pets already found: a pet changes the rest of a run, a rare event
 30 runs cannot compare, and has a test of its own.
+
+## Cooking
+
+A cook succeeds or burns (`completeCookingAction`); it rolls no drops. A
+batch of n cooks draws the successes as a binomial: they get XP, the
+product, and the perfect item for a binomial share of them, with
+`additionalPerfectItemChance` on top. The burnt ones give only
+`flatCoalGainedOnCookingFailure` coal. Marks and pets are rolled only on a
+success, so their per-cook chance is multiplied by the success chance, and
+the cook that finds one is a success.
+
+Passive areas run alongside the active cook (`PassiveCookingBatch`): a
+passive cook is deterministic, so the batch counts the ones that complete
+in its ticks, spends their inputs and gives their products as stepping
+would, and the passive timers no longer end the batch. It steps instead
+while a passive area could run out of ingredients in the batch, or shares
+an item with the active recipe.
+
+With auto-equip food on, cooked food goes to the food slot already holding
+it. Food that would take an empty slot is stepped until it has one, so the
+order in which the product and the perfect item claim slots stays the
+same.
+
+Stepping cooks miss some of Melvor's rewards (rare drops, mastery tokens;
+#1024). The batch mirrors stepping until that is fixed.
+
