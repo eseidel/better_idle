@@ -40,6 +40,7 @@ class PendingLevelCapChoice {
 class LevelCapState {
   const LevelCapState({
     this.standard = const {},
+    this.abyssal = const {},
     this.givenSets = const {},
     this.pending = const {},
   });
@@ -54,6 +55,7 @@ class LevelCapState {
     };
     return LevelCapState(
       standard: caps('standard'),
+      abyssal: caps('abyssal'),
       givenSets: {
         for (final key in json['givenSets'] as List<dynamic>? ?? [])
           key as String,
@@ -71,13 +73,27 @@ class LevelCapState {
   /// Skills whose cap has been raised from the mode's starting cap.
   final Map<Skill, int> standard;
 
+  /// Skills whose abyssal cap has been raised from the mode's starting
+  /// abyssal cap by an increase.
+  final Map<Skill, int> abyssal;
+
   /// The requirement sets already given, as [setKey]s.
   final Set<String> givenSets;
 
   /// Increases with picks left, in the order they were earned.
   final Map<MelvorId, PendingLevelCapChoice> pending;
 
-  bool get isEmpty => standard.isEmpty && givenSets.isEmpty && pending.isEmpty;
+  bool get isEmpty =>
+      standard.isEmpty &&
+      abyssal.isEmpty &&
+      givenSets.isEmpty &&
+      pending.isEmpty;
+
+  /// The raised caps of [type].
+  Map<Skill, int> raisedCaps(LevelCapType type) => switch (type) {
+    LevelCapType.standard => standard,
+    LevelCapType.abyssal => abyssal,
+  };
 
   /// How [givenSets] names [set] of [increase].
   static String setKey(
@@ -87,17 +103,28 @@ class LevelCapState {
 
   LevelCapState copyWith({
     Map<Skill, int>? standard,
+    Map<Skill, int>? abyssal,
     Set<String>? givenSets,
     Map<MelvorId, PendingLevelCapChoice>? pending,
   }) => LevelCapState(
     standard: standard ?? this.standard,
+    abyssal: abyssal ?? this.abyssal,
     givenSets: givenSets ?? this.givenSets,
     pending: pending ?? this.pending,
   );
 
+  /// This state with the raised caps of [type] replaced by [caps].
+  LevelCapState withRaisedCaps(LevelCapType type, Map<Skill, int> caps) =>
+      switch (type) {
+        LevelCapType.standard => copyWith(standard: caps),
+        LevelCapType.abyssal => copyWith(abyssal: caps),
+      };
+
   Map<String, dynamic> toJson() => {
     if (standard.isNotEmpty)
       'standard': {for (final e in standard.entries) e.key.name: e.value},
+    if (abyssal.isNotEmpty)
+      'abyssal': {for (final e in abyssal.entries) e.key.name: e.value},
     if (givenSets.isNotEmpty) 'givenSets': givenSets.toList(),
     if (pending.isNotEmpty)
       'pending': {
@@ -116,6 +143,19 @@ extension LevelCapRules on GlobalState {
       levelCaps.standard[skill] ??
       gameMode.defaultInitialLevelCap ??
       registries.skillLevelCap;
+
+  /// [skill]'s cap of [type] as the mode and its increases set it: the
+  /// value an increase of [type] raises (`Skill._currentLevelCap`,
+  /// `_currentAbyssalLevelCap`). Abyssal caps bought add on top
+  /// ([GlobalState.abyssalLevelCapFor]); no mode both sells them and raises
+  /// them with increases.
+  int _rawCap(Skill skill, LevelCapType type) => switch (type) {
+    LevelCapType.standard => _rawLevelCap(skill),
+    LevelCapType.abyssal =>
+      levelCaps.abyssal[skill] ??
+          gameMode.initialAbyssalLevelCap(skill) ??
+          registries.abyssalLevelCap,
+  };
 
   /// The highest level [skill] can reach: the game's cap, lowered by the
   /// mode's (`Skill.currentLevelCap`).
@@ -154,14 +194,11 @@ extension LevelCapRules on GlobalState {
     );
   }
 
-  /// The mode's level cap increases. Only standard ones: no mode raises
-  /// abyssal caps this way yet (#1052), and abyssal caps are
-  /// [GlobalState.abyssalLevelCapFor].
+  /// The mode's level cap increases, standard and abyssal. With Into the
+  /// Abyss, Ancient Relics raises abyssal caps as the Abyss is explored.
   Iterable<SkillLevelCapIncrease> get _levelCapIncreases => [
     for (final id in gameMode.levelCapIncreases)
-      if (registries.levelCapIncreases.byId(id) case final increase?
-          when increase.levelType == LevelCapType.standard)
-        increase,
+      ?registries.levelCapIncreases.byId(id),
   ];
 
   /// This state after giving every requirement set of the mode's level cap
@@ -216,7 +253,7 @@ extension LevelCapRules on GlobalState {
     SkillLevelCapIncrease increase,
     Skill skill,
   ) {
-    final current = _rawLevelCap(skill);
+    final current = _rawCap(skill, increase.levelType);
     final random = increase.randomIncreaseFor(skill);
     return (current: current, next: random?.applyTo(current) ?? current);
   }
@@ -253,11 +290,12 @@ extension LevelCapRules on GlobalState {
     SkillLevelCapIncrease increase,
     List<(Skill, int Function(int))> raises,
   ) {
-    final updated = {...caps.standard};
+    final type = increase.levelType;
+    final updated = {...caps.raisedCaps(type)};
     for (final (skill, raise) in raises) {
-      updated[skill] = raise(updated[skill] ?? _rawLevelCap(skill));
+      updated[skill] = raise(updated[skill] ?? _rawCap(skill, type));
     }
-    return caps.copyWith(standard: updated);
+    return caps.withRaisedCaps(type, updated);
   }
 
   /// This state with caps applied to skill states and every pending
@@ -270,7 +308,7 @@ extension LevelCapRules on GlobalState {
       final increase = registries.levelCapIncreases.byId(key);
       if (increase == null) continue;
       bool raises(SkillCapIncrease random) =>
-          random.raises(_rawLevelCap(random.skill));
+          random.raises(_rawCap(random.skill, increase.levelType));
       final stillValid =
           value.options.isNotEmpty &&
           value.options.every((skill) {

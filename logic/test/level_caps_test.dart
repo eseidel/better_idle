@@ -133,6 +133,119 @@ void main() {
     expect(state.isSkillUnlocked(Skill.fishing), isTrue);
   });
 
+  group('abyssal increases', () {
+    // Game.increaseSkillLevelCaps and selectRandomLevelCapIncrease switch
+    // on levelType: an Abyssal increase raises _currentAbyssalLevelCap
+    // (Skill.increaseAbyssalLevelCap, applySetAbyssalLevelCap).
+    const abyss = MelvorId('test:Abyss');
+    const depth = MelvorId('test:Depth');
+    const increase = SkillLevelCapIncrease(
+      id: abyss,
+      levelType: LevelCapType.abyssal,
+      requirementSets: [
+        LevelCapRequirementSet(
+          id: 0,
+          requirements: [
+            DungeonCompletionRequirement(dungeonId: depth, count: 1),
+          ],
+        ),
+      ],
+      fixedIncreases: [
+        SkillCapIncrease(skill: Skill.attack, increase: 10, maximum: 60),
+      ],
+      randomIncreases: [
+        SkillCapIncrease(skill: Skill.woodcutting, increase: 15, maximum: 60),
+        SkillCapIncrease(skill: Skill.fishing, increase: 15, maximum: 60),
+      ],
+      randomCount: 1,
+      setIncreases: {Skill.mining: 40},
+    );
+    const mode = GameMode(
+      id: MelvorId('test:Mode'),
+      name: 'Test Mode',
+      description: '',
+      rules: [],
+      isPermadeath: false,
+      isEvent: false,
+      combatTriangle: CombatTriangleType.standard,
+      hitpointMultiplier: 10,
+      hasRegen: true,
+      capNonCombatSkillLevels: false,
+      startingItems: [],
+      startingSkills: null,
+      skillUnlockCosts: [],
+      defaultInitialLevelCap: 99,
+      defaultInitialAbyssalLevelCap: 10,
+      levelCapIncreases: [abyss],
+    );
+    final registries = Registries.test(
+      expansions: const {Expansion.intoTheAbyss},
+      gameModes: GameModeRegistry(const [mode]),
+      levelCapIncreases: SkillLevelCapIncreaseRegistry(const [increase]),
+    );
+
+    GlobalState explored() => GlobalState.test(
+      registries,
+      gameMode: mode,
+      dungeonCompletions: {depth: 1},
+    ).grantingLevelCapIncreases();
+
+    test('raise abyssal caps, not standard ones', () {
+      final before = GlobalState.test(registries, gameMode: mode);
+      expect(before.abyssalLevelCapFor(Skill.attack), 10);
+      final state = explored();
+      expect(state.abyssalLevelCapFor(Skill.attack), 20);
+      expect(state.skillState(Skill.attack).abyssalLevelCap, 20);
+      expect(state.abyssalLevelCapFor(Skill.mining), 40);
+      expect(state.levelCapFor(Skill.attack), 99);
+      expect(state.levelCaps.standard, isEmpty);
+    });
+
+    test('random picks raise the picked abyssal cap', () {
+      final state = explored();
+      final next = state.nextLevelCapChoice!;
+      expect(next.increase.levelType, LevelCapType.abyssal);
+      final skill = next.choice.options.first;
+      expect(state.levelCapChoicePreview(increase, skill), (
+        current: 10,
+        next: 25,
+      ));
+      final picked = state.choosingLevelCapIncrease(abyss, skill);
+      expect(picked.abyssalLevelCapFor(skill), 25);
+      expect(picked.levelCapFor(skill), 99);
+      expect(picked.nextLevelCapChoice, isNull);
+    });
+
+    test('raised abyssal caps survive a save and load', () {
+      final state = explored();
+      final loaded = GlobalState.fromJson(registries, state.toJson());
+      expect(loaded.abyssalLevelCapFor(Skill.attack), 20);
+      expect(loaded.skillState(Skill.attack).abyssalLevelCap, 20);
+    });
+  });
+
+  test('with Into the Abyss, Ancient Relics raises abyssal caps', () async {
+    // melvorItA's dependentData on melvorAoD adds TheAbyss and
+    // FinalDepthSetAbyssal60 to the mode's levelCapIncreases.
+    final both = await loadCachedRegistries(
+      expansions: {Expansion.atlasOfDiscovery, Expansion.intoTheAbyss},
+    );
+    final mode = both.gameModes.byId(const MelvorId('melvorAoD:AncientRelics'));
+    expect(
+      mode.levelCapIncreases,
+      containsAll(const [
+        MelvorId('melvorItA:TheAbyss'),
+        MelvorId('melvorItA:FinalDepthSetAbyssal60'),
+      ]),
+    );
+    expect(
+      both.levelCapIncreases
+          .byId(const MelvorId('melvorItA:TheAbyss'))!
+          .levelType,
+      LevelCapType.abyssal,
+    );
+  });
+
   test('caps and pending picks survive a save and load', () {
     final state = afterChickenCoop();
     final loaded = GlobalState.fromJson(aod, state.toJson());
