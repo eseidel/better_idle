@@ -14,6 +14,7 @@ import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/navigation_drawer.dart';
 import 'package:ui/src/widgets/open_result_dialog.dart';
 import 'package:ui/src/widgets/openable_contents_dialog.dart';
+import 'package:ui/src/widgets/readable_dialog.dart';
 import 'package:ui/src/widgets/style.dart';
 
 class BankPage extends StatefulWidget {
@@ -969,12 +970,14 @@ class _ReadItemSection extends StatelessWidget {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: alreadyRead
-                ? null
-                : () {
-                    context.dispatch(ReadItemAction(itemId: item.id));
-                  },
-            child: Text(alreadyRead ? 'Already Read' : 'Read'),
+            onPressed: () {
+              context.dispatch(ReadItemAction(itemId: item.id));
+              final content = context.state.registries.readables.contentFor(
+                item.id,
+              );
+              if (content != null) showReadableDialog(context, content);
+            },
+            child: Text(alreadyRead ? 'Read again' : 'Read'),
           ),
         ),
       ],

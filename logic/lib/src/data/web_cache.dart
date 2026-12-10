@@ -36,5 +36,9 @@ class WebCache implements Cache {
       _fetchData(expansion.dataPath);
 
   @override
+  Future<Map<String, dynamic>> ensureLanguageData() =>
+      _fetchData(languageDataPath);
+
+  @override
   void close() => _client.close();
 }

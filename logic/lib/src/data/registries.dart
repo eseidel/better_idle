@@ -11,6 +11,7 @@ import 'package:logic/src/data/melvor_data.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
 import 'package:logic/src/data/prayer.dart';
+import 'package:logic/src/data/readables.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
@@ -75,6 +76,7 @@ class Registries {
     required this.itemSynergies,
     required this.combatEffects,
     required this.achievements,
+    required this.readables,
     required Map<MelvorId, int> bankSortIndex,
     this.expansions = const {},
   }) : _bankSortIndex = bankSortIndex,
@@ -101,6 +103,7 @@ class Registries {
     PrayerRegistry? prayers,
     CombatEffectRegistry? combatEffects,
     AchievementRegistry? achievements,
+    ReadableRegistry? readables,
     Map<MelvorId, int>? bankSortIndex,
     Set<Expansion> expansions = const {},
   }) {
@@ -151,6 +154,7 @@ class Registries {
       combatEffects: combatEffects,
       expansions: expansions,
       achievements: achievements,
+      readables: readables,
     );
   }
 
@@ -181,11 +185,13 @@ class Registries {
     CombatEffectRegistry? combatEffects,
     this.expansions = const {},
     AchievementRegistry? achievements,
+    ReadableRegistry? readables,
   }) : pets = const PetRegistry.empty(),
        achievements = achievements ?? const AchievementRegistry.empty(),
        prayers = prayers ?? const PrayerRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
        itemSynergies = itemSynergies ?? const ItemSynergyRegistry.empty(),
+       readables = readables ?? const ReadableRegistry.empty(),
        combatEffects = combatEffects ?? CombatEffectRegistry.empty,
        _bankSortIndex = bankSortIndex,
        _testActions = testActions,
@@ -259,6 +265,7 @@ class Registries {
   final PrayerRegistry prayers;
   final GameModeRegistry gameModes;
   final ItemSynergyRegistry itemSynergies;
+  final ReadableRegistry readables;
 
   /// Combat effects, effect groups and tables, and monster passives.
   final CombatEffectRegistry combatEffects;

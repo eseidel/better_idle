@@ -35,6 +35,7 @@ export 'src/data/melvor_data.dart';
 export 'src/data/melvor_id.dart';
 export 'src/data/pets.dart';
 export 'src/data/prayer.dart';
+export 'src/data/readables.dart';
 export 'src/data/registries.dart';
 export 'src/data/shop.dart';
 export 'src/data/slayer.dart';
