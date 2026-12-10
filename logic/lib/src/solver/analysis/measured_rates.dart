@@ -39,16 +39,23 @@ import 'package:meta/meta.dart';
 
 /// What an action's measured rates depend on.
 ///
-/// Levels and the pool checkpoint are values; the collections that build
-/// modifiers (gear, pets, astrology, agility, potions, summoning) are
-/// compared by identity, since solver states share them until one changes.
-/// An identity miss only costs a re-measurement, never a wrong answer.
+/// The skill level is part of the key only for actions whose rates change
+/// with it (`includeLevel`); most skills' rates don't (Woodcutting,
+/// Fishing, Firemaking), and leaving it out lets one measurement serve a
+/// whole skill from 1 to 99 (#586). Levels and the pool checkpoint are
+/// values; the collections that build modifiers (gear, pets, astrology,
+/// agility, potions, summoning) are compared by identity, since solver
+/// states share them until one changes. An identity miss only costs a
+/// re-measurement, never a wrong answer. Township is not in the key: a
+/// measurement runs without it, and its income is added analytically.
 @immutable
 class RateKey {
-  RateKey(GlobalState state, SkillAction action)
+  RateKey(GlobalState state, SkillAction action, {bool includeLevel = true})
     : actionId = action.id,
       recipeIndex = state.actionState(action.id).selectedRecipeIndex,
-      skillLevel = state.skillState(action.skill).skillLevel,
+      skillLevel = includeLevel
+          ? state.skillState(action.skill).skillLevel
+          : null,
       masteryLevel = masteryBandStart(
         state.actionState(action.id).masteryLevel,
       ),
@@ -61,12 +68,13 @@ class RateKey {
         state.agility,
         state.selectedPotions,
         state.summoning,
-        state.township,
       ];
 
   final ActionId actionId;
   final int? recipeIndex;
-  final int skillLevel;
+
+  /// The skill level, or null when the action's rates don't depend on it.
+  final int? skillLevel;
 
   /// The first mastery level of the band the action's mastery is in; the
   /// measurement plays from the middle of the band.
@@ -155,16 +163,133 @@ class RateOracle {
 
   final Map<RateKey, Rates> _cache = {};
 
+  /// Measurements of level-independent actions, keyed without the level,
+  /// with the mastery XP per action at the state they were measured from.
+  final Map<RateKey, ({Rates rates, int masteryPerAction})> _levelFree = {};
+
+  /// Whether each action's rates change with its skill level.
+  final Map<ActionId, bool> _levelDependent = {};
+
   /// Measurements taken (cache misses), for profiling.
   int get measurements => _measurements;
   int _measurements = 0;
 
+  /// Calls to [ratesFor], for profiling.
+  int get lookups => _lookups;
+  int _lookups = 0;
+
   /// Expected flows per tick for doing [action] from [state].
-  Rates ratesFor(GlobalState state, SkillAction action) =>
-      _cache.putIfAbsent(RateKey(state, action), () {
-        _measurements++;
-        return _measure(state, action);
-      });
+  ///
+  /// An action whose rates don't depend on its skill level is measured once
+  /// for every level; only its mastery XP, which grows with the number of
+  /// actions the level unlocks, is scaled to [state].
+  Rates ratesFor(GlobalState state, SkillAction action) {
+    _lookups++;
+    return _cache.putIfAbsent(RateKey(state, action), () {
+      if (dependsOnLevel(state, action)) {
+        return _measureCounted(state, action);
+      }
+      final free = _levelFree.putIfAbsent(
+        RateKey(state, action, includeLevel: false),
+        () => (
+          rates: _measureCounted(state, action),
+          masteryPerAction: state.masteryXpPerAction(action),
+        ),
+      );
+      return _scaleMastery(
+        free.rates,
+        state.masteryXpPerAction(action) / free.masteryPerAction,
+      );
+    });
+  }
+
+  /// Whether [action]'s rates change with its skill level.
+  ///
+  /// Decided once per action by measuring it at its unlock level and at
+  /// [_highProbeLevel] from [state] with the same seed: an action the level
+  /// doesn't touch plays out the same, up to mastery XP (the level unlocks
+  /// actions, which speeds mastery) and what that mastery moves within a
+  /// measurement. Among the solver's skills only Thieving (stealth) differs.
+  /// The low probe is kept as the level-free measurement, so the probe costs
+  /// one extra measurement per action.
+  bool dependsOnLevel(GlobalState state, SkillAction action) {
+    final known = _levelDependent[action.id];
+    if (known != null) return known;
+    final lowState = _atLevel(state, action, action.unlockLevel);
+    final low = _measureCounted(lowState, action);
+    final high = _measureCounted(
+      _atLevel(state, action, max(action.unlockLevel + 1, _highProbeLevel)),
+      action,
+    );
+    final dependent = !_closeRates(low, high);
+    _levelDependent[action.id] = dependent;
+    if (!dependent) {
+      _levelFree[RateKey(lowState, action, includeLevel: false)] = (
+        rates: low,
+        masteryPerAction: lowState.masteryXpPerAction(action),
+      );
+    }
+    return dependent;
+  }
+
+  /// The high level [dependsOnLevel] probes at, below every level cap.
+  static const _highProbeLevel = 98;
+
+  /// Relative difference under which two probes count as the same rate.
+  static const _probeTolerance = 0.01;
+
+  static bool _close(double a, double b, [double? scale]) =>
+      (a - b).abs() <= _probeTolerance * (scale ?? max(a.abs(), b.abs()));
+
+  /// Each entry within tolerance of the larger map's largest flow, so rare
+  /// items (mastery tokens, whose chance grows with unlocked actions, and
+  /// perfect cooks) don't count against an action's main flows.
+  static bool _closeMaps<K>(Map<K, double> a, Map<K, double> b) {
+    final scale = [...a.values, ...b.values].fold<double>(0, max);
+    return {
+      ...a.keys,
+      ...b.keys,
+    }.every((k) => _close(a[k] ?? 0, b[k] ?? 0, scale));
+  }
+
+  /// Whether [a] and [b] agree on everything but mastery XP.
+  static bool _closeRates(Rates a, Rates b) =>
+      _close(a.directGpPerTick, b.directGpPerTick) &&
+      _close(a.hpLossPerTick, b.hpLossPerTick) &&
+      _closeMaps(a.itemFlowsPerTick, b.itemFlowsPerTick) &&
+      _closeMaps(a.itemsConsumedPerTick, b.itemsConsumedPerTick) &&
+      _closeMaps(a.xpPerTickBySkill, b.xpPerTickBySkill);
+
+  static Rates _scaleMastery(Rates rates, double factor) => factor == 1
+      ? rates
+      : Rates(
+          directGpPerTick: rates.directGpPerTick,
+          itemFlowsPerTick: rates.itemFlowsPerTick,
+          itemsConsumedPerTick: rates.itemsConsumedPerTick,
+          xpPerTickBySkill: rates.xpPerTickBySkill,
+          itemTypesPerTick: rates.itemTypesPerTick,
+          hpLossPerTick: rates.hpLossPerTick,
+          masteryXpPerTick: rates.masteryXpPerTick * factor,
+          actionId: rates.actionId,
+        );
+
+  Rates _measureCounted(GlobalState state, SkillAction action) {
+    _measurements++;
+    return _measure(state, action);
+  }
+
+  static GlobalState _atLevel(
+    GlobalState state,
+    SkillAction action,
+    int level,
+  ) => state.copyWith(
+    skillStates: {
+      ...state.skillStates,
+      action.skill: state
+          .skillState(action.skill)
+          .copyWith(xp: startXpForLevel(level)),
+    },
+  );
 
   Rates _measure(GlobalState state, SkillAction action) {
     final random = Random(_seed);

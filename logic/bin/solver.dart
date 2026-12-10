@@ -664,14 +664,14 @@ void _printSolverProfile(
   print('  hashing (_stateKey): ${profile.hashingPercent.toStringAsFixed(1)}%');
   print('Dominance pruning:');
   print('  dominated skipped: ${profile.dominatedSkipped}');
-  print('Candidate cache:');
+  print('Rate oracle:');
   final cacheTotal = profile.cache.hits + profile.cache.misses;
   final cacheHitRate = cacheTotal > 0
       ? (profile.cache.hits / cacheTotal * 100).toStringAsFixed(1)
       : '0.0';
   print(
     '  hits: ${profile.cache.hits}, '
-    'misses: ${profile.cache.misses}, '
+    'measurements: ${profile.cache.misses}, '
     'hit rate: $cacheHitRate%',
   );
 
