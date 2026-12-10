@@ -145,6 +145,11 @@ void main() {
       expect(stats(state).attackSpeed, 4.0);
     });
 
+    test('selecting no aura clears it', () {
+      final state = mage().selectAura(aura('melvorF:SurgeI'));
+      expect(state.selectAura(null).spellSelection.auraId, isNull);
+    });
+
     test('toggling a selected aura clears it', () {
       final state = mage().toggleAura(aura('melvorF:SurgeI'));
       expect(state.toggleAura(aura('melvorF:SurgeI')).activeAura, isNull);

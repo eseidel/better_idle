@@ -949,6 +949,33 @@ class SetAttackStyleAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Chooses the spell cast by magic attacks.
+class SelectAttackSpellAction extends ReduxAction<GlobalState> {
+  SelectAttackSpellAction({required this.spell});
+  final AttackSpell spell;
+
+  @override
+  GlobalState reduce() => state.selectAttackSpell(spell);
+}
+
+/// Chooses the aura kept active while attacking with magic, or none.
+class SelectAuraAction extends ReduxAction<GlobalState> {
+  SelectAuraAction({required this.aura});
+  final AuraSpell? aura;
+
+  @override
+  GlobalState reduce() => state.selectAura(aura);
+}
+
+/// Sets whether spells are paid for with combination runes.
+class SetUseCombinationRunesAction extends ReduxAction<GlobalState> {
+  SetUseCombinationRunesAction({required this.enabled});
+  final bool enabled;
+
+  @override
+  GlobalState reduce() => state.setUseCombinationRunes(enabled: enabled);
+}
+
 // ============================================================================
 // Cooking Actions
 // ============================================================================

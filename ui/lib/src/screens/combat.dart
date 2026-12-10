@@ -14,6 +14,7 @@ import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/monster_drops_dialog.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skills.dart';
+import 'package:ui/src/widgets/spell_selector.dart';
 import 'package:ui/src/widgets/style.dart';
 
 class CombatPage extends StatelessWidget {
@@ -144,6 +145,10 @@ class CombatPage extends StatelessWidget {
 
             // Attack style selector
             const SizedBox(width: _cardMaxWidth, child: AttackStyleSelector()),
+
+            // Spells, while attacking with magic
+            if (state.attackStyle.combatType == CombatType.magic)
+              const SizedBox(width: _cardMaxWidth, child: SpellSelector()),
 
             // Player combat stats card
             SizedBox(
