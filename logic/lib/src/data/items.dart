@@ -271,6 +271,9 @@ enum ConsumesOnType {
   agilityAction('AgilityAction'),
   summoningAction('SummoningAction'),
   astrologyAction('AstrologyAction'),
+  cartographySurvey('CartographySurvey'),
+  cartographyPaperMaking('CartographyPaperMaking'),
+  cartographyMapUpgrade('CartographyMapUpgrade'),
   bonfireLit('BonfireLit'),
   playerHitpointRegeneration('PlayerHitpointRegeneration'),
   foodEaten('FoodEaten'),
@@ -481,6 +484,52 @@ class ConsumesOn extends Equatable {
   ];
 }
 
+/// A bank item an equipped item may use up (`consumesItemOn`, item.js):
+/// on each event [matchers] match, with [chance] percent, one [itemId]
+/// leaves the bank (Player.consumeBankItem). The Crown of Rhaelyx spends
+/// Charge Stones this way.
+@immutable
+class ConsumesItemOn extends Equatable {
+  const ConsumesItemOn({
+    required this.itemId,
+    required this.chance,
+    required this.matchers,
+  });
+
+  factory ConsumesItemOn.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) => ConsumesItemOn(
+    itemId: MelvorId.fromJsonWithNamespace(
+      json['itemID'] as String,
+      defaultNamespace: namespace,
+    ),
+    chance: json['chance'] as num,
+    matchers: [
+      for (final matcher in json['matchers'] as List<dynamic>)
+        ConsumesOn.fromJson(
+          matcher as Map<String, dynamic>,
+          namespace: namespace,
+        ),
+    ],
+  );
+
+  /// The bank item used up.
+  final MelvorId itemId;
+
+  /// Percent chance per matching event.
+  final num chance;
+
+  /// The events that may use it up.
+  final List<ConsumesOn> matchers;
+
+  /// Whether [event] may use up [itemId].
+  bool firesOn(ConsumesOnType event) => matchers.any((m) => m.matches(event));
+
+  @override
+  List<Object?> get props => [itemId, chance, matchers];
+}
+
 /// An item loaded from the Melvor game data.
 /// A special attack an item grants: the attack, and its chance when the
 /// item overrides the attack's default (`overrideSpecialChances`).
@@ -517,6 +566,7 @@ class Item {
     this.potionAction,
     this.consumesOn = const [],
     this.consumesChargesOn = const [],
+    this.consumesItemOn,
     this.masteryTokenSkillId,
     this.ignoreCompletion = false,
     this.prayerPoints,
@@ -571,6 +621,7 @@ class Item {
        conditionalModifiers = const <ConditionalModifier>[],
        equipmentStats = EquipmentStats.empty,
        consumesChargesOn = const [],
+       consumesItemOn = null,
        masteryTokenSkillId = null;
 
   /// Creates an Item from a JSON map.
@@ -722,6 +773,13 @@ class Item {
       potionAction: potionAction,
       consumesOn: consumesOn,
       consumesChargesOn: consumesChargesOn,
+      consumesItemOn: switch (json['consumesItemOn']) {
+        final Map<String, dynamic> data => ConsumesItemOn.fromJson(
+          data,
+          namespace: namespace,
+        ),
+        _ => null,
+      },
       masteryTokenSkillId: json['skill'] != null
           ? MelvorId.fromJsonWithNamespace(
               json['skill'] as String,
@@ -886,6 +944,9 @@ class Item {
   /// Charges are tracked per item in `GlobalState.itemCharges` (see
   /// itemCharges.js in Melvor). Empty means the item has no charges.
   final List<ConsumesOn> consumesChargesOn;
+
+  /// The bank item this item uses up while equipped, if any.
+  final ConsumesItemOn? consumesItemOn;
 
   /// Whether this item is left out of the item log and completion (burnt
   /// food, event items, ...).

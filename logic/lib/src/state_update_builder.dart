@@ -1330,6 +1330,20 @@ class StateUpdateBuilder {
     if (updated != null) _state = _state.copyWith(itemCharges: updated);
   }
 
+  /// Rolls each equipped item's `consumesItemOn` for [event]
+  /// (Player.consumeBankItem, player.js): while the bank holds its item,
+  /// with its chance, one leaves the bank.
+  void consumeBankItemsOn(ConsumesOnType event, Random random) {
+    for (final item in _state.equipment.gearSlots.values.toSet()) {
+      final consumption = item.consumesItemOn;
+      if (consumption == null || !consumption.firesOn(event)) continue;
+      final bankItem = registries.items.byId(consumption.itemId);
+      if (_state.inventory.countOfItem(bankItem) <= 0) continue;
+      if (random.nextDouble() * 100 >= consumption.chance) continue;
+      removeInventory(ItemStack(bankItem, count: 1));
+    }
+  }
+
   /// Spends charges for the completion of skill action [action].
   void consumeItemChargesForAction(Action action, {bool successful = true}) {
     final trigger = _consumesOnTypeForAction(action);
