@@ -623,6 +623,8 @@ class StateUpdateBuilder {
       } else if (currency == Currency.slayerCoins) {
         _stats.addGeneral(GeneralStat.slayerCoinsEarned, amount);
       }
+    } else if (currency == Currency.gp) {
+      _stats.addGeneral(GeneralStat.gpSpent, -amount);
     }
     _currencies[currency] = (_state.currencies[currency] ?? 0) + amount;
     _changes.addingCurrency(currency, amount);

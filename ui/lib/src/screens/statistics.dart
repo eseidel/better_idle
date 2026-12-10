@@ -109,6 +109,7 @@ List<StatLine> _generalLines(GlobalState state) {
     StatLine('GP from sales', _count(general(GeneralStat.gpFromSales))),
     StatLine('Shop purchases', _count(general(GeneralStat.shopPurchases))),
     StatLine('GP spent in shop', _count(general(GeneralStat.gpSpentInShop))),
+    StatLine('GP spent in all', _count(general(GeneralStat.gpSpent))),
   ];
 }
 
@@ -214,6 +215,14 @@ String _generalValue(Statistics stats, GeneralStat stat) {
   return _tickStats.contains(stat) ? _time(value) : _count(value);
 }
 
+/// What [skill]'s passive actions and passive time are called, or null if
+/// it has none.
+(String, String)? _passiveLabels(Skill skill) => switch (skill) {
+  Skill.cooking => ('Passive cooks', 'Passive cooking time'),
+  Skill.firemaking => ('Bonfires lit', 'Bonfire time'),
+  _ => null,
+};
+
 /// What a failed action is called in [skill], or null if it can't fail.
 String? _failureLabel(Skill skill) => switch (skill) {
   Skill.cooking => 'Food burnt',
@@ -226,6 +235,7 @@ List<StatLine> _skillLines(GlobalState state, Skill skill) {
   final skillState = state.skillState(skill);
   int stat(SkillStat s) => stats.skillStat(skill, s);
   final failureLabel = _failureLabel(skill);
+  final passive = _passiveLabels(skill);
   final gpLabel = skill == Skill.thieving ? 'GP stolen' : 'GP earned';
   return [
     StatLine('Level', _count(skillState.skillLevel)),
@@ -239,6 +249,10 @@ List<StatLine> _skillLines(GlobalState state, Skill skill) {
     ],
     if (failureLabel != null)
       StatLine(failureLabel, _count(stat(SkillStat.failures))),
+    if (passive case (final actions, final time)) ...[
+      StatLine(actions, _count(stat(SkillStat.passiveActions))),
+      StatLine(time, _time(stat(SkillStat.passiveTicks))),
+    ],
     if (skill == Skill.thieving || stat(SkillStat.gpEarned) > 0)
       StatLine(gpLabel, _count(stat(SkillStat.gpEarned))),
     if (skill == Skill.mining || skill == Skill.astrology) ...[

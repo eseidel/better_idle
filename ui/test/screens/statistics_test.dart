@@ -134,6 +134,34 @@ void main() {
     );
   });
 
+  test('passive and spending counters have their own lines', () {
+    final state = GlobalState.test(
+      Registries.test(),
+      statistics: const Statistics.empty().adding(
+        StatisticsTally()
+          ..addSkill(Skill.cooking, SkillStat.passiveActions, 7)
+          ..addSkill(Skill.firemaking, SkillStat.passiveActions, 3)
+          ..addGeneral(GeneralStat.gpSpent, 999),
+      ),
+    );
+    expect(
+      statLinesFor(state, Skill.cooking),
+      contains(const StatLine('Passive cooks', '7')),
+    );
+    expect(
+      statLinesFor(state, Skill.firemaking),
+      contains(const StatLine('Bonfires lit', '3')),
+    );
+    expect(
+      statLinesFor(state, Skill.woodcutting).map((l) => l.label),
+      isNot(contains('Passive cooks')),
+    );
+    expect(
+      statLinesFor(state, StatisticsOverview.general),
+      contains(const StatLine('GP spent in all', '999')),
+    );
+  });
+
   testScreen('remembers the selected page across navigation', (t) async {
     await t.pumpRoute('/statistics', t.state());
     await t.tap(find.widgetWithText(ChoiceChip, 'Thieving'));

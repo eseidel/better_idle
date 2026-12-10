@@ -3104,7 +3104,7 @@ class GlobalState {
       throw StateError('No eligible monsters for ${category.name} slayer task');
     }
 
-    return copyWith(slayerTask: task, currencies: _payCosts(cost));
+    return _payCosts(cost).copyWith(slayerTask: task);
   }
 
   /// The currency cost of rolling a task in [category], after the
@@ -3135,10 +3135,11 @@ class GlobalState {
   bool canAffordCosts(CurrencyCosts costs) =>
       costs.costs.every((c) => currency(c.currency) >= c.amount);
 
-  Map<Currency, int> _payCosts(CurrencyCosts costs) {
-    final paid = Map<Currency, int>.from(currencies);
+  /// A copy with [costs] paid.
+  GlobalState _payCosts(CurrencyCosts costs) {
+    var paid = this;
     for (final cost in costs.costs) {
-      paid[cost.currency] = (paid[cost.currency] ?? 0) - cost.amount;
+      paid = paid.addCurrency(cost.currency, -cost.amount);
     }
     return paid;
   }
@@ -3166,12 +3167,11 @@ class GlobalState {
     }
     final level = skillState(Skill.slayer).skillLevel;
     final extraKills = category.extensionMultiplier * (10 + level ~/ 5);
-    return copyWith(
+    return _payCosts(cost).copyWith(
       slayerTask: task.copyWith(
         killsRequired: task.killsRequired + extraKills,
         extended: true,
       ),
-      currencies: _payCosts(cost),
     );
   }
 
@@ -4359,12 +4359,22 @@ class GlobalState {
     return claimMasteryTokens(skill, claimable);
   }
 
-  /// Adds an amount of a specific currency.
+  /// Adds an amount of a specific currency. A negative amount of GP
+  /// counts as GP spent ([GeneralStat.gpSpent]).
   GlobalState addCurrency(Currency type, int amount) {
     final newCurrencies = Map<Currency, int>.from(currencies);
     newCurrencies[type] = (newCurrencies[type] ?? 0) + amount;
-    return copyWith(currencies: newCurrencies);
+    return copyWith(
+      currencies: newCurrencies,
+      statistics: _recordingGpSpent(type, -amount),
+    );
   }
+
+  /// [statistics] with [spent] of [type] recorded, if it is GP spent.
+  Statistics? _recordingGpSpent(Currency type, int spent) =>
+      type == Currency.gp && spent > 0
+      ? statistics.addingGeneral(GeneralStat.gpSpent, spent)
+      : null;
 
   // ---------------------------------------------------------------------------
   // Township Methods
@@ -6092,7 +6102,7 @@ class GlobalState {
 
     if (emptyPlotIds.isEmpty) return null;
 
-    var state = copyWith(currencies: _payCosts(cost));
+    var state = _payCosts(cost);
 
     for (final plotId in emptyPlotIds) {
       // Apply compost if selected and available
@@ -7369,9 +7379,12 @@ class GlobalState {
       abyssalXpBonus: action.bonfireAbyssalXPBonus,
     );
 
+    final lit = StatisticsTally()
+      ..addSkill(Skill.firemaking, SkillStat.passiveActions, 1);
     return copyWith(
       inventory: newInventory,
       bonfire: newBonfire,
+      statistics: statistics.adding(lit),
     ).spendPotionCharge(ConsumesOnType.bonfireLit, action, random);
   }
 
