@@ -3001,7 +3001,10 @@ class GlobalState {
     if (area == null) return null;
     // Runic Ruins' effect spares magic users (BaseManager.computeAreaEffects
     // checks the area by id).
-    if (area.id == _runicRuinsId && attackStyle.isMagic) return null;
+    if (area.id == _runicRuinsId &&
+        attackStyle.combatType == CombatType.magic) {
+      return null;
+    }
 
     final effect = area.areaEffect;
     if (effect == null || effect.isEmpty) return null;
