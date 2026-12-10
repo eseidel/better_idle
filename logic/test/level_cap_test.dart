@@ -112,7 +112,7 @@ void main() {
     GlobalState withEverySkillAt(int level) => GlobalState.test(
       throneData,
       skillStates: {
-        for (final skill in Skill.leveled)
+        for (final skill in throneData.leveledSkills)
           skill: SkillState(xp: startXpForLevel(level), masteryPoolXp: 0),
       },
     );
