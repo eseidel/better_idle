@@ -125,4 +125,23 @@ void main() {
     expect(reward(10, {'currencyGain': 15}), 11);
     expect(reward(10, {'flatCurrencyGain': -20}), 0);
   });
+
+  // Fishing.actionRewards: a Barbarian fish (strengthXP > 0) also gives
+  // that much Strength XP, after Strength's XP modifiers.
+  test('Barbarian Fishing trains Strength', () {
+    final trout =
+        testRegistries.fishingAction('Leaping Trout') as FishingAction;
+    expect(trout.strengthXP, 10);
+    final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+    completeAction(builder, trout, random: _FixedRandom(0.99));
+    expect(builder.state.skillState(Skill.strength).xp, 10);
+    expect(
+      builder.state.skillState(Skill.fishing).xp,
+      greaterThanOrEqualTo(trout.xp),
+    );
+
+    final shrimpBuilder = StateUpdateBuilder(GlobalState.test(testRegistries));
+    completeAction(shrimpBuilder, shrimp, random: _FixedRandom(0.99));
+    expect(shrimpBuilder.state.skillState(Skill.strength).xp, 0);
+  });
 }

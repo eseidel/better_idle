@@ -1771,6 +1771,16 @@ bool completeAction(
 
   builder.addActionXp(action, perAction);
 
+  // Barbarian Fishing: the fish also trains Strength, after Strength's own
+  // XP modifiers (Fishing.actionRewards, rewards.addXP(game.strength)).
+  if (action is FishingAction && action.strengthXP > 0) {
+    builder.addModifiedSkillXp(
+      Skill.strength,
+      action.strengthXP.toDouble(),
+      modifierProvider,
+    );
+  }
+
   if (action.skill == Skill.woodcutting) {
     _addWoodcuttingXpToFiremaking(
       builder,
