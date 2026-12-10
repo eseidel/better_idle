@@ -2026,20 +2026,48 @@ class GlobalState {
         ),
       );
 
-  /// Starts a stronghold run, fighting monsters in order.
+  /// The items [stronghold] needs worn at [tier] that the player isn't
+  /// wearing. Empty when the player can fight that tier.
+  ///
+  /// Melvor: `CombatManager.canFightInStrongholdTier`.
+  List<Item> missingStrongholdTierItems(
+    Stronghold stronghold,
+    StrongholdTier tier,
+  ) => [
+    for (final id in stronghold.tier(tier).requiredItemIds)
+      if (!equipment.hasItemEquipped(id)) registries.items.byId(id),
+  ];
+
+  /// Starts a stronghold run at [tier], fighting monsters in order.
+  ///
+  /// Throws [StateError] if the tier's required items aren't worn.
   GlobalState startStronghold(
     Stronghold stronghold, {
     required Random random,
-  }) => _startSequence(
-    type: SequenceType.stronghold,
-    id: stronghold.id,
-    monsterIds: registries.combat.rollMonsterIds(stronghold.monsterIds, random),
-  );
+    StrongholdTier tier = StrongholdTier.standard,
+  }) {
+    final missing = missingStrongholdTierItems(stronghold, tier);
+    if (missing.isNotEmpty) {
+      throw StateError(
+        '${stronghold.nameAt(tier)} needs ${missing.first.name} equipped',
+      );
+    }
+    return _startSequence(
+      type: SequenceType.stronghold,
+      id: stronghold.id,
+      monsterIds: registries.combat.rollMonsterIds(
+        stronghold.monsterIds,
+        random,
+      ),
+      strongholdTier: tier,
+    );
+  }
 
   GlobalState _startSequence({
     required SequenceType type,
     required MelvorId id,
     required List<MelvorId> monsterIds,
+    StrongholdTier strongholdTier = StrongholdTier.standard,
   }) {
     if (isStunned) {
       throw StunnedException('Cannot start ${type.name} while stunned');
@@ -2080,6 +2108,7 @@ class GlobalState {
           sequenceId: id,
           currentMonsterIndex: 0,
           monsterIds: monsterIds,
+          strongholdTier: strongholdTier,
         ),
         progress: CombatProgressState(
           monsterHp: combatState.monsterHp,
@@ -3546,13 +3575,32 @@ class GlobalState {
     if (reason != null) throw StateError(reason);
   }
 
+  /// Items the running stronghold tier needs kept on, or empty.
+  List<MelvorId> get _strongholdTierItemIds {
+    final sequence = _activeSequence;
+    if (sequence == null || sequence.sequenceType != SequenceType.stronghold) {
+      return const [];
+    }
+    return registries.combat.strongholds
+        .byId(sequence.sequenceId)
+        .tier(sequence.strongholdTier)
+        .requiredItemIds;
+  }
+
   /// Why the gear in [slot] can't be swapped for [replacement], or removed
   /// when [replacement] is null. Returns null if the change is allowed.
+  ///
+  /// Beyond [equipmentLockReason], a slayer area's required items and the
+  /// running stronghold tier's items must stay worn (Melvor:
+  /// `Player.checkItemEquipRestrictions`).
   String? gearSlotChangeError(EquipmentSlot slot, {Item? replacement}) {
     final lock = equipmentLockReason;
     if (lock != null) return lock;
     final current = equipment.gearInSlot(slot);
     if (current == null || current == replacement) return null;
+    if (_strongholdTierItemIds.contains(current.id)) {
+      return '${current.name} must remain equipped in this Stronghold Tier';
+    }
     return slayerAreaGearChangeError(current);
   }
 
@@ -3731,6 +3779,12 @@ class GlobalState {
     final lock = equipmentLockReason;
     if (lock != null) return lock;
     final target = equipmentSets.loadoutOf(index);
+    for (final itemId in _strongholdTierItemIds) {
+      if (!target.contains(itemId)) {
+        final item = registries.items.byId(itemId);
+        return '${item.name} must remain equipped in this Stronghold Tier';
+      }
+    }
     final areaId = activeSlayerAreaId;
     final area = areaId == null ? null : registries.slayer.areas.byId(areaId);
     if (area == null) return null;

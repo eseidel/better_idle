@@ -174,7 +174,7 @@ class CombatPage extends StatelessWidget {
                       SequenceType.stronghold =>
                         state.registries.combat.strongholds
                             .byId(context.sequenceId)
-                            .name,
+                            .nameAt(context.strongholdTier),
                     },
                     assetPath: switch (context.sequenceType) {
                       SequenceType.dungeon =>
@@ -394,29 +394,159 @@ class StrongholdSelectionDialog extends StatelessWidget {
     final state = context.state;
     final strongholds = state.registries.strongholds.all;
 
-    MelvorId? activeStrongholdId;
+    SequenceCombatContext? activeRun;
     if (state.activeActivity case CombatActivity(:final context)
         when context is SequenceCombatContext &&
             context.sequenceType == SequenceType.stronghold) {
-      activeStrongholdId = context.sequenceId;
+      activeRun = context;
     }
 
-    return _SequenceSelectionDialog(
-      title: 'Select Stronghold',
-      entries: [
-        for (final stronghold in strongholds)
-          _SequenceEntry(
-            id: stronghold.id,
-            name: stronghold.name,
-            monsterIds: stronghold.monsterIds,
-            media: stronghold.media,
-            isActive: activeStrongholdId == stronghold.id,
-            completionCount: state.strongholdCompletions[stronghold.id] ?? 0,
-            onEnter: () =>
-                context.dispatch(StartStrongholdAction(stronghold: stronghold)),
+    return AlertDialog(
+      title: const Text('Select Stronghold'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final stronghold in strongholds)
+                _StrongholdTile(
+                  stronghold: stronghold,
+                  activeTier: activeRun?.sequenceId == stronghold.id
+                      ? activeRun!.strongholdTier
+                      : null,
+                ),
+            ],
           ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
       ],
-      isStunned: state.isStunned,
+    );
+  }
+}
+
+/// A stronghold with a row per tier, so any tier starts in one tap.
+class _StrongholdTile extends StatelessWidget {
+  const _StrongholdTile({required this.stronghold, this.activeTier});
+
+  final Stronghold stronghold;
+
+  /// The tier being fought here now, if any.
+  final StrongholdTier? activeTier;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    return Card(
+      color: activeTier != null ? Style.activeColorLight : null,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              leading: CachedImage(assetPath: stronghold.media, size: 40),
+              title: Text(stronghold.name),
+              subtitle: Text(
+                '${stronghold.monsterIds.length} monsters • Completed: '
+                '${state.strongholdCompletions[stronghold.id] ?? 0}',
+              ),
+            ),
+            for (final tier in stronghold.tiers.keys)
+              _StrongholdTierRow(
+                stronghold: stronghold,
+                tier: tier,
+                isActive: tier == activeTier,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StrongholdTierRow extends StatelessWidget {
+  const _StrongholdTierRow({
+    required this.stronghold,
+    required this.tier,
+    required this.isActive,
+  });
+
+  final Stronghold stronghold;
+  final StrongholdTier tier;
+  final bool isActive;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final info = stronghold.tier(tier);
+    final items = state.registries.items;
+    final missing = state.missingStrongholdTierItems(stronghold, tier);
+    final rewards = [
+      for (final reward in info.rewardItems)
+        '${reward.quantity}x ${items.byId(reward.itemId).name}',
+    ].join(', ');
+    final chance = info.rewardChance >= 100
+        ? ''
+        : ' (${formatChance(info.rewardChance)} chance)';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tier.jsonName,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                if (rewards.isNotEmpty)
+                  Text(
+                    'Reward: $rewards$chance',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Style.textColorSecondary,
+                    ),
+                  ),
+                if (missing.isNotEmpty)
+                  Text(
+                    'Equip: ${missing.map((item) => item.name).join(', ')}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Style.textColorWarning,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (isActive)
+            const Icon(Icons.flash_on, color: Style.activeColor)
+          else
+            ElevatedButton(
+              key: ValueKey('enter-${stronghold.id.localId}-${tier.name}'),
+              onPressed: state.isStunned || missing.isNotEmpty
+                  ? null
+                  : () {
+                      context.dispatch(
+                        StartStrongholdAction(
+                          stronghold: stronghold,
+                          tier: tier,
+                        ),
+                      );
+                      Navigator.of(context).pop();
+                    },
+              child: const Text('Enter'),
+            ),
+        ],
+      ),
     );
   }
 }

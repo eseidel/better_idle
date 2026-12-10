@@ -1,3 +1,4 @@
+import 'package:logic/src/data/combat.dart' show StrongholdTier;
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
@@ -65,6 +66,7 @@ class SequenceCombatContext extends CombatContext {
     required this.sequenceId,
     required this.currentMonsterIndex,
     required this.monsterIds,
+    this.strongholdTier = StrongholdTier.standard,
   });
 
   factory SequenceCombatContext.fromJson(Map<String, dynamic> json) {
@@ -82,6 +84,10 @@ class SequenceCombatContext extends CombatContext {
       monsterIds: (json['monsterIds'] as List<dynamic>)
           .map((e) => MelvorId.fromJson(e as String))
           .toList(),
+      strongholdTier: switch (json['tier'] as String?) {
+        final tier? => StrongholdTier.fromJson(tier),
+        null => StrongholdTier.standard,
+      },
     );
   }
 
@@ -98,6 +104,9 @@ class SequenceCombatContext extends CombatContext {
   /// Stored here to avoid needing registry lookups during tick processing.
   final List<MelvorId> monsterIds;
 
+  /// The tier a stronghold is fought at. Always standard for dungeons.
+  final StrongholdTier strongholdTier;
+
   @override
   MelvorId get currentMonsterId => monsterIds[currentMonsterIndex];
 
@@ -113,6 +122,7 @@ class SequenceCombatContext extends CombatContext {
       sequenceId: sequenceId,
       currentMonsterIndex: nextIndex,
       monsterIds: monsterIds,
+      strongholdTier: strongholdTier,
     );
   }
 
@@ -121,12 +131,14 @@ class SequenceCombatContext extends CombatContext {
     MelvorId? sequenceId,
     int? currentMonsterIndex,
     List<MelvorId>? monsterIds,
+    StrongholdTier? strongholdTier,
   }) {
     return SequenceCombatContext(
       sequenceType: sequenceType ?? this.sequenceType,
       sequenceId: sequenceId ?? this.sequenceId,
       currentMonsterIndex: currentMonsterIndex ?? this.currentMonsterIndex,
       monsterIds: monsterIds ?? this.monsterIds,
+      strongholdTier: strongholdTier ?? this.strongholdTier,
     );
   }
 
@@ -141,6 +153,8 @@ class SequenceCombatContext extends CombatContext {
       idKey: sequenceId.toJson(),
       'currentMonsterIndex': currentMonsterIndex,
       'monsterIds': monsterIds.map((e) => e.toJson()).toList(),
+      if (strongholdTier != StrongholdTier.standard)
+        'tier': strongholdTier.jsonName,
     };
   }
 }
