@@ -3376,6 +3376,7 @@ class GlobalState {
   /// Equips food from the inventory to an equipment slot.
   /// Removes the item from inventory and adds it to equipment.
   GlobalState equipFood(ItemStack stack) {
+    _checkEquipmentUnlocked();
     if (!equipment.canEquipFood(stack.item)) {
       throw StateError('Cannot equip food: ${stack.item.name}');
     }
@@ -3388,6 +3389,7 @@ class GlobalState {
   /// Throws StateError if inventory is full and can't accept the item.
   /// Throws ArgumentError if the slot is empty or index is invalid.
   GlobalState unequipFood(int slotIndex) {
+    _checkEquipmentUnlocked();
     final result = equipment.unequipFood(slotIndex);
     if (result == null) {
       throw ArgumentError('No food in slot $slotIndex to unequip');
@@ -3428,6 +3430,7 @@ class GlobalState {
 
   /// Selects a food equipment slot.
   GlobalState selectFoodSlot(int slotIndex) {
+    _checkEquipmentUnlocked();
     if (slotIndex < 0 || slotIndex >= foodSlotCount) {
       throw ArgumentError('Invalid food slot index: $slotIndex');
     }
@@ -3445,12 +3448,50 @@ class GlobalState {
     return item.equipRequirements.where((req) => !req.isMet(this)).toList();
   }
 
-  /// Equips a gear item from inventory to a specific equipment slot.
-  /// For summoning tablets, equips the entire stack from inventory.
-  /// For other items, removes one item from inventory and equips it.
-  /// If there was an item in that slot, it's returned to inventory.
-  /// Throws StateError if player doesn't have the item, doesn't meet
-  /// requirements, or inventory is full when swapping.
+  /// The dungeon or stronghold run in progress, or null.
+  SequenceCombatContext? get _activeSequence => switch (activeActivity) {
+    CombatActivity(:final context) when context is SequenceCombatContext =>
+      context,
+    _ => null,
+  };
+
+  /// Why the player can't change their equipment right now, or null if they
+  /// can.
+  ///
+  /// During a dungeon or stronghold run gear, food (equipping, removing
+  /// and selecting a slot) and the equipment set are locked, unless the
+  /// `dungeonEquipmentSwapping` or `strongholdEquipmentSwapping` modifier
+  /// allows swapping. Eating stays allowed. Melvor: `Player.checkIfCantEquip`.
+  String? get equipmentLockReason {
+    final sequence = _activeSequence;
+    if (sequence == null) return null;
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    return switch (sequence.sequenceType) {
+      SequenceType.dungeon when modifiers.dungeonEquipmentSwapping <= 0 =>
+        'Cannot change equipment during a dungeon',
+      SequenceType.stronghold when modifiers.strongholdEquipmentSwapping <= 0 =>
+        'Cannot change equipment during a stronghold',
+      _ => null,
+    };
+  }
+
+  void _checkEquipmentUnlocked() {
+    final reason = equipmentLockReason;
+    if (reason != null) throw StateError(reason);
+  }
+
+  /// Why the gear in [slot] can't be swapped for [replacement], or removed
+  /// when [replacement] is null. Returns null if the change is allowed.
+  String? gearSlotChangeError(EquipmentSlot slot, {Item? replacement}) {
+    final lock = equipmentLockReason;
+    if (lock != null) return lock;
+    final current = equipment.gearInSlot(slot);
+    if (current == null || current == replacement) return null;
+    return slayerAreaGearChangeError(current);
+  }
+
   /// Returns an error message if removing [item] from equipment would violate
   /// the current slayer area's item requirements, or null if the change is OK.
   String? slayerAreaGearChangeError(Item item) {
@@ -3466,7 +3507,15 @@ class GlobalState {
     return null;
   }
 
+  /// Equips a gear item from inventory to a specific equipment slot.
+  /// For summoning tablets, equips the entire stack from inventory.
+  /// For other items, removes one item from inventory and equips it.
+  /// If there was an item in that slot, it's returned to inventory.
+  /// Throws StateError if player doesn't have the item, doesn't meet
+  /// requirements, inventory is full when swapping, or equipment is locked
+  /// ([equipmentLockReason]).
   GlobalState equipGear(Item item, EquipmentSlot slot) {
+    _checkEquipmentUnlocked();
     if (!item.isEquippable) {
       throw StateError('Cannot equip ${item.name}: not equippable');
     }
@@ -3562,6 +3611,7 @@ class GlobalState {
   /// Throws StateError if inventory is full.
   /// Returns null if the slot is empty.
   GlobalState? unequipGear(EquipmentSlot slot) {
+    _checkEquipmentUnlocked();
     // For stack slots, use unequipStackedItem to get the full stack
     if (slot.isStackSlot) {
       final result = equipment.unequipStackedItem(slot);
@@ -3606,13 +3656,16 @@ class GlobalState {
   /// Returns why the player can't switch to equipment set [index], or null
   /// if they can.
   ///
-  /// A slayer area's required items must be worn in the set being switched
-  /// to (Melvor: `Player.checkEquipRestrictionsOnEquipSetChange`).
+  /// Switching is locked like any equipment change ([equipmentLockReason]),
+  /// and a slayer area's required items must be worn in the set being
+  /// switched to (Melvor: `Player.checkEquipRestrictionsOnEquipSetChange`).
   String? equipmentSetSwitchError(int index) {
     if (index < 0 || index >= equipmentSetCount) {
       return 'No equipment set ${index + 1}';
     }
     if (index == equipmentSets.selected) return null;
+    final lock = equipmentLockReason;
+    if (lock != null) return lock;
     final target = equipmentSets.loadoutOf(index);
     final areaId = activeSlayerAreaId;
     final area = areaId == null ? null : registries.slayer.areas.byId(areaId);

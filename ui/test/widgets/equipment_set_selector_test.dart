@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
@@ -63,6 +65,20 @@ void main() {
 
     await t.tap(find.descendant(of: dialog, matching: find.text('Slayer')));
     expect(t.store.state.equipmentSets.selected, 1);
+  });
+
+  testScreen('mid-dungeon a set swap is refused with a toast', (t) async {
+    final dungeon = t.registries.combat.dungeons.all.first;
+    await t.pumpRoute(
+      '/combat',
+      twoSets(t).startDungeon(dungeon, random: Random(0)),
+    );
+    await t.tap(find.text('Set 2'));
+    expect(t.store.state.equipmentSets.selected, 0);
+    expect(
+      find.text('Cannot change equipment during a dungeon'),
+      findsOneWidget,
+    );
   });
 
   testScreen('the pencil renames the worn set', (t) async {
