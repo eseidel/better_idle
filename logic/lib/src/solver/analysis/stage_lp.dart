@@ -180,7 +180,8 @@ const _gpRow = _CurrencyRow(Currency.gp);
 typedef _Column = ({double cost, Map<_Row, double> entries});
 
 /// Solves the stage program from [state] for [xpNeeded] XP per skill and
-/// [gpNeeded] GP in hand (counting the GP the state already has), without
+/// [gpNeeded] GP in hand (counting the GP the state already has), with
+/// [itemsNeeded] in the bank at the end (counting what it holds), without
 /// the actions in [exclude] and without buying the items in [noBuy].
 ///
 /// Returns null when the actions unlocked now can't earn it: a skill with no
@@ -192,6 +193,7 @@ StageLpSolution? solveStageLp(
   int gpNeeded = 0,
   Set<SkillAction> exclude = const {},
   Set<MelvorId> noBuy = const {},
+  Map<MelvorId, int> itemsNeeded = const {},
 }) {
   final oracle = RateOracle.of(state.registries);
   final gpShort = max(0, gpNeeded - state.gp);
@@ -199,7 +201,11 @@ StageLpSolution? solveStageLp(
     for (final MapEntry(:key, :value) in xpNeeded.entries)
       if (value > 0) key,
   ];
-  if (skills.isEmpty && gpShort == 0) {
+  final itemsShort = {
+    for (final MapEntry(:key, :value) in itemsNeeded.entries)
+      if (value > state.inventory.countById(key)) key,
+  };
+  if (skills.isEmpty && gpShort == 0 && itemsShort.isEmpty) {
     return const StageLpSolution(
       ticks: 0,
       ticksByAction: {},
@@ -243,6 +249,12 @@ StageLpSolution? solveStageLp(
   for (final skill in skills) {
     for (final action in state.registries.actionsForSkill(skill)) {
       add(action, 0);
+    }
+  }
+  for (final item in itemsShort) {
+    addBuys(item);
+    for (final producer in producersOf(state.registries, item)) {
+      add(producer, 1);
     }
   }
   // With GP to earn, to hold or to buy inputs with, anything that pays is a
@@ -311,7 +323,10 @@ StageLpSolution? solveStageLp(
 
   // Rows: XP per skill, then every item and currency a column touches. An
   // item only made (not used, sold or bought) constrains nothing.
-  final rowList = <_Row>[for (final s in skills) _XpRow(s)];
+  final rowList = <_Row>[
+    for (final s in skills) _XpRow(s),
+    for (final item in itemsShort) _ItemRow(item),
+  ];
   final seen = <_Row>{...rowList};
   for (final c in columns) {
     for (final MapEntry(key: row, value: v) in c.entries.entries) {
@@ -324,7 +339,8 @@ StageLpSolution? solveStageLp(
 
   double demand(_Row row) => switch (row) {
     _XpRow(:final skill) => xpNeeded[skill]!,
-    _ItemRow(:final item) => -state.inventory.countById(item).toDouble(),
+    _ItemRow(:final item) =>
+      (itemsNeeded[item] ?? 0) - state.inventory.countById(item).toDouble(),
     _CurrencyRow(currency: Currency.gp) => (gpNeeded - state.gp).toDouble(),
     _CurrencyRow(:final currency) => -state.currency(currency).toDouble(),
   };

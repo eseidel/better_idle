@@ -4,6 +4,7 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
+import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
 import 'package:logic/src/solver/strategy/unlocks.dart';
@@ -19,8 +20,8 @@ void main() {
     fresh = GlobalState.empty(testRegistries);
   });
 
-  ShopPurchase purchase(String name) =>
-      testRegistries.shop.all.firstWhere((p) => p.name == name);
+  ShopInvestment purchase(String name) =>
+      ShopInvestment(testRegistries.shop.all.firstWhere((p) => p.name == name));
 
   group('projectGoal', () {
     test('with no unlock on the way, it is the stage LP', () {
@@ -160,7 +161,10 @@ void main() {
         run.plan!.purchases.map((p) => p.purchase.name),
       );
       for (final p in run.purchased) {
-        expect(run.state.shop.purchaseCount(p.id), 1);
+        expect(
+          run.state.shop.purchaseCount((p as ShopInvestment).purchase.id),
+          1,
+        );
       }
       // The engine lands near the projection.
       expect(
@@ -184,7 +188,7 @@ void main() {
       final run = runStrategy(fresh, goal, random: Random(1));
       expect(run.goalReached, isTrue, reason: run.failure);
       final leather = purchase('Leather');
-      expect(run.state.shop.purchaseCount(leather.id), greaterThan(0));
+      expect(run.state.shop.purchaseCount(leather.purchase.id), greaterThan(0));
       // Short runs drift: the first Leather waits on GP, and much of the
       // LP's GP is the expected value of rare thieving drops.
       expect(run.ticks, lessThan(run.plan!.projection.ticks * 2));

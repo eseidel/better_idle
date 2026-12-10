@@ -6,8 +6,9 @@
 /// that changes rates (a skill reaching a level that unlocks an action, a
 /// planned purchase becoming affordable) and solves again. Its total is the
 /// strategic layer's `T(s, G)`: the time to the goal from a state, with a
-/// given list of purchases bought in order as soon as the GP from selling
-/// what the plan makes covers each.
+/// given list of investments made in order as soon as the GP from selling
+/// what the plan makes covers each. An investment that costs items (an
+/// agility obstacle) gets a stage of its own that makes them first.
 ///
 /// The projection is analytic: it adds XP, mastery and GP at the LP's rates
 /// rather than playing the engine, so it costs one LP solve per stage.
@@ -20,12 +21,12 @@ import 'dart:math';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
-import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
 import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
+import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:logic/src/solver/strategy/unlocks.dart';
 import 'package:logic/src/state.dart';
 import 'package:meta/meta.dart';
@@ -56,15 +57,26 @@ class LevelReached extends StageEnd {
   String toString() => '${skill.name} $level';
 }
 
-/// A planned purchase was bought.
+/// A planned investment was made.
 @immutable
 class PurchaseMade extends StageEnd {
   const PurchaseMade(this.purchase);
 
-  final ShopPurchase purchase;
+  final Investment purchase;
 
   @override
   String toString() => 'bought ${purchase.name}';
+}
+
+/// The items a planned investment costs were made.
+@immutable
+class ItemsMade extends StageEnd {
+  const ItemsMade(this.purchase);
+
+  final Investment purchase;
+
+  @override
+  String toString() => 'made the items for ${purchase.name}';
 }
 
 /// One span of the projection: what the LP spent its time on and why the
@@ -113,36 +125,26 @@ class Projection {
   /// cost in all.
   final Map<MelvorId, double> boughtInputs;
 
-  /// When each purchase the projection made happened, in ticks.
-  Map<ShopPurchase, double> get purchaseTicks => {
+  /// When each investment the projection made happened, in ticks.
+  Map<Investment, double> get purchaseTicks => {
     for (final stage in stages)
       if (stage.end case PurchaseMade(:final purchase))
         purchase: stage.startTick + stage.ticks,
   };
 }
 
-/// The GP cost of [purchase] from [state], or null if it costs anything
-/// but GP (the strategic layer only plans GP purchases for now).
-int? gpCostOf(GlobalState state, ShopPurchase purchase) {
-  if (purchase.cost.items.isNotEmpty) return null;
-  final costs = purchase.cost.currencyCosts(
-    bankSlotsPurchased: state.shop.bankSlotsPurchased,
-    hasMerchantsPermit: state.hasMerchantsPermit,
-  );
-  if (costs.length != 1 || costs.single.$1 != Currency.gp) return null;
-  return costs.single.$2;
-}
-
-/// Projects [goal] from [state], buying each of [purchases] as soon as the
-/// GP covers it, its level requirements are met and the shop shows it;
-/// the cheapest first when several qualify.
+/// Projects [goal] from [state], making each of [purchases] as soon as the
+/// GP covers it and it is eligible (its levels met, the shop showing it,
+/// the course slots before it built); the cheapest first when several
+/// qualify. Its items, if any, are made in a stage of their own just
+/// before.
 ///
 /// Returns null when some stage can't reach the goal with what is unlocked
 /// (the stage LP is infeasible) or the projection stalls.
 Projection? projectGoal(
   GlobalState state,
   Goal goal, {
-  List<ShopPurchase> purchases = const [],
+  List<Investment> purchases = const [],
   Set<MelvorId> noBuy = const {},
   int maxStages = 400,
 }) {
@@ -152,6 +154,8 @@ Projection? projectGoal(
   final pending = [...purchases];
   final stages = <ProjectedStage>[];
   final boughtInputs = <MelvorId, double>{};
+  // The investment whose items the projection has made (it holds no bank).
+  Investment? itemsMadeFor;
 
   for (var i = 0; i < maxStages; i++) {
     final xpNeeded = xpNeededFor(s, goal);
@@ -169,8 +173,33 @@ Projection? projectGoal(
     final next = cheapestEligible(s, pending);
     if (next != null && gp >= next.cost) {
       final purchase = next.purchase;
+      final items = purchase.itemCost(s);
+      if (items.isNotEmpty && itemsMadeFor != purchase) {
+        // Make the items first: a stage that only makes them, earning
+        // whatever XP and GP that takes on the way.
+        s = s.addCurrency(Currency.gp, gp.floor() - s.gp);
+        final making = solveStageLp(s, itemsNeeded: items, noBuy: noBuy);
+        if (making == null) return null;
+        final flows = StageFlows(s, making);
+        final dt = making.ticks;
+        s = flows.advance(s, dt);
+        // The flows sell everything made beyond what is used; the items
+        // made for the investment are kept, and the GP spent on inputs.
+        gp += flows.gpPerTick * dt - _saleValue(s, items);
+        stages.add(
+          ProjectedStage(
+            startTick: tick,
+            ticks: dt,
+            shares: flows.shares,
+            end: ItemsMade(purchase),
+          ),
+        );
+        tick += dt;
+        itemsMadeFor = purchase;
+        if (gp < next.cost) continue;
+      }
       gp -= next.cost;
-      s = s.copyWith(shop: s.shop.withPurchase(purchase.id));
+      s = purchase.apply(s);
       pending.remove(purchase);
       stages.add(
         ProjectedStage(
@@ -197,7 +226,6 @@ Projection? projectGoal(
     final total = solution.ticks;
     final flows = StageFlows(s, solution);
     final shares = flows.shares;
-    final xpPerTick = flows.xpPerTick;
     final gpPerTick = flows.gpPerTick;
 
     // The first event: the goal, a level that unlocks something, or the
@@ -221,21 +249,12 @@ Projection? projectGoal(
     }
     dt = max(dt, 1);
 
-    for (final MapEntry(key: skill, value: rate) in xpPerTick.entries) {
-      s = s.addSkillXp(skill, (rate * dt).ceil());
-    }
-    // Mastery grows too, and moves rates (thieving stealth most of all):
-    // the next stage measures at the mastery this one reached. The mastery
-    // pool is left as it was: filling it made the plans optimistic (#888).
-    for (final MapEntry(key: action, value: rate)
-        in flows.masteryPerTick.entries) {
-      s = s.addActionMasteryXp(action.id, rate * dt);
-    }
+    s = flows.advance(s, dt);
     gp += gpPerTick * dt;
     for (final MapEntry(key: purchase, value: count)
         in solution.bought.entries) {
       final item = purchase.contains.items.single.itemId;
-      final cost = gpCostOf(s, purchase) ?? 0;
+      final cost = ShopInvestment(purchase).gpCost(s) ?? 0;
       boughtInputs[item] =
           (boughtInputs[item] ?? 0) + count * dt / total * cost;
     }
@@ -288,6 +307,22 @@ class StageFlows {
 
   final GlobalState state;
   final Map<SkillAction, double> shares = {};
+
+  /// [from] after [ticks] at these flows: XP and mastery added. Mastery
+  /// moves rates (thieving stealth most of all), so the next stage measures
+  /// at the mastery this one reached. The mastery pool is left as it was:
+  /// filling it made the plans optimistic (#888).
+  GlobalState advance(GlobalState from, double ticks) {
+    var s = from;
+    for (final MapEntry(key: skill, value: rate) in xpPerTick.entries) {
+      s = s.addSkillXp(skill, (rate * ticks).ceil());
+    }
+    for (final MapEntry(key: action, value: rate) in masteryPerTick.entries) {
+      s = s.addActionMasteryXp(action.id, rate * ticks);
+    }
+    return s;
+  }
+
   final Map<Skill, double> xpPerTick = {};
 
   /// Mastery XP per tick on each action, at its share of the time.
@@ -298,7 +333,7 @@ class StageFlows {
   /// ticks until it does at these flows; null if none will.
   ({Skill skill, int level, double ticks})? untilLevel(
     Goal goal,
-    List<ShopPurchase> pending,
+    List<Investment> pending,
   ) {
     ({Skill skill, int level, double ticks})? first;
     for (final MapEntry(key: skill, value: rate) in xpPerTick.entries) {
@@ -324,26 +359,16 @@ void _addNet(Map<MelvorId, double> net, Rates rates, double share) {
   }
 }
 
-/// The cheapest of [pending] that [state] could buy now given the GP: its
-/// level requirements met and the shop showing it (the tier before it
-/// owned). Null if none is.
-({ShopPurchase purchase, int cost})? cheapestEligible(
+/// The cheapest of [pending] by GP that [state] could make now given the
+/// GP and items ([Investment.isEligible]). Null if none is.
+({Investment purchase, int cost})? cheapestEligible(
   GlobalState state,
-  List<ShopPurchase> pending,
+  List<Investment> pending,
 ) {
-  if (pending.isEmpty) return null;
-  final shop = state.registries.shop;
-  final visible = shop
-      .visiblePurchases(state.shop.purchaseCounts, gameMode: state.gameMode)
-      .toSet();
-  ({ShopPurchase purchase, int cost})? best;
+  ({Investment purchase, int cost})? best;
   for (final purchase in pending) {
-    if (!visible.contains(purchase)) continue;
-    final levelsMet = shop
-        .skillLevelRequirements(purchase)
-        .every((r) => state.skillState(r.skill).skillLevel >= r.level);
-    final cost = gpCostOf(state, purchase);
-    if (!levelsMet || cost == null) continue;
+    final cost = purchase.gpCost(state);
+    if (cost == null || !purchase.isEligible(state)) continue;
     if (best == null || cost < best.cost) {
       best = (purchase: purchase, cost: cost);
     }
@@ -351,14 +376,22 @@ void _addNet(Map<MelvorId, double> net, Rates rates, double share) {
   return best;
 }
 
+/// What [items] sell for from [state].
+double _saleValue(GlobalState state, Map<MelvorId, int> items) =>
+    items.entries.fold(
+      0,
+      (total, e) =>
+          total + e.value * state.registries.items.byId(e.key).sellsFor,
+    );
+
 /// The next level of [skill] above the current one where rates can change:
-/// an action unlocks, the goal's target, or a planned purchase's level
+/// an action unlocks, the goal's target, or a planned investment's level
 /// requirement. Null if none is left.
 int? nextRateBoundary(
   GlobalState state,
   Skill skill,
   Goal goal,
-  List<ShopPurchase> pending,
+  List<Investment> pending,
 ) {
   final level = state.skillState(skill).skillLevel;
   int? best;
@@ -383,7 +416,7 @@ int? nextRateBoundary(
     }
   }
   for (final purchase in pending) {
-    for (final r in state.registries.shop.skillLevelRequirements(purchase)) {
+    for (final r in purchase.levelRequirements(state)) {
       if (r.skill == skill) consider(r.level);
     }
   }
