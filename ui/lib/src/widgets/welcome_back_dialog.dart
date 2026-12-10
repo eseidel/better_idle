@@ -115,6 +115,10 @@ class WelcomeBackDialog extends StatelessWidget {
                 'You were away for ${approximateDuration(duration)}.',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
+              if (stopReasonText(timeAway) case final stopped?) ...[
+                const SizedBox(height: 4),
+                Text(stopped, style: const TextStyle(color: Style.errorColor)),
+              ],
               const SizedBox(height: 16),
 
               // 1. XP gained (including per hour estimates)
@@ -502,4 +506,33 @@ class WelcomeBackDialog extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Why [timeAway]'s action stopped, and when, for the welcome-back dialog;
+/// null if it is still running.
+String? stopReasonText(TimeAway timeAway) {
+  final action = timeAway.activeAction?.name;
+  final reason = switch (timeAway.stopReason) {
+    ActionStopReason.stillRunning => null,
+    ActionStopReason.outOfInputs =>
+      action == null
+          ? 'ran out of materials'
+          : 'ran out of materials for $action',
+    ActionStopReason.inventoryFull => 'your bank is full',
+    ActionStopReason.playerDied => 'you died',
+    ActionStopReason.slayerTaskComplete => 'your slayer task is complete',
+    ActionStopReason.outOfRunes => 'ran out of runes for your spell',
+    ActionStopReason.stunned => 'you were stunned',
+    ActionStopReason.sequenceComplete =>
+      action == null ? 'cleared the dungeon' : 'cleared $action',
+    ActionStopReason.combatEventAreaComplete => 'cleared the combat event',
+    ActionStopReason.wrongDamageType =>
+      action == null
+          ? "your damage type can't pickpocket them"
+          : "your damage type can't pickpocket $action",
+  };
+  if (reason == null) return null;
+  final after = timeAway.stoppedAfter;
+  final when = after == null ? '' : ' after ${approximateDuration(after)}';
+  return 'Stopped$when: $reason.';
 }
