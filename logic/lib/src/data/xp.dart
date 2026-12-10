@@ -303,11 +303,11 @@ XpProgress abyssalProgressForXp(int abyssalXp, {required int levelCap}) {
   );
 }
 
-/// Returns the mastery pool XP earned alongside [masteryXp] for one action.
-///
-/// Melvor grants 25% of the action's mastery XP to the skill's mastery pool.
-int masteryPoolXpForMasteryXp(int masteryXp) =>
-    max(1, (0.25 * masteryXp).toInt());
+/// Returns the mastery pool XP earned alongside [masteryXp] for one action
+/// of a skill at [skillLevel]: 25% of the action's mastery XP, or 50% once
+/// the skill is level 99 (Melvor: `Skill.getMasteryXPToAddToPool`).
+int masteryPoolXpForMasteryXp(int masteryXp, {required int skillLevel}) =>
+    max(1, (masteryXp * (skillLevel >= 99 ? 0.5 : 0.25)).toInt());
 
 /// Calculates the amount of mastery XP gained per action from raw values.
 /// [actionTime] (seconds) replaces `action.masteryActionTime` when given.

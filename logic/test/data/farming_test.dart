@@ -1034,7 +1034,7 @@ void main() {
       expect(after.actionState(allotmentCrop.id).masteryXp, expectedMasteryXp);
       expect(
         after.skillState(Skill.farming).masteryPoolXp,
-        masteryPoolXpForMasteryXp(expectedMasteryXp),
+        masteryPoolXpForMasteryXp(expectedMasteryXp, skillLevel: 1),
       );
     });
 

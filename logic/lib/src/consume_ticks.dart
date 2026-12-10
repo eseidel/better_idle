@@ -699,14 +699,18 @@ class XpPerAction {
   const XpPerAction({
     required this.xp,
     required this.masteryXp,
+    required this.masteryPoolXp,
     this.abyssalXp = 0,
   });
   final int xp;
   final int masteryXp;
 
+  /// The mastery pool's share of [masteryXp] (see
+  /// [masteryPoolXpForMasteryXp]).
+  final int masteryPoolXp;
+
   /// Abyssal XP, granted by abyssal and eternal actions.
   final int abyssalXp;
-  int get masteryPoolXp => masteryPoolXpForMasteryXp(masteryXp);
 }
 
 /// Computes XP and mastery XP for a skill action.
@@ -772,6 +776,10 @@ XpPerAction _xpPerAction(
   return XpPerAction(
     xp: adjustedXp,
     masteryXp: masteryXp,
+    masteryPoolXp: masteryPoolXpForMasteryXp(
+      masteryXp,
+      skillLevel: state.skillState(action.skill).skillLevel,
+    ),
     abyssalXp: _abyssalXpPerAction(action, modifiers),
   );
 }
@@ -983,6 +991,22 @@ bool rollAndCollectDrops(
       final doublingChance = baseDoublingChance.clamp(0.0, 1.0);
       if (doublingChance > 0 && random.nextDouble() < doublingChance) {
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
+      }
+      // Fishing mastery doubles the fish again on its own roll
+      // (Fishing.applyPrimaryProductMultipliers): 0.4% per mastery level,
+      // 100% at 99. Rolled only when positive, so other skills keep their
+      // random sequence.
+      if (isPrimary && action is FishingAction) {
+        final masteryDoubling = modifiers.actionModifier(
+          'fishingMasteryDoublingChance',
+          skillId: action.skill.id,
+          actionId: action.id.localId,
+          categoryId: null,
+        );
+        if (masteryDoubling > 0 &&
+            random.nextDouble() * 100 < masteryDoubling) {
+          itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
+        }
       }
       if (isPrimary) {
         itemStack = ItemStack(

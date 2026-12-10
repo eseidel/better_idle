@@ -5189,7 +5189,10 @@ class GlobalState {
         .addActionMasteryXp(cropId, masteryXpAmount)
         .addSkillMasteryXp(
           Skill.farming,
-          masteryPoolXpForMasteryXp(masteryXpAmount),
+          masteryPoolXpForMasteryXp(
+            masteryXpAmount,
+            skillLevel: newState.skillState(Skill.farming).skillLevel,
+          ),
         );
 
     // A harvest can find a mastery token, like any other skill action.
