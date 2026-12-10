@@ -11,11 +11,31 @@ void main() {
 
   group('Skill', () {
     test('leveled skills leave out Combat and Alt. Magic', () {
-      expect(Skill.leveled, isNot(contains(Skill.combat)));
-      expect(Skill.leveled, isNot(contains(Skill.altMagic)));
-      expect(Skill.leveled, contains(Skill.hitpoints));
-      expect(Skill.leveled, contains(Skill.town));
-      expect(Skill.leveled, hasLength(24));
+      final leveled = testRegistries.leveledSkills;
+      expect(leveled, isNot(contains(Skill.combat)));
+      expect(leveled, isNot(contains(Skill.altMagic)));
+      expect(leveled, contains(Skill.hitpoints));
+      expect(leveled, contains(Skill.town));
+      expect(leveled, hasLength(24));
+    });
+
+    test('expansion skills exist only with their expansion', () {
+      expect(testRegistries.leveledSkills, isNot(contains(Skill.archaeology)));
+      expect(testRegistries.masterySkills, isNot(contains(Skill.archaeology)));
+      expect(testRegistries.hasSkill(Skill.cartography), isFalse);
+
+      final aod = Registries.test(
+        expansions: const {Expansion.atlasOfDiscovery},
+      );
+      expect(
+        aod.leveledSkills,
+        containsAll([Skill.archaeology, Skill.cartography]),
+      );
+      expect(aod.leveledSkills, hasLength(26));
+      expect(aod.masterySkills, contains(Skill.archaeology));
+      // Cartography's mastery is per hex, not per action.
+      expect(aod.masterySkills, isNot(contains(Skill.cartography)));
+      expect(aod.hasSkill(Skill.cartography), isTrue);
     });
 
     test('mastery skills match Melvor', () {
@@ -25,7 +45,7 @@ void main() {
       expect(Skill.town.hasMastery, isFalse);
       expect(Skill.woodcutting.hasMastery, isTrue);
       expect(Skill.farming.hasMastery, isTrue);
-      expect(Skill.withMastery, hasLength(15));
+      expect(testRegistries.masterySkills, hasLength(15));
     });
   });
 
@@ -72,14 +92,14 @@ void main() {
       final state = GlobalState.test(testRegistries);
       final completion = state.completion;
 
-      final skillCount = Skill.leveled.length;
+      final skillCount = testRegistries.leveledSkills.length;
       expect(
         completion.skills,
         CompletionProgress(skillCount, skillCount * 99),
       );
 
       // Untrained actions count as mastery level 1.
-      final actionCount = Skill.withMastery
+      final actionCount = testRegistries.masterySkills
           .map((s) => testRegistries.masteryActionsForSkill(s).length)
           .fold(0, (a, b) => a + b);
       expect(
@@ -107,7 +127,10 @@ void main() {
         Completion.skillProgress(state, Skill.woodcutting),
         const CompletionProgress(99, 99),
       );
-      expect(state.completion.skills.current, Skill.leveled.length - 1 + 99);
+      expect(
+        state.completion.skills.current,
+        testRegistries.leveledSkills.length - 1 + 99,
+      );
     });
 
     test('counts mastery levels per action', () {

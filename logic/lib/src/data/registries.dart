@@ -274,6 +274,29 @@ class Registries {
   /// The expansions whose data these registries include.
   final Set<Expansion> expansions;
 
+  /// The skills this game has: every base-game skill, plus those of the
+  /// enabled [expansions] (Melvor registers an expansion's skills only when
+  /// the player owns it).
+  late final List<Skill> skills = [
+    for (final skill in Skill.values)
+      if (skill.expansion == null || expansions.contains(skill.expansion))
+        skill,
+  ];
+
+  /// The [skills] with their own level, in display order.
+  late final List<Skill> leveledSkills = skills
+      .where((s) => s.hasLevel)
+      .toList();
+
+  /// The [skills] whose actions earn mastery, in display order.
+  late final List<Skill> masterySkills = skills
+      .where((s) => s.hasMastery)
+      .toList();
+
+  /// Whether [skill] exists in this game.
+  bool hasSkill(Skill skill) =>
+      skill.expansion == null || expansions.contains(skill.expansion);
+
   /// The highest level any skill can reach: 99, or 120 with Throne of the
   /// Herald (`Skill.maxLevelCap` in skill.js).
   int get skillLevelCap => expansions.contains(Expansion.throneOfTheHerald)

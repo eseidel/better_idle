@@ -497,7 +497,7 @@ void main() {
     test('checks leveled skills only, not Combat or Alt. Magic', () {
       final registries = Registries.test();
       final maxed = {
-        for (final skill in Skill.leveled)
+        for (final skill in registries.leveledSkills)
           skill: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
       };
       const req = AllSkillLevelsRequirement(level: 99);

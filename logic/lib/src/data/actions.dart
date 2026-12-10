@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/data/action_id.dart';
+import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/fishing.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/mining.dart';
@@ -66,9 +67,21 @@ enum Skill {
   agility('Agility', MelvorId('melvorD:Agility')),
   summoning('Summoning', MelvorId('melvorD:Summoning')),
   astrology('Astrology', MelvorId('melvorD:Astrology')),
-  altMagic('Alt. Magic', MelvorId('melvorD:AltMagic'));
+  altMagic('Alt. Magic', MelvorId('melvorD:AltMagic')),
 
-  const Skill(this.name, this.id);
+  // Expansion skills
+  archaeology(
+    'Archaeology',
+    MelvorId('melvorAoD:Archaeology'),
+    expansion: Expansion.atlasOfDiscovery,
+  ),
+  cartography(
+    'Cartography',
+    MelvorId('melvorAoD:Cartography'),
+    expansion: Expansion.atlasOfDiscovery,
+  );
+
+  const Skill(this.name, this.id, {this.expansion});
 
   /// Returns the skill for the given name (e.g., "Woodcutting").
   /// Used for deserializing saved game state. Throws if not recognized.
@@ -94,6 +107,12 @@ enum Skill {
 
   /// The Melvor ID for this skill (e.g., melvorD:Woodcutting).
   final MelvorId id;
+
+  /// The expansion that adds this skill, or null for a base-game skill.
+  ///
+  /// An expansion skill exists only in games whose registries include its
+  /// expansion: see `Registries.skills`.
+  final Expansion? expansion;
 
   static final Map<String, Skill> _byFullId = {
     for (final skill in values) skill.id.fullId: skill,
@@ -148,9 +167,6 @@ enum Skill {
   /// actions train [magic]).
   bool get hasLevel => this != combat && this != altMagic;
 
-  /// The skills that have their own level, in display order.
-  static final List<Skill> leveled = values.where((s) => s.hasLevel).toList();
-
   /// Whether this skill's actions earn mastery. Alt. Magic actions don't
   /// (altMagic.js `hasMastery`), and combat and Township have none.
   bool get hasMastery => _masterySkills.contains(this);
@@ -171,12 +187,8 @@ enum Skill {
     Skill.agility,
     Skill.summoning,
     Skill.astrology,
+    Skill.archaeology,
   };
-
-  /// The skills whose actions earn mastery, in display order.
-  static final List<Skill> withMastery = values
-      .where((s) => s.hasMastery)
-      .toList();
 
   /// Returns the asset path for this skill's icon.
   String get assetPath {

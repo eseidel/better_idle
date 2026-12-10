@@ -128,7 +128,7 @@ void main() {
     });
 
     test('the last cost repeats once the list runs out', () {
-      final many = Skill.leveled
+      final many = testRegistries.leveledSkills
           .where((s) => !adventure().startingSkills!.contains(s))
           .toSet();
       expect(many.length, greaterThan(adventure().skillUnlockCosts.length));

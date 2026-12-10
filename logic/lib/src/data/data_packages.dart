@@ -65,15 +65,15 @@ const _realmScopedLists = {
 
 /// Returns [file] without the expansion content no system here implements:
 ///
-/// - skill data for skills missing from [Skill] (Cartography, Archaeology,
-///   Harvesting, Corruption), since nothing could train them;
+/// - skill data for skills missing from [Skill] (Into the Abyss's
+///   Harvesting and Corruption), since nothing could train them;
 /// - skill objects and areas in a realm other than Melvor (Into the Abyss's
 ///   abyssal recipes, mastery checkpoints and areas), since they need
 ///   abyssal levels to be gated correctly.
 ///
 /// Base-game files pass through unchanged.
-// TODO(eseidel): Load these as the new skills (#295, #296) and abyssal levels
-// and realms (#296) land.
+// TODO(eseidel): Load these as the new skills, abyssal levels and realms
+// land (#296).
 Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
   final data = file['data'] as Map<String, dynamic>?;
   if (data == null) return file;

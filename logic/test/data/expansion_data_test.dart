@@ -150,17 +150,21 @@ void main() {
   });
 
   group('atlasOfDiscovery', () {
-    test('drops the skills this game does not implement', () async {
+    test('loads its skills', () async {
       final registries = await loadCachedRegistries(
         expansions: {Expansion.atlasOfDiscovery},
       );
+      expect(
+        registries.skills,
+        containsAll([Skill.archaeology, Skill.cartography]),
+      );
       const archaeology = MelvorId('melvorAoD:Archaeology');
-      expect(registries.masteryBonuses.forSkill(archaeology), isNull);
+      expect(registries.masteryBonuses.forSkill(archaeology), isNotNull);
     });
 
     test('merges its Throne of the Herald data only with that expansion', () {
-      // Covered by both loads succeeding: the dependent data only names
-      // Cartography, which is dropped either way.
+      // Covered by both loads succeeding: the dependent data only adds
+      // Cartography paper recipes, which nothing parses yet.
       expect(
         loadCachedRegistries(
           expansions: {Expansion.throneOfTheHerald, Expansion.atlasOfDiscovery},

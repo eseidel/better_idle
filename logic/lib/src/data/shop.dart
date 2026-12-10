@@ -512,7 +512,7 @@ class AllSkillLevelsRequirement extends ShopRequirement {
   final int level;
 
   @override
-  bool isMet(GlobalState state) => Skill.leveled.every(
+  bool isMet(GlobalState state) => state.registries.leveledSkills.every(
     (skill) => state.skillState(skill).skillLevel >= level,
   );
 

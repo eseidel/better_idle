@@ -51,14 +51,18 @@ enum CompletionScope {
     _ => namespace == expansion!.namespace,
   };
 
-  /// The skill levels (exclusive start, inclusive end) this scope counts,
-  /// given the game's [levelCap].
-  ({int from, int to}) _levelRange(int levelCap) => switch (this) {
-    baseGame => (from: 0, to: baseSkillLevelCap),
-    throneOfTheHerald => (from: baseSkillLevelCap, to: levelCap),
-    everything => (from: 0, to: levelCap),
-    _ => (from: 0, to: 0),
-  };
+  /// The levels of [skill] (exclusive start, inclusive end) this scope
+  /// counts, given the game's [levelCap]. Levels up to 99 count toward the
+  /// package that adds the skill; levels past 99 toward Throne of the
+  /// Herald.
+  ({int from, int to}) _levelRange(Skill skill, int levelCap) {
+    if (this == everything) return (from: 0, to: levelCap);
+    if (this == throneOfTheHerald) {
+      return (from: baseSkillLevelCap, to: levelCap);
+    }
+    final ownsSkill = expansion == skill.expansion;
+    return ownsSkill ? (from: 0, to: baseSkillLevelCap) : (from: 0, to: 0);
+  }
 }
 
 /// Progress toward one completion goal: [current] out of [maximum].
@@ -121,11 +125,11 @@ class Completion {
   }) {
     final registries = state.registries;
     var skills = CompletionProgress.zero;
-    for (final skill in Skill.leveled) {
+    for (final skill in registries.leveledSkills) {
       skills += skillProgress(state, skill, scope: scope);
     }
     var mastery = CompletionProgress.zero;
-    for (final skill in Skill.withMastery) {
+    for (final skill in registries.masterySkills) {
       mastery += masteryProgress(state, skill, scope: scope);
     }
     CompletionProgress count<T>(
@@ -171,7 +175,10 @@ class Completion {
     Skill skill, {
     CompletionScope scope = CompletionScope.baseGame,
   }) {
-    final (:from, :to) = scope._levelRange(state.registries.skillLevelCap);
+    final (:from, :to) = scope._levelRange(
+      skill,
+      state.registries.skillLevelCap,
+    );
     if (to <= from) return CompletionProgress.zero;
     final level = state.skillState(skill).skillLevel;
     return CompletionProgress((level - from).clamp(0, to - from), to - from);

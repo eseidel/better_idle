@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:logic/logic.dart';
 import 'package:ui/src/services/save_slot_service.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_mode_widgets.dart';
@@ -18,7 +17,7 @@ class GravestonePage extends StatelessWidget {
     final state = context.state;
     final gravestone = state.gravestone!;
     final theme = Theme.of(context);
-    final totalLevel = Skill.leveled.fold<int>(
+    final totalLevel = state.registries.leveledSkills.fold<int>(
       0,
       (sum, skill) => sum + state.skillState(skill).skillLevel,
     );

@@ -14,9 +14,9 @@ void main() {
     test('a level in an unimplemented skill is never met', () {
       final requirement = ShopRequirement.fromJson({
         'type': 'SkillLevel',
-        'skillID': 'melvorAoD:Cartography',
+        'skillID': 'melvorItA:Harvesting',
         'level': 1,
-      }, namespace: 'melvorAoD');
+      }, namespace: 'melvorItA');
       expect(requirement, isA<UnsupportedRequirement>());
       expect(requirement!.isMet(GlobalState.test(testRegistries)), isFalse);
     });

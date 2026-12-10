@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
@@ -25,6 +26,13 @@ final List<StatisticsCategory> statisticsCategories = [
   StatisticsOverview.general,
   Skill.combat,
   ...Skill.values.where((s) => s != Skill.combat),
+];
+
+/// The [statisticsCategories] that exist in a game with [registries]: an
+/// expansion's skills only when it is enabled.
+List<StatisticsCategory> statisticsCategoriesFor(Registries registries) => [
+  for (final category in statisticsCategories)
+    if (category is! Skill || registries.hasSkill(category)) category,
 ];
 
 /// A labelled value on the Statistics screen.
@@ -74,7 +82,7 @@ List<StatLine> statLinesFor(GlobalState state, StatisticsCategory category) {
 List<StatLine> _generalLines(GlobalState state) {
   final stats = state.statistics;
   var totalXp = 0;
-  for (final skill in Skill.values) {
+  for (final skill in state.registries.skills) {
     totalXp += state.skillState(skill).xp;
   }
   var masteryLevel = 0;
@@ -242,7 +250,9 @@ class _CategorySelectorState extends State<_CategorySelector> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Row(
         children: [
-          for (final category in statisticsCategories)
+          for (final category in statisticsCategoriesFor(
+            context.state.registries,
+          ))
             Padding(
               key: category == widget.selected ? _selectedKey : null,
               padding: const EdgeInsets.symmetric(horizontal: 4),

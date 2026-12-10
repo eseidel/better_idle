@@ -246,17 +246,29 @@ class ModifierEntry extends Equatable {
   List<Object?> get props => [value, scope];
 }
 
+/// The modifier name a data key refers to: [key] without its namespace.
+String modifierNameFromKey(String key) {
+  final colon = key.indexOf(':');
+  return colon == -1 ? key : key.substring(colon + 1);
+}
+
 /// A complete modifier with name and entries.
 @immutable
 class ModifierData extends Equatable {
   const ModifierData({required this.name, required this.entries});
 
   /// Parse a modifier from its JSON key and value.
+  ///
+  /// Expansion modifiers are keyed by namespaced id
+  /// (`melvorAoD:artefactValue`); the namespace is dropped, since modifier
+  /// names are unique across every package, so every source and accessor
+  /// can match on the bare name.
   factory ModifierData.fromJson(
-    String key,
+    String rawKey,
     dynamic value, {
     required String namespace,
   }) {
+    final key = modifierNameFromKey(rawKey);
     final entries = <ModifierEntry>[];
     final scale = _scale10Modifiers.contains(key) ? 10 : 1;
 

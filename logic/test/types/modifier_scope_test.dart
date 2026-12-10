@@ -466,6 +466,16 @@ void main() {
       expect(data.entries.first.scope, isNull);
     });
 
+    test('drops the namespace from an expansion modifier key', () {
+      final data = ModifierData.fromJson(
+        'melvorAoD:mapChargePreservationChance',
+        5,
+        namespace: 'melvorAoD',
+      );
+      expect(data.name, 'mapChargePreservationChance');
+      expect(modifierNameFromKey('skillXP'), 'skillXP');
+    });
+
     test('parses array of scoped values', () {
       final data = ModifierData.fromJson('skillInterval', const [
         {'value': -5, 'skillID': 'melvorD:Woodcutting'},
