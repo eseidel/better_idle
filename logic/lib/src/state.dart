@@ -7,6 +7,8 @@ import 'package:logic/src/activity/mining_persistent_state.dart';
 import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/bonfire_state.dart';
+import 'package:logic/src/combat_effects/effect_contributions.dart';
+import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/completion.dart';
@@ -1639,7 +1641,28 @@ class GlobalState {
       playerHpPercent: playerHpPct,
       enemyHpPercent: enemyHpPct,
       isFightingSlayerTask: isFightingSlayer,
+      activeEffectGroups: activity is CombatActivity
+          ? _activeEffectGroupKeys(activity.progress.effects)
+          : const {},
     );
+  }
+
+  /// [ConditionContext.activeEffectGroups] keys for [effects].
+  Set<String> _activeEffectGroupKeys(CombatEffectsState effects) {
+    if (effects.isEmpty) return const {};
+    final registry = registries.combatEffects;
+    return {
+      for (final group in EffectContributions.of(
+        effects.player,
+        registry,
+      ).groups)
+        'player:${group.toJson()}',
+      for (final group in EffectContributions.of(
+        effects.monster,
+        registry,
+      ).groups)
+        'enemy:${group.toJson()}',
+    };
   }
 
   /// Filters summoning familiar modifiers by combat type relevance
@@ -1677,6 +1700,17 @@ class GlobalState {
       slayerAreaEffect: areaEffect,
       activePrayers: activePrayers,
       aura: activeAura,
+      combatEffects: playerEffectContributions,
+    );
+  }
+
+  /// What the combat effects on the player add, while fighting.
+  EffectContributions get playerEffectContributions {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return EffectContributions.none;
+    return EffectContributions.of(
+      activity.progress.effects.player,
+      registries.combatEffects,
     );
   }
 

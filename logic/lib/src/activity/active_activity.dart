@@ -1,4 +1,5 @@
 import 'package:logic/src/activity/combat_context.dart';
+import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
@@ -425,6 +426,7 @@ class CombatProgressState {
     required this.playerAttackTicksRemaining,
     required this.monsterAttackTicksRemaining,
     this.spawnTicksRemaining,
+    this.effects = CombatEffectsState.none,
   });
 
   factory CombatProgressState.fromJson(Map<String, dynamic> json) {
@@ -433,6 +435,7 @@ class CombatProgressState {
       playerAttackTicksRemaining: json['playerAttackTicksRemaining'] as int,
       monsterAttackTicksRemaining: json['monsterAttackTicksRemaining'] as int,
       spawnTicksRemaining: json['spawnTicksRemaining'] as int?,
+      effects: CombatEffectsState.maybeFromJson(json['effects']),
     );
   }
 
@@ -448,6 +451,9 @@ class CombatProgressState {
   /// Ticks until the monster spawns (null if already spawned).
   final int? spawnTicksRemaining;
 
+  /// Combat effects active on the player and the monster.
+  final CombatEffectsState effects;
+
   /// Returns true if the monster is currently spawning.
   bool get isSpawning => spawnTicksRemaining != null;
 
@@ -456,6 +462,7 @@ class CombatProgressState {
     int? playerAttackTicksRemaining,
     int? monsterAttackTicksRemaining,
     int? spawnTicksRemaining,
+    CombatEffectsState? effects,
   }) {
     return CombatProgressState(
       monsterHp: monsterHp ?? this.monsterHp,
@@ -464,16 +471,19 @@ class CombatProgressState {
       monsterAttackTicksRemaining:
           monsterAttackTicksRemaining ?? this.monsterAttackTicksRemaining,
       spawnTicksRemaining: spawnTicksRemaining ?? this.spawnTicksRemaining,
+      effects: effects ?? this.effects,
     );
   }
 
   Map<String, dynamic> toJson() {
+    final effectsJson = effects.toJson();
     return {
       'monsterHp': monsterHp,
       'playerAttackTicksRemaining': playerAttackTicksRemaining,
       'monsterAttackTicksRemaining': monsterAttackTicksRemaining,
       if (spawnTicksRemaining != null)
         'spawnTicksRemaining': spawnTicksRemaining,
+      'effects': ?effectsJson,
     };
   }
 }

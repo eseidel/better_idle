@@ -176,13 +176,20 @@ class MelvorData {
 
     // Spells come before monsters, whose magic max hit is their spell's.
     _spells = parseSpells(dataFiles);
+    // Combat effects come before monsters, which hold their passives.
+    _combatEffects = parseCombatEffects(dataFiles);
 
     // Parse combat (monsters, areas, dungeons)
     final monsters = <CombatAction>[];
     for (final json in dataFiles) {
       final namespace = json['namespace'] as String;
       monsters.addAll(
-        parseCombatActions(json, namespace: namespace, spells: _spells),
+        parseCombatActions(
+          json,
+          namespace: namespace,
+          spells: _spells,
+          combatEffects: _combatEffects,
+        ),
       );
     }
     // Melvor lists areas in their category's order, which the data packages
@@ -257,7 +264,6 @@ class MelvorData {
     // Parse item synergies (at data root)
     _itemSynergies = parseItemSynergies(dataFiles);
 
-    _combatEffects = parseCombatEffects(dataFiles);
     _realms = parseRealms(dataFiles);
     _achievements = parseAchievements(
       dataFiles,
@@ -1028,6 +1034,7 @@ List<CombatAction> parseCombatActions(
   Map<String, dynamic> json, {
   required String namespace,
   SpellRegistry? spells,
+  CombatEffectRegistry? combatEffects,
 }) {
   final data = json['data'] as Map<String, dynamic>?;
   if (data == null) {
@@ -1042,6 +1049,7 @@ List<CombatAction> parseCombatActions(
           monsterJson,
           namespace: namespace,
           spells: spells,
+          combatEffects: combatEffects,
         ),
       )
       .toList();

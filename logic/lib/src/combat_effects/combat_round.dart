@@ -1,0 +1,215 @@
+/// Connects the combat loop to the effect engine for one combat event.
+library;
+
+import 'dart:math';
+
+import 'package:logic/src/combat_effects/combatants.dart';
+import 'package:logic/src/combat_effects/effect_contributions.dart';
+import 'package:logic/src/combat_effects/effect_engine.dart';
+import 'package:logic/src/combat_effects/effects_state.dart';
+import 'package:logic/src/combat_stats.dart';
+import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/state_update_builder.dart';
+import 'package:logic/src/tick.dart';
+
+/// One event of the combat loop (an attack, an effect timer, a spawn) as
+/// the effect engine sees it.
+///
+/// The loop keeps the monster's hitpoints in a local and the player's in
+/// [StateUpdateBuilder.state]; every hook here syncs both into the battle,
+/// runs the effects, and writes the player's back. Effects read stats from
+/// the state at the start of the event; changes they make show from the
+/// next event on.
+class CombatRound {
+  CombatRound(
+    this.builder,
+    this.action,
+    CombatEffectsState effects, {
+    required int monsterHp,
+    required Random random,
+  }) {
+    _quiet =
+        effects.isEmpty &&
+        action.passives.every((passive) => passive.applicators.isEmpty);
+    final registry = builder.registries.combatEffects;
+    final state = builder.state;
+    _playerEffects = EffectContributions.of(effects.player, registry);
+    player = PlayerCombatant(
+      state,
+      () => state.buildCombatConditionContext(
+        enemyAction: action,
+        enemyCurrentHp: monsterHp,
+      ),
+    );
+    monster = MonsterCombatant(
+      action,
+      MonsterModifiers(
+        action.passives,
+        EffectContributions.of(effects.monster, registry),
+      ),
+    );
+    battle = EffectBattle(
+      registry: registry,
+      random: random,
+      state: effects,
+      player: player,
+      monster: monster,
+      playerHp: _playerHp,
+      monsterHp: monsterHp,
+      conditionHolds: (condition) =>
+          player.conditionContext.evaluate(condition),
+    );
+  }
+
+  final StateUpdateBuilder builder;
+  final CombatAction action;
+  late final PlayerCombatant player;
+  late final MonsterCombatant monster;
+  late final EffectBattle battle;
+  late final EffectContributions _playerEffects;
+
+  /// No effects are active and nothing can apply one this round.
+  late final bool _quiet;
+
+  int get _playerHp {
+    final max = player.maxHitpoints;
+    return (max - builder.state.health.lostHp).clamp(0, max);
+  }
+
+  /// Ticks of a full attack interval for [side], with its current stats.
+  Tick attackTicks(CombatSide side) => secondsToTicks(switch (side) {
+    CombatSide.player => player.stats.attackSpeed,
+    CombatSide.monster => monster.stats.attackSpeed,
+  });
+
+  /// Runs [body] against the battle with [monsterHp] and the player's
+  /// current hitpoints, then writes the player's back and returns the
+  /// monster's.
+  int run(int monsterHp, void Function(EffectBattle battle) body) {
+    // Most fights have no effects and nothing that applies one; skip the
+    // hitpoint syncing (max HP walks every modifier source).
+    if (_quiet) return monsterHp;
+    final playerHp = _playerHp;
+    battle
+      ..setHp(CombatSide.player, playerHp)
+      ..setHp(CombatSide.monster, monsterHp);
+    body(battle);
+    final change = battle.hp(CombatSide.player) - playerHp;
+    if (change != 0) {
+      final health = builder.state.health;
+      builder.setHealth(
+        change < 0 ? health.takeDamage(-change) : health.heal(change),
+      );
+    }
+    return battle.hp(CombatSide.monster);
+  }
+
+  /// Tries every applicator [side] holds for [trigger]: the monster's
+  /// passives' and both sides' effect stat groups'.
+  void applicators(
+    CombatSide side,
+    ApplicatorTrigger trigger, {
+    EffectSource source = otherSource,
+  }) {
+    if (side == CombatSide.monster) {
+      for (final passive in action.passives) {
+        for (final applicator in passive.applicators) {
+          if (applicator.appliesWhen != trigger) continue;
+          battle.processApplicator(side, applicator, source: source);
+        }
+      }
+    }
+    final effects = switch (side) {
+      CombatSide.player => _playerEffects,
+      CombatSide.monster => monster.modifiers.effects,
+    };
+    for (final (:applicator, :multiplier) in effects.applicators) {
+      if (applicator.appliesWhen != trigger) continue;
+      battle.processApplicator(
+        side,
+        applicator,
+        source: source,
+        chanceMultiplier: multiplier,
+      );
+    }
+  }
+
+  /// Effects of [attacker] starting an attack.
+  int beforeAttack(CombatSide attacker, int monsterHp) => run(monsterHp, (_) {
+    applicators(
+      attacker,
+      ApplicatorTrigger.preAttack,
+      source: (kind: EffectSourceKind.attack, damageDealt: 0, damageTaken: 0),
+    );
+    applicators(attacker.opponent, ApplicatorTrigger.beingAttacked);
+  });
+
+  /// Effects of [attacker] landing a hit of [damage].
+  int onHit(
+    CombatSide attacker,
+    int monsterHp, {
+    required int damage,
+    required bool first,
+  }) => run(monsterHp, (battle) {
+    final target = attacker.opponent;
+    final dealt = (
+      kind: EffectSourceKind.attack,
+      damageDealt: damage,
+      damageTaken: 0,
+    );
+    final taken = (
+      kind: EffectSourceKind.other,
+      damageDealt: 0,
+      damageTaken: damage,
+    );
+    applicators(attacker, ApplicatorTrigger.hitWithAttack, source: dealt);
+    if (first) {
+      applicators(
+        attacker,
+        ApplicatorTrigger.hitWithFirstAttack,
+        source: dealt,
+      );
+    }
+    battle.raise(attacker, EffectEvent.hitWithAttack);
+    applicators(target, ApplicatorTrigger.hitByAttack, source: taken);
+    if (first) {
+      applicators(target, ApplicatorTrigger.hitByFirstAttack, source: taken);
+    }
+    battle.raise(target, EffectEvent.hitByAttack);
+  });
+
+  /// Effects of [attacker] missing.
+  int onMiss(CombatSide attacker, int monsterHp) => run(monsterHp, (battle) {
+    battle.raise(attacker, EffectEvent.missedWithAttack);
+    applicators(attacker.opponent, ApplicatorTrigger.evadedAttack);
+    battle.raise(attacker.opponent, EffectEvent.evadedAttack);
+  });
+
+  /// Effects after [attacker]'s attack, which dealt [damage] in total.
+  int afterAttack(CombatSide attacker, int monsterHp, {required int damage}) =>
+      run(monsterHp, (battle) {
+        final dealt = (
+          kind: EffectSourceKind.attack,
+          damageDealt: damage,
+          damageTaken: 0,
+        );
+        applicators(attacker, ApplicatorTrigger.postAttack, source: dealt);
+        applicators(attacker, ApplicatorTrigger.postFirstAttack, source: dealt);
+        battle.raise(attacker, EffectEvent.postAttack);
+        applicators(
+          attacker.opponent,
+          ApplicatorTrigger.wasAttacked,
+          source: (
+            kind: EffectSourceKind.other,
+            damageDealt: 0,
+            damageTaken: damage,
+          ),
+        );
+        battle.raise(attacker.opponent, EffectEvent.wasAttacked);
+      });
+
+  /// Effects of [side]'s turn ending (its attack timer fired).
+  int endTurn(CombatSide side, int monsterHp) =>
+      run(monsterHp, (battle) => battle.raise(side, EffectEvent.endOfTurn));
+}

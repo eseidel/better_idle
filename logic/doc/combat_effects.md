@@ -8,9 +8,9 @@ monster passives work, and how they fit the tick loop. Roadmap step A2
 
 | PR | what | status |
 |---|---|---|
-| 1 | this doc | proposed |
-| 2 | expressions; effect, table and passive definitions loaded | proposed |
-| 3 | active-effect state and the effect engine, tested in isolation | proposed |
+| 1 | this doc | landed (#340) |
+| 2 | expressions; effect, table and passive definitions loaded | landed (#359) |
+| 3 | active-effect state and the effect engine, tested in isolation | landed (#371) |
 | 4 | engine in the combat loop: DoTs, crowd control, modifier effects, passives | proposed |
 | 5 | active effects on the combat screen | proposed |
 
@@ -131,10 +131,9 @@ class CombatantEffects {          // one per side, in application order
 class CombatEffectsState { final CombatantEffects player, monster; }
 ```
 
-`CombatEffectsState` is one field on `CombatActionState`, so it saves with a
-fight and resumes mid-DoT. It is kept self-contained so it moves with the rest
-of the combat state when that moves onto `CombatActivity` (action-capabilities
-stage 5). Player effects carry over between monsters (after `EndOfFight`) and
+`CombatEffectsState` is one field of `CombatActivity`'s
+`CombatProgressState` (and of the `CombatActionState` view over it), so it
+saves with a fight and resumes mid-DoT. Player effects carry over between monsters (after `EndOfFight`) and
 are dropped when combat stops; Melvor keeps a few permanent buffs past that
 point, which is not worth a second home in `GlobalState` yet.
 
@@ -144,7 +143,7 @@ damage are unchanged.
 
 ### Engine
 
-`CombatEffectEngine` runs one combat event (an attack, a turn end, a timer
+The engine runs one combat event (an attack, a turn end, a timer
 firing, a spawn) on a short-lived mutable `EffectBattle`: the two
 combatants' HP, max HP, effects being edited, modifier lookups and target.
 Behaviors run synchronously and can raise nested events (`ParameterChange`,
@@ -153,27 +152,35 @@ then freezes back into `CombatEffectsState` and reports what the loop must
 act on: HP deltas, interrupted turns, and whether either side's effect
 modifiers changed.
 
-The loop builds an `EffectBattle` only when either side has an active effect
-or the event could apply one (a merged applicator for that trigger). Fights
-with no effects keep today's path and allocate nothing extra.
+`CombatRound` (`lib/src/combat_effects/combat_round.dart`) is the loop's side
+of this: one per event, with lazy combatant views (`combatants.dart`) so a DoT
+proc reads only what its behaviors ask for. A round with no effects and
+nothing that could apply one (no passive applicators) skips every hook, so
+fights without effects cost what they did.
 
 ### Modifiers and caching
 
-- Each `CombatantEffects` memoizes its `ModifierSet`: the sum of every stat
+- Each `CombatantEffects` memoizes its `EffectContributions`: every stat
   group's modifiers times its value. It is rebuilt only when that side's
   effect list or a stat group value changes, which is exactly when a new
   `CombatantEffects` is created, so identity is the cache key.
-- Player: the modifier provider takes the player's effect modifiers as one
-  more source (and, until the cached modifier table lands, one more loop).
-  Effect-group scopes (`effectGroupID`) are added to scope matching.
-- Monster: `MonsterCombatStats` is cached per `(monster, attack type)` with
-  passive modifiers folded in, since both are fixed for the spawn. Effect
-  modifiers are applied on top through a second small cache keyed by the
-  effect `ModifierSet` identity, so a fight with a stable effect set computes
-  stats once, not per attack. This is also where #334's enemy modifiers will
-  plug in.
-- Applicators: the merged applicator list per side and `appliesWhen` is
-  derived from passives, equipment and stat groups and memoized the same way.
+- Player: `createCombatModifierProvider` adds the player's effect
+  modifiers as one more source, read from the fight in progress, so player
+  stats, max HP, `cantAttack` and `damageTaken` see them with no plumbing.
+- Effect-group scopes (`effectGroupID`) mean two things in Melvor, and both
+  are kept: `effectImmunity`/`effectIgnoreChance` are read for the effect
+  being applied (`effectGroupModifier`), and any other scoped modifier
+  applies while its holder has an effect in that group (Ice Prison's damage
+  taken while stunned). `ModifierQuery.effectGroups` carries the groups.
+- Monster: passives are resolved onto `CombatAction` at load, and
+  `MonsterCombatStats.fromAction` folds their modifiers in (cached per
+  monster). `MonsterCombatStats.withEffects` adds active effects through a
+  second cache keyed by the `EffectContributions` instance, so a stable
+  effect set computes stats once, not per attack. This is also where #334's
+  enemy modifiers will plug in.
+- Applicators come from the monster's passives and both sides' effect stat
+  groups; each is tried on its own (Melvor merges equal applicators' chances
+  first, which changes little).
 
 ### Event-jumping
 
@@ -188,8 +195,16 @@ Matching `Character.attack` and `act`: pre-attack applicators, hit roll,
 damage, on-hit applicators, `HitWithAttack`/`HitByAttack` (or
 `MissedWithAttack`/`EvadedAttack`), `PostAttack`/`WasAttacked`, then
 `EndOfTurn`. Effect timers firing in the same tick as an attack run first
-(Melvor's passive tick precedes the active tick). Deaths are checked after
-each event.
+(Melvor's passive tick precedes the active tick), then the player's turn, then
+the monster's. A side interrupted during the event (stunned) restarts its
+attack timer, and a monster stunned by the player's hit loses an attack due
+in the same tick. A turn skipped by `cantAttack` still ends, counting down
+the stun.
+
+Effects read stats as they were at the start of the event; a change shows
+from the next event. A monster's death runs `EndOfFight` on both sides and
+removes the monster's effects; the player's carry to the next spawn. Effect
+timers pause while the next monster spawns.
 
 ## API for special attacks (A3)
 

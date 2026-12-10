@@ -2,6 +2,8 @@ import 'dart:math';
 
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ItemCost;
@@ -68,6 +70,18 @@ class MonsterLevels {
   final int defense;
   final int ranged;
   final int magic;
+
+  /// A level by Melvor's skill name (`Hitpoints`, `Defence`, ...); 0 for a
+  /// skill monsters don't have.
+  int byMelvorName(String skill) => switch (skill) {
+    'Hitpoints' => hitpoints,
+    'Attack' => attack,
+    'Strength' => strength,
+    'Defence' => defense, // cspell:disable-line
+    'Ranged' => ranged,
+    'Magic' => magic,
+    _ => 0,
+  };
 
   /// Calculates the combat level using the Melvor formula.
   /// Combat level = (Defense + Hitpoints + floor(Prayer / 2)) / 4
@@ -152,15 +166,18 @@ class CombatAction extends Action {
     this.ignoreCompletion = false,
     this.equipmentStats = EquipmentStats.empty,
     this.attackSpellMaxHit,
+    this.passives = const [],
   }) : super(skill: Skill.attack);
 
   /// Parses a monster from Melvor JSON.
   ///
-  /// [spells] resolves the monster's `selectedSpell` for magic attacks.
+  /// [spells] resolves the monster's `selectedSpell` for magic attacks and
+  /// [combatEffects] its passives.
   factory CombatAction.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
     SpellRegistry? spells,
+    CombatEffectRegistry? combatEffects,
   }) {
     final levels = MonsterLevels.fromJson(
       json['levels'] as Map<String, dynamic>,
@@ -251,6 +268,16 @@ class CombatAction extends Action {
         json['equipmentStats'] as List<dynamic>?,
       ),
       attackSpellMaxHit: attackSpellMaxHit,
+      passives: [
+        if (combatEffects != null)
+          for (final id in json['passives'] as List<dynamic>? ?? const [])
+            combatEffects.passive(
+              MelvorId.fromJsonWithNamespace(
+                id as String,
+                defaultNamespace: namespace,
+              ),
+            ),
+      ],
     );
   }
 
@@ -297,6 +324,9 @@ class CombatAction extends Action {
   /// Base max hit of the monster's selected attack spell, used when it
   /// attacks with magic. Null if it has no known spell.
   final double? attackSpellMaxHit;
+
+  /// The monster's passives: permanent modifiers and effect applicators.
+  final List<CombatPassive> passives;
 
   /// The monster's max HP (hitpoints level * 10 in Melvor).
   int get maxHp => levels.hitpoints * 10;

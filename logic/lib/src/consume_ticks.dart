@@ -1,6 +1,9 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/combat_effects/combat_round.dart';
+import 'package:logic/src/combat_effects/effects_state.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/passive_cooking.dart';
@@ -1835,13 +1838,27 @@ int _adjustedCombatCurrency(
       final playerAttackTicks = secondsToTicks(pStats.attackSpeed);
       final monsterAttackTicks = secondsToTicks(action.attackSpeed);
 
+      final effects = currentCombat.effects;
+      final round = CombatRound(
+        builder,
+        action,
+        effects,
+        monsterHp: action.maxHp,
+        random: random,
+      );
+      final monsterHp = round.run(action.maxHp, (_) {
+        round
+          ..applicators(CombatSide.player, ApplicatorTrigger.startOfFight)
+          ..applicators(CombatSide.monster, ApplicatorTrigger.startOfFight);
+      });
       currentCombat = CombatActionState(
         monsterId: action.id,
-        monsterHp: action.maxHp,
+        monsterHp: monsterHp,
         playerAttackTicksRemaining: playerAttackTicks,
         monsterAttackTicksRemaining: monsterAttackTicks,
         dungeonId: currentCombat.dungeonId,
         dungeonMonsterIndex: currentCombat.dungeonMonsterIndex,
+        effects: round.battle.state,
       );
       builder.updateCombatState(activeActionId, currentCombat);
       return (ForegroundResult.continued, spawnTicks);
@@ -1855,16 +1872,22 @@ int _adjustedCombatCurrency(
     }
   }
 
-  // Find next event (player attack or monster attack)
+  // Find next event: an attack or an effect timer (a DoT proc).
   final playerTicks = currentCombat.playerAttackTicksRemaining;
   final monsterTicks = currentCombat.monsterAttackTicksRemaining;
-  final nextEventTicks = min(playerTicks, monsterTicks);
+  var effects = currentCombat.effects;
+  final effectTicks = effects.ticksUntilNextTimer;
+  final attackTicks = min(playerTicks, monsterTicks);
+  final nextEventTicks = effectTicks == null
+      ? attackTicks
+      : min(attackTicks, effectTicks);
 
   if (remainingTicks < nextEventTicks) {
-    // Not enough ticks for any attack, just update timers
+    // Not enough ticks for any event, just update timers
     currentCombat = currentCombat.copyWith(
       playerAttackTicksRemaining: playerTicks - remainingTicks,
       monsterAttackTicksRemaining: monsterTicks - remainingTicks,
+      effects: effects.elapse(remainingTicks),
     );
     builder.updateCombatState(activeActionId, currentCombat);
     return (ForegroundResult.continued, remainingTicks);
@@ -1873,13 +1896,31 @@ int _adjustedCombatCurrency(
   // Advance to next event
   final ticksConsumed = nextEventTicks;
   final newPlayerTicks = playerTicks - nextEventTicks;
-  final newMonsterTicks = monsterTicks - nextEventTicks;
+  var newMonsterTicks = monsterTicks - nextEventTicks;
   builder.addActionTicks(activeActionId, ticksConsumed);
 
-  // Process player attack if ready
+  // Effect timers fire first.
+  final timersDue = effectTicks != null && effectTicks <= nextEventTicks;
+  if (!timersDue) effects = effects.elapse(nextEventTicks);
   var monsterHp = currentCombat.monsterHp;
+  final round = CombatRound(
+    builder,
+    action,
+    effects,
+    monsterHp: monsterHp,
+    random: random,
+  );
+  if (timersDue) {
+    monsterHp = round.run(
+      monsterHp,
+      (battle) => battle.advanceTimers(nextEventTicks),
+    );
+    health = builder.state.health;
+  }
+
+  // Process player attack if ready
   var resetPlayerTicks = newPlayerTicks;
-  if (newPlayerTicks <= 0) {
+  if (newPlayerTicks <= 0 && monsterHp > 0) {
     final combatContext = builder.state.buildCombatConditionContext(
       enemyAction: action,
       enemyCurrentHp: monsterHp,
@@ -1888,7 +1929,7 @@ int _adjustedCombatCurrency(
       builder.state,
       conditionContext: combatContext,
     );
-    final mStats = MonsterCombatStats.fromAction(action);
+    final mStats = round.monster.stats;
     final combatModifiers = builder.state.createCombatModifierProvider(
       conditionContext: combatContext,
     );
@@ -1916,6 +1957,8 @@ int _adjustedCombatCurrency(
 
     // cantAttack modifier: skip the attack entirely (no hit roll, no damage)
     if (combatModifiers.cantAttack <= 0) {
+      monsterHp = round.beforeAttack(CombatSide.player, monsterHp);
+
       // Consume ammo from quiver for ranged attacks
       if (playerCombatType == CombatType.ranged) {
         builder.consumeAmmo(combatModifiers, random);
@@ -1935,17 +1978,20 @@ int _adjustedCombatCurrency(
           : playerCombatType == CombatType.ranged
           ? AttackType.ranged
           : AttackType.magic;
-      final hitChance = CombatCalculator.playerHitChance(
-        pStats,
-        mStats,
-        monsterDefenceType,
-      );
+      final hitChance = round.monster.modifier('cantEvade') > 0
+          ? 1.0
+          : CombatCalculator.playerHitChance(
+              pStats,
+              mStats,
+              monsterDefenceType,
+            );
 
       // attackRolls: number of additional attack rolls per turn.
       // Each extra roll is an independent chance to hit.
       final extraRolls = combatModifiers.attackRolls;
       final totalRolls = 1 + extraRolls;
 
+      var totalDamage = 0;
       for (var roll = 0; roll < totalRolls; roll++) {
         if (CombatCalculator.rollHit(random, hitChance)) {
           // disableAttackDamage: attack hits but deals 0 damage.
@@ -1962,17 +2008,28 @@ int _adjustedCombatCurrency(
           // Apply damage dealt modifiers (damageDealt,
           // damageDealtToAllMonsters, damageDealtToBosses,
           // damageDealtToSlayerTasks).
-          final damageDealtPct = combatModifiers.totalDamageDealtModifier(
-            isBoss: action.isBoss,
-            isFightingSlayerTask: combatContext.isFightingSlayerTask,
-          );
+          // The monster's damageTaken (a stun's +30%) adds to them
+          // (Character.getDamageModifiers).
+          final damageDealtPct =
+              combatModifiers.totalDamageDealtModifier(
+                isBoss: action.isBoss,
+                isFightingSlayerTask: combatContext.isFightingSlayerTask,
+              ) +
+              round.monster.modifier('damageTaken');
           if (damageDealtPct != 0) {
             damage = (damage * (1 + damageDealtPct / 100).clamp(0, 10)).floor();
           }
           monsterHp -= damage;
+          totalDamage += damage;
           builder.stats
             ..addGeneral(GeneralStat.attacksHit, 1)
             ..addGeneral(GeneralStat.damageDealt, damage);
+          monsterHp = round.onHit(
+            CombatSide.player,
+            monsterHp,
+            damage: damage,
+            first: roll == 0,
+          );
 
           // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
           final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit;
@@ -1996,8 +2053,14 @@ int _adjustedCombatCurrency(
         } else {
           // Miss: no damage dealt, no XP granted
           builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
+          monsterHp = round.onMiss(CombatSide.player, monsterHp);
         }
       }
+      monsterHp = round.afterAttack(
+        CombatSide.player,
+        monsterHp,
+        damage: totalDamage,
+      );
       // Prayers are paid for after the attack, so they help it
       // (Player.attack).
       builder.drainPrayer(PrayerTrigger.playerAttack, random);
@@ -2011,11 +2074,12 @@ int _adjustedCombatCurrency(
         final resistance = pStats.damageReduction * 100;
         final healAmount = (resistance * healResistPct / 100).floor();
         if (healAmount > 0) {
-          health = health.heal(healAmount);
-          builder.setHealth(health);
+          builder.setHealth(builder.state.health.heal(healAmount));
         }
       }
     }
+    monsterHp = round.endTurn(CombatSide.player, monsterHp);
+    health = builder.state.health;
 
     resetPlayerTicks = ticksFromDuration(
       Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
@@ -2024,6 +2088,12 @@ int _adjustedCombatCurrency(
 
   // Check if monster died
   if (monsterHp <= 0) {
+    round.run(monsterHp, (battle) {
+      battle
+        ..endFight()
+        ..removeAll(CombatSide.monster);
+    });
+    final carriedEffects = round.battle.state;
     // Detect dungeon/stronghold context early — it affects drop behavior.
     final seqContext = switch (builder.state.activeActivity) {
       CombatActivity(:final context) when context is SequenceCombatContext =>
@@ -2169,6 +2239,7 @@ int _adjustedCombatCurrency(
         spawnTicksRemaining: spawnTicks,
         dungeonId: nextContext.sequenceId,
         dungeonMonsterIndex: nextContext.currentMonsterIndex,
+        effects: carriedEffects,
       );
       // Update to the next monster's action and its combat state
       builder
@@ -2255,15 +2326,21 @@ int _adjustedCombatCurrency(
       playerAttackTicksRemaining: resetPlayerTicks,
       monsterAttackTicksRemaining: fullMonsterAttackTicks,
       spawnTicksRemaining: respawnTicks,
+      effects: carriedEffects,
     );
     builder.updateCombatState(activeActionId, currentCombat);
     return (ForegroundResult.continued, ticksConsumed);
   }
 
+  // A monster stunned this event starts its attack timer over.
+  if (round.battle.wasInterrupted(CombatSide.monster)) {
+    newMonsterTicks = round.attackTicks(CombatSide.monster);
+  }
+
   // Process monster attack if ready
   var resetMonsterTicks = newMonsterTicks;
   if (newMonsterTicks <= 0) {
-    final mStats = MonsterCombatStats.fromAction(action);
+    final mStats = round.monster.stats;
     final combatCtx = builder.state.buildCombatConditionContext(
       enemyAction: action,
       enemyCurrentHp: monsterHp,
@@ -2299,8 +2376,20 @@ int _adjustedCombatCurrency(
           CombatCalculator.monsterHitChance(mStats, pStats, action.attackType),
     );
 
-    if (CombatCalculator.rollHit(random, hitChance)) {
-      final damage = mStats.rollDamage(random);
+    // cantAttack (a stun): the monster's turn passes without an attack.
+    final monsterAttacks = round.monster.modifier('cantAttack') <= 0;
+    if (monsterAttacks) {
+      monsterHp = round.beforeAttack(CombatSide.monster, monsterHp);
+    }
+    health = builder.state.health;
+    var monsterDamage = 0;
+    if (!monsterAttacks) {
+      // No attack this turn.
+    } else if (CombatCalculator.rollHit(random, hitChance)) {
+      final damage =
+          (mStats.rollDamage(random) *
+                  (1 + round.monster.modifier('damageDealt') / 100))
+              .floor();
       // Use type-specific damage reduction (includes flatResistanceAgainst*
       // and flatResistanceAgainstSlayerTasks modifiers).
       final effectiveDR = pStats.damageReductionAgainst(action.attackType);
@@ -2337,8 +2426,25 @@ int _adjustedCombatCurrency(
       if (totalReflect > 0) {
         monsterHp -= totalReflect;
       }
+      monsterDamage = reducedDamage;
+      monsterHp = round.onHit(
+        CombatSide.monster,
+        monsterHp,
+        damage: reducedDamage,
+        first: true,
+      );
+    } else {
+      // Miss: no damage taken
+      monsterHp = round.onMiss(CombatSide.monster, monsterHp);
     }
-    // Miss: no damage taken
+    if (monsterAttacks) {
+      monsterHp = round.afterAttack(
+        CombatSide.monster,
+        monsterHp,
+        damage: monsterDamage,
+      );
+    }
+    monsterHp = round.endTurn(CombatSide.monster, monsterHp);
 
     // Prayers are paid for after each enemy attack, hit or miss
     // (Player.postAttack).
@@ -2365,11 +2471,20 @@ int _adjustedCombatCurrency(
     return (ForegroundResult.stopped, ticksConsumed);
   }
 
+  // An interrupted turn (a stun) starts the attack timer over.
+  if (round.battle.wasInterrupted(CombatSide.player)) {
+    resetPlayerTicks = round.attackTicks(CombatSide.player);
+  }
+  if (round.battle.wasInterrupted(CombatSide.monster)) {
+    resetMonsterTicks = round.attackTicks(CombatSide.monster);
+  }
+
   // Update combat state
   currentCombat = currentCombat.copyWith(
     monsterHp: monsterHp,
     playerAttackTicksRemaining: resetPlayerTicks,
     monsterAttackTicksRemaining: resetMonsterTicks,
+    effects: round.battle.state,
   );
   builder.updateCombatState(activeActionId, currentCombat);
   return (ForegroundResult.continued, ticksConsumed);

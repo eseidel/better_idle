@@ -18,6 +18,7 @@ class ModifierQuery {
     this.actionId,
     this.itemId,
     this.categoryId,
+    this.effectGroups = const {},
   });
 
   final MelvorId? skillId;
@@ -25,11 +26,19 @@ class ModifierQuery {
   final MelvorId? itemId;
   final MelvorId? categoryId;
 
+  /// Combat effect groups the query is for: an entry scoped to an effect
+  /// group applies only when its group is one of these.
+  final Set<MelvorId> effectGroups;
+
   /// Whether an entry with [scope] applies to this query.
   bool matches(ModifierScope? scope) {
     if (scope == null) return true; // Global modifier
 
     // Each scope field acts as a filter - if specified, it must match
+    final effectGroup = scope.effectGroupId;
+    if (effectGroup != null && !effectGroups.contains(effectGroup)) {
+      return false;
+    }
     if (scope.skillId != null && scope.skillId != skillId) return false;
     if (scope.actionId != null && scope.actionId != actionId) return false;
     if (scope.itemId != null && scope.itemId != itemId) return false;

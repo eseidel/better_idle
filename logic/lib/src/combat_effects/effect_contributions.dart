@@ -96,17 +96,25 @@ class EffectContributions {
 
   /// Sum of modifier [name]'s entries that are unscoped or scoped to one of
   /// [effectGroups].
-  num modifier(String name, {Set<MelvorId> effectGroups = const {}}) {
-    num total = 0;
-    for (final modifier in modifiers) {
-      if (modifier.name != name) continue;
-      for (final entry in modifier.entries) {
-        final group = entry.scope?.effectGroupId;
-        if (group == null || effectGroups.contains(group)) {
-          total += entry.value;
-        }
-      }
+  num modifier(String name, {Set<MelvorId> effectGroups = const {}}) =>
+      sumModifier(modifiers, name, effectGroups: effectGroups);
+}
+
+/// Sum of modifier [name]'s entries in [modifiers] that are not scoped to an
+/// effect group or are scoped to one of [effectGroups]. Combatant modifiers
+/// in combat are global otherwise (damage-type scopes are all Normal).
+num sumModifier(
+  Iterable<ModifierData> modifiers,
+  String name, {
+  Set<MelvorId> effectGroups = const {},
+}) {
+  num total = 0;
+  for (final modifier in modifiers) {
+    if (modifier.name != name) continue;
+    for (final entry in modifier.entries) {
+      final group = entry.scope?.effectGroupId;
+      if (group == null || effectGroups.contains(group)) total += entry.value;
     }
-    return total;
   }
+  return total;
 }
