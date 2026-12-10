@@ -45,41 +45,19 @@ bool rollModifierRewards(
   }
 
   // additionalRandomSkillItemChance and flatAdditionalSkillItem: items the
-  // modifiers name, for this skill (Melvor: `rollForAdditionalItems`). An
-  // item's flat chance and its per-second chance (scaled by the action's
-  // interval) add up to one roll.
+  // modifiers name, for this skill (Melvor: `rollForAdditionalItems`).
+  final registries = builder.registries;
   final skillId = action.skill.id;
-  final named = builder.registries.drops.modifierItems;
-  final items = builder.registries.items;
   final intervalSeconds = builder.state.displayDurationSeconds(action);
-  final chanceItems = {
-    ...named.itemsFor(additionalRandomSkillItemChanceName, skillId),
-    ...named.itemsFor(additionalRandomSkillItemChancePerIntervalName, skillId),
-  };
-  for (final itemId in chanceItems) {
-    final chance =
-        modifiers.additionalRandomSkillItemChance(
-          skillId: skillId,
-          actionId: action.id.localId,
-          itemId: itemId,
-        ) +
-        modifiers.additionalRandomSkillItemChancePerInterval(
-              skillId: skillId,
-              itemId: itemId,
-            ) *
-            intervalSeconds;
-    if (_rollPercent(random, chance)) {
-      give(ItemStack(items.byId(itemId), count: 1));
-    }
+  for (final (item, percent) in namedItemChances(
+    registries,
+    action,
+    modifiers,
+    intervalSeconds: intervalSeconds,
+  )) {
+    if (_rollPercent(random, percent)) give(ItemStack(item, count: 1));
   }
-  for (final itemId in named.itemsFor(flatAdditionalSkillItemName, skillId)) {
-    final count = modifiers.flatAdditionalSkillItem(
-      skillId: skillId,
-      actionId: action.id.localId,
-      itemId: itemId,
-    );
-    if (count > 0) give(ItemStack(items.byId(itemId), count: count));
-  }
+  flatNamedItems(registries, action, modifiers).forEach(give);
 
   // Into the Abyss's random tables, each asked with the action's full scope
   // (realm, category and subcategories): an abyssal gem, whose chance gains
@@ -119,20 +97,8 @@ bool rollModifierRewards(
     ),
   );
 
-  // randomHerblorePotionChance: a chance for one more potion of a random
-  // tier of the recipe (Melvor: `Herblore.actionRewards`).
-  if (action is HerbloreAction &&
-      _rollPercent(
-        random,
-        modifiers.actionModifier(
-          'randomHerblorePotionChance',
-          skillId: skillId,
-          actionId: action.id.localId,
-          categoryId: action.categoryId,
-        ),
-      )) {
-    final potion = action.potionIds[random.nextInt(action.potionIds.length)];
-    give(ItemStack(items.byId(potion), count: 1));
+  if (action is HerbloreAction) {
+    give(_pick(registries, herblorePotionRoll(action, modifiers), random));
   }
 
   if (action is RunecraftingAction) {
@@ -150,25 +116,111 @@ bool rollModifierRewards(
   }
 
   if (action is FishingAction) {
-    give(_sameAreaFish(builder, action, modifiers, random));
+    give(
+      _pick(
+        registries,
+        sameAreaFishRoll(registries, action, modifiers),
+        random,
+      ),
+    );
   }
 
   return allAdded;
 }
 
+/// additionalRandomSkillItemChance and its per-second form: each item the
+/// modifiers name for [action]'s skill, with its percent chance per
+/// completion. An item's flat chance and its per-second chance, scaled by
+/// [intervalSeconds], add up to one roll.
+List<(Item, num)> namedItemChances(
+  Registries registries,
+  SkillAction action,
+  ModifierAccessors modifiers, {
+  required double intervalSeconds,
+}) {
+  final skillId = action.skill.id;
+  final named = registries.drops.modifierItems;
+  final itemIds = {
+    ...named.itemsFor(additionalRandomSkillItemChanceName, skillId),
+    ...named.itemsFor(additionalRandomSkillItemChancePerIntervalName, skillId),
+  };
+  return [
+    for (final itemId in itemIds)
+      (
+        registries.items.byId(itemId),
+        modifiers.additionalRandomSkillItemChance(
+              skillId: skillId,
+              actionId: action.id.localId,
+              itemId: itemId,
+            ) +
+            modifiers.additionalRandomSkillItemChancePerInterval(
+                  skillId: skillId,
+                  itemId: itemId,
+                ) *
+                intervalSeconds,
+      ),
+  ];
+}
+
+/// flatAdditionalSkillItem: the items every completion of [action] gives,
+/// as the modifiers name them for its skill.
+List<ItemStack> flatNamedItems(
+  Registries registries,
+  SkillAction action,
+  ModifierAccessors modifiers,
+) {
+  final skillId = action.skill.id;
+  return [
+    for (final itemId in registries.drops.modifierItems.itemsFor(
+      flatAdditionalSkillItemName,
+      skillId,
+    ))
+      if (modifiers.flatAdditionalSkillItem(
+            skillId: skillId,
+            actionId: action.id.localId,
+            itemId: itemId,
+          )
+          case final count when count > 0)
+        ItemStack(registries.items.byId(itemId), count: count),
+  ];
+}
+
 const _standardRunes = MelvorId('melvorF:StandardRunes');
 const _combinationRunes = MelvorId('melvorF:CombinationRunes');
 
-/// One bonus rune roll of a runecrafting completion: with `percent` chance,
-/// `count` of a rune picked uniformly from `runes`.
-typedef BonusRuneRoll = ({num percent, int count, List<MelvorId> runes});
+/// A roll for a bonus item: with `percent` chance, `count` of an item picked
+/// uniformly from `items`.
+typedef PickRoll = ({num percent, int count, List<MelvorId> items});
+
+/// Rolls [roll]: the chance, then which item.
+ItemStack? _pick(Registries registries, PickRoll roll, Random random) {
+  if (!_rollPercent(random, roll.percent)) return null;
+  final itemId = roll.items[random.nextInt(roll.items.length)];
+  return ItemStack(registries.items.byId(itemId), count: roll.count);
+}
+
+/// randomHerblorePotionChance: a chance for one more potion of a random
+/// tier of the recipe (Melvor: `Herblore.actionRewards`).
+PickRoll herblorePotionRoll(
+  HerbloreAction action,
+  ModifierAccessors modifiers,
+) => (
+  percent: modifiers.actionModifier(
+    'randomHerblorePotionChance',
+    skillId: action.skill.id,
+    actionId: action.id.localId,
+    categoryId: action.categoryId,
+  ),
+  count: 1,
+  items: action.potionIds,
+);
 
 /// elementalRuneChance: crafting standard or combination runes gives, with
 /// that chance, elementalRuneQuantity (at least 1) of a random elemental
 /// rune, and, if giveRandomComboRunesRunecrafting is set, a second roll of the
 /// same chance gives that many of a random combination rune
 /// (Melvor: `Runecrafting.actionRewards`).
-List<BonusRuneRoll> bonusRuneRolls(
+List<PickRoll> bonusRuneRolls(
   Registries registries,
   RunecraftingAction action,
   ModifierAccessors modifiers,
@@ -183,10 +235,10 @@ List<BonusRuneRoll> bonusRuneRolls(
   final count = max(1, modifiers.elementalRuneQuantity);
   return [
     if (runecrafting.elementalRunes.isNotEmpty)
-      (percent: chance, count: count, runes: runecrafting.elementalRunes),
+      (percent: chance, count: count, items: runecrafting.elementalRunes),
     if (modifiers.giveRandomComboRunesRunecrafting > 0 &&
         runecrafting.comboRunes.isNotEmpty)
-      (percent: chance, count: count, runes: runecrafting.comboRunes),
+      (percent: chance, count: count, items: runecrafting.comboRunes),
   ];
 }
 
@@ -230,13 +282,7 @@ List<ItemStack> _bonusRunes(
   Random random,
 ) => [
   for (final roll in bonusRuneRolls(builder.registries, action, modifiers))
-    if (_rollPercent(random, roll.percent))
-      ItemStack(
-        builder.registries.items.byId(
-          roll.runes[random.nextInt(roll.runes.length)],
-        ),
-        count: roll.count,
-      ),
+    ?_pick(builder.registries, roll, random),
 ];
 
 /// miningBarChance: a chance to also receive the bar the mined ore smelts
@@ -281,6 +327,35 @@ CurrencyStack? fletchingSaleCurrency(
   );
 }
 
+/// The percent chance a completion of [action] pays part of [product]'s
+/// sale price, and that part (see [rollProductCurrency]).
+(num, double) _productCurrencyOdds(
+  ModifierAccessors modifiers,
+  SkillAction action,
+  Item product,
+) {
+  final currency = product.sellsForCurrency;
+  return switch (action) {
+    CraftingAction() => (
+      modifiers.crafting30CurrencyGainChance(currency: currency),
+      0.3,
+    ),
+    FishingAction() => (
+      modifiers.fishingCurrencyGainChance(currency: currency),
+      1.0,
+    ),
+    _ => (0, 0.0),
+  };
+}
+
+/// The percent chance a completion of [action] pays part of [product]'s
+/// sale price (see [rollProductCurrency]).
+num productCurrencyChance(
+  ModifierAccessors modifiers,
+  SkillAction action,
+  Item product,
+) => _productCurrencyOdds(modifiers, action, product).$1;
+
 /// The currency a completion of [action] may pay on top of its [product],
 /// in the product's sale currency and after the skill's currency
 /// modifiers, each chance asked for that currency:
@@ -299,17 +374,7 @@ CurrencyStack? rollProductCurrency(
   Random random,
 ) {
   final currency = product.sellsForCurrency;
-  final (chance, share) = switch (action) {
-    CraftingAction() => (
-      modifiers.crafting30CurrencyGainChance(currency: currency),
-      0.3,
-    ),
-    FishingAction() => (
-      modifiers.fishingCurrencyGainChance(currency: currency),
-      1.0,
-    ),
-    _ => (0, 0.0),
-  };
+  final (chance, share) = _productCurrencyOdds(modifiers, action, product);
   if (!_rollPercent(random, chance)) return null;
   return CurrencyStack(
     currency,
@@ -393,22 +458,20 @@ CurrencyStack firemakingLogCurrency(
 
 /// additionalSameAreaFishChance: a chance for one more fish, picked at
 /// random from the fishing area's fish (Melvor: `Fishing.actionRewards`).
-ItemStack? _sameAreaFish(
-  StateUpdateBuilder builder,
+PickRoll sameAreaFishRoll(
+  Registries registries,
   FishingAction action,
   ModifierAccessors modifiers,
-  Random random,
 ) {
-  if (!_rollPercent(random, modifiers.additionalSameAreaFishChance)) {
-    return null;
-  }
-  final fishIds = action.area.fishIDs;
-  if (fishIds.isEmpty) return null;
-  final fish = builder.registries.fishing.byId(
-    fishIds[random.nextInt(fishIds.length)],
+  final fish = [
+    for (final id in action.area.fishIDs)
+      if (registries.fishing.byId(id) case final fish?) fish.productId,
+  ];
+  return (
+    percent: fish.isEmpty ? 0 : modifiers.additionalSameAreaFishChance,
+    count: 1,
+    items: fish,
   );
-  if (fish == null) return null;
-  return ItemStack(builder.registries.items.byId(fish.productId), count: 1);
 }
 
 /// woodcuttingArrowShaftChance: a chance for the Arrow Shafts a fletcher

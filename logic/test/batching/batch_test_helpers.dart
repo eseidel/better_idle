@@ -4,10 +4,10 @@ library;
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import '../../tool/benchmark/resume_benchmark.dart';
-import '../test_helper.dart';
 
 /// Mean and variance of a sample.
 ({double mean, double variance}) moments(List<num> xs) {
@@ -74,15 +74,21 @@ List<ResumeOutcome> resumes(
 
 /// Expects batched and stepped resumes of [state] to give the same
 /// distribution of every item, every skill's XP, the action's mastery XP,
-/// tablets and currencies.
+/// tablets, currencies and mining vein HP.
 void expectSameResumes(
   GlobalState state,
   SkillAction action,
   Duration away, {
   int runs = 30,
 }) {
-  final stepped = resumes(state, away, batch: false, runs: runs);
-  final batched = resumes(state, away, batch: true, runs: runs);
+  // A found pet speeds up the rest of the run (the Crafting pet cuts its
+  // interval): a rare event with a large effect that 30 runs cannot compare.
+  // The pet test compares how often pets are found; here they are all found.
+  final withPets = state.copyWith(
+    unlockedPets: {for (final pet in state.registries.pets.pets) pet.id},
+  );
+  final stepped = resumes(withPets, away, batch: false, runs: runs);
+  final batched = resumes(withPets, away, batch: true, runs: runs);
   void compare(String what, num Function(ResumeOutcome) measure) =>
       expectSameDistribution(
         what,
@@ -107,6 +113,12 @@ void expectSameResumes(
   for (final currency in Currency.values) {
     compare('$currency', (o) => o.after.currency(currency));
   }
+  for (final rock in state.registries.mining.actions) {
+    compare(
+      '${rock.id} vein HP',
+      (o) => o.after.miningState.rockState(rock.id.localId).veinHp,
+    );
+  }
   // The action keeps running.
   for (final o in batched) {
     expect(o.after.activeActivity, isNotNull);
@@ -128,13 +140,25 @@ const batchedCases = [
   BenchCase('summoning', 'Summoning Familiar Golbin Thief'),
 ];
 
+/// Registries with every expansion, so the tests and the modifier guard
+/// reach code only an expansion enables (Astrology's meteorites). Call
+/// [loadBatchRegistries] first.
+late Registries batchRegistries;
+
+/// Loads [batchRegistries].
+Future<void> loadBatchRegistries() async {
+  batchRegistries = await loadCachedRegistries(
+    expansions: Expansion.values.toSet(),
+  );
+}
+
 /// The action of [c].
 SkillAction actionFor(BenchCase c) =>
-    findAction(testRegistries, c) as SkillAction;
+    findAction(batchRegistries, c) as SkillAction;
 
 /// A save of [which] kind running [c].
 GlobalState saveFor(BenchCase c, BenchSave which) =>
-    buildSave(testRegistries, actionFor(c), which);
+    buildSave(batchRegistries, actionFor(c), which);
 
 /// Whether [c] is a gathering skill (no inputs).
 bool isGathering(BenchCase c) =>

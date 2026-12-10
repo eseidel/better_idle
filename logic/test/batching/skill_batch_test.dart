@@ -9,7 +9,7 @@ import '../test_helper.dart';
 import 'batch_test_helpers.dart';
 
 void main() {
-  setUpAll(loadTestRegistries);
+  setUpAll(loadBatchRegistries);
 
   test('every batched case batches on a late-game save', () {
     // Guards against a batch that silently always steps (as one did on the
@@ -61,6 +61,36 @@ void main() {
               'zero-only.',
         );
       }
+    }
+  });
+
+  test('a sale-price currency chance steps the completions', () {
+    // The batch does not model these sale-price payments yet.
+    for (final (name, c) in const [
+      ('fishingCurrencyGainChance', BenchCase('fishing', 'Raw Shrimp')),
+      ('crafting30CurrencyGainChance', BenchCase('crafting', 'Leather Gloves')),
+    ]) {
+      final builder = StateUpdateBuilder(
+        saveFor(
+          c,
+          BenchSave.lateGame,
+        ).copyWith(equipment: ringWithModifier(name, 10)),
+        batchCompletions: true,
+      );
+      final refusals = <String>[];
+      debugOnBatchRefused = refusals.add;
+      addTearDown(() => debugOnBatchRefused = null);
+      expect(
+        batchCompletions(
+          builder,
+          actionFor(c),
+          ticksFromDuration(const Duration(hours: 1)),
+          Random(1),
+        ),
+        0,
+        reason: name,
+      );
+      expect(refusals, contains('a sale-price currency chance is not zero'));
     }
   });
 

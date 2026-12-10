@@ -6,7 +6,7 @@ import '../test_helper.dart';
 import 'batch_test_helpers.dart';
 
 void main() {
-  setUpAll(loadTestRegistries);
+  setUpAll(loadBatchRegistries);
 
   group('modifiers the batch models', () {
     const tree = BenchCase('woodcutting', 'Normal Tree');
@@ -61,7 +61,13 @@ void main() {
       ('fishingCookedChance', 25, shrimp),
       ('cannotFishJunk', 1, shrimp),
       ('fishingSpecialChance', 10, shrimp),
+      ('additionalSameAreaFishChance', 30, shrimp),
       ('elementalRuneChance', 30, BenchCase('runecrafting', 'Air Rune')),
+      (
+        'randomHerblorePotionChance',
+        30,
+        BenchCase('herblore', 'Melee Accuracy Potion'),
+      ),
     ]) {
       test(name, () {
         final state = saveFor(

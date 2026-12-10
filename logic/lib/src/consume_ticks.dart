@@ -878,6 +878,19 @@ int _abyssalXpPerAction(
   return max(0, (base * (1 + modifier / 100)).round());
 }
 
+/// Fishing mastery's percent chance to double the fish again
+/// (Fishing.applyPrimaryProductMultipliers): 0.4% per mastery level, 100% at
+/// 99.
+num fishingMasteryDoublingChance(
+  FishingAction action,
+  ModifierAccessors modifiers,
+) => modifiers.actionModifier(
+  'fishingMasteryDoublingChance',
+  skillId: action.skill.id,
+  actionId: action.id.localId,
+  categoryId: null,
+);
+
 /// The chance (0 to 1) each stack a completion of [action] drops is doubled:
 /// the action's doubling chance plus [bonusDoublingPercent], halved for
 /// Woodcutting by halveWoodcuttingDoubleChance.
@@ -1177,12 +1190,7 @@ bool rollAndCollectDrops(
       // 100% at 99. Rolled only when positive, so other skills keep their
       // random sequence.
       if (isPrimary && action is FishingAction) {
-        final masteryDoubling = modifiers.actionModifier(
-          'fishingMasteryDoublingChance',
-          skillId: action.skill.id,
-          actionId: action.id.localId,
-          categoryId: null,
-        );
+        final masteryDoubling = fishingMasteryDoublingChance(action, modifiers);
         if (masteryDoubling > 0 &&
             random.nextDouble() * 100 < masteryDoubling) {
           itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);

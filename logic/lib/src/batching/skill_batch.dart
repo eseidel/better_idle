@@ -17,12 +17,14 @@ const minBatchCompletions = 16;
 /// cannot be missed silently.
 const zeroOnlyModifiers = {
   'additionalRandomGemChance',
-  'additionalRandomSkillItemChance',
-  'additionalRandomSkillItemChancePerInterval',
-  'flatAdditionalSkillItem',
   'additionalItemBasedOnPrimaryQuantityChance',
   'woodcuttingJewelryChance',
   'woodcuttingDrakeNestJewelryChance',
+  'woodcuttingAXPAddedAsFiremakingAXP',
+  'additionalRandomAbyssalGemChance',
+  'additionalRandomAbyssalGemChancePerInterval',
+  'additionalRandomFragmentChance',
+  'additionalRandomFiremakingOilChance',
   'fletchingItemToCurrencyChance',
 };
 
@@ -33,6 +35,7 @@ const batchedModifiers = {
   'globalItemDoublingChance',
   'doubleItemsSkill',
   'halveWoodcuttingDoubleChance',
+  'fishingMasteryDoublingChance',
   'flatBasePrimaryProductQuantity',
   'flatBasePrimaryProductQuantityChance',
   'basePrimaryProductQuantity',
@@ -43,12 +46,19 @@ const batchedModifiers = {
   'additional5PrimaryProductChance',
   'additional8PrimaryProductChance',
   // Other drops.
+  'additionalRandomSkillItemChance',
+  'additionalRandomSkillItemChancePerInterval',
+  'flatAdditionalSkillItem',
   'offItemChance',
   'randomProductChance',
   'flatBaseRandomProductQuantity',
   'flatMasteryTokens',
   'allowSignetDrops',
   'skillPetLocationChance',
+  // Refused while positive, checked in the product's sale currency.
+  'crafting30CurrencyGainChance',
+  'fishingCurrencyGainChance',
+  'currencyGainBasedOnProduct',
   'woodcuttingArrowShaftChance',
   'elementalRuneChance',
   'elementalRuneQuantity',
@@ -59,8 +69,12 @@ const batchedModifiers = {
   'fishingAdditionalSpecialItemChance',
   'bonusFishingSpecialChance',
   'runecraftingBaseXPForRunes',
+  'randomHerblorePotionChance',
+  'additionalSameAreaFishChance',
+  'meteoriteLocationChance',
   // Inputs (effectiveInputs, fixed for the stretch).
   'skillCostReduction',
+  'removeSmithingCoalCosts',
   'skillPreservationChance',
   'skillPreservationCap',
   'smithingCoalCost',
@@ -160,7 +174,7 @@ class _PrimaryOdds {
   /// The count before the quantity modifiers.
   final int count;
 
-  /// The cooked fish fishingCookedChance gives instead, if any.
+  /// The cooked fish fishingCookedChance gives on top, if any.
   final Item? cooked;
 }
 
@@ -208,8 +222,14 @@ class _PrimaryQuantity {
       basePercent != 0 ? (count * (1 + basePercent / 100)).floor() : count;
 
   /// The total of [completions] primary stacks of [count], doubled with
-  /// [doubling].
-  int draw(Sampler sampler, int completions, int count, double doubling) {
+  /// [doubling] and then, on its own roll, with [doublingAgain].
+  int draw(
+    Sampler sampler,
+    int completions,
+    int count,
+    double doubling,
+    double doublingAgain,
+  ) {
     if (completions == 0) return 0;
     final plusOne = sampler.binomial(completions, flatBaseChance);
     var total = 0;
@@ -218,7 +238,10 @@ class _PrimaryQuantity {
       (plusOne, _base(count + 1)),
     ]) {
       if (times == 0) continue;
-      total += base * (times + sampler.binomial(times, doubling));
+      final twice = sampler.binomial(times, doubling);
+      for (final (stacks, size) in [(times - twice, base), (twice, 2 * base)]) {
+        total += size * (stacks + sampler.binomial(stacks, doublingAgain));
+      }
     }
     total += flatAdditional * completions;
     for (final (amount, chance) in additionalChances) {
@@ -247,6 +270,7 @@ class _BatchPlan {
     required this.primaryQuantity,
     required this.cookedChance,
     required this.doubling,
+    required this.primaryDoublingAgain,
     required this.drops,
     required this.tables,
     required this.inputs,
@@ -255,7 +279,10 @@ class _BatchPlan {
     required this.token,
     required this.tokenCount,
     required this.arrowShafts,
-    required this.runeRolls,
+    required this.pickRolls,
+    required this.meteorite,
+    required this.namedItems,
+    required this.flatItems,
     required this.xp,
     required this.firemakingXp,
     required this.marks,
@@ -278,11 +305,15 @@ class _BatchPlan {
   final List<_PrimaryOdds> primaries;
   final _PrimaryQuantity primaryQuantity;
 
-  /// The chance a primary fish comes out cooked.
+  /// The chance a catch also gives one cooked fish.
   final double cookedChance;
 
   /// The chance each dropped stack is doubled.
   final double doubling;
+
+  /// The chance a primary stack is doubled again, on Fishing mastery's own
+  /// roll.
+  final double primaryDoublingAgain;
 
   /// Random products, rare drops and mastery-tiered products, each doubled
   /// independently.
@@ -301,8 +332,20 @@ class _BatchPlan {
   /// Arrow Shafts from the logs (a synergy), never doubled.
   final _ItemOdds? arrowShafts;
 
-  /// Bonus runes from crafting runes (elementalRuneChance), never doubled.
-  final List<BonusRuneRoll> runeRolls;
+  /// Bonus items picked at random: runes from crafting runes
+  /// (elementalRuneChance) and potions of a random tier
+  /// (randomHerblorePotionChance), never doubled.
+  final List<PickRoll> pickRolls;
+
+  /// The Meteorite vein Astrology can locate, with the chance per completion.
+  final (MiningAction, double)? meteorite;
+
+  /// Items modifiers give by chance (additionalRandomSkillItemChance), never
+  /// doubled.
+  final List<_ItemOdds> namedItems;
+
+  /// Items modifiers give every completion (flatAdditionalSkillItem).
+  final List<ItemStack> flatItems;
 
   final XpPerAction xp;
   final int firemakingXp;
@@ -380,6 +423,20 @@ class _BatchPlan {
           0) {
         return _refuse('$name is not zero');
       }
+    }
+    final saleProductId = switch (action) {
+      CraftingAction(:final productId) => productId,
+      FishingAction(:final productId) => productId,
+      _ => null,
+    };
+    if (saleProductId != null &&
+        productCurrencyChance(
+              modifiers,
+              action,
+              builder.registries.items.byId(saleProductId),
+            ) >
+            0) {
+      return _refuse('a sale-price currency chance is not zero');
     }
     if (_namedItemsNonZero(builder, action, modifiers)) {
       return _refuse('a modifier names items');
@@ -466,12 +523,15 @@ class _BatchPlan {
             ),
           );
         case TieredDrop():
-          // The tier follows the mastery level, which the batch holds.
+          // The tier follows the mastery level, which the batch holds. The
+          // potion is the primary product.
           final stack = drop.rollWithContext(
             registries.items,
             masteryLevel: builder.currentMasteryLevel(action),
           );
-          drops.add(_ItemOdds(stack.item, chance: 1, count: stack.count));
+          primaries.add(
+            _PrimaryOdds(stack.item, stack.count + flatProductBonus),
+          );
         case FishingJunkDrop():
           if (modifiers.cannotFishJunk(actionId: action.id.localId) > 0) {
             continue;
@@ -518,14 +578,68 @@ class _BatchPlan {
             count: shaftOutput.$2,
           );
 
-    final runeRolls = action is RunecraftingAction
-        ? bonusRuneRolls(registries, action, modifiers)
-        : const <BonusRuneRoll>[];
+    final pickRolls = [
+      if (action is RunecraftingAction)
+        ...bonusRuneRolls(registries, action, modifiers),
+      if (action is HerbloreAction)
+        if (herblorePotionRoll(action, modifiers) case final roll
+            when roll.percent > 0)
+          roll,
+      if (action is FishingAction)
+        if (sameAreaFishRoll(registries, action, modifiers) case final roll
+            when roll.percent > 0)
+          roll,
+    ];
+
+    final namedItems = [
+      for (final (item, percent) in namedItemChances(
+        registries,
+        action,
+        modifiers,
+        intervalSeconds: state.displayDurationSeconds(action),
+      ))
+        if (percent > 0)
+          _ItemOdds(item, chance: (percent / 100).clamp(0.0, 1.0), count: 1),
+    ];
+    final flatItems = flatNamedItems(registries, action, modifiers);
+
+    final meteoriteRock = registries.mining.meteorite;
+    final meteoriteOdds = action is AstrologyAction
+        ? meteoriteChance(action, modifiers)
+        : 0.0;
+    // No constellation the game loads locates starfalls yet; step any that
+    // does until the batch models them.
+    if (action is AstrologyAction && starfallChance(action, modifiers) > 0) {
+      return _refuse('starfalls are not modeled');
+    }
+    final meteorite = meteoriteRock != null && meteoriteOdds > 0
+        ? (meteoriteRock, (meteoriteOdds / 100).clamp(0.0, 1.0))
+        : null;
+
+    // fishingCookedChance cooks any caught fish; the batch cooks only the
+    // primary catch.
+    if (action is FishingAction && modifiers.fishingCookedChance > 0) {
+      final others = [
+        for (final d in drops) d.item,
+        for (final t in tables) ...t.items,
+      ];
+      if (others.any((i) => registries.cooking.cookedForRaw(i.id) != null)) {
+        return _refuse('a cookable fish drop besides the catch');
+      }
+    }
+
+    // currencyGainBasedOnProduct pays per primary product; step while it
+    // pays.
+    if (primaries.any(
+      (p) => productBasedCurrency(modifiers, action, p.item) != null,
+    )) {
+      return _refuse('currencyGainBasedOnProduct pays');
+    }
 
     // Every item the batch can give must fit in the bank.
     final possible = {
-      for (final roll in runeRolls)
-        for (final rune in roll.runes) registries.items.byId(rune),
+      for (final roll in pickRolls)
+        for (final id in roll.items) registries.items.byId(id),
       for (final p in primaries) ...[p.item, ?p.cooked],
       for (final d in drops)
         if (d.chance > 0) d.item,
@@ -533,6 +647,8 @@ class _BatchPlan {
         if (t.chance > 0) ...t.items,
       if (token != null && token.chance > 0) token.item,
       if (shafts != null) shafts.item,
+      for (final named in namedItems) named.item,
+      for (final stack in flatItems) stack.item,
     };
     final newStacks = possible
         .where((item) => state.inventory.countOfItem(item) == 0)
@@ -597,6 +713,12 @@ class _BatchPlan {
           ? (modifiers.fishingCookedChance / 100).clamp(0.0, 1.0)
           : 0,
       doubling: itemDoublingChance(action, modifiers),
+      primaryDoublingAgain: action is FishingAction
+          ? (fishingMasteryDoublingChance(action, modifiers) / 100).clamp(
+              0.0,
+              1.0,
+            )
+          : 0,
       drops: drops,
       tables: tables,
       inputs: inputs,
@@ -605,7 +727,10 @@ class _BatchPlan {
       token: token,
       tokenCount: 1 + max(0, modifiers.flatMasteryTokens),
       arrowShafts: shafts,
-      runeRolls: runeRolls,
+      pickRolls: pickRolls,
+      meteorite: meteorite,
+      namedItems: namedItems,
+      flatItems: flatItems,
       xp: xp,
       firemakingXp: firemakingXp,
       marks: markDiscoveryChances(
@@ -630,21 +755,15 @@ class _BatchPlan {
   ) {
     final named = builder.registries.drops.modifierItems;
     final skillId = action.skill.id;
-    for (final name in const [
-      additionalRandomSkillItemChanceName,
-      additionalRandomSkillItemChancePerIntervalName,
-      flatAdditionalSkillItemName,
-      additionalItemBasedOnPrimaryQuantityChanceName,
-    ]) {
-      for (final itemId in named.itemsFor(name, skillId)) {
-        final value = modifiers.getModifier(
-          name,
-          skillId: skillId,
-          actionId: action.id.localId,
-          itemId: itemId,
-        );
-        if (value != 0) return true;
-      }
+    const name = additionalItemBasedOnPrimaryQuantityChanceName;
+    for (final itemId in named.itemsFor(name, skillId)) {
+      final value = modifiers.getModifier(
+        name,
+        skillId: skillId,
+        actionId: action.id.localId,
+        itemId: itemId,
+      );
+      if (value != 0) return true;
     }
     return false;
   }
@@ -796,20 +915,25 @@ class _BatchPlan {
       if (spent > 0) builder.addCurrency(cost.currency, -cost.amount * spent);
     }
 
-    // Primary products, some fish cooked.
+    // Primary products, and one cooked fish on top of some catches.
     for (final primary in primaries) {
-      final cooked = primary.cooked == null
-          ? 0
-          : sampler.binomial(n, cookedChance);
-      for (final (item, times) in [
-        (primary.item, n - cooked),
-        if (primary.cooked case final cookedItem?) (cookedItem, cooked),
-      ]) {
-        _give(
-          builder,
-          item,
-          primaryQuantity.draw(sampler, times, primary.count, doubling),
-        );
+      _give(
+        builder,
+        primary.item,
+        primaryQuantity.draw(
+          sampler,
+          n,
+          primary.count,
+          doubling,
+          primaryDoublingAgain,
+        ),
+      );
+      if (primary.cooked case final cookedItem?) {
+        // Not counted as gained, as stepping does not.
+        final cooked = sampler.binomial(n, cookedChance);
+        if (cooked > 0) {
+          builder.addInventory(ItemStack(cookedItem, count: cooked));
+        }
       }
     }
 
@@ -855,20 +979,40 @@ class _BatchPlan {
         );
       }
     }
-    for (final roll in runeRolls) {
+    for (final roll in pickRolls) {
       final times = sampler.binomial(n, (roll.percent / 100).clamp(0.0, 1.0));
       if (times == 0) continue;
       final perRune = sampler.multinomial(
         times,
-        List<double>.filled(roll.runes.length, 1),
+        List<double>.filled(roll.items.length, 1),
       );
       for (var i = 0; i < perRune.length; i++) {
         if (perRune[i] == 0) continue;
         builder.addInventory(
           ItemStack(
-            builder.registries.items.byId(roll.runes[i]),
+            builder.registries.items.byId(roll.items[i]),
             count: perRune[i] * roll.count,
           ),
+        );
+      }
+    }
+    for (final named in namedItems) {
+      final times = sampler.binomial(n, named.chance);
+      if (times > 0) {
+        builder.addInventory(ItemStack(named.item, count: times * named.count));
+      }
+    }
+    for (final stack in flatItems) {
+      builder.addInventory(ItemStack(stack.item, count: stack.count * n));
+    }
+    if (meteorite case (final rock, final chance)) {
+      final found = sampler.binomial(n, chance);
+      if (found > 0) {
+        builder.findVein(
+          rock,
+          sampler.sumOfUniformInts(found, meteoriteHp.min, meteoriteHp.max),
+          skill: Skill.astrology,
+          count: found,
         );
       }
     }

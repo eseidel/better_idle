@@ -156,7 +156,8 @@ Mining (rock HP), Thieving, Agility, Cooking (passive areas), Firemaking
 
 The odds come from the same functions stepping rolls with
 (`itemDoublingChance`, `randomProductRate`, `fishingSpecialRate`,
-`preservationChance`, `intervalWithModifiers`, `bonusRuneRolls`; #703).
+`preservationChance`, `intervalWithModifiers`, `bonusRuneRolls`,
+`namedItemChances`, `flatNamedItems`, `meteoriteChance`; #703).
 Two guards catch a modifier the batch does not know:
 
 - Any modifier the batch does not model must be zero (`zeroOnlyModifiers`),
@@ -184,9 +185,21 @@ What one stretch of n completions draws:
   table, sums of uniform quantities, doubled stacks summed twice.
 - Inputs and currency costs: a binomial for the completions preservation
   does not save.
-- Mastery tokens, arrow shafts, bonus runes: binomials, never doubled.
+- Mastery tokens, arrow shafts, bonus runes and Herblore's random-tier
+  potion (`PickRoll`), the items modifiers name
+  (`additionalRandomSkillItemChance`) and Astrology's meteorites (summed
+  vein HP): binomials, never doubled. `flatAdditionalSkillItem` gives n
+  times its count.
 - Fishing's random intervals: a multinomial over the base rolls, then a
   fresh roll for the next completion, as a restart rolls.
 
-Gear that spends charges, a second tree, nest jewelry, gem and item-naming
-modifiers, and Fletching's sale gold step for now (#608).
+Astrology's starfalls (no loaded constellation locates them yet), gear
+that spends charges, a second tree, nest jewelry, random gems, items
+based on the primary quantity, and Fletching's sale gold step for now
+(#608).
+
+The batching tests load every expansion, so the modifier guard and the
+batched-vs-stepped comparisons reach code only an expansion enables
+(meteorites, expansion gear's named items). They compare runs with the
+skill's pets already found: a pet changes the rest of a run, a rare event
+30 runs cannot compare, and has a test of its own.

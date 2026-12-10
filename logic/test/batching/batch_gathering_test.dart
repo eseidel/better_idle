@@ -2,11 +2,10 @@ import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
 import '../../tool/benchmark/resume_benchmark.dart';
-import '../test_helper.dart';
 import 'batch_test_helpers.dart';
 
 void main() {
-  setUpAll(loadTestRegistries);
+  setUpAll(loadBatchRegistries);
 
   group('batched completions match stepping', () {
     for (final c in batchedCases.where(isGathering)) {
