@@ -516,6 +516,83 @@ void main() {
       expect(healed, 9);
       expect(after.currency(Currency.gp), 9);
     });
+
+    // #849: every combat currency payment goes through
+    // CombatManager.addCurrency, which adds currencyGain,
+    // currencyGainFromCombat and flatCurrencyGain.
+    GlobalState regenerating(List<ModifierData> modifiers) => GlobalState.test(
+      testRegistries,
+      skillStates: const {
+        Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+      },
+      equipment: Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {
+          EquipmentSlot.ring: _testRing([
+            scoped('currencyGainOnRegenBasedOnHPGained', 1000, Currency.gp),
+            ...modifiers,
+          ]),
+        },
+      ),
+      health: const HealthState(lostHp: 500, hpRegenTicksRemaining: 100),
+    );
+
+    int regenGp(List<ModifierData> modifiers) {
+      final builder = StateUpdateBuilder(regenerating(modifiers));
+      consumeTicks(builder, 100, random: Random(1));
+      return builder.build().currency(Currency.gp);
+    }
+
+    test('regeneration currency takes the combat currency modifiers', () {
+      // 9 GP base (see above), doubled by +100%.
+      expect(regenGp([scoped('currencyGainFromCombat', 100, Currency.gp)]), 18);
+      expect(regenGp([scoped('currencyGain', 50, Currency.gp)]), 13);
+      expect(regenGp([scoped('flatCurrencyGain', 5, Currency.gp)]), 14);
+    });
+
+    test('being hit pays its currency plus flatCurrencyGain', () {
+      const resistance = ModifierData(
+        name: 'flatResistance',
+        entries: [ModifierEntry(value: 10)],
+      );
+      final flat = scoped('flatCurrencyGain', 7, Currency.gp);
+      final base = gpWith([resistance, flat], ticks: 20000);
+      final paid = gpWith([
+        resistance,
+        flat,
+        scoped('flatCurrencyGainWhenHitBasedOnResistance', 30, Currency.gp),
+      ], ticks: 20000);
+      // 300 GP per hit taken, plus 7 flat.
+      expect(paid - base, greaterThan(0));
+      expect((paid - base) % 307, 0);
+    });
+
+    test('lifesteal pays each currency it is scoped to', () {
+      final ring = _testRing([
+        const ModifierData(
+          name: 'lifesteal',
+          entries: [ModifierEntry(value: 100)],
+        ),
+        scoped('currencyGainFromLifesteal', 100, Currency.slayerCoins),
+      ]);
+      const highSkill = SkillState(xp: 13034431, masteryPoolXp: 0);
+      final state = GlobalState.test(
+        testRegistries,
+        skillStates: const {
+          Skill.hitpoints: highSkill,
+          Skill.attack: highSkill,
+          Skill.strength: highSkill,
+        },
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {EquipmentSlot.ring: ring},
+        ),
+        health: const HealthState(lostHp: 900),
+      ).startAction(plant, random: Random(42));
+      expect(_runCombatForSc(state, Random(42), ticks: 300), greaterThan(0));
+    });
   });
 
   // #480: currency modifiers apply only to the currency they are scoped to

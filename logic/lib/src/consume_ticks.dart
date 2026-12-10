@@ -2576,8 +2576,9 @@ void _damagePlayer(
 
 /// Heals the player by an attack's lifesteal and pays
 /// `currencyGainFromLifesteal`: that percent of the displayed HP healed, in
-/// GP (Player.lifesteal). [damage] is what the hit took off the monster,
-/// capped at its hit points (Character.clampDamageValue);
+/// each currency, through the combat currency modifiers (Player.lifesteal).
+/// [damage] is what the hit took off the monster, capped at its hit points
+/// (Character.clampDamageValue);
 /// [attackLifesteal] is a special attack's own lifesteal percent.
 void _playerLifesteal(
   StateUpdateBuilder builder,
@@ -2600,13 +2601,16 @@ void _playerLifesteal(
   final healed = min(amount, health.lostHp);
   if (healed <= 0) return;
   builder.setHealth(health.heal(healed));
-  final gp =
-      (healed /
-              HpRegenParams.numberMultiplier *
-              modifiers.currencyGainFromLifesteal(currency: Currency.gp) /
-              100)
-          .floor();
-  if (gp > 0) builder.addCurrency(Currency.gp, gp);
+  if (modifiers.anyCurrencyModifier('currencyGainFromLifesteal') == 0) return;
+  payCombatCurrencies(
+    builder,
+    modifiers,
+    (currency) =>
+        healed /
+        HpRegenParams.numberMultiplier *
+        modifiers.currencyGainFromLifesteal(currency: currency) /
+        100,
+  );
 }
 
 /// The chance (0 to 1) that an enemy attack of [attackType] hits the player.
@@ -2716,17 +2720,6 @@ void _rollCombatMarksAndPets(
   }
 }
 
-/// Adds `amount(currency)`, floored, of each currency.
-void _payCurrencies(
-  StateUpdateBuilder builder,
-  num Function(Currency currency) amount,
-) {
-  for (final currency in Currency.values) {
-    final value = amount(currency).floor();
-    if (value > 0) builder.addCurrency(currency, value);
-  }
-}
-
 /// `currencyGainOnRegenBasedOnHPGained`: a percent of the displayed HP
 /// regeneration restored, as currency (Player.regen).
 void _rewardCurrencyForRegen(StateUpdateBuilder builder, int hpGained) {
@@ -2738,8 +2731,9 @@ void _rewardCurrencyForRegen(StateUpdateBuilder builder, int hpGained) {
       0) {
     return;
   }
-  _payCurrencies(
+  payCombatCurrencies(
     builder,
+    modifiers,
     (currency) =>
         hpGained /
         HpRegenParams.numberMultiplier *
@@ -2779,7 +2773,7 @@ void _rewardCurrencyForDamage(
       has(typed) ||
       (slayer && has('currencyGainPerMagicDamageDealtOnSlayerTask'));
   if (!any || damage <= 0) return;
-  _payCurrencies(builder, (currency) {
+  payCombatCurrencies(builder, modifiers, (currency) {
     num of(String name) => modifiers.currencyModifier(name, currency);
     var percent = of('currencyGainPerDamageDealt') + of(typed);
     if (slayer) percent += of('currencyGainPerMagicDamageDealtOnSlayerTask');
@@ -3790,8 +3784,9 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           ) !=
           0) {
         final resistance = pStats.damageReduction * 100;
-        _payCurrencies(
+        payCombatCurrencies(
           builder,
+          defenceModifiers,
           (currency) =>
               resistance *
               defenceModifiers.currencyModifier(
@@ -4678,8 +4673,9 @@ void _dropKillRewards(
       monsterStats.meleeEvasion,
       max(monsterStats.rangedEvasion, monsterStats.magicEvasion),
     );
-    _payCurrencies(
+    payCombatCurrencies(
       builder,
+      combatModifiers,
       (currency) =>
           maxEvasion *
           combatModifiers.currencyModifier(
