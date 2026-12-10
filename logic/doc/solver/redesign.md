@@ -339,6 +339,13 @@ cases may only improve):
    purchase timing.
 6. More investment kinds (Agility, mastery pool checkpoints, Astrology,
    Township, pets); "99 in every gathering skill" in the e2e table.
+   Farming (#443) started: `analysis/farming_rates.dart` measures each
+   crop's flows per plot-tick on the engine, the stage LP grows crops in
+   columns bounded by the unlocked plots (a crop grows while the player
+   does something else), with a wait column for when only crops need
+   time, and `strategy/plot_tending.dart` harvests and replants for the
+   controller. Crops join when Farming XP or a crop's product is needed;
+   selling them for GP, plot purchases and Gathering 99 come next.
 7. Delete the A* solver and its supporting code. The meta planner and its
    A* oracle are gone (#398).
 

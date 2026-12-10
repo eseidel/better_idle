@@ -299,6 +299,21 @@ class StageFlows {
       gpPerTick += share * r.directGpPerTick;
       _addNet(net, r, share);
     }
+    // Crops growing beside the actions: their XP, mastery and items.
+    for (final MapEntry(key: crop, value: plotTicks)
+        in solution.plotTicks.entries) {
+      final plots = plotTicks / solution.ticks;
+      xpPerTick[Skill.farming] =
+          (xpPerTick[Skill.farming] ?? 0) + plots * crop.xpPerPlotTick;
+      masteryPerTick[crop.crop] =
+          (masteryPerTick[crop.crop] ?? 0) + plots * crop.masteryXpPerPlotTick;
+      for (final MapEntry(:key, :value) in crop.madePerPlotTick.entries) {
+        net[key] = (net[key] ?? 0) + plots * value;
+      }
+      for (final MapEntry(:key, :value) in crop.usedPerPlotTick.entries) {
+        net[key] = (net[key] ?? 0) - plots * value;
+      }
+    }
     // Inputs bought from the shop: the GP they cost, and the items they add.
     for (final MapEntry(key: purchase, value: count)
         in solution.bought.entries) {
@@ -339,8 +354,9 @@ class StageFlows {
 
   final Map<Skill, double> xpPerTick = {};
 
-  /// Mastery XP per tick on each action, at its share of the time.
-  final Map<SkillAction, double> masteryPerTick = {};
+  /// Mastery XP per tick on each action (and crop), at its share of the
+  /// time.
+  final Map<Action, double> masteryPerTick = {};
   double gpPerTick = 0;
 
   /// The first trained skill to reach a level where rates change, and the
@@ -417,6 +433,11 @@ int? nextRateBoundary(
 
   for (final action in state.registries.actionsForSkill(skill)) {
     consider(action.unlockLevel);
+  }
+  if (skill == Skill.farming) {
+    for (final crop in state.registries.farming.crops) {
+      consider(crop.unlockLevel);
+    }
   }
   if (goal case ReachSkillLevelGoal(
     skill: final s,
