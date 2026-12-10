@@ -7,6 +7,17 @@ import 'package:meta/meta.dart';
 /// Melvor stops thieving after a stun and leaves Auto Slayer off until the
 /// player enables it.
 enum GameplaySetting {
+  /// A skill keeps running when the bank has no room for what it makes;
+  /// the items that don't fit are lost (Melvor `continueIfBankFull`,
+  /// default off). When off, a skill stops once an item is dropped.
+  continueIfBankFull(
+    label: 'Keep going when the bank is full',
+    description:
+        'Skills keep running and earning XP; items with no bank slot are '
+        'lost.',
+    defaultValue: false,
+  ),
+
   /// Thieving starts again once a stun wears off; when off, a stun stops
   /// thieving (Melvor `continueThievingOnStun`, default off).
   continueThievingOnStun(

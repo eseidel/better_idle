@@ -56,6 +56,44 @@ void main() {
     });
   });
 
+  // Skill.addActionRewards (skill.js): an item that doesn't fit stops the
+  // skill unless continueIfBankFull is on.
+  group('continueIfBankFull', () {
+    StateUpdateBuilder cutWithFullBank({required bool keepGoing}) {
+      final fillers = [
+        for (var i = 0; i < 20; i++)
+          ItemStack(Item.test('Filler $i', gp: 1), count: 1),
+      ];
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final state = withSetting(
+        GlobalState.empty(testRegistries).copyWith(
+          inventory: Inventory.fromItems(testRegistries.items, fillers),
+        ),
+        GameplaySetting.continueIfBankFull,
+        value: keepGoing,
+      ).startAction(tree, random: Random(0));
+      expect(state.isInventoryFull, isTrue);
+      return run(state, 90, Random(0));
+    }
+
+    test('off: the first dropped log stops woodcutting', () {
+      final builder = cutWithFullBank(keepGoing: false);
+      expect(builder.stopReason, ActionStopReason.inventoryFull);
+      expect(builder.build().activeActivity, isNull);
+    });
+
+    test('on: woodcutting keeps going and the logs are lost', () {
+      final builder = cutWithFullBank(keepGoing: true);
+      expect(builder.stopReason, ActionStopReason.stillRunning);
+      final state = builder.build();
+      expect(state.activeActivity, isNotNull);
+      expect(state.skillState(Skill.woodcutting).xp, greaterThan(10));
+      final logs = testRegistries.items.byName('Normal Logs');
+      expect(state.inventory.countOfItem(logs), 0);
+      expect(builder.changes.droppedItems.counts[logs.id], greaterThan(1));
+    });
+  });
+
   // Thieving.stunned (thieving2.js): with continueThievingOnStun off, the
   // action stops once the stun wears off.
   group('continueThievingOnStun', () {

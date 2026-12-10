@@ -2432,14 +2432,18 @@ void _addWoodcuttingXpToFiremaking(
 }
 
 /// Restarts the action if it can repeat, otherwise stops with the
-/// appropriate reason.
+/// appropriate reason. [canRepeat] is false when the bank had no room for
+/// an output; [GameplaySetting.continueIfBankFull] keeps going anyway
+/// (`Skill.addActionRewards`).
 ForegroundResult _restartOrStop(
   StateUpdateBuilder builder,
   SkillAction action,
   bool canRepeat,
   Random random,
 ) {
-  if (canRepeat && builder.state.canStartAction(action)) {
+  final keepGoing =
+      canRepeat || builder.state.settings[GameplaySetting.continueIfBankFull];
+  if (keepGoing && builder.state.canStartAction(action)) {
     builder.restartCurrentAction(action, random: random);
     return ForegroundResult.continued;
   }
