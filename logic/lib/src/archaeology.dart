@@ -5,6 +5,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -176,7 +177,15 @@ extension ArchaeologyActions on GlobalState {
   ///
   /// Extra charges and artefact value changes take effect on the map at
   /// once; every other refinement is a modifier while the map is excavated.
-  GlobalState refineDigSiteMap(DigSite site, int mapIndex, int choice) {
+  /// Each refinement then spends an equipped consumable that consumes on
+  /// one (Dividers; `Cartography.selectRefinementOnClick` emits
+  /// CartographyMapRefinement); [random] rolls its preservation.
+  GlobalState refineDigSiteMap(
+    DigSite site,
+    int mapIndex,
+    int choice,
+    Random random,
+  ) {
     final reason = cannotRefineMapReason(site, mapIndex);
     if (reason != null) throw StateError(reason);
     final id = site.id.localId;
@@ -194,7 +203,7 @@ extension ArchaeologyActions on GlobalState {
           if (refinement.name == '${size.jsonName}ArtefactValue') size: value,
       },
     );
-    return paying(nextRefinementCost(site, map)).copyWith(
+    final paid = paying(nextRefinementCost(site, map)).copyWith(
       archaeology: archaeology.withDigSite(
         id,
         siteState.replacingMap(mapIndex, refined),
@@ -204,6 +213,14 @@ extension ArchaeologyActions on GlobalState {
         1,
       ),
     );
+    return (StateUpdateBuilder(paid)..consumeConsumable(
+          ConsumesOnType.cartographyMapRefinement,
+          modifiers: paid.createGlobalModifierProvider(
+            conditionContext: ConditionContext.empty,
+          ),
+          random: random,
+        ))
+        .build();
   }
 
   /// The modifiers [site]'s excavated map gives while it is dug: its

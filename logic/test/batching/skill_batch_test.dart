@@ -150,4 +150,54 @@ void main() {
     );
     if (background != null) expect(used, lessThanOrEqualTo(background));
   });
+
+  group('an equipped consumable', () {
+    // The Woodcutting Scroll of XP is spent by every WoodcuttingAction
+    // (Player.consumeItemQuantities).
+    GlobalState withScrolls(int count) {
+      const c = BenchCase('woodcutting', 'Normal Tree');
+      final state = saveFor(c, BenchSave.lateGame);
+      final scroll = batchRegistries.items.byId(
+        const MelvorId('melvorF:Woodcutting_Scroll_Of_XP'),
+      );
+      final (equipment, _) = state.equipment.equipStackedItem(
+        scroll,
+        EquipmentSlot.consumable,
+        count,
+      );
+      return state.copyWith(equipment: equipment);
+    }
+
+    int scrollsLeft(GlobalState state) =>
+        state.equipment.stackCountInSlot(EquipmentSlot.consumable);
+
+    int chops(GlobalState state) =>
+        state.statistics.skillStat(Skill.woodcutting, SkillStat.actions);
+
+    test('is spent once per batched completion', () {
+      final state = withScrolls(100000);
+      final builder = StateUpdateBuilder(state, batchCompletions: true);
+      final used = batchCompletions(
+        builder,
+        actionFor(const BenchCase('woodcutting', 'Normal Tree')),
+        ticksFromDuration(const Duration(hours: 1)),
+        Random(1),
+      );
+      expect(used, greaterThan(0));
+      final after = builder.build();
+      final completions = chops(after) - chops(state);
+      expect(completions, greaterThan(1));
+      expect(scrollsLeft(state) - scrollsLeft(after), completions);
+    });
+
+    test('running out ends the batch, as stepping would', () {
+      final state = withScrolls(5);
+      final (_, batched) = consumeManyTicks(
+        state,
+        ticksFromDuration(const Duration(hours: 1)),
+        random: Random(1),
+      );
+      expect(batched.equipment.gearInSlot(EquipmentSlot.consumable), isNull);
+    });
+  });
 }

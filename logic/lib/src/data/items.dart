@@ -300,9 +300,14 @@ enum ConsumesOnType {
   agilityAction('AgilityAction'),
   summoningAction('SummoningAction'),
   astrologyAction('AstrologyAction'),
+  altMagicAction('AltMagicAction'),
+  archaeologyAction('ArchaeologyAction'),
   cartographySurvey('CartographySurvey'),
   cartographyPaperMaking('CartographyPaperMaking'),
   cartographyMapUpgrade('CartographyMapUpgrade'),
+
+  /// A refinement is bought for a dig site map (Cartography.refineMap).
+  cartographyMapRefinement('CartographyMapRefinement'),
   harvestingAction('HarvestingAction'),
   bonfireLit('BonfireLit'),
   playerHitpointRegeneration('PlayerHitpointRegeneration'),
@@ -365,6 +370,7 @@ class ConsumesOn extends Equatable {
     this.cookedVersionExists,
     this.actionGivesGems,
     this.herbSeed,
+    this.artefactFound,
   });
 
   factory ConsumesOn.fromJson(
@@ -406,6 +412,7 @@ class ConsumesOn extends Equatable {
       cookedVersionExists: json['cookedVersionExists'] as bool?,
       actionGivesGems: json['actionGivesGems'] as bool?,
       herbSeed: json['herbSeed'] as bool?,
+      artefactFound: json['artifactFound'] as bool?,
     );
   }
 
@@ -441,21 +448,30 @@ class ConsumesOn extends Equatable {
   /// drops (false) trigger consumption. Null means every drop.
   final bool? herbSeed;
 
+  /// For ArchaeologyAction: whether only excavations that found an
+  /// artefact (true) or only those that found nothing (false) trigger
+  /// consumption (`ArchaeologyActionEventMatcher.artifactFound`). Null
+  /// means every excavation.
+  final bool? artefactFound;
+
   /// Whether an event of [trigger] type fires this entry.
   ///
   /// [attackType] is the combat type of a PlayerAttack/EnemyAttack event;
   /// [wasSuccessful] is whether a skill action succeeded (e.g. not stunned);
   /// [herbSeedDrop] is whether a MonsterDrop event dropped a herb seed
-  /// (Melvor: `MonsterDropEventMatcher`).
+  /// (Melvor: `MonsterDropEventMatcher`); [foundArtefact] is whether an
+  /// ArchaeologyAction event found an artefact.
   bool matches(
     ConsumesOnType trigger, {
     CombatType? attackType,
     bool wasSuccessful = true,
     bool herbSeedDrop = false,
+    bool foundArtefact = false,
   }) {
     if (type != trigger) return false;
     if (successful != null && successful != wasSuccessful) return false;
     if (herbSeed != null && herbSeed != herbSeedDrop) return false;
+    if (artefactFound != null && artefactFound != foundArtefact) return false;
     if (trigger == ConsumesOnType.playerAttack ||
         trigger == ConsumesOnType.enemyAttack) {
       // No filter on the entry means every attack type; an attack of unknown
@@ -488,8 +504,13 @@ class ConsumesOn extends Equatable {
     required MelvorId actionId,
     required MelvorId? categoryId,
     required MelvorId realm,
+    bool foundArtefact = false,
   }) =>
-      matches(trigger, wasSuccessful: wasSuccessful) &&
+      matches(
+        trigger,
+        wasSuccessful: wasSuccessful,
+        foundArtefact: foundArtefact,
+      ) &&
       _inScope(actionId: actionId, categoryId: categoryId, realm: realm);
 
   bool _inScope({
@@ -524,6 +545,7 @@ class ConsumesOn extends Equatable {
     cookedVersionExists,
     actionGivesGems,
     herbSeed,
+    artefactFound,
   ];
 }
 

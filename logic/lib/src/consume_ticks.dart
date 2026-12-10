@@ -1561,31 +1561,40 @@ void _rollSkillPets(
 }
 
 /// Everything that happens once a skill action completes whatever its
-/// outcome: item and potion charges are spent and, unless the action gave
-/// no rewards (a burnt cook), pets are rolled for.
+/// outcome: item and potion charges and the equipped consumable are spent
+/// and, unless the action gave no rewards (a burnt cook), pets are rolled
+/// for. [foundArtefact] is whether an excavation found an artefact.
 void _onActionCompleted(
   StateUpdateBuilder builder,
   SkillAction action,
   Random random, {
   ModifierProvider? modifiers,
   bool rewarded = true,
+  bool foundArtefact = false,
 }) {
   final successful = !builder.state.isStunned;
   builder
     ..consumeItemChargesForAction(action, successful: successful)
-    ..consumeSummonChargesForSkill(action, random, successful: successful);
-  final event = consumesOnTypeForSkill(action.skill);
-  if (event != null) {
-    builder.consumePotionCharge(
-      event,
+    ..consumeSummonChargesForSkill(action, random, successful: successful)
+    ..consumeConsumableForAction(
       action,
       random,
       successful: successful,
+      foundArtefact: foundArtefact,
       modifiers: modifiers,
     );
+  final event = consumesOnTypeForAction(action);
+  if (event != null) {
+    builder
+      ..consumePotionCharge(
+        event,
+        action,
+        random,
+        successful: successful,
+        modifiers: modifiers,
+      )
+      ..consumeBankItemsOn(event, random);
   }
-  final actionEvent = consumesOnTypeForAction(action);
-  if (actionEvent != null) builder.consumeBankItemsOn(actionEvent, random);
   if (rewarded) _rollSkillPets(builder, action, random);
 }
 
@@ -2043,10 +2052,14 @@ ForegroundResult _completeExcavationForeground(
   DigSite site,
   Random random,
 ) {
-  final canRepeat = completeExcavation(builder, site, random);
+  final (:allItemsAdded, :foundArtefact) = completeExcavation(
+    builder,
+    site,
+    random,
+  );
   _rollMarkDiscovery(builder, site, random);
-  _onActionCompleted(builder, site, random);
-  return _restartOrStop(builder, site, canRepeat, random);
+  _onActionCompleted(builder, site, random, foundArtefact: foundArtefact);
+  return _restartOrStop(builder, site, allItemsAdded, random);
 }
 
 ForegroundResult _completeHarvestingForeground(
@@ -2157,8 +2170,9 @@ bool completeHarvest(
 /// Completes one excavation of [site] (`Archaeology.actionRewards`,
 /// `consumeMapCharge`): picks one of the chosen tools at random, rolls for
 /// an artefact of its size, and spends a charge of the selected map unless
-/// it is preserved. Returns false if a found item did not fit in the bank.
-bool completeExcavation(
+/// it is preserved. Returns whether every found item fit in the bank and
+/// whether an artefact was found.
+({bool allItemsAdded, bool foundArtefact}) completeExcavation(
   StateUpdateBuilder builder,
   DigSite site,
   Random random,
@@ -2186,7 +2200,10 @@ bool completeExcavation(
   final table = site.artefactTable(size);
 
   var allItemsAdded = true;
-  if (table != null && random.nextDouble() * 100 < chance) {
+  // Melvor counts the find whenever the chance roll succeeds
+  // (Archaeology.actionRewards sets artifactFound).
+  final foundArtefact = table != null && random.nextDouble() * 100 < chance;
+  if (foundArtefact) {
     var stack = table.roll(registries.items, random);
     final paid = productBasedCurrency(modifiers, site, stack.item);
     if (paid != null) builder.addCurrency(paid.currency, paid.amount);
@@ -2253,7 +2270,7 @@ bool completeExcavation(
       ),
     );
   }
-  return allItemsAdded;
+  return (allItemsAdded: allItemsAdded, foundArtefact: foundArtefact);
 }
 
 /// Handles cooking completion with success/fail mechanics.

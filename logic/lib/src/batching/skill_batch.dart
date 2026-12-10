@@ -99,6 +99,7 @@ const batchedModifiers = {
   'potionChargePreservationChance',
   'potionCharges',
   'flatPotionCharges',
+  'consumablePreservationChance',
   // Interval.
   'skillInterval',
   'flatSkillInterval',
@@ -770,8 +771,8 @@ class _BatchPlan {
   }
 
   /// How many of [completions] can run before one changes the rates: a
-  /// skill, mastery or Summoning level, a mastery pool checkpoint, the potion
-  /// or a tablet running out.
+  /// skill, mastery or Summoning level, a mastery pool checkpoint, the
+  /// potion, a tablet or the equipped consumable running out.
   static int _beforeRateChanges(
     StateUpdateBuilder builder,
     SkillAction action,
@@ -856,6 +857,12 @@ class _BatchPlan {
       if (state.equipment.gearInSlot(slot) == null) continue;
       final count = state.equipment.summonCounts[slot] ?? 0;
       limit = min(limit, max(0, count ~/ 2 - 1));
+    }
+
+    // The consumable: each completion spends at most one.
+    if (builder.consumableFiresForAction(action)) {
+      final count = state.equipment.summonCounts[EquipmentSlot.consumable] ?? 0;
+      limit = min(limit, max(0, count - 1));
     }
     return limit;
   }
@@ -1046,8 +1053,14 @@ class _BatchPlan {
     builder
       ..addActionXp(action, xp, times: n)
       ..consumeSummonChargesForSkill(action, sampler.random, completions: n)
+      ..consumeConsumableForAction(
+        action,
+        sampler.random,
+        modifiers: modifiers,
+        completions: n,
+      )
       ..addActionTicks(action.id, ticks);
-    final potionEvent = consumesOnTypeForSkill(action.skill);
+    final potionEvent = consumesOnTypeForAction(action);
     if (potionEvent != null) {
       builder.consumePotionCharge(
         potionEvent,

@@ -186,9 +186,14 @@ void main() {
       refinements: refinements,
     );
 
-    GlobalState withMap(DigSiteMap map, {int gp = 0}) => GlobalState.test(
+    GlobalState withMap(
+      DigSiteMap map, {
+      int gp = 0,
+      Equipment equipment = const Equipment.empty(),
+    }) => GlobalState.test(
       aod,
       currencies: {Currency.gp: gp},
+      equipment: equipment,
       archaeology: ArchaeologyState(
         digSites: {
           oldVillageId: DigSiteState(maps: [map], selectedMapIndex: 0),
@@ -222,7 +227,10 @@ void main() {
     test('a refinement pays its slot and lowers an artefact value', () {
       final site = oldVillage();
       expect(withMap(map()).cannotRefineMapReason(site, 0), 'Need 1000 gp');
-      final refined = withMap(map(), gp: 1500).refineDigSiteMap(site, 0, 0);
+      final refined = withMap(
+        map(),
+        gp: 1500,
+      ).refineDigSiteMap(site, 0, 0, Random(0));
       expect(refined.currency(Currency.gp), 500);
       expect(mapOf(refined).refinements, [0]);
       expect(mapOf(refined).artefactValues[ArtefactSize.tiny], 64);
@@ -239,13 +247,31 @@ void main() {
       );
     });
 
+    test('a refinement spends equipped Dividers, which cut its cost', () {
+      // Dividers: mapRefinementCost -20, consumed on CartographyMapRefinement
+      // (Cartography.selectRefinementOnClick emits mapRefinement).
+      final dividers = aod.items.byId(const MelvorId('melvorAoD:Dividers'));
+      final (equipment, _) = const Equipment.empty().equipStackedItem(
+        dividers,
+        EquipmentSlot.consumable,
+        3,
+      );
+      final refined = withMap(
+        map(),
+        gp: 1000,
+        equipment: equipment,
+      ).refineDigSiteMap(oldVillage(), 0, 0, Random(0));
+      expect(refined.currency(Currency.gp), 200);
+      expect(refined.equipment.stackCountInSlot(EquipmentSlot.consumable), 2);
+    });
+
     test('a charges refinement adds them at once', () {
       final site = oldVillage();
       final state = withMap(
         map(upgradeActions: 5760, refinements: [0, 0, 0]),
         gp: 5000000,
       );
-      final refined = state.refineDigSiteMap(site, 0, 0);
+      final refined = state.refineDigSiteMap(site, 0, 0, Random(0));
       expect(mapOf(refined).charges, 3000 + 2500);
       expect(refined.currency(Currency.gp), 0);
     });
