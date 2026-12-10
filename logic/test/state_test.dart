@@ -2770,11 +2770,11 @@ void main() {
         final state = GlobalState.test(testRegistries);
         expect(
           () => state.startAction(teak, random: Random(0)),
-          throwsA(isA<StateError>()),
+          throwsA(isA<ActionLockedException>()),
         );
         expect(
           () => state.startActionDeterministic(teak),
-          throwsA(isA<StateError>()),
+          throwsA(isA<ActionLockedException>()),
         );
       });
 
@@ -2786,7 +2786,7 @@ void main() {
             teak,
             random: Random(0),
           ),
-          throwsA(isA<StateError>()),
+          throwsA(isA<ActionLockedException>()),
         );
       });
 

@@ -346,6 +346,7 @@ class _Node {
     required this.interactions,
     required this.parentId,
     required this.stepFromParent,
+    this.prerequisiteSteps = const [],
     this.expectedDeaths = 0,
   });
 
@@ -363,6 +364,10 @@ class _Node {
 
   /// The step taken from parent to reach this node.
   final PlanStep? stepFromParent;
+
+  /// Steps run before [stepFromParent], in order: the prerequisite macros
+  /// planned with it.
+  final List<PlanStep> prerequisiteSteps;
 
   /// Expected number of deaths to reach this node (from planning model).
   final int expectedDeaths;
@@ -823,6 +828,13 @@ MacroPlanOutcome _planMacro(
   // and switch to expanding the prerequisite.
   final parentStack = <MacroCandidate>[];
 
+  // Skill-training prerequisites planned on the way, in order. The plan
+  // runs each as its own step before the macro, since the macro's
+  // execution can't do their work: its producer stays locked until the
+  // level is trained. Stock prerequisites need no step of their own; the
+  // macro's produce phase makes that stock as it runs.
+  final prerequisites = <MacroPlanResult>[];
+
   // Iteratively resolve prerequisites until we get a final outcome
   while (depth < _maxPrerequisiteDepth) {
     final context = MacroPlanContext(
@@ -897,8 +909,9 @@ MacroPlanOutcome _planMacro(
             deaths: accumulatedDeaths,
             triggeringCondition: result.triggeringCondition,
             macro: result.macro,
-          ));
+          ), prerequisites: prerequisites);
         }
+        if (result.macro is TrainSkillUntil) prerequisites.add(result);
         // Pop parent and continue planning with updated state
         currentMacro = parentStack.removeLast();
         depth++;
@@ -1004,9 +1017,11 @@ SolverSuccess? _expandMacroEdges(
     // Note: MacroNeedsPrerequisite and MacroNeedsBoundary are handled
     // internally by _expandMacro, so we shouldn't see them here.
     final MacroPlanResult expansionResult;
+    final List<MacroPlanResult> expansionPrerequisites;
     switch (expansionOutcome) {
-      case MacroPlanned(:final result):
+      case MacroPlanned(:final result, :final prerequisites):
         expansionResult = result;
+        expansionPrerequisites = prerequisites;
       case MacroAlreadySatisfied():
       case MacroNeedsPrerequisite():
       case MacroNeedsBoundary():
@@ -1022,6 +1037,10 @@ SolverSuccess? _expandMacroEdges(
       );
     }
 
+    final prerequisiteTicks = expansionPrerequisites.fold<int>(
+      0,
+      (sum, prerequisite) => sum + prerequisite.ticksElapsed,
+    );
     final newState = expansionResult.state;
     final newDeaths = node.expectedDeaths + expansionResult.deaths;
     final newTicks = node.ticks + expansionResult.ticksElapsed;
@@ -1059,9 +1078,17 @@ SolverSuccess? _expandMacroEdges(
         interactions: node.interactions,
         expectedDeaths: newDeaths,
         parentId: nodeId,
+        prerequisiteSteps: [
+          for (final prerequisite in expansionPrerequisites)
+            MacroStep(
+              prerequisite.macro,
+              prerequisite.ticksElapsed,
+              prerequisite.waitFor,
+            ),
+        ],
         stepFromParent: MacroStep(
           expansionResult.macro,
-          expansionResult.ticksElapsed,
+          expansionResult.ticksElapsed - prerequisiteTicks,
           expansionResult.waitFor,
         ),
       );
@@ -1513,7 +1540,10 @@ Plan _reconstructPlan(
       break;
     }
 
-    steps.add(step);
+    // Steps are collected goal-first and reversed below.
+    steps
+      ..add(step)
+      ..addAll(node.prerequisiteSteps.reversed);
 
     final parentId = node.parentId;
     if (parentId == null) {

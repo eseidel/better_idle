@@ -22,10 +22,16 @@ void main() {
     oakLogs = testItems.byName('Oak Logs');
   });
 
+  /// Woodcutting high enough to cut Oak.
+  final oakLevel = {
+    Skill.woodcutting: SkillState(xp: startXpForLevel(10), masteryPoolXp: 0),
+  };
+
   /// Creates a state with the Multi_Tree shop purchase.
   GlobalState stateWithMultiTree() {
     return GlobalState.test(
       testRegistries,
+      skillStates: oakLevel,
       shop: const ShopState.empty().withPurchase(
         MelvorId.fromJson('melvorD:Multi_Tree'),
       ),
@@ -170,7 +176,7 @@ void main() {
 
     test('without Multi_Tree purchase, second tree starts alone', () {
       final random = Random(0);
-      var state = GlobalState.empty(testRegistries);
+      var state = GlobalState.test(testRegistries, skillStates: oakLevel);
 
       // Start normal tree first
       state = state.startAction(normalTree, random: random);

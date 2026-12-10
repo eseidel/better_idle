@@ -2476,11 +2476,11 @@ class GlobalState {
     }
   }
 
-  /// Throws if [action]'s levels or realm lock it.
+  /// Throws [ActionLockedException] if [action]'s levels or realm lock it.
   void _requireLevelRequirements(Masterable action) {
     final reason = unmetLevelRequirement(action);
     if (reason != null) {
-      throw StateError('Cannot start ${action.name}: $reason');
+      throw ActionLockedException('Cannot start ${action.name}: $reason');
     }
   }
 
@@ -6576,4 +6576,16 @@ ItemStack? rollMasteryToken(
   final flatBonus = modifiers.flatMasteryTokens;
   if (flatBonus <= 0) return token;
   return ItemStack(token.item, count: token.count + flatBonus);
+}
+
+/// Thrown when starting an action its levels or realm lock (see
+/// [GlobalState.unmetLevelRequirement]). An [Exception], like running out
+/// of inputs, so callers that plan ahead (the solver) can replan from it.
+class ActionLockedException implements Exception {
+  const ActionLockedException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }

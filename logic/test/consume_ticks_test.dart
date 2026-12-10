@@ -160,7 +160,15 @@ void main() {
     });
 
     test('consuming ticks works with different activity (Oak Tree)', () {
-      var state = GlobalState.empty(testRegistries);
+      var state = GlobalState.test(
+        testRegistries,
+        skillStates: {
+          Skill.woodcutting: SkillState(
+            xp: startXpForLevel(oakTree.unlockLevel),
+            masteryPoolXp: 0,
+          ),
+        },
+      );
       final random = Random(0);
       // Start action
       state = state.startAction(oakTree, random: random);
@@ -182,7 +190,10 @@ void main() {
       expect(items.first.count, 2);
 
       // Verify 2x XP (15 * 2 = 30)
-      expect(state.skillState(oakTree.skill).xp, oakTree.xp * 2);
+      expect(
+        state.skillState(oakTree.skill).xp,
+        startXpForLevel(oakTree.unlockLevel) + oakTree.xp * 2,
+      );
     });
 
     test('consuming ticks with no active activity does nothing', () {

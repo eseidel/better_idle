@@ -25,7 +25,14 @@ void main() {
     String? selected,
     Map<Skill, SkillState> skillStates = const {},
   }) {
-    var state = GlobalState.test(testRegistries, skillStates: skillStates);
+    // High enough for every spell, so only the spell's costs are tested.
+    var state = GlobalState.test(
+      testRegistries,
+      skillStates: {
+        Skill.altMagic: SkillState(xp: startXpForLevel(120), masteryPoolXp: 0),
+        ...skillStates,
+      },
+    );
     if (selected != null) {
       state = state.selectAltMagicItem(spell, MelvorId(selected));
     }
@@ -175,7 +182,8 @@ void main() {
       expect(state.cannotStartReason(transmutation), isNull);
       final after = cast(state, transmutation, roll: 0.99);
       expect(
-        after.skillState(Skill.altMagic).xp,
+        after.skillState(Skill.altMagic).xp -
+            state.skillState(Skill.altMagic).xp,
         (transmutation.xp + onyx.sellsFor * 0.03).round(),
       );
       expect(count(after, 'melvorTotH:Onyx'), 9);

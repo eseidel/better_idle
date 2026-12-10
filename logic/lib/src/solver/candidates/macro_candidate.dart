@@ -382,14 +382,17 @@ class TrainSkillUntil extends MacroCandidate {
 
   @override
   StepResult execute(MacroExecuteContext context) {
-    // Use the action that was determined during planning
-    final actionToUse =
-        actionId ??
-        findBestActionForSkill(
-          context.state,
-          skill,
-          ReachSkillLevelGoal(skill, 99),
-        );
+    // Use the action that was determined during planning, unless execution
+    // is behind the plan and its level isn't reached yet; any action of the
+    // skill trains it.
+    final planned = actionId;
+    final actionToUse = planned != null && _isUnlocked(context.state, planned)
+        ? planned
+        : findBestActionForSkill(
+            context.state,
+            skill,
+            ReachSkillLevelGoal(skill, 99),
+          );
 
     // Switch to action if needed
     var state = context.state;
@@ -1796,9 +1799,20 @@ sealed class MacroPlanOutcome {
 }
 
 /// Macro planned successfully to a future state.
+/// Whether the player's levels allow [actionId] (actions without level
+/// requirements always are).
+bool _isUnlocked(GlobalState state, ActionId actionId) {
+  final action = state.registries.actionById(actionId);
+  return action is! SkillAction || state.meetsLevelRequirements(action);
+}
+
 class MacroPlanned extends MacroPlanOutcome {
-  const MacroPlanned(this.result);
+  const MacroPlanned(this.result, {this.prerequisites = const []});
   final MacroPlanResult result;
+
+  /// Prerequisite macros planned before [result]'s macro, in order. Their
+  /// ticks and deaths are included in [result]'s.
+  final List<MacroPlanResult> prerequisites;
 }
 
 /// Macro is already satisfied - no planning needed (legitimate no-op).

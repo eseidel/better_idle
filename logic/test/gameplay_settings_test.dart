@@ -61,6 +61,7 @@ void main() {
   group('continueThievingOnStun', () {
     const skills = {
       Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+      Skill.thieving: SkillState(xp: 13034431, masteryPoolXp: 0),
     };
 
     GlobalState thievingKing({required bool keepGoing}) {
