@@ -319,13 +319,14 @@ class PlayerCombatStats extends Stats {
     switch (attackStyle.combatType) {
       case CombatType.melee:
         accuracyLevel = attackLevel;
-        // Equipment accuracy bonuses (stab, slash, block attacks)
-        // TODO(eseidel): Summing all bonuses here is wrong!
-        // https://wiki.melvoridle.com/w/Combat#Accuracy_Rating
-        accuracyBonus =
-            bonuses.flatStabAttackBonus +
-            bonuses.flatSlashAttackBonus +
-            bonuses.flatBlockAttackBonus;
+        // Only the bonus for the melee style in use counts
+        // (Player.getAccuracyValues).
+        accuracyBonus = switch (attackStyle) {
+          AttackStyle.slash => bonuses.flatSlashAttackBonus,
+          AttackStyle.block => bonuses.flatBlockAttackBonus,
+          AttackStyle.stab => bonuses.flatStabAttackBonus,
+          _ => throw StateError('$attackStyle is not a melee style'),
+        };
         accuracyModifier = bonuses.meleeAccuracyRating;
       case CombatType.ranged:
         // Accurate style gives +3 effective level for accuracy
