@@ -146,4 +146,22 @@ void main() {
     await t.tap(find.byTooltip('Find me'));
     expect(uiPreferences.getString('worldMapView:${melvorId.toJson()}'), saved);
   });
+
+  testScreen('remembers the selected hex', (t) async {
+    final registries = await aod(t);
+    await t.pump(tab, player(registries));
+    await tapHex(t, const HexCoord(14, 10));
+    expect(find.text('Land (14, 10)'), findsOneWidget);
+
+    await t.pump(const Scaffold(body: SizedBox()), player(registries));
+    await t.pump(tab, player(registries));
+    expect(find.text('Land (14, 10)'), findsOneWidget);
+
+    // Tapping it again clears the selection, and that is remembered too.
+    await tapHex(t, const HexCoord(14, 10));
+    expect(find.text('Land (14, 10)'), findsNothing);
+    await t.pump(const Scaffold(body: SizedBox()), player(registries));
+    await t.pump(tab, player(registries));
+    expect(find.text('Land (14, 10)'), findsNothing);
+  });
 }

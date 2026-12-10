@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
 import 'package:ui/src/widgets/requirements.dart';
@@ -21,7 +22,28 @@ class WorldMapTab extends StatefulWidget {
 
 class _WorldMapTabState extends State<WorldMapTab> {
   final GlobalKey<WorldMapViewState> _mapKey = GlobalKey();
-  HexCoord? _selected;
+
+  /// The selected hex on each map is remembered, so its panel is still open
+  /// after a trip to the bank.
+  static String _selectedKey(WorldMap map) =>
+      'worldMapSelected.${map.id.toJson()}';
+
+  HexCoord? _selectedOn(WorldMap map) {
+    final saved = uiPreferences.getString(_selectedKey(map))?.split(',');
+    if (saved == null || saved.length != 2) return null;
+    final (q, r) = (int.tryParse(saved[0]), int.tryParse(saved[1]));
+    return q == null || r == null ? null : HexCoord(q, r);
+  }
+
+  void _toggleSelected(WorldMap map, HexCoord coord) {
+    final next = coord == _selectedOn(map) ? null : coord;
+    setState(
+      () => uiPreferences.setString(
+        _selectedKey(map),
+        next == null ? '' : '${next.q},${next.r}',
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +53,8 @@ class _WorldMapTabState extends State<WorldMapTab> {
     final progress = state.worldMapProgress(map);
     final survey = state.registries.cartography.survey!;
     final surveying = state.isActionActive(survey);
-    final selected = _selected == null ? null : map.hexAt(_selected!);
+    final selectedCoord = _selectedOn(map);
+    final selected = selectedCoord == null ? null : map.hexAt(selectedCoord);
 
     return Column(
       children: [
@@ -49,9 +72,7 @@ class _WorldMapTabState extends State<WorldMapTab> {
                     surveying: surveying ? state.nextSurveyHex(progress) : null,
                   ),
                   selected: selected,
-                  onTapHex: (hex) => setState(
-                    () => _selected = hex.coord == _selected ? null : hex.coord,
-                  ),
+                  onTapHex: (hex) => _toggleSelected(map, hex.coord),
                 ),
               ),
               Positioned(

@@ -149,6 +149,27 @@ void main() {
     expect(t.store.state.archaeology.donatedArtefacts, contains(generic));
   });
 
+  testScreen('the museum remembers which collections are open', (t) async {
+    final registries = await aod(t);
+    await t.pumpRoute('/archaeology', player(registries));
+    await t.tap(find.text('Museum'));
+    final site = registries.archaeology.digSites.first;
+    final artefact = registries.items.byId(site.artefactIds.first);
+    bool showsArtefact() => find
+        .byWidgetPredicate((w) => w is Tooltip && w.message == artefact.name)
+        .evaluate()
+        .isNotEmpty;
+    expect(showsArtefact(), isFalse);
+
+    await t.tap(find.text(site.name).last);
+    expect(showsArtefact(), isTrue);
+
+    await t.goTo('/bank');
+    await t.goTo('/archaeology');
+    await t.tap(find.text('Museum'));
+    expect(showsArtefact(), isTrue);
+  });
+
   testScreen('Cartography makes paper from logs', (t) async {
     final registries = await aod(t);
     final logs = registries.items.byName('Normal Logs');
