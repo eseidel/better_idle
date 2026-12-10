@@ -1782,8 +1782,9 @@ TownshipRegistry parseTownship(List<SkillDataEntry>? allEntries) {
 DropTable? parseRandomGems(List<Map<String, dynamic>> dataFiles) =>
     parseDropTable(dataFiles, 'randomGems');
 
-/// Parses the global gem-style drop table [key] (`randomGems`,
-/// `randomSuperiorGems`), or null when no loaded package has one.
+/// Parses the global random item table [key] (`randomGems`,
+/// `randomSuperiorGems`, `randomAbyssalGems`, `randomFragments`,
+/// `randomFiremakingOils`), or null when no loaded package has one.
 DropTable? parseDropTable(List<Map<String, dynamic>> dataFiles, String key) {
   for (final json in dataFiles) {
     final data = json['data'] as Map<String, dynamic>?;
@@ -2002,6 +2003,9 @@ DropsRegistry buildDropsRegistry(
     randomGems: randomGems,
     randomSuperiorGems: superiorGems,
     randomJewelry: randomJewelry,
+    randomAbyssalGems: parseDropTable(dataFiles, 'randomAbyssalGems'),
+    randomFragments: parseDropTable(dataFiles, 'randomFragments'),
+    randomFiremakingOils: parseDropTable(dataFiles, 'randomFiremakingOils'),
     fishingJunk: fishingJunk,
     fishingSpecialByRealm: fishingSpecial,
     modifierItems: ModifierItemScopes.fromData(dataFiles),
