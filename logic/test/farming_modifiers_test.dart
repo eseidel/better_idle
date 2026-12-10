@@ -113,6 +113,10 @@ void main() {
     Item ring(String name, num value) => Item(
       id: MelvorId('test:${name}_ring'),
       name: '$name ring',
+      itemType: 'Equipment',
+      sellsFor: 1,
+      validSlots: const [EquipmentSlot.ring],
+      modifiers: ModifierDataSet([
         ModifierData(
           name: name,
           entries: [ModifierEntry(value: value)],
@@ -146,6 +150,10 @@ void main() {
     Item ring(Map<String, num> modifiers) => Item(
       id: const MelvorId('test:seed_ring'),
       name: 'Seed ring',
+      itemType: 'Equipment',
+      sellsFor: 1,
+      validSlots: const [EquipmentSlot.ring],
+      modifiers: ModifierDataSet([
         for (final entry in modifiers.entries)
           ModifierData(
             name: entry.key,
