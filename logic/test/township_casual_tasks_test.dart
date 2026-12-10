@@ -318,6 +318,46 @@ void main() {
       expect(claimed.township.completedMainTasks, isEmpty);
       expect(changes.currenciesGained[Currency.gp], 35);
     });
+
+    // TownshipCasualTasks.giveTaskRewards grants XP through Rewards.addXP,
+    // so Skill.modifyXP applies Township's XP modifiers.
+    test("Township's XP modifiers apply to the XP reward", () {
+      var state = _state(
+        activeCasualTasks: [_logsTaskId],
+        equipment: ringWithModifier('nonCombatSkillXP', 50),
+      );
+      state = state.copyWith(
+        inventory: state.inventory.adding(ItemStack(_logs, count: 15)),
+      );
+      final (claimed, changes) = state.claimTaskRewardWithChanges(_logsTaskId);
+      expect(claimed.skillState(Skill.town).xp, closeTo(10.5, 1e-9));
+      expect(changes.skillXpChanges.counts[Skill.town], 10);
+    });
+
+    // Skill.getXPModifier: skillXP scoped to Township plus
+    // nonCombatSkillXP, which the hourly update's XP gets.
+    test("the hourly update's XP modifier is Township's", () {
+      final ring = ringWithModifiers([
+        ModifierData(
+          name: 'skillXP',
+          entries: [
+            ModifierEntry(
+              value: 10,
+              scope: ModifierScope(skillId: Skill.town.id),
+            ),
+            ModifierEntry(
+              value: 40,
+              scope: ModifierScope(skillId: Skill.mining.id),
+            ),
+          ],
+        ),
+        const ModifierData(
+          name: 'nonCombatSkillXP',
+          entries: [ModifierEntry(value: 5)],
+        ),
+      ]);
+      expect(_state(equipment: ring).townshipModifiers.xpPercent, 15);
+    });
   });
 
   group('skipping casual tasks', () {

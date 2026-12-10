@@ -5075,6 +5075,7 @@ class GlobalState {
           modifiers.townshipRepairCost +
           township.buildingModifier('townshipRepairCost'),
       buildingCostPercent: modifiers.townshipBuildingCost,
+      xpPercent: skillXpModifierPercent(modifiers, Skill.town),
       resourceProductionPercent: {
         for (final resource in registries.township.resources)
           if (_townshipResourceProduction(modifiers, resource.id)
@@ -5465,14 +5466,33 @@ class GlobalState {
       }
     }
 
-    // Grant rewards
-    final rewards = taskRewards(task);
-    for (final reward in rewards) {
+    // Grant rewards. Skill XP goes through Rewards.addXP, so the skill's
+    // XP modifiers apply (Skill.modifyXP); the toast shows the whole XP
+    // given.
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    double xpFor(TaskReward reward) => modifiedSkillXp(
+      Skill.fromId(reward.id),
+      reward.quantity.toDouble(),
+      modifiers,
+    );
+    final granted = taskRewards(task);
+    final shown = [
+      for (final reward in granted)
+        if (reward.type == TaskRewardType.skillXP)
+          TaskReward(
+            type: reward.type,
+            id: reward.id,
+            quantity: xpFor(reward).floor(),
+          )
+        else
+          reward,
+    ];
+    for (final reward in granted) {
       switch (reward.type) {
         case TaskRewardType.skillXP:
-          // Map skill ID to Skill enum
-          final skill = Skill.fromId(reward.id);
-          state = state.addSkillXp(skill, reward.quantity);
+          state = state.addSkillXp(Skill.fromId(reward.id), xpFor(reward));
         case TaskRewardType.currency:
           final currency = Currency.fromIdString(reward.id.fullId);
           state = state.addCurrency(currency, reward.quantity);
@@ -5502,7 +5522,7 @@ class GlobalState {
     final newState = state.copyWith(township: newTownship);
 
     // Get changes for the UI to display
-    final changes = TaskReward.toChanges(rewards, registries.items);
+    final changes = TaskReward.toChanges(shown, registries.items);
 
     return (newState, changes);
   }

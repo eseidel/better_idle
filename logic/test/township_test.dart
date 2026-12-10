@@ -1819,6 +1819,22 @@ void main() {
       // (computeTownPopulation). At full health each gives 1 XP
       // (Township.baseXPRate).
       expect(result.xpGained, 15);
+
+      // Township.tick grants it through this.addXP, so Skill.modifyXP
+      // applies Township's XP modifiers; the planner's estimate agrees.
+      const modifiers = TownshipModifiers(xpPercent: 20);
+      final boosted = processTownUpdate(
+        state,
+        registry,
+        Random(42),
+        townshipLevel: 1,
+        modifiers: modifiers,
+      );
+      expect(boosted.xpGained, closeTo(18, 1e-9));
+      expect(
+        townshipIncomePerUpdate(state, registry, modifiers: modifiers).xp,
+        boosted.xpGained,
+      );
     });
 
     test('health does not decrease below level 15', () {
