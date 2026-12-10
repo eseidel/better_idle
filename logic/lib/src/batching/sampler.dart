@@ -73,8 +73,9 @@ class Sampler {
   /// succeed with probability [p]: `Geometric(p)` on {0, 1, 2, ...}.
   ///
   /// With [p] zero it never succeeds and the result is [cap]. The result is
-  /// at most [cap] (by default the largest int a double holds exactly).
-  int geometric(double p, {int cap = 1 << 52}) {
+  /// at most [cap] (by default 2^52, which a double holds exactly; written
+  /// out because dart2js shifts in 32 bits, where `1 << 52` is 0).
+  int geometric(double p, {int cap = 4503599627370496}) {
     if (p >= 1) return 0;
     if (p <= 0) return cap;
     // 1 - nextDouble() is in (0, 1], so the log is finite.

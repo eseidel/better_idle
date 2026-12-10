@@ -126,6 +126,9 @@ void main() {
       final sampler = Sampler(Random(1));
       expect(sampler.geometric(1), 0);
       expect(sampler.geometric(0, cap: 99), 99);
+      // The default cap is 2^52 on every platform (not `1 << 52`, which
+      // is 0 under dart2js).
+      expect(sampler.geometric(0), 4503599627370496);
       expect(sampler.geometric(1e-12, cap: 10), lessThanOrEqualTo(10));
     });
   });
