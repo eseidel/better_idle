@@ -21,7 +21,8 @@ class WorldMapTab extends StatefulWidget {
 }
 
 class _WorldMapTabState extends State<WorldMapTab> {
-  final GlobalKey<WorldMapViewState> _mapKey = GlobalKey();
+  /// One view per map: each keeps its own bounds and saved position.
+  final Map<MelvorId, GlobalKey<WorldMapViewState>> _mapKeys = {};
 
   /// The selected hex on each map is remembered, so its panel is still open
   /// after a trip to the bank.
@@ -35,15 +36,15 @@ class _WorldMapTabState extends State<WorldMapTab> {
     return q == null || r == null ? null : HexCoord(q, r);
   }
 
-  void _toggleSelected(WorldMap map, HexCoord coord) {
-    final next = coord == _selectedOn(map) ? null : coord;
-    setState(
-      () => uiPreferences.setString(
-        _selectedKey(map),
-        next == null ? '' : '${next.q},${next.r}',
-      ),
-    );
-  }
+  void _setSelected(WorldMap map, HexCoord? coord) => setState(
+    () => uiPreferences.setString(
+      _selectedKey(map),
+      coord == null ? '' : '${coord.q},${coord.r}',
+    ),
+  );
+
+  void _toggleSelected(WorldMap map, HexCoord coord) =>
+      _setSelected(map, coord == _selectedOn(map) ? null : coord);
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +56,7 @@ class _WorldMapTabState extends State<WorldMapTab> {
     final surveying = state.isActionActive(survey);
     final selectedCoord = _selectedOn(map);
     final selected = selectedCoord == null ? null : map.hexAt(selectedCoord);
+    final mapKey = _mapKeys.putIfAbsent(map.id, GlobalKey.new);
 
     return Column(
       children: [
@@ -63,7 +65,7 @@ class _WorldMapTabState extends State<WorldMapTab> {
             children: [
               Positioned.fill(
                 child: WorldMapView(
-                  key: _mapKey,
+                  key: mapKey,
                   picture: WorldMapPicture(
                     progress: progress,
                     sightRange: state.sightRange,
@@ -82,7 +84,7 @@ class _WorldMapTabState extends State<WorldMapTab> {
                   tooltip: 'Find me',
                   icon: const Icon(Icons.my_location),
                   onPressed: () =>
-                      _mapKey.currentState?.centerOn(progress.position),
+                      mapKey.currentState?.centerOn(progress.position),
                 ),
               ),
             ],
@@ -95,7 +97,14 @@ class _WorldMapTabState extends State<WorldMapTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (selected != null) ...[
-                _HexDetails(progress: progress, hex: selected),
+                _HexDetails(
+                  progress: progress,
+                  hex: selected,
+                  onUsedPortal: (journey) {
+                    _setSelected(map, null);
+                    _showJourney(context, journey);
+                  },
+                ),
                 const SizedBox(height: 8),
               ],
               _SurveyControl(survey: survey, surveying: surveying),
@@ -185,10 +194,18 @@ class _SurveyControl extends StatelessWidget {
 
 /// The selected hex: what is known of it and what can be done there.
 class _HexDetails extends StatelessWidget {
-  const _HexDetails({required this.progress, required this.hex});
+  const _HexDetails({
+    required this.progress,
+    required this.hex,
+    required this.onUsedPortal,
+  });
 
   final WorldMapProgress progress;
   final MapHex hex;
+
+  /// Called after a portal takes the player to another map, where this
+  /// hex means nothing.
+  final void Function(Journey journey) onUsedPortal;
 
   @override
   Widget build(BuildContext context) {
@@ -216,6 +233,10 @@ class _HexDetails extends StatelessWidget {
     final here = hex.coord == progress.position;
     final travelReason = state.cannotTravelReason(progress, hex);
     final path = here ? null : state.travelPath(progress, hex);
+    final portalDestination =
+        poi == null || state.cannotUsePortalReason(map, poi) != null
+        ? null
+        : state.registries.cartography.worldMapById(poi.destinationMapId!);
     final discoverReason = poi == null || !here
         ? null
         : state.cannotDiscoverReason(progress, poi);
@@ -282,6 +303,17 @@ class _HexDetails extends StatelessWidget {
                   state,
                 ),
             ],
+            if (poi != null && portalDestination != null)
+              FilledButton(
+                onPressed: () => context.dispatch(
+                  UsePortalAction(
+                    map: map,
+                    portal: poi,
+                    onJourney: onUsedPortal,
+                  ),
+                ),
+                child: Text('Go to ${portalDestination.name}'),
+              ),
             if (poi != null && here && !discovered)
               FilledButton(
                 onPressed: discoverReason == null

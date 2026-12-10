@@ -126,6 +126,33 @@ void main() {
     expect(find.textContaining('While here: '), findsOneWidget);
   });
 
+  testScreen('a discovered portal takes the player to Lemvor', (t) async {
+    final registries = await aod(t);
+    final map = registries.cartography.worldMapById(melvorId)!;
+    final portal = map.poiById(const MelvorId('melvorAoD:LemvorPortal'))!;
+    final hex = map.hexAt(portal.coord)!;
+    final store = await t.pump(
+      tab,
+      GlobalState.test(
+        registries,
+        cartography: CartographyState(
+          maps: {
+            melvorId: WorldMapState(
+              position: portal.coord,
+              surveyXp: {hex.index: surveyXpForLevel[hex.maxSurveyLevel]},
+              discoveredPoints: {portal.id},
+            ),
+          },
+        ),
+      ),
+    );
+    await t.tester.tapAt(t.tester.getCenter(find.byType(WorldMapView)));
+    await t.settle();
+    await t.tap(find.widgetWithText(FilledButton, 'Go to Lemvor'));
+    expect(store.state.activeWorldMap?.id, const MelvorId('melvorAoD:Lemvor'));
+    expect(find.text('You discovered Portal to Melvor.'), findsOneWidget);
+  });
+
   testScreen('remembers where the map was looking', (t) async {
     final registries = await aod(t);
     await t.pump(tab, player(registries));
