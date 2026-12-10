@@ -25,6 +25,16 @@ void main() {
     pigMonkey = synergyWithModifier('flatCraftingDragonhideCost');
   });
 
+  test('every recipe takes Crafting.baseInterval, 3 seconds', () {
+    for (final action in testRegistries.crafting.actions) {
+      expect(
+        action.minDuration,
+        const Duration(seconds: 3),
+        reason: action.name,
+      );
+    }
+  });
+
   Inventory inventoryFor(Map<MelvorId, int> inputs) =>
       Inventory.fromItems(testItems, [
         for (final entry in inputs.entries)

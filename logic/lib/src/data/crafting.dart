@@ -8,7 +8,8 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
 
-const _craftingDuration = Duration(seconds: 2);
+/// Crafting's base interval (`Crafting.baseInterval`, 3000ms).
+const _craftingDuration = Duration(seconds: 3);
 
 /// A crafting category parsed from Melvor data.
 @immutable
