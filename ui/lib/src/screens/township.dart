@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
+import 'package:ui/src/widgets/requirements.dart' show describeRequirement;
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -36,11 +37,9 @@ class TownshipPage extends StatefulWidget {
 
 class _TownshipPageState extends State<TownshipPage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabController = createRememberedTabController(
-    vsync: this,
-    length: 3,
-    preferenceKey: 'townshipTab',
-  );
+  // Created up front, not lazily: before a deity is chosen no tab reads
+  // it, and creating it first in dispose reads preferences too late.
+  late final TabController _tabController;
   final _collapsed = CollapsedSections(preferenceKey: 'townshipCollapsed');
   _BuildingFilter _buildingFilter =
       uiPreferences.getEnum(
@@ -48,6 +47,16 @@ class _TownshipPageState extends State<TownshipPage>
         _BuildingFilter.values,
       ) ??
       _BuildingFilter.all;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = createRememberedTabController(
+      vsync: this,
+      length: 3,
+      preferenceKey: 'townshipTab',
+    );
+  }
 
   @override
   void dispose() {
@@ -690,9 +699,16 @@ class TownshipViewModel {
     return id == null ? null : township.registry.deityById(id)?.name;
   }
 
-  /// Why the town can't worship [deityId] now, or null if it can.
-  String? cannotSelectWorshipReason(MelvorId deityId) =>
-      _state.cannotSelectWorshipReason(deityId);
+  /// Why the town can't worship [deityId] now, or null if it can. A
+  /// locked deity names what unlocks it.
+  String? cannotSelectWorshipReason(MelvorId deityId) {
+    final unmet = _state.unmetDeityRequirements(deityId);
+    if (unmet.isNotEmpty) {
+      return 'Locked: '
+          '${unmet.map((r) => describeRequirement(r, registries)).join(', ')}';
+    }
+    return _state.cannotSelectWorshipReason(deityId);
+  }
 
   String? get seasonMedia => township.season?.media;
 
@@ -815,6 +831,7 @@ class _DeitySelectionView extends StatelessWidget {
               deity: deity,
               registry: viewModel.township.registry,
               modifierMetadata: viewModel.registries.modifierMetadata,
+              lockReason: viewModel.cannotSelectWorshipReason(deity.id),
             ),
           ),
       ],
@@ -827,11 +844,15 @@ class _DeityCard extends StatelessWidget {
     required this.deity,
     required this.registry,
     required this.modifierMetadata,
+    required this.lockReason,
   });
 
   final TownshipDeity deity;
   final TownshipRegistry registry;
   final ModifierMetadataRegistry modifierMetadata;
+
+  /// Why this deity can't be chosen yet, or null if it can.
+  final String? lockReason;
 
   @override
   Widget build(BuildContext context) {
@@ -843,7 +864,7 @@ class _DeityCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
-        onTap: () => _selectDeity(context),
+        onTap: lockReason == null ? () => _selectDeity(context) : null,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -871,8 +892,11 @@ class _DeityCard extends StatelessWidget {
               ],
               const SizedBox(height: 8),
               Text(
-                'Tap to select this deity and begin your township.',
-                style: theme.textTheme.bodySmall,
+                lockReason ??
+                    'Tap to select this deity and begin your township.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: lockReason == null ? null : theme.colorScheme.error,
+                ),
               ),
             ],
           ),

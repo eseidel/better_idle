@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -34,5 +35,23 @@ void main() {
 
     await t.tap(find.text('Glacia'));
     expect(t.store.state.township.worshipId, _aeris);
+  });
+
+  testScreen('a locked deity names what unlocks it', (t) async {
+    await t.pumpRoute(
+      '/township',
+      GlobalState.test(
+        t.registries,
+        township: TownshipState(registry: t.registries.township),
+      ),
+    );
+    // Bane needs Impending Darkness (melvorFull.json); it is last.
+    await t.tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await t.tester.pump();
+    final reason = find.text('Locked: Complete Impending Darkness Event once');
+    expect(reason, findsOneWidget);
+    await t.tap(find.text('Bane'));
+    expect(t.store.state.township.worshipId, isNull);
+    expect(find.text('Select Bane?'), findsNothing);
   });
 }
