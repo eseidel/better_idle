@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
@@ -551,6 +552,37 @@ void main() {
       expect(cookingInterval(standingAt(ruins)), -100);
       expect(cookingInterval(standingAt(ruins, pets: {carthuluPetId})), -200);
       expect(cookingInterval(standingAt(const HexCoord(14, 10))), 0);
+    });
+
+    test("Molten Peak's chance to Burn applies while the player stays, "
+        'doubled with Carthulu', () {
+      // Molten Peak's activeStats.combatEffects: a 5% Burn after each
+      // attack. Cartography.addProvidedStats adds them with Carthulu's
+      // multiplier, which EffectApplicator.clone puts on the chance.
+      const moltenPeak = HexCoord(12, 5);
+      final poi = melvor().poiAt(moltenPeak)!;
+      expect(poi.id, const MelvorId('melvorAoD:MoltenPeak'));
+      final burn = poi.activeCombatEffects.single;
+      expect(
+        burn.selection,
+        isA<SingleEffect>().having(
+          (s) => s.effectId,
+          'effectId',
+          const MelvorId('melvorD:Burn'),
+        ),
+      );
+      expect(burn.appliesWhen, ApplicatorTrigger.postAttack);
+
+      List<num> burnChances(GlobalState state) => [
+        for (final merged in state.modifierTable.applicators)
+          if (merged.applicator.selection case SingleEffect(
+            :final effectId,
+          ) when effectId == const MelvorId('melvorD:Burn'))
+            for (final chance in merged.chances) chance.chance,
+      ];
+      expect(burnChances(GlobalState.test(aod)), isEmpty);
+      expect(burnChances(standingAt(moltenPeak)), [5]);
+      expect(burnChances(standingAt(moltenPeak, pets: {carthuluPetId})), [10]);
     });
 
     test('discovery modifiers last ten moves', () {

@@ -1,4 +1,5 @@
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
@@ -205,6 +206,7 @@ class PointOfInterest {
     this.hidden,
     this.discoveryRewards = ItemCurrencyCosts.empty,
     this.activeModifiers = const ModifierDataSet([]),
+    this.activeCombatEffects = const [],
     this.fastTravelGroupId,
     this.fastTravelUnlockCost,
     this.discoveryModifiers = const ModifierDataSet([]),
@@ -254,6 +256,10 @@ class PointOfInterest {
       activeModifiers: modifiers(
         activeStats?['modifiers'] as Map<String, dynamic>?,
       ),
+      activeCombatEffects: EffectApplicator.listFromJson(
+        activeStats?['combatEffects'],
+        namespace: namespace,
+      ),
       fastTravelGroupId: fastTravel == null
           ? null
           : MelvorId.fromJsonWithNamespace(
@@ -293,6 +299,10 @@ class PointOfInterest {
 
   /// Modifiers while the player stands on the point's hex.
   final ModifierDataSet activeModifiers;
+
+  /// Combat effects the player applies while standing on the point's hex
+  /// (Molten Peak's chance to Burn).
+  final List<EffectApplicator> activeCombatEffects;
 
   /// The group of ports (or similar) the point fast-travels within.
   final MelvorId? fastTravelGroupId;
