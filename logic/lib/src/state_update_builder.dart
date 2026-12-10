@@ -596,6 +596,10 @@ class StateUpdateBuilder {
     _state = _state.copyWith(archaeology: archaeology);
   }
 
+  void setCartography(CartographyState cartography) {
+    _state = _state.copyWith(cartography: cartography);
+  }
+
   /// Relights the bonfire of [bonfireAction]'s logs once it burns out.
   /// Returns false, changing nothing, when it can't be lit.
   bool restartBonfire(FiremakingAction bonfireAction, Random random) {

@@ -36,3 +36,21 @@ extension EntryRequirementFixtures on GlobalState {
     return state;
   }
 }
+
+/// Test fixtures for Archaeology, which otherwise needs each dig site found
+/// on Cartography's world map first.
+extension DigSiteFixtures on GlobalState {
+  /// This state with every dig site's point of interest discovered.
+  GlobalState discoveringAllDigSites() {
+    var cartography = this.cartography;
+    for (final site in registries.archaeology.digSites) {
+      final found = registries.cartography.digSitePoi(site.id.localId);
+      if (found == null) continue;
+      cartography = cartography.withMap(
+        found.map.id,
+        cartography.map(found.map.id).discovering(found.poi.id),
+      );
+    }
+    return copyWith(cartography: cartography);
+  }
+}

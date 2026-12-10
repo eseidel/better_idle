@@ -19,6 +19,58 @@ const maxMapChargePreservationChance = 80;
 double artefactChancePercent({required int toolLevel, required int value}) =>
     5 * (1 + (toolLevel + 1) / 4) / (value + 31) * 100;
 
+/// Paying and receiving Melvor's mixed item and currency amounts.
+extension ItemCurrencyPayments on GlobalState {
+  /// Why [costs] can't be paid, or null if they can.
+  String? cannotAffordReason(ItemCurrencyCosts costs) {
+    for (final MapEntry(key: id, value: count) in costs.items.entries) {
+      final item = registries.items.byId(id);
+      final have = inventory.countOfItem(item);
+      if (have < count) return 'Need $count ${item.name} (have $have)';
+    }
+    for (final cost in costs.currencies.costs) {
+      if (currency(cost.currency) < cost.amount) {
+        return 'Need ${cost.amount} ${cost.currency.name}';
+      }
+    }
+    return null;
+  }
+
+  /// This state having paid [costs].
+  GlobalState paying(ItemCurrencyCosts costs) {
+    var newInventory = inventory;
+    for (final MapEntry(key: id, value: count) in costs.items.entries) {
+      newInventory = newInventory.removing(
+        ItemStack(registries.items.byId(id), count: count),
+      );
+    }
+    final newCurrencies = Map<Currency, int>.from(currencies);
+    for (final cost in costs.currencies.costs) {
+      newCurrencies[cost.currency] =
+          (newCurrencies[cost.currency] ?? 0) - cost.amount;
+    }
+    return copyWith(inventory: newInventory, currencies: newCurrencies);
+  }
+
+  /// This state having been given [rewards]; like Melvor's rewards, items
+  /// go to the bank even past its space.
+  GlobalState receiving(ItemCurrencyCosts rewards) {
+    if (rewards.isEmpty) return this;
+    var newInventory = inventory;
+    for (final MapEntry(key: id, value: count) in rewards.items.entries) {
+      newInventory = newInventory.adding(
+        ItemStack(registries.items.byId(id), count: count),
+      );
+    }
+    final newCurrencies = Map<Currency, int>.from(currencies);
+    for (final cost in rewards.currencies.costs) {
+      newCurrencies[cost.currency] =
+          (newCurrencies[cost.currency] ?? 0) + cost.amount;
+    }
+    return copyWith(inventory: newInventory, currencies: newCurrencies);
+  }
+}
+
 /// Archaeology's player actions: making and choosing maps, choosing tools,
 /// and donating to the museum.
 extension ArchaeologyActions on GlobalState {
@@ -28,10 +80,17 @@ extension ArchaeologyActions on GlobalState {
     consumesOnType: null,
   );
 
-  /// Whether [site] has been found on the world map.
-  // TODO(eseidel): Require its point of interest to be discovered once
-  // Cartography's world map lands (#438).
-  bool isDigSiteDiscovered(DigSite site) => true;
+  /// Whether [site]'s point of interest has been discovered on the world
+  /// map (`ArchaeologyDigSite.isDiscovered`). A site with none, as without
+  /// Cartography's maps, counts as found.
+  bool isDigSiteDiscovered(DigSite site) {
+    final found = registries.cartography.digSitePoi(site.id.localId);
+    if (found == null) return true;
+    return cartography
+        .map(found.map.id)
+        .discoveredPoints
+        .contains(found.poi.id);
+  }
 
   /// How many maps [site] can hold: one, plus the digSiteMapSlots modifier
   /// (mastery 99 adds one).
@@ -49,46 +108,7 @@ extension ArchaeologyActions on GlobalState {
     if (!isDigSiteDiscovered(site)) return '${site.name} is undiscovered';
     final maps = archaeology.digSite(site.id.localId).maps;
     if (maps.length >= maxDigSiteMaps(site)) return 'No room for another map';
-    return _cannotAffordReason(site.mapCreationCost);
-  }
-
-  /// Why [costs] can't be paid, or null if they can.
-  String? _cannotAffordReason(ItemCurrencyCosts costs) {
-    for (final MapEntry(key: id, value: count) in costs.items.entries) {
-      final item = registries.items.byId(id);
-      final have = inventory.countOfItem(item);
-      if (have < count) return 'Need $count ${item.name} (have $have)';
-    }
-    for (final cost in costs.currencies.costs) {
-      if (currency(cost.currency) < cost.amount) {
-        return 'Need ${cost.amount} ${cost.currency.name}';
-      }
-    }
-    return null;
-  }
-
-  /// This state having paid [costs], with [archaeology] replaced by
-  /// [newArchaeology].
-  GlobalState _paying(
-    ItemCurrencyCosts costs, {
-    required ArchaeologyState newArchaeology,
-  }) {
-    var newInventory = inventory;
-    for (final MapEntry(key: id, value: count) in costs.items.entries) {
-      newInventory = newInventory.removing(
-        ItemStack(registries.items.byId(id), count: count),
-      );
-    }
-    final newCurrencies = Map<Currency, int>.from(currencies);
-    for (final cost in costs.currencies.costs) {
-      newCurrencies[cost.currency] =
-          (newCurrencies[cost.currency] ?? 0) - cost.amount;
-    }
-    return copyWith(
-      inventory: newInventory,
-      currencies: newCurrencies,
-      archaeology: newArchaeology,
-    );
+    return cannotAffordReason(site.mapCreationCost);
   }
 
   /// Makes a new map of [site], paying its cost
@@ -102,9 +122,8 @@ extension ArchaeologyActions on GlobalState {
       chargeBonusPercent: _modifiersFor(site).mapUpgradeActions,
     );
     final id = site.id.localId;
-    return _paying(
-      site.mapCreationCost,
-      newArchaeology: archaeology.withDigSite(
+    return paying(site.mapCreationCost).copyWith(
+      archaeology: archaeology.withDigSite(
         id,
         archaeology.digSite(id).withMap(map),
       ),
@@ -135,7 +154,7 @@ extension ArchaeologyActions on GlobalState {
           ? 'Every refinement slot is filled'
           : 'Upgrade the map to ${next.label} for another refinement';
     }
-    return _cannotAffordReason(nextRefinementCost(site, map));
+    return cannotAffordReason(nextRefinementCost(site, map));
   }
 
   /// Refines the map at [mapIndex] of [site] with [choice] of its next
@@ -161,9 +180,8 @@ extension ArchaeologyActions on GlobalState {
           if (refinement.name == '${size.jsonName}ArtefactValue') size: value,
       },
     );
-    return _paying(
-      nextRefinementCost(site, map),
-      newArchaeology: archaeology.withDigSite(
+    return paying(nextRefinementCost(site, map)).copyWith(
+      archaeology: archaeology.withDigSite(
         id,
         siteState.replacingMap(mapIndex, refined),
       ),
