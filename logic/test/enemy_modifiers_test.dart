@@ -115,5 +115,72 @@ void main() {
         same(modified),
       );
     });
+
+    // Character.getEvasionModifiers (character.js).
+    group('evasion', () {
+      CombatAction monster({int resistance = 0}) => CombatAction(
+        id: ActionId.test(Skill.combat, 'Evader $resistance'),
+        name: 'Evader',
+        levels: const MonsterLevels(
+          hitpoints: 10,
+          attack: 1,
+          strength: 1,
+          defense: 50,
+          ranged: 1,
+          magic: 1,
+        ),
+        attackType: AttackType.melee,
+        attackSpeed: 2.4,
+        lootChance: 0,
+        minGpDrop: 0,
+        maxGpDrop: 0,
+        equipmentStats: EquipmentStats({'damageReduction': resistance}),
+      );
+
+      // (defence + 9) * (bonus + 64), times 1 + modifier / 100.
+      int evasion(num percent) => (59 * 64 * (1 + percent / 100)).floor();
+
+      test('evasionAgainst the opponent attack type applies in a fight '
+          "(TotH's Wind Barrier)", () {
+        final action = monster();
+        final barrier = EnemyModifiers.sum([
+          _modifier('evasionAgainstRanged', 60),
+          _modifier('evasionAgainstMagic', 60),
+        ]);
+        MonsterCombatStats stats(CombatType? opponent) =>
+            MonsterCombatStats.withEffects(
+              action,
+              EffectContributions.none,
+              fromPlayer: barrier,
+              opponent: opponent,
+            );
+        for (final opponent in [CombatType.ranged, CombatType.magic]) {
+          final against = stats(opponent);
+          expect(against.meleeEvasion, evasion(60));
+          expect(against.rangedEvasion, evasion(60));
+          expect(
+            against.magicEvasion,
+            greaterThan(stats(CombatType.melee).magicEvasion),
+          );
+        }
+        expect(stats(CombatType.melee).meleeEvasion, evasion(0));
+        // Outside a fight there is no opponent.
+        expect(stats(null).rangedEvasion, evasion(0));
+      });
+
+      test('evasionBasedOnResistance adds half the gear resistance times '
+          'its value', () {
+        final weakened = MonsterCombatStats.withEffects(
+          monster(resistance: 21),
+          EffectContributions.none,
+          fromPlayer: EnemyModifiers.sum([
+            _modifier('evasionBasedOnResistance', -1),
+          ]),
+        );
+        // floor(21 / 2 * -1) = -11.
+        expect(weakened.meleeEvasion, evasion(-11));
+        expect(weakened.rangedEvasion, evasion(-11));
+      });
+    });
   });
 }

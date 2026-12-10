@@ -147,6 +147,7 @@ class MonsterCombatant implements CombatantView {
     fromPlayer: modifiers.fromPlayer,
     rolled: attackType,
     against: against,
+    opponent: opponentType,
   );
 
   @override
