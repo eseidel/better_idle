@@ -64,7 +64,10 @@ Action findAction(Registries registries, BenchCase c) {
 
 /// Builds the save for [save] with [action] running.
 GlobalState buildSave(Registries registries, Action action, BenchSave save) {
-  var state = GlobalState.empty(registries);
+  // A fixed start time, like the fixed seed, so runs are reproducible.
+  var state = GlobalState.empty(
+    registries,
+  ).copyWith(updatedAt: DateTime.utc(2026));
   if (save == BenchSave.lateGame) {
     state = _lateGame(registries, state, action);
   }
@@ -183,6 +186,7 @@ class BenchResult {
     required this.duration,
     required this.elapsed,
     required this.ticks,
+    this.digest,
   });
 
   final BenchCase benchCase;
@@ -191,6 +195,10 @@ class BenchResult {
   final Duration elapsed;
   final int ticks;
 
+  /// A digest of the resumed state, with `--digest`: equal digests from two
+  /// builds mean a change kept the simulation exactly the same.
+  final String? digest;
+
   double get ticksPerSecond => ticks / (elapsed.inMicroseconds / 1e6);
 
   String format() {
@@ -198,7 +206,8 @@ class BenchResult {
     final rate = (ticksPerSecond / 1e6).toStringAsFixed(2);
     return '${save.name.padRight(8)} ${benchCase.toString().padRight(24)} '
         '${duration.inHours.toString().padLeft(4)}h '
-        '${secs.padLeft(8)}s ${rate.padLeft(7)}M ticks/s';
+        '${secs.padLeft(8)}s ${rate.padLeft(7)}M ticks/s'
+        '${digest == null ? '' : '  $digest'}';
   }
 
   Map<String, Object> toJson() => {
@@ -207,6 +216,7 @@ class BenchResult {
     'hours': duration.inHours,
     'seconds': elapsed.inMicroseconds / 1e6,
     'ticksPerSecond': ticksPerSecond,
+    'digest': ?digest,
   };
 }
 
@@ -215,13 +225,14 @@ BenchResult runResume(
   Registries registries,
   BenchCase benchCase,
   BenchSave save,
-  Duration away,
-) {
+  Duration away, {
+  bool digest = false,
+}) {
   final action = findAction(registries, benchCase);
   final state = buildSave(registries, action, save);
   final ticks = ticksFromDuration(away);
   final stopwatch = Stopwatch()..start();
-  consumeManyTicks(
+  final (_, resumed) = consumeManyTicks(
     state,
     ticks,
     endTime: state.updatedAt.add(away),
@@ -234,7 +245,21 @@ BenchResult runResume(
     duration: away,
     elapsed: stopwatch.elapsed,
     ticks: ticks,
+    digest: digest ? stateDigest(resumed) : null,
   );
+}
+
+/// A short digest of [state]'s JSON, for telling whether two builds
+/// simulate alike. A polynomial hash modulo a prime small enough that
+/// every step stays exact in JavaScript's doubles, so the VM and the web
+/// agree.
+String stateDigest(GlobalState state) {
+  const prime = 1000000007;
+  var hash = 0;
+  for (final unit in jsonEncode(state.toJson()).codeUnits) {
+    hash = (hash * 31 + unit) % prime;
+  }
+  return hash.toRadixString(16).padLeft(8, '0');
 }
 
 /// What to run, parsed from the command line by [SuiteOptions.parse].
@@ -245,6 +270,7 @@ class SuiteOptions {
     this.durations = const [Duration(days: 1)],
     this.repeat = 1,
     this.json = false,
+    this.digest = false,
   });
 
   /// Parses the shared command-line options. Returns null and logs [usage]
@@ -255,9 +281,12 @@ class SuiteOptions {
     var durations = const [Duration(days: 1)];
     var repeat = 1;
     var json = false;
+    var digest = false;
     for (final arg in args) {
       if (arg == '--json') {
         json = true;
+      } else if (arg == '--digest') {
+        digest = true;
       } else if (arg.startsWith('--save=')) {
         saves = arg
             .substring(7)
@@ -285,6 +314,7 @@ class SuiteOptions {
       durations: durations,
       repeat: repeat,
       json: json,
+      digest: digest,
     );
   }
 
@@ -298,6 +328,9 @@ class SuiteOptions {
 
   /// Print one JSON object per result instead of a table row.
   final bool json;
+
+  /// Report a digest of each resumed state ([BenchResult.digest]).
+  final bool digest;
 }
 
 /// Runs every combination of cases, saves and durations in [options],
@@ -322,7 +355,7 @@ List<BenchResult> runSuite(
       for (final away in options.durations) {
         final result = List.generate(
           options.repeat,
-          (_) => runResume(registries, c, save, away),
+          (_) => runResume(registries, c, save, away, digest: options.digest),
         ).reduce((a, b) => a.elapsed <= b.elapsed ? a : b);
         results.add(result);
         log(options.json ? jsonEncode(result.toJson()) : result.format());
@@ -339,4 +372,6 @@ Options:
   --save=empty,lateGame     which saves (default: both)
   --hours=24,72,168         how long the player was away (default: 24)
   --repeat=N                run each case N times and report the fastest
-  --json                    one JSON object per result''';
+  --json                    one JSON object per result
+  --digest                  print a digest of each resumed state, to check
+                            that a change keeps the simulation the same''';

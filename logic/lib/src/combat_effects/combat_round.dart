@@ -49,16 +49,12 @@ class CombatRound extends EffectRound {
         ? action.passives
         : [...action.passives, ...areaPassives];
     final registry = builder.registries.combatEffects;
-    late final PlayerCombatant player;
-    player = PlayerCombatant(
+    final player = PlayerCombatant.facing(
       state,
-      () => state.buildCombatConditionContext(
-        enemyAction: action,
-        enemyCurrentHp: monsterHp,
-        enemyRolledAttackType: rolledAttackType,
-        enemyBarrier: monsterBarrier,
-        maxPlayerHp: player.maxHitpoints,
-      ),
+      action,
+      enemyHp: monsterHp,
+      rolledAttackType: rolledAttackType,
+      enemyBarrier: monsterBarrier,
     );
     final damageTypes = builder.registries.damageTypes;
     final playerDamageType = state.playerDamageType;

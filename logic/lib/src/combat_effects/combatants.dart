@@ -38,6 +38,32 @@ num combatStat(
 class PlayerCombatant implements CombatantView {
   PlayerCombatant(this.state, this._conditionContext);
 
+  /// The player in [state] fighting [enemy], which has [enemyHp] left.
+  ///
+  /// Max HP, the condition context, the modifier provider and the stats
+  /// are each built once, on first use, and share each other, so a combat
+  /// event that needs several of them builds none twice. The rolled attack
+  /// type and barrier default to the fight in progress's.
+  factory PlayerCombatant.facing(
+    GlobalState state,
+    CombatAction enemy, {
+    required int enemyHp,
+    AttackType? rolledAttackType,
+    int? enemyBarrier,
+  }) {
+    late final PlayerCombatant player;
+    return player = PlayerCombatant(
+      state,
+      () => state.buildCombatConditionContext(
+        enemyAction: enemy,
+        enemyCurrentHp: enemyHp,
+        enemyRolledAttackType: rolledAttackType,
+        enemyBarrier: enemyBarrier,
+        maxPlayerHp: player.maxHitpoints,
+      ),
+    );
+  }
+
   final GlobalState state;
   final ConditionContext Function() _conditionContext;
 
