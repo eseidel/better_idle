@@ -106,6 +106,44 @@ void main() {
     });
   });
 
+  // Farming.harvestPlot adds mastery through Skill.addMasteryForAction, so
+  // the crop's mastery XP gets the same modifiers as any skill action
+  // (Skill.getMasteryXPToAddForAction).
+  group('crop mastery XP', () {
+    Item ring(String name, num value) => Item(
+      id: MelvorId('test:${name}_ring'),
+      name: '$name ring',
+      itemType: 'Equipment',
+      sellsFor: 1,
+      validSlots: const [EquipmentSlot.ring],
+      modifiers: ModifierDataSet([
+        ModifierData(
+          name: name,
+          entries: [ModifierEntry(value: value)],
+        ),
+      ]),
+    );
+
+    int harvestMasteryXp({Item? modifierItem}) {
+      final state = plantAndGrow(createState(modifierItem: modifierItem));
+      final (harvested, _) = state.harvestCrop(plotId, _FixedRandom(0.01));
+      return harvested.actionState(crop.id).masteryXp;
+    }
+
+    test('masteryXP raises it', () {
+      final plain = harvestMasteryXp();
+      final doubled = harvestMasteryXp(modifierItem: ring('masteryXP', 100));
+      expect(doubled, inInclusiveRange(plain * 2 - 1, plain * 2 + 1));
+    });
+
+    test('halveMasteryXP halves it', () {
+      final plain = harvestMasteryXp();
+      final halved = harvestMasteryXp(modifierItem: ring('halveMasteryXP', 1));
+      expect(halved, inInclusiveRange(plain ~/ 2 - 1, plain ~/ 2 + 1));
+      expect(halved, lessThan(plain));
+    });
+  });
+
   group('farmingSeedReturn', () {
     test('farmingSeedReturn modifier increases seed return chance', () {
       // Create item with 70% farmingSeedReturn bonus

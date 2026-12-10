@@ -62,6 +62,66 @@ void main() {
     });
   });
 
+  // Skill.getMasteryXPToAddForAction halves the amount, after the bonus,
+  // while halveMasteryXP is positive.
+  group('halveMasteryXP', () {
+    test('halves mastery XP', () {
+      // A high mastery level, so the amount is well clear of the minimum 1.
+      final mastered = {tree.id: ActionState(masteryXp: startXpForLevel(90))};
+      final plain = GlobalState.test(testRegistries, actionStates: mastered);
+      final state = GlobalState.test(
+        testRegistries,
+        actionStates: mastered,
+        equipment: ringWithModifier('halveMasteryXP', 1),
+      );
+      final full = plain.masteryXpPerAction(tree);
+      expect(full, greaterThan(10));
+      expect(
+        masteryXp(state, tree),
+        inInclusiveRange(full ~/ 2 - 1, full ~/ 2),
+      );
+    });
+
+    test('halves after the bonus', () {
+      double multiplier(List<ModifierData> modifiers) {
+        final ring = Item(
+          id: const MelvorId('test:mastery_ring'),
+          name: 'Mastery ring',
+          itemType: 'Equipment',
+          sellsFor: 1,
+          validSlots: const [EquipmentSlot.ring],
+          modifiers: ModifierDataSet(modifiers),
+        );
+        final state = GlobalState.test(
+          testRegistries,
+          equipment: const Equipment.empty()
+              .equipGear(ring, EquipmentSlot.ring)
+              .$1,
+        );
+        return state.masteryXpMultiplier(
+          tree,
+          state.createActionModifierProvider(
+            tree,
+            conditionContext: ConditionContext.empty,
+            consumesOnType: null,
+          ),
+        );
+      }
+
+      final bonus = ModifierData(
+        name: 'masteryXP',
+        entries: [ModifierEntry(value: 100, scope: woodcutting())],
+      );
+      const halve = ModifierData(
+        name: 'halveMasteryXP',
+        entries: [ModifierEntry(value: 1)],
+      );
+      expect(multiplier([bonus]), 2);
+      // (1 + 100 / 100) / 2.
+      expect(multiplier([bonus, halve]), 1);
+    });
+  });
+
   // Skill.getMasteryXPModifier adds, for each constellation with a
   // masteryXPModifier, that modifier's value times the constellation's
   // maxed modifier count (AstrologyRecipe.maxValueModifiers).

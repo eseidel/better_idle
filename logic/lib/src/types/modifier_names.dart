@@ -799,6 +799,7 @@ mixin ModifierAccessors {
       getModifier('hPRegenBasedOnMaxHP').toDouble();
   int halveAgilityObstacleNegatives({required MelvorId? actionId}) =>
       getModifier('halveAgilityObstacleNegatives', actionId: actionId).toInt();
+  int get halveMasteryXP => getModifier('halveMasteryXP').toInt();
   int get halveResistance => getModifier('halveResistance').toInt();
   int get halveWoodcuttingDoubleChance =>
       getModifier('halveWoodcuttingDoubleChance').toInt();
