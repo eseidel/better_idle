@@ -151,7 +151,9 @@ class DebugAdvanceTicksAction extends ReduxAction<GlobalState> {
   GlobalState reduce() {
     final (timeAway, newState) = consumeManyTicks(state, ticks, random: random);
     this.timeAway = timeAway;
-    return newState;
+    // Debug time passes instantly: keep the clock where it was, or the next
+    // game-loop tick would see updatedAt in the future.
+    return newState.copyWith(updatedAt: state.updatedAt);
   }
 }
 
@@ -168,25 +170,20 @@ class DebugAdvanceTicksAction extends ReduxAction<GlobalState> {
 class ResumeFromPauseAction extends ReduxAction<GlobalState> {
   ResumeFromPauseAction({Random? random})
     : random = random ?? Random(),
-      _precomputed = null,
-      _updatedAt = null;
+      _precomputed = null;
 
   /// Apply pre-computed results from async chunked processing.
-  /// The game loop must be suspended while this runs.
-  /// If [updatedAt] is provided, it overrides the default DateTime.timestamp()
-  /// in copyWith — use this for partial resumes so updatedAt reflects only
-  /// the ticks actually processed (not "now").
+  /// The game loop must be suspended while this runs. The computed state's
+  /// updatedAt covers only the ticks actually processed, so a partial resume
+  /// leaves the rest for the next one.
   ResumeFromPauseAction.precomputed({
     required GlobalState computedState,
     required TimeAway? computedTimeAway,
-    DateTime? updatedAt,
   }) : random = Random(),
-       _precomputed = (computedState, computedTimeAway),
-       _updatedAt = updatedAt;
+       _precomputed = (computedState, computedTimeAway);
 
   final Random random;
   final (GlobalState, TimeAway?)? _precomputed;
-  final DateTime? _updatedAt;
 
   @override
   GlobalState reduce() {
@@ -221,7 +218,6 @@ class ResumeFromPauseAction extends ReduxAction<GlobalState> {
     // Set timeAway on state if it has changes - empty timeAway should be null
     return newState.copyWith(
       timeAway: timeAway != null && !timeAway.changes.isEmpty ? timeAway : null,
-      updatedAt: _updatedAt,
     );
   }
 }

@@ -4355,7 +4355,7 @@ class GlobalState {
       itemCharges: itemCharges ?? this.itemCharges,
       selectedPotions: selectedPotions ?? this.selectedPotions,
       potionChargesUsed: potionChargesUsed ?? this.potionChargesUsed,
-      updatedAt: updatedAt ?? DateTime.timestamp(),
+      updatedAt: updatedAt ?? this.updatedAt,
       currencies: currencies ?? this.currencies,
       timeAway: clearTimeAway ? null : (timeAway ?? this.timeAway),
       shop: shop ?? this.shop,

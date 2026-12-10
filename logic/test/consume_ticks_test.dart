@@ -1541,6 +1541,63 @@ void main() {
     });
   });
 
+  group('simulation clock', () {
+    final t0 = DateTime.utc(2026);
+
+    test('copyWith keeps updatedAt', () {
+      final state = GlobalState.test(testRegistries, updatedAt: t0);
+      expect(state.copyWith(readItems: {normalLogs.id}).updatedAt, t0);
+    });
+
+    test('consumeTicks advances updatedAt by the ticks run', () {
+      final state = GlobalState.test(
+        testRegistries,
+        updatedAt: t0,
+      ).startAction(normalTree, random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 95, random: Random(0));
+      expect(builder.build().updatedAt, t0.add(durationFromTicks(95)));
+    });
+
+    test('time passes even when nothing is running', () {
+      final state = GlobalState.test(testRegistries, updatedAt: t0);
+      final (_, after) = consumeManyTicks(state, 1000, random: Random(0));
+      expect(after.updatedAt, t0.add(durationFromTicks(1000)));
+    });
+
+    test('time passes after the action stops', () {
+      // Burning logs with only one log stops after the first burn.
+      final state = GlobalState.test(
+        testRegistries,
+        updatedAt: t0,
+        inventory: Inventory.fromItems(testItems, [
+          ItemStack(normalLogs, count: 1),
+        ]),
+      ).startAction(burnNormalLogs, random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 10000, random: Random(0));
+      expect(builder.stoppedAtTick, isNotNull);
+      expect(builder.build().updatedAt, t0.add(durationFromTicks(10000)));
+    });
+
+    test('consumeTicksUntil advances by the ticks it ran', () {
+      final state = GlobalState.test(
+        testRegistries,
+        updatedAt: t0,
+      ).startAction(normalTree, random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      consumeTicksUntil(
+        builder,
+        random: Random(0),
+        stopCondition: (s) => s.skillState(Skill.woodcutting).xp >= 10,
+      );
+      expect(
+        builder.build().updatedAt,
+        t0.add(durationFromTicks(builder.ticksElapsed)),
+      );
+    });
+  });
+
   group('auto-eat', () {
     late Item shrimp;
     late Item lobster;

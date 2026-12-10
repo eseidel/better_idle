@@ -90,6 +90,17 @@ class StateUpdateBuilder {
     _ticksElapsed += ticks;
   }
 
+  /// Moves [GlobalState.updatedAt] forward by [ticks] of simulated time.
+  ///
+  /// The tick loop calls this once per run with the time it covered, so the
+  /// state's clock is simulation time rather than the wall clock.
+  void advanceClock(Tick ticks) {
+    if (ticks <= 0) return;
+    _state = _state.copyWith(
+      updatedAt: _state.updatedAt.add(durationFromTicks(ticks)),
+    );
+  }
+
   void stopAction(ActionStopReason reason) {
     _stopReason = reason;
     _stoppedAtTick = _ticksElapsed;
@@ -824,6 +835,10 @@ class StateUpdateBuilder {
     Random random,
   ) {
     var equipment = _state.equipment;
+    if (equipment.gearInSlot(EquipmentSlot.summon1) == null &&
+        equipment.gearInSlot(EquipmentSlot.summon2) == null) {
+      return;
+    }
 
     final combatModifiers = _state.createCombatModifierProvider(
       conditionContext: ConditionContext.empty,

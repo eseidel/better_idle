@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
 import 'package:scoped_deps/scoped_deps.dart';
 import 'package:ui/src/logic/game_loop.dart';
+import 'package:ui/src/logic/game_store.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/cache_factory.dart';
 import 'package:ui/src/services/cache_services.dart';
@@ -367,17 +368,12 @@ class _AppLifecycleManagerState extends State<_AppLifecycleManager>
         'hasChanges=$hasChanges, processed=$processed, remaining=$remaining',
       );
 
-      // Compute the correct updatedAt. For partial resumes, advance
-      // updatedAt by only the ticks actually processed (not to "now"),
-      // so the next resume picks up the remaining ticks.
-      final updatedAt = wasCancelled
-          ? widget.store.state.updatedAt.add(durationFromTicks(processed))
-          : null; // null → copyWith defaults to DateTime.timestamp()
+      // consumeManyTicks advanced updatedAt by the ticks it processed, so a
+      // cancelled resume leaves the rest for the next one.
       widget.store.dispatch(
         ResumeFromPauseAction.precomputed(
           computedState: currentState,
           computedTimeAway: mergedTimeAway,
-          updatedAt: updatedAt,
         ),
       );
 
@@ -522,7 +518,7 @@ class _GameAppState extends State<_GameApp> {
     final initialState = await _persistor!.readState();
 
     setState(() {
-      _store = Store<GlobalState>(
+      _store = createGameStore(
         initialState: initialState,
         persistor: _persistor,
       );
@@ -554,10 +550,7 @@ class _GameAppState extends State<_GameApp> {
     final newState = await _persistor!.readState();
 
     setState(() {
-      _store = Store<GlobalState>(
-        initialState: newState,
-        persistor: _persistor,
-      );
+      _store = createGameStore(initialState: newState, persistor: _persistor);
       _gameLoop = GameLoop(_store!);
       _isInitialized = true;
     });
@@ -578,10 +571,7 @@ class _GameAppState extends State<_GameApp> {
       _persistor = MyPersistor(widget.registries, activeSlot: _activeSlot);
 
       setState(() {
-        _store = Store<GlobalState>(
-          initialState: newState,
-          persistor: _persistor,
-        );
+        _store = createGameStore(initialState: newState, persistor: _persistor);
         _gameLoop = GameLoop(_store!);
         _isInitialized = true;
       });
