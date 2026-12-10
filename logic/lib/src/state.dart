@@ -1828,6 +1828,15 @@ class GlobalState {
       case AltMagicCost.none || AltMagicCost.anyItem:
         break;
     }
+    // AltMagic.getSpellItemSelection keeps only items that sell for the
+    // spell's cost currency.
+    final currency = spell.costCurrency;
+    if (currency != null) {
+      final item = registries.items.byId(selection);
+      if (item.sellsForCurrency != currency) {
+        return '${item.name} does not sell for ${currency.abbreviation}';
+      }
+    }
     return null;
   }
 
