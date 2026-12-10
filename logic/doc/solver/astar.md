@@ -61,9 +61,36 @@ h(state) = ceil(remaining / bestUnlockedRate)
 
 ### Properties
 
-- **Admissible**: Never overestimates remaining time
+- **Not admissible**: it can overestimate remaining time, so the first plan
+  found is not guaranteed optimal (see below)
 - **Goal-aware**: Uses goal's progress metric
-- **Rate-aware**: Uses best rate among unlocked actions
+- **Rate-aware**: Uses best rate among currently unlocked actions
+
+It overestimates in two ways:
+
+- It uses the best rate unlocked *now*. Once faster actions or tools unlock
+  before the goal, the true remaining time is shorter.
+- For multi-skill goals it sums per-skill times, double-counting time that
+  trains two goal skills at once (cutting logs to burn trains Woodcutting
+  too).
+
+### Admissible Lower Bound
+
+`SkillGoalBound` (`analysis/skill_goal_bound.dart`) is a true lower bound for
+skill goals: best rates among actions unlocked below each target level, with
+every tool the target level allows, inputs from their fastest producers, and
+for multi-skill goals the weighted bound
+`sum_i(R_i / r_i) / max_a sum_i(x_ai / r_i)`, which does not double-count
+shared activities. `bin/solver_e2e.dart` prints it next to each plan, and the
+end-to-end test checks no plan or run beats it.
+
+It is not the search heuristic. Searching with it was tried, plain and as
+weighted A* (f = g + w*h, w = 1.5 to 3): Smithing 30 took 4,000+ expanded
+nodes and 20s+ (vs 25 nodes), and WC 50 + FM 50 and WC 20 + Fish 20 + Cook 20
+hit the 20,000-node cap. Plans currently land at roughly 1.2-3x the bound
+(WC 10: 3,462 vs 2,770; WC 50 + FM 50: 348,611 vs 143,260), and the bound is
+itself loose, so the true gap is unknown. [redesign.md](redesign.md) covers
+the replacement.
 
 ### For Skill Goals
 
@@ -83,7 +110,7 @@ Uses `getBestRateForSkill()` to compute per-skill estimates.
 
 ### For Consuming Skills
 
-Account for producer throughput to keep heuristic admissible but less optimistic:
+Account for producer throughput so the rate is sustainable:
 
 ```dart
 // For each unlocked consumer, find best producer and cap rate
@@ -241,7 +268,7 @@ Typical metrics:
 
 **Good**:
 - Macro expansion (reduces branching)
-- Dominance pruning (eliminates suboptimal states)
+- Dominance pruning (eliminates dominated states)
 - Tight heuristics (focuses search)
 
 **Bad**:

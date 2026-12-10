@@ -117,6 +117,12 @@ void main() {
       final report = runPlanVsActual(fresh, testCase);
       final problem = expectation.check(report);
       expect(problem, isNull, reason: report.describe());
+      // The lower bound is admissible: no plan or run beats it.
+      final bound = report.lowerBoundTicks;
+      if (bound != null && report.goalReached) {
+        expect(bound, lessThanOrEqualTo(report.plannedTicks!));
+        expect(bound, lessThanOrEqualTo(report.actualTicks));
+      }
     });
   }
 }

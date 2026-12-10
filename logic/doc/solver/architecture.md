@@ -242,9 +242,9 @@ Watch lists define "interesting times" for replanning. Action lists define what'
 
 State bucketing only tracks skills/resources relevant to the current goal. This dramatically reduces the state space.
 
-### 4. Admissible Heuristics
+### 4. Fast, Inadmissible Heuristic
 
-The heuristic never overestimates remaining time. It uses the best *unlocked* rate, accounting for producer throughput for consuming skills.
+The search heuristic uses the best rate unlocked *now*, accounting for producer throughput for consuming skills. It can overestimate remaining time, so plans are good but not guaranteed optimal. `SkillGoalBound` gives an admissible lower bound that `bin/solver_e2e.dart` reports next to each plan; see [astar.md](astar.md#heuristic-function).
 
 ### 5. Macro-Level Planning
 
