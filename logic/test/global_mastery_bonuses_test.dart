@@ -160,5 +160,33 @@ void main() {
       // The same table serves both.
       expect(identical(a.modifierTable, b.modifierTable), isTrue);
     });
+
+    test('a skill XP gain keeps the reached bonuses', () {
+      // A fight replaces the skill states on every hit; the bonuses come
+      // back as the same object, so the table cache matches at once.
+      final a = GlobalState.test(
+        testRegistries,
+        skillStates: {Skill.firemaking: poolAt(Skill.firemaking, 96)},
+      );
+      final b = a.copyWith(
+        skillStates: {
+          ...a.skillStates,
+          Skill.attack: const SkillState(xp: 1000, masteryPoolXp: 0),
+        },
+      );
+      final cache = testRegistries.modifierTables;
+      expect(
+        identical(cache.masteryBonusesFor(a), cache.masteryBonusesFor(b)),
+        isTrue,
+      );
+      // Reaching a mastery level bonus still counts.
+      final burnt = b.copyWith(
+        actionStates: {
+          for (final action in testRegistries.firemaking.actions)
+            action.id: ActionState(masteryXp: 13034431),
+        },
+      );
+      expect(cache.masteryBonusesFor(burnt), isNot(cache.masteryBonusesFor(b)));
+    });
   });
 }
