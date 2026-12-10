@@ -28,6 +28,8 @@ import 'package:logic/src/solver/analysis/wait_for.dart';
 import 'package:logic/src/solver/core/value_model.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/tick.dart';
+import 'package:logic/src/township_state.dart' show ticksPerHour;
+import 'package:logic/src/township_update.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 import 'package:logic/src/types/stunned.dart';
 import 'package:meta/meta.dart';
@@ -161,15 +163,13 @@ Rates deathCycleAdjustedRates(
 /// Computes ticks until the next skill level for the current activity's skill.
 /// Returns null if no XP is being gained or already at max level.
 int? ticksUntilNextSkillLevel(GlobalState state, Rates rates) {
-  // Get the skill being trained
-  if (rates.xpPerTickBySkill.isEmpty) return null;
-
-  // Find the skill with the highest XP rate (the one being trained)
-  final entry = rates.xpPerTickBySkill.entries.reduce(
-    (a, b) => a.value > b.value ? a : b,
-  );
-  final skill = entry.key;
-  final xpRate = entry.value;
+  // The activity's skill, not background XP such as Township's.
+  final actionId = rates.actionId;
+  if (actionId == null) return null;
+  final action = state.registries.actionById(actionId);
+  if (action is! SkillAction) return null;
+  final skill = action.skill;
+  final xpRate = rates.xpPerTickBySkill[skill] ?? 0;
 
   if (xpRate <= 0) return null;
 
@@ -366,12 +366,45 @@ Map<MelvorId, double> _computeItemFlowsPerAction(
 
 /// Estimates expected rates (flows) for the current state.
 ///
-/// Uses the active action to compute item flows, XP, and direct GP rates.
-/// Returns zero rates if no action is active.
+/// Combines the active action's item flows, XP and direct GP with
+/// background income that accrues whatever the player is doing: Township's
+/// hourly GP and Township XP.
 ///
 /// Note: This function reports **flows** without assuming any valuation
 /// policy. Use a [ValueModel] to convert flows into a scalar value.
-Rates estimateRates(GlobalState state) {
+Rates estimateRates(GlobalState state) =>
+    _withBackgroundIncome(state, _activityRates(state));
+
+/// Adds Township's expected hourly income to [rates].
+Rates _withBackgroundIncome(GlobalState state, Rates rates) {
+  final income = townshipIncomePerUpdate(
+    state.township,
+    state.registries.township,
+    modifiers: state.townshipModifiers,
+  );
+  if (income.gp <= 0 && income.xp <= 0) return rates;
+  final xpPerTickBySkill = Map<Skill, double>.from(rates.xpPerTickBySkill);
+  if (income.xp > 0) {
+    xpPerTickBySkill.update(
+      Skill.town,
+      (xp) => xp + income.xp / ticksPerHour,
+      ifAbsent: () => income.xp / ticksPerHour,
+    );
+  }
+  return Rates(
+    directGpPerTick: rates.directGpPerTick + income.gp / ticksPerHour,
+    itemFlowsPerTick: rates.itemFlowsPerTick,
+    itemsConsumedPerTick: rates.itemsConsumedPerTick,
+    xpPerTickBySkill: xpPerTickBySkill,
+    itemTypesPerTick: rates.itemTypesPerTick,
+    hpLossPerTick: rates.hpLossPerTick,
+    masteryXpPerTick: rates.masteryXpPerTick,
+    actionId: rates.actionId,
+  );
+}
+
+/// The active action's expected rates, or zero rates if there is none.
+Rates _activityRates(GlobalState state) {
   final activeActionId = state.currentActionId;
   if (activeActionId == null) {
     return Rates.empty;

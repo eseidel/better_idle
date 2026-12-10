@@ -314,3 +314,22 @@ TownshipUpdateResult processTownUpdate(
     xpGained: xpGained,
   );
 }
+
+/// GP and Township XP one hourly update would give [state], before building
+/// degradation and random effects.
+///
+/// Planners use this as the town's background income rate; the update
+/// itself is [processTownUpdate].
+({int gp, double xp}) townshipIncomePerUpdate(
+  TownshipState state,
+  TownshipRegistry registry, {
+  TownshipModifiers modifiers = TownshipModifiers.none,
+}) {
+  final stats = TownshipStats.calculate(state, registry, modifiers: modifiers);
+  final production = _calculateProduction(state, registry, stats);
+  var gp = 0;
+  for (final entry in production.entries) {
+    if (registry.resourceById(entry.key).depositsToBank) gp += entry.value;
+  }
+  return (gp: gp, xp: stats.effectivePopulation * stats.happinessXpMultiplier);
+}

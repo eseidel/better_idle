@@ -347,10 +347,19 @@ This ensures reproducible results.
 
 ## Death Handling
 
-`consumeUntil` returns a `Death` boundary when the player dies. `Death`
-causes a replan, so closed-loop execution re-solves from the post-death
-state, which restarts the activity. Respawning inside the step instead,
-without a replan per death, is tracked in #304.
+Planning folds deaths into rates (`deathCycleAdjustedRates`), so execution
+treats a death as routine: `consumeUntil` respawns, restarts the activity
+and keeps waiting, counting the death in `deathCount`. It returns a `Death`
+boundary, which causes a replan, only when the activity can't restart or
+`maxFruitlessDeaths` (5) lives in a row made no progress on the wait.
+
+## Background Income
+
+`estimateRates` adds Township's expected hourly GP and Township XP
+(`townshipIncomePerUpdate`, the same calculation the hourly update uses) to
+the active action's rates, since the town pays out whatever the player is
+doing. Farming plots are not in rates yet; they are planned only as
+unplanned sources in the feasibility pre-pass.
 
 ## Pretty Printing
 

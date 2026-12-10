@@ -145,8 +145,10 @@ class InventoryFull extends ReplanBoundary {
 
 /// Player died during thieving or combat.
 ///
-/// Death stops the activity, so closed-loop execution replans from the
-/// post-death state.
+/// `consumeUntil` respawns and restarts the activity after a death, so this
+/// boundary is returned only when that can't continue: the activity can't
+/// restart, or `maxFruitlessDeaths` lives in a row made no progress. Then
+/// closed-loop execution replans from the post-death state.
 @immutable
 class Death extends ReplanBoundary {
   const Death({this.actionId, this.lostItem, this.slotRolled});

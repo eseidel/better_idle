@@ -22,8 +22,24 @@ void main() {
       final rates = estimateRates(state);
 
       expect(defaultValueModel.valuePerTick(state, rates), 0);
-      expect(rates.xpPerTickBySkill, isEmpty);
+      // Only background Township XP, which accrues with no action.
+      expect(rates.xpPerTickBySkill.keys, everyElement(Skill.town));
+      expect(rates.actionId, isNull);
       expect(rates.itemFlowsPerTick, isEmpty);
+    });
+
+    test('includes Township background XP', () {
+      final state = GlobalState.empty(testRegistries);
+      final income = townshipIncomePerUpdate(
+        state.township,
+        state.registries.township,
+        modifiers: state.townshipModifiers,
+      );
+      expect(income.xp, greaterThan(0));
+      final rates = estimateRates(state);
+      expect(rates.xpPerTickBySkill[Skill.town], income.xp / ticksPerHour);
+      // Background XP is not the activity's next level.
+      expect(ticksUntilNextSkillLevel(state, rates), isNull);
     });
 
     test('returns positive rates for active skill action', () {
