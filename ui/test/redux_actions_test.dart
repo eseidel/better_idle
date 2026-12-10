@@ -763,9 +763,9 @@ void main() {
         );
 
       // No education makes 100/hr (10 per percent); +15 education makes
-      // it 115/hr (12 per percent).
+      // it 115/hr (floor(115 / 10) = 11 per percent).
       final perPercent = 1000 - store.state.township.resourceAmount(herbsId);
-      expect(perPercent, 5 * 12);
+      expect(perPercent, 5 * 11);
     });
 
     test('heals township using potions', () {
