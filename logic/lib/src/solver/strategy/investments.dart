@@ -165,8 +165,10 @@ StrategicPlan? planInvestments(
   ];
   var rejected = <ScoredInvestment>[];
   final skills = {
-    for (final stage in baseline.stages)
+    for (final stage in baseline.stages) ...{
       for (final action in stage.shares.keys) action.skill,
+      if (stage.plotShares.isNotEmpty) Skill.farming,
+    },
   };
 
   // Each candidate's payback when last scored. Paybacks mostly shrink as
@@ -323,6 +325,7 @@ Iterable<Investment> _candidates(
     ...courseInvestments(planned, skills),
     ...pillarInvestments(planned, skills),
     ...astrologyInvestments(planned, reached, skills),
+    if (skills.contains(Skill.farming)) ...plotInvestments(planned),
   ].where(
     (candidate) =>
         // An upgrade may speed several skills (Master of Nature); any one

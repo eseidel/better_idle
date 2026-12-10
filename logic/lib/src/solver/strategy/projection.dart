@@ -24,6 +24,7 @@ import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
+import 'package:logic/src/solver/analysis/farming_rates.dart' show CropRates;
 import 'package:logic/src/solver/analysis/fight_rates.dart' show fightSkills;
 import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
@@ -101,6 +102,7 @@ class ProjectedStage {
     required this.ticks,
     required this.shares,
     required this.end,
+    this.plotShares = const {},
   });
 
   /// Ticks into the projection when the stage starts.
@@ -111,6 +113,9 @@ class ProjectedStage {
 
   /// Fraction of the stage's time on each action.
   final Map<PlannedAction, double> shares;
+
+  /// Plots growing each crop on average over the stage.
+  final Map<CropRates, double> plotShares;
 
   final StageEnd end;
 }
@@ -215,6 +220,7 @@ Projection? projectGoal(
               startTick: tick,
               ticks: dt,
               shares: flows.shares,
+              plotShares: flows.plotShares,
               end: ItemsMade(purchase),
             ),
           );
@@ -294,7 +300,13 @@ Projection? projectGoal(
           (boughtInputs[item] ?? 0) + count * dt / total * cost;
     }
     stages.add(
-      ProjectedStage(startTick: tick, ticks: dt, shares: shares, end: end),
+      ProjectedStage(
+        startTick: tick,
+        ticks: dt,
+        shares: shares,
+        plotShares: flows.plotShares,
+        end: end,
+      ),
     );
     tick += dt;
   }
@@ -325,6 +337,7 @@ class StageFlows {
     for (final MapEntry(key: crop, value: plotTicks)
         in solution.plotTicks.entries) {
       final plots = plotTicks / solution.ticks;
+      plotShares[crop] = plots;
       xpPerTick[Skill.farming] =
           (xpPerTick[Skill.farming] ?? 0) + plots * crop.xpPerPlotTick;
       masteryPerTick[crop.crop.id] =
@@ -359,6 +372,9 @@ class StageFlows {
 
   final GlobalState state;
   final Map<PlannedAction, double> shares = {};
+
+  /// Plots growing each crop on average.
+  final Map<CropRates, double> plotShares = {};
 
   /// [from] after [ticks] at these flows: XP and mastery added. Mastery
   /// moves rates (thieving stealth most of all), so the next stage measures

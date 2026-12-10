@@ -91,6 +91,8 @@ final Map<String, _Expectation> _expectations = {
   'Thieving 4 + Fletch 3 + Herb 5': const _FailsFast('Garum Herb'),
   // The A* doesn't buy inputs from the shop; the strategic layer does.
   'Craft 20': const _FailsFast('Leather'),
+  // The A* has no farming model; the strategic layer plans crops (#443).
+  'Farming 30': const _FailsFast('Farming'),
 };
 
 void main() {
@@ -111,7 +113,11 @@ void main() {
   test('long milestones are separate, with long budgets', () {
     // Run by `bin/solver_e2e.dart --long`, not here: they take minutes.
     final standard = standardPlanVsActualCases.map((c) => c.name).toSet();
-    expect(longPlanVsActualCases.map((c) => c.name), ['WC 99', 'Gathering 99']);
+    expect(longPlanVsActualCases.map((c) => c.name), [
+      'WC 99',
+      'Gathering 99',
+      'Gathering 99 + Farming',
+    ]);
     for (final c in longPlanVsActualCases) {
       expect(standard, isNot(contains(c.name)));
       expect(

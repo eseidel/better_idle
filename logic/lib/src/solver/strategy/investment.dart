@@ -17,6 +17,74 @@ import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
+/// A farming plot unlocked with GP: one more crop growing at a time.
+@immutable
+class PlotInvestment extends Investment {
+  const PlotInvestment(this.plot);
+
+  final FarmingPlot plot;
+
+  @override
+  String get name => plot.id.localId;
+
+  @override
+  int? gpCost(GlobalState state) {
+    var total = 0;
+    for (final cost in plot.currencyCosts.costs) {
+      if (cost.currency != Currency.gp) return null;
+      total += cost.amount;
+    }
+    return total;
+  }
+
+  @override
+  Map<MelvorId, int> itemCost(GlobalState state) => const {};
+
+  @override
+  Iterable<SkillLevelRequirement> levelRequirements(GlobalState state) => [
+    SkillLevelRequirement(skill: Skill.farming, level: plot.level),
+  ];
+
+  @override
+  bool isEligible(GlobalState state) =>
+      !state.unlockedPlots.contains(plot.id) &&
+      state.unmetPlotRequirement(plot) == null;
+
+  @override
+  GlobalState apply(GlobalState state) =>
+      state.copyWith(unlockedPlots: {...state.unlockedPlots, plot.id});
+
+  @override
+  GlobalState buy(GlobalState state) =>
+      state.unlockPlot(plot.id) ??
+      (throw StateError('Cannot unlock ${plot.id}'));
+
+  @override
+  bool touches(Skill skill) => skill == Skill.farming;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlotInvestment && other.plot.id == plot.id;
+
+  @override
+  int get hashCode => plot.id.hashCode;
+}
+
+/// The next plot to unlock in each farming category of the Melvor realm:
+/// the first locked one, as the game lists them (cheapest first).
+Iterable<PlotInvestment> plotInvestments(GlobalState state) sync* {
+  final farming = state.registries.farming;
+  for (final category in farming.categoriesForRealm(Realm.melvor)) {
+    for (final plot in farming.plotsForCategory(category.id)) {
+      if (plot.abyssalLevel > 0 || state.unlockedPlots.contains(plot.id)) {
+        continue;
+      }
+      yield PlotInvestment(plot);
+      break;
+    }
+  }
+}
+
 /// A permanent investment toward a goal.
 @immutable
 sealed class Investment {
