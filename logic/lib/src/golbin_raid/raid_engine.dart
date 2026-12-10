@@ -1312,7 +1312,7 @@ extension GolbinRaid on GlobalState {
           );
           return null;
         }
-        final preserve = modifiers.ammoPreservationChance.clamp(0, 80);
+        final preserve = ammoPreservationChance(modifiers);
         if (ammo != null && random.nextInt(100) >= preserve) {
           player = player.spendingAmmo();
         }

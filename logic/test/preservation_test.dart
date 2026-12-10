@@ -169,6 +169,52 @@ void main() {
       );
     });
 
+    // Melvor (modifierTable.js, PlayerModifierTable.
+    // getAmmoPreservationChance): bypassAmmoPreservationChance adds to
+    // ammoPreservationChance, and the sum is capped at 80%.
+    test('bypassAmmoPreservationChance adds to the chance, capped at 80', () {
+      expect(ammoPreservationChance(TestModifiers.empty), 0);
+      expect(
+        ammoPreservationChance(
+          const TestModifiers({
+            'ammoPreservationChance': 30,
+            'bypassAmmoPreservationChance': 20,
+          }),
+        ),
+        50,
+      );
+      expect(
+        ammoPreservationChance(
+          const TestModifiers({
+            'ammoPreservationChance': 70,
+            'bypassAmmoPreservationChance': 20,
+          }),
+        ),
+        80,
+      );
+    });
+
+    test('consumeAmmo keeps the arrow with bypassAmmoPreservationChance', () {
+      final equipment = Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {EquipmentSlot.quiver: bronzeArrows},
+        summonCounts: const {EquipmentSlot.quiver: 50},
+      );
+      // A 0.5 roll is under the 60% chance, so nothing is spent.
+      final builder =
+          StateUpdateBuilder(
+            GlobalState.test(testRegistries, equipment: equipment),
+          )..consumeAmmo(
+            const TestModifiers({'bypassAmmoPreservationChance': 60}),
+            _HalfRandom(),
+          );
+      expect(
+        builder.state.equipment.stackCountInSlot(EquipmentSlot.quiver),
+        50,
+      );
+    });
+
     test('consumeAmmo does nothing when no ammo equipped', () {
       final state = GlobalState.test(testRegistries);
       final builder = StateUpdateBuilder(state);
@@ -238,4 +284,16 @@ void main() {
       expect(runesUsed, greaterThan(0), reason: 'Runes should be consumed');
     });
   });
+}
+
+/// A Random whose every double is 0.5.
+class _HalfRandom implements Random {
+  @override
+  double nextDouble() => 0.5;
+
+  @override
+  int nextInt(int max) => max ~/ 2;
+
+  @override
+  bool nextBool() => false;
 }

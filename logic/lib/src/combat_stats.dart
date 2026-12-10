@@ -15,6 +15,13 @@ import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 import 'package:meta/meta.dart';
 
+/// The chance, in percent, that a ranged attack keeps its ammo:
+/// ammoPreservationChance plus bypassAmmoPreservationChance, capped at 80%
+/// (Melvor: `PlayerModifierTable.getAmmoPreservationChance`).
+int ammoPreservationChance(ModifierAccessors modifiers) =>
+    (modifiers.ammoPreservationChance + modifiers.bypassAmmoPreservationChance)
+        .clamp(0, 80);
+
 /// Combat triangle modifiers for a specific matchup.
 ///
 /// In Melvor Idle's Normal mode, the combat triangle provides damage and
