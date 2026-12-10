@@ -223,6 +223,7 @@ class ModifierProvider with ModifierAccessors {
     this.activePrayers = const [],
     this.aura,
     this.combatEffects = EffectContributions.none,
+    this.attackStyleModifiers = const ModifierDataSet([]),
     this.actionModifiers = const ModifierDataSet([]),
   });
 
@@ -267,6 +268,10 @@ class ModifierProvider with ModifierAccessors {
 
   /// What the player's active combat effects add.
   final EffectContributions combatEffects;
+
+  /// The selected attack style's modifiers, in combat (hidden levels,
+  /// Rapid's attack interval).
+  final ModifierDataSet attackStyleModifiers;
 
   /// What the current action itself gives while it runs, such as the
   /// refinements of the dig site map being excavated.
@@ -445,6 +450,9 @@ class ModifierProvider with ModifierAccessors {
     for (final prayer in activePrayers) {
       total += sumOf(prayer.modifiers);
     }
+
+    // --- Attack style modifiers ---
+    total += sumOf(attackStyleModifiers);
 
     // --- Aura modifiers ---
     final auraSpell = aura;

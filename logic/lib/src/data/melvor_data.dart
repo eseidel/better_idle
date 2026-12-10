@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:logic/src/data/achievements.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/attack_styles.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_spells.dart';
@@ -275,6 +276,7 @@ class MelvorData {
     _pets = parsePets(dataFiles);
 
     _prayers = parsePrayers(dataFiles);
+    _attackStyles = parseAttackStyles(dataFiles);
 
     _gameModes = parseGameModes(dataFiles);
     _readables = parseReadables(items, strings);
@@ -365,6 +367,7 @@ class MelvorData {
   late final SlayerRegistry _slayer;
   late final PetRegistry _pets;
   late final PrayerRegistry _prayers;
+  late final AttackStyleRegistry _attackStyles;
   late final GameModeRegistry _gameModes;
   late final ItemSynergyRegistry _itemSynergies;
   late final ReadableRegistry _readables;
@@ -411,6 +414,7 @@ class MelvorData {
       slayer: _slayer,
       pets: _pets,
       prayers: _prayers,
+      attackStyles: _attackStyles,
       gameModes: _gameModes,
       itemSynergies: _itemSynergies,
       combatEffects: _combatEffects,

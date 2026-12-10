@@ -133,6 +133,24 @@ class CombatTriangle {
 /// Melvor's scale between displayed and internal hit points.
 const int _numberMultiplier = 10;
 
+/// [level] plus the hidden levels [modifiers] add to [skill]: the flat
+/// `flatHiddenSkillLevel`, plus one per 2 or 3 levels and a percentage of
+/// the level (Melvor: `ModifierTable.getHiddenSkillLevels`, added by
+/// `Player.computeLevels`).
+int withHiddenSkillLevels(ModifierAccessors modifiers, Skill skill, int level) {
+  num scoped(String name) => modifiers.actionModifier(
+    name,
+    skillId: skill.id,
+    actionId: null,
+    categoryId: null,
+  );
+  return level +
+      (level * scoped('flatHiddenSkillLevelPer2Levels') / 2).floor() +
+      (level * scoped('flatHiddenSkillLevelPer3Levels') / 3).floor() +
+      (scoped('flatHiddenSkillLevelBasedOnLevels') / 100 * level).floor() +
+      scoped('flatHiddenSkillLevel').toInt();
+}
+
 /// Computes accuracy or evasion rating using Melvor formula.
 ///
 /// Formula: floor((effectiveLevel + 9) * (bonus + 64) * (1 + modifier/100))
@@ -205,17 +223,6 @@ const _stormsnap = MelvorId('melvorF:Stormsnap');
 int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
     (defenceLevel * 0.3 + magicLevel * 0.7).floor();
 
-/// [level] plus the hidden levels modifiers grant [skill]: the flat
-/// `flatHiddenSkillLevel` and one third of the level per
-/// `flatHiddenSkillLevelPer3Levels` (`ModifierTable.getHiddenSkillLevels`,
-/// added by `Player.computeLevels`).
-int withHiddenSkillLevels(ModifierAccessors modifiers, Skill skill, int level) {
-  final per3 = modifiers.flatHiddenSkillLevelPer3Levels(skillId: skill.id);
-  return level +
-      (level * (per3 / 3)).floor() +
-      modifiers.flatHiddenSkillLevel(skillId: skill.id);
-}
-
 /// Computed player combat stats based on skill levels and equipment.
 ///
 /// Uses Melvor-style formulas to calculate max hit, accuracy, evasion, etc.
@@ -255,11 +262,7 @@ class PlayerCombatStats extends Stats {
     final bonuses = state.createCombatModifierProvider(
       conditionContext: conditionContext,
     );
-    int level(Skill skill) => withHiddenSkillLevels(
-      bonuses,
-      skill,
-      state.skillState(skill).skillLevel,
-    );
+    int level(Skill skill) => state.skillState(skill).skillLevel;
     final isMagic = state.attackStyle.combatType == CombatType.magic;
     return PlayerCombatStats.compute(
       levels: MonsterLevels(
@@ -313,17 +316,21 @@ class PlayerCombatStats extends Stats {
     int? enemyMagicLevel,
     double hitpointsPercent = 100,
   }) {
-    final attackLevel = levels.attack;
-    final strengthLevel = levels.strength;
-    final defenceLevel = levels.defense;
-    final rangedLevel = levels.ranged;
-    final magicLevel = levels.magic;
+    // Player.computeLevels: each level plus its hidden levels, which
+    // include the attack style's (Stab's +6 Attack, Long Range's +3 Ranged
+    // and +3 Defence, ...).
+    int effective(Skill skill, int level) =>
+        withHiddenSkillLevels(bonuses, skill, level);
+    final attackLevel = effective(Skill.attack, levels.attack);
+    final strengthLevel = effective(Skill.strength, levels.strength);
+    final defenceLevel = effective(Skill.defence, levels.defense);
+    final rangedLevel = effective(Skill.ranged, levels.ranged);
+    final magicLevel = effective(Skill.magic, levels.magic);
 
     // --- Max Hit Calculation ---
     // Melee and ranged use Character.calculateStandardMaxHit:
     // floor(M * (2.2 + EffectiveLevel/10 + (EffectiveLevel+17)*StrBonus/640))
     // with M = 10. Magic uses the attack spell (Player.computeMagicMaxHit).
-    // Attack styles can add +3 to effective level (accurate for ranged).
     final int baseMaxHit;
     final num maxHitPercent;
     final num flatMaxHit;
@@ -339,9 +346,7 @@ class PlayerCombatStats extends Stats {
         flatMaxHit = bonuses.flatMaxHit;
       case CombatType.ranged:
         baseMaxHit = _computeBaseMaxHit(
-          // Accurate style gives +3 effective level
-          effectiveLevel:
-              rangedLevel + (attackStyle == AttackStyle.accurate ? 3 : 0),
+          effectiveLevel: rangedLevel,
           bonus: bonuses.flatRangedStrengthBonus,
         );
         maxHitPercent = bonuses.maxHit + bonuses.rangedMaxHit;
@@ -415,12 +420,7 @@ class PlayerCombatStats extends Stats {
     final intervalPercent = bonuses.attackInterval;
     attackSpeedMs *= 1 + intervalPercent / 100;
 
-    // Rapid ranged style reduces attack speed by 20% (faster attacks)
-    if (attackStyle == AttackStyle.rapid) {
-      attackSpeedMs *= 0.8;
-    }
-
-    // Apply flat modifier (in milliseconds)
+    // Apply flat modifier (in milliseconds), which includes Rapid's -400.
     attackSpeedMs += bonuses.flatAttackInterval.toDouble();
 
     attackSpeedMs *= attackIntervalScale;
@@ -465,9 +465,7 @@ class PlayerCombatStats extends Stats {
         }
         accuracyModifier = bonuses.meleeAccuracyRating;
       case CombatType.ranged:
-        // Accurate style gives +3 effective level for accuracy
-        accuracyLevel =
-            rangedLevel + (attackStyle == AttackStyle.accurate ? 3 : 0);
+        accuracyLevel = rangedLevel;
         accuracyBonus =
             bonuses.flatRangedAttackBonus +
             bonuses.flatRangedAccuracyBonusPerAttackInterval * intervalSteps;
