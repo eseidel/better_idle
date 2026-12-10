@@ -36,6 +36,7 @@ import 'package:logic/src/data/township.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/golbin_raid/raid_state.dart';
 import 'package:logic/src/json.dart';
+import 'package:logic/src/passive_cooking.dart';
 import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
 import 'package:logic/src/summoning_state.dart';
@@ -2465,10 +2466,13 @@ class GlobalState {
         final recipeId = areaState.recipeId;
         if (recipeId == null) continue;
 
-        // Get duration for this area's recipe
+        // The active area cooks at the recipe's interval; the others cook
+        // passively.
         final recipe = registries.cooking.byId(recipeId.localId);
         if (recipe == null) continue;
-        final areaTicks = skillDuration(recipe);
+        final areaTicks = area == activeArea
+            ? skillDuration(recipe)
+            : prepared.passiveCookingTicks(recipe);
 
         areaProgress[area] = CookingAreaProgress(
           recipeId: recipeId,
@@ -2972,6 +2976,59 @@ class GlobalState {
       consumesOnType: null,
     );
     return (action.doublingChance(modifiers) * 100).clamp(0, 100);
+  }
+
+  /// The percent chance that cooking [recipe] succeeds rather than burns
+  /// (Melvor: `Cooking.getRecipeSuccessChance`): 70% plus 0.6% per mastery
+  /// level up to 50, plus `successfulCookChance`, capped at 100% plus
+  /// `cookingSuccessCap`.
+  double cookingSuccessChance(CookingAction recipe) {
+    final modifiers = createActionModifierProvider(
+      recipe,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    );
+    final masteryBonus = actionState(recipe.id).masteryLevel.clamp(0, 50) * 0.6;
+    final chance =
+        70.0 +
+        masteryBonus +
+        modifiers.successfulCookChance(actionId: recipe.id.localId);
+    return chance.clamp(0.0, 100.0 + modifiers.cookingSuccessCap);
+  }
+
+  /// The percent chance (0–100) that a successful cook of [recipe] makes
+  /// the perfect item (Melvor: `Cooking.getRecipePerfectChance`). Zero for
+  /// a recipe without one.
+  double cookingPerfectChance(CookingAction recipe) {
+    if (recipe.perfectCookId == null) return 0;
+    final modifiers = createActionModifierProvider(
+      recipe,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    );
+    return modifiers
+        .perfectCookChance(
+          actionId: recipe.id.localId,
+          categoryId: recipe.categoryId,
+        )
+        .toDouble()
+        .clamp(0.0, 100.0);
+  }
+
+  /// Ticks a passive cook of [recipe] takes (Melvor:
+  /// `Cooking.getRecipePassiveCookingInterval`): five times the modified
+  /// interval, scaled by `passiveCookingInterval`, at least 250ms.
+  Tick passiveCookingTicks(CookingAction recipe) {
+    final modifiers = createActionModifierProvider(
+      recipe,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    );
+    final ticks =
+        meanDurationWithModifiers(recipe) *
+        5 *
+        (1 + modifiers.passiveCookingInterval / 100);
+    return max(minPassiveCookingTicks, ticks.round());
   }
 
   /// Returns the preservation chance percentage (0–100) for the given action,
