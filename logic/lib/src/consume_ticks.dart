@@ -2198,23 +2198,91 @@ void _rewardCurrencyForDamage(
   });
 }
 
-/// Calculates the adjusted currency amount from a monster kill, applying
-/// percentage modifiers: currencyGainFromCombat, currencyGainFromMonsterDrops,
-/// and currencyGainFromSlayerTaskMonsterDrops (when on-task).
-int _adjustedCombatCurrency(
-  int base,
-  ModifierAccessors modifiers, {
+/// [base] of [currency] earned in combat after the combat currency
+/// modifiers for that currency (CombatManager.addCurrency): [percent] plus
+/// `currencyGain` and `currencyGainFromCombat`, rounded down, then
+/// `flatCurrencyGain`. Never negative.
+int combatCurrencyReward(
+  ModifierAccessors modifiers,
+  Currency currency,
+  num base, {
+  num percent = 0,
+}) {
+  final total =
+      percent +
+      modifiers.currencyGain(
+        skillId: null,
+        actionId: null,
+        currency: currency,
+      ) +
+      modifiers.currencyGainFromCombat(currency: currency);
+  final amount =
+      (base * (1 + total / 100)).floor() +
+      modifiers.flatCurrencyGain(currency: currency);
+  return max(amount, 0);
+}
+
+/// The [currency] a monster drops (CombatManager.dropEnemyCurrency): the
+/// [roll] plus `flatCurrencyGainFromMonsterDrops`, with
+/// `currencyGainFromMonsterDrops` and, on a slayer task,
+/// `currencyGainFromSlayerTaskMonsterDrops`.
+int _monsterCurrencyDrop(
+  ModifierAccessors modifiers,
+  Currency currency,
+  int roll, {
   required bool isOnSlayerTask,
 }) {
-  if (base <= 0) return base;
-  const currency = Currency.gp;
-  final combatPct = modifiers.currencyGainFromCombat(currency: currency);
-  final monsterPct = modifiers.currencyGainFromMonsterDrops(currency: currency);
-  final slayerPct = isOnSlayerTask
-      ? modifiers.currencyGainFromSlayerTaskMonsterDrops(currency: currency)
-      : 0;
-  final totalPct = combatPct + monsterPct + slayerPct;
-  return applyPercentBonus(base, totalPct);
+  final base =
+      roll + modifiers.flatCurrencyGainFromMonsterDrops(currency: currency);
+  if (base <= 0) return 0;
+  var percent = modifiers.currencyGainFromMonsterDrops(currency: currency);
+  if (isOnSlayerTask) {
+    percent += modifiers.currencyGainFromSlayerTaskMonsterDrops(
+      currency: currency,
+    );
+  }
+  return combatCurrencyReward(modifiers, currency, base, percent: percent);
+}
+
+/// Pays a slayer task kill's currency for [category]
+/// (CombatManager.rewardSlayerTaskCurrency): each reward's percent of the
+/// monster's [maxHitpoints], plus the monster attack type's
+/// `flatCurrencyGainFrom{Melee,Ranged,Magic}SlayerTasksBasedOnCombatLevel`
+/// per combat level, with `currencyGainFromSlayerTasks`.
+void _paySlayerTaskCurrency(
+  StateUpdateBuilder builder,
+  ModifierAccessors modifiers,
+  SlayerTaskCategory category,
+  CombatAction monster,
+  int maxHitpoints,
+) {
+  for (final reward in category.currencyRewards) {
+    final currency = reward.currency;
+    final perLevel = switch (monster.attackType.combatType) {
+      CombatType.melee =>
+        modifiers.flatCurrencyGainFromMeleeSlayerTasksBasedOnCombatLevel(
+          currency: currency,
+        ),
+      CombatType.ranged =>
+        modifiers.flatCurrencyGainFromRangedSlayerTasksBasedOnCombatLevel(
+          currency: currency,
+        ),
+      CombatType.magic =>
+        modifiers.flatCurrencyGainFromMagicSlayerTasksBasedOnCombatLevel(
+          currency: currency,
+        ),
+    };
+    // Melvor: (maxHitpoints / numberMultiplier) * percent / 10.
+    final base =
+        maxHitpoints * reward.percent / 100 + perLevel * monster.combatLevel;
+    final amount = combatCurrencyReward(
+      modifiers,
+      currency,
+      base,
+      percent: modifiers.currencyGainFromSlayerTasks(currency: currency),
+    );
+    if (amount > 0) builder.addCurrency(currency, amount);
+  }
 }
 
 /// Whether the fight against [monster], just spawned, waits for the player
@@ -2728,17 +2796,13 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     // dropsCurrency is false; increaseDungeonProgress calls
     // dropEnemyCurrency).
     if (!isDungeon || seqContext!.isLastMonster) {
-      final baseGpDrop = action.rollGpDrop(random);
-      final adjustedGp = _adjustedCombatCurrency(
-        baseGpDrop,
+      final gp = _monsterCurrencyDrop(
         combatModifiers,
+        Currency.gp,
+        action.rollGpDrop(random),
         isOnSlayerTask: isOnSlayerTask,
       );
-      // Add flat GP bonus per monster kill.
-      final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops(
-        currency: Currency.gp,
-      );
-      builder.addCurrency(Currency.gp, adjustedGp + flatGp);
+      if (gp > 0) builder.addCurrency(Currency.gp, gp);
     }
     // Player.rewardCurrencyForKill: a percent of the monster's best evasion.
     if (combatModifiers.anyCurrencyModifier(
@@ -2940,14 +3004,13 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       );
     }
     if (isOnSlayerTask) {
-      // SC = 10% of monster max HP per on-task kill, with currency modifiers.
-      final baseSc = round.monster.maxHitpoints * 10 ~/ 100;
-      final sc = _adjustedCombatCurrency(
-        baseSc,
+      _paySlayerTaskCurrency(
+        builder,
         combatModifiers,
-        isOnSlayerTask: isOnSlayerTask,
+        builder.registries.slayer.categoryById(slayerTask.categoryId),
+        action,
+        round.monster.maxHitpoints,
       );
-      builder.addCurrency(Currency.slayerCoins, sc);
     }
 
     // Track kill count and handle task completion.

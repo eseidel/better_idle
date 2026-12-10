@@ -133,7 +133,7 @@ void main() {
 
       // On slayer task for this monster.
       final task = SlayerTask(
-        categoryId: const MelvorId('melvorF:SlayerEasy'),
+        categoryId: const MelvorId('melvorF:Easy'),
         monsterId: plant.id.localId,
         killsRequired: 99999,
         killsCompleted: 0,
@@ -314,7 +314,7 @@ void main() {
         ),
       ]);
       final task = SlayerTask(
-        categoryId: const MelvorId('melvorF:SlayerEasy'),
+        categoryId: const MelvorId('melvorF:Easy'),
         monsterId: plant.id.localId,
         killsRequired: 99999,
         killsCompleted: 0,
@@ -481,6 +481,132 @@ void main() {
       // 990 max HP regenerates 9; 0.9 displayed HP at 1000% is 9 GP.
       expect(healed, 9);
       expect(after.currency(Currency.gp), 9);
+    });
+  });
+
+  // #480: currency modifiers apply only to the currency they are scoped to
+  // (Melvor queries every currency modifier with `currency.modQuery`).
+  group('currency scope', () {
+    ModifierData modifier(String name, num value, [Currency? currency]) =>
+        ModifierData(
+          name: name,
+          entries: [
+            ModifierEntry(
+              value: value,
+              scope: currency == null
+                  ? null
+                  : ModifierScope(currencyId: currency.id),
+            ),
+          ],
+        );
+
+    ModifierProvider providerWith(List<ModifierData> modifiers) =>
+        GlobalState.test(
+          testRegistries,
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {EquipmentSlot.ring: _testRing(modifiers)},
+          ),
+        ).createCombatModifierProvider(
+          conditionContext: ConditionContext.empty,
+        );
+
+    const task = SlayerTask(
+      categoryId: MelvorId('melvorF:Easy'),
+      monsterId: MelvorId('melvorD:Plant'),
+      killsRequired: 99999,
+      killsCompleted: 0,
+    );
+
+    test('CombatManager.addCurrency: GP-only modifiers leave SC alone', () {
+      final modifiers = providerWith([
+        modifier('currencyGainFromCombat', 100, Currency.gp),
+        modifier('flatCurrencyGain', 7, Currency.gp),
+      ]);
+      expect(combatCurrencyReward(modifiers, Currency.gp, 10), 27);
+      expect(combatCurrencyReward(modifiers, Currency.slayerCoins, 10), 10);
+    });
+
+    test('SC-scoped currencyGain pays SC only; global reaches combat GP', () {
+      final scOnly = providerWith([
+        modifier('currencyGain', 50, Currency.slayerCoins),
+      ]);
+      expect(combatCurrencyReward(scOnly, Currency.slayerCoins, 10), 15);
+      expect(combatCurrencyReward(scOnly, Currency.gp, 10), 10);
+
+      final global = providerWith([modifier('currencyGain', 50)]);
+      expect(combatCurrencyReward(global, Currency.gp, 10), 15);
+      expect(combatCurrencyReward(global, Currency.slayerCoins, 10), 15);
+    });
+
+    test('rounds down and never pays below zero', () {
+      final modifiers = providerWith([
+        modifier('currencyGain', 25),
+        modifier('flatCurrencyGain', -100),
+      ]);
+      expect(combatCurrencyReward(modifiers, Currency.gp, 10), 0);
+      final plain = providerWith([modifier('currencyGain', 25)]);
+      expect(combatCurrencyReward(plain, Currency.gp, 3), 3);
+    });
+
+    test('a task kill pays the category percent of max HP in SC', () {
+      // Melvor: rewardSlayerTaskCurrency, Easy pays 10% of max HP.
+      final sc = _runCombatForSc(
+        _startCombatWithRing(
+          _testRing(const []),
+          plant,
+          Random(42),
+          slayerTask: task,
+        ),
+        Random(42),
+        ticks: 3000,
+      );
+      final perKill = plant.maxHp * 10 ~/ 100;
+      expect(sc, greaterThan(0));
+      expect(sc % perKill, 0);
+    });
+
+    test('GP monster-drop modifiers no longer raise task SC', () {
+      final base = _runCombatForSc(
+        _startCombatWithRing(
+          _testRing(const []),
+          plant,
+          Random(42),
+          slayerTask: task,
+        ),
+        Random(42),
+        ticks: 3000,
+      );
+      final gpOnly = _runCombatForSc(
+        _startCombatWithRing(
+          _testRing([
+            modifier(
+              'currencyGainFromSlayerTaskMonsterDrops',
+              200,
+              Currency.gp,
+            ),
+            modifier('currencyGainFromCombat', 200, Currency.gp),
+          ]),
+          plant,
+          Random(42),
+          slayerTask: task,
+        ),
+        Random(42),
+        ticks: 3000,
+      );
+      expect(gpOnly, base);
+      final slayerTasks = _runCombatForSc(
+        _startCombatWithRing(
+          _testRing([modifier('currencyGainFromSlayerTasks', 100)]),
+          plant,
+          Random(42),
+          slayerTask: task,
+        ),
+        Random(42),
+        ticks: 3000,
+      );
+      expect(slayerTasks, base * 2);
     });
   });
 }
