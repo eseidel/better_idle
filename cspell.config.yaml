@@ -83,6 +83,7 @@ words:
   - parameterless
   - pathfinding
   - pathprovider
+  - permadeath
   - persistor
   - pickpocketing
   - platebody

@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
+import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_data.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -62,6 +63,7 @@ class Registries {
     required this.itemUpgrades,
     required this.slayer,
     required this.pets,
+    required this.gameModes,
     required Map<MelvorId, int> bankSortIndex,
   }) : _bankSortIndex = bankSortIndex,
        _testActions = null;
@@ -81,6 +83,7 @@ class Registries {
     CombatRegistry? combat,
     FarmingRegistry? farming,
     ItemUpgradeRegistry? itemUpgrades,
+    GameModeRegistry? gameModes,
     Map<MelvorId, int>? bankSortIndex,
   }) {
     // For tests, we store actions in a separate list that overrides
@@ -123,6 +126,7 @@ class Registries {
       combat: combat,
       farming: farming,
       itemUpgrades: itemUpgrades,
+      gameModes: gameModes,
     );
   }
 
@@ -146,7 +150,9 @@ class Registries {
     CombatRegistry? combat,
     FarmingRegistry? farming,
     ItemUpgradeRegistry? itemUpgrades,
+    GameModeRegistry? gameModes,
   }) : pets = const PetRegistry.empty(),
+       gameModes = gameModes ?? const GameModeRegistry.empty(),
        _bankSortIndex = bankSortIndex,
        _testActions = testActions,
        woodcutting = const WoodcuttingRegistry([]),
@@ -212,6 +218,7 @@ class Registries {
   final AltMagicRegistry altMagic;
   final CombatRegistry combat;
   final PetRegistry pets;
+  final GameModeRegistry gameModes;
 
   // Convenience getters that delegate to specialized registries.
   List<FishingArea> get fishingAreas => fishing.areas;

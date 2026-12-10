@@ -13,6 +13,7 @@ import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
@@ -363,11 +364,29 @@ class GlobalState {
     this.astrology = const AstrologyState.empty(),
     this.selectedSkillActions = const {},
     this.statistics = const Statistics.empty(),
+    this.gameMode = GameMode.defaultStandard,
   });
 
-  GlobalState.empty(Registries registries)
-    : this(
-        inventory: Inventory.empty(registries.items),
+  /// A brand new save playing [gameMode] (Standard if omitted), with the
+  /// mode's starting items in the bank.
+  factory GlobalState.empty(Registries registries, {GameMode? gameMode}) {
+    final mode = gameMode ?? registries.gameModes.standard;
+    var inventory = Inventory.empty(registries.items);
+    for (final start in mode.startingItems) {
+      inventory = inventory.adding(
+        ItemStack(registries.items.byId(start.itemId), count: start.quantity),
+      );
+    }
+    return GlobalState._newGame(registries, mode, inventory);
+  }
+
+  GlobalState._newGame(
+    Registries registries,
+    GameMode gameMode,
+    Inventory inventory,
+  ) : this(
+        gameMode: gameMode,
+        inventory: inventory,
         activeActivity: null,
         // Start with level 10 Hitpoints (1154 XP) for 100 HP
         skillStates: const {
@@ -429,6 +448,7 @@ class GlobalState {
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
     BankTabs bankTabs = const BankTabs.empty(),
+    GameMode? gameMode,
   }) {
     // Support both gp parameter (for existing tests) and currencies map
     final currenciesMap = currencies ?? (gp > 0 ? {Currency.gp: gp} : const {});
@@ -467,11 +487,13 @@ class GlobalState {
       readItems: readItems,
       statistics: statistics,
       bankTabs: bankTabs,
+      gameMode: gameMode ?? registries.gameModes.standard,
     );
   }
 
   GlobalState.fromJson(this.registries, Map<String, dynamic> json)
-    : updatedAt = DateTime.parse(json['updatedAt'] as String),
+    : gameMode = _gameModeFromJson(registries, json['gameMode']),
+      updatedAt = DateTime.parse(json['updatedAt'] as String),
       inventory = Inventory.fromJson(
         registries.items,
         json['inventory'] as Map<String, dynamic>,
@@ -670,6 +692,12 @@ class GlobalState {
     return readItemsJson.map((e) => MelvorId.fromJson(e as String)).toSet();
   }
 
+  /// Saves made before game modes existed are Standard.
+  static GameMode _gameModeFromJson(Registries registries, Object? json) {
+    if (json == null) return registries.gameModes.standard;
+    return registries.gameModes.byId(MelvorId.fromJson(json as String));
+  }
+
   static Set<MelvorId> _unlockedPetsFromJson(Map<String, dynamic> json) {
     final petsJson = json['unlockedPets'] as List<dynamic>? ?? [];
     return petsJson.map((e) => MelvorId.fromJson(e as String)).toSet();
@@ -743,6 +771,7 @@ class GlobalState {
       'readItems': readItems.map((e) => e.toJson()).toList(),
       'statistics': statistics.toJson(),
       'bankTabs': bankTabs.toJson(),
+      'gameMode': gameMode.id.toJson(),
     };
   }
 
@@ -938,6 +967,9 @@ class GlobalState {
 
   /// Bank tab layout and item locks.
   final BankTabs bankTabs;
+
+  /// The mode this save plays, fixed when the save is created.
+  final GameMode gameMode;
 
   /// The player's health state.
   final HealthState health;
@@ -4333,6 +4365,7 @@ class GlobalState {
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,
       bankTabs: bankTabs ?? this.bankTabs,
+      gameMode: gameMode,
     );
   }
 
