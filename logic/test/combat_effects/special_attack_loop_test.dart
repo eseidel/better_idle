@@ -341,6 +341,118 @@ void main() {
     });
   });
 
+  // Character.getAttackLifestealModifier: curseLifesteal counts while the
+  // target isCursed (has an effect in the melvorD:Curse group).
+  group('curse lifesteal', () {
+    /// [side] with a curse (and, for the monster, a stun so the player's
+    /// hit lands) applied through the engine.
+    CombatEffectsState cursed(CombatSide side) {
+      final curse = _base.effects.firstWhere(
+        (effect) => effect.effectGroups.contains(EffectGroupIds.curse),
+      );
+      final battle = EffectBattle(
+        registry: _base,
+        random: Random(0),
+        state: CombatEffectsState.none,
+        player: _NullView(),
+        monster: _NullView(),
+        playerHp: 1000,
+        monsterHp: 1000,
+      )..applyEffect(curse, to: side, by: side.opponent);
+      if (side == CombatSide.monster) {
+        battle.applyEffect(
+          _base.effect(const MelvorId('melvorD:Stun')),
+          to: side,
+          by: side.opponent,
+        );
+      }
+      return battle.state;
+    }
+
+    test('heals a monster whose target is cursed', () {
+      final barrage = _barrage(hits: 1);
+      final monster = CombatAction(
+        id: ActionId.test(Skill.combat, 'Leech'),
+        name: 'Leech',
+        levels: _monster(barrage).levels,
+        attackType: AttackType.melee,
+        attackSpeed: 2.4,
+        lootChance: 0,
+        minGpDrop: 0,
+        maxGpDrop: 0,
+        attacks: AttackSelection([(attack: barrage, chance: 100)]),
+        passives: [
+          CombatPassive(
+            id: const MelvorId('test:CursedLifesteal'),
+            name: 'Cursed Lifesteal',
+            modifiers: ModifierDataSet.fromJson(const {
+              'curseLifesteal': 50,
+            }, namespace: 'melvorD'),
+          ),
+        ],
+      );
+      int hpAfterHit(CombatEffectsState effects) {
+        final builder = StateUpdateBuilder(
+          _fighting(
+            monster,
+            _registry([barrage]),
+            monsterHp: 1000,
+            effects: effects,
+          ),
+        );
+        consumeTicks(builder, 1, random: Random(0));
+        return _progress(builder).monsterHp;
+      }
+
+      expect(hpAfterHit(CombatEffectsState.none), 1000);
+      // 10 damage, 50% curse lifesteal.
+      expect(hpAfterHit(cursed(CombatSide.player)), 1005);
+    });
+
+    test('heals a player whose target is cursed', () {
+      final barrage = _barrage(hits: 1);
+      final monster = _monster(barrage);
+      final ring = Item.test(
+        'Curse Ring',
+        gp: 1,
+        modifiers: ModifierDataSet.fromJson(const {
+          'curseLifesteal': 100,
+        }, namespace: 'melvorD'),
+      );
+      int healed(CombatEffectsState effects) {
+        final builder = StateUpdateBuilder(
+          _fighting(
+            monster,
+            _registry([barrage]),
+            playerTicks: 1,
+            monsterTicks: 1000,
+            effects: effects,
+            equipment: Equipment(
+              foodSlots: const [null, null, null],
+              selectedFoodSlot: 0,
+              gearSlots: {EquipmentSlot.ring: ring},
+            ),
+          ),
+        )..setHealth(const HealthState(lostHp: 900));
+        consumeTicks(builder, 1, random: Random(0));
+        return 900 - builder.state.health.lostHp;
+      }
+
+      final stunOnly = _base.effect(const MelvorId('melvorD:Stun'));
+      final stunned = EffectBattle(
+        registry: _base,
+        random: Random(0),
+        state: CombatEffectsState.none,
+        player: _NullView(),
+        monster: _NullView(),
+        playerHp: 1000,
+        monsterHp: 1000,
+      )..applyEffect(stunOnly, to: CombatSide.monster, by: CombatSide.player);
+      expect(healed(stunned.state), 0);
+      expect(healed(cursed(CombatSide.monster)), greaterThan(0));
+    });
+  });
+
   test('cantMiss needs the attack its minimum accuracy', () {
     const attack = SpecialAttack(
       id: MelvorId('test:Gust'),

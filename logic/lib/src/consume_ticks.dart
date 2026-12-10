@@ -5,6 +5,8 @@ import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/effect_engine.dart' show CombatantView;
 import 'package:logic/src/combat_effects/special_attacks.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectGroupIds;
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/thieving_modifiers.dart';
@@ -2112,17 +2114,19 @@ ForegroundResult _restartOrStop(
 /// [attackLifesteal] is a special attack's own lifesteal percent.
 void _playerLifesteal(
   StateUpdateBuilder builder,
-  ModifierAccessors modifiers,
+  ModifierProvider modifiers,
   CombatType attackType, {
   required int damage,
   required int targetHp,
+  required bool targetCursed,
   num attackLifesteal = 0,
 }) {
   final amount = CombatCalculator.attackLifesteal(
-    modifiers,
+    modifiers.getModifier,
     attackType,
     damage,
     targetHp: targetHp,
+    targetCursed: targetCursed,
     attackLifesteal: attackLifesteal,
   );
   final health = builder.state.health;
@@ -2724,6 +2728,10 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           playerCombatType,
           damage: min(damage, max(0, monsterHp)),
           targetHp: monsterHp,
+          targetCursed: round.battle.hasGroup(
+            CombatSide.monster,
+            EffectGroupIds.curse,
+          ),
           attackLifesteal: attack.lifesteal,
         );
         monsterHp -= damage;
@@ -3290,13 +3298,16 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
             ? defenceModifiers.dragonBreathDamage
             : 0,
       );
-      final healing = _lifestealHealing(
+      final healing = CombatCalculator.attackLifesteal(
+        round.monster.modifier,
+        action.attackType.combatType,
         min(reducedDamage, max(builder.state.playerHp, 0)),
-        attack.lifesteal +
-            round.monster.modifier('lifesteal') +
-            round.monster.modifier('${style}Lifesteal'),
-        disabled: round.monster.modifier('disableLifesteal') > 0,
-        doubled: round.monster.modifier('doubleLifesteal') > 0,
+        targetHp: max(builder.state.playerHp, 0),
+        targetCursed: round.battle.hasGroup(
+          CombatSide.player,
+          EffectGroupIds.curse,
+        ),
+        attackLifesteal: attack.lifesteal,
       );
       if (healing > 0) {
         monsterHp = min(round.monster.maxHitpoints, monsterHp + healing);
@@ -3642,18 +3653,6 @@ Tick _hitIntervalTicks(SpecialAttack attack) =>
 /// target's `dragonBreathDamage` (negative for dragonfire shields).
 int _dragonbreath(int damage, num modifier) =>
     max(0, (damage * (1 + modifier / 100)).floor());
-
-/// Character.lifesteal: healing from dealing [damage] at [percent]
-/// lifesteal; `disableLifesteal` stops it, `doubleLifesteal` doubles it.
-int _lifestealHealing(
-  int damage,
-  num percent, {
-  required bool disabled,
-  required bool doubled,
-}) {
-  if (disabled || percent <= 0 || damage <= 0) return 0;
-  return (damage * percent * (doubled ? 2 : 1) / 100).floor();
-}
 
 /// Processes one iteration of an AgilityActivity foreground.
 /// Returns how many ticks were consumed and whether to continue.
