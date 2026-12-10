@@ -1,3 +1,4 @@
+// cspell:words Malcs
 import 'dart:math';
 
 import 'package:logic/logic.dart';
