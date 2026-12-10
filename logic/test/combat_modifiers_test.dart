@@ -4,6 +4,7 @@ import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
+import 'test_modifiers.dart';
 
 /// Helper to create a test item with a single modifier.
 Item _itemWithModifier(String name, String modifierName, num value) {
@@ -295,6 +296,77 @@ void main() {
         stats.damageReductionAgainst(AttackType.magic),
         closeTo(0.28, 0.001),
       );
+    });
+  });
+
+  // Character.lifesteal / getAttackLifestealModifier and Player.lifesteal.
+  group('attack lifesteal', () {
+    test('sums lifesteal modifiers and applies them to damage', () {
+      int heal(Map<String, num> values, {int damage = 100, int hp = 0}) =>
+          CombatCalculator.attackLifesteal(
+            TestModifiers(values),
+            CombatType.melee,
+            damage,
+            targetHp: hp,
+          );
+      expect(heal({}), 0);
+      expect(heal({'lifesteal': 5, 'meleeLifesteal': 5}), 10);
+      expect(heal({'rangedLifesteal': 50}), 0);
+      expect(heal({'lifesteal': 5, 'doubleLifesteal': 1}), 10);
+      expect(heal({'lifesteal': 5, 'disableLifesteal': 1}), 0);
+      // 50% of a 20% hitpointRegeneration is 10% lifesteal.
+      expect(
+        heal({
+          'lifestealBasedOnHPRegenEffectiveness': 50,
+          'hitpointRegeneration': 20,
+        }),
+        10,
+      );
+      expect(
+        heal({'lifestealDamageBasedOnCurrentHitpoints': 1}, damage: 0, hp: 500),
+        5,
+      );
+    });
+
+    test('heals the player and pays currencyGainFromLifesteal', () {
+      final ring = Item.test(
+        'Vampire Ring',
+        gp: 0,
+        modifiers: ModifierDataSet([
+          for (final MapEntry(:key, :value) in const {
+            'lifesteal': 100,
+            'currencyGainFromLifesteal': 100,
+          }.entries)
+            ModifierData(
+              name: key,
+              entries: [ModifierEntry(value: value)],
+            ),
+        ]),
+      );
+      GlobalState fighter({Item? ring}) => _startCombat(
+        GlobalState.test(
+          testRegistries,
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {EquipmentSlot.ring: ?ring},
+          ),
+          skillStates: const {
+            Skill.attack: SkillState(xp: 13034431, masteryPoolXp: 0),
+            Skill.strength: SkillState(xp: 13034431, masteryPoolXp: 0),
+            Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+          },
+          health: const HealthState(lostHp: 900),
+        ),
+        plantMonster,
+      );
+      final without = _runCombatTicks(fighter(), 300);
+      final withRing = _runCombatTicks(fighter(ring: ring), 300);
+      final extraHealed = without.health.lostHp - withRing.health.lostHp;
+      expect(extraHealed, greaterThan(0));
+      // One GP per displayed HP healed, at 100%.
+      expect(withRing.gp - without.gp, greaterThan(0));
+      expect(withRing.gp - without.gp, lessThanOrEqualTo(extraHealed ~/ 10));
     });
   });
 }
