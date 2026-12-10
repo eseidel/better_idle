@@ -321,11 +321,15 @@ void main() {
   });
 
   group('skipping casual tasks', () {
-    test('costs the XP left to the next Township level', () {
+    // Melvor: townshipTasks.js `gpCostToSkip` is
+    // min(levelToXP(level + 1), GP_COST_TO_SKIP): the next level's total XP,
+    // however close the player is to it.
+    test("costs the next Township level's total XP", () {
       final state = _state(
         skillStates: {Skill.town: const SkillState(xp: 50, masteryPoolXp: 0)},
       );
-      expect(state.casualTaskSkipCost, 33);
+      expect(state.casualTaskSkipCost, startXpForLevel(2));
+      expect(state.casualTaskSkipCost, 83);
     });
 
     test('costs the cap at max level', () {
