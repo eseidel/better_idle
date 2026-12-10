@@ -18,12 +18,13 @@ library;
 
 import 'dart:math';
 
+import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
-import 'package:logic/src/solver/analysis/measured_rates.dart';
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/investment.dart';
@@ -97,7 +98,7 @@ class ProjectedStage {
   final double ticks;
 
   /// Fraction of the stage's time on each action.
-  final Map<SkillAction, double> shares;
+  final Map<PlannedAction, double> shares;
 
   final StageEnd end;
 }
@@ -285,14 +286,15 @@ Projection? projectGoal(
 /// tick from selling what it makes beyond what it uses.
 class StageFlows {
   StageFlows(this.state, StageLpSolution solution) {
-    final oracle = RateOracle.of(state.registries);
     final net = <MelvorId, double>{};
     for (final MapEntry(key: action, value: t)
         in solution.ticksByAction.entries) {
       final share = t / solution.ticks;
       shares[action] = share;
-      final r = oracle.ratesFor(state, action);
-      masteryPerTick[action] = share * r.masteryXpPerTick;
+      final r = action.rates(state);
+      if (action.masteryAction(state) case final id?) {
+        masteryPerTick[id] = share * r.masteryXpPerTick;
+      }
       for (final MapEntry(:key, :value) in r.xpPerTickBySkill.entries) {
         xpPerTick[key] = (xpPerTick[key] ?? 0) + share * value;
       }
@@ -305,8 +307,9 @@ class StageFlows {
       final plots = plotTicks / solution.ticks;
       xpPerTick[Skill.farming] =
           (xpPerTick[Skill.farming] ?? 0) + plots * crop.xpPerPlotTick;
-      masteryPerTick[crop.crop] =
-          (masteryPerTick[crop.crop] ?? 0) + plots * crop.masteryXpPerPlotTick;
+      masteryPerTick[crop.crop.id] =
+          (masteryPerTick[crop.crop.id] ?? 0) +
+          plots * crop.masteryXpPerPlotTick;
       for (final MapEntry(:key, :value) in crop.madePerPlotTick.entries) {
         net[key] = (net[key] ?? 0) + plots * value;
       }
@@ -335,7 +338,7 @@ class StageFlows {
   }
 
   final GlobalState state;
-  final Map<SkillAction, double> shares = {};
+  final Map<PlannedAction, double> shares = {};
 
   /// [from] after [ticks] at these flows: XP and mastery added. Mastery
   /// moves rates (thieving stealth most of all), so the next stage measures
@@ -347,7 +350,7 @@ class StageFlows {
       s = s.addSkillXp(skill, (rate * ticks).ceil());
     }
     for (final MapEntry(key: action, value: rate) in masteryPerTick.entries) {
-      s = s.addActionMasteryXp(action.id, rate * ticks);
+      s = s.addActionMasteryXp(action, rate * ticks);
     }
     return s;
   }
@@ -356,7 +359,7 @@ class StageFlows {
 
   /// Mastery XP per tick on each action (and crop), at its share of the
   /// time.
-  final Map<Action, double> masteryPerTick = {};
+  final Map<ActionId, double> masteryPerTick = {};
   double gpPerTick = 0;
 
   /// The first trained skill to reach a level where rates change, and the

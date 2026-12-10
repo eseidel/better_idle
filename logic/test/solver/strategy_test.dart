@@ -1,8 +1,8 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
-import 'package:logic/src/solver/analysis/agility_course.dart';
-import 'package:logic/src/solver/analysis/measured_rates.dart';
+import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
@@ -346,7 +346,7 @@ void main() {
   });
 
   // #1002: Agility trains by running the built course, not obstacles.
-  group('the course is the Agility action', () {
+  group('the course is the Agility action (#1002)', () {
     AgilityObstacle obstacle(String name) =>
         testRegistries.agility.obstacles.firstWhere((o) => o.name == name);
     GlobalState build(GlobalState state, List<String> names) {
@@ -366,27 +366,24 @@ void main() {
       expect(canStart(fresh, Skill.agility), isFalse);
     });
 
-    test('once built, the course lead is the only Agility column', () {
+    test('once built, the course is the only Agility column', () {
       final built = build(
         fresh.addSkillXp(Skill.agility, startXpForLevel(10)),
         ['Cargo Net', 'Balance Beam'],
       );
       final solution = solveStageLp(built, xpNeeded: agilityXp)!;
-      expect(solution.ticksByAction.keys, [obstacle('Cargo Net')]);
-      expect(courseLead(built), obstacle('Cargo Net'));
+      expect(solution.ticksByAction.keys, [const PlannedCourse()]);
       expect(canStart(built, Skill.agility), isTrue);
     });
 
-    test('the lead is measured as the whole course, spending nothing', () {
-      final oracle = RateOracle.of(testRegistries);
+    test('the course is measured as a whole, spending nothing', () {
+      const course = PlannedCourse();
       final level10 = fresh.addSkillXp(Skill.agility, startXpForLevel(10));
       final net = obstacle('Cargo Net');
       final beam = obstacle('Balance Beam');
-      final one = oracle.ratesFor(build(level10, ['Cargo Net']), net);
-      final both = oracle.ratesFor(
-        build(level10, ['Cargo Net', 'Balance Beam']),
-        net,
-      );
+      expect(course.rates(level10), Rates.empty);
+      final one = course.rates(build(level10, ['Cargo Net']));
+      final both = course.rates(build(level10, ['Cargo Net', 'Balance Beam']));
       expect(one.itemsConsumedPerTick, isEmpty);
       expect(both.itemsConsumedPerTick, isEmpty);
       double xpPerTick(List<AgilityObstacle> course) =>

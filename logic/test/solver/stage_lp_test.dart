@@ -1,5 +1,6 @@
 import 'package:logic/logic.dart';
 import 'package:logic/src/solver/analysis/measured_rates.dart';
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:test/test.dart';
@@ -26,7 +27,7 @@ void main() {
       const ReachSkillLevelGoal(Skill.woodcutting, 10),
     );
     final solution = solveStageLp(fresh, xpNeeded: xp)!;
-    expect(solution.ticksByAction.keys, [tree]);
+    expect(solution.ticksByAction.keys, [PlannedSkillAction(tree)]);
     final rate = oracle
         .ratesFor(fresh, tree)
         .xpPerTickBySkill[Skill.woodcutting]!;
@@ -166,7 +167,7 @@ void main() {
     final solution = solveStageLp(chopper, itemsNeeded: {oak.id: 250})!;
     expect(solution.ticksByAction.keys.map((a) => a.name), ['Oak Tree']);
     final tree = solution.ticksByAction.keys.single;
-    final perTick = oracle.ratesFor(chopper, tree).itemFlowsPerTick[oak.id]!;
+    final perTick = tree.rates(chopper).itemFlowsPerTick[oak.id]!;
     expect(solution.ticks, closeTo(250 / perTick, 1));
     // With 200 banked, it makes the other 50.
     final banked = chopper.copyWith(

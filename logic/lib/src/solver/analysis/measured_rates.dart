@@ -25,7 +25,6 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/xp.dart';
-import 'package:logic/src/solver/analysis/agility_course.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
 import 'package:logic/src/state.dart';
 import 'package:logic/src/state_update_builder.dart';
@@ -236,6 +235,36 @@ class RateOracle {
     });
   }
 
+  /// Expected flows per tick for running [state]'s Melvor Agility course as
+  /// built (#1002); empty when nothing is built. The course's first
+  /// obstacle keys the cache, and the course itself is in the key.
+  Rates courseRates(GlobalState state) {
+    final lead = _courseLead(state);
+    if (lead == null) return Rates.empty;
+    return ratesFor(state, lead);
+  }
+
+  /// Mean ticks per obstacle of [state]'s Melvor course.
+  static int courseObstacleTicks(GlobalState state) {
+    final built = state.agility.course(Realm.melvor).builtObstacles;
+    if (built.isEmpty) return 1;
+    final total = built.fold<int>(
+      0,
+      (sum, id) =>
+          sum +
+          state.meanDurationWithModifiers(
+            state.registries.agility.byId(id.localId)!,
+          ),
+    );
+    return max(1, total ~/ built.length);
+  }
+
+  static AgilityObstacle? _courseLead(GlobalState state) {
+    final built = state.agility.course(Realm.melvor).builtObstacles;
+    if (built.isEmpty) return null;
+    return state.registries.agility.byId(built.first.localId);
+  }
+
   /// Whether [action]'s rates change with its skill level.
   ///
   /// Decided once per action by measuring it at its unlock level and at
@@ -326,7 +355,10 @@ class RateOracle {
 
   Rates _measure(GlobalState state, SkillAction action) {
     final random = Random(_seed);
-    final ticksPerCompletion = max(1, meanPlannedDuration(state, action));
+    // An obstacle stands for the course it leads ([courseRates]).
+    final ticksPerCompletion = action is AgilityObstacle
+        ? courseObstacleTicks(state)
+        : max(1, state.meanDurationWithModifiers(action));
     final chunkTicks = ticksPerCompletion * chunkCompletions;
     final stock = _inputStock(state, action, chunkCompletions + 2);
     final canonical = _canonical(state, action, stock);
@@ -431,7 +463,13 @@ class RateOracle {
       stunned: const StunnedState.fresh(),
     );
     if (probe.activeActivity != null) probe = probe.clearAction();
-    return startPlannedAction(probe, action, random: random);
+    if (action is AgilityObstacle) {
+      if (action != _courseLead(probe)) {
+        throw ArgumentError('${action.name} does not lead the course');
+      }
+      return probe.startAgilityCourse(random: random, realm: Realm.melvor)!;
+    }
+    return probe.startAction(action, random: random);
   }
 
   /// Enough of each input for [completions] runs of [action].

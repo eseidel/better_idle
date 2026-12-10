@@ -14,9 +14,9 @@ import 'dart:math';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/xp.dart';
-import 'package:logic/src/solver/analysis/agility_course.dart';
 import 'package:logic/src/solver/analysis/farming_rates.dart';
 import 'package:logic/src/solver/analysis/feasibility.dart';
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/state.dart';
@@ -93,15 +93,14 @@ bool canStart(GlobalState state, Skill skill) => _startInputs(
 ).any((inputs) => inputs.every((input) => _available(state, input, 0)));
 
 /// The inputs of each way to train [skill] unlocked in [state]: its
-/// unlocked actions, and for Farming the crops it can plant (the seeds).
+/// unlocked planned actions, and for Farming the crops it can plant (the
+/// seeds).
 Iterable<Iterable<MelvorId>> _startInputs(
   GlobalState state,
   Skill skill,
 ) sync* {
-  for (final action in state.registries.actionsForSkill(skill)) {
-    if (_unlocked(state, action) && isColumn(state, action)) {
-      yield state.effectiveInputs(action).keys;
-    }
+  for (final action in plannedActionsFor(state, skill)) {
+    if (action.isUnlocked(state)) yield action.inputs(state).keys;
   }
   if (skill == Skill.farming) {
     for (final crop in plantableCrops(state)) {
