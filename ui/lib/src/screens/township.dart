@@ -824,7 +824,11 @@ class TownshipViewModel {
       township.activeBuildingsForBiome(biomeId);
 
   String? canBuild(MelvorId biomeId, MelvorId buildingId, {int count = 1}) =>
-      _state.canBuildTownshipBuilding(biomeId, buildingId, count: count);
+      _state.cannotBuildTownshipBuildingReason(
+        biomeId,
+        buildingId,
+        count: count,
+      );
 
   bool canAffordRepair(MelvorId biomeId, MelvorId buildingId) =>
       _state.canAffordTownshipRepair(biomeId, buildingId);
@@ -947,7 +951,7 @@ class _DeityCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final benefits = deity.describeModifiers(
-      (id) => registry.biomeById(id)?.name ?? id.localId,
+      (id) => registry.biomeById(id)?.name ?? id.name,
       describeOthers: modifierMetadata.describeModifiers,
     );
     final theme = Theme.of(context);

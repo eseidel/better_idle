@@ -1872,14 +1872,14 @@ void main() {
   });
 
   group('GlobalState township methods', () {
-    test('canBuildTownshipBuilding validates building exists', () {
+    test('cannotBuildTownshipBuildingReason validates building exists', () {
       final registries = Registries.test(
         township: const TownshipRegistry.empty(),
       );
 
       final state = GlobalState.test(registries);
 
-      final error = state.canBuildTownshipBuilding(
+      final error = state.cannotBuildTownshipBuildingReason(
         const MelvorId('melvorD:Grasslands'),
         const MelvorId('melvorD:Unknown_Building'),
       );
@@ -1887,7 +1887,7 @@ void main() {
       expect(error, contains('Unknown building'));
     });
 
-    test('canBuildTownshipBuilding validates biome exists', () {
+    test('cannotBuildTownshipBuildingReason validates biome exists', () {
       const buildingId = MelvorId('melvorD:Test_Building');
 
       final building = testBuilding(
@@ -1902,7 +1902,7 @@ void main() {
 
       final state = GlobalState.test(registries);
 
-      final error = state.canBuildTownshipBuilding(
+      final error = state.cannotBuildTownshipBuildingReason(
         const MelvorId('melvorD:Unknown_Biome'),
         buildingId,
       );
@@ -1910,36 +1910,42 @@ void main() {
       expect(error, contains('Unknown biome'));
     });
 
-    test('canBuildTownshipBuilding validates building is valid for biome', () {
-      const buildingId = MelvorId('melvorD:Test_Building');
-      const grasslandsId = MelvorId('melvorD:Grasslands');
-      const forestId = MelvorId('melvorD:Forest');
+    test(
+      'cannotBuildTownshipBuildingReason validates building is valid for biome',
+      () {
+        const buildingId = MelvorId('melvorD:Test_Building');
+        const grasslandsId = MelvorId('melvorD:Grasslands');
+        const forestId = MelvorId('melvorD:Forest');
 
-      // Building is only valid for Grasslands, not Forest
-      final building = testBuilding(
-        id: buildingId,
-        name: 'Test Building',
-        validBiomes: {grasslandsId},
-      );
+        // Building is only valid for Grasslands, not Forest
+        final building = testBuilding(
+          id: buildingId,
+          name: 'Test Building',
+          validBiomes: {grasslandsId},
+        );
 
-      final registries = Registries.test(
-        township: TownshipRegistry(
-          buildings: [building],
-          biomes: const [
-            TownshipBiome(id: grasslandsId, name: 'Grasslands', tier: 1),
-            TownshipBiome(id: forestId, name: 'Forest', tier: 1),
-          ],
-        ),
-      );
+        final registries = Registries.test(
+          township: TownshipRegistry(
+            buildings: [building],
+            biomes: const [
+              TownshipBiome(id: grasslandsId, name: 'Grasslands', tier: 1),
+              TownshipBiome(id: forestId, name: 'Forest', tier: 1),
+            ],
+          ),
+        );
 
-      final state = GlobalState.test(registries);
+        final state = GlobalState.test(registries);
 
-      final error = state.canBuildTownshipBuilding(forestId, buildingId);
+        final error = state.cannotBuildTownshipBuildingReason(
+          forestId,
+          buildingId,
+        );
 
-      expect(error, contains('cannot be built in'));
-    });
+        expect(error, contains('cannot be built in'));
+      },
+    );
 
-    test('canBuildTownshipBuilding validates level requirement', () {
+    test('cannotBuildTownshipBuildingReason validates level requirement', () {
       const buildingId = MelvorId('melvorD:Tier2_Building');
       const biomeId = MelvorId('melvorD:Grasslands');
 
@@ -1963,12 +1969,15 @@ void main() {
       // Default state has level 1 Township
       final state = GlobalState.test(registries);
 
-      final error = state.canBuildTownshipBuilding(biomeId, buildingId);
+      final error = state.cannotBuildTownshipBuildingReason(
+        biomeId,
+        buildingId,
+      );
 
       expect(error, contains('Requires Township level 15'));
     });
 
-    test('canBuildTownshipBuilding validates GP cost', () {
+    test('cannotBuildTownshipBuildingReason validates GP cost', () {
       const buildingId = MelvorId('melvorD:Test_Building');
       const biomeId = MelvorId('melvorD:Grasslands');
       final gpId = Currency.gp.id;
@@ -1992,82 +2001,99 @@ void main() {
       // State with no GP
       final state = GlobalState.test(registries);
 
-      final error = state.canBuildTownshipBuilding(biomeId, buildingId);
+      final error = state.cannotBuildTownshipBuildingReason(
+        biomeId,
+        buildingId,
+      );
 
       expect(error, contains('Not enough GP'));
       expect(error, contains('1000'));
     });
 
-    test('canBuildTownshipBuilding validates township resource cost', () {
-      const buildingId = MelvorId('melvorD:Test_Building');
-      const biomeId = MelvorId('melvorD:Grasslands');
-      const woodId = MelvorId('melvorF:Wood');
+    test(
+      'cannotBuildTownshipBuildingReason validates township resource cost',
+      () {
+        const buildingId = MelvorId('melvorD:Test_Building');
+        const biomeId = MelvorId('melvorD:Grasslands');
+        const woodId = MelvorId('melvorF:Wood');
 
-      final building = testBuilding(
-        id: buildingId,
-        name: 'Test Building',
-        validBiomes: {biomeId},
-        costs: {woodId: 500},
-      );
+        final building = testBuilding(
+          id: buildingId,
+          name: 'Test Building',
+          validBiomes: {biomeId},
+          costs: {woodId: 500},
+        );
 
-      final registries = Registries.test(
-        township: TownshipRegistry(
-          buildings: [building],
-          biomes: const [
-            TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1),
-          ],
-          resources: const [
-            TownshipResource(id: woodId, name: 'Wood', type: 'Raw'),
-          ],
-        ),
-      );
+        final registries = Registries.test(
+          township: TownshipRegistry(
+            buildings: [building],
+            biomes: const [
+              TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1),
+            ],
+            resources: const [
+              TownshipResource(id: woodId, name: 'Wood', type: 'Raw'),
+            ],
+          ),
+        );
 
-      // State with no township resources
-      final state = GlobalState.test(registries);
+        // State with no township resources
+        final state = GlobalState.test(registries);
 
-      final error = state.canBuildTownshipBuilding(biomeId, buildingId);
+        final error = state.cannotBuildTownshipBuildingReason(
+          biomeId,
+          buildingId,
+        );
 
-      expect(error, contains('Not enough Wood'));
-      expect(error, contains('500'));
-      expect(error, contains('have 0'));
-    });
+        expect(error, contains('Not enough Wood'));
+        expect(error, contains('500'));
+        expect(error, contains('have 0'));
+      },
+    );
 
-    test('canBuildTownshipBuilding returns null when all checks pass', () {
-      const buildingId = MelvorId('melvorD:Test_Building');
-      const biomeId = MelvorId('melvorD:Grasslands');
-      final gpId = Currency.gp.id;
-      const woodId = MelvorId('melvorF:Wood');
+    test(
+      'cannotBuildTownshipBuildingReason returns null when all checks pass',
+      () {
+        const buildingId = MelvorId('melvorD:Test_Building');
+        const biomeId = MelvorId('melvorD:Grasslands');
+        final gpId = Currency.gp.id;
+        const woodId = MelvorId('melvorF:Wood');
 
-      final building = testBuilding(
-        id: buildingId,
-        name: 'Test Building',
-        validBiomes: {biomeId},
-        costs: {gpId: 100, woodId: 50},
-      );
+        final building = testBuilding(
+          id: buildingId,
+          name: 'Test Building',
+          validBiomes: {biomeId},
+          costs: {gpId: 100, woodId: 50},
+        );
 
-      final registries = Registries.test(
-        township: TownshipRegistry(
-          buildings: [building],
-          biomes: const [
-            TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1),
-          ],
-          resources: const [
-            TownshipResource(id: woodId, name: 'Wood', type: 'Raw'),
-          ],
-        ),
-      );
+        final registries = Registries.test(
+          township: TownshipRegistry(
+            buildings: [building],
+            biomes: const [
+              TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1),
+            ],
+            resources: const [
+              TownshipResource(id: woodId, name: 'Wood', type: 'Raw'),
+            ],
+          ),
+        );
 
-      // State with enough GP and township resources
-      var state = GlobalState.test(registries);
-      state = state.addCurrency(Currency.gp, 200);
-      state = state.copyWith(township: state.township.addResource(woodId, 100));
+        // State with enough GP and township resources
+        var state = GlobalState.test(registries);
+        state = state.addCurrency(Currency.gp, 200);
+        state = state.copyWith(
+          township: state.township.addResource(woodId, 100),
+        );
 
-      final error = state.canBuildTownshipBuilding(biomeId, buildingId);
+        final error = state.cannotBuildTownshipBuildingReason(
+          biomeId,
+          buildingId,
+        );
 
-      expect(error, isNull);
-    });
+        expect(error, isNull);
+      },
+    );
 
-    test('canBuildTownshipBuilding with tier 3 requires level 35', () {
+    test('cannotBuildTownshipBuildingReason with tier 3 requires level 35', () {
       const buildingId = MelvorId('melvorD:Tier3_Building');
       const biomeId = MelvorId('melvorD:Grasslands');
 
@@ -2089,12 +2115,15 @@ void main() {
 
       final state = GlobalState.test(registries);
 
-      final error = state.canBuildTownshipBuilding(biomeId, buildingId);
+      final error = state.cannotBuildTownshipBuildingReason(
+        biomeId,
+        buildingId,
+      );
 
       expect(error, contains('Requires Township level 35'));
     });
 
-    test('canBuildTownshipBuilding with tier 4 requires level 60', () {
+    test('cannotBuildTownshipBuildingReason with tier 4 requires level 60', () {
       const buildingId = MelvorId('melvorD:Tier4_Building');
       const biomeId = MelvorId('melvorD:Grasslands');
 
@@ -2116,7 +2145,10 @@ void main() {
 
       final state = GlobalState.test(registries);
 
-      final error = state.canBuildTownshipBuilding(biomeId, buildingId);
+      final error = state.cannotBuildTownshipBuildingReason(
+        biomeId,
+        buildingId,
+      );
 
       expect(error, contains('Requires Township level 60'));
     });
@@ -3496,7 +3528,9 @@ void main() {
         Registries.test(township: const TownshipRegistry.empty()),
       );
       expect(
-        state.canExecuteTownshipTrade(const MelvorId('melvorD:Unknown')),
+        state.cannotExecuteTownshipTradeReason(
+          const MelvorId('melvorD:Unknown'),
+        ),
         contains('Unknown trade'),
       );
       expect(
@@ -3507,14 +3541,14 @@ void main() {
 
     test('returns error for quantity less than 1', () {
       expect(
-        stateWith().canExecuteTownshipTrade(tradeId, quantity: 0),
+        stateWith().cannotExecuteTownshipTradeReason(tradeId, quantity: 0),
         contains('Quantity must be at least 1'),
       );
     });
 
     test('requires a Trading Post', () {
       expect(
-        stateWith(tradingPost: false).canExecuteTownshipTrade(tradeId),
+        stateWith(tradingPost: false).cannotExecuteTownshipTradeReason(tradeId),
         contains('Trading Post'),
       );
     });
@@ -3529,7 +3563,10 @@ void main() {
           ],
         ),
       );
-      expect(state.canExecuteTownshipTrade(tradeId), contains('locked'));
+      expect(
+        state.cannotExecuteTownshipTradeReason(tradeId),
+        contains('locked'),
+      );
     });
 
     test('price defaults to the item sell value', () {
@@ -3568,7 +3605,7 @@ void main() {
     test('returns error when insufficient township resources', () {
       final error = stateWith(
         food: 15,
-      ).canExecuteTownshipTrade(tradeId, quantity: 2);
+      ).cannotExecuteTownshipTradeReason(tradeId, quantity: 2);
       expect(error, contains('Not enough Food'));
       expect(error, contains('need 20'));
     });
@@ -4961,7 +4998,7 @@ void main() {
     });
   });
 
-  group('canBuildTownshipBuilding', () {
+  group('cannotBuildTownshipBuildingReason', () {
     test('maxUpgrades enforcement rejects builds at limit', () {
       const biomeId = MelvorId('melvorD:Grasslands');
       const buildingId = MelvorId('melvorD:Test_Building');
@@ -4990,7 +5027,10 @@ void main() {
         ),
       );
 
-      final error = state.canBuildTownshipBuilding(biomeId, buildingId);
+      final error = state.cannotBuildTownshipBuildingReason(
+        biomeId,
+        buildingId,
+      );
       expect(error, contains('at max'));
       expect(error, contains('3'));
     });
@@ -5032,10 +5072,13 @@ void main() {
 
       // Biome 1 is at max (5/5), biome 2 is not (2/5).
       expect(
-        state.canBuildTownshipBuilding(biomeId1, buildingId),
+        state.cannotBuildTownshipBuildingReason(biomeId1, buildingId),
         contains('at max'),
       );
-      expect(state.canBuildTownshipBuilding(biomeId2, buildingId), isNull);
+      expect(
+        state.cannotBuildTownshipBuildingReason(biomeId2, buildingId),
+        isNull,
+      );
     });
 
     test('isBuildingMaxed returns true only when at max', () {

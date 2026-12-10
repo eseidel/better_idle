@@ -13,7 +13,7 @@ void main() {
 
   group('CombatAreaCategories', () {
     MelvorId? categoryOf(String areaId) =>
-        testRegistries.combat.areaCategories.categoryOf(MelvorId(areaId));
+        testRegistries.combat.areaCategories.categoryFor(MelvorId(areaId));
 
     test('maps each area to the category that lists it', () {
       expect(categoryOf('melvorD:Farmlands'), combatAreas);

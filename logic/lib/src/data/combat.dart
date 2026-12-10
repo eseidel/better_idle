@@ -578,7 +578,7 @@ class CombatAreaCategories {
   final Map<MelvorId, int> _order;
 
   /// The category [areaId] is listed under, or null if none lists it.
-  MelvorId? categoryOf(MelvorId areaId) => _categoryOf[areaId];
+  MelvorId? categoryFor(MelvorId areaId) => _categoryOf[areaId];
 
   /// [areaId]'s position in Melvor's listing; areas no category lists sort
   /// after every listed one.

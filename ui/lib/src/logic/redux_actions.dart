@@ -1526,7 +1526,10 @@ class BuyTownshipTradeAction extends ReduxAction<GlobalState> {
         ? 0
         : state.maxTownshipTradeQuantity(trade);
     final count = quantity < affordable ? quantity : affordable;
-    final error = state.canExecuteTownshipTrade(tradeId, quantity: count);
+    final error = state.cannotExecuteTownshipTradeReason(
+      tradeId,
+      quantity: count,
+    );
     if (error != null) {
       toastService.showError(error);
       return null;
@@ -1574,7 +1577,10 @@ class ConvertToTownshipAction extends ReduxAction<GlobalState> {
       quantity,
       state.maxTownshipConversionQuantity(conversion),
     );
-    final error = state.canConvertToTownship(conversion, quantity: count);
+    final error = state.cannotConvertToTownshipReason(
+      conversion,
+      quantity: count,
+    );
     if (error != null) {
       toastService.showError(error);
       return null;

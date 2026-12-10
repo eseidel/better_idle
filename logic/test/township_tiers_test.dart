@@ -76,11 +76,14 @@ void main() {
     final swamp = registry.biomeById(_swamp)!;
     expect(town(level: 14).isTownshipBiomeUnlocked(swamp), isFalse);
     expect(
-      town(level: 14).canBuildTownshipBuilding(_swamp, _houseId),
+      town(level: 14).cannotBuildTownshipBuildingReason(_swamp, _houseId),
       'Swamp: Requires Township level 15',
     );
     expect(town(level: 15).isTownshipBiomeUnlocked(swamp), isTrue);
-    expect(town(level: 15).canBuildTownshipBuilding(_swamp, _houseId), isNull);
+    expect(
+      town(level: 15).cannotBuildTownshipBuildingReason(_swamp, _houseId),
+      isNull,
+    );
   });
 
   test('a tier 3 building needs level 35 and 2500 population', () {
@@ -88,21 +91,21 @@ void main() {
       town(
         level: 34,
         houses: 25,
-      ).canBuildTownshipBuilding(_grasslands, _schoolId),
+      ).cannotBuildTownshipBuildingReason(_grasslands, _schoolId),
       'Requires Township level 35',
     );
     expect(
       town(
         level: 35,
         houses: 24,
-      ).canBuildTownshipBuilding(_grasslands, _schoolId),
+      ).cannotBuildTownshipBuildingReason(_grasslands, _schoolId),
       'Requires 2500 population',
     );
     expect(
       town(
         level: 35,
         houses: 25,
-      ).canBuildTownshipBuilding(_grasslands, _schoolId),
+      ).cannotBuildTownshipBuildingReason(_grasslands, _schoolId),
       isNull,
     );
   });

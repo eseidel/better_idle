@@ -32,10 +32,10 @@ class ItemSources {
     final consumers = <MelvorId, List<SkillAction>>{};
     for (final skill in Skill.values) {
       for (final action in registries.actionsForSkill(skill)) {
-        for (final itemId in outputsOf(action).toSet()) {
+        for (final itemId in outputsFor(action).toSet()) {
           producers.putIfAbsent(itemId, () => []).add(action);
         }
-        for (final itemId in inputsOf(action).toSet()) {
+        for (final itemId in inputsFor(action).toSet()) {
           consumers.putIfAbsent(itemId, () => []).add(action);
         }
       }
@@ -100,7 +100,7 @@ class ItemSources {
 
   /// Items an action yields: its outputs and its drops, and the stardust
   /// a constellation finds.
-  static Iterable<MelvorId> outputsOf(SkillAction action) sync* {
+  static Iterable<MelvorId> outputsFor(SkillAction action) sync* {
     yield* action.recipe.outputs.keys;
     for (final drop in action.rewardsForSelection(const NoSelectedRecipe())) {
       yield* drop.expectedItems.keys;
@@ -110,7 +110,7 @@ class ItemSources {
 
   /// Items an action can use up: its inputs, or those of any of its
   /// alternative recipes.
-  static Iterable<MelvorId> inputsOf(SkillAction action) sync* {
+  static Iterable<MelvorId> inputsFor(SkillAction action) sync* {
     final recipe = action.recipe;
     yield* recipe.inputs.keys;
     for (final alternative in [...?recipe.alternatives]) {

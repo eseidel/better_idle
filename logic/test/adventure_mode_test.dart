@@ -84,7 +84,7 @@ void main() {
       );
       final building = testRegistries.township.buildings.first;
       expect(
-        state.canBuildTownshipBuilding(
+        state.cannotBuildTownshipBuildingReason(
           testRegistries.township.biomes.first.id,
           building.id,
         ),
