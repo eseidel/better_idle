@@ -1549,22 +1549,61 @@ class GlobalState {
         flatShardCost: flatShardCost,
         flatTierShardCost: flatTierShardCost,
       );
-      final nonShardReduction = modifiers.nonShardSummoningCostReduction(
-        actionId: action.id.localId,
-      );
       inputs = SummoningRegistry.applyNonShardCostReduction(
         inputs,
-        action.shardItemIds,
-        nonShardReduction,
+        action,
+        _summoningNonShardItemReduction(action, modifiers),
       );
     }
     return inputs;
   }
 
+  /// The non-shard cost reduction for [action] in percent, capped at 80%
+  /// (Melvor: `Summoning.getNonShardCostReduction`).
+  int _summoningNonShardReduction(
+    SummoningAction action,
+    ModifierProvider modifiers,
+  ) => min(
+    80,
+    modifiers.nonShardSummoningCostReduction(actionId: action.id.localId),
+  );
+
+  /// [_summoningNonShardReduction] for [action]'s non-shard items: the
+  /// Salamander loses it under `disableSalamanderItemReduction`.
+  int _summoningNonShardItemReduction(
+    SummoningAction action,
+    ModifierProvider modifiers,
+  ) {
+    if (action.id.localId == const MelvorId('melvorF:Salamander') &&
+        modifiers.getModifier('disableSalamanderItemReduction') > 0) {
+      return 0;
+    }
+    return _summoningNonShardReduction(action, modifiers);
+  }
+
   /// The currency [action] costs per completion right now
-  /// (Melvor: `ArtisanSkill.getRecipeCosts`).
-  CurrencyCosts effectiveCurrencyCosts(SkillAction action) =>
-      action.recipe.currencyCosts;
+  /// (Melvor: `ArtisanSkill.getRecipeCosts`). Summoning's non-shard cost
+  /// reduction lowers it too (`Summoning.modifyCurrencyCost`).
+  CurrencyCosts effectiveCurrencyCosts(SkillAction action) {
+    final base = action.recipe.currencyCosts;
+    if (action is! SummoningAction || base.isEmpty) return base;
+    final reduction = _summoningNonShardReduction(
+      action,
+      createActionModifierProvider(
+        action,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      ),
+    );
+    if (reduction <= 0) return base;
+    return CurrencyCosts([
+      for (final cost in base.costs)
+        CurrencyStack(
+          cost.currency,
+          reducedSummoningCost(cost.amount, reduction),
+        ),
+    ]);
+  }
 
   /// The most HP the mining rock [action] can have right now.
   int miningRockMaxHp(MiningAction action) => action.maxHp(

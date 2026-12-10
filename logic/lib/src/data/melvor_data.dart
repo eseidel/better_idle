@@ -178,7 +178,10 @@ class MelvorData {
     _runecrafting = parseRunecrafting(skillDataById['melvorD:Runecrafting']);
     _thieving = parseThieving(skillDataById['melvorD:Thieving']);
     _agility = parseAgility(skillDataById['melvorD:Agility']);
-    _summoning = parseSummoning(skillDataById['melvorD:Summoning']);
+    _summoning = parseSummoning(
+      skillDataById['melvorD:Summoning'],
+      items: _items,
+    );
     _astrology = parseAstrology(skillDataById['melvorD:Astrology']);
     _altMagic = parseAltMagic(skillDataById['melvorD:Magic']);
     _archaeology = parseArchaeology(
@@ -1386,7 +1389,10 @@ AgilityRegistry parseAgility(List<SkillDataEntry>? entries) {
 }
 
 /// Parses all summoning data. Returns SummoningRegistry.
-SummoningRegistry parseSummoning(List<SkillDataEntry>? entries) {
+SummoningRegistry parseSummoning(
+  List<SkillDataEntry>? entries, {
+  required ItemRegistry items,
+}) {
   if (entries == null) return SummoningRegistry(const []);
 
   final actions = <SummoningAction>[];
@@ -1398,6 +1404,7 @@ SummoningRegistry parseSummoning(List<SkillDataEntry>? entries) {
           (json) => SummoningAction.fromJson(
             json as Map<String, dynamic>,
             namespace: entry.namespace,
+            sellsFor: (id) => items.byId(id).sellsFor,
           ),
         ),
       );
