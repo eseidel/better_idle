@@ -6823,6 +6823,7 @@ class GlobalState {
     if (order == BankSortOrder.standard) {
       return copyWith(inventory: inventory.sorted(registries.compareBankItems));
     }
+    if (order == BankSortOrder.custom) return _sortInventoryCustom();
     // One sale price per item, worked out before sorting rather than once
     // per comparison.
     final values = <Item, int>{
@@ -6844,6 +6845,43 @@ class GlobalState {
     }
 
     return copyWith(inventory: inventory.sorted(compare));
+  }
+
+  /// Puts the bank back in [BankTabs.customOrder]; items never arranged go
+  /// after, in the default order. With no custom order yet, the current
+  /// order becomes it (Melvor `changeDefaultSort`).
+  GlobalState _sortInventoryCustom() {
+    final custom = bankTabs.customOrder;
+    if (custom.isEmpty) return _storeCustomBankOrder(inventory);
+    final position = {for (final (i, id) in custom.indexed) id: i};
+    int compare(Item a, Item b) {
+      final pa = position[a.id];
+      final pb = position[b.id];
+      if (pa != null && pb != null) return pa.compareTo(pb);
+      if (pa != null) return -1;
+      if (pb != null) return 1;
+      return registries.compareBankItems(a, b);
+    }
+
+    return copyWith(inventory: inventory.sorted(compare));
+  }
+
+  /// [next] as the bank, with its order remembered as the custom order.
+  GlobalState _storeCustomBankOrder(Inventory next) => copyWith(
+    inventory: next,
+    bankTabs: bankTabs.storeCustomOrder([
+      for (final stack in next.items) stack.item.id,
+    ]),
+  );
+
+  /// Moves [item] into [onto]'s place in the bank, as dragging one onto the
+  /// other does (Melvor `Bank.moveItemInTab`), and remembers the result as
+  /// the custom order. Unchanged unless both are held.
+  GlobalState moveBankItem(Item item, {required Item onto}) {
+    final target = inventory.positionOf(onto);
+    if (target == null || inventory.positionOf(item) == null) return this;
+    if (item == onto) return this;
+    return _storeCustomBankOrder(inventory.moving(item, target));
   }
 
   // =========================================================================

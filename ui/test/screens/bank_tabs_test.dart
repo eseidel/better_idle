@@ -148,4 +148,52 @@ void main() {
     );
     expect(checked.checked, isTrue);
   });
+
+  testScreen('rearranging drags an item into place; Custom restores it', (
+    t,
+  ) async {
+    final logs = logsOf(t);
+    final lobster = lobsterOf(t);
+    final oak = t.registries.items.byName('Oak Logs');
+    final state = t.state(
+      inventory: Inventory.fromItems(t.registries.items, [
+        ItemStack(logs, count: 1),
+        ItemStack(oak, count: 1),
+        ItemStack(lobster, count: 1),
+      ]),
+    );
+    final store = await t.pump(const BankPage(), state);
+    List<Item> order() => [
+      for (final stack in store.state.inventory.items) stack.item,
+    ];
+
+    await t.tap(find.byTooltip('Tab actions'));
+    await t.tap(find.text('Rearrange items'));
+    expect(find.text('Done'), findsOneWidget);
+
+    // Long-press Lobster and drop it on Normal Logs.
+    final gesture = await t.tester.startGesture(
+      t.tester.getCenter(find.byTooltip('Lobster')),
+    );
+    await t.tester.pump(const Duration(milliseconds: 300));
+    await gesture.moveTo(t.tester.getCenter(find.byTooltip('Normal Logs')));
+    await t.tester.pump();
+    await gesture.up();
+    await t.tester.pumpAndSettle();
+    expect(order(), [lobster, logs, oak]);
+    // Rearranging doesn't start a multi-select.
+    expect(find.text('1 selected'), findsNothing);
+
+    await t.tap(find.text('Done'));
+    expect(find.text('Done'), findsNothing);
+
+    Finder entry(String label) =>
+        find.widgetWithText(CheckedPopupMenuItem<BankSortOrder>, label);
+    await t.tap(find.byTooltip('Sort inventory'));
+    await t.tap(entry('Item value: low to high'));
+    expect(order().first, logs);
+    await t.tap(find.byTooltip('Sort inventory'));
+    await t.tap(entry('Custom'));
+    expect(order(), [lobster, logs, oak]);
+  });
 }

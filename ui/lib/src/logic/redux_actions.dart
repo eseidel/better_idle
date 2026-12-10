@@ -704,6 +704,17 @@ class SortInventoryAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.sortInventory(order);
 }
 
+/// Moves [item] into [onto]'s place in the bank, remembered as the custom
+/// sort order.
+class MoveBankItemAction extends ReduxAction<GlobalState> {
+  MoveBankItemAction({required this.item, required this.onto});
+  final Item item;
+  final Item onto;
+
+  @override
+  GlobalState reduce() => state.moveBankItem(item, onto: onto);
+}
+
 /// Remembers which bank tab is being viewed.
 class SelectBankTabAction extends ReduxAction<GlobalState> {
   SelectBankTabAction(this.tab);
