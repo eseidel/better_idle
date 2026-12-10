@@ -132,4 +132,20 @@ void main() {
       expect(_stacksNamed(cake, 'Birthday Cake Slice'), 1);
     });
   });
+
+  group('doubleBoneDrops', () {
+    // CombatManager.dropEnemyBones: a BoneItem's quantity doubles. Same
+    // seed, so the same kills: twice the bones.
+    int bones(GlobalState state) => state.loot.stacks
+        .where((s) => s.item.name == 'Bones')
+        .fold(0, (sum, s) => sum + s.count);
+
+    test('doubles the bones a monster drops', () {
+      final ring = _ring('Bone Ring', 'doubleBoneDrops', 1);
+      final plain = _run(_fight('Chicken'), 3000);
+      final doubled = _run(_fight('Chicken', equipment: _wearing(ring)), 3000);
+      expect(bones(plain), greaterThan(0));
+      expect(bones(doubled), 2 * bones(plain));
+    });
+  });
 }
