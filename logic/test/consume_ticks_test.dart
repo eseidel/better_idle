@@ -2479,6 +2479,19 @@ void main() {
         final eggChest = testItems.byName('Egg Chest');
         expect(builder.state.inventory.countOfItem(eggChest), 2);
       });
+
+      test('noCombatDropChance withholds the reward items', () {
+        // CombatManager.increaseDungeonProgress skips dungeon.rewards on a
+        // noCombatDropChance roll; the one-time reward still comes.
+        final builder = StateUpdateBuilder(
+          GlobalState.test(
+            testRegistries,
+            equipment: ringWithModifier('noCombatDropChance', 100),
+          ),
+        )..completeSequence(finished(chickenCoopDungeon), Random(0));
+        final eggChest = testItems.byName('Egg Chest');
+        expect(builder.state.inventory.countOfItem(eggChest), 0);
+      });
     });
 
     group('pet drops', () {

@@ -343,6 +343,35 @@ bool rollDungeonCoal(
   return builder.addInventory(ItemStack(coal, count: count));
 }
 
+/// noCombatDropChance (Ring of Deception): whether a kill or a completion
+/// gives no items this time. Its currency is still paid (Melvor:
+/// `CombatManager.rewardForEnemyDeath`, `increaseDungeonProgress`,
+/// `increaseStrongholdProgress`). Draws nothing without the modifier.
+bool rollNoCombatDrops(ModifierAccessors modifiers, Random random) =>
+    _rollPercent(random, modifiers.noCombatDropChance);
+
+/// The quantity of a monster's [bones] drop before loot doubling:
+/// doubleBoneDrops doubles real bones, and doubleSoulDrops doubles a soul
+/// that many times (Melvor: `CombatManager.dropEnemyBones`).
+int boneDropQuantity(Item bones, int quantity, ModifierAccessors modifiers) {
+  if (bones.isBone && modifiers.doubleBoneDrops > 0) return quantity * 2;
+  if (bones.isSoul && modifiers.doubleSoulDrops > 0) {
+    return quantity * pow(2, modifiers.doubleSoulDrops).toInt();
+  }
+  return quantity;
+}
+
+/// The percent chance a monster's [bones] drop is doubled: combat loot
+/// doubling, plus doubleSoulDropChance for a soul (Melvor:
+/// `CombatManager.dropEnemyBones`).
+num boneDropDoublingPercent(
+  Item bones,
+  num lootDoublingPercent,
+  ModifierAccessors modifiers,
+) => bones.isSoul
+    ? lootDoublingPercent + modifiers.doubleSoulDropChance
+    : lootDoublingPercent;
+
 /// Rolls a chance given in percent. Skips the random draw when it is not
 /// positive.
 bool _rollPercent(Random random, num percent) =>

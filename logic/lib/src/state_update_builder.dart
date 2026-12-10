@@ -1052,10 +1052,12 @@ class StateUpdateBuilder {
         )
         ? 2
         : 1;
-    for (final rewardId in dungeon.rewardItemIds) {
-      addInventory(
-        ItemStack(registries.items.byId(rewardId), count: lootMultiplier),
-      );
+    if (!rollNoCombatDrops(modifiers, random)) {
+      for (final rewardId in dungeon.rewardItemIds) {
+        addInventory(
+          ItemStack(registries.items.byId(rewardId), count: lootMultiplier),
+        );
+      }
     }
     final oneTimeRewardId = dungeon.oneTimeRewardId;
     if (oneTimeRewardId != null && !_state.hasFoundItem(oneTimeRewardId)) {
@@ -1129,7 +1131,8 @@ class StateUpdateBuilder {
         )
         ? 2
         : 1;
-    if (_rollPercent(tier.rewardChance, random)) {
+    final noItems = rollNoCombatDrops(modifiers, random);
+    if (_rollPercent(tier.rewardChance, random) && !noItems) {
       for (final reward in tier.rewardItems) {
         addInventory(
           ItemStack(
