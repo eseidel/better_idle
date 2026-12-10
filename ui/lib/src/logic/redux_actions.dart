@@ -1178,13 +1178,17 @@ class BuildTownshipBuildingAction extends ReduxAction<GlobalState> {
   BuildTownshipBuildingAction({
     required this.biomeId,
     required this.buildingId,
+    this.count = 1,
   });
   final MelvorId biomeId;
   final MelvorId buildingId;
 
+  /// Copies to build at once.
+  final int count;
+
   @override
   GlobalState reduce() {
-    return state.buildTownshipBuilding(biomeId, buildingId);
+    return state.buildTownshipBuilding(biomeId, buildingId, count: count);
   }
 }
 
@@ -1201,6 +1205,15 @@ class RepairTownshipBuildingAction extends ReduxAction<GlobalState> {
   GlobalState reduce() {
     return state.repairTownshipBuilding(biomeId, buildingId);
   }
+}
+
+/// Repairs every Township building in one biome.
+class RepairTownshipBiomeAction extends ReduxAction<GlobalState> {
+  RepairTownshipBiomeAction({required this.biomeId});
+  final MelvorId biomeId;
+
+  @override
+  GlobalState reduce() => state.repairTownshipBiome(biomeId);
 }
 
 /// Repairs all Township buildings across all biomes.
