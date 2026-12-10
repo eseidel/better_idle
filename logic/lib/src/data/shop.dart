@@ -264,12 +264,16 @@ sealed class ShopRequirement extends Equatable {
   /// Returns true if the requirement is met by the current game state.
   bool isMet(GlobalState state);
 
-  static ShopRequirement? fromJson(
+  /// Parses one requirement. A type this game does not implement becomes an
+  /// [UnsupportedRequirement], which is never met, so whatever it gates
+  /// stays locked rather than becoming free. Lists of requirements go
+  /// through [parseEntryRequirements].
+  static ShopRequirement fromJson(
     Map<String, dynamic> json, {
     required String namespace,
   }) {
     final type = json['type'] as String;
-    return switch (type) {
+    final requirement = switch (type) {
       'SkillLevel' => SkillLevelRequirement.fromJson(json),
       'AbyssalLevel' => AbyssalLevelRequirement.fromJson(json),
       'ShopPurchase' => ShopPurchaseRequirement.fromJson(
@@ -298,16 +302,18 @@ sealed class ShopRequirement extends Equatable {
         namespace: namespace,
       ),
       'ArchaeologyItemsDonated' => DonationRequirement.fromJson(json),
-      _ => null, // Ignore unsupported requirement types
+      _ => null,
     };
+    return requirement ?? UnsupportedRequirement(type);
   }
 
-  /// Parses the `entryRequirements` of a place the player fights in.
+  /// Parses a list of requirements (`requirements`, `unlockRequirements`,
+  /// `entryRequirements` and the like): every requirement list in the data
+  /// goes through here, so all of them treat an unknown type the same way,
+  /// as an [UnsupportedRequirement] that keeps the thing locked.
   ///
-  /// Unlike [fromJson], a type this game does not implement becomes an
-  /// [UnsupportedRequirement], so the place stays locked rather than
-  /// becoming free. A `SlayerItem` requirement learns the place's Slayer
-  /// level, which decides whether `bypassSlayerItems` waives it (Melvor:
+  /// A `SlayerItem` requirement learns the Slayer level the list asks for,
+  /// which decides whether `bypassSlayerItems` waives it (Melvor:
   /// `Game.postDataRegistration` sets `SlayerArea.slayerLevelRequired`).
   static List<ShopRequirement> parseEntryRequirements(
     List<dynamic>? json, {
@@ -333,8 +339,7 @@ sealed class ShopRequirement extends Equatable {
             areaSlayerLevel: slayerLevel,
           )
         else
-          fromJson(req, namespace: namespace) ??
-              UnsupportedRequirement(req['type'] as String),
+          fromJson(req, namespace: namespace),
     ];
   }
 }
@@ -845,24 +850,14 @@ class ShopPurchase extends Equatable {
         json['cost'] as Map<String, dynamic>,
         namespace: namespace,
       ),
-      unlockRequirements: unlockReqsJson
-          .map(
-            (e) => ShopRequirement.fromJson(
-              e as Map<String, dynamic>,
-              namespace: namespace,
-            ),
-          )
-          .whereType<ShopRequirement>()
-          .toList(),
-      purchaseRequirements: purchaseReqsJson
-          .map(
-            (e) => ShopRequirement.fromJson(
-              e as Map<String, dynamic>,
-              namespace: namespace,
-            ),
-          )
-          .whereType<ShopRequirement>()
-          .toList(),
+      unlockRequirements: ShopRequirement.parseEntryRequirements(
+        unlockReqsJson,
+        namespace: namespace,
+      ),
+      purchaseRequirements: ShopRequirement.parseEntryRequirements(
+        purchaseReqsJson,
+        namespace: namespace,
+      ),
       contains: ShopContents.fromJson(
         json['contains'] as Map<String, dynamic>,
         namespace: namespace,

@@ -19,7 +19,7 @@ void main() {
         'level': 1,
       }, namespace: 'melvorItA');
       expect(requirement, isA<UnsupportedRequirement>());
-      expect(requirement!.isMet(GlobalState.test(testRegistries)), isFalse);
+      expect(requirement.isMet(GlobalState.test(testRegistries)), isFalse);
     });
 
     test('a level in a known skill still parses as a skill level', () {

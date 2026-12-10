@@ -1275,20 +1275,10 @@ class TownshipTask {
     Map<String, dynamic> json, {
     required String namespace,
   }) {
-    final requirementsJson = json['requirements'] as List<dynamic>? ?? [];
-    final requirements = <ShopRequirement>[];
-    for (final requirementJson in requirementsJson) {
-      final requirement = ShopRequirement.fromJson(
-        requirementJson as Map<String, dynamic>,
-        namespace: namespace,
-      );
-      if (requirement == null) {
-        throw ArgumentError(
-          'Unsupported casual task requirement: $requirementJson',
-        );
-      }
-      requirements.add(requirement);
-    }
+    final requirements = ShopRequirement.parseEntryRequirements(
+      json['requirements'] as List<dynamic>?,
+      namespace: namespace,
+    );
     return TownshipTask(
       id: MelvorId.fromJsonWithNamespace(
         json['id'] as String,

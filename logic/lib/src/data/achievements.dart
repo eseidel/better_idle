@@ -346,13 +346,10 @@ Achievement parseAchievement(
   required AchievementNames names,
 }) {
   final localId = json['id'] as String;
-  final requirements = [
-    for (final requirementJson in json['requirements'] as List<dynamic>)
-      ?ShopRequirement.fromJson(
-        requirementJson as Map<String, dynamic>,
-        namespace: namespace,
-      ),
-  ];
+  final requirements = ShopRequirement.parseEntryRequirements(
+    json['requirements'] as List<dynamic>,
+    namespace: namespace,
+  );
   final hardcoded = _hardcodedConditions[localId];
   final conditions = <AchievementCondition>[
     for (final requirement in requirements) RequirementCondition(requirement),

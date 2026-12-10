@@ -221,7 +221,7 @@ void main() {
         const AbyssalLevelRequirement(skill: Skill.woodcutting, level: 2),
       );
       final low = GlobalState.test(abyss);
-      expect(req!.isMet(low), isFalse);
+      expect(req.isMet(low), isFalse);
       final high = GlobalState.test(
         abyss,
         skillStates: {

@@ -469,13 +469,13 @@ void main() {
       expect(req, const MonsterKilledRequirement(monsterId: chicken, count: 3));
     });
 
-    test('ignores the monsterIDs kill-condition form', () {
+    test('the monsterIDs kill-condition form stays locked', () {
       final req = ShopRequirement.fromJson(const {
         'type': 'MonsterKilled',
         'monsterIDs': ['melvorD:Chicken'],
         'killedWithType': 'ranged',
       }, namespace: 'melvorD');
-      expect(req, isNull);
+      expect(req, const UnsupportedRequirement('MonsterKilled'));
     });
 
     test('is met once the lifetime kill count reaches count', () {

@@ -1585,15 +1585,10 @@ Iterable<_ItemConversion> _parseItemConversions(
           defaultNamespace: entry.namespace,
         ),
         baseCost: itemMap['baseCost'] as int? ?? 0,
-        requirements: [
-          for (final req
-              in itemMap['unlockRequirements'] as List<dynamic>? ??
-                  const <dynamic>[])
-            ?ShopRequirement.fromJson(
-              req as Map<String, dynamic>,
-              namespace: entry.namespace,
-            ),
-        ],
+        requirements: ShopRequirement.parseEntryRequirements(
+          itemMap['unlockRequirements'] as List<dynamic>?,
+          namespace: entry.namespace,
+        ),
       );
     }
   }
