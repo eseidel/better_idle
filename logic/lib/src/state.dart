@@ -2199,10 +2199,31 @@ class GlobalState {
       conditionContext: _withStateContext(conditionContext),
       slayerAreaEffect: areaEffect,
       activePrayers: activePrayers,
+      unholyPrayerMultiplier: unholyPrayerMultiplier,
       aura: activeAura,
       combatEffects: playerEffectContributions,
       attackStyleModifiers: registries.attackStyles.modifiersFor(attackStyle),
     );
+  }
+
+  /// Whether the player wears enough unholy gear to use unholy prayers:
+  /// `allowUnholyPrayerUse` of at least 2 (`Player.canEnablePrayer`).
+  bool get unholyPrayersAllowed =>
+      createGlobalModifierProvider(
+        conditionContext: ConditionContext.empty,
+      ).allowUnholyPrayerUse >=
+      2;
+
+  /// How strongly the player's unholy prayers apply: the stacks of the
+  /// Unholy Mark on the monster they fight (`Player.unholyPrayerMultiplier`),
+  /// 0 out of a fight.
+  num get unholyPrayerMultiplier {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return 0;
+    return EffectContributions.of(
+      activity.progress.effects.monster,
+      registries.combatEffects,
+    ).prayerMultiplier;
   }
 
   /// What the combat effects on the player add, while fighting.
@@ -2266,15 +2287,27 @@ class GlobalState {
       return EnemyModifiers.none;
     }
     final context = _withStateContext(conditionContext);
+    final unholy = unholyPrayerMultiplier;
     return EnemyModifiers.sum([
       ...table.enemyModifiers,
-      for (final prayer in prayers) ...prayer.enemyModifiers.modifiers,
+      for (final prayer in prayers)
+        ..._scaledPrayerModifiers(
+          prayer.enemyModifiers,
+          prayer.modifierMultiplier(unholy),
+        ),
       ...?synergy?.enemyModifiers.modifiers,
       for (final conditional in conditionals)
         if (context.evaluate(conditional.condition))
           ...conditional.enemyModifiers!.modifiers,
     ]);
   }
+
+  static List<ModifierData> _scaledPrayerModifiers(
+    ModifierDataSet modifiers,
+    num multiplier,
+  ) => multiplier == 1
+      ? modifiers.modifiers
+      : modifiers.scaled(multiplier).modifiers;
 
   /// The prayers the player has on.
   List<Prayer> get activePrayers =>
@@ -5242,6 +5275,7 @@ class GlobalState {
         costs: switched.prayerCosts,
         prayers: registries.prayers,
         damageType: switched.playerDamageType,
+        unholyAllowed: switched.unholyPrayersAllowed,
       ),
     );
   }
@@ -6661,6 +6695,7 @@ class GlobalState {
     costs: prayerCosts,
     prayers: registries.prayers,
     damageType: playerDamageType,
+    unholyAllowed: unholyPrayersAllowed,
   );
 
   /// Turns [prayer] off if it's on, otherwise on. Throws if it can't be
@@ -6688,6 +6723,7 @@ class GlobalState {
       costs: prayerCosts,
       prayers: registries.prayers,
       damageType: playerDamageType,
+      unholyAllowed: unholyPrayersAllowed,
     ),
   );
 

@@ -3075,10 +3075,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       }
       // Prayers are paid for after the attack, so they help it
       // (Player.attack): once per attack, or every hit for attacks that
-      // use prayer points per hit.
-      if (firstHit || attack.usesPrayerPointsPerProc) {
-        builder.drainPrayer(PrayerTrigger.playerAttack, random);
-      }
+      // use prayer points per hit; unholy prayers every hit.
+      builder.drainPrayer(
+        PrayerTrigger.playerAttack,
+        random,
+        unholyOnly: !firstHit && !attack.usesPrayerPointsPerProc,
+      );
 
       // Heal on attack based on resistance.
       if (firstHit) {
