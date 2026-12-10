@@ -33,13 +33,47 @@ enum BankFilter {
   }
 }
 
+/// Where an item comes from: the base game or one expansion (Melvor's
+/// `bankFilterShow*` expansion toggles, #895).
+enum BankSource {
+  baseGame('Base game', null),
+  throneOfTheHerald('Throne of the Herald', Expansion.throneOfTheHerald),
+  atlasOfDiscovery('Atlas of Discovery', Expansion.atlasOfDiscovery),
+  intoTheAbyss('Into the Abyss', Expansion.intoTheAbyss);
+
+  const BankSource(this.label, this.expansion);
+
+  final String label;
+
+  /// The expansion, or null for the base game.
+  final Expansion? expansion;
+
+  /// Where the chosen source is remembered; absent means every source.
+  static const preferenceKey = 'bankSource';
+
+  /// The source [item] belongs to, by its namespace.
+  static BankSource of(Item item) {
+    final namespace = item.id.namespace;
+    for (final source in values) {
+      if (source.expansion?.namespace == namespace) return source;
+    }
+    return baseGame;
+  }
+
+  /// Whether [item] comes from this source.
+  bool matches(Item item) => of(item) == this;
+}
+
 /// A row of chips, one per [BankFilter] that has items in [stacks], plus
-/// All. Hidden when only one kind of item is banked.
+/// All, then one per [BankSource] when the bank holds items from more than
+/// one. Hidden when there is nothing to choose between.
 class BankFilterChips extends StatelessWidget {
   const BankFilterChips({
     required this.stacks,
     required this.selected,
     required this.onSelected,
+    this.source,
+    this.onSourceSelected,
     super.key,
   });
 
@@ -48,6 +82,13 @@ class BankFilterChips extends StatelessWidget {
   final List<ItemStack> stacks;
   final BankFilter selected;
   final ValueChanged<BankFilter> onSelected;
+
+  /// The chosen source, or null for every source.
+  final BankSource? source;
+
+  /// Called with the tapped source, or null when the chosen one is tapped
+  /// again to clear it. No source chips without it.
+  final ValueChanged<BankSource?>? onSourceSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -59,23 +100,48 @@ class BankFilterChips extends StatelessWidget {
             present.contains(filter))
           filter,
     ];
-    if (filters.length <= 2 && selected == BankFilter.all) {
+    final onSource = onSourceSelected;
+    final presentSources = {for (final s in stacks) BankSource.of(s.item)};
+    final sources = onSource == null
+        ? const <BankSource>[]
+        : [
+            for (final s in BankSource.values)
+              if (s == source || presentSources.contains(s)) s,
+          ];
+    final showSources = sources.length > 1 || source != null;
+    if (filters.length <= 2 && selected == BankFilter.all && !showSources) {
       return const SizedBox.shrink();
     }
+    Widget chip(String label, {required bool on, required VoidCallback tap}) =>
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            label: Text(label),
+            selected: on,
+            onSelected: (_) => tap(),
+          ),
+        );
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
           for (final filter in filters)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(filter.label),
-                selected: filter == selected,
-                onSelected: (_) => onSelected(filter),
-              ),
+            chip(
+              filter.label,
+              on: filter == selected,
+              tap: () => onSelected(filter),
             ),
+          if (showSources && onSource != null) ...[
+            const SizedBox(height: 24, child: VerticalDivider()),
+            const SizedBox(width: 8),
+            for (final s in sources)
+              chip(
+                s.label,
+                on: s == source,
+                tap: () => onSource(s == source ? null : s),
+              ),
+          ],
         ],
       ),
     );

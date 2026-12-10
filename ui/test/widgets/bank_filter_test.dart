@@ -49,4 +49,41 @@ void main() {
     expect(BankFilter.runes.matches(items.byName('Air Rune')), isTrue);
     expect(BankFilter.materials.matches(items.byName('Normal Logs')), isTrue);
   });
+
+  testScreen('an expansion chip narrows the bank, and a second tap clears '
+      'it', (t) async {
+    final items = t.registries.items;
+    final logs = items.byName('Normal Logs');
+    final herald = items.all.firstWhere(
+      (i) => i.id.namespace == Expansion.throneOfTheHerald.namespace,
+    );
+    expect(BankSource.of(herald), BankSource.throneOfTheHerald);
+    expect(BankSource.of(logs), BankSource.baseGame);
+    final state = t.state(
+      inventory: Inventory.fromItems(items, [
+        ItemStack(logs, count: 10),
+        ItemStack(herald, count: 1),
+      ]),
+    );
+    await t.pumpRoute('/bank', state);
+    // Only sources with banked items get a chip.
+    expect(find.text('Into the Abyss'), findsNothing);
+
+    await t.tap(find.text('Throne of the Herald'));
+    expect(find.byTooltip(herald.name), findsOneWidget);
+    expect(find.byTooltip(logs.name), findsNothing);
+
+    await t.goTo('/woodcutting');
+    await t.goTo('/bank');
+    expect(find.byTooltip(logs.name), findsNothing);
+
+    await t.tap(find.text('Throne of the Herald'));
+    expect(find.byTooltip(logs.name), findsOneWidget);
+    expect(find.byTooltip(herald.name), findsOneWidget);
+  }, expansions: {Expansion.throneOfTheHerald});
+
+  testScreen('no expansion chips for a base-game bank', (t) async {
+    await t.pumpRoute('/bank', mixedBank(t));
+    expect(find.text('Base game'), findsNothing);
+  });
 }
