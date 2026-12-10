@@ -1,0 +1,178 @@
+/// End-to-end planned-vs-actual measurement for the solver.
+///
+/// Runs the solver on a goal from a fresh state, executes the result with
+/// replanning, and records how the plan compared with what happened. The
+/// end-to-end test suite and `bin/solver_e2e.dart` share this so the numbers
+/// in a test failure and in the CLI table are the same numbers.
+library;
+
+import 'dart:math';
+
+import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/solver/core/goal.dart';
+import 'package:logic/src/solver/core/solver.dart';
+import 'package:logic/src/solver/execution/execute_plan.dart';
+import 'package:logic/src/state.dart';
+import 'package:meta/meta.dart';
+
+/// One goal to measure, with the limits that keep a run bounded.
+@immutable
+class PlanVsActualCase {
+  const PlanVsActualCase({
+    required this.name,
+    required this.goal,
+    this.maxExpandedNodes = 20000,
+    this.maxTotalTicks = 2000000,
+    this.maxReplans = 50,
+  });
+
+  /// Short label for tables and test names.
+  final String name;
+
+  /// The goal to reach from a fresh state.
+  final Goal goal;
+
+  /// Node cap for each solve, so a hopeless search fails in seconds.
+  final int maxExpandedNodes;
+
+  /// Tick budget across all executed segments.
+  final int maxTotalTicks;
+
+  /// Replan budget across the run.
+  final int maxReplans;
+}
+
+/// What one [PlanVsActualCase] run produced.
+@immutable
+class PlanVsActualReport {
+  const PlanVsActualReport({
+    required this.testCase,
+    required this.goalReached,
+    required this.plannedTicks,
+    required this.actualTicks,
+    required this.replanCount,
+    required this.wallTime,
+    this.failureReason,
+  });
+
+  final PlanVsActualCase testCase;
+
+  /// Whether execution reached the goal.
+  final bool goalReached;
+
+  /// Ticks the first plan expected to take, or null if no plan was found.
+  final int? plannedTicks;
+
+  /// Ticks execution took across all segments.
+  final int actualTicks;
+
+  /// Number of replans during execution.
+  final int replanCount;
+
+  /// Wall-clock time for solving and executing.
+  final Duration wallTime;
+
+  /// Why the run stopped short of the goal, if it did.
+  final String? failureReason;
+
+  /// Actual over planned ticks, or null if there was no plan.
+  double? get driftRatio {
+    final planned = plannedTicks;
+    if (planned == null || planned == 0) return null;
+    return actualTicks / planned;
+  }
+
+  /// Whether actual ticks were within [tolerance] (a fraction) of planned.
+  bool withinTolerance(double tolerance) {
+    final ratio = driftRatio;
+    return ratio != null && (ratio - 1).abs() <= tolerance;
+  }
+
+  /// One-line summary for logs and test failure messages.
+  String describe() {
+    final ratio = driftRatio;
+    final drift = ratio == null
+        ? 'n/a'
+        : '${((ratio - 1) * 100).toStringAsFixed(1)}%';
+    final outcome = goalReached ? 'reached' : 'FAILED: $failureReason';
+    return '${testCase.name}: $outcome; planned=${plannedTicks ?? '-'} '
+        'actual=$actualTicks drift=$drift replans=$replanCount '
+        'wall=${wallTime.inMilliseconds}ms';
+  }
+}
+
+/// Solves [testCase] from [initial] and executes it with replanning.
+///
+/// Planned ticks come from the first plan the solver produced, before any
+/// execution, so drift between plan and execution shows up in
+/// [PlanVsActualReport.driftRatio].
+PlanVsActualReport runPlanVsActual(
+  GlobalState initial,
+  PlanVsActualCase testCase, {
+  int seed = 42,
+}) {
+  final stopwatch = Stopwatch()..start();
+  final result = solveWithReplanning(
+    initial,
+    testCase.goal,
+    random: Random(seed),
+    maxExpandedNodes: testCase.maxExpandedNodes,
+    config: ReplanConfig(
+      maxReplans: testCase.maxReplans,
+      maxTotalTicks: testCase.maxTotalTicks,
+    ),
+  );
+  stopwatch.stop();
+  return PlanVsActualReport(
+    testCase: testCase,
+    goalReached: result.goalReached,
+    plannedTicks: result.segments.isEmpty
+        ? null
+        : result.segments.first.plannedTicks,
+    actualTicks: result.totalTicks,
+    replanCount: result.replanCount,
+    wallTime: stopwatch.elapsed,
+    failureReason: result.terminatingBoundary?.describe(),
+  );
+}
+
+/// The goals the solver study measured, from a fresh state.
+///
+/// Each is cheap enough to run in CI: the node cap bounds search time and
+/// the tick budget bounds execution time.
+final List<PlanVsActualCase> standardPlanVsActualCases = [
+  _skill('WC 10', Skill.woodcutting, 10),
+  _skill('WC 50', Skill.woodcutting, 50),
+  _skill('FM 30', Skill.firemaking, 30),
+  _skill('Cook 30', Skill.cooking, 30),
+  _skill('Smith 2', Skill.smithing, 2),
+  _skill('Smith 30', Skill.smithing, 30),
+  _multi('WC 50 + FM 50', {Skill.woodcutting: 50, Skill.firemaking: 50}),
+  _skill('Thieving 30', Skill.thieving, 30),
+  _skill('Herblore 20', Skill.herblore, 20),
+  _multi('WC 20 + Fish 20 + Cook 20', {
+    Skill.woodcutting: 20,
+    Skill.fishing: 20,
+    Skill.cooking: 20,
+  }),
+  // Infeasible (Herblore needs Farming); without a feasibility check the
+  // search runs to the node cap, so keep the cap small.
+  _multi('Thieving 4 + Fletch 3 + Herb 5', {
+    Skill.thieving: 4,
+    Skill.fletching: 3,
+    Skill.herblore: 5,
+  }, maxExpandedNodes: 2000),
+];
+
+PlanVsActualCase _skill(String name, Skill skill, int level) =>
+    PlanVsActualCase(name: name, goal: ReachSkillLevelGoal(skill, level));
+
+PlanVsActualCase _multi(
+  String name,
+  Map<Skill, int> levels, {
+  int maxExpandedNodes = 20000,
+}) => PlanVsActualCase(
+  name: name,
+  goal: MultiSkillGoal.fromMap(levels),
+  maxExpandedNodes: maxExpandedNodes,
+);
