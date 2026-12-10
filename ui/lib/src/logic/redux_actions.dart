@@ -752,6 +752,27 @@ class RemoveBankTabAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.removeBankTab(tab);
 }
 
+/// Names a bank tab; a blank name clears it.
+class RenameBankTabAction extends ReduxAction<GlobalState> {
+  RenameBankTabAction({required this.tab, required this.name});
+  final int tab;
+  final String name;
+
+  @override
+  GlobalState reduce() => state.renameBankTab(tab, name);
+}
+
+/// Picks the item a bank tab shows as its icon; null goes back to its
+/// first item.
+class SetBankTabIconAction extends ReduxAction<GlobalState> {
+  SetBankTabIconAction({required this.tab, required this.item});
+  final int tab;
+  final Item? item;
+
+  @override
+  GlobalState reduce() => state.setBankTabIcon(tab, item);
+}
+
 /// Moves a bank tab to a new position.
 class MoveBankTabAction extends ReduxAction<GlobalState> {
   MoveBankTabAction({required this.from, required this.to});

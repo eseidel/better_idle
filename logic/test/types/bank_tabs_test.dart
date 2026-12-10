@@ -91,6 +91,43 @@ void main() {
       expect(copy.isLocked(oakLogs.id), isTrue);
       expect(BankTabs.maybeFromJson(null), isNull);
     });
+
+    test('names are trimmed, capped, and cleared when blank', () {
+      var tabs = const BankTabs(tabCount: 2).rename(1, '  Food  ');
+      expect(tabs.nameOf(1), 'Food');
+      expect(
+        tabs.rename(1, 'x' * 40).nameOf(1),
+        hasLength(BankTabs.maxNameLength),
+      );
+      expect(tabs.rename(5, 'Nope').tabNames, {1: 'Food'});
+      tabs = tabs.rename(1, '   ');
+      expect(tabs.nameOf(1), isNull);
+    });
+
+    test('names and icons follow their tab when tabs move or go', () {
+      final tabs = const BankTabs(
+        tabCount: 4,
+      ).rename(1, 'One').rename(2, 'Two').setIcon(3, lobster.id).moveTab(3, 1);
+      expect(tabs.iconOf(1), lobster.id);
+      expect(tabs.nameOf(2), 'One');
+      expect(tabs.nameOf(3), 'Two');
+      final removed = tabs.removeTab(2);
+      expect(removed.tabNames, {2: 'Two'});
+      expect(removed.iconOf(1), lobster.id);
+      expect(removed.removeTab(1).tabIcons, isEmpty);
+    });
+
+    test('names and icons survive JSON', () {
+      final tabs = const BankTabs(
+        tabCount: 2,
+      ).rename(1, 'Food').setIcon(1, lobster.id);
+      final copy = BankTabs.fromJson(
+        jsonDecode(jsonEncode(tabs.toJson())) as Map<String, dynamic>,
+      );
+      expect(copy.nameOf(1), 'Food');
+      expect(copy.iconOf(1), lobster.id);
+      expect(copy.setIcon(1, null).iconOf(1), isNull);
+    });
   });
 
   group('GlobalState bank tabs', () {
@@ -362,6 +399,22 @@ void main() {
       state = state.removeBankTab(2);
       expect(state.bankTabs.tabCount, 2);
       expect(state.stacksInTab(0).single.item, lobster);
+    });
+
+    // Melvor Bank.getTabMedia: the picked icon, else the tab's first item.
+    test('a tab shows its picked icon, else its first item', () {
+      var state = stateWith([
+        ItemStack(normalLogs, count: 1),
+        ItemStack(lobster, count: 1),
+      ]).addBankTab().addBankTab().moveItemsToBankTab([lobster], 1);
+      expect(state.bankTabIcon(0), normalLogs);
+      expect(state.bankTabIcon(1), lobster);
+      expect(state.bankTabIcon(2), isNull);
+      state = state.setBankTabIcon(2, oakLogs).renameBankTab(2, 'Logs');
+      expect(state.bankTabIcon(2), oakLogs);
+      expect(state.bankTabs.nameOf(2), 'Logs');
+      state = state.setBankTabIcon(2, null);
+      expect(state.bankTabIcon(2), isNull);
     });
   });
 }

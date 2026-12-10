@@ -3,6 +3,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/screens/bank.dart';
+import 'package:ui/src/widgets/item_image.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -74,6 +75,64 @@ void main() {
     await t.tap(find.text('Tab 2'));
     expect(store.state.bankTabs.tabOf(logsOf(t).id), 1);
     expect(store.state.stacksInTab(1), hasLength(2));
+  });
+
+  testScreen('renaming a tab shows its name; blank goes back to its number', (
+    t,
+  ) async {
+    final store = await t.pump(const BankPage(), bankState(t).selectBankTab(1));
+    await t.tap(find.byTooltip('Tab actions'));
+    await t.tap(find.text('Rename tab'));
+    await t.tester.enterText(find.byType(TextField), 'Food');
+    await t.tap(find.text('Save'));
+    expect(store.state.bankTabs.nameOf(1), 'Food');
+    expect(find.text('Food (1)'), findsOneWidget);
+
+    // The move-to-tab sheet uses the name too.
+    await t.tester.longPress(find.byTooltip('Lobster'));
+    await t.settle();
+    await t.tap(find.byTooltip('Move to tab'));
+    expect(find.text('Food'), findsOneWidget);
+    await t.tap(find.text('Tab 1'));
+
+    await t.tap(find.text('Food (0)'));
+    await t.tap(find.byTooltip('Tab actions'));
+    await t.tap(find.text('Rename tab'));
+    await t.tester.enterText(find.byType(TextField), '  ');
+    await t.tap(find.text('Save'));
+    expect(store.state.bankTabs.nameOf(1), isNull);
+    expect(find.text('2 (0)'), findsOneWidget);
+  });
+
+  testScreen('a tab shows its first item, or the icon picked for it', (
+    t,
+  ) async {
+    final logs = logsOf(t);
+    final oak = t.registries.items.byName('Oak Logs');
+    final state = bankState(t);
+    final store = await t.pump(
+      const BankPage(),
+      state.copyWith(
+        inventory: state.inventory.adding(ItemStack(oak, count: 2)),
+      ),
+    );
+    ChoiceChip chip(String label) =>
+        t.tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label));
+    ItemImage? avatarOf(String label) => chip(label).avatar as ItemImage?;
+    expect(avatarOf('1 (2)')?.item, logs);
+    expect(avatarOf('2 (1)')?.item, lobsterOf(t));
+
+    await t.tap(find.byTooltip('Tab actions'));
+    await t.tap(find.text('Set tab icon'));
+    await t.tap(find.byTooltip('Oak Logs').last);
+    expect(store.state.bankTabs.iconOf(0), oak.id);
+    expect(avatarOf('1 (2)')?.item, oak);
+
+    await t.tap(find.byTooltip('Tab actions'));
+    await t.tap(find.text('Set tab icon'));
+    await t.tap(find.text('First item in the tab'));
+    expect(store.state.bankTabs.iconOf(0), isNull);
+    expect(avatarOf('1 (2)')?.item, logs);
   });
 
   testScreen('adding a tab selects it', (t) async {
