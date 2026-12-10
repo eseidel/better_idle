@@ -136,6 +136,9 @@ class CombatTriangle {
 /// Melvor's scale between displayed and internal hit points.
 const int _numberMultiplier = 10;
 
+/// Meteor Shower, which `flatMinMeteorShowerSpellDamage` strengthens.
+const _meteorShower = MelvorId('melvorTotH:MeteorShower');
+
 /// [level] plus the hidden levels [modifiers] add to [skill]: the flat
 /// `flatHiddenSkillLevel`, plus one per 2 or 3 levels and a percentage of
 /// the level (Melvor: `ModifierTable.getHiddenSkillLevels`, added by
@@ -294,6 +297,7 @@ class PlayerCombatStats extends Stats {
       isFightingSlayerTask: conditionContext.isFightingSlayerTask,
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
       enemyMagicLevel: conditionContext.enemyMagicLevel,
+      enemyAttackType: conditionContext.enemyAttackType,
       hitpointsPercent: state.playerHp * 100 / state.maxPlayerHp,
       isFightingBoss: conditionContext.isFightingBoss,
       hasActivePrayer: state.activePrayers.isNotEmpty,
@@ -319,9 +323,10 @@ class PlayerCombatStats extends Stats {
   /// [attackIntervalScale] multiplies the finished attack interval (the
   /// raid halves it, RaidPlayer.modifyAttackInterval). [weapon] and
   /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
-  /// depend on them. [hitpointsPercent] (0 to 100) scales evasion under
-  /// `globalEvasionHPScaling`. [isFightingBoss] and [hasActivePrayer] gate
-  /// flat resistance bonuses.
+  /// depend on them; [enemyAttackType] (null out of a fight) the max hit
+  /// bonuses against a combat style. [hitpointsPercent] (0 to 100) scales
+  /// evasion under `globalEvasionHPScaling`. [isFightingBoss] and
+  /// [hasActivePrayer] gate flat resistance bonuses.
   ///
   /// [damageReduction] is resistance to [enemyDamageType], the damage the
   /// enemy deals (Normal out of a fight), or all of it when the player's
@@ -337,6 +342,7 @@ class PlayerCombatStats extends Stats {
     double attackIntervalScale = 1,
     Item? weapon,
     int? enemyMagicLevel,
+    CombatType? enemyAttackType,
     double hitpointsPercent = 100,
     bool isFightingBoss = false,
     bool hasActivePrayer = false,
@@ -365,6 +371,41 @@ class PlayerCombatStats extends Stats {
       subcategoryIds: attackSpell?.categories,
     );
 
+    // --- Attack Speed ---
+    // Base attack speed comes from weapon (equipmentAttackSpeed) or 4000ms
+    // if unarmed. Equipment can modify this via attackInterval (percentage)
+    // and flatAttackInterval (milliseconds).
+    final weaponSpeed = bonuses.equipmentAttackSpeed;
+    var attackSpeedMs = (weaponSpeed > 0 ? weaponSpeed : 4000).toDouble();
+
+    // Apply percentage modifier first
+    final intervalPercent = bonuses.attackInterval;
+    attackSpeedMs *= 1 + intervalPercent / 100;
+
+    // Apply flat modifier (in milliseconds), which includes Rapid's -400.
+    attackSpeedMs += bonuses.flatAttackInterval.toDouble();
+
+    attackSpeedMs *= attackIntervalScale;
+
+    // Convert to seconds, clamp to reasonable bounds
+    final attackSpeed = (attackSpeedMs / 1000).clamp(0.5, 10.0);
+
+    // Player.getAccuracyValues and Player.computeMeleeMaxHit: the
+    // per-attack-interval bonuses count each 100ms of attack interval, twice
+    // over for a two-handed weapon.
+    final intervalSteps =
+        (attackSpeed * 1000).round() ~/
+        100 *
+        (weapon?.isTwoHanded ?? false ? 2 : 1);
+
+    // Character.getMaxHitModifier: in a fight, a style's max hit against
+    // another counts three times against that style.
+    num againstStyle(num value, CombatType target) {
+      final enemy = enemyAttackType;
+      if (enemy == null) return 0;
+      return value * (enemy == target ? 3 : 1);
+    }
+
     // --- Max Hit Calculation ---
     // Melee and ranged use Character.calculateStandardMaxHit:
     // floor(M * (2.2 + EffectiveLevel/10 + (EffectiveLevel+17)*StrBonus/640))
@@ -378,16 +419,26 @@ class PlayerCombatStats extends Stats {
       case CombatType.melee:
         baseMaxHit = _computeBaseMaxHit(
           effectiveLevel: strengthLevel,
-          bonus: bonuses.flatMeleeStrengthBonus,
+          bonus:
+              bonuses.flatMeleeStrengthBonus +
+              bonuses.flatMeleeStrengthBonusPerAttackInterval * intervalSteps,
         );
-        maxHitPercent = bonuses.maxHit + bonuses.meleeMaxHit;
+        maxHitPercent =
+            bonuses.maxHit +
+            bonuses.meleeMaxHit +
+            againstStyle(bonuses.meleeMaxHitAgainstRanged, CombatType.ranged);
         flatMaxHit = bonuses.flatMaxHit;
       case CombatType.ranged:
         baseMaxHit = _computeBaseMaxHit(
           effectiveLevel: rangedLevel,
-          bonus: bonuses.flatRangedStrengthBonus,
+          bonus:
+              bonuses.flatRangedStrengthBonus +
+              bonuses.flatRangedStrengthBonusPerAttackInterval * intervalSteps,
         );
-        maxHitPercent = bonuses.maxHit + bonuses.rangedMaxHit;
+        maxHitPercent =
+            bonuses.maxHit +
+            bonuses.rangedMaxHit +
+            againstStyle(bonuses.rangedMaxHitAgainstMagic, CombatType.magic);
         flatMaxHit = bonuses.flatMaxHit;
       case CombatType.magic:
         final spell = attackSpell;
@@ -402,8 +453,19 @@ class PlayerCombatStats extends Stats {
               )
             // A book without damage modifiers always hits for its base.
             : (10 * spell.maxHit).round();
-        maxHitPercent = bonuses.maxHit + spellModifier('magicMaxHit');
-        flatMaxHit = bonuses.flatMaxHit + spellModifier('flatMagicMaxHit');
+        maxHitPercent =
+            bonuses.maxHit +
+            spellModifier('magicMaxHit') +
+            againstStyle(bonuses.magicMaxHitAgainstMelee, CombatType.melee);
+        // Character.getFlatMaxHitModifier: Meteor Shower's own bonus, in
+        // tens like every flat max hit.
+        final meteorShower = spell?.id == _meteorShower
+            ? bonuses.flatMinMeteorShowerSpellDamage * _numberMultiplier
+            : 0;
+        flatMaxHit =
+            bonuses.flatMaxHit +
+            spellModifier('flatMagicMaxHit') +
+            meteorShower;
     }
 
     // Character.modifyMaxHit: percentage modifiers, then flat ones (already
@@ -458,25 +520,6 @@ class PlayerCombatStats extends Stats {
     }
     minHit = minHit.clamp(1, maxHit);
 
-    // --- Attack Speed ---
-    // Base attack speed comes from weapon (equipmentAttackSpeed) or 4000ms
-    // if unarmed. Equipment can modify this via attackInterval (percentage)
-    // and flatAttackInterval (milliseconds).
-    final weaponSpeed = bonuses.equipmentAttackSpeed;
-    var attackSpeedMs = (weaponSpeed > 0 ? weaponSpeed : 4000).toDouble();
-
-    // Apply percentage modifier first
-    final intervalPercent = bonuses.attackInterval;
-    attackSpeedMs *= 1 + intervalPercent / 100;
-
-    // Apply flat modifier (in milliseconds), which includes Rapid's -400.
-    attackSpeedMs += bonuses.flatAttackInterval.toDouble();
-
-    attackSpeedMs *= attackIntervalScale;
-
-    // Convert to seconds, clamp to reasonable bounds
-    final attackSpeed = (attackSpeedMs / 1000).clamp(0.5, 10.0);
-
     // --- Damage Reduction ---
     // Character.computeResistance for the enemy's damage type: flat
     // resistance (gear included, plus Player.modifyResistance's gated
@@ -516,10 +559,6 @@ class PlayerCombatStats extends Stats {
     final int accuracyLevel;
     num accuracyBonus;
     final num accuracyModifier;
-    // Player.getAccuracyValues: the per-attack-interval bonuses count each
-    // 100ms of attack interval, twice over for a two-handed weapon.
-    final intervalSteps =
-        (attackSpeed * 1000).round() ~/ 100 * (isTwoHanded ? 2 : 1);
 
     switch (attackStyle.combatType) {
       case CombatType.melee:
