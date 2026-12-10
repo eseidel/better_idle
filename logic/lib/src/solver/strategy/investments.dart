@@ -27,7 +27,7 @@ library;
 
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
-import 'package:logic/src/solver/analysis/agility_course.dart';
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart' show xpNeededFor;
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/investment.dart';
@@ -231,7 +231,9 @@ StrategicPlan? planInvestments(
 /// obstacle for its first slot (#1002).
 List<Investment> enablingInvestments(GlobalState state, Goal goal) {
   final needsAgility = (xpNeededFor(state, goal)[Skill.agility] ?? 0) > 0;
-  if (!needsAgility || courseLead(state) != null) return const [];
+  if (!needsAgility || const PlannedCourse().isUnlocked(state)) {
+    return const [];
+  }
   final firsts = courseInvestments(state, const {Skill.agility}).where(
     (c) => c.firstSlot == 0 && c.obstacles.length == 1 && c.isEligible(state),
   );

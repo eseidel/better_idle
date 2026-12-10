@@ -34,11 +34,10 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
-import 'package:logic/src/solver/analysis/agility_course.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
 import 'package:logic/src/solver/analysis/farming_rates.dart';
 import 'package:logic/src/solver/analysis/feasibility.dart';
-import 'package:logic/src/solver/analysis/measured_rates.dart';
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/skill_goal_lp.dart' show SkillGoalLp;
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/lp/covering_lp.dart';
@@ -69,7 +68,7 @@ class StageLpSolution {
 
   /// Ticks spent on each action; actions with no time are absent. This is
   /// the time share that guides which activities a plan should try.
-  final Map<SkillAction, double> ticksByAction;
+  final Map<PlannedAction, double> ticksByAction;
 
   /// Items sold toward the GP row, by count.
   final Map<MelvorId, double> sold;
@@ -213,11 +212,10 @@ StageLpSolution? solveStageLp(
   GlobalState state, {
   Map<Skill, double> xpNeeded = const {},
   int gpNeeded = 0,
-  Set<SkillAction> exclude = const {},
+  Set<PlannedAction> exclude = const {},
   Set<MelvorId> noBuy = const {},
   Map<MelvorId, int> itemsNeeded = const {},
 }) {
-  final oracle = RateOracle.of(state.registries);
   final gpShort = max(0, gpNeeded - state.gp);
   final skills = [
     for (final MapEntry(:key, :value) in xpNeeded.entries)
@@ -239,10 +237,8 @@ StageLpSolution? solveStageLp(
 
   // Columns: unlocked actions, the unlocked producers of their inputs, and
   // the shop purchases of inputs nothing unlocked makes enough of.
-  final rates = <SkillAction, Rates>{};
+  final rates = <PlannedAction, Rates>{};
   final buys = <ShopPurchase, Map<Currency, int>>{};
-  bool unlocked(SkillAction a) =>
-      a.unlockLevel <= state.skillState(a.skill).skillLevel;
   void addBuys(MelvorId item) {
     if (noBuy.contains(item)) return;
     for (final (:purchase, :cost) in buyableSourcesOf(state, item)) {
@@ -250,33 +246,32 @@ StageLpSolution? solveStageLp(
     }
   }
 
-  void add(SkillAction action, int depth) {
-    if (!unlocked(action) ||
-        !isColumn(state, action) ||
+  void add(PlannedAction action, int depth) {
+    if (!action.isUnlocked(state) ||
         rates.containsKey(action) ||
         exclude.contains(action)) {
       return;
     }
-    final r = oracle.ratesFor(state, action);
+    final r = action.rates(state);
     if (r.xpPerTickBySkill.isEmpty && r.itemFlowsPerTick.isEmpty) return;
     rates[action] = r;
     if (depth >= _maxChainDepth) return;
     for (final input in r.itemsConsumedPerTick.keys) {
       addBuys(input);
-      for (final producer in producersOf(state.registries, input)) {
+      for (final producer in plannedProducersOf(state, input)) {
         add(producer, depth + 1);
       }
     }
   }
 
   for (final skill in skills) {
-    for (final action in state.registries.actionsForSkill(skill)) {
+    for (final action in plannedActionsFor(state, skill)) {
       add(action, 0);
     }
   }
   for (final item in itemsShort) {
     addBuys(item);
-    for (final producer in producersOf(state.registries, item)) {
+    for (final producer in plannedProducersOf(state, item)) {
       add(producer, 1);
     }
   }
@@ -298,7 +293,7 @@ StageLpSolution? solveStageLp(
   // takes Compost and Rune Essence).
   void addInput(MelvorId item, int depth) {
     addBuys(item);
-    for (final producer in producersOf(state.registries, item)) {
+    for (final producer in plannedProducersOf(state, item)) {
       add(producer, depth);
     }
   }
@@ -319,7 +314,7 @@ StageLpSolution? solveStageLp(
       gpShort > 0 || buys.values.any((c) => c.containsKey(Currency.gp));
   if (needsGp) {
     for (final skill in Skill.values) {
-      for (final action in state.registries.actionsForSkill(skill)) {
+      for (final action in plannedActionsFor(state, skill)) {
         add(action, _maxChainDepth);
       }
     }

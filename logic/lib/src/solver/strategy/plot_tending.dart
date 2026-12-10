@@ -13,7 +13,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/solver/analysis/farming_rates.dart';
 import 'package:logic/src/solver/analysis/feasibility.dart' show shopSourcesOf;
-import 'package:logic/src/solver/analysis/measured_rates.dart';
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/state.dart';
 
@@ -200,13 +200,11 @@ Map<MelvorId, int> plantingShortfall(
 /// doesn't make), at its measured rates.
 int ticksToMake(
   GlobalState state,
-  SkillAction action,
+  PlannedAction action,
   Map<MelvorId, int> items,
 ) {
   if (items.isEmpty) return 0;
-  final flows = RateOracle.of(
-    state.registries,
-  ).ratesFor(state, action).itemFlowsPerTick;
+  final flows = action.rates(state).itemFlowsPerTick;
   var ticks = 0.0;
   for (final MapEntry(key: item, value: count) in items.entries) {
     final rate = flows[item] ?? 0;

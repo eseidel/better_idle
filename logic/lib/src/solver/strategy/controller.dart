@@ -22,7 +22,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
-import 'package:logic/src/solver/analysis/agility_course.dart';
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/investment.dart';
@@ -105,7 +105,7 @@ StrategicRun runStrategy(
   var idleRounds = 0;
   // Actions the engine wouldn't run at full health (a thieving target that
   // can hit harder than the player's HP); the LP solves without them.
-  final refused = <SkillAction>{};
+  final refused = <PlannedAction>{};
 
   StrategicRun finish([String? failure]) => StrategicRun(
     plan: plan,
@@ -252,13 +252,14 @@ StrategicRun runStrategy(
     // What the plots wait on (compost's ingredients) gets made this round.
     final shortfall = plantingShortfall(s, solution);
     for (final MapEntry(key: action, value: share) in _producersFirst(
+      s,
       solution.ticksByAction,
       {for (final p in solution.bought.keys) p.contains.items.single.itemId},
     )) {
       // At least two completions: switching actions loses the one in
       // progress, so slivers of time would make no progress at all.
       final budget = [
-        2 * meanPlannedDuration(s, action),
+        2 * action.meanTicks(s),
         (share / solution.ticks * round).round(),
         ticksToMake(s, action, shortfall),
       ].reduce(max);
@@ -268,10 +269,10 @@ StrategicRun runStrategy(
       s = _buyInputs(s, action, budget, solution.bought, keep);
       final ran = _run(s, action, budget, stop, random);
       if (ran == null) continue;
-      if (action is ThievingAction &&
-          ran.ticks == 0 &&
-          !stop(s) &&
-          ran.state.playerHp >= ran.state.maxPlayerHp) {
+      if (action case PlannedSkillAction(action: ThievingAction())
+          when ran.ticks == 0 &&
+              !stop(s) &&
+              ran.state.playerHp >= ran.state.maxPlayerHp) {
         refused.add(action);
         continue;
       }
@@ -311,7 +312,7 @@ StrategicRun runStrategy(
 /// bank). Null if the action can't start.
 ({GlobalState state, int ticks})? _run(
   GlobalState state,
-  SkillAction action,
+  PlannedAction action,
   int ticks,
   StopCondition stop,
   Random random,
@@ -319,7 +320,7 @@ StrategicRun runStrategy(
   // A failed steal stuns, and no action starts or stops until it wears off.
   var current = state;
   var waited = 0;
-  if (current.isStunned && !isDoing(current, action)) {
+  if (current.isStunned && !action.isRunning(current)) {
     final waiting = StateUpdateBuilder(current);
     consumeTicksUntil(
       waiting,
@@ -332,11 +333,10 @@ StrategicRun runStrategy(
   }
   GlobalState started;
   try {
-    started = isDoing(current, action)
+    started = action.isRunning(current)
         ? current
-        : startPlannedAction(
+        : action.start(
             current.activeActivity == null ? current : current.clearAction(),
-            action,
             random: random,
           );
   } on Object {
@@ -351,7 +351,7 @@ StrategicRun runStrategy(
       random: random,
       // Once the action stops (its inputs ran out) only HP regenerates;
       // the round's other actions make better use of the time.
-      stopCondition: (s) => stop(s) || !isDoing(s, action),
+      stopCondition: (s) => stop(s) || !action.isRunning(s),
       maxTicks: ticks - ran,
     );
     now = builder.build();
@@ -364,7 +364,7 @@ StrategicRun runStrategy(
       break;
     }
     try {
-      now = startPlannedAction(now, action, random: random);
+      now = action.start(now, random: random);
     } on Object {
       break;
     }
@@ -395,19 +395,21 @@ StrategicRun runStrategy(
 /// [shares] in production order: an action after every action in [shares]
 /// that makes its inputs (ore before bars before daggers), so a round makes
 /// what its consumers need before they run.
-Iterable<MapEntry<SkillAction, double>> _producersFirst(
-  Map<SkillAction, double> shares,
+Iterable<MapEntry<PlannedAction, double>> _producersFirst(
+  GlobalState state,
+  Map<PlannedAction, double> shares,
   Set<MelvorId> bought,
 ) {
-  final depth = <SkillAction, int>{};
-  int depthOf(SkillAction action, Set<SkillAction> visiting) {
+  final depth = <PlannedAction, int>{};
+  int depthOf(PlannedAction action, Set<PlannedAction> visiting) {
     final known = depth[action];
     if (known != null) return known;
     if (!visiting.add(action)) return 0; // A cycle; break it anywhere.
     var d = 0;
-    for (final input in action.recipe.inputs.keys) {
+    for (final input in action.inputs(state).keys) {
       for (final producer in shares.keys) {
-        if (producer != action && producer.recipe.outputs.containsKey(input)) {
+        if (producer != action &&
+            producer.rates(state).itemFlowsPerTick.containsKey(input)) {
           d = max(d, depthOf(producer, visiting) + 1);
         }
       }
@@ -418,9 +420,9 @@ Iterable<MapEntry<SkillAction, double>> _producersFirst(
 
   // Actions that use bought inputs go last, after the round has earned the
   // GP to buy them.
-  int order(SkillAction action) =>
+  int order(PlannedAction action) =>
       depthOf(action, {}) +
-      (action.recipe.inputs.keys.any(bought.contains) ? shares.length : 0);
+      (action.inputs(state).keys.any(bought.contains) ? shares.length : 0);
   return shares.entries.toList()
     ..sort((a, b) => order(a.key).compareTo(order(b.key)));
 }
@@ -471,17 +473,16 @@ bool _holds(GlobalState state, Map<MelvorId, int> items) =>
 /// (after selling the surplus) covers.
 GlobalState _buyInputs(
   GlobalState state,
-  SkillAction action,
+  PlannedAction action,
   int ticks,
   Map<ShopPurchase, double> bought,
   Set<MelvorId> keep,
 ) {
   if (bought.isEmpty) return state;
   var s = state;
-  final completions = (ticks / max(1, s.meanDurationWithModifiers(action)))
-      .ceil();
+  final completions = (ticks / max(1, action.meanTicks(s))).ceil();
   for (final MapEntry(key: id, value: perCompletion)
-      in s.effectiveInputs(action).entries) {
+      in action.inputs(s).entries) {
     for (final purchase in bought.keys) {
       final gets = purchase.contains.items.single;
       if (gets.itemId != id) continue;
@@ -505,7 +506,7 @@ GlobalState _buyInputs(
 
 /// The inputs of the actions [solution] spends time on.
 Set<MelvorId> _inputsOf(GlobalState state, StageLpSolution solution) => {
-  for (final a in solution.ticksByAction.keys) ...state.effectiveInputs(a).keys,
+  for (final a in solution.ticksByAction.keys) ...a.inputs(state).keys,
 };
 
 /// The GP part of [purchase]'s price.
