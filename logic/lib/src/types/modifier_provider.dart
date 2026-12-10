@@ -489,7 +489,7 @@ class ModifierProvider with ModifierAccessors {
     // --- Agility obstacle modifiers ---
     // Obstacles built from the first slot on without a gap are active
     // (Melvor: agility.js forEachActiveObstacle). They stay out of the table
-    // because a negative one is halved by halveAgilityObstacleNegatives,
+    // because a harmful one is halved by halveAgilityObstacleNegatives,
     // which comes from the obstacle's mastery. Pillars are in the table.
     final activeObstacles = agility.activeObstacleCount;
     for (var slot = 0; slot < activeObstacles; slot++) {
@@ -498,12 +498,14 @@ class ModifierProvider with ModifierAccessors {
       if (obstacle == null) continue;
       for (final mod in obstacle.modifiers.modifiers) {
         if (mod.name != name) continue;
+        // Agility.getObstacleNegMult halves the entries that hurt the
+        // player (`isNegative`), whatever their sign.
+        final definition = registries.modifierMetadata.byId(name);
         for (final entry in mod.entries) {
           if (!scope.matches(entry.scope)) continue;
           final value = entry.value;
-          total += value < 0
-              ? _halveIfNegated(value, obstacleId.localId)
-              : value;
+          final harmful = definition?.isHarmful(value) ?? value < 0;
+          total += harmful ? _halveIfNegated(value, obstacleId.localId) : value;
         }
       }
     }
