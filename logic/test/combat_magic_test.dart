@@ -512,6 +512,36 @@ void main() {
       expect(builder.state.inventory.countById(rune('Mind')), 10);
     });
 
+    // Player.attack (player.js) pays the aurora before it checks canAttack,
+    // so an attack that fails for want of spell runes still pays it.
+    test('a short attack spell still pays the aura', () {
+      final state = mage(
+        items: [runes('Air', 4), runes('Light', 1)],
+      ).toggleAura(aura('melvorF:SurgeI'));
+      final builder = StateUpdateBuilder(state);
+      // Wind Strike needs a mind rune; Surge I takes 3 air and 1 light.
+      expect(
+        builder.payAttackRunes(StubModifierProvider(), Random(0)),
+        isFalse,
+      );
+      expect(builder.state.inventory.countById(rune('Air')), 1);
+      expect(builder.state.inventory.countById(rune('Light')), 0);
+      expect(builder.state.activeAura, isNotNull);
+    });
+
+    test('a short attack spell with a short aura switches the aura off', () {
+      final state = mage(
+        items: [runes('Air', 10)],
+      ).toggleAura(aura('melvorF:SurgeI'));
+      final builder = StateUpdateBuilder(state);
+      expect(
+        builder.payAttackRunes(StubModifierProvider(), Random(0)),
+        isFalse,
+      );
+      expect(builder.state.inventory.countById(rune('Air')), 10);
+      expect(builder.state.activeAura, isNull);
+    });
+
     test('melee attacks cost no runes', () {
       final builder = StateUpdateBuilder(mage(attackStyle: AttackStyle.stab));
       expect(builder.payAttackRunes(StubModifierProvider(), Random(0)), isTrue);
