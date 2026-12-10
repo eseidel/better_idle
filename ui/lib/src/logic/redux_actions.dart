@@ -1769,14 +1769,19 @@ class SpendMasteryPoolAction extends ReduxAction<GlobalState> {
     required this.skill,
     required this.actionId,
     this.levels = 1,
+    this.claimTokens = false,
   });
   final Skill skill;
   final ActionId actionId;
   final int levels;
 
+  /// Whether to claim the skill's held mastery tokens into the pool first.
+  final bool claimTokens;
+
   @override
   GlobalState? reduce() =>
-      state.spendMasteryPoolXpOnLevels(skill, actionId, levels);
+      (claimTokens ? state.claimAllMasteryTokens(skill) : state)
+          .spendMasteryPoolXpOnLevels(skill, actionId, levels);
 }
 
 /// Spreads mastery pool XP greedily across all actions in a skill.
@@ -1785,6 +1790,7 @@ class SpreadMasteryPoolAction extends ReduxAction<GlobalState> {
     required this.skill,
     this.floorPercent = 0,
     this.realm = Realm.melvor,
+    this.claimTokens = false,
   });
   final Skill skill;
   final int floorPercent;
@@ -1792,13 +1798,22 @@ class SpreadMasteryPoolAction extends ReduxAction<GlobalState> {
   /// The realm whose pool and actions to spread over.
   final Realm realm;
 
+  /// Whether to spend the skill's held mastery tokens too.
+  final bool claimTokens;
+
   @override
   GlobalState? reduce() {
-    final result = state.spreadMasteryPoolXp(
-      skill,
-      floorPercent: floorPercent,
-      realm: realm,
-    );
+    final result = claimTokens
+        ? state.spreadMasteryPoolXpClaimingTokens(
+            skill,
+            floorPercent: floorPercent,
+            realm: realm,
+          )
+        : state.spreadMasteryPoolXp(
+            skill,
+            floorPercent: floorPercent,
+            realm: realm,
+          );
     return result?.state;
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/spend_mastery_dialog.dart';
 
 import '../helpers/ui_harness.dart';
@@ -38,5 +39,35 @@ void main() {
     // Every row offers +10 again.
     expect(find.text('+10'), findsWidgets);
     expect(find.text('+1'), findsOneWidget); // only the selector segment
+  });
+
+  testScreen('spends held tokens when claiming them is switched on', (t) async {
+    final tree = t.registries
+        .actionsForSkill(Skill.woodcutting)
+        .firstWhere((a) => a.name == 'Normal Tree');
+    final token = t.registries.items.byId(
+      const MelvorId('melvorD:Mastery_Token_Woodcutting'),
+    );
+    // An empty pool, and tokens enough for a level or more.
+    final state = t.state(
+      inventory: Inventory.fromItems(t.registries.items, [
+        ItemStack(token, count: 20),
+      ]),
+    );
+    final store = await t.pump(
+      const SpendMasteryDialog(skill: Skill.woodcutting),
+      state,
+    );
+    ElevatedButton buy() => t.tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, '+1').first,
+    );
+    expect(buy().onPressed, isNull);
+
+    await t.tap(find.text('Claim tokens when spending'));
+    expect(buy().onPressed, isNotNull);
+    await t.tap(find.widgetWithText(ElevatedButton, '+1').first);
+
+    expect(store.state.actionState(tree.id).masteryLevel, 2);
+    expect(store.state.inventory.countOfItem(token), 0);
   });
 }
