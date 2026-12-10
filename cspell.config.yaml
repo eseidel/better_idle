@@ -58,6 +58,7 @@ words:
   - autoeat
   - backgrounded
   - backgrounding
+  - batchable
   - bobbys
   - ccov
   - checkpointed
@@ -96,6 +97,7 @@ words:
   - miolite
   - mithril
   - modelable
+  - multinomial
   - npcs
   - openables
   - parameterless
