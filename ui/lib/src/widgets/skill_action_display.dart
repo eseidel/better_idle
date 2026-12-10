@@ -1,16 +1,16 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
-import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_display_parts.dart';
 import 'package:ui/src/widgets/action_grid.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
-import 'package:ui/src/widgets/disabled_button_tooltip.dart';
 import 'package:ui/src/widgets/double_chance_badge_cell.dart';
+import 'package:ui/src/widgets/duration_badge_cell.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/production_action_display.dart';
 import 'package:ui/src/widgets/recycle_chance_badge_cell.dart';
-import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 import 'package:ui/src/widgets/xp_badges_row.dart';
 
@@ -27,19 +27,10 @@ enum BadgeStyle {
   recycleAndDouble,
 }
 
-/// A widget that displays a selected skill action's details.
-///
-/// This is a shared widget used by multiple skill screens (Smithing, Crafting,
-/// Herblore, Runecrafting, Fletching, Cooking, Fishing) to display the
-/// selected action's details including:
-/// - Locked/unlocked state
-/// - Action header (verb + name)
-/// - Mastery progress
-/// - Required inputs
-/// - Produced outputs
-/// - XP grants
-/// - Duration
-/// - Start/Stop button
+/// The selected action's panel for skills without a single product to
+/// headline (Fishing, Alt. Magic). Built from the same parts as
+/// [ProductionActionDisplay] (see `action_display_parts.dart`), so the two
+/// look alike.
 class SkillActionDisplay extends StatelessWidget {
   const SkillActionDisplay({
     required this.action,
@@ -101,41 +92,9 @@ class SkillActionDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!_isUnlocked) {
-      return _buildLocked(context);
+      return LockedActionCard(action: action, skill: skill!);
     }
     return _buildUnlocked(context);
-  }
-
-  Widget _buildLocked(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Style.cellBackgroundColorLocked,
-        border: Border.all(color: Style.textColorSecondary),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.lock, size: 48, color: Style.textColorSecondary),
-          const SizedBox(height: 8),
-          Text(
-            action.name,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Text('Unlocked at '),
-              SkillImage(skill: skill!, size: 16),
-              Text(' Level ${action.unlockLevel}'),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildHeader(BuildContext context, GlobalState state) {
@@ -187,24 +146,13 @@ class SkillActionDisplay extends StatelessWidget {
     final actionState = state.actionState(action.id);
     final selection = actionState.recipeSelection(action);
     final isActive = state.isActionActive(action);
-    final canStart = state.canStartAction(action);
 
     final inputs = state.effectiveInputs(action);
     final outputs = state.displayOutputs(action);
     final modifiedSeconds = state.displayDurationSeconds(action).round();
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isActive
-            ? Style.activeColorLight
-            : Style.containerBackgroundLight,
-        border: Border.all(
-          color: isActive ? Style.activeColor : Style.iconColorDefault,
-          width: isActive ? 2 : 1,
-        ),
-        borderRadius: BorderRadius.circular(8),
-      ),
+    return ActionDisplayFrame(
+      isActive: isActive,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -235,10 +183,10 @@ class SkillActionDisplay extends StatelessWidget {
 
           // Recipe selector (if action has alternative recipes)
           if (selection case SelectedRecipe(:final index)) ...[
-            _RecipeSelector(
+            RecipeSelector(
               action: action,
               selectedIndex: index,
-              itemRegistry: state.registries.items,
+              onItemTap: onInputItemTap,
             ),
             const SizedBox(height: 12),
           ],
@@ -248,40 +196,15 @@ class SkillActionDisplay extends StatelessWidget {
           const SizedBox(height: 12),
 
           if (showInputsOutputs) ...[
-            // Requires section
             if (inputs.isNotEmpty) ...[
-              const Text(
-                'Requires:',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              ItemCountBadgesRow.required(
-                items: inputs,
-                onItemTap: onInputItemTap,
-              ),
-              const SizedBox(height: 8),
-
-              // You Have section
-              const Text(
-                'You Have:',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              ItemCountBadgesRow.inventory(
-                items: inputs,
-                onItemTap: onInputItemTap,
-              ),
+              RequiresHaveRow(inputs: inputs, onItemTap: onInputItemTap),
               const SizedBox(height: 8),
             ],
-
-            // Produces section
             if (outputs.isNotEmpty) ...[
-              const Text(
-                'Produces:',
-                style: TextStyle(fontWeight: FontWeight.bold),
+              LabeledSection(
+                label: 'Produces',
+                child: ItemCountBadgesRow.required(items: outputs),
               ),
-              const SizedBox(height: 4),
-              ItemCountBadgesRow.required(items: outputs),
               const SizedBox(height: 8),
             ],
           ],
@@ -292,25 +215,17 @@ class SkillActionDisplay extends StatelessWidget {
             const SizedBox(height: 8),
           ],
 
-          // Grants section
-          const Text('Grants:', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          XpBadgesRow(action: action),
+          LabeledSection(
+            label: 'Grants',
+            child: XpBadgesRow(action: action),
+          ),
           const SizedBox(height: 16),
 
-          // Duration
-          if (durationBuilder != null)
-            durationBuilder!(action)
-          else
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.access_time, size: 16),
-                const SizedBox(width: 4),
-                Text('${modifiedSeconds}s'),
-              ],
-            ),
-          const SizedBox(height: 8),
+          // A custom duration (e.g. a fishing range) sits above the button.
+          if (durationBuilder != null) ...[
+            durationBuilder!(action),
+            const SizedBox(height: 8),
+          ],
 
           // Action progress bar (shown when active)
           if (showProgressBar && isActive) ...[
@@ -318,104 +233,22 @@ class SkillActionDisplay extends StatelessWidget {
             const SizedBox(height: 8),
           ],
 
-          // Action button
-          DisabledButtonTooltip(
-            message: !canStart && !isActive
-                ? state.cannotStartReason(action)
-                : null,
-            child: ElevatedButton(
-              onPressed: canStart || isActive ? onStart : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isActive ? Style.activeColor : null,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ActionStartButton(
+                action: action,
+                buttonText: buttonText,
+                onStart: onStart,
               ),
-              child: Text(isActive ? 'Stop' : buttonText),
-            ),
+              if (durationBuilder == null) ...[
+                const SizedBox(width: 16),
+                DurationBadgeCell(seconds: modifiedSeconds),
+              ],
+            ],
           ),
         ],
       ),
-    );
-  }
-}
-
-/// A dropdown widget for selecting between alternative recipes.
-class _RecipeSelector extends StatelessWidget {
-  const _RecipeSelector({
-    required this.action,
-    required this.selectedIndex,
-    required this.itemRegistry,
-  });
-
-  final SkillAction action;
-  final int selectedIndex;
-  final ItemRegistry itemRegistry;
-
-  @override
-  Widget build(BuildContext context) {
-    final recipes = action.recipe.alternatives!;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Recipe:', style: TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 4),
-        DropdownButton<int>(
-          value: selectedIndex,
-          isExpanded: true,
-          items: List.generate(recipes.length, (index) {
-            final recipe = recipes[index];
-            return DropdownMenuItem(
-              value: index,
-              child: _RecipeOption(recipe: recipe, itemRegistry: itemRegistry),
-            );
-          }),
-          onChanged: (newIndex) {
-            if (newIndex != null && newIndex != selectedIndex) {
-              context.dispatch(
-                SetRecipeAction(actionId: action.id, recipeIndex: newIndex),
-              );
-            }
-          },
-        ),
-      ],
-    );
-  }
-}
-
-/// A single recipe option showing item badges with inventory status.
-class _RecipeOption extends StatelessWidget {
-  const _RecipeOption({required this.recipe, required this.itemRegistry});
-
-  final AlternativeRecipe recipe;
-  final ItemRegistry itemRegistry;
-
-  @override
-  Widget build(BuildContext context) {
-    if (recipe.inputs.isEmpty) {
-      return const Text('Unknown');
-    }
-
-    final state = context.state;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Show item badges for inputs with inventory status
-        ...recipe.inputs.entries.map((entry) {
-          final item = itemRegistry.byId(entry.key);
-          final requiredCount = entry.value;
-          final inventoryCount = state.inventory.countOfItem(item);
-          final hasEnough = inventoryCount >= requiredCount;
-          return Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: ItemCountBadgeCell(
-              item: item,
-              count: requiredCount,
-              hasEnough: hasEnough,
-              inradius: 24,
-            ),
-          );
-        }),
-      ],
     );
   }
 }
