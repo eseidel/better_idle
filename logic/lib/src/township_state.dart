@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/township.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_update.dart';
@@ -571,6 +572,14 @@ class TownshipState {
   /// Returns the number of completed main tasks.
   int get completedMainTaskCount => completedMainTasks.length;
 
+  /// The completed main tasks that belong to [realm] (Melvor:
+  /// `getTasksCompletedInRealm`).
+  int completedMainTaskCountIn(Realm realm) => registry.tasks
+      .where(
+        (task) => task.realm == realm && completedMainTasks.contains(task.id),
+      )
+      .length;
+
   /// Township stats from buildings and season alone, ignoring player
   /// modifiers. Prefer `GlobalState.townshipStats` for anything displayed or
   /// applied to the game.
@@ -583,11 +592,15 @@ class TownshipState {
     return registry.deityById(id);
   }
 
-  /// Returns the total resources stored in the township (excluding bank items).
-  int get totalResourcesStored {
+  /// The resources filling normal storage (excluding currencies).
+  int get totalResourcesStored => resourcesStoredIn(TownshipStorage.normal);
+
+  /// The resources filling [kind] of storage (Melvor: `getUsedStorage`,
+  /// `getUsedSoulStorage`).
+  int resourcesStoredIn(TownshipStorage kind) {
     var total = 0;
     for (final resource in registry.resources) {
-      if (!resource.depositsToBank) {
+      if (!resource.depositsToBank && resource.storage == kind) {
         total += resourceAmount(resource.id);
       }
     }

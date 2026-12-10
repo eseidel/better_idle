@@ -28,8 +28,9 @@ String describeRequirement(ShopRequirement req, Registries registries) {
     MonsterKilledRequirement(:final monsterId, :final count) =>
       'Kill ${registries.combat.monsterById(monsterId).name}'
           '${count == 1 ? '' : ' $count times'}',
-    TownshipTaskRequirement(:final count) =>
-      'Complete ${plural(count, 'Township task')}',
+    TownshipTaskRequirement(:final count, :final realm) =>
+      'Complete ${plural(count, '${realm == Realm.melvor ? '' : 'abyssal '}'
+      'Township task')}',
     TownshipBuildingRequirement(:final buildingId, :final count) =>
       'Build ${plural(count, buildingId.name.replaceAll('_', ' '))}',
     CompletionRequirement(:final percent) => '$percent% game completion',

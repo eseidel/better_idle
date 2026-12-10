@@ -5,6 +5,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/json.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
@@ -279,7 +280,10 @@ sealed class ShopRequirement extends Equatable {
         json,
         namespace: namespace,
       ),
-      'TownshipTask' => TownshipTaskRequirement.fromJson(json),
+      'TownshipTask' => TownshipTaskRequirement.fromJson(
+        json,
+        namespace: namespace,
+      ),
       'Completion' => CompletionRequirement.fromJson(json),
       'SlayerTask' => SlayerTaskRequirement.fromJson(json),
       'TownshipBuilding' => TownshipBuildingRequirement.fromJson(json),
@@ -621,20 +625,33 @@ class MonsterKilledRequirement extends ShopRequirement {
 /// Requires completing a certain number of Township tasks.
 @immutable
 class TownshipTaskRequirement extends ShopRequirement {
-  const TownshipTaskRequirement({required this.count});
+  const TownshipTaskRequirement({
+    required this.count,
+    this.realm = Realm.melvor,
+  });
 
-  factory TownshipTaskRequirement.fromJson(Map<String, dynamic> json) {
-    return TownshipTaskRequirement(count: json['count'] as int);
+  factory TownshipTaskRequirement.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    return TownshipTaskRequirement(
+      count: json['count'] as int,
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
+    );
   }
 
   final int count;
 
-  @override
-  bool isMet(GlobalState state) =>
-      state.township.completedMainTaskCount >= count;
+  /// Only main tasks of this realm count (requirements.js
+  /// `TownshipTaskCompletionRequirement`, `getTasksCompletedInRealm`).
+  final Realm realm;
 
   @override
-  List<Object?> get props => [count];
+  bool isMet(GlobalState state) =>
+      state.township.completedMainTaskCountIn(realm) >= count;
+
+  @override
+  List<Object?> get props => [count, realm];
 }
 
 /// Requires a certain percentage of game completion.

@@ -251,10 +251,10 @@ void main() {
       expect(riftwood.placement.realm, Realm.eternal);
     });
 
-    test('leaves out its Township tasks, which are all abyssal', () {
+    test('loads its abyssal Township tasks', () {
       expect(
         registries.township.tasksForCategory(TaskCategory.intoTheAbyss),
-        isEmpty,
+        hasLength(74),
       );
     });
   });

@@ -217,6 +217,14 @@ void main() {
     });
   });
 
+  test('compactPercentString drops trailing zeros', () {
+    expect(compactPercentString(30), '30%');
+    expect(compactPercentString(2.5), '2.5%');
+    expect(compactPercentString(0.05), '0.05%');
+    expect(compactPercentString(1.004), '1%');
+    expect(compactPercentString(120), '120%');
+  });
+
   group('percentValueToString', () {
     test('formats integer values as percentage', () {
       expect(percentValueToString(0), '0%');
