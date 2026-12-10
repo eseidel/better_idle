@@ -978,18 +978,13 @@ class PlantCropAction extends ReduxAction<GlobalState> {
 
 /// Applies compost to a growing crop.
 class ApplyCompostAction extends ReduxAction<GlobalState> {
-  ApplyCompostAction({
-    required this.plotId,
-    required this.compost,
-    Random? random,
-  }) : random = random ?? actionRandom;
+  ApplyCompostAction({required this.plotId, required this.compost});
   final MelvorId plotId;
   final Item compost;
-  final Random random;
 
   @override
   GlobalState reduce() {
-    return state.applyCompost(plotId, compost, random);
+    return state.applyCompost(plotId, compost);
   }
 }
 

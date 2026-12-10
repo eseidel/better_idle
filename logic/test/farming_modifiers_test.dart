@@ -184,6 +184,72 @@ void main() {
     });
   });
 
+  // Farming.resetPlot: a harvested (or dead) plot keeps its compost for the
+  // next crop with compostPreservationChance + bypassCompostPreservationChance.
+  group('compost preservation at harvest', () {
+    final compost = Item.test('Compost', gp: 10, compostValue: 10);
+
+    Item ring(Map<String, num> modifiers) => Item(
+      id: const MelvorId('test:compost_ring'),
+      name: 'Compost ring',
+      itemType: 'Equipment',
+      sellsFor: 1,
+      validSlots: const [EquipmentSlot.ring],
+      modifiers: ModifierDataSet([
+        for (final entry in modifiers.entries)
+          ModifierData(
+            name: entry.key,
+            entries: [ModifierEntry(value: entry.value)],
+          ),
+      ]),
+    );
+
+    /// A ready-to-harvest plot holding [compost], harvested with [roll].
+    PlotState? harvestWith(Map<String, num> modifiers, double roll) {
+      final state = plantAndGrow(createState(modifierItem: ring(modifiers)));
+      final plot = state.plotStates[plotId]!.copyWith(compostItems: [compost]);
+      final (after, _) = state
+          .copyWith(plotStates: {plotId: plot})
+          .harvestCrop(plotId, _FixedRandom(roll));
+      return after.plotStates[plotId];
+    }
+
+    test('compost is lost without a preservation chance', () {
+      expect(harvestWith({}, 0.01), isNull);
+    });
+
+    test('compostPreservationChance keeps it on the empty plot', () {
+      final plot = harvestWith({'compostPreservationChance': 50}, 0.01);
+      expect(plot, isNotNull);
+      expect(plot!.isEmpty, isTrue);
+      expect(plot.compostItems, [compost]);
+    });
+
+    test('a failed roll loses it', () {
+      expect(harvestWith({'compostPreservationChance': 50}, 0.6), isNull);
+    });
+
+    test('bypassCompostPreservationChance adds to the chance', () {
+      final modifiers = {
+        'compostPreservationChance': 30,
+        'bypassCompostPreservationChance': 30,
+      };
+      // 0.5 * 100 < 60 keeps it, but would not at 30 alone.
+      expect(harvestWith(modifiers, 0.5)?.compostItems, [compost]);
+    });
+
+    test('preservation is capped at 80% but bypass is not', () {
+      expect(harvestWith({'compostPreservationChance': 200}, 0.85), isNull);
+      expect(
+        harvestWith({
+          'compostPreservationChance': 200,
+          'bypassCompostPreservationChance': 20,
+        }, 0.85),
+        isNotNull,
+      );
+    });
+  });
+
   group('farmingSeedReturn', () {
     test('farmingSeedReturn modifier increases seed return chance', () {
       // Create item with 70% farmingSeedReturn bonus

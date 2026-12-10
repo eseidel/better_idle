@@ -5295,7 +5295,9 @@ class GlobalState {
 
   /// Applies compost to an empty plot before planting.
   /// Compost can only be applied to empty plots, not to growing crops.
-  GlobalState applyCompost(MelvorId plotId, Item compost, Random random) {
+  /// The item is spent now; the plot may keep it for the next crop when the
+  /// crop is harvested (see [_plotAfterHarvest]).
+  GlobalState applyCompost(MelvorId plotId, Item compost) {
     // Validate compost item has compost value
     final compostValue = compost.compostValue;
     if (compostValue == null || compostValue == 0) {
@@ -5324,18 +5326,8 @@ class GlobalState {
       );
     }
 
-    // Roll compost preservation chance (chance to not consume compost).
-    final modifiers = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
-    final chance = modifiers.compostPreservationChance;
-    final preserved =
-        chance > 0 &&
-        random.nextDouble() < chance.clamp(0, 80).toDouble() / 100.0;
-
-    final newInventory = preserved
-        ? inventory
-        : inventory.removing(ItemStack(compost, count: 1));
+    // The compost item is always spent here. Preservation rolls at harvest.
+    final newInventory = inventory.removing(ItemStack(compost, count: 1));
 
     // Add compost item to the plot's compost list
     final newPlotState = plotState.copyWith(
@@ -5420,10 +5412,8 @@ class GlobalState {
 
     // If failed and crops can die, just clear the plot (no harvest, no XP)
     if (!succeeded && !cropsCannotDie) {
-      final newPlotStates = Map<MelvorId, PlotState>.from(plotStates)
-        ..remove(plotId);
       return spendingPotionCharge(
-        copyWith(plotStates: newPlotStates),
+        _plotAfterHarvest(plotId, plotState, modifiers, random),
         const Changes.empty(),
         successful: false,
       );
@@ -5525,9 +5515,36 @@ class GlobalState {
     }
 
     return spendingPotionCharge(
-      newState.clearPlot(plotId),
+      newState._plotAfterHarvest(plotId, plotState, modifiers, random),
       changes,
       successful: true,
+    );
+  }
+
+  /// The state once the crop in [plotId] is harvested or has died: the plot is
+  /// empty again and keeps its compost with a
+  /// `compostPreservationChance + bypassCompostPreservationChance` chance
+  /// (Farming.resetPlot). The preservation chance is capped at 80%; the
+  /// bypass chance is not.
+  GlobalState _plotAfterHarvest(
+    MelvorId plotId,
+    PlotState plotState,
+    ModifierAccessors modifiers,
+    Random random,
+  ) {
+    final chance =
+        modifiers.compostPreservationChance.clamp(0, 80) +
+        modifiers.bypassCompostPreservationChance;
+    final keepsCompost =
+        plotState.compostItems.isNotEmpty &&
+        chance > 0 &&
+        random.nextDouble() * 100 < chance;
+    if (!keepsCompost) return clearPlot(plotId);
+    return copyWith(
+      plotStates: {
+        ...plotStates,
+        plotId: PlotState(compostItems: plotState.compostItems),
+      },
     );
   }
 
@@ -5595,7 +5612,7 @@ class GlobalState {
         var applied = 0;
         for (var i = 0; i < compostCount; i++) {
           if (state.inventory.countOfItem(compost) < 1) break;
-          state = state.applyCompost(plotId, compost, random);
+          state = state.applyCompost(plotId, compost);
           applied++;
         }
         if (applied == 0 && compostCount > 0) {

@@ -494,7 +494,7 @@ void main() {
       );
 
       // Apply the item to the plot
-      state = state.applyCompost(plotId, weirdGloop, Random(0));
+      state = state.applyCompost(plotId, weirdGloop);
 
       // Verify both compost and harvest bonus were stored
       final plotState = state.plotStates[plotId]!;
@@ -570,7 +570,7 @@ void main() {
       );
 
       // Apply compost to empty plot (no seed planted)
-      state = state.applyCompost(plotId, compost, Random(0));
+      state = state.applyCompost(plotId, compost);
 
       // Verify compost was applied
       expect(state.plotStates[plotId]!.compostApplied, 30);
