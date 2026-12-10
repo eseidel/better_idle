@@ -1320,6 +1320,19 @@ class RepairTownshipBiomeAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.repairTownshipBiome(biomeId);
 }
 
+/// Fights the next abyssal wave (Melvor: `processAbyssalWaveOnClick`).
+class FightAbyssalWaveAction extends ReduxAction<GlobalState> {
+  @override
+  GlobalState? reduce() {
+    final blocker = state.abyssalWaveBlocker;
+    if (blocker != null) {
+      toastService.showError(blocker);
+      return null;
+    }
+    return state.fightAbyssalWave();
+  }
+}
+
 /// Repairs all Township buildings across all biomes.
 class RepairAllTownshipBuildingsAction extends ReduxAction<GlobalState> {
   @override

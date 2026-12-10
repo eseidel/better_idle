@@ -4,6 +4,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/screens/township_resources.dart';
 import 'package:ui/src/screens/township_summary.dart';
 import 'package:ui/src/screens/township_trade.dart';
+import 'package:ui/src/screens/township_waves.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/currency_display.dart';
@@ -180,6 +181,8 @@ class _TownView extends StatelessWidget {
         SkillProgress(skillState: viewModel.townshipState),
         _TownshipStatsCard(viewModel: viewModel),
         _TownshipResourcesCard(viewModel: viewModel),
+        if (viewModel.state.canFightAbyssalWaves)
+          AbyssalWaveCard(state: viewModel.state),
         _BuildingFilterHeader(
           filter: buildingFilter,
           onFilterChanged: onFilterChanged,

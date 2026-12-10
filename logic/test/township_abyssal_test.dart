@@ -87,6 +87,64 @@ void main() {
       );
     });
 
+    group('abyssal waves', () {
+      const armour = MelvorId('melvorItA:ArmourWeaponry');
+      const gateway = MelvorId('melvorItA:Abyssal_Gateway');
+      const walls = MelvorId('melvorItA:Wooden_Walls');
+      const plains = MelvorId('melvorItA:Abyssal_Plains');
+
+      GlobalState waveTown({
+        int armourWeaponry = 25000,
+        double health = 100,
+        int gateways = 1,
+        int wallCount = 0,
+      }) => GlobalState.test(
+        abyss,
+        township: TownshipState(
+          registry: abyss.township,
+          health: health,
+          resources: {armour: armourWeaponry},
+          biomes: {
+            plains: BiomeState(
+              buildings: {
+                if (gateways > 0) gateway: BuildingState(count: gateways),
+                if (wallCount > 0) walls: BuildingState(count: wallCount),
+              },
+            ),
+          },
+        ),
+      );
+
+      test('need the Abyssal Gateway', () {
+        final state = waveTown(gateways: 0);
+        expect(state.canFightAbyssalWaves, isFalse);
+        expect(state.abyssalWaveSize, 0);
+        expect(state.abyssalWaveBlocker, 'Build the Abyssal Gateway first');
+      });
+
+      test('a wave is 10,000 Armour & Weaponry per abyssal level', () {
+        final state = waveTown();
+        expect(state.abyssalWaveSize, 10000);
+        final fought = state.fightAbyssalWave();
+        expect(fought.township.resourceAmount(armour), 15000);
+        // 100 abyssal XP per point of the wave.
+        expect(fought.skillState(Skill.town).abyssalXp, 1000000);
+      });
+
+      test('health weakens the defence', () {
+        final weak = waveTown(armourWeaponry: 15000, health: 50);
+        expect(weak.abyssalWaveDefence, 7500);
+        expect(weak.abyssalWaveBlocker, 'Not enough Armour & Weaponry to win');
+        expect(weak.fightAbyssalWave, throwsStateError);
+      });
+
+      test('fortification raises the XP', () {
+        // 20 walls at 0.05% each: 1% fortification.
+        final state = waveTown(wallCount: 20);
+        expect(state.abyssalWaveXp, 1010000);
+      });
+    });
+
     test('an abyssal biome needs Township level 99 first', () {
       final state = GlobalState.test(abyss);
       final plains = abyss.township.biomeById(
