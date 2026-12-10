@@ -150,6 +150,67 @@ void main() {
     });
   });
 
+  // Farming.harvestPlot grants XP through rewards.addXP and Farming.plant
+  // through this.addXP, so Skill.modifyXP applies Farming's skillXP and
+  // nonCombatSkillXP to both.
+  group('Farming XP modifiers', () {
+    Item ring(String name, num value) => Item(
+      id: MelvorId('test:${name}_xp_ring'),
+      name: '$name ring',
+      itemType: 'Equipment',
+      sellsFor: 1,
+      validSlots: const [EquipmentSlot.ring],
+      modifiers: ModifierDataSet([
+        ModifierData(
+          name: name,
+          entries: [
+            ModifierEntry(
+              value: value,
+              scope: name == 'skillXP'
+                  ? ModifierScope(skillId: Skill.farming.id)
+                  : const ModifierScope(),
+            ),
+          ],
+        ),
+      ]),
+    );
+
+    test('raise the harvest XP', () {
+      for (final (name, value) in const [
+        ('skillXP', 25),
+        ('nonCombatSkillXP', 25),
+      ]) {
+        final state = plantAndGrow(
+          createState(modifierItem: ring(name, value)),
+        );
+        final (harvested, changes) = state.harvestCrop(
+          plotId,
+          _FixedRandom(0.01),
+        );
+        final quantity = harvested.inventory.countOfItem(product);
+        expect(quantity, greaterThan(0));
+        // 8 base XP per Potato, +25%: 10 each.
+        expect(
+          harvested.skillState(Skill.farming).xp,
+          closeTo(10.0 * quantity, 1e-9),
+          reason: name,
+        );
+        expect(changes.skillXpChanges.counts[Skill.farming], 10 * quantity);
+      }
+    });
+
+    test('raise the XP for planting', () {
+      category = const FarmingCategory.test(
+        id: categoryId,
+        giveXPOnPlant: true,
+      );
+      final planted = createState(
+        modifierItem: ring('skillXP', 25),
+      ).plantCrop(plotId, crop);
+      expect(planted.skillState(Skill.farming).xp, closeTo(10, 1e-9));
+    });
+  });
+
   // Farming.getRecipeSeedCost: floor(cost * (1 + farmingSeedCost / 100))
   // + flatFarmingSeedCost, at least 1.
   group('farmingSeedCost', () {

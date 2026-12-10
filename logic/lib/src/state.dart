@@ -6358,8 +6358,17 @@ class GlobalState {
       ),
     );
 
+    // Farming.plant: `this.addXP(recipe.baseExperience, recipe)`, so
+    // Farming's XP modifiers apply (Skill.modifyXP).
     if (category?.giveXPOnPlant ?? false) {
-      newState = newState.addSkillXp(Skill.farming, crop.xp);
+      newState = newState.addSkillXp(
+        Skill.farming,
+        modifiedSkillXp(
+          Skill.farming,
+          crop.xp.toDouble(),
+          createMasterableModifierProvider(crop),
+        ),
+      );
     }
 
     return newState;
@@ -6594,14 +6603,23 @@ class GlobalState {
       ),
     );
 
-    final xpAmount = category.scaleXPWithQuantity
-        ? crop.xp * quantity
-        : crop.xp;
-    final oldLevel = skillState(Skill.farming).skillLevel;
+    // Farming.harvestPlot grants both through Rewards.addXP and
+    // Rewards.addAbyssalXP, so Farming's XP and abyssal XP modifiers apply
+    // (Skill.modifyXP, Skill.modifyAbyssalXP).
+    final xpAmount = modifiedSkillXp(
+      Skill.farming,
+      (category.scaleXPWithQuantity ? crop.xp * quantity : crop.xp).toDouble(),
+      modifiers,
+    );
+    final old = skillState(Skill.farming);
+    final oldLevel = old.skillLevel;
     newState = newState.addSkillXp(Skill.farming, xpAmount);
-    final newLevel = newState.skillState(Skill.farming).skillLevel;
+    final updated = newState.skillState(Skill.farming);
+    final newLevel = updated.skillLevel;
 
-    changes = changes.addingSkillXp(Skill.farming, xpAmount);
+    // The change log counts whole XP, so fractions carry to the next grant.
+    final earned = updated.xp.floor() - old.xp.floor();
+    if (earned != 0) changes = changes.addingSkillXp(Skill.farming, earned);
     if (newLevel > oldLevel) {
       changes = changes.addingSkillLevel(Skill.farming, oldLevel, newLevel);
     }
@@ -6610,7 +6628,12 @@ class GlobalState {
     final abyssalXp = crop.placement.abyssalXp;
     newState = newState.addSkillAbyssalXp(
       Skill.farming,
-      category.scaleXPWithQuantity ? abyssalXp * quantity : abyssalXp,
+      modifiedAbyssalXp(
+        Skill.farming,
+        (category.scaleXPWithQuantity ? abyssalXp * quantity : abyssalXp)
+            .toDouble(),
+        modifiers,
+      ),
     );
 
     // Mastery XP counts the growth time once per harvested item, over the

@@ -29,6 +29,14 @@ num skillXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
   return percent;
 }
 
+/// [baseXp] of [skill] after its XP modifiers ([skillXpModifierPercent]),
+/// kept fractional (Melvor: `Skill.modifyXP`).
+double modifiedSkillXp(
+  Skill skill,
+  double baseXp,
+  ModifierAccessors modifiers,
+) => baseXp * (1 + skillXpModifierPercent(modifiers, skill) / 100);
+
 /// The percentage abyssal XP modifier for [skill]: `abyssalSkillXP` scoped
 /// to it, plus `abyssalCombatSkillXP` for combat skills (Melvor:
 /// `Skill.getAbyssalXPModifier`).
@@ -449,8 +457,7 @@ class StateUpdateBuilder {
     ModifierAccessors modifiers,
   ) {
     if (baseXp <= 0) return;
-    final percent = skillXpModifierPercent(modifiers, skill);
-    final xp = baseXp * (1 + percent / 100);
+    final xp = modifiedSkillXp(skill, baseXp, modifiers);
     if (xp > 0) addSkillXp(skill, xp);
   }
 

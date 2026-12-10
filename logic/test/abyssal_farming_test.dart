@@ -163,6 +163,23 @@ void main() {
     );
   });
 
+  // Farming.harvestPlot: rewards.addAbyssalXP, so Skill.modifyAbyssalXP
+  // applies Farming's abyssalSkillXP.
+  test("abyssalSkillXP raises an abyssal crop's abyssal XP", () {
+    final state = farmer(
+      plotStates: {allotmentPlot.id: ready(potato)},
+    ).copyWith(equipment: ringWithModifier('abyssalSkillXP', 100));
+    final (harvested, _) = state.harvestCrop(allotmentPlot.id, Random(1));
+    final quantity = harvested.inventory.countOfItem(
+      abyss.items.byId(potato.productId),
+    );
+    expect(quantity, greaterThan(0));
+    expect(
+      harvested.skillState(Skill.farming).abyssalXp - startXpForAbyssalLevel(1),
+      potato.placement.abyssalXp * quantity * 2,
+    );
+  });
+
   test('a Special crop grants its abyssal XP once and no seeds', () {
     final state = farmer(
       abyssalLevel: 7,
