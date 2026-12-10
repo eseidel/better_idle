@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/batching/sampler.dart';
 import 'package:logic/src/modifier_rewards.dart';
 
 /// Percent chance that a stack of loot from [monster] doubles: the
@@ -38,7 +39,11 @@ num abyssalXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
 }
 
 class StateUpdateBuilder {
-  StateUpdateBuilder(this._state);
+  StateUpdateBuilder(this._state, {this.batchCompletions = false});
+
+  /// Whether the tick loop may resolve a stretch of identical completions in
+  /// one step (logic/doc/batching.md). Stepping is the reference behavior.
+  final bool batchCompletions;
 
   GlobalState _state;
   final ChangesTally _changes = ChangesTally();
@@ -1265,10 +1270,14 @@ class StateUpdateBuilder {
   /// both when the active synergy's does. [successful] is whether the action
   /// succeeded: the Leprechaun is spent by a successful pickpocket, the Yak
   /// by a failed one.
+  ///
+  /// [completions] spends the charges of that many completions at once, as
+  /// many single calls would (batched completions, logic/doc/batching.md).
   void consumeSummonChargesForSkill(
     SkillAction action,
     Random random, {
     bool successful = true,
+    int completions = 1,
   }) {
     final event = consumesOnTypeForSkill(action.skill);
     if (event == null) return;
@@ -1285,6 +1294,7 @@ class StateUpdateBuilder {
       // The action's interval, modifiers applied (Skill.currentActionInterval).
       () => _state.displayDurationSeconds(action),
       random,
+      completions: completions,
     );
   }
 
@@ -1310,12 +1320,14 @@ class StateUpdateBuilder {
   /// Spends a charge of each equipped tablet whose `consumesOn` [fires], and
   /// one of both when the active synergy's does. Each charge grants Summoning
   /// XP for the [intervalSeconds] it covered and is kept on a
-  /// preservation roll (Player.removeSummonCharge).
+  /// preservation roll (Player.removeSummonCharge). [completions] events
+  /// at once draw the charges kept as a binomial.
   void _consumeSummonCharges(
     bool Function(List<ConsumesOn> consumesOn) fires,
     double Function() intervalSeconds,
-    Random random,
-  ) {
+    Random random, {
+    int completions = 1,
+  }) {
     var equipment = _state.equipment;
     const slots = [EquipmentSlot.summon1, EquipmentSlot.summon2];
     if (slots.every((slot) => equipment.gearInSlot(slot) == null)) return;
@@ -1345,11 +1357,16 @@ class StateUpdateBuilder {
         modifiers,
       );
       var spent = 0;
-      for (var i = 0; i < charges; i++) {
-        if (preserveChance <= 0 ||
-            random.nextDouble() * 100 >= preserveChance) {
-          spent++;
+      if (completions == 1) {
+        for (var i = 0; i < charges; i++) {
+          if (preserveChance <= 0 ||
+              random.nextDouble() * 100 >= preserveChance) {
+            spent++;
+          }
         }
+      } else {
+        final keep = (preserveChance / 100).clamp(0.0, 1.0);
+        spent = Sampler(random).binomial(charges * completions, 1 - keep);
       }
       if (spent == 0) continue;
       _changes.recordingTabletUsed(tablet.id, spent);
@@ -1360,7 +1377,10 @@ class StateUpdateBuilder {
     if (modifiers != null && xp > 0) {
       // Summoning XP modifiers apply (Skill.addXP, modifyXP).
       final percent = skillXpModifierPercent(modifiers, Skill.summoning);
-      addSkillXp(Skill.summoning, (xp * (1 + percent / 100)).round());
+      addSkillXp(
+        Skill.summoning,
+        (xp * (1 + percent / 100)).round() * completions,
+      );
     }
   }
 
@@ -1548,25 +1568,33 @@ class StateUpdateBuilder {
   }
 
   /// Spends a charge of the potion selected for [action]'s skill if its
-  /// `consumesOn` matches [event] (see [GlobalState.spendPotionCharge]).
+  /// `consumesOn` matches [event] (see [GlobalState.spendPotionCharges]).
   /// [modifiers], a provider the caller already has, saves building one.
+  ///
+  /// [completions] spends the charges of that many matching events at once,
+  /// as many single calls would (batched completions, logic/doc/batching.md).
   void consumePotionCharge(
     ConsumesOnType event,
     Masterable action,
     Random random, {
     bool successful = true,
     ModifierProvider? modifiers,
+    int completions = 1,
   }) {
-    final (state, usedUp) = _state.spendPotionCharge(
+    final potionId = _state.selectedPotions[action.skill.id];
+    final (state, bottles) = _state.spendPotionCharges(
       event,
       action,
       random,
       successful: successful,
       modifiers: modifiers,
+      completions: completions,
     );
     _state = state;
     // Track potion usage for the welcome back dialog.
-    if (usedUp != null) _changes.recordingPotionUsed(usedUp);
+    for (var i = 0; i < bottles; i++) {
+      _changes.recordingPotionUsed(potionId!);
+    }
   }
 
   /// Spends a charge of the Combat potion if its `consumesOn` matches
