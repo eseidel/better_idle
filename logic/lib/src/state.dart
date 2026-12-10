@@ -1764,8 +1764,7 @@ class GlobalState {
       );
 
   /// Item synergies completed by the gear the player has equipped.
-  List<ItemSynergy> get activeItemSynergies =>
-      registries.itemSynergies.activeFor(equipment);
+  List<ItemSynergy> get activeItemSynergies => modifierTable.itemSynergies;
 
   /// Returns the active synergy if both summon slots have tablets equipped,
   /// both familiars have mark level >= 3, and a synergy exists for the pair.

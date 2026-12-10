@@ -61,6 +61,11 @@ num _naiveSum(GlobalState s, String name, ModifierQuery q) {
       if (stat != null) total += item.equipmentStats.getAsModifier(stat) ?? 0;
     }
   }
+  for (final synergy in r.itemSynergies.activeFor(s.equipment)) {
+    add(synergy.modifiers.modifiers);
+    final stat = EquipmentStatModifier.tryFromName(name);
+    if (stat != null) total += synergy.equipmentStats.getAsModifier(stat) ?? 0;
+  }
   return total;
 }
 
@@ -226,6 +231,19 @@ void main() {
     return result;
   }
 
+  void expectTableMatchesSources(GlobalState s) {
+    final table = s.modifierTable;
+    for (final name in names) {
+      for (final q in queries) {
+        expect(
+          table.sum(name, q),
+          closeTo(_naiveSum(s, name, q), 1e-9),
+          reason: '$name for skill ${q.skillId} action ${q.actionId}',
+        );
+      }
+    }
+  }
+
   void expectCachedMatchesUncached(GlobalState s) {
     final cached = resolveAll(s);
     final fresh = resolveAll(uncached(s));
@@ -238,17 +256,7 @@ void main() {
 
   group('ModifierTable', () {
     test('matches walking each source on a late-game save', () {
-      final s = lateGame().state;
-      final table = s.modifierTable;
-      for (final name in names) {
-        for (final q in queries) {
-          expect(
-            table.sum(name, q),
-            closeTo(_naiveSum(s, name, q), 1e-9),
-            reason: '$name for skill ${q.skillId} action ${q.actionId}',
-          );
-        }
-      }
+      expectTableMatchesSources(lateGame().state);
     });
   });
 
@@ -350,7 +358,8 @@ void main() {
       expect(praying.activePrayers, [prayer]);
       expectCachedMatchesUncached(praying);
 
-      // Gear completing an item synergy, also read live.
+      // Gear completing an item synergy, which the table caches with the
+      // gear.
       final synergy = testRegistries.itemSynergies.all.firstWhere(
         (y) =>
             y.modifiers.modifiers.isNotEmpty &&
@@ -369,6 +378,8 @@ void main() {
         contains(synergy),
       );
       expectCachedMatchesUncached(withSynergy);
+      expect(withSynergy.modifierTable.itemSynergies, contains(synergy));
+      expectTableMatchesSources(withSynergy);
 
       // And each event changed something.
       final values = [
