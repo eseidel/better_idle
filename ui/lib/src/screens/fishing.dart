@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_display_parts.dart';
 import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
@@ -165,6 +166,16 @@ class _FishingPageState extends State<FishingPage> {
                         ),
                       );
                     },
+                    onStart: (action) {
+                      context
+                        ..dispatch(
+                          SetSelectedSkillAction(
+                            skill: skill,
+                            actionId: action.id.localId,
+                          ),
+                        )
+                        ..dispatch(ToggleActionAction(action: action));
+                    },
                   ),
                 ],
               ),
@@ -220,6 +231,7 @@ class _ActionList extends StatelessWidget {
     required this.skillLevel,
     required this.collapsed,
     required this.onSelect,
+    required this.onStart,
   });
 
   final Map<FishingArea, List<FishingAction>> actionsByArea;
@@ -227,6 +239,9 @@ class _ActionList extends StatelessWidget {
   final int skillLevel;
   final CollapsedSections collapsed;
   final void Function(FishingAction) onSelect;
+
+  /// Selects and toggles a fish from its row's play button.
+  final void Function(FishingAction) onStart;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -351,12 +366,11 @@ class _ActionList extends StatelessWidget {
                       subtitle: Text(
                         'Lvl ${action.unlockLevel} • $durationText',
                       ),
-                      trailing: isSelected
-                          ? const Icon(
-                              Icons.check_circle,
-                              color: Style.selectedColor,
-                            )
-                          : null,
+                      trailing: ActionRowTrailing(
+                        action: action,
+                        isSelected: isSelected,
+                        onStart: () => onStart(action),
+                      ),
                       onTap: () => onSelect(action),
                     ),
                   );

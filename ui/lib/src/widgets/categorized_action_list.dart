@@ -1,5 +1,6 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/widgets/action_display_parts.dart';
 import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
@@ -27,6 +28,7 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
     required this.categoryName,
     required this.categoryMedia,
     required this.actionProductId,
+    this.onStart,
     this.skill,
     this.title = 'Available Actions',
     super.key,
@@ -38,6 +40,10 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
   /// The categories the player has collapsed, keyed by [categoryId].
   final CollapsedSections collapsed;
   final void Function(A) onSelect;
+
+  /// Selects and toggles an action from its row's play button, one tap
+  /// instead of select-then-Start. No button when null.
+  final void Function(A)? onStart;
 
   /// Extracts the ID from a category.
   final MelvorId Function(C) categoryId;
@@ -215,12 +221,13 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
                       leading: ItemImage(item: productItem),
                       title: Text(action.name),
                       subtitle: InputItemsRow(items: action.recipe.inputs),
-                      trailing: isSelected
-                          ? const Icon(
-                              Icons.check_circle,
-                              color: Style.selectedColor,
-                            )
-                          : null,
+                      trailing: ActionRowTrailing(
+                        action: action,
+                        isSelected: isSelected,
+                        onStart: onStart == null
+                            ? null
+                            : () => onStart!(action),
+                      ),
                       onTap: () => onSelect(action),
                     ),
                   );

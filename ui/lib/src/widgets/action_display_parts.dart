@@ -261,3 +261,64 @@ class ActionStartButton extends StatelessWidget {
     );
   }
 }
+
+/// The trailing end of an action list row: a check when [isSelected] and,
+/// given [onStart], an [ActionStartIconButton].
+class ActionRowTrailing extends StatelessWidget {
+  const ActionRowTrailing({
+    required this.action,
+    required this.isSelected,
+    this.onStart,
+    super.key,
+  });
+
+  final SkillAction action;
+  final bool isSelected;
+  final VoidCallback? onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final onStart = this.onStart;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isSelected)
+          const Icon(Icons.check_circle, color: Style.selectedColor),
+        if (onStart != null)
+          ActionStartIconButton(action: action, onStart: onStart),
+      ],
+    );
+  }
+}
+
+/// A compact play/stop button for a row in an action list, so an action
+/// starts in one tap without first selecting it. [onStart] selects and
+/// toggles the action.
+class ActionStartIconButton extends StatelessWidget {
+  const ActionStartIconButton({
+    required this.action,
+    required this.onStart,
+    super.key,
+  });
+
+  final SkillAction action;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final isActive = state.isActionActive(action);
+    final canStart = state.canStartAction(action);
+    return DisabledButtonTooltip(
+      message: !canStart && !isActive ? state.cannotStartReason(action) : null,
+      child: IconButton(
+        tooltip: isActive ? 'Stop ${action.name}' : 'Start ${action.name}',
+        icon: Icon(
+          isActive ? Icons.stop_circle : Icons.play_circle,
+          color: isActive ? Style.activeColor : null,
+        ),
+        onPressed: canStart || isActive ? onStart : null,
+      ),
+    );
+  }
+}
