@@ -356,6 +356,19 @@ class NavigationContent extends StatelessWidget {
             leading: Icon(Icons.menu_book),
             title: Text('Completion Log'),
           ),
+          if (state.findsAncientRelics || state.nextLevelCapChoice != null)
+            _NavTile(
+              routeName: 'ancient_relics',
+              leading: const Icon(Icons.auto_awesome),
+              title: const Text('Ancient Relics'),
+              // A level cap pick waiting outranks the relic count.
+              trailing: state.nextLevelCapChoice != null
+                  ? const Text(
+                      'Pick a cap',
+                      style: TextStyle(color: Style.successColor),
+                    )
+                  : Text('${state.foundRelics.length}'),
+            ),
           const _NavTile(
             routeName: 'achievements',
             leading: Icon(Icons.emoji_events),
