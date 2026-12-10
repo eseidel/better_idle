@@ -1543,6 +1543,7 @@ bool completeAction(
   }
   if (action is AstrologyAction) {
     rollForMeteorite(builder, action, modifierProvider, random);
+    rollForStarfall(builder, action, modifierProvider, random);
   }
 
   return canRepeatAction;
