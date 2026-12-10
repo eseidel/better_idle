@@ -32,9 +32,6 @@ words:
   - Skillcape
   - Beavis
   - Snek
-  - gamemode
-  - gamemodes
-  - permadeath
   - adamant
   - appiconset
   - adamantite
@@ -86,6 +83,7 @@ words:
   - parameterless
   - pathfinding
   - pathprovider
+  - permadeath
   - persistor
   - pickpocketing
   - platebody
