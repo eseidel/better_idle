@@ -863,9 +863,15 @@ bool rollAndCollectDrops(
   Random random,
   RecipeSelection selection, {
   double bonusDoublingPercent = 0,
+  PickpocketRewards pickpocket = PickpocketRewards.plain,
 }) {
   final registries = builder.registries;
   var allItemsAdded = true;
+  // A pickpocket's own drops, which the Leprechaun synergies scale.
+  final pickpocketDrops = Set<Droppable>.identity();
+  if (action is ThievingAction && !pickpocket.leavesItems) {
+    pickpocketDrops.addAll(action.rewardsForSelection(selection));
+  }
 
   final doublingChance = itemDoublingChance(
     action,
@@ -890,6 +896,8 @@ bool rollAndCollectDrops(
   final offItem = offItemMultiplier(modifiers);
 
   for (final drop in registries.drops.allDropsForAction(action, selection)) {
+    final isPickpocketDrop = pickpocketDrops.contains(drop);
+    if (isPickpocketDrop && !pickpocket.givesItems) continue;
     ItemStack? itemStack;
     var isPrimary = false;
 
@@ -998,6 +1006,10 @@ bool rollAndCollectDrops(
     } else {
       // For other Droppable types (DropTable, DropChance), use base roll
       itemStack = drop.roll(registries.items, random);
+    }
+
+    if (itemStack != null && isPickpocketDrop) {
+      itemStack = pickpocket.apply(itemStack);
     }
 
     if (itemStack != null && action.skill == Skill.woodcutting) {
@@ -1126,20 +1138,42 @@ bool completeThievingAction(
 
     // Gold: rolled between the minThievingCurrencyGain floor and the NPC's
     // maximum, then raised by flatThievingCurrencyGain and currencyGain.
-    const currency = Currency.gp;
-    final baseGold = action.rollGold(
-      random,
-      minPercent: modifierProvider.minThievingCurrencyGain(currency: currency),
-    );
-    final adjustedGold = thievingCurrencyReward(
-      modifierProvider,
-      action,
-      baseGold,
-      currency: currency,
-    );
-    builder
-      ..addCurrency(Currency.gp, adjustedGold)
-      ..stats.addSkill(action.skill, SkillStat.gpEarned, adjustedGold);
+    // The Leprechaun synergies change the gold and items (see
+    // PickpocketRewards).
+    final pickpocket = PickpocketRewards.roll(modifierProvider, action, random);
+    if (pickpocket.birdNests > 0) {
+      final nests = ItemStack(
+        builder.registries.items.byId(birdNestItemId),
+        count: pickpocket.birdNests,
+      );
+      if (builder.addInventory(nests)) {
+        builder.stats.addSkill(
+          action.skill,
+          SkillStat.itemsGained,
+          nests.count,
+        );
+      }
+    }
+    if (pickpocket.givesGold) {
+      const currency = Currency.gp;
+      final baseGold = action.rollGold(
+        random,
+        minPercent: modifierProvider.minThievingCurrencyGain(
+          currency: currency,
+        ),
+      );
+      final adjustedGold =
+          thievingCurrencyReward(
+            modifierProvider,
+            action,
+            baseGold,
+            currency: currency,
+          ) *
+          pickpocket.goldMultiplier;
+      builder
+        ..addCurrency(Currency.gp, adjustedGold)
+        ..stats.addSkill(action.skill, SkillStat.gpEarned, adjustedGold);
+    }
 
     // Roll drops with doubling applied
     final actionState = builder.state.actionState(action.id);
@@ -1153,6 +1187,7 @@ bool completeThievingAction(
       random,
       selection,
       bonusDoublingPercent: action.sleightOfHandPercent(stealth),
+      pickpocket: pickpocket,
     );
 
     return true;

@@ -280,4 +280,126 @@ void main() {
       expect(other.state.inventory.countById(herbSackItemId), 0);
     });
   });
+
+  // Thieving.actionRewards (thieving2.js): the Leprechaun synergies.
+  group('Leprechaun synergies', () {
+    late ThievingAction lumberjack;
+    late ThievingAction fisherman;
+
+    setUpAll(() {
+      lumberjack = testRegistries.thievingAction('Lumberjack');
+      fisherman = testRegistries.thievingAction('Fisherman');
+    });
+
+    PickpocketRewards roll(
+      ThievingAction action,
+      Map<String, num> mods, {
+      int nextInt = 0,
+    }) => PickpocketRewards.roll(
+      StubModifierProvider(mods),
+      action,
+      _IntRandom(nextInt),
+    );
+
+    test('Leprechaun + Devil: double gold, quadruple items or nothing', () {
+      const devil = {'summoningSynergy_Leprechaun_Devil': 1};
+      final gold = roll(man, devil, nextInt: 49);
+      expect(gold.goldMultiplier, 2);
+      expect(gold.itemMultiplier, 1);
+      final items = roll(man, devil, nextInt: 50);
+      expect(items.goldMultiplier, 1);
+      expect(items.itemMultiplier, 4);
+      final nothing = roll(man, devil, nextInt: 85);
+      expect(nothing.givesGold, isFalse);
+      expect(nothing.givesItems, isFalse);
+      expect(roll(man, const {}).leavesItems, isTrue);
+    });
+
+    test('Ent + Leprechaun: the Lumberjack gives Bird Nests, no gold', () {
+      const ent = {'summoningSynergy_Ent_Leprechaun': 3};
+      final rewards = roll(lumberjack, ent);
+      expect(rewards.birdNests, 3);
+      expect(rewards.givesGold, isFalse);
+      expect(roll(man, ent).birdNests, 0);
+    });
+
+    test('Octopus + Leprechaun: +2 base items from the Fisherman', () {
+      const octopus = {'summoningSynergy_Octopus_Leprechaun': 50};
+      expect(roll(fisherman, octopus).baseQuantityBonus, 2);
+      expect(roll(man, octopus).baseQuantityBonus, 0);
+      final stack = ItemStack(testItems.byName('Bird Nest'), count: 1);
+      // (1 + 2) * 4 for a Fisherman pickpocket with quadrupled items.
+      expect(
+        const PickpocketRewards(
+          baseQuantityBonus: 2,
+          itemMultiplier: 4,
+        ).apply(stack).count,
+        12,
+      );
+    });
+
+    test('Octopus + Leprechaun slows the Fisherman by its percent', () {
+      final state = GlobalState.test(testRegistries);
+      final base = ticksFromDuration(fisherman.meanDuration);
+      final mods = StubModifierProvider({
+        'summoningSynergy_Octopus_Leprechaun': 50,
+      });
+      expect(
+        state.intervalWithModifiers(fisherman, base, mods),
+        (base * 1.5).round(),
+      );
+      expect(state.intervalWithModifiers(man, base, mods), base);
+    });
+
+    test('a pickpocket that rolls nothing gives no gold or items', () {
+      final state = stateWith({'summoningSynergy_Leprechaun_Devil': 1});
+      final builder = StateUpdateBuilder(
+        state.startAction(miner, random: Random(0)),
+      );
+      // nextDouble 0 succeeds; nextInt 99 is the 15% "nothing".
+      completeThievingAction(builder, miner, _IntRandom(99));
+      expect(builder.state.gp, 0);
+      // Only the skill-wide rewards (Thieving.addCommonRewards) remain:
+      // nothing from the Miner's loot table.
+      final loot = (miner.dropTable! as ThievingLootDrop).roll(
+        testItems,
+        _FixedRandom(0),
+      )!;
+      final plain = StateUpdateBuilder(
+        stateWith({
+          'ignoreThievingDamage': 0,
+        }).startAction(miner, random: Random(0)),
+      );
+      completeThievingAction(plain, miner, _IntRandom(99));
+      expect(plain.state.inventory.countOfItem(loot.item), greaterThan(0));
+      expect(builder.state.inventory.countOfItem(loot.item), 0);
+      expect(builder.state.skillState(Skill.thieving).xp, greaterThan(0));
+    });
+
+    test('the Lumberjack pays Bird Nests for gold', () {
+      final state = stateWith({'summoningSynergy_Ent_Leprechaun': 2});
+      final builder = StateUpdateBuilder(
+        state.startAction(lumberjack, random: Random(0)),
+      );
+      completeThievingAction(builder, lumberjack, _IntRandom(0));
+      expect(builder.state.gp, 0);
+      expect(builder.state.inventory.countById(birdNestItemId), 2);
+    });
+  });
+}
+
+/// A Random whose nextDouble is 0 and nextInt is [value] (below max).
+class _IntRandom implements Random {
+  _IntRandom(this.value);
+
+  final int value;
+
+  @override
+  double nextDouble() => 0;
+
+  @override
+  int nextInt(int max) => min(value, max - 1);
+
+  @override
+  bool nextBool() => false;
 }

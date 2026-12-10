@@ -3235,7 +3235,7 @@ class GlobalState {
   ) {
     // skillInterval is percentage points (e.g., -5 = 5% reduction), plus
     // Cartography's interval for each kind of action
-    // (`Cartography.getPercentageIntervalModifier`).
+    // (`Cartography.getPercentageIntervalModifier`) and the Fisherman's.
     final percentPoints =
         modifiers.skillInterval(
           skillId: action.skill.id,
@@ -3245,6 +3245,10 @@ class GlobalState {
           PaperRecipe() => modifiers.cartographyPaperMakingInterval,
           MapUpgradeAction() => modifiers.cartographyMapUpgradeInterval,
           SurveyAction() => modifiers.cartographySurveyInterval,
+          // Octopus + Leprechaun slows the Fisherman
+          // (Thieving.getPercentageIntervalModifier).
+          ThievingAction(:final id) when id.localId == fishermanNpcId =>
+            modifiers.summoningSynergyOctopusLeprechaun,
           _ => 0,
         };
 
