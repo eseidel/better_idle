@@ -188,11 +188,11 @@ void main() {
     final treePlot = abyss.farming
         .plotsForCategory(const MelvorId('melvorD:Tree'))
         .first;
-    int seedsAfterHarvest(num chance) {
+    int seedsAfterHarvest(num chance, {PlotState? plot}) {
       final state = GlobalState.test(
         abyss,
         unlockedPlots: {treePlot.id},
-        plotStates: {treePlot.id: ready(tree)},
+        plotStates: {treePlot.id: plot ?? ready(tree)},
         equipment: ringWithModifier('regainAbyssalTreeSeedChance', chance),
       );
       final (harvested, _) = state.harvestCrop(treePlot.id, Random(1));
@@ -201,6 +201,16 @@ void main() {
 
     expect(seedsAfterHarvest(0), 0);
     expect(seedsAfterHarvest(100), 1);
+    // Abyssal Compost's disableSeedRefund turns this roll off too.
+    final abyssalCompost = PlotState(
+      cropId: tree.id,
+      growthTicksRemaining: 0,
+      compostItems: List.filled(
+        10,
+        abyss.items.byId(const MelvorId('melvorItA:Abyssal_Compost')),
+      ),
+    );
+    expect(seedsAfterHarvest(100, plot: abyssalCompost), 0);
   });
 
   test('a Special plot needs its abyssal level and Abyssal Pieces', () {

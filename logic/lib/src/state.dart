@@ -5892,11 +5892,10 @@ class GlobalState {
       }
     }
 
-    // Into the Abyss's trees can give their seed back
-    // (regainAbyssalTreeSeedChance, Farming.harvestPlot).
-    // TODO(eseidel): Compost with disableSeedRefund turns off both seed
-    // returns (#854).
-    if (crop.id.localId.namespace == 'melvorItA' &&
+    // Into the Abyss's trees can give their seed back, unless the compost
+    // disables seed refunds (regainAbyssalTreeSeedChance, Farming.harvestPlot).
+    if (!plotState.disablesSeedRefund &&
+        crop.id.localId.namespace == 'melvorItA' &&
         crop.categoryId == FarmingRegistry.treeCategory &&
         random.nextDouble() * 100 < modifiers.regainAbyssalTreeSeedChance) {
       final seed = ItemStack(registries.items.byId(crop.seedId), count: 1);
