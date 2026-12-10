@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
-import 'package:logic/testing.dart';
 import 'package:ui/src/screens/combat.dart';
 
 import '../helpers/ui_harness.dart';
