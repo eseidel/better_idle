@@ -242,7 +242,7 @@ class HpRegenParams {
 /// Applies HP regeneration ticks to player health.
 ///
 /// Heals [HpRegenParams.healAmount] every [HpRegenParams.interval] ticks.
-PlayerHpRegenResult _applyPlayerHpRegenTicks(
+PlayerHpRegenResult applyHpRegenTicks(
   HealthState health,
   int maxPlayerHp,
   Tick ticksAvailable, {
@@ -457,7 +457,7 @@ void _applyBackgroundTicks(
   final health = builder.state.health;
   if (builder.state.isRegeneratingHp) {
     final regenParams = _buildHpRegenParams(builder.state, activeActionId);
-    final result = _applyPlayerHpRegenTicks(
+    final result = applyHpRegenTicks(
       health,
       builder.state.maxPlayerHp,
       ticks,
@@ -2084,27 +2084,20 @@ int _adjustedCombatCurrency(
       var totalDamage = 0;
       // disableAttackDamage: the attack hits but deals no damage, so no XP.
       if (hit && combatModifiers.disableAttackDamage <= 0) {
-        final baseDamage = pStats.rollDamage(random);
-        // Apply combat triangle damage modifier, then the monster's
-        // damage reduction.
-        var damage = mStats.applyDamageReduction(
-          CombatTriangle.applyDamageModifier(baseDamage, triangleModifiers),
+        // damageDealt, damageDealtToAllMonsters, damageDealtToBosses and
+        // damageDealtToSlayerTasks, plus the monster's damageTaken (a
+        // stun's +30%).
+        final damage = CombatCalculator.playerHitDamage(
+          pStats.rollDamage(random),
+          triangle: triangleModifiers,
+          target: mStats,
+          damageDealtPercent:
+              combatModifiers.totalDamageDealtModifier(
+                isBoss: action.isBoss,
+                isFightingSlayerTask: combatContext.isFightingSlayerTask,
+              ) +
+              round.monster.modifier('damageTaken'),
         );
-
-        // Apply damage dealt modifiers (damageDealt,
-        // damageDealtToAllMonsters, damageDealtToBosses,
-        // damageDealtToSlayerTasks).
-        // The monster's damageTaken (a stun's +30%) adds to them
-        // (Character.getDamageModifiers).
-        final damageDealtPct =
-            combatModifiers.totalDamageDealtModifier(
-              isBoss: action.isBoss,
-              isFightingSlayerTask: combatContext.isFightingSlayerTask,
-            ) +
-            round.monster.modifier('damageTaken');
-        if (damageDealtPct != 0) {
-          damage = (damage * (1 + damageDealtPct / 100).clamp(0, 10)).floor();
-        }
         monsterHp -= damage;
         totalDamage += damage;
         builder.stats
@@ -2471,19 +2464,14 @@ int _adjustedCombatCurrency(
     if (!monsterAttacks) {
       // No attack this turn.
     } else if (CombatCalculator.rollHit(random, hitChance)) {
-      final damage =
-          (mStats.rollDamage(random) *
-                  (1 + round.monster.modifier('damageDealt') / 100))
-              .floor();
-      // Use type-specific damage reduction (includes flatResistanceAgainst*
-      // and flatResistanceAgainstSlayerTasks modifiers).
-      final effectiveDR = pStats.damageReductionAgainst(action.attackType);
-      final reducedDamage = defenceModifiers.applyDamageTakenModifier(
-        CombatTriangle.applyDamageReduction(
-          damage,
-          effectiveDR,
-          triangleModifiers,
-        ),
+      // Type-specific damage reduction includes flatResistanceAgainst* and
+      // flatResistanceAgainstSlayerTasks.
+      final reducedDamage = CombatCalculator.enemyHitDamage(
+        mStats.rollDamage(random),
+        damageDealtPercent: round.monster.modifier('damageDealt'),
+        resistance: pStats.damageReductionAgainst(action.attackType),
+        triangle: triangleModifiers,
+        defender: defenceModifiers,
       );
       health = health.takeDamage(reducedDamage);
       builder
@@ -2491,23 +2479,12 @@ int _adjustedCombatCurrency(
         ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage);
 
       // Reflect damage back to the monster when hit.
-      // reflectDamage: percentage of damage taken reflected.
-      // rolledReflectDamage: random value from 0 to (% of player max hit).
-      // flatReflectDamage: flat damage reflected per hit.
-      final reflectPercent = defenceModifiers.reflectDamage;
-      final rolledReflectPercent = defenceModifiers.rolledReflectDamage;
-      final flatReflect = defenceModifiers.flatReflectDamage;
-      var totalReflect = 0;
-      if (reflectPercent > 0) {
-        totalReflect += (reducedDamage * reflectPercent / 100).floor();
-      }
-      if (rolledReflectPercent > 0) {
-        final maxReflect = (pStats.maxHit * rolledReflectPercent / 100).floor();
-        if (maxReflect > 0) {
-          totalReflect += random.nextInt(maxReflect) + 1;
-        }
-      }
-      totalReflect += flatReflect;
+      final totalReflect = CombatCalculator.reflectDamage(
+        defenceModifiers,
+        damageTaken: reducedDamage,
+        playerMaxHit: pStats.maxHit,
+        random: random,
+      );
       if (totalReflect > 0) {
         monsterHp -= totalReflect;
       }

@@ -127,16 +127,16 @@ void main() {
         'magicDamageBonusWith2HWeapon': 100,
       });
       // One-handed (or nothing): floor(10 * 1.5) = 15.
-      expect(playerMagicDamageBonus(mage(), modifiers), 15);
+      expect(playerMagicDamageBonus(mage().equipment, modifiers), 15);
       // A two-handed weapon adds its bonus: floor(10 * 2.5) = 25.
       final twoHanded = mage(
         gear: {EquipmentSlot.weapon: item('melvorD:Bronze_2H_Sword')},
       );
-      expect(playerMagicDamageBonus(twoHanded, modifiers), 25);
+      expect(playerMagicDamageBonus(twoHanded.equipment, modifiers), 25);
       // Without gear bonus the modifier has nothing to scale.
       expect(
         playerMagicDamageBonus(
-          mage(),
+          mage().equipment,
           StubModifierProvider({'magicDamageBonus': 50}),
         ),
         0,

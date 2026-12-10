@@ -4,9 +4,11 @@ import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -169,10 +171,9 @@ int _computeMagicSpellMaxHit({
 /// The player's magic damage bonus (Player.computeMagicMaxHit): the gear's
 /// bonus, scaled by the magicDamageBonus modifier, plus
 /// magicDamageBonusWith2HWeapon while a two-handed weapon is equipped.
-@visibleForTesting
-int playerMagicDamageBonus(GlobalState state, ModifierAccessors modifiers) {
+int playerMagicDamageBonus(Equipment equipment, ModifierAccessors modifiers) {
   var modifier = modifiers.magicDamageBonus;
-  final weapon = state.equipment.gearInSlot(EquipmentSlot.weapon);
+  final weapon = equipment.gearInSlot(EquipmentSlot.weapon);
   if (weapon != null && weapon.occupiesSlots.contains(EquipmentSlot.shield)) {
     modifier += modifiers.magicDamageBonusWith2HWeapon;
   }
@@ -223,14 +224,53 @@ class PlayerCombatStats extends Stats {
     final bonuses = state.createCombatModifierProvider(
       conditionContext: conditionContext,
     );
-    final attackStyle = state.attackStyle;
+    int level(Skill skill) => state.skillState(skill).skillLevel;
+    final isMagic = state.attackStyle.combatType == CombatType.magic;
+    return PlayerCombatStats.compute(
+      levels: MonsterLevels(
+        hitpoints: level(Skill.hitpoints),
+        attack: level(Skill.attack),
+        strength: level(Skill.strength),
+        defense: level(Skill.defence),
+        ranged: level(Skill.ranged),
+        magic: level(Skill.magic),
+      ),
+      attackStyle: state.attackStyle,
+      bonuses: bonuses,
+      attackSpell: isMagic ? state.attackSpell : null,
+      spellAllowsDamageModifiers:
+          !isMagic || (state.attackSpellbook?.allowDamageModifiers ?? true),
+      magicDamageBonus: isMagic
+          ? playerMagicDamageBonus(state.equipment, bonuses)
+          : 0,
+      isFightingSlayerTask: conditionContext.isFightingSlayerTask,
+    );
+  }
 
-    // Get skill levels
-    final attackLevel = state.skillState(Skill.attack).skillLevel;
-    final strengthLevel = state.skillState(Skill.strength).skillLevel;
-    final defenceLevel = state.skillState(Skill.defence).skillLevel;
-    final rangedLevel = state.skillState(Skill.ranged).skillLevel;
-    final magicLevel = state.skillState(Skill.magic).skillLevel;
+  /// Computes a player's stats from their combat [levels], [attackStyle]
+  /// and the modifiers in [bonuses] (gear stats included), without reading
+  /// [GlobalState]. Golbin Raid's player uses this with its own levels and
+  /// gear.
+  ///
+  /// [attackSpell] is the spell magic attacks cast and [magicDamageBonus]
+  /// its gear bonus ([playerMagicDamageBonus]); both only matter for magic.
+  /// [attackIntervalScale] multiplies the finished attack interval (the
+  /// raid halves it, RaidPlayer.modifyAttackInterval).
+  factory PlayerCombatStats.compute({
+    required MonsterLevels levels,
+    required AttackStyle attackStyle,
+    required ModifierAccessors bonuses,
+    AttackSpell? attackSpell,
+    bool spellAllowsDamageModifiers = true,
+    int magicDamageBonus = 0,
+    bool isFightingSlayerTask = false,
+    double attackIntervalScale = 1,
+  }) {
+    final attackLevel = levels.attack;
+    final strengthLevel = levels.strength;
+    final defenceLevel = levels.defense;
+    final rangedLevel = levels.ranged;
+    final magicLevel = levels.magic;
 
     // --- Max Hit Calculation ---
     // Melee and ranged use Character.calculateStandardMaxHit:
@@ -260,16 +300,15 @@ class PlayerCombatStats extends Stats {
         maxHitPercent = bonuses.maxHit + bonuses.rangedMaxHit;
         flatMaxHit = bonuses.flatMaxHit;
       case CombatType.magic:
-        final spell = state.attackSpell;
-        allowDamageModifiers =
-            state.attackSpellbook?.allowDamageModifiers ?? true;
+        final spell = attackSpell;
+        allowDamageModifiers = spellAllowsDamageModifiers;
         baseMaxHit = spell == null
             ? 0
             : allowDamageModifiers
             ? _computeMagicSpellMaxHit(
                 spellMaxHit: spell.maxHit,
                 magicLevel: magicLevel,
-                magicDamageBonus: playerMagicDamageBonus(state, bonuses),
+                magicDamageBonus: magicDamageBonus,
               )
             // A book without damage modifiers always hits for its base.
             : (10 * spell.maxHit).round();
@@ -336,6 +375,8 @@ class PlayerCombatStats extends Stats {
 
     // Apply flat modifier (in milliseconds)
     attackSpeedMs += bonuses.flatAttackInterval.toDouble();
+
+    attackSpeedMs *= attackIntervalScale;
 
     // Convert to seconds, clamp to reasonable bounds
     final attackSpeed = (attackSpeedMs / 1000).clamp(0.5, 10.0);
@@ -428,7 +469,7 @@ class PlayerCombatStats extends Stats {
       flatResistanceAgainstMagic: bonuses.flatResistanceAgainstMagic,
       flatResistanceAgainstSlayerTasks:
           bonuses.flatResistanceAgainstSlayerTasks,
-      isFightingSlayerTask: conditionContext.isFightingSlayerTask,
+      isFightingSlayerTask: isFightingSlayerTask,
     );
   }
 
@@ -522,7 +563,7 @@ class MonsterCombatStats extends Stats {
   factory MonsterCombatStats.fromAction(CombatAction action) =>
       _cache[action] ??= MonsterCombatStats._compute(
         action,
-        MonsterModifiers(action.passives),
+        MonsterModifiers(action.passives).call,
       );
 
   /// Stats of [action] with the modifiers of its active [effects] too.
@@ -537,13 +578,21 @@ class MonsterCombatStats extends Stats {
     final byAction = _effectCache[effects] ??= {};
     return byAction[action] ??= MonsterCombatStats._compute(
       action,
-      MonsterModifiers(action.passives, effects),
+      MonsterModifiers(action.passives, effects).call,
     );
   }
 
+  /// Stats of [action] with [modifier] resolving every modifier it holds,
+  /// for monsters made outside the data (Golbin Raid's golbins), whose
+  /// modifiers come from the raid rather than passives. Not cached.
+  factory MonsterCombatStats.withModifiers(
+    CombatAction action,
+    num Function(String name) modifier,
+  ) => MonsterCombatStats._compute(action, modifier);
+
   factory MonsterCombatStats._compute(
     CombatAction action,
-    MonsterModifiers modifier,
+    num Function(String name) modifier,
   ) {
     final levels = action.levels;
     final equipment = action.equipmentStats;
@@ -767,6 +816,61 @@ class CombatCalculator {
   ) {
     final evasion = player.evasionForAttackType(monsterAttackType);
     return calculateHitChance(monster.accuracy, evasion);
+  }
+
+  /// Damage a player's hit of [baseDamage] deals to [target]: the combat
+  /// [triangle]'s damage modifier, then the target's resistance, then
+  /// [damageDealtPercent] (the attacker's damageDealt modifiers plus the
+  /// target's damageTaken; Character.getDamageModifiers).
+  static int playerHitDamage(
+    int baseDamage, {
+    required CombatTriangleModifiers triangle,
+    required MonsterCombatStats target,
+    required num damageDealtPercent,
+  }) {
+    final damage = target.applyDamageReduction(
+      CombatTriangle.applyDamageModifier(baseDamage, triangle),
+    );
+    if (damageDealtPercent == 0) return damage;
+    return (damage * (1 + damageDealtPercent / 100).clamp(0, 10)).floor();
+  }
+
+  /// Damage an enemy's hit of [rolledDamage] deals to the player: the
+  /// enemy's [damageDealtPercent], then the player's [resistance] scaled
+  /// by the combat [triangle], then the player's damageTaken modifier.
+  static int enemyHitDamage(
+    int rolledDamage, {
+    required num damageDealtPercent,
+    required double resistance,
+    required CombatTriangleModifiers triangle,
+    required ModifierAccessors defender,
+  }) {
+    final damage = (rolledDamage * (1 + damageDealtPercent / 100)).floor();
+    return defender.applyDamageTakenModifier(
+      CombatTriangle.applyDamageReduction(damage, resistance, triangle),
+    );
+  }
+
+  /// Damage the player reflects on being hit for [damageTaken]:
+  /// reflectDamage (a percentage of the hit), rolledReflectDamage (1 to
+  /// that percentage of [playerMaxHit]) and flatReflectDamage.
+  static int reflectDamage(
+    ModifierAccessors defender, {
+    required int damageTaken,
+    required int playerMaxHit,
+    required Random random,
+  }) {
+    var total = defender.flatReflectDamage;
+    final reflectPercent = defender.reflectDamage;
+    if (reflectPercent > 0) {
+      total += (damageTaken * reflectPercent / 100).floor();
+    }
+    final rolledPercent = defender.rolledReflectDamage;
+    if (rolledPercent > 0) {
+      final maxReflect = (playerMaxHit * rolledPercent / 100).floor();
+      if (maxReflect > 0) total += random.nextInt(maxReflect) + 1;
+    }
+    return total;
   }
 }
 

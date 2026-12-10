@@ -19,9 +19,13 @@ const int minMonsterSpawnTicks = 3; // 0.25 seconds at 100ms/tick rounded up
 ///
 /// [flatModifierMs] is the flatMonsterRespawnInterval modifier in milliseconds
 /// (negative values reduce spawn time, e.g., -200 means -0.2s).
-Tick calculateMonsterSpawnTicks(int flatModifierMs) {
-  final baseMs = monsterSpawnDuration.inMilliseconds;
-  final modifiedMs = baseMs + flatModifierMs;
+/// [base] is the unmodified spawn time: [monsterSpawnDuration] for the
+/// main player, half that for Golbin Raid's (RaidPlayer.baseSpawnInterval).
+Tick calculateMonsterSpawnTicks(
+  int flatModifierMs, {
+  Duration base = monsterSpawnDuration,
+}) {
+  final modifiedMs = base.inMilliseconds + flatModifierMs;
   // Convert to ticks (100ms per tick), clamping to minimum
   final ticks = (modifiedMs / 100).ceil();
   return ticks.clamp(minMonsterSpawnTicks, 1000); // Max ~100 seconds
