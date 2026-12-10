@@ -420,7 +420,3 @@ extension ModifierPercentage on num {
   /// Example: `(-20).toPercent()` returns `-0.2`.
   double toPercent() => this / 100.0;
 }
-
-/// Maximum item cost reduction for agility obstacles (95%) when the
-/// `agilityItemCostReductionCanReach100` modifier is not active.
-const double maxAgilityItemCostReduction = 0.95;

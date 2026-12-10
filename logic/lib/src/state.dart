@@ -5359,82 +5359,97 @@ class GlobalState {
     return copyWith(clearActiveActivity: true);
   }
 
+  /// What building [obstacle] costs now.
+  ///
+  /// Every currency is scaled by agilityObstacleCost and
+  /// agilityObstacleCurrencyCost. Items are scaled by agilityObstacleCost
+  /// and agilityObstacleItemCost and get 4% off for each earlier build of
+  /// this obstacle, up to 10. Each reduction stops at 95%, or 100% with
+  /// agilityItemCostReductionCanReach100 (Melvor: agility.js
+  /// `addSingleObstacleBuildCost`, `getObstacleItemCostModifier`).
+  AgilityBuildCosts agilityObstacleBuildCosts(AgilityObstacle obstacle) {
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    final cap = modifiers.agilityItemCostReductionCanReach100 > 0 ? 100 : 95;
+    final costModifier = modifiers.agilityObstacleCost(
+      actionId: obstacle.id.localId,
+    );
+    final currencyModifier = max(
+      costModifier + modifiers.agilityObstacleCurrencyCost,
+      -cap,
+    );
+    final builds = min(agility.buildCount(obstacle.id), 10);
+    final itemModifier = max(
+      costModifier + modifiers.agilityObstacleItemCost - 4 * builds,
+      -cap,
+    );
+    int scaled(int quantity, int modifier) =>
+        (quantity * (1 + modifier / 100)).floor();
+    return AgilityBuildCosts(
+      currencies: {
+        for (final cost in obstacle.currencyCosts.costs)
+          cost.currency: scaled(cost.amount, currencyModifier),
+      },
+      items: {
+        for (final MapEntry(key: itemId, value: quantity)
+            in obstacle.recipe.inputs.entries)
+          if (scaled(quantity, itemModifier) > 0)
+            itemId: scaled(quantity, itemModifier),
+      },
+    );
+  }
+
+  /// What [obstacle] needs that the player doesn't have yet: its slot's
+  /// Agility level, then its own skill requirements (Melvor:
+  /// `buildObstacleOnClick` checks `isSlotUnlocked` and
+  /// `skillRequirements`).
+  List<ShopRequirement> unmetAgilityRequirements(AgilityObstacle obstacle) => [
+    for (final requirement in [
+      SkillLevelRequirement(skill: Skill.agility, level: obstacle.unlockLevel),
+      ...obstacle.requirements,
+    ])
+      if (!requirement.isMet(this)) requirement,
+  ];
+
+  /// Whether the player holds every currency and item in [costs].
+  bool canAffordAgilityBuild(AgilityBuildCosts costs) =>
+      costs.currencies.entries.every((e) => currency(e.key) >= e.value) &&
+      costs.items.entries.every((e) => inventory.countById(e.key) >= e.value);
+
   /// Builds an obstacle in the specified agility course slot.
   ///
-  /// Deducts the build costs (GP and items) and adds the obstacle to the slot.
-  /// Increments the slot's purchase count for cost discount tracking.
-  /// Stops the agility course if it is currently running.
+  /// Charges [agilityObstacleBuildCosts], counts the build towards the
+  /// obstacle's discount, and stops the course if it is running.
   GlobalState buildAgilityObstacle(int slot, ActionId obstacleId) {
     _requireSkillUnlocked(Skill.agility);
     final obstacle = registries.agility.byId(obstacleId.localId);
     if (obstacle == null) {
       throw StateError('Unknown agility obstacle: $obstacleId');
     }
-
-    var newState = _stopAgilityIfActive();
-
-    // Get current slot state for purchase-count discount
-    final slotState = newState.agility.slotState(slot);
-    final purchaseDiscount = slotState.costDiscount;
-
-    // Apply agilityObstacleCost modifier (percentage reduction to GP cost,
-    // scoped by obstacle action ID).
-    final modifiers = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
-    final obstacleCostMod = modifiers.agilityObstacleCost(
-      actionId: obstacleId.localId,
-    );
-    final currencyCostMultiplier =
-        (1.0 - purchaseDiscount + obstacleCostMod.toPercent()).clamp(0.0, 1.0);
-
-    // Item cost uses agilityObstacleItemCost (global percentage reduction) on
-    // top of the general agilityObstacleCost, combined with the purchase-count
-    // discount (Melvor: Agility.getObstacleItemCostModifier).
-    // agilityItemCostReductionCanReach100 removes the 95% cap.
-    final itemCostMod = modifiers.agilityObstacleItemCost;
-    final canReach100 = modifiers.agilityItemCostReductionCanReach100 > 0;
-    final maxItemReduction = canReach100 ? 1.0 : maxAgilityItemCostReduction;
-    final itemCostReduction =
-        (purchaseDiscount -
-                itemCostMod.toPercent() -
-                obstacleCostMod.toPercent())
-            .clamp(0.0, maxItemReduction);
-    final itemCostMultiplier = 1.0 - itemCostReduction;
-
-    // Check and deduct GP cost
-    final gpCost = obstacle.currencyCosts.gpCost;
-    if (gpCost > 0) {
-      final discountedGp = (gpCost * currencyCostMultiplier).round();
-      final balance = currency(Currency.gp);
-      if (balance < discountedGp) {
-        throw StateError('Not enough GP. Need $discountedGp, have $balance');
-      }
-      newState = newState.addCurrency(Currency.gp, -discountedGp);
+    if (unmetAgilityRequirements(obstacle).isNotEmpty) {
+      throw StateError('Requirements not met for ${obstacle.name}');
+    }
+    final costs = agilityObstacleBuildCosts(obstacle);
+    if (!canAffordAgilityBuild(costs)) {
+      throw StateError('Cannot afford ${obstacle.name}');
     }
 
-    // Check and deduct item costs
-    for (final entry in obstacle.recipe.inputs.entries) {
-      final discountedQty = (entry.value * itemCostMultiplier).ceil();
-      if (discountedQty <= 0) continue;
-      final available = newState.inventory.countById(entry.key);
-      if (available < discountedQty) {
-        final item = registries.items.byId(entry.key);
-        throw StateError(
-          'Not enough ${item.name}. Need $discountedQty, have $available',
-        );
-      }
-      final item = registries.items.byId(entry.key);
+    var newState = _stopAgilityIfActive();
+    for (final MapEntry(key: currency, value: amount)
+        in costs.currencies.entries) {
+      newState = newState.addCurrency(currency, -amount);
+    }
+    for (final MapEntry(key: itemId, value: quantity) in costs.items.entries) {
       newState = newState.copyWith(
         inventory: newState.inventory.removing(
-          ItemStack(item, count: discountedQty),
+          ItemStack(registries.items.byId(itemId), count: quantity),
         ),
       );
     }
-
-    // Update agility state with the new obstacle
-    final newAgility = newState.agility.withObstacle(slot, obstacleId);
-    return newState.copyWith(agility: newAgility);
+    return newState.copyWith(
+      agility: newState.agility.withObstacle(slot, obstacleId),
+    );
   }
 
   /// Destroys the obstacle in the specified agility course slot.
@@ -5968,3 +5983,12 @@ SkillState _emptySkillState(int levelCap, int abyssalLevelCap) =>
         abyssalLevelCap: abyssalLevelCap,
       ),
     );
+
+/// What building an agility obstacle costs, after modifiers and discounts.
+@immutable
+class AgilityBuildCosts {
+  const AgilityBuildCosts({required this.currencies, required this.items});
+
+  final Map<Currency, int> currencies;
+  final Map<MelvorId, int> items;
+}

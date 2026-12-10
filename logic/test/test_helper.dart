@@ -172,3 +172,11 @@ class FixedRandom implements Random {
   @override
   bool nextBool() => false;
 }
+
+/// Test-only shortcuts on [GlobalState].
+extension AgilityTestState on GlobalState {
+  /// Puts [obstacle] in its slot without paying for it or checking its
+  /// requirements, for tests about what a built obstacle does.
+  GlobalState withObstacleBuilt(AgilityObstacle obstacle) =>
+      copyWith(agility: agility.withObstacle(obstacle.category, obstacle.id));
+}
