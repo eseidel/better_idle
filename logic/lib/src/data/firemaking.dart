@@ -85,7 +85,10 @@ class FiremakingAction extends SkillAction {
 
   /// Firemaking charges 60% of the log's base burn interval.
   @override
-  double get masteryActionTime => maxDuration.inSeconds * 0.6;
+  double get masteryActionTime => maxDuration.inMilliseconds / 1000 * 0.6;
+
+  @override
+  bool get masteryChargesModifiedInterval => false;
 
   /// The Melvor log ID (e.g., "melvorD:Normal_Logs").
   final MelvorId logId;

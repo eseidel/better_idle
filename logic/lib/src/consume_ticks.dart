@@ -89,6 +89,7 @@ double _masteryXpPerActionCached(
     ),
     itemMasteryLevel: builder.state.actionState(action.id).masteryLevel,
     multiplier: builder.state.masteryXpMultiplier(action, modifiers),
+    actionTime: builder.state.masteryIntervalSeconds(action, modifiers),
   );
 }
 
@@ -1681,15 +1682,19 @@ void _onActionCompleted(
 void _rollMarkDiscovery(
   StateUpdateBuilder builder,
   SkillAction action,
-  Random random,
-) {
+  Random random, {
+  ModifierAccessors? modifiers,
+}) {
+  if (builder.registries.summoning.familiarsForSkill(action.skill).isEmpty) {
+    return;
+  }
   // Melvor rolls marks with the skill's masteryModifiedInterval, the same
   // interval the mastery XP formula charges (skill.js addCommonRewards).
   _rollMarksForSkill(
     builder,
     action.skill,
     realm: action.placement.realm,
-    intervalSeconds: action.masteryActionTime,
+    intervalSeconds: builder.state.masteryIntervalSeconds(action, modifiers),
     random: random,
   );
 }
@@ -1917,7 +1922,7 @@ bool completeAction(
   }
 
   // Roll for summoning mark discovery
-  _rollMarkDiscovery(builder, action, random);
+  _rollMarkDiscovery(builder, action, random, modifiers: modifierProvider);
   _onActionCompleted(builder, action, random, modifiers: modifierProvider);
 
   // Mark tablet as crafted when completing a summoning action

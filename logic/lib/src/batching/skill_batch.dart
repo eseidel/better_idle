@@ -937,7 +937,7 @@ class _BatchPlan {
         state,
         action.skill,
         realm: action.placement.realm,
-        intervalSeconds: action.masteryActionTime,
+        intervalSeconds: state.masteryIntervalSeconds(action, modifiers),
       ),
       pets: state.skillPetChances(
         action.skill,
