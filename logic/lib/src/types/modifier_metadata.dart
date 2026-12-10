@@ -318,6 +318,23 @@ class ModifierMetadataRegistry {
     );
   }
 
+  /// One display line per entry of [modifiers], with the entry's skill and
+  /// currency scope filled in.
+  List<String> describeModifiers(ModifierDataSet modifiers) => [
+    for (final mod in modifiers.modifiers)
+      for (final entry in mod.entries)
+        formatDescription(
+          name: mod.name,
+          value: entry.value,
+          skillName: entry.scope?.skillId == null
+              ? null
+              : Skill.fromId(entry.scope!.skillId!).name,
+          currencyName: entry.scope?.currencyId == null
+              ? null
+              : Currency.fromId(entry.scope!.currencyId!).name,
+        ),
+  ];
+
   /// Formats a modifier for display.
   ///
   /// Looks up the format from game data first, falls back to generic

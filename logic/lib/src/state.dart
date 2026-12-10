@@ -14,6 +14,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/game_mode.dart';
+import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
@@ -1440,6 +1441,10 @@ class GlobalState {
       isFightingSlayerTask: context.isFightingSlayerTask,
     );
   }
+
+  /// Item synergies completed by the gear the player has equipped.
+  List<ItemSynergy> get activeItemSynergies =>
+      registries.itemSynergies.activeFor(equipment);
 
   /// Returns the active synergy if both summon slots have tablets equipped,
   /// both familiars have mark level >= 3, and a synergy exists for the pair.

@@ -2,6 +2,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/game_mode.dart';
+import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_data.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -64,6 +65,7 @@ class Registries {
     required this.slayer,
     required this.pets,
     required this.gameModes,
+    required this.itemSynergies,
     required Map<MelvorId, int> bankSortIndex,
   }) : _bankSortIndex = bankSortIndex,
        _testActions = null;
@@ -84,6 +86,7 @@ class Registries {
     FarmingRegistry? farming,
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
+    ItemSynergyRegistry? itemSynergies,
     Map<MelvorId, int>? bankSortIndex,
   }) {
     // For tests, we store actions in a separate list that overrides
@@ -127,6 +130,7 @@ class Registries {
       farming: farming,
       itemUpgrades: itemUpgrades,
       gameModes: gameModes,
+      itemSynergies: itemSynergies,
     );
   }
 
@@ -151,8 +155,10 @@ class Registries {
     FarmingRegistry? farming,
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
+    ItemSynergyRegistry? itemSynergies,
   }) : pets = const PetRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
+       itemSynergies = itemSynergies ?? const ItemSynergyRegistry.empty(),
        _bankSortIndex = bankSortIndex,
        _testActions = testActions,
        woodcutting = const WoodcuttingRegistry([]),
@@ -219,6 +225,7 @@ class Registries {
   final CombatRegistry combat;
   final PetRegistry pets;
   final GameModeRegistry gameModes;
+  final ItemSynergyRegistry itemSynergies;
 
   // Convenience getters that delegate to specialized registries.
   List<FishingArea> get fishingAreas => fishing.areas;

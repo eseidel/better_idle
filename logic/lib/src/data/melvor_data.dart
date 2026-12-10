@@ -3,6 +3,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/data_packages.dart';
 import 'package:logic/src/data/game_mode.dart';
+import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
@@ -237,6 +238,8 @@ class MelvorData {
     _pets = parsePets(dataFiles);
 
     _gameModes = parseGameModes(dataFiles);
+    // Parse item synergies (at data root)
+    _itemSynergies = parseItemSynergies(dataFiles);
   }
 
   /// Loads MelvorData from an existing cache instance.
@@ -296,6 +299,7 @@ class MelvorData {
   late final SlayerRegistry _slayer;
   late final PetRegistry _pets;
   late final GameModeRegistry _gameModes;
+  late final ItemSynergyRegistry _itemSynergies;
 
   /// Creates a Registries instance from this MelvorData.
   Registries toRegistries() {
@@ -332,6 +336,7 @@ class MelvorData {
       slayer: _slayer,
       pets: _pets,
       gameModes: _gameModes,
+      itemSynergies: _itemSynergies,
     );
   }
 }
