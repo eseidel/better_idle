@@ -265,10 +265,10 @@ class Equipment {
     return item.canEquipInSlot(slot);
   }
 
-  /// Equips an item in the given slot, returning the updated equipment
-  /// and any item that was previously in that slot (or null if empty).
+  /// Equips an item in the given slot, returning the updated equipment and
+  /// the items it displaced (see [slotsDisplacedBy]).
   /// Throws if the item cannot be equipped in that slot.
-  (Equipment, Item?) equipGear(Item item, EquipmentSlot slot) {
+  (Equipment, List<Item>) equipGear(Item item, EquipmentSlot slot) {
     if (!item.canEquipInSlot(slot)) {
       throw ArgumentError(
         'Cannot equip ${item.name} in $slot slot. '
@@ -276,11 +276,31 @@ class Equipment {
       );
     }
 
-    final previousItem = gearSlots[slot];
-    final newGearSlots = Map<EquipmentSlot, Item>.from(gearSlots);
-    newGearSlots[slot] = item;
+    final displacedSlots = slotsDisplacedBy(item, slot);
+    final displaced = [for (final s in displacedSlots) gearSlots[s]!];
+    final newGearSlots = Map<EquipmentSlot, Item>.from(gearSlots)
+      ..removeWhere((s, _) => displacedSlots.contains(s))
+      ..[slot] = item;
 
-    return (copyWith(gearSlots: newGearSlots), previousItem);
+    return (copyWith(gearSlots: newGearSlots), displaced);
+  }
+
+  /// The slots whose equipped items come off when [item] goes into [slot].
+  ///
+  /// An item needs [slot] plus every slot in its `occupiesSlots` (a
+  /// two-handed weapon also needs the shield slot). Whatever fills one of
+  /// those slots comes off, and so does an item that occupies one of them
+  /// from another slot: a shield displaces a two-handed weapon
+  /// (Melvor: `Equipment.getSlotsToUnequip`).
+  List<EquipmentSlot> slotsDisplacedBy(Item item, EquipmentSlot slot) {
+    final needed = {slot, ...item.occupiesSlots};
+    return [
+      for (final MapEntry(key: equippedSlot, value: equipped)
+          in gearSlots.entries)
+        if (needed.contains(equippedSlot) ||
+            equipped.occupiesSlots.any(needed.contains))
+          equippedSlot,
+    ];
   }
 
   /// Removes an item from the given slot, returning the item and updated

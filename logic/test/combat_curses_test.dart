@@ -1,0 +1,92 @@
+import 'dart:math';
+
+import 'package:logic/logic.dart';
+import 'package:test/test.dart';
+
+import 'test_helper.dart';
+
+/// A Random that rolls mid-range: no 1-in-N chance (pets, rune
+/// preservation) ever comes up, so every cast pays its runes. Always-zero
+/// rolls found Salem (+5% rune preservation) on the first attack.
+class _Even implements Random {
+  @override
+  double nextDouble() => 0.5;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
+}
+
+const _blinding = MelvorId('melvorF:BlindingI');
+
+MelvorId _rune(String name) => MelvorId('melvorD:${name}_Rune');
+
+/// Player.castCurseSpell: the curse is cast as each attack starts, paid
+/// for only when the monster lacks its effect; without its runes it is
+/// deselected and attacks carry on.
+void main() {
+  setUpAll(loadTestRegistries);
+
+  /// A mage fighting a Moss Giant with Blinding I selected, holding
+  /// [body] Body runes and plenty of the rest.
+  StateUpdateBuilder fight({int body = 100}) {
+    final state = GlobalState.test(
+      testRegistries,
+      attackStyle: AttackStyle.standard,
+      skillStates: {
+        Skill.magic: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+      },
+      inventory: Inventory.fromItems(testItems, [
+        ItemStack(testItems.byId(_rune('Air')), count: 100),
+        ItemStack(testItems.byId(_rune('Mind')), count: 100),
+        if (body > 0) ItemStack(testItems.byId(_rune('Body')), count: body),
+      ]),
+    ).toggleCurse(testRegistries.spells.curse(_blinding)!);
+    final monster = testRegistries.combatAction('Moss Giant');
+    final builder = StateUpdateBuilder(
+      state.startAction(monster, random: Random(0)),
+    );
+    consumeTicks(
+      builder,
+      builder.state.combatState!.spawnTicksRemaining!,
+      random: _Even(),
+    );
+    return builder;
+  }
+
+  void attack(StateUpdateBuilder builder) => consumeTicks(
+    builder,
+    builder.state.combatState!.playerAttackTicksRemaining,
+    random: _Even(),
+  );
+
+  int count(StateUpdateBuilder builder, String rune) =>
+      builder.state.inventory.countById(_rune(rune));
+
+  test('curses the monster and pays its runes once', () {
+    final builder = fight();
+    attack(builder);
+    expect(builder.state.combatState!.effects.monster[_blinding], isNotNull);
+    // Blinding I: 2 Mind and 1 Body; Wind Strike: 2 Air and 1 Mind.
+    expect(count(builder, 'Body'), 99);
+    expect(count(builder, 'Mind'), 97);
+
+    // Still cursed: the next attack pays only for Wind Strike.
+    attack(builder);
+    expect(count(builder, 'Body'), 99);
+    expect(count(builder, 'Mind'), 96);
+  });
+
+  test('without its runes the curse is dropped and attacks go on', () {
+    final builder = fight(body: 0);
+    attack(builder);
+    expect(builder.state.combatState!.effects.monster[_blinding], isNull);
+    expect(builder.state.spellSelection.curseId, isNull);
+    expect(builder.state.combatState, isNotNull);
+    // Only Wind Strike was paid for.
+    expect(count(builder, 'Mind'), 99);
+    expect(count(builder, 'Air'), 98);
+  });
+}

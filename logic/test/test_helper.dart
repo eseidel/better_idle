@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
 
@@ -152,4 +154,21 @@ extension GlobalStateTestHelpers on GlobalState {
         conditionContext: ConditionContext.empty,
         consumesOnType: null,
       );
+}
+
+/// A [Random] whose doubles are always [value], to force a roll one way.
+/// Its ints are 0 and its bools false.
+class FixedRandom implements Random {
+  FixedRandom(this.value);
+
+  final double value;
+
+  @override
+  double nextDouble() => value;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
 }

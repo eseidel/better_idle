@@ -233,11 +233,15 @@ extension CombatMagic on GlobalState {
 
   /// Selects [curse], or clears it if it is already selected.
   GlobalState toggleCurse(CurseSpell curse) {
-    if (spellSelection.curseId == curse.id) {
-      return copyWith(spellSelection: spellSelection.withCurse(null));
+    return selectCurse(spellSelection.curseId == curse.id ? null : curse);
+  }
+
+  /// Selects [curse], or clears the curse when null.
+  GlobalState selectCurse(CurseSpell? curse) {
+    if (curse != null && !canCastSpell(curse)) {
+      throw StateError('Cannot cast ${curse.name}');
     }
-    if (!canCastSpell(curse)) throw StateError('Cannot cast ${curse.name}');
-    return copyWith(spellSelection: spellSelection.withCurse(curse.id));
+    return copyWith(spellSelection: spellSelection.withCurse(curse?.id));
   }
 
   /// Selects [aura], or clears the aura when null.
