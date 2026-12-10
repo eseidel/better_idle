@@ -196,10 +196,9 @@ class _Bucket {
 /// what is being asked, flattened into an index by modifier name.
 ///
 /// Those sources are the game mode's player modifiers, shop purchases,
-/// claimed tokens, found pets, found
-/// Ancient Relics, astrology constellations, the Archaeology museum's
-/// rewards, active agility pillars, Cartography's points of interest and
-/// travel events,
+/// claimed tokens, found pets, found Ancient Relics, astrology
+/// constellations, the Archaeology museum's rewards, active agility
+/// pillars, Cartography's points of interest and travel events,
 /// equipped gear other than summoning tablets (its modifiers and equipment
 /// stats) and the item synergies that gear completes. The rest depend on the
 /// query or on live state and stay in the provider: mastery and the mastery
