@@ -4052,7 +4052,7 @@ class GlobalState {
     if (index == equipmentSets.selected) return null;
     final lock = equipmentLockReason;
     if (lock != null) return lock;
-    final target = equipmentSets.loadoutOf(index);
+    final target = equipmentSets.loadoutOf(index).gear;
     for (final itemId in _strongholdTierItemIds) {
       if (!target.contains(itemId)) {
         final item = registries.items.byId(itemId);
@@ -4074,16 +4074,31 @@ class GlobalState {
     return null;
   }
 
-  /// Wears equipment set [index], storing the gear worn now in the set
-  /// being left. Food is shared by every set and stays put.
+  /// Wears equipment set [index], storing the gear, prayers and spells in
+  /// use now in the set being left (Player.changeEquipmentSet). Food is
+  /// shared by every set and stays put.
+  ///
+  /// The new set's prayers come on as far as the rules allow, as when
+  /// restoring prayers; its spells are judged when read, like any choice.
   ///
   /// Throws [StateError] if [equipmentSetSwitchError] reports a problem.
   GlobalState switchEquipmentSet(int index) {
     final error = equipmentSetSwitchError(index);
     if (error != null) throw StateError(error);
     if (index == equipmentSets.selected) return this;
-    final (sets, gear) = equipmentSets.switchTo(index, equipment.gear);
-    return copyWith(equipment: equipment.withGear(gear), equipmentSets: sets);
+    final (sets, next) = equipmentSets.switchTo(
+      index,
+      SetLoadout(
+        gear: equipment.gear,
+        prayers: prayer.active,
+        spells: spellSelection,
+      ),
+    );
+    return copyWith(
+      equipment: equipment.withGear(next.gear),
+      equipmentSets: sets,
+      spellSelection: next.spells,
+    )._activateOnly(next.prayers);
   }
 
   /// Names equipment set [index]; a blank name restores the default.
@@ -5257,16 +5272,20 @@ class GlobalState {
 
   /// Turns back on the prayers that were last on, as far as the rules
   /// allow, replacing any that are on now.
-  GlobalState restorePrayers() {
+  GlobalState restorePrayers() => _activateOnly(prayer.lastActive);
+
+  /// Turns off every prayer, then turns on those of [ids] the rules allow.
+  /// The remembered set is left as it was, so a partly restored set isn't
+  /// forgotten.
+  GlobalState _activateOnly(Set<MelvorId> ids) {
     var state = deactivatePrayers();
-    for (final id in prayer.lastActive) {
+    for (final id in ids) {
       final candidate = registries.prayers.maybeById(id);
       if (candidate == null || state.prayerBlocker(candidate) != null) {
         continue;
       }
       state = state.togglePrayer(candidate);
     }
-    // Restoring part of the set shouldn't forget the rest of it.
     return state.copyWith(
       prayer: state.prayer.copyWith(lastActive: prayer.lastActive),
     );
