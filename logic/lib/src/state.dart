@@ -3526,11 +3526,6 @@ class GlobalState {
   bool meetsLevelRequirements(Masterable action) =>
       unmetLevelRequirement(action) == null;
 
-  /// What locks [action], or null if nothing does: its skill level, abyssal
-  /// level or (for Dragonite) total Mining mastery is too low, or its realm
-  /// is closed. Every way of starting an action checks this
-  /// ([cannotStartReason], [startAction]), so a caller that skips the
-  /// screens cannot start a locked action.
   /// Why the player's damage type keeps them from [action], or null when
   /// it doesn't: Into the Abyss's NPCs can only be robbed with the
   /// damage types they allow (Melvor: `Thieving.startThieving`).
@@ -3544,6 +3539,11 @@ class GlobalState {
     return 'Needs ${names.join(' or ')}';
   }
 
+  /// What locks [action], or null if nothing does: its skill level, abyssal
+  /// level or (for Dragonite) total Mining mastery is too low, or its realm
+  /// is closed. Every way of starting an action checks this
+  /// ([cannotStartReason], [startAction]), so a caller that skips the
+  /// screens cannot start a locked action.
   String? unmetLevelRequirement(Masterable action) {
     final state = skillState(action.skill);
     if (state.skillLevel < action.unlockLevel) {
