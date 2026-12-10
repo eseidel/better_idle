@@ -1870,6 +1870,33 @@ double monsterHitChanceAgainstPlayer(
   return notDodged * evasionHitChance();
 }
 
+/// Rolls the pets of every skill a damaging player attack trains
+/// (Player.rewardXPAndPetsForDamage): the attack style's skills and
+/// Hitpoints, Prayer while a prayer is active, and Slayer on a slayer task,
+/// each with the player's attack interval.
+void _rollCombatPets(
+  StateUpdateBuilder builder,
+  int damage, {
+  required double intervalSeconds,
+  required bool onSlayerTask,
+  required Random random,
+}) {
+  final state = builder.state;
+  final skills = [
+    ...CombatXpGrant.fromDamage(damage, state.attackStyle).xpGrants.keys,
+    if (state.activePrayers.isNotEmpty) Skill.prayer,
+    if (onSlayerTask) Skill.slayer,
+  ];
+  for (final skill in skills) {
+    if (builder.state.lockedSkillPets(skill).isEmpty) continue;
+    builder.rollSkillPets(
+      skill,
+      intervalSeconds: intervalSeconds,
+      random: random,
+    );
+  }
+}
+
 /// Calculates the adjusted currency amount from a monster kill, applying
 /// percentage modifiers: currencyGainFromCombat, currencyGainFromMonsterDrops,
 /// and currencyGainFromSlayerTaskMonsterDrops (when on-task).
@@ -2140,6 +2167,15 @@ int _adjustedCombatCurrency(
         monsterHp,
         damage: totalDamage,
       );
+      if (totalDamage > 0) {
+        _rollCombatPets(
+          builder,
+          totalDamage,
+          intervalSeconds: pStats.attackSpeed,
+          onSlayerTask: combatContext.isFightingSlayerTask,
+          random: random,
+        );
+      }
       // Prayers are paid for after the attack, so they help it
       // (Player.attack).
       builder.drainPrayer(PrayerTrigger.playerAttack, random);
