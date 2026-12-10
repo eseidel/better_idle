@@ -295,4 +295,31 @@ void main() {
     // Fewer ticks than minBatchCompletions completions.
     expect(batchWoodcutting(builder, action, 100, Random(1)), 0);
   });
+
+  test('a GP-scoped product currency bonus is stepped, not batched', () {
+    // currencyGainBasedOnProduct is asked in the log's sale currency
+    // (Skill.addCurrencyFromPrimaryProductGain), so the batch must be too.
+    final action =
+        findAction(
+              testRegistries,
+              const BenchCase('woodcutting', 'Normal Tree'),
+            )
+            as WoodcuttingTree;
+    Tick batched(GlobalState state) => batchWoodcutting(
+      StateUpdateBuilder(state, batchCompletions: true),
+      action,
+      100000,
+      Random(1),
+    );
+    final state = save('Normal Tree', BenchSave.lateGame);
+    expect(batched(state), greaterThan(0));
+    final withBonus = state.copyWith(
+      equipment: ringWithModifier(
+        'currencyGainBasedOnProduct',
+        50,
+        scope: ModifierScope(currencyId: Currency.gp.id),
+      ),
+    );
+    expect(batched(withBonus), 0);
+  });
 }

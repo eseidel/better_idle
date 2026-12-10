@@ -25,6 +25,14 @@ const zeroOnlyWoodcuttingModifiers = {
   'additionalItemBasedOnPrimaryQuantityChance',
   'woodcuttingJewelryChance',
   'woodcuttingDrakeNestJewelryChance',
+  // Landed alongside batching: product currency (#805), Into the Abyss
+  // random tables (#865) and abyssal XP shared with Firemaking.
+  'currencyGainBasedOnProduct',
+  'additionalRandomAbyssalGemChance',
+  'additionalRandomAbyssalGemChancePerInterval',
+  'additionalRandomFragmentChance',
+  'additionalRandomFiremakingOilChance',
+  'woodcuttingAXPAddedAsFiremakingAXP',
 };
 
 /// Modifiers a woodcutting completion reads that the batch models.
@@ -192,12 +200,18 @@ class _WoodcuttingPlan {
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
+    // Asked in the log's sale currency, as the completion asks
+    // currencyGainBasedOnProduct.
+    final saleCurrency = registries.items
+        .byId(action.productId)
+        .sellsForCurrency;
     for (final name in zeroOnlyWoodcuttingModifiers) {
       if (modifiers.actionModifier(
             name,
             skillId: action.skill.id,
             actionId: action.id.localId,
             categoryId: action.categoryId,
+            currency: saleCurrency,
           ) !=
           0) {
         return null;
