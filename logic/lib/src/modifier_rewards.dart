@@ -170,23 +170,71 @@ ItemStack? _miningBar(
 }
 
 /// fletchingItemToCurrencyChance: a chance for a fletched [product] to be
-/// sold on the spot for 150% of its sale price, before the skill's currency
-/// modifiers, instead of being added (Melvor: `Fletching.actionRewards`).
+/// sold on the spot for 150% of its sale price, in its sale currency and
+/// after the skill's currency modifiers, instead of being added (Melvor:
+/// `Fletching.actionRewards`). The chance is asked for the product's sale
+/// currency.
 ///
-/// Returns the gold to pay, or null if the product is kept.
-int? fletchingSaleGold(
+/// Returns the currency to pay, or null if the product is kept.
+CurrencyStack? fletchingSaleCurrency(
   ModifierAccessors modifiers,
   FletchingAction action,
   ItemStack product,
   Random random,
 ) {
-  const currency = Currency.gp;
+  final currency = product.item.sellsForCurrency;
   final chance = modifiers.fletchingItemToCurrencyChance(currency: currency);
   if (!_rollPercent(random, chance)) {
     return null;
   }
   final base = product.item.sellsFor * product.count * 1.5;
-  return skillCurrencyReward(modifiers, action, base, currency: currency);
+  return CurrencyStack(
+    currency,
+    base > 0
+        ? skillCurrencyReward(modifiers, action, base, currency: currency)
+        : 0,
+  );
+}
+
+/// The currency a completion of [action] may pay on top of its [product],
+/// in the product's sale currency and after the skill's currency
+/// modifiers, each chance asked for that currency:
+///
+/// - `crafting30CurrencyGainChance`: 30% of a crafted item's sale price
+///   (Melvor: `Crafting.actionRewards`).
+/// - `fishingCurrencyGainChance`: a caught fish's sale price (Melvor:
+///   `Fishing.actionRewards`).
+///
+/// Either is one item's price, whatever the quantity. Returns null when
+/// nothing is paid; rolls only when the chance is positive.
+CurrencyStack? rollProductCurrency(
+  ModifierAccessors modifiers,
+  SkillAction action,
+  Item product,
+  Random random,
+) {
+  final currency = product.sellsForCurrency;
+  final (chance, share) = switch (action) {
+    CraftingAction() => (
+      modifiers.crafting30CurrencyGainChance(currency: currency),
+      0.3,
+    ),
+    FishingAction() => (
+      modifiers.fishingCurrencyGainChance(currency: currency),
+      1.0,
+    ),
+    _ => (0, 0.0),
+  };
+  if (!_rollPercent(random, chance)) return null;
+  return CurrencyStack(
+    currency,
+    skillCurrencyReward(
+      modifiers,
+      action,
+      product.sellsFor * share,
+      currency: currency,
+    ),
+  );
 }
 
 /// [amount] of [currency] earned by [action] after the skill's currency

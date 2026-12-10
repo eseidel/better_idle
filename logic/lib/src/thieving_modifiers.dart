@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/thieving.dart';
+import 'package:logic/src/modifier_rewards.dart' show skillCurrencyReward;
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier_names.dart';
@@ -42,7 +43,8 @@ class ThievingLootResult {
 /// (Melvor: `Thieving.actionRewards`):
 ///
 /// - `thievingAutoSellPrice` sells the drop for that many times its sell price
-///   in gold, instead of giving the item.
+///   in its sale currency, after the skill's currency modifiers, instead of
+///   giving the item.
 /// - Otherwise `flatAdditionalThievingCommonDropQuantity` adds to its count.
 /// - `thievingMinerRandomBarChance` adds a random bar to the Miner's drop.
 /// - `thievingFarmerHerbSackChance` adds a Herb Sack to Bob the Farmer's drop.
@@ -63,19 +65,20 @@ ThievingLootResult applyThievingLoot(
   }
 
   ItemStack? item = stack;
-  // Drops sell for GP until items carry their own sale currency.
-  const currency = Currency.gp;
+  // Asked for, and paid in, the drop's own sale currency.
+  final currency = stack.item.sellsForCurrency;
   final autoSell = modifiers.thievingAutoSellPrice(currency: currency);
   if (autoSell > 0) {
-    final gold = thievingCurrencyReward(
+    final amount = skillCurrencyReward(
       modifiers,
       action,
       stack.item.sellsFor * autoSell,
       currency: currency,
     );
-    builder
-      ..addCurrency(Currency.gp, gold)
-      ..stats.addSkill(action.skill, SkillStat.gpEarned, gold);
+    builder.addCurrency(currency, amount);
+    if (currency == Currency.gp) {
+      builder.stats.addSkill(action.skill, SkillStat.gpEarned, amount);
+    }
     item = null;
   } else {
     final extra = modifiers.flatAdditionalThievingCommonDropQuantity;

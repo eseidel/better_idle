@@ -1099,6 +1099,17 @@ bool rollAndCollectDrops(
       itemStack = _rollEnchantedUrn(builder, itemStack, modifiers, random);
     }
 
+    // Crafting and Fishing may also pay part of the product's sale price.
+    if (itemStack != null && isPrimary) {
+      final paid = rollProductCurrency(
+        modifiers,
+        action,
+        itemStack.item,
+        random,
+      );
+      if (paid != null) builder.addCurrency(paid.currency, paid.amount);
+    }
+
     if (itemStack != null) {
       if (doublingChance > 0 && random.nextDouble() < doublingChance) {
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
@@ -1126,9 +1137,14 @@ bool rollAndCollectDrops(
         );
         totalPrimary += itemStack.count;
         if (action is FletchingAction) {
-          final gold = fletchingSaleGold(modifiers, action, itemStack, random);
-          if (gold != null) {
-            builder.addCurrency(Currency.gp, gold);
+          final sold = fletchingSaleCurrency(
+            modifiers,
+            action,
+            itemStack,
+            random,
+          );
+          if (sold != null) {
+            builder.addCurrency(sold.currency, sold.amount);
             continue;
           }
         }
