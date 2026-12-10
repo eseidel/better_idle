@@ -1,4 +1,4 @@
-// cspell:words asura esme
+// cspell:words asura
 import 'dart:math';
 
 import 'package:logic/logic.dart';
