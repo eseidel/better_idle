@@ -1,0 +1,257 @@
+import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/cost_row.dart';
+import 'package:ui/src/widgets/requirements.dart';
+import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/world_map_view.dart';
+
+/// Cartography's world map: the hex map above, the tapped hex's details
+/// and the survey control below.
+///
+/// One tap on a hex selects it; its panel offers surveying (which queues
+/// it and starts surveying) and travel, so most moves are two taps.
+class WorldMapTab extends StatefulWidget {
+  const WorldMapTab({super.key});
+
+  @override
+  State<WorldMapTab> createState() => _WorldMapTabState();
+}
+
+class _WorldMapTabState extends State<WorldMapTab> {
+  final GlobalKey<WorldMapViewState> _mapKey = GlobalKey();
+  HexCoord? _selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final map = state.activeWorldMap;
+    if (map == null) return const Center(child: Text('No world map'));
+    final progress = state.worldMapProgress(map);
+    final survey = state.registries.cartography.survey!;
+    final surveying = state.isActionActive(survey);
+    final selected = _selected == null ? null : map.hexAt(_selected!);
+
+    return Column(
+      children: [
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: WorldMapView(
+                  key: _mapKey,
+                  picture: WorldMapPicture(
+                    progress: progress,
+                    sightRange: state.sightRange,
+                    queued: state.cartography.surveyQueue,
+                    discovered: state.cartography.map(map.id).discoveredPoints,
+                    surveying: surveying ? state.nextSurveyHex(progress) : null,
+                  ),
+                  selected: selected,
+                  onTapHex: (hex) => setState(
+                    () => _selected = hex.coord == _selected ? null : hex.coord,
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 8,
+                top: 8,
+                child: IconButton.filledTonal(
+                  tooltip: 'Find me',
+                  icon: const Icon(Icons.my_location),
+                  onPressed: () =>
+                      _mapKey.currentState?.centerOn(progress.position),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (selected != null) ...[
+                _HexDetails(progress: progress, hex: selected),
+                const SizedBox(height: 8),
+              ],
+              _SurveyControl(survey: survey, surveying: surveying),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Starts or stops surveying nearby, saying why it can't when it can't.
+class _SurveyControl extends StatelessWidget {
+  const _SurveyControl({required this.survey, required this.surveying});
+
+  final SurveyAction survey;
+  final bool surveying;
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = surveying ? null : context.state.cannotStartReason(survey);
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            reason ??
+                (surveying ? 'Surveying…' : 'Survey the hexes around you.'),
+            style: TextStyle(
+              color: reason == null ? null : Style.textColorMuted,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        FilledButton(
+          onPressed: surveying || reason == null
+              ? () => context.dispatch(ToggleActionAction(action: survey))
+              : null,
+          child: Text(surveying ? 'Stop' : 'Survey'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The selected hex: what is known of it and what can be done there.
+class _HexDetails extends StatelessWidget {
+  const _HexDetails({required this.progress, required this.hex});
+
+  final WorldMapProgress progress;
+  final MapHex hex;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final map = progress.map;
+    final poi = map.poiAt(hex.coord);
+    final discovered = poi != null && state.isPoiDiscovered(map, poi);
+    final fullySurveyed = progress.isFullySurveyed(hex);
+    final showPoi =
+        poi != null &&
+        (discovered || (fullySurveyed && (poi.hidden?.showMarker ?? true)));
+    final title = showPoi
+        ? '${poi.name}${discovered ? '' : ' (undiscovered)'}'
+        : '${hex.isWater ? 'Sea' : 'Land'} ${hex.coord}';
+    final level = progress.level(hex);
+    final maxLevel = progress.maxLevel(hex);
+    final xp = progress.xp(hex);
+    final nextXp = surveyXpForLevel[(level + 1).clamp(0, maxLevel)];
+    final unmet = [
+      for (final requirement in hex.requirements)
+        if (!requirement.isMet(state)) requirement,
+    ];
+    final queued = state.cartography.surveyQueue.contains(hex.index);
+    final surveyReason = state.cannotSurveyReason(progress, hex);
+    final here = hex.coord == progress.position;
+    final travelReason = state.cannotTravelReason(progress, hex);
+    final path = here ? null : state.travelPath(progress, hex);
+    final discoverReason = poi == null || !here
+        ? null
+        : state.cannotDiscoverReason(progress, poi);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Text('Survey $level / $maxLevel'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: LinearProgressIndicator(
+                value: level >= maxLevel || nextXp == 0 ? 1 : xp / nextXp,
+              ),
+            ),
+          ],
+        ),
+        if (unmet.isNotEmpty)
+          UnmetRequirements(requirements: unmet, registries: state.registries),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (!progress.isMaxLevel(hex))
+              OutlinedButton(
+                onPressed: queued || unmet.isEmpty
+                    ? () => context.dispatch(ToggleSurveyQueueAction(hex: hex))
+                    : null,
+                child: Text(queued ? 'Dequeue' : 'Survey'),
+              ),
+            if (!here && fullySurveyed) ...[
+              FilledButton(
+                onPressed: travelReason == null
+                    ? () => context.dispatch(
+                        TravelAction(
+                          hex: hex,
+                          onJourney: (journey) =>
+                              _showJourney(context, journey),
+                        ),
+                      )
+                    : null,
+                child: const Text('Travel'),
+              ),
+              if (path != null)
+                CostRow.fromItemCurrencyCosts(state.travelCost(path), state),
+            ],
+            if (poi != null && here && !discovered)
+              FilledButton(
+                onPressed: discoverReason == null
+                    ? () => context.dispatch(
+                        DiscoverPoiAction(map: map, poi: poi),
+                      )
+                    : null,
+                child: const Text('Discover'),
+              ),
+          ],
+        ),
+        if (!progress.isMaxLevel(hex) && surveyReason != null && !queued)
+          Text(surveyReason, style: TextStyle(color: Style.textColorMuted)),
+        if (discoverReason != null)
+          Text(discoverReason, style: TextStyle(color: Style.textColorMuted)),
+      ],
+    );
+  }
+}
+
+/// Tells the player what a journey met and found.
+void _showJourney(BuildContext context, Journey journey) {
+  final event = journey.event;
+  final discovered = journey.discovered;
+  if (event == null && discovered == null) return;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!context.mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(discovered == null ? 'On the way' : discovered.name),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (discovered != null) Text('You discovered ${discovered.name}.'),
+            if (event != null) ...[
+              if (discovered != null) const SizedBox(height: 12),
+              Text(event.description),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  });
+}

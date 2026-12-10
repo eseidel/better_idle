@@ -161,10 +161,49 @@ void main() {
         ]),
       ),
     );
+    // The world map comes first.
+    expect(find.text('Survey the hexes around you.'), findsOneWidget);
+    await t.tap(find.text('Paper'));
     await t.tap(find.text('Make'));
     expect(
       t.store.state.currentActionId?.localId,
       const MelvorId('melvorAoD:Paper_Normal_Logs'),
     );
+  });
+
+  testScreen('Cartography upgrades and refines a dig site map', (t) async {
+    final registries = await aod(t);
+    final paper = registries.items.byId(paperId);
+    final base = player(
+      registries,
+      items: [ItemStack(paper, count: 10)],
+      archaeology: ArchaeologyState(
+        digSites: {
+          oldVillageId: DigSiteState(
+            maps: [DigSiteMap.average(MapTier.poor)],
+            selectedMapIndex: 0,
+          ),
+        },
+      ),
+    );
+    await t.pumpRoute(
+      '/cartography',
+      base.copyWith(currencies: {Currency.gp: 1000}),
+    );
+    await t.tap(find.text('Maps'));
+    expect(find.text('Upgrade to Fine'), findsOneWidget);
+
+    await t.tap(find.widgetWithText(FilledButton, 'Upgrade'));
+    expect(
+      t.store.state.currentActionId,
+      registries.cartography.mapUpgradeFor(oldVillageId)!.id,
+    );
+
+    // The first slot's first choice lowers tiny artefact values.
+    await t.tap(find.byType(OutlinedButton).first);
+    final map = t.store.state.archaeology.digSite(oldVillageId).maps.single;
+    expect(map.refinements, [0]);
+    expect(t.store.state.currency(Currency.gp), 0);
+    expect(find.text('Refinements 1 / 1'), findsOneWidget);
   });
 }

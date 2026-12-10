@@ -1,0 +1,121 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/screens/world_map.dart';
+import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/world_map_view.dart';
+
+import '../helpers/ui_harness.dart';
+
+/// Cartography's world map tab.
+void main() {
+  Future<Registries> aod(UiTester t) async => (await t.tester.runAsync(
+    () => loadCachedRegistries(
+      cacheDir: Directory('.cache'),
+      expansions: {Expansion.atlasOfDiscovery},
+    ),
+  ))!;
+
+  const melvorId = MelvorId('melvorAoD:Melvor');
+  const start = HexCoord(15, 9);
+
+  /// A player with [surveyed] hexes fully surveyed and [gp].
+  GlobalState player(
+    Registries registries, {
+    List<HexCoord> surveyed = const [],
+    int gp = 0,
+  }) {
+    final map = registries.cartography.worldMapById(melvorId)!;
+    var mapState = WorldMapState.empty;
+    for (final coord in surveyed) {
+      final hex = map.hexAt(coord)!;
+      mapState = mapState.withSurveyXp(
+        hex.index,
+        surveyXpForLevel[hex.maxSurveyLevel],
+      );
+    }
+    return GlobalState.test(
+      registries,
+      currencies: {Currency.gp: gp},
+      cartography: CartographyState(maps: {melvorId: mapState}),
+    );
+  }
+
+  /// Taps the hex at [coord], which must be on screen. A new view centers
+  /// on the player at 1.5 times the map's size.
+  Future<void> tapHex(UiTester t, HexCoord coord) async {
+    final viewCenter = t.tester.getCenter(find.byType(WorldMapView));
+    final offset = (coord.center - start.center) * 1.5;
+    await t.tester.tapAt(viewCenter + offset);
+    await t.settle();
+  }
+
+  const tab = Scaffold(body: WorldMapTab());
+
+  testScreen('tapping a hex selects it; Survey queues it and starts', (
+    t,
+  ) async {
+    final registries = await aod(t);
+    final store = await t.pump(tab, player(registries));
+    expect(find.text('Survey the hexes around you.'), findsOneWidget);
+
+    await tapHex(t, const HexCoord(14, 10));
+    expect(find.text('Land (14, 10)'), findsOneWidget);
+    expect(find.text('Survey 0 / 1'), findsOneWidget);
+
+    await t.tap(find.widgetWithText(OutlinedButton, 'Survey'));
+    final survey = registries.cartography.survey!;
+    final hex = registries.cartography
+        .worldMapById(melvorId)!
+        .hexAt(const HexCoord(14, 10))!;
+    expect(store.state.cartography.surveyQueue, [hex.index]);
+    expect(store.state.isActionActive(survey), isTrue);
+    expect(find.text('Dequeue'), findsOneWidget);
+    expect(find.text('Stop'), findsOneWidget);
+  });
+
+  testScreen('travel pays the way and tells what was found', (t) async {
+    final registries = await aod(t);
+    final store = await t.pump(
+      tab,
+      player(registries, surveyed: [const HexCoord(14, 10)], gp: 1000),
+    );
+    await tapHex(t, const HexCoord(14, 10));
+    expect(find.text('A New Start (undiscovered)'), findsOneWidget);
+
+    await t.tap(find.widgetWithText(FilledButton, 'Travel'));
+    expect(
+      store.state.worldMapProgress(store.state.activeWorldMap!).position,
+      const HexCoord(14, 10),
+    );
+    expect(find.text('You discovered A New Start.'), findsOneWidget);
+    await t.tap(find.text('OK'));
+    expect(find.text('A New Start'), findsOneWidget);
+  });
+
+  testScreen('remembers where the map was looking', (t) async {
+    final registries = await aod(t);
+    await t.pump(tab, player(registries));
+    final saved = uiPreferences.getString('worldMapView:${melvorId.toJson()}');
+    expect(saved, isNotNull);
+
+    // Pan, leave and come back: the view is where it was left.
+    await t.tester.drag(find.byType(WorldMapView), const Offset(-200, 0));
+    await t.settle();
+    final panned = uiPreferences.getString('worldMapView:${melvorId.toJson()}');
+    expect(panned, isNot(saved));
+
+    await t.pump(const Scaffold(body: SizedBox()), player(registries));
+    await t.pump(tab, player(registries));
+    expect(
+      uiPreferences.getString('worldMapView:${melvorId.toJson()}'),
+      panned,
+    );
+    // Find me centers on the player again.
+    await t.tap(find.byTooltip('Find me'));
+    expect(uiPreferences.getString('worldMapView:${melvorId.toJson()}'), saved);
+  });
+}

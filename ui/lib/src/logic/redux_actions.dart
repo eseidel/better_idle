@@ -1523,3 +1523,74 @@ class DonateGenericArtefactsAction extends ReduxAction<GlobalState> {
   @override
   GlobalState reduce() => state.donateGenericArtefacts(keepOne: keepOne);
 }
+
+/// Queues [hex] for surveying, or takes it off the queue, and starts
+/// surveying when a hex is queued and the player isn't already.
+class ToggleSurveyQueueAction extends ReduxAction<GlobalState> {
+  ToggleSurveyQueueAction({required this.hex, Random? random})
+    : random = random ?? Random();
+  final MapHex hex;
+  final Random random;
+
+  @override
+  GlobalState reduce() {
+    final next = state.copyWith(cartography: state.togglingSurveyQueue(hex));
+    final survey = state.registries.cartography.survey!;
+    final queued = next.cartography.surveyQueue.contains(hex.index);
+    if (!queued || next.isActionActive(survey)) return next;
+    if (!next.canStartAction(survey)) return next;
+    return next.startAction(survey, random: random);
+  }
+}
+
+/// Travels to [hex], then tells [onJourney] what happened on the way.
+class TravelAction extends ReduxAction<GlobalState> {
+  TravelAction({required this.hex, this.onJourney, Random? random})
+    : random = random ?? Random();
+  final MapHex hex;
+  final void Function(Journey journey)? onJourney;
+  final Random random;
+
+  @override
+  GlobalState reduce() {
+    final journey = state.travelTo(hex, random: random);
+    onJourney?.call(journey);
+    return journey.state;
+  }
+}
+
+/// Discovers [poi], which the player stands on, on [map].
+class DiscoverPoiAction extends ReduxAction<GlobalState> {
+  DiscoverPoiAction({required this.map, required this.poi});
+  final WorldMap map;
+  final PointOfInterest poi;
+
+  @override
+  GlobalState reduce() => state.discoveringPoi(map, poi);
+}
+
+/// Chooses which of [site]'s maps Cartography upgrades.
+class SelectDigSiteUpgradeMapAction extends ReduxAction<GlobalState> {
+  SelectDigSiteUpgradeMapAction({required this.site, required this.index});
+  final DigSite site;
+  final int index;
+
+  @override
+  GlobalState reduce() => state.selectDigSiteUpgradeMap(site, index);
+}
+
+/// Fills the next refinement slot of [site]'s map at [mapIndex] with
+/// [choice], paying its cost.
+class RefineDigSiteMapAction extends ReduxAction<GlobalState> {
+  RefineDigSiteMapAction({
+    required this.site,
+    required this.mapIndex,
+    required this.choice,
+  });
+  final DigSite site;
+  final int mapIndex;
+  final int choice;
+
+  @override
+  GlobalState reduce() => state.refineDigSiteMap(site, mapIndex, choice);
+}
