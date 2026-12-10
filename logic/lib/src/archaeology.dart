@@ -6,6 +6,7 @@ import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/inventory.dart';
+import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 
@@ -48,18 +49,46 @@ extension ArchaeologyActions on GlobalState {
     if (!isDigSiteDiscovered(site)) return '${site.name} is undiscovered';
     final maps = archaeology.digSite(site.id.localId).maps;
     if (maps.length >= maxDigSiteMaps(site)) return 'No room for another map';
-    for (final MapEntry(key: id, value: count)
-        in site.mapCreationCost.items.entries) {
+    return _cannotAffordReason(site.mapCreationCost);
+  }
+
+  /// Why [costs] can't be paid, or null if they can.
+  String? _cannotAffordReason(ItemCurrencyCosts costs) {
+    for (final MapEntry(key: id, value: count) in costs.items.entries) {
       final item = registries.items.byId(id);
       final have = inventory.countOfItem(item);
       if (have < count) return 'Need $count ${item.name} (have $have)';
     }
-    for (final cost in site.mapCreationCost.currencies.costs) {
+    for (final cost in costs.currencies.costs) {
       if (currency(cost.currency) < cost.amount) {
         return 'Need ${cost.amount} ${cost.currency.name}';
       }
     }
     return null;
+  }
+
+  /// This state having paid [costs], with [archaeology] replaced by
+  /// [newArchaeology].
+  GlobalState _paying(
+    ItemCurrencyCosts costs, {
+    required ArchaeologyState newArchaeology,
+  }) {
+    var newInventory = inventory;
+    for (final MapEntry(key: id, value: count) in costs.items.entries) {
+      newInventory = newInventory.removing(
+        ItemStack(registries.items.byId(id), count: count),
+      );
+    }
+    final newCurrencies = Map<Currency, int>.from(currencies);
+    for (final cost in costs.currencies.costs) {
+      newCurrencies[cost.currency] =
+          (newCurrencies[cost.currency] ?? 0) - cost.amount;
+    }
+    return copyWith(
+      inventory: newInventory,
+      currencies: newCurrencies,
+      archaeology: newArchaeology,
+    );
   }
 
   /// Makes a new map of [site], paying its cost
@@ -68,31 +97,87 @@ extension ArchaeologyActions on GlobalState {
   GlobalState createDigSiteMap(DigSite site, {required Random random}) {
     final reason = cannotCreateDigSiteMapReason(site);
     if (reason != null) throw StateError(reason);
-    var newInventory = inventory;
-    for (final MapEntry(key: id, value: count)
-        in site.mapCreationCost.items.entries) {
-      newInventory = newInventory.removing(
-        ItemStack(registries.items.byId(id), count: count),
-      );
-    }
-    final newCurrencies = Map<Currency, int>.from(currencies);
-    for (final cost in site.mapCreationCost.currencies.costs) {
-      newCurrencies[cost.currency] =
-          (newCurrencies[cost.currency] ?? 0) - cost.amount;
-    }
     final map = DigSiteMap.create(
       random,
       chargeBonusPercent: _modifiersFor(site).mapUpgradeActions,
     );
     final id = site.id.localId;
-    return copyWith(
-      inventory: newInventory,
-      currencies: newCurrencies,
-      archaeology: archaeology.withDigSite(
+    return _paying(
+      site.mapCreationCost,
+      newArchaeology: archaeology.withDigSite(
         id,
         archaeology.digSite(id).withMap(map),
       ),
     );
+  }
+
+  /// What filling [map]'s next refinement slot costs: that slot's cost,
+  /// scaled by the mapRefinementCost modifier (`getNextRefinementSlotCost`).
+  ItemCurrencyCosts nextRefinementCost(DigSite site, DigSiteMap map) {
+    final base = registries.cartography.refinementSlotCost(
+      map.refinements.length,
+    );
+    final percent = _modifiersFor(site).mapRefinementCost;
+    return base.scaled(max(1 + percent / 100, 0));
+  }
+
+  /// Why the map at [mapIndex] of [site] can't take a refinement, or null
+  /// if it can.
+  String? cannotRefineMapReason(DigSite site, int mapIndex) {
+    final map = archaeology.digSite(site.id.localId).maps[mapIndex];
+    final slot = map.refinements.length;
+    if (slot >= registries.cartography.refinementChoices.length) {
+      return 'Every refinement slot is filled';
+    }
+    if (!map.hasOpenRefinementSlot) {
+      final next = map.tier.next;
+      return next == null
+          ? 'Every refinement slot is filled'
+          : 'Upgrade the map to ${next.label} for another refinement';
+    }
+    return _cannotAffordReason(nextRefinementCost(site, map));
+  }
+
+  /// Refines the map at [mapIndex] of [site] with [choice] of its next
+  /// slot's refinements, paying for the slot (`selectRefinementOnClick`).
+  ///
+  /// Extra charges and artefact value changes take effect on the map at
+  /// once; every other refinement is a modifier while the map is excavated.
+  GlobalState refineDigSiteMap(DigSite site, int mapIndex, int choice) {
+    final reason = cannotRefineMapReason(site, mapIndex);
+    if (reason != null) throw StateError(reason);
+    final id = site.id.localId;
+    final siteState = archaeology.digSite(id);
+    final map = siteState.maps[mapIndex];
+    final refinement = registries
+        .cartography
+        .refinementChoices[map.refinements.length][choice];
+    final value = refinement.entries.single.value.toInt();
+    final refined = map.refined(
+      choice,
+      addedCharges: refinement.name == 'flatDigSiteMapCharges' ? value : 0,
+      valueChanges: {
+        for (final size in ArtefactSize.values)
+          if (refinement.name == '${size.jsonName}ArtefactValue') size: value,
+      },
+    );
+    return _paying(
+      nextRefinementCost(site, map),
+      newArchaeology: archaeology.withDigSite(
+        id,
+        siteState.replacingMap(mapIndex, refined),
+      ),
+    );
+  }
+
+  /// The modifiers [site]'s excavated map gives while it is dug: its
+  /// refinements (`Archaeology.addProvidedStats`).
+  ModifierDataSet digSiteMapModifiers(DigSite site) {
+    final map = archaeology.digSite(site.id.localId).selectedMap;
+    if (map == null || map.refinements.isEmpty) {
+      return const ModifierDataSet([]);
+    }
+    return registries.cartography.refinementModifiers(map.refinements);
   }
 
   /// Chooses the map at [index] for excavating [site].
