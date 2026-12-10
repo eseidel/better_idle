@@ -125,7 +125,7 @@ void main() {
       test('a wave is 10,000 Armour & Weaponry per abyssal level', () {
         final state = waveTown();
         expect(state.abyssalWaveSize, 10000);
-        final fought = state.fightAbyssalWave();
+        final fought = state.fightAbyssalWave(random: Random(0));
         expect(fought.township.resourceAmount(armour), 15000);
         // 100 abyssal XP per point of the wave.
         expect(fought.skillState(Skill.town).abyssalXp, 1000000);
@@ -135,7 +135,10 @@ void main() {
         final weak = waveTown(armourWeaponry: 15000, health: 50);
         expect(weak.abyssalWaveDefence, 7500);
         expect(weak.abyssalWaveBlocker, 'Not enough Armour & Weaponry to win');
-        expect(weak.fightAbyssalWave, throwsStateError);
+        expect(
+          () => weak.fightAbyssalWave(random: Random(0)),
+          throwsStateError,
+        );
       });
 
       test('fortification raises the XP', () {
@@ -357,7 +360,9 @@ void main() {
         town().canBuildTownshipBuilding(plains, gatewayId),
         'Not enough AP (need 1000)',
       );
-      final built = town(ap: 5000).buildTownshipBuilding(plains, gatewayId);
+      final built = town(
+        ap: 5000,
+      ).buildTownshipBuilding(plains, gatewayId, random: Random(0));
       expect(built.currency(Currency.abyssalPieces), 4000);
       expect(built.township.totalBuildingCount(gatewayId), 1);
     });

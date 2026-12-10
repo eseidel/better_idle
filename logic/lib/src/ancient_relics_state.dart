@@ -6,6 +6,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier_names.dart';
+import 'package:logic/src/types/modifier_provider.dart' show ConditionContext;
 
 /// Finding Ancient Relics (Ancient Relics mode): by rolling on each
 /// completed action, and by reaching a set's unlock levels.
@@ -48,6 +49,34 @@ extension AncientRelicFinding on GlobalState {
       meetsRequirements: (requirement) => requirement.isMet(this),
       random: random,
     );
+  }
+
+  /// [rolls] rolls for Township's relics in [realm] at the Township level
+  /// (`Township.rollForAncientRelics` on each building built or repaired,
+  /// and on an abyssal wave), with the relics found added.
+  GlobalState rollTownshipRelics(
+    int rolls, {
+    required Random random,
+    Realm realm = Realm.melvor,
+  }) {
+    if (rolls <= 0 || !findsAncientRelics) return this;
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    var state = this;
+    for (var i = 0; i < rolls; i++) {
+      final relic = state.rollAncientRelic(
+        Skill.town,
+        realm,
+        level: state.skillState(Skill.town).skillLevel,
+        modifiers: modifiers,
+        random: random,
+      );
+      if (relic != null) {
+        state = state.copyWith(foundRelics: {...state.foundRelics, relic});
+      }
+    }
+    return state;
   }
 
   /// The relics handed over for [skill] levelling from [oldLevel] to

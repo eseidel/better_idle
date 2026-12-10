@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
 import 'package:test/test.dart';
@@ -75,7 +77,10 @@ void main() {
 
   test('repairing soul storage leaves the normal buildings worn', () {
     final state = town();
-    final repaired = state.repairTownshipStorage(TownshipStorage.soul);
+    final repaired = state.repairTownshipStorage(
+      TownshipStorage.soul,
+      random: Random(0),
+    );
     final biome = repaired.township.biomeState(plains);
     expect(biome.buildingState(weaponsmith).efficiency, 100);
     expect(biome.buildingState(gateway).efficiency, 50);
@@ -86,7 +91,10 @@ void main() {
     expect(repaired.township.resources[abyssalStone], 1000000 - stoneCost);
     expect(repaired.township.resources[wood], 1000000);
     expect(
-      () => repaired.repairTownshipStorage(TownshipStorage.soul),
+      () => repaired.repairTownshipStorage(
+        TownshipStorage.soul,
+        random: Random(0),
+      ),
       throwsStateError,
     );
   });

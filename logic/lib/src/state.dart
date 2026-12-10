@@ -4851,11 +4851,13 @@ class GlobalState {
   }
 
   /// Builds [count] copies of a Township building in a biome, paying for
-  /// each (Melvor: `buildBuilding` with `buildQty`).
+  /// each, and rolls once for Township's relics per copy (Melvor:
+  /// `buildBuilding` with `buildQty`).
   /// Throws StateError if validation fails.
   GlobalState buildTownshipBuilding(
     MelvorId biomeId,
     MelvorId buildingId, {
+    required Random random,
     int count = 1,
   }) {
     final error = canBuildTownshipBuilding(biomeId, buildingId, count: count);
@@ -4871,9 +4873,15 @@ class GlobalState {
         key: value * count,
     };
     final paid = _payTownshipCosts(costs);
-    return paid.copyWith(
-      township: paid.township.withBuildingsAdded(biomeId, buildingId, count),
-    );
+    return paid
+        .copyWith(
+          township: paid.township.withBuildingsAdded(
+            biomeId,
+            buildingId,
+            count,
+          ),
+        )
+        .rollTownshipRelics(count, random: random);
   }
 
   /// Takes [costs] from the player's GP and the town's resources.
@@ -5450,11 +5458,16 @@ class GlobalState {
   GlobalState clearWorship() => copyWith(township: township.clearWorship());
 
   /// Repairs a Township building in a biome, restoring efficiency to 100%,
-  /// for its [townshipRepairCosts]. An upgrade not yet built can be
-  /// repaired: its efficiency is that of the buildings under it.
+  /// for its [townshipRepairCosts], and rolls once for Township's relics
+  /// (Melvor: `repairBuilding`). An upgrade not yet built can be repaired:
+  /// its efficiency is that of the buildings under it.
   /// Throws StateError if the building doesn't need repair or the player
   /// can't afford it.
-  GlobalState repairTownshipBuilding(MelvorId biomeId, MelvorId buildingId) {
+  GlobalState repairTownshipBuilding(
+    MelvorId biomeId,
+    MelvorId buildingId, {
+    required Random random,
+  }) {
     final building = registries.township.buildingById(buildingId);
     if (building == null) throw StateError('Unknown building: $buildingId');
     if (!township.buildingNeedsRepair(biomeId, buildingId)) {
@@ -5463,9 +5476,14 @@ class GlobalState {
     final costs = townshipRepairCosts(biomeId, buildingId);
     if (costs.isEmpty) throw StateError('No ${building.name} to repair');
     final paid = _payTownshipCosts(costs);
-    return paid.copyWith(
-      township: paid.township.withRepairs(biomeId, (id) => id == buildingId),
-    );
+    return paid
+        .copyWith(
+          township: paid.township.withRepairs(
+            biomeId,
+            (id) => id == buildingId,
+          ),
+        )
+        .rollTownshipRelics(1, random: random);
   }
 
   /// Returns true if the player can afford the given costs
@@ -5498,57 +5516,77 @@ class GlobalState {
       canAffordTownshipCosts(totalTownshipRepairCosts);
 
   /// Repairs every building in [biomeId] for its
-  /// [townshipBiomeRepairCosts] (Melvor: `repairAllBuildingsInCurrentBiome`).
+  /// [townshipBiomeRepairCosts], rolling once for Township's relics per
+  /// building repaired (Melvor: `repairAllBuildingsInCurrentBiome`).
   /// Throws if none need repair or the player can't afford it.
-  GlobalState repairTownshipBiome(MelvorId biomeId) {
+  GlobalState repairTownshipBiome(MelvorId biomeId, {required Random random}) {
     if (!township.biomeNeedsRepair(biomeId)) {
       throw StateError('No buildings need repair');
     }
-    final paid = _payTownshipCosts(townshipBiomeRepairCosts(biomeId));
-    return paid.copyWith(
-      township: paid.township.withRepairs(biomeId, (_) => true),
+    return _repairTownshipBuildings(
+      townshipBiomeRepairCosts(biomeId),
+      (biome, _) => biome == biomeId,
+      random,
     );
   }
 
   /// Repairs all Township buildings across all biomes, restoring efficiency
-  /// to 100%. Throws if no buildings need repair or player can't afford costs.
-  GlobalState repairAllTownshipBuildings() {
+  /// to 100% and rolling once for Township's relics per building repaired
+  /// (Melvor: `repairAllBuildings`). Throws if no buildings need repair or
+  /// player can't afford costs.
+  GlobalState repairAllTownshipBuildings({required Random random}) {
     if (!township.hasAnyBuildingNeedingRepair) {
       throw StateError('No buildings need repair');
     }
     return _repairTownshipBuildings(
       totalTownshipRepairCosts,
       (biomeId, buildingId) => true,
+      random,
     );
   }
 
   /// Repairs every building whose costs are all in [storage] (or
   /// currencies) for its [townshipStorageRepairCosts], so the town can mend
   /// its abyssal buildings from soul storage without the base ones' costs
-  /// (Melvor: `repairAllBuildingsFromStorageType`). Throws if none need
-  /// repair or the player can't afford it.
-  GlobalState repairTownshipStorage(TownshipStorage storage) {
+  /// (Melvor: `repairAllBuildingsFromStorageType`), rolling once for
+  /// Township's relics per building repaired. Throws if none need repair or
+  /// the player can't afford it.
+  GlobalState repairTownshipStorage(
+    TownshipStorage storage, {
+    required Random random,
+  }) {
     final costs = townshipStorageRepairCosts(storage);
     if (costs.isEmpty) throw StateError('No buildings need repair');
     return _repairTownshipBuildings(
       costs,
       (biomeId, buildingId) =>
           township.repairsFromStorage(biomeId, buildingId, storage),
+      random,
     );
   }
 
-  /// Pays [costs] and restores the buildings [repair] picks to full
-  /// efficiency in every biome.
+  /// Pays [costs], restores the buildings [repair] picks to full efficiency
+  /// in every biome, and rolls once for Township's relics per building that
+  /// was below it (Melvor: `setBuildingEfficiency` returning `wasRepaired`).
   GlobalState _repairTownshipBuildings(
     Map<MelvorId, int> costs,
     bool Function(MelvorId biomeId, MelvorId buildingId) repair,
+    Random random,
   ) {
     final paid = _payTownshipCosts(costs);
     var repaired = paid.township;
-    for (final biomeId in paid.township.biomes.keys) {
+    var count = 0;
+    for (final MapEntry(key: biomeId, value: biome)
+        in paid.township.biomes.entries) {
+      for (final MapEntry(key: id, value: building)
+          in biome.buildings.entries) {
+        if (building.efficiency < 100 && repair(biomeId, id)) count++;
+      }
       repaired = repaired.withRepairs(biomeId, (id) => repair(biomeId, id));
     }
-    return paid.copyWith(township: repaired);
+    return paid
+        .copyWith(township: repaired)
+        .rollTownshipRelics(count, random: random);
   }
 
   /// Equips food from the inventory to an equipment slot.
