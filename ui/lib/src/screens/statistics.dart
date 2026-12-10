@@ -5,6 +5,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -219,12 +220,16 @@ class _StatisticsPageState extends State<StatisticsPage> {
               converter: (store) =>
                   _StatLines(statLinesFor(store.state, _selected)),
               distinct: true,
-              builder: (context, viewModel) => ListView(
-                children: [
-                  _SectionHeader(title: _categoryLabel(_selected)),
-                  for (final line in viewModel.lines)
-                    _StatRow(label: line.label, value: line.value),
-                ],
+              builder: (context, viewModel) => RememberedScroll(
+                preferenceKey: 'statisticsScroll.${_selected.name}',
+                builder: (context, controller) => ListView(
+                  controller: controller,
+                  children: [
+                    _SectionHeader(title: _categoryLabel(_selected)),
+                    for (final line in viewModel.lines)
+                      _StatRow(label: line.label, value: line.value),
+                  ],
+                ),
               ),
             ),
           ),

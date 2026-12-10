@@ -5,6 +5,7 @@ import 'package:ui/src/widgets/categorized_action_list.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -23,12 +24,15 @@ class CartographyPage extends StatefulWidget {
 const _paperMaking = 'Paper Making';
 
 class _CartographyPageState extends State<CartographyPage> {
-  final Set<MelvorId> _collapsed = {};
-  final ScrollController _scrollController = ScrollController();
+  final _collapsed = CollapsedSections(preferenceKey: 'cartographyCollapsed');
+  final _scrollController = RememberedScrollController(
+    preferenceKey: 'cartographyScroll',
+  );
 
   @override
   void dispose() {
     _scrollController.dispose();
+    _collapsed.dispose();
     super.dispose();
   }
 
@@ -74,7 +78,7 @@ class _CartographyPageState extends State<CartographyPage> {
                   CategorizedActionList<String, PaperRecipe>(
                     actionsByCategory: {_paperMaking: recipes},
                     selectedAction: selected,
-                    collapsedCategories: _collapsed,
+                    collapsed: _collapsed,
                     skill: skill,
                     skillLevel: skillState.skillLevel,
                     onSelect: (recipe) {
@@ -90,11 +94,6 @@ class _CartographyPageState extends State<CartographyPage> {
                         curve: Curves.easeOut,
                       );
                     },
-                    onToggleCategory: (_) => setState(() {
-                      if (!_collapsed.remove(_paperMakingId)) {
-                        _collapsed.add(_paperMakingId);
-                      }
-                    }),
                     categoryId: (_) => _paperMakingId,
                     categoryName: (name) => name,
                     categoryMedia: (_) => paperMedia,

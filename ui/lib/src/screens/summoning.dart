@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/shard_purchase_dialog.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -165,18 +166,22 @@ class _MarksTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: actions.map((action) {
-          return _MarkCard(
-            action: action,
-            skillLevel: skillLevel,
-            onCreateTablets: () => onCreateTablets(action),
-          );
-        }).toList(),
+    return RememberedScroll(
+      preferenceKey: 'summoningMarksScroll',
+      builder: (context, controller) => SingleChildScrollView(
+        controller: controller,
+        padding: const EdgeInsets.all(16),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: actions.map((action) {
+            return _MarkCard(
+              action: action,
+              skillLevel: skillLevel,
+              onCreateTablets: () => onCreateTablets(action),
+            );
+          }).toList(),
+        ),
       ),
     );
   }
@@ -570,25 +575,29 @@ class _TabletsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          _SummoningActionDisplay(
-            action: selectedAction,
-            skillLevel: skillLevel,
-            onStart: () {
-              context.dispatch(ToggleActionAction(action: selectedAction));
-            },
-          ),
-          const SizedBox(height: 24),
-          _ActionList(
-            actions: actions,
-            selectedAction: selectedAction,
-            skillLevel: skillLevel,
-            onSelect: onSelectAction,
-          ),
-        ],
+    return RememberedScroll(
+      preferenceKey: 'summoningTabletsScroll',
+      builder: (context, controller) => SingleChildScrollView(
+        controller: controller,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            _SummoningActionDisplay(
+              action: selectedAction,
+              skillLevel: skillLevel,
+              onStart: () {
+                context.dispatch(ToggleActionAction(action: selectedAction));
+              },
+            ),
+            const SizedBox(height: 24),
+            _ActionList(
+              actions: actions,
+              selectedAction: selectedAction,
+              skillLevel: skillLevel,
+              onSelect: onSelectAction,
+            ),
+          ],
+        ),
       ),
     );
   }

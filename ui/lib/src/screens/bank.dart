@@ -14,6 +14,7 @@ import 'package:ui/src/widgets/navigation_drawer.dart';
 import 'package:ui/src/widgets/open_result_dialog.dart';
 import 'package:ui/src/widgets/openable_contents_dialog.dart';
 import 'package:ui/src/widgets/readable_dialog.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -292,13 +293,20 @@ class _BankPageState extends State<BankPage> {
           ),
         if (!_isSelectionMode && _searchQuery.isEmpty) const _BankTabBar(),
         Expanded(
-          child: ItemGrid(
-            stacks: filteredStacks,
-            lockedItems: tabs.lockedItems,
-            onItemTap: _onItemTap,
-            onItemDoubleTap: _onItemDoubleTap,
-            onItemLongPress: _onItemLongPress,
-            selectedItems: _isSelectionMode ? _selectedItems : null,
+          // Each bank tab keeps its own place; search results start at the top.
+          child: RememberedScroll(
+            preferenceKey: _searchQuery.isEmpty
+                ? 'bankScroll.${tabs.selectedTab}'
+                : 'bankSearchScroll',
+            builder: (context, controller) => ItemGrid(
+              controller: controller,
+              stacks: filteredStacks,
+              lockedItems: tabs.lockedItems,
+              onItemTap: _onItemTap,
+              onItemDoubleTap: _onItemDoubleTap,
+              onItemLongPress: _onItemLongPress,
+              selectedItems: _isSelectionMode ? _selectedItems : null,
+            ),
           ),
         ),
       ],
@@ -384,8 +392,11 @@ class ItemGrid extends StatelessWidget {
     this.onItemLongPress,
     this.selectedItems,
     this.lockedItems = const {},
+    this.controller,
     super.key,
   });
+
+  final ScrollController? controller;
 
   final Set<MelvorId> lockedItems;
   final List<ItemStack> stacks;
@@ -401,6 +412,7 @@ class ItemGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
+      controller: controller,
       padding: const EdgeInsets.all(12),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: _cellWidth,

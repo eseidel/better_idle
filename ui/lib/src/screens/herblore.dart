@@ -6,6 +6,7 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -19,12 +20,15 @@ class HerblorePage extends StatefulWidget {
 }
 
 class _HerblorePageState extends State<HerblorePage> {
-  final Set<MelvorId> _collapsedCategories = {};
-  final ScrollController _scrollController = ScrollController();
+  final _collapsed = CollapsedSections(preferenceKey: 'herbloreCollapsed');
+  final _scrollController = RememberedScrollController(
+    preferenceKey: 'herbloreScroll',
+  );
 
   @override
   void dispose() {
     _scrollController.dispose();
+    _collapsed.dispose();
     super.dispose();
   }
 
@@ -86,7 +90,7 @@ class _HerblorePageState extends State<HerblorePage> {
                   CategorizedActionList<HerbloreCategory, HerbloreAction>(
                     actionsByCategory: actionsByCategory,
                     selectedAction: selectedAction,
-                    collapsedCategories: _collapsedCategories,
+                    collapsed: _collapsed,
                     skill: skill,
                     skillLevel: skillLevel,
                     title: 'Available Potions',
@@ -102,15 +106,6 @@ class _HerblorePageState extends State<HerblorePage> {
                         duration: const Duration(milliseconds: 300),
                         curve: Curves.easeOut,
                       );
-                    },
-                    onToggleCategory: (category) {
-                      setState(() {
-                        if (_collapsedCategories.contains(category.id)) {
-                          _collapsedCategories.remove(category.id);
-                        } else {
-                          _collapsedCategories.add(category.id);
-                        }
-                      });
                     },
                     categoryId: (c) => c.id,
                     categoryName: (c) => c.name,

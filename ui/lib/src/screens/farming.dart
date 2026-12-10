@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/shard_purchase_dialog.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -43,14 +44,18 @@ class FarmingPage extends StatelessWidget {
           const MasteryPoolProgress(skill: skill),
           _CompostIndicators(registries: registries),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final entry in plotsByCategory.entries)
-                    _CategorySection(category: entry.key, plots: entry.value),
-                ],
+            child: RememberedScroll(
+              preferenceKey: 'farmingScroll',
+              builder: (context, controller) => SingleChildScrollView(
+                controller: controller,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final entry in plotsByCategory.entries)
+                      _CategorySection(category: entry.key, plots: entry.value),
+                  ],
+                ),
               ),
             ),
           ),
