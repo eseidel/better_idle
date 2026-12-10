@@ -1,0 +1,677 @@
+/// Runs combat effects: applies them, raises combat events to their
+/// behaviors, fires their timers, and freezes the result back into a
+/// [CombatEffectsState].
+///
+/// The rules come from Melvor's `character.js` (`applyCombatEffect`,
+/// `processEffectApplicator`, `removeCombatEffect`) and `combatEffects.js`
+/// (`ActiveCombatEffect`, the behavior classes). See
+/// `logic/doc/combat_effects.md`.
+library;
+
+import 'dart:math';
+
+import 'package:logic/src/combat_effects/effects_state.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
+import 'package:logic/src/data/combat_effects/expression.dart';
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/tick.dart';
+import 'package:logic/src/types/conditional_modifier.dart';
+
+/// Melvor stores hitpoints and damage at 10x the displayed level values.
+const int _numberMultiplier = 10;
+
+/// What the engine needs to read about a combatant. Built by the combat
+/// loop from player or monster stats; values are fixed for one battle.
+abstract interface class CombatantView {
+  /// Maximum hitpoints.
+  int get maxHitpoints;
+
+  /// Whether the combatant is a boss monster.
+  bool get isBoss;
+
+  /// Total of modifier [name], counting entries scoped to any of
+  /// [effectGroups] (for `effectImmunity` and `effectIgnoreChance`).
+  num modifier(String name, {Set<MelvorId> effectGroups = const {}});
+
+  /// A combat stat by Melvor's name: `maxHit`, `minHit`, `accuracy`,
+  /// `maxHitpoints`, `attackInterval`, `damageReduction`, `evasion.melee`,
+  /// ... Unknown names read as 0.
+  num stat(String name);
+
+  /// A combat level by Melvor's skill name (`Hitpoints`, `Magic`, ...).
+  num level(String skill);
+
+  /// Percent of the opponent's damage this combatant resists.
+  num get resistance;
+
+  /// Applies this combatant's outgoing damage modifiers to [damage]
+  /// (Character.applyDamageModifiers).
+  num applyDamageModifiers(num damage);
+
+  /// Whether this combatant is immune to everything its opponent does
+  /// (attack-type immunity), which also blocks the opponent's effects.
+  bool get isImmuneToOpponent;
+}
+
+/// Where an application came from, carried into the new effect.
+typedef EffectSource = ({
+  EffectSourceKind kind,
+  num damageDealt,
+  num damageTaken,
+});
+
+/// A source with no damage attached.
+const EffectSource otherSource = (
+  kind: EffectSourceKind.other,
+  damageDealt: 0,
+  damageTaken: 0,
+);
+
+/// A mutable working copy of both combatants' effects for one combat event.
+///
+/// Create one, drive it with [raise], [applyEffect], [processApplicators]
+/// and [advanceTimers], then read [hp], [wasInterrupted] and [state].
+/// Behaviors run synchronously and may trigger more behaviors, as in
+/// Melvor. A dispatch runs to completion on a snapshot of the handlers, so
+/// a behavior removing its own effect does not stop later behaviors for the
+/// same event (Melvor's `mitt` emitter copies its handler list too).
+class EffectBattle {
+  EffectBattle({
+    required this.registry,
+    required this.random,
+    required CombatEffectsState state,
+    required CombatantView player,
+    required CombatantView monster,
+    required int playerHp,
+    required int monsterHp,
+    bool Function(ModifierCondition condition)? conditionHolds,
+  }) : _initial = state,
+       _views = [player, monster],
+       _hp = [playerHp, monsterHp],
+       _conditionHolds = conditionHolds ?? ((_) => false) {
+    for (final side in CombatSide.values) {
+      _live[side.index] = [
+        for (final active in state[side].effects)
+          _LiveEffect.fromState(registry.effect(active.effectId), side, active),
+      ];
+    }
+  }
+
+  final CombatEffectRegistry registry;
+  final Random random;
+  final CombatEffectsState _initial;
+  final List<CombatantView> _views;
+  final List<int> _hp;
+  final bool Function(ModifierCondition condition) _conditionHolds;
+  final List<List<_LiveEffect>> _live = [[], []];
+  final List<bool> _interrupted = [false, false];
+  final List<bool> _modifiersChanged = [false, false];
+  final List<bool> _changed = [false, false];
+
+  /// Current hitpoints of [side].
+  int hp(CombatSide side) => _hp[side.index];
+
+  /// Whether an effect interrupted [side]'s turn (its attack timer should
+  /// restart).
+  bool wasInterrupted(CombatSide side) => _interrupted[side.index];
+
+  /// Whether [side]'s effect modifiers may have changed, so stats derived
+  /// from them need recomputing.
+  bool modifiersChanged(CombatSide side) => _modifiersChanged[side.index];
+
+  /// The view of [side].
+  CombatantView view(CombatSide side) => _views[side.index];
+
+  /// Effect groups active on [side].
+  Set<MelvorId> activeGroups(CombatSide side) => {
+    for (final effect in _live[side.index]) ...effect.def.effectGroups,
+  };
+
+  /// The effects as they stand now. Unchanged sides keep their original
+  /// instance so memoized contributions stay valid.
+  CombatEffectsState get state {
+    CombatantEffects side(CombatSide side) => _changed[side.index]
+        ? CombatantEffects([
+            for (final effect in _live[side.index]) effect.freeze(),
+          ])
+        : _initial[side];
+    final player = side(CombatSide.player);
+    final monster = side(CombatSide.monster);
+    if (identical(player, _initial.player) &&
+        identical(monster, _initial.monster)) {
+      return _initial;
+    }
+    return CombatEffectsState(player: player, monster: monster);
+  }
+
+  /// Moves every timer [ticks] closer, firing those that reach zero:
+  /// the player's first, each side in application order.
+  void advanceTimers(Tick ticks) {
+    if (ticks <= 0) return;
+    final due = <(_LiveEffect, String)>[];
+    for (final side in CombatSide.values) {
+      for (final effect in _live[side.index]) {
+        if (effect.timers.isEmpty) continue;
+        _changed[side.index] = true;
+        for (final name in effect.timers.keys.toList()) {
+          final left = effect.timers[name]! - ticks;
+          effect.timers[name] = left;
+          if (left <= 0) due.add((effect, name));
+        }
+      }
+    }
+    for (final (effect, name) in due) {
+      if (effect.removed || (effect.timers[name] ?? 1) > 0) continue;
+      effect.timers.remove(name);
+      _dispatch(effect, EffectEvent.timerFired, name: name);
+    }
+  }
+
+  /// Raises a combat [event] that happened to [side]: its effects' matching
+  /// behaviors run. [EffectEvent.endOfTurn] also runs the opponent's
+  /// effects that count the holder's target's turns.
+  void raise(CombatSide side, EffectEvent event) {
+    for (final effect in [..._live[side.index]]) {
+      _dispatch(effect, event);
+    }
+    if (event == EffectEvent.endOfTurn) {
+      for (final effect in [..._live[side.opponent.index]]) {
+        _dispatch(effect, EffectEvent.targetEndOfTurn);
+      }
+    }
+  }
+
+  /// The player's equipment changed; [isEquipped] says whether an item is
+  /// now worn. Matching `EquipmentChanged` behaviors run on both sides.
+  void equipmentChanged(bool Function(MelvorId item) isEquipped) {
+    bool matches(EffectTrigger trigger) =>
+        trigger.isEquipped.every(isEquipped) &&
+        !trigger.isNotEquipped.any(isEquipped);
+    for (final side in CombatSide.values) {
+      for (final effect in [..._live[side.index]]) {
+        _dispatch(effect, EffectEvent.equipmentChanged, matches: matches);
+      }
+    }
+  }
+
+  /// Ends the fight: `EndOfFight` behaviors run on both sides.
+  void endFight() {
+    raise(CombatSide.player, EffectEvent.endOfFight);
+    raise(CombatSide.monster, EffectEvent.endOfFight);
+  }
+
+  /// Tries each of [applicators] as [by] (processEffectApplicator), with
+  /// chances scaled by [chanceMultiplier].
+  void processApplicators(
+    CombatSide by,
+    Iterable<EffectApplicator> applicators, {
+    EffectSource source = otherSource,
+    num chanceMultiplier = 1,
+  }) {
+    for (final applicator in applicators) {
+      processApplicator(
+        by,
+        applicator,
+        source: source,
+        chanceMultiplier: chanceMultiplier,
+      );
+    }
+  }
+
+  /// Tries one applicator as [by].
+  void processApplicator(
+    CombatSide by,
+    EffectApplicator applicator, {
+    EffectSource source = otherSource,
+    num chanceMultiplier = 1,
+  }) {
+    final condition = applicator.condition;
+    final chance = condition == null || _conditionHolds(condition)
+        ? applicator.chance * chanceMultiplier
+        : 0;
+    if (chance < 100 && !_rollPercent(chance)) return;
+    final selection = switch (applicator.selection) {
+      final SingleEffect single => single,
+      EffectTableRoll(:final tableId) => _rollTable(registry.table(tableId)),
+    };
+    final effect = registry.effect(selection.effectId);
+    final target = applicator.targetOverride ?? effect.target;
+    final to = target == EffectTarget.self ? by : by.opponent;
+    // Effects aimed at an immune opponent do not land.
+    if (to != by && view(to).isImmuneToOpponent) return;
+    applyEffect(
+      effect,
+      to: to,
+      by: by,
+      source: source,
+      initialParams: selection.initialParams,
+    );
+  }
+
+  /// Applies [effect] to [to] (Character.applyCombatEffect).
+  void applyEffect(
+    CombatEffect effect, {
+    required CombatSide to,
+    required CombatSide by,
+    EffectSource source = otherSource,
+    Map<String, num> initialParams = const {},
+  }) {
+    final ignoreChance = _ignoreChance(to, effect);
+    if (ignoreChance >= 100 || _rollPercent(ignoreChance)) return;
+    final applicatorParams = {...effect.parameters, ...initialParams};
+    final existing = _find(to, effect.id);
+    if (existing != null) {
+      _dispatch(
+        existing,
+        EffectEvent.effectReapplied,
+        applicatorParams: applicatorParams,
+      );
+      return;
+    }
+    final active = activeGroups(to);
+    if (effect.exclusiveGroups.any(active.contains)) return;
+    final live = _LiveEffect(
+      def: effect,
+      holder: to,
+      source: by,
+      sourceKind: source.kind,
+      damageDealt: source.damageDealt,
+      damageTaken: source.damageTaken,
+      parameters: applicatorParams,
+    );
+    _live[to.index].add(live);
+    _changed[to.index] = true;
+    _modifiersChanged[to.index] = true;
+    _dispatch(
+      live,
+      EffectEvent.effectApplied,
+      applicatorParams: applicatorParams,
+    );
+  }
+
+  /// Removes the effect [effectId] from [side], if active.
+  void removeEffect(CombatSide side, MelvorId effectId) {
+    final effect = _find(side, effectId);
+    if (effect != null) _remove(effect);
+  }
+
+  /// Removes every effect from [side] (on death).
+  void removeAll(CombatSide side) {
+    [..._live[side.index]].forEach(_remove);
+  }
+
+  /// The active effect [effectId] on [side]'s current value of parameter
+  /// [name], or null if the effect is not active. Special attacks that
+  /// consume an effect read its stacks this way.
+  num? parameterOf(CombatSide side, MelvorId effectId, String name) =>
+      _find(side, effectId)?.parameters[name];
+
+  /// Rolls the sum of [damage] terms, read from [attacker] and its opponent
+  /// (attacks.js `damageReducer`).
+  num rollDamage(
+    List<DamageRoll> damage, {
+    required CombatSide attacker,
+    num damageDealt = 0,
+    num damageTaken = 0,
+  }) {
+    num total = 0;
+    for (final term in damage) {
+      final character = term.character == DamageRollCharacter.attacker
+          ? attacker
+          : attacker.opponent;
+      final max = _rollValue(
+        character,
+        term.maxRoll,
+        term.maxPercent,
+        damageDealt,
+        damageTaken,
+      );
+      if (term.roll) {
+        final minRoll = term.minRoll;
+        final min = minRoll == null
+            ? 0
+            : _rollValue(
+                character,
+                minRoll,
+                term.minPercent,
+                damageDealt,
+                damageTaken,
+              );
+        total += _rollInteger(min.floor(), max.floor());
+      } else {
+        total += max;
+      }
+    }
+    return total;
+  }
+
+  // --- Internals ---------------------------------------------------------
+
+  _LiveEffect? _find(CombatSide side, MelvorId effectId) {
+    for (final effect in _live[side.index]) {
+      if (effect.def.id == effectId) return effect;
+    }
+    return null;
+  }
+
+  void _remove(_LiveEffect effect) {
+    if (effect.removed) return;
+    effect.removed = true;
+    _live[effect.holder.index].remove(effect);
+    _changed[effect.holder.index] = true;
+    _modifiersChanged[effect.holder.index] = true;
+    _dispatch(effect, EffectEvent.effectRemoved);
+  }
+
+  num _ignoreChance(CombatSide side, CombatEffect effect) {
+    final holder = view(side);
+    final groups = effect.effectGroups;
+    if (holder.modifier('effectImmunity', effectGroups: groups) > 0) {
+      return 100;
+    }
+    return holder.modifier('effectIgnoreChance', effectGroups: groups);
+  }
+
+  bool _rollPercent(num chance) => random.nextDouble() * 100 < chance;
+
+  int _rollInteger(int min, int max) =>
+      max <= min ? min : min + random.nextInt(max - min + 1);
+
+  SingleEffect _rollTable(CombatEffectTable table) {
+    var roll = random.nextInt(table.totalWeight);
+    for (final row in table.rows) {
+      roll -= row.weight;
+      if (roll < 0) return row.effect;
+    }
+    return table.rows.last.effect;
+  }
+
+  /// Runs [effect]'s behaviors triggered by [event] (and [name], for
+  /// named events).
+  void _dispatch(
+    _LiveEffect effect,
+    EffectEvent event, {
+    String? name,
+    Map<String, num>? applicatorParams,
+    bool Function(EffectTrigger trigger)? matches,
+  }) {
+    final scope = _Scope(this, effect, applicatorParams);
+    for (final behavior in effect.def.behaviors) {
+      for (final trigger in behavior.triggers) {
+        if (trigger.event != event || trigger.name != name) continue;
+        final condition = trigger.condition;
+        if (condition != null && !condition.holds(scope)) continue;
+        if (matches != null && !matches(trigger)) continue;
+        final chance = behavior.chance;
+        if (chance != null && !_rollPercent(chance.evaluate(scope))) continue;
+        _execute(effect, behavior, scope);
+      }
+    }
+  }
+
+  void _execute(_LiveEffect effect, EffectBehavior behavior, _Scope scope) {
+    final holder = effect.holder;
+    switch (behavior) {
+      case InterruptTurn():
+        _interrupted[holder.index] = true;
+      case ProcessApplicator(:final applicator):
+        processApplicator(
+          holder,
+          applicator,
+          source: (
+            kind: EffectSourceKind.effect,
+            damageDealt: 0,
+            damageTaken: 0,
+          ),
+        );
+      case RemoveEffect():
+        _remove(effect);
+      case ModifyStats(:final statGroup, :final value):
+        _setStats(effect, statGroup, value.evaluate(scope));
+      case ModifyParameter(:final parameter, :final value):
+        _setParameter(effect, parameter, value.evaluate(scope));
+      case DamageCharacter(:final value, :final damageType):
+        _damage(effect, value.evaluate(scope), damageType);
+      case HealCharacter(:final value):
+        _heal(holder, value.evaluate(scope));
+      case StartTimer(:final timer, :final intervalMs):
+        effect.timers[timer] = effectIntervalTicks(intervalMs.evaluate(scope));
+        _changed[holder.index] = true;
+      case StopTimer(:final timer):
+        effect.timers.remove(timer);
+        _changed[holder.index] = true;
+      // Barrier (Into the Abyss) and unholy prayers / corruption are not
+      // modeled; nobody has barrier, so barrier damage and healing do
+      // nothing.
+      case DamageBarrier() || HealBarrier() || UnsupportedBehavior():
+        break;
+    }
+  }
+
+  void _setParameter(_LiveEffect effect, String name, num value) {
+    if (effect.parameters[name] == value) return;
+    effect.parameters[name] = value;
+    _changed[effect.holder.index] = true;
+    _dispatch(effect, EffectEvent.parameterChanged, name: name);
+  }
+
+  void _setStats(_LiveEffect effect, String name, num value) {
+    if ((effect.statGroups[name] ?? 0) == value) return;
+    effect.statGroups[name] = value;
+    _changed[effect.holder.index] = true;
+    _modifiersChanged[effect.holder.index] = true;
+    _dispatch(effect, EffectEvent.statsChanged, name: name);
+  }
+
+  void _damage(_LiveEffect effect, num value, String? damageType) {
+    final holder = effect.holder;
+    var damage = min(value, _hp[holder.index]);
+    if (damageType != null) {
+      // DoT lifesteal heals whoever applied the effect.
+      final source = effect.source;
+      final lifesteal = view(source).modifier(_lifestealModifier(damageType));
+      final healing = (lifesteal * damage / 100).floor();
+      if (healing > 0) _heal(source, healing);
+    }
+    if (damageType == 'Burn') {
+      // Character.damage: the opponent's maxHPBurnDamage adds a share of
+      // the holder's max hitpoints.
+      final bonus = view(holder.opponent).modifier('maxHPBurnDamage');
+      if (bonus > 0) {
+        damage += (view(holder).maxHitpoints * bonus / 100 / 10).floor();
+      }
+    }
+    final amount = damage.floor();
+    if (amount > 0) _hp[holder.index] -= amount;
+  }
+
+  void _heal(CombatSide side, num amount) {
+    final room = view(side).maxHitpoints - _hp[side.index];
+    final healing = min(amount.floor(), room);
+    if (healing > 0) _hp[side.index] += healing;
+  }
+
+  /// combatEffects.js `ActiveCombatEffect.getDamage`.
+  num _groupDamage(_LiveEffect effect, EffectDamageGroup group) {
+    final source = effect.source;
+    final holder = effect.holder;
+    var damage = rollDamage(
+      group.damage,
+      attacker: source,
+      damageDealt: effect.damageDealt,
+      damageTaken: effect.damageTaken,
+    );
+    final dotType = group.dotType;
+    if (dotType == 'Bleed' || dotType == 'BarrierBleed') {
+      damage +=
+          _numberMultiplier * view(source).modifier('flatTotalBleedDamage');
+    }
+    if (group.applyDamageModifiers) {
+      damage = view(source).applyDamageModifiers(damage);
+    }
+    if (dotType != null) {
+      damage *= 1 + _dotDamageTaken(holder, dotType) / 100;
+    }
+    final cap = group.damageCap;
+    if (cap != null) damage = min(_numberMultiplier * cap, damage);
+    if (group.applyResistance) {
+      damage *= 1 - view(holder).resistance / 100;
+    }
+    return damage;
+  }
+
+  /// Character.getDotDamageModifier.
+  num _dotDamageTaken(CombatSide side, String dotType) {
+    final holder = view(side);
+    final base = dotType.replaceFirst('Barrier', '');
+    final typed = '${base[0].toLowerCase()}${base.substring(1)}DOTDamageTaken';
+    return holder.modifier('dotDamageTaken') + holder.modifier(typed);
+  }
+
+  /// ModifierTable.getDOTLifesteal.
+  static String _lifestealModifier(String dotType) {
+    final base = dotType == 'DeadlyPoison' ? 'Poison' : dotType;
+    return '${base[0].toLowerCase()}${base.substring(1)}Lifesteal';
+  }
+
+  /// attacks.js `getDamageRoll`, for the roll types effects use. Types only
+  /// special attacks use are filled in with them (A3) and read 0 until then.
+  num _rollValue(
+    CombatSide side,
+    DamageRollType type,
+    num percent,
+    num damageDealt,
+    num damageTaken,
+  ) {
+    final character = view(side);
+    num scaled(num value) => value * percent / 100;
+    bool has(MelvorId group) => _live[side.index].any(
+      (effect) => effect.def.effectGroups.contains(group),
+    );
+    return switch (type) {
+      DamageRollType.currentHP => scaled(_hp[side.index]),
+      DamageRollType.currentHPCapped200 => scaled(
+        min(_hp[side.index], 200 * _numberMultiplier),
+      ),
+      DamageRollType.maxHP ||
+      DamageRollType.baseMaxHP => scaled(character.maxHitpoints),
+      DamageRollType.damageDealt => scaled(damageDealt),
+      DamageRollType.damageTaken => scaled(damageTaken),
+      DamageRollType.maxHit => scaled(character.stat('maxHit')),
+      DamageRollType.minHit => scaled(character.stat('minHit')),
+      DamageRollType.fixed => percent * _numberMultiplier,
+      DamageRollType.magicScaling => scaled(
+        (character.level('Magic') + 1) * _numberMultiplier,
+      ),
+      DamageRollType.one => 1,
+      DamageRollType.poisoned =>
+        has(const MelvorId('melvorD:PoisonDOT'))
+            ? _numberMultiplier * percent
+            : 0,
+      DamageRollType.bleeding =>
+        has(const MelvorId('melvorD:BleedDOT'))
+            ? _numberMultiplier * percent
+            : 0,
+      _ => 0,
+    };
+  }
+}
+
+/// A mutable working copy of one [ActiveEffect].
+class _LiveEffect {
+  _LiveEffect({
+    required this.def,
+    required this.holder,
+    required this.source,
+    required this.sourceKind,
+    required this.damageDealt,
+    required this.damageTaken,
+    required Map<String, num> parameters,
+  }) : parameters = {...parameters},
+       statGroups = {},
+       timers = {};
+
+  _LiveEffect.fromState(this.def, this.holder, ActiveEffect active)
+    : source = active.source,
+      sourceKind = active.sourceKind,
+      damageDealt = active.damageDealt,
+      damageTaken = active.damageTaken,
+      parameters = {...active.parameters},
+      statGroups = {...active.statGroups},
+      timers = {...active.timers};
+
+  final CombatEffect def;
+  final CombatSide holder;
+  final CombatSide source;
+  final EffectSourceKind sourceKind;
+  final num damageDealt;
+  final num damageTaken;
+  final Map<String, num> parameters;
+  final Map<String, num> statGroups;
+  final Map<String, Tick> timers;
+  bool removed = false;
+
+  ActiveEffect freeze() => ActiveEffect(
+    effectId: def.id,
+    source: source,
+    sourceKind: sourceKind,
+    damageDealt: damageDealt,
+    damageTaken: damageTaken,
+    parameters: Map.unmodifiable(parameters),
+    statGroups: Map.unmodifiable({
+      for (final MapEntry(:key, :value) in statGroups.entries)
+        if (value != 0) key: value,
+    }),
+    timers: Map.unmodifiable(timers),
+  );
+}
+
+/// Evaluates an effect's expressions against the battle.
+class _Scope implements EffectScope {
+  _Scope(this.battle, this.effect, this.applicatorParams);
+
+  final EffectBattle battle;
+  final _LiveEffect effect;
+  final Map<String, num>? applicatorParams;
+
+  @override
+  double nextDouble() => battle.random.nextDouble();
+
+  @override
+  num read(EffectRef ref) {
+    return switch (ref) {
+      ParameterRef(:final name) => effect.parameters[name] ?? 0,
+      StatGroupRef(:final name) => effect.statGroups[name] ?? 0,
+      ApplicatorParameterRef(:final name) => applicatorParams?[name] ?? 0,
+      DamageGroupRef(:final name) => battle._groupDamage(
+        effect,
+        effect.def.damageGroups[name]!,
+      ),
+      IgnoreChanceRef() => battle._ignoreChance(effect.holder, effect.def),
+      CharacterRef(:final character, :final property, :final key) => _character(
+        character,
+        property,
+        key,
+      ),
+    };
+  }
+
+  num _character(EffectCharacter who, CharacterProperty property, String? key) {
+    final side = switch (who) {
+      EffectCharacter.self => effect.holder,
+      EffectCharacter.target => effect.holder.opponent,
+      EffectCharacter.source => effect.source,
+    };
+    final view = battle.view(side);
+    return switch (property) {
+      CharacterProperty.hitpoints => battle.hp(side),
+      CharacterProperty.isBoss => view.isBoss ? 1 : 0,
+      CharacterProperty.modifier => view.modifier(key!),
+      CharacterProperty.stat => view.stat(key!),
+      CharacterProperty.level => view.level(key!),
+      // Abyssal levels and equipment-stat reads come with the expansions.
+      CharacterProperty.abyssalLevel || CharacterProperty.equipStat => 0,
+    };
+  }
+}
