@@ -60,6 +60,69 @@ void main() {
     });
   });
 
+  group('CombatCalculator.reflectDamage', () {
+    // Melvor: the reflect step of Character.attack (character.js).
+    int reflect(
+      Map<String, num> modifiers, {
+      int damageTaken = 100,
+      CombatTriangleModifiers triangle = CombatTriangleModifiers.neutral,
+      num damageDealtPercent = 0,
+      double resistance = 0,
+      int enemyHp = 10000,
+      Random? random,
+    }) => CombatCalculator.reflectDamage(
+      StubModifierProvider(modifiers),
+      damageTaken: damageTaken,
+      triangle: triangle,
+      damageDealtPercent: damageDealtPercent,
+      resistance: resistance,
+      enemyHp: enemyHp,
+      random: random ?? Random(0),
+    );
+
+    test('reflectDamage is a percent of the damage taken', () {
+      expect(reflect({'reflectDamage': 25}, damageTaken: 80), 20);
+    });
+
+    test('flatReflectDamage is in displayed HP, so times 10', () {
+      expect(reflect({'flatReflectDamage': 3}), 30);
+    });
+
+    test('rolledReflectDamage rolls 0 to 10 times the value', () {
+      final rolls = {
+        for (var seed = 0; seed < 300; seed++)
+          reflect({'rolledReflectDamage': 2}, random: Random(seed)),
+      };
+      expect(rolls, containsAll(<int>[0, 20]));
+      expect(rolls.every((r) => r >= 0 && r <= 20), isTrue);
+    });
+
+    test('applies damage modifiers, then resistance, then floors', () {
+      // 30 * 1.1 (triangle) * 1.5 (damage dealt) * 0.8 = 39.6
+      expect(
+        reflect(
+          {'flatReflectDamage': 3},
+          triangle: const CombatTriangleModifiers(
+            damageModifier: 1.1,
+            damageReductionModifier: 1,
+          ),
+          damageDealtPercent: 50,
+          resistance: 0.2,
+        ),
+        39,
+      );
+    });
+
+    test('never kills: capped at enemy HP - 1', () {
+      expect(reflect({'flatReflectDamage': 100}, enemyHp: 50), 49);
+      expect(reflect({'flatReflectDamage': 100}, enemyHp: 1), 0);
+    });
+
+    test('nothing to reflect uses no randomness', () {
+      expect(reflect(const {}), 0);
+    });
+  });
+
   group('PlayerCombatStats', () {
     test('fromState computes stats from skill levels', () {
       // Player with level 10 attack and strength

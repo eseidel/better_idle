@@ -913,6 +913,7 @@ extension GolbinRaid on GlobalState {
         golbin,
         triangle,
         random,
+        golbinHp: golbinHp,
       );
       current = current.copyWith(player: player);
       golbinHp -= reflected;
@@ -1007,8 +1008,9 @@ extension GolbinRaid on GlobalState {
     RaidRun run,
     Golbin golbin,
     CombatTriangleModifiers triangle,
-    Random random,
-  ) {
+    Random random, {
+    required int golbinHp,
+  }) {
     final modifiers = raidModifiers;
     final stats = golbinStats(run, golbin);
     final playerStats = raidPlayerStats(run);
@@ -1035,7 +1037,13 @@ extension GolbinRaid on GlobalState {
       reflected = CombatCalculator.reflectDamage(
         modifiers,
         damageTaken: damage,
-        playerMaxHit: playerStats.maxHit,
+        triangle: triangle,
+        damageDealtPercent: modifiers.totalDamageDealtModifier(
+          isBoss: golbin.isBoss,
+          isFightingSlayerTask: false,
+        ),
+        resistance: playerStats.damageReductionAgainst(golbin.attackType),
+        enemyHp: golbinHp,
         random: random,
       );
     }
