@@ -2083,6 +2083,28 @@ void main() {
       expect(store.state.currency(Currency.slayerCoins), 400);
     });
 
+    test('with fight, starts fighting the assigned monster', () {
+      final monster = testMonster();
+      final category = testCategory();
+      final registries = Registries.test(
+        actions: [monster],
+        combat: CombatRegistry.test([monster]),
+        slayer: SlayerRegistry(
+          taskCategories: SlayerTaskCategoryRegistry([category]),
+          areas: SlayerAreaRegistry(const []),
+        ),
+      );
+      final store = Store<GlobalState>(
+        initialState: GlobalState.empty(
+          registries,
+        ).addCurrency(Currency.slayerCoins, 500),
+      )..dispatch(StartSlayerTaskAction(category: category, fight: true));
+
+      expect(store.state.slayerTask!.monsterId, monster.id.localId);
+      expect(store.state.currentActionId, monster.id);
+      expect(store.state.currency(Currency.slayerCoins), 400);
+    });
+
     test('does nothing when stunned', () {
       final monster = testMonster();
       final category = testCategory();

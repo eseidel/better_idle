@@ -375,25 +375,33 @@ class StartCombatAction extends ReduxAction<GlobalState> {
   final Random random;
 
   @override
-  GlobalState? reduce() {
-    // If stunned, do nothing (UI should prevent this, but be safe)
-    if (state.isStunned) {
-      return null;
-    }
-    // If already in combat with this monster, do nothing
-    if (state.isActionActive(combatAction)) {
-      return null;
-    }
-    if (!_combatUnlocked(state)) return null;
-    final area = state.registries.monsterArea(combatAction.id.localId);
-    if (area != null && !_canEnter(state, area)) return null;
-    if (_rejected(state.monsterDamageTypeError(combatAction))) return null;
-    // Start the combat action (this stops any other active action), and
-    // remember the monster so the combat page can offer it again.
-    return state
-        .startAction(combatAction, random: random)
-        .setSelectedSkillAction(lastMonsterSkill, combatAction.id.localId);
+  GlobalState? reduce() => _startFight(state, combatAction, random);
+}
+
+/// [state] fighting [monster], or null (with a toast saying why) if it
+/// can't be fought now.
+GlobalState? _startFight(
+  GlobalState state,
+  CombatAction monster,
+  Random random,
+) {
+  // If stunned, do nothing (UI should prevent this, but be safe)
+  if (state.isStunned) {
+    return null;
   }
+  // If already in combat with this monster, do nothing
+  if (state.isActionActive(monster)) {
+    return null;
+  }
+  if (!_combatUnlocked(state)) return null;
+  final area = state.registries.monsterArea(monster.id.localId);
+  if (area != null && !_canEnter(state, area)) return null;
+  if (_rejected(state.monsterDamageTypeError(monster))) return null;
+  // Start the combat action (this stops any other active action), and
+  // remember the monster so the combat page can offer it again.
+  return state
+      .startAction(monster, random: random)
+      .setSelectedSkillAction(lastMonsterSkill, monster.id.localId);
 }
 
 /// Stops combat by clearing the active action.
@@ -498,11 +506,17 @@ class StartStrongholdAction extends ReduxAction<GlobalState> {
   }
 }
 
-/// Starts a slayer task for the given category.
+/// Rolls a slayer task for the given category and, if [fight], starts
+/// fighting the monster it assigns (if it can be fought now; the task is
+/// kept either way).
 class StartSlayerTaskAction extends ReduxAction<GlobalState> {
-  StartSlayerTaskAction({required this.category, Random? random})
-    : random = random ?? actionRandom;
+  StartSlayerTaskAction({
+    required this.category,
+    this.fight = false,
+    Random? random,
+  }) : random = random ?? actionRandom;
   final SlayerTaskCategory category;
+  final bool fight;
   final Random random;
 
   @override
@@ -511,8 +525,12 @@ class StartSlayerTaskAction extends ReduxAction<GlobalState> {
     if (state.isStunned) {
       return null;
     }
-    // Start the slayer task
-    return state.startSlayerTask(category: category, random: random);
+    final rolled = state.startSlayerTask(category: category, random: random);
+    if (!fight) return rolled;
+    final monster = rolled.registries.combat.monsterById(
+      rolled.slayerTask!.monsterId,
+    );
+    return _startFight(rolled, monster, random) ?? rolled;
   }
 }
 

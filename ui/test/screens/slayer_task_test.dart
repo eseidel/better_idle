@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,7 +70,36 @@ void main() {
     expect(t.store.state.currency(Currency.slayerCoins), lessThan(50000));
   });
 
-  testScreen('the last category rolled is one tap away next time', (t) async {
+  testScreen('Reroll while fighting the task moves the fight to the new one', (
+    t,
+  ) async {
+    final task = taskFor(t, 'Normal');
+    final monster = t.registries.combat.monsterById(task.monsterId);
+    await t.pumpRoute(
+      '/combat',
+      slayerState(t, task: task).startAction(monster, random: Random(0)),
+    );
+
+    await t.tap(find.widgetWithText(OutlinedButton, 'Reroll'));
+
+    final rolled = t.store.state.slayerTask!;
+    expect(rolled.monsterId, isNot(task.monsterId));
+    expect(
+      t.store.state.currentActionId,
+      ActionId(Skill.combat.id, rolled.monsterId),
+    );
+  });
+
+  testScreen('Reroll while idle stays idle', (t) async {
+    await t.pumpRoute('/combat', slayerState(t, task: taskFor(t, 'Normal')));
+    await t.tap(find.widgetWithText(OutlinedButton, 'Reroll'));
+    expect(t.store.state.isActive, isFalse);
+  });
+
+  // Before: New Task, the category, then Fight (3 taps). After: 1 tap.
+  testScreen('the last category rolled is one tap from a fight next time', (
+    t,
+  ) async {
     final normal = t.registries.slayer.taskCategories.all.firstWhere(
       (c) => c.name == 'Normal',
     );
@@ -81,9 +112,18 @@ void main() {
 
     // Finish the task, as the game does when the last kill lands.
     await t.pumpRoute('/combat', t.store.state.copyWith(clearSlayerTask: true));
-    expect(find.widgetWithText(OutlinedButton, 'Roll Normal'), findsOneWidget);
+    final quickRoll = find.widgetWithText(
+      OutlinedButton,
+      'Roll Normal & fight',
+    );
+    expect(quickRoll, findsOneWidget);
 
-    await t.tap(find.widgetWithText(OutlinedButton, 'Roll Normal'));
-    expect(t.store.state.slayerTask!.categoryId, normal.id);
+    await t.tap(quickRoll);
+    final rolled = t.store.state.slayerTask!;
+    expect(rolled.categoryId, normal.id);
+    expect(
+      t.store.state.currentActionId,
+      ActionId(Skill.combat.id, rolled.monsterId),
+    );
   });
 }
