@@ -6,7 +6,10 @@ depends on.
 
 ## Decision
 
-Replace A* over expected-value states with four parts:
+Replace A* over expected-value states with two layers. A **strategic
+layer** decides which permanent investments to make and in what order, and
+splits a long goal into phases. A **tactical layer** executes one phase,
+built from four parts:
 
 1. **Rates from the engine.** One source of truth for what an activity
    yields per tick, measured from the engine's own playback, not a second
@@ -22,6 +25,16 @@ Replace A* over expected-value states with four parts:
 A plan stops being a list of steps that must be replayed exactly. It becomes
 a schedule of time shares plus the trajectory it expects. Execution follows
 the policy and checks progress against that trajectory.
+
+The far goal is "what is the fastest path to 100% completion". The questions
+that decide it are strategic, and today's solver cannot even ask them: is it
+worth building every Agility obstacle and pillar before training anything
+else, when to train Firemaking, which shop, Astrology, pet, mastery-pool and
+Township upgrades pay back and in what order. Section 5 is that layer.
+
+**Milestones.** "99 Woodcutting" and "99 in every gathering skill" are the
+concrete targets on the way; both join the e2e table, and each step below
+is judged by them as well as by the short goals.
 
 ## Why
 
@@ -164,6 +177,103 @@ Reported planned ticks are the LP's expected total at the first solve;
 actual ticks are the engine's. The e2e suite compares them exactly as it
 does today.
 
+## 5. Strategic layer: investments and phases
+
+The tactical layer answers "how fast can I reach these levels with what I
+have". Long goals turn on a different question: "what should I acquire
+first so that everything after it is faster". That is a choice over a
+small set of **investments**, scored with the same rates and LP.
+
+### Investments
+
+An investment is a permanent change to the state that changes future
+rates, with a cost to acquire it:
+
+| kind | examples | cost | effect |
+|---|---|---|---|
+| shop purchase | axe, pickaxe, rod tiers; skill upgrades; bank slots | GP | interval or output modifiers |
+| Agility course | an obstacle in a slot; a pillar | GP, items, Agility levels | global and skill modifiers |
+| Astrology | constellation modifiers | Astrology training, stardust | skill modifiers |
+| mastery pool | 10/25/50/95% checkpoints | mastery pool XP (spent or earned) | skill-wide modifiers |
+| Township | buildings, worship | resources, GP, Township levels | modifiers and passive income |
+| pets, summoning | a pet; a familiar tablet | luck, or Summoning training and shards | modifiers |
+| unlocks | a level that unlocks a better action | training time | a new, faster activity |
+
+```dart
+abstract interface class Investment {
+  /// Prerequisites not yet met (levels, other investments), for the graph.
+  List<Requirement> requirements(GlobalState state);
+
+  /// What acquiring it costs from [state]: GP, items, training goals.
+  Cost cost(GlobalState state);
+
+  /// [state] with the investment applied, for re-measuring rates.
+  GlobalState apply(GlobalState state);
+}
+```
+
+Every investment is described as data the engine already understands
+(modifiers, purchases, levels), so its effect is measured, not modelled:
+apply it to a copy of the state, ask the rate oracle again. Nothing in this
+layer knows what an axe does.
+
+### Scoring
+
+For a goal `G` and state `s`, let `T(s, G)` be the LP's time to reach `G`
+(section 3). An investment `I` is worth taking now when
+
+```
+payback(I) = T(s, G) - (acquire(I, s) + T(apply(I, s), G)) > 0
+```
+
+where `acquire` is the time to pay its cost: training time for level
+requirements, and for GP or items the LP time with the extra rows. The
+greedy step takes the investment with the best payback per tick of
+acquisition, applies it, and repeats until nothing pays back. Because `T`
+covers *the rest of the goal*, an Agility obstacle that speeds every skill
+by 5% scores against all remaining training, which is exactly the "is it
+worth doing all the pillars first" question.
+
+Greedy is not optimal when investments interact (two pillars that only pay
+back together, or a purchase that is good only after an unlock). Use a
+short beam search (width 3 to 5, depth 2 to 3) over the candidate set
+where greedy and beam disagree; the candidate set is small, tens of items,
+because most investments are unreachable or dominated at any one time.
+
+Cost of scoring: each candidate needs one LP solve and one oracle lookup
+per affected activity. With cached rates that is microseconds per LP, so
+scoring every candidate at every phase boundary is affordable.
+
+### Phases
+
+A **phase** is a span with a fixed set of investments and a target: "train
+Woodcutting to 35 (Willow to Teak unlock), then buy the steel axe". The
+strategic layer emits phases; the tactical layer executes each one with its
+own LP, policy and controller, and returns the state it reached. Phase
+boundaries are where rates change discontinuously: an unlock level, an
+investment acquired, a goal component met.
+
+For a goal like "99 in every gathering skill", the strategic plan is a list
+of phases interleaving training and investments:
+
+```
+1. WC to 15, Fish to 20                 (unlock better actions)
+2. buy Iron axe, Iron rod               (payback: 9h on the rest)
+3. Agility to 10, build obstacle 1      (payback: 2.1h)
+...
+```
+
+This replaces the meta planner (`solver/meta`): its milestones and phases
+are this layer, with the LP standing in for the A* oracle it calls today.
+
+### Reporting
+
+The output answers the questions directly: the investment order with each
+one's payback, the phase list with expected durations, and for any
+investment *not* taken, why (never pays back, or pays back less than the
+alternatives). That makes "when should I train Firemaking" an inspectable
+answer rather than an emergent property of a search.
+
 ## What stays, what goes
 
 | Stays | Goes |
@@ -174,9 +284,9 @@ does today.
 | `consumeUntil`-style stuck detection, inside the controller | Replan-boundary plumbing for routine events (deaths, inventory full) |
 | | `SkillGoalBound`, once the LP bound replaces it |
 
-The meta planner (`solver/meta`) decomposes long goals into phases and calls
-the solver as an oracle. With an LP it can ask for time-to-goal directly,
-so it gets simpler, but it is out of scope here.
+The meta planner (`solver/meta`) is replaced by the strategic layer
+(section 5), which keeps its phase idea and asks the LP for time-to-goal
+instead of calling A*.
 
 ## Migration
 
@@ -192,7 +302,17 @@ cases may only improve):
    with both solvers side by side.
 4. Multi-skill goals and purchases. Switch the default once the new solver
    matches or beats the old on every e2e goal.
-5. Delete the A* solver and its supporting code.
+5. Strategic layer over shop purchases and unlock levels; "99 Woodcutting"
+   in the e2e table, solved in seconds.
+6. More investment kinds (Agility, mastery pool checkpoints, Astrology,
+   Township, pets); "99 in every gathering skill" in the e2e table.
+7. Delete the A* solver, the meta planner's A* oracle and their supporting
+   code.
+
+Steps that need only the data, not fast playback, can start now: the
+production graph, the simplex and LP (fed by today's `estimateRates` until
+the oracle lands, which already gives a lower bound and a time-share
+guide), and the investment catalogue.
 
 ## Open questions
 
@@ -202,6 +322,13 @@ cases may only improve):
 - **Combat.** The rate oracle covers combat for free (the engine simulates
   it), but the policy needs food, equipment and retreat rules. This is the
   biggest new surface and probably its own design.
+- **Investments with uncertain effects.** Pets are random and some
+  modifiers are conditional (on a category, an area, a potion being
+  active). The oracle measures the conditional ones correctly; random
+  acquisitions need an expected-time cost, not a payback.
+- **Horizon for payback.** Scoring against the full remaining goal can
+  favour investments that only pay back near 100% completion. Score against
+  the current milestone, and against the full goal only as a tie-break.
 - **Goals that need another skill first** (Herblore needs Thieving 31 or
   Farming, #305). The production graph knows the chain; the LP can include
   the prerequisite skill's training as a stage. Worth confirming on the
