@@ -302,7 +302,8 @@ ReplanBoundary boundaryFromStopReason(
           ? InputsDepleted(actionId: actionId, missingItemId: missingItemId)
           : const NoProgressPossible(reason: 'Out of inputs'),
     ActionStopReason.inventoryFull => const InventoryFull(),
-    ActionStopReason.slayerTaskComplete => const WaitConditionSatisfied(),
+    ActionStopReason.slayerTaskComplete ||
+    ActionStopReason.combatEventAreaComplete => const WaitConditionSatisfied(),
     ActionStopReason.outOfRunes => const NoProgressPossible(
       reason: 'Out of runes',
     ),

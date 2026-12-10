@@ -6,6 +6,7 @@ import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/attack_style_selector.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/combat_effects.dart';
+import 'package:ui/src/widgets/combat_event.dart';
 import 'package:ui/src/widgets/compact_food_selector.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/currency_display.dart';
@@ -124,6 +125,11 @@ class CombatPage extends StatelessWidget {
                 width: double.infinity,
                 child: _FightAgainButton(),
               ),
+            if (state.combatEvent case final eventState?)
+              SizedBox(
+                width: _cardMaxWidth,
+                child: CombatEventCard(eventState: eventState),
+              ),
             const SizedBox(width: _cardMaxWidth, child: _SlayerTaskCard()),
 
             // Player stats card with food
@@ -202,12 +208,19 @@ class CombatPage extends StatelessWidget {
                         state.registries.combat.strongholds
                             .byId(context.sequenceId)
                             .nameAt(context.strongholdTier),
+                      SequenceType.event =>
+                        state.registries.slayer.areas
+                                .byId(context.sequenceId)
+                                ?.name ??
+                            context.sequenceId.name,
                     },
                     assetPath: switch (context.sequenceType) {
                       SequenceType.dungeon =>
                         'assets/media/skills/combat/dungeon.png',
                       SequenceType.stronghold =>
                         'assets/media/skills/combat/strongholds.png',
+                      SequenceType.event =>
+                        'assets/media/skills/combat/impending_darkness.png',
                     },
                     currentMonsterIndex: context.currentMonsterIndex,
                     totalMonsters: context.monsterIds.length,
@@ -448,6 +461,15 @@ class DungeonSelectionDialog extends StatelessWidget {
             unmet: state.unmetEntryRequirements(dungeon),
             onEnter: () =>
                 context.dispatch(StartDungeonAction(dungeon: dungeon)),
+            confirm: dungeon.eventId == null
+                ? null
+                : (context) async =>
+                      await showDialog<bool>(
+                        context: context,
+                        builder: (_) =>
+                            StartCombatEventDialog(dungeon: dungeon),
+                      ) ??
+                      false,
           ),
       ],
       isStunned: state.isStunned,
@@ -647,6 +669,7 @@ class _SequenceEntry {
     required this.onEnter,
     this.unmet = const [],
     this.media,
+    this.confirm,
   });
 
   final MelvorId id;
@@ -656,6 +679,9 @@ class _SequenceEntry {
   final bool isActive;
   final int completionCount;
   final VoidCallback onEnter;
+
+  /// Asks before entering; [onEnter] runs only if it answers true.
+  final Future<bool> Function(BuildContext context)? confirm;
 
   /// Entry requirements still to meet; Enter stays disabled until empty.
   final List<ShopRequirement> unmet;
@@ -736,7 +762,10 @@ class _SequenceTile extends StatelessWidget {
                 key: ValueKey('enter-${entry.id.localId}'),
                 onPressed: isStunned || entry.unmet.isNotEmpty
                     ? null
-                    : () {
+                    : () async {
+                        final confirm = entry.confirm;
+                        if (confirm != null && !await confirm(context)) return;
+                        if (!context.mounted) return;
                         entry.onEnter();
                         Navigator.of(context).pop();
                       },
