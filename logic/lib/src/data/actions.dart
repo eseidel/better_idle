@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/data/action_id.dart';
+import 'package:logic/src/data/astrology.dart';
 import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/fishing.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -409,6 +410,7 @@ class DropsRegistry {
     this.fishingJunk,
     this.fishingSpecialByRealm = const {},
     this.modifierItems = const ModifierItemScopes.empty(),
+    this.astrologyRandomItemChances = const {},
   });
 
   final Map<Skill, List<Droppable>> _skillDrops;
@@ -461,6 +463,24 @@ class DropsRegistry {
   /// The Melvor realm's special catch table.
   DropTable? get fishingSpecial => fishingSpecialByRealm[Realm.melvor];
 
+  /// Each stardust's base chance, in percent, to be found by a constellation
+  /// that lists it in its `randomItems` (`Astrology.baseRandomItemChances`).
+  final Map<MelvorId, double> astrologyRandomItemChances;
+
+  /// The stardust studying [constellation] can find: only its own
+  /// `randomItems`, so Melvor's constellations never find Abyssal Stardust
+  /// (`Astrology.actionRewards`).
+  List<Drop> astrologyDrops(AstrologyAction constellation) =>
+      _astrologyDrops.putIfAbsent(
+        constellation.id.localId,
+        () => [
+          for (final itemId in constellation.randomItems)
+            Drop(itemId, rate: (astrologyRandomItemChances[itemId] ?? 0) / 100),
+        ],
+      );
+
+  final _astrologyDrops = <MelvorId, List<Drop>>{};
+
   /// The skill-level drops [skill]'s actions in [realm] roll: rare drops
   /// scoped to another realm are left out (Skill.rollForRareDrops).
   List<Droppable> forSkill(Skill skill, {Realm realm = Realm.melvor}) =>
@@ -501,6 +521,7 @@ class DropsRegistry {
       // Skill-level drops (may include DropTables).
       ...forSkill(action.skill, realm: action.placement.realm),
       if (action is MiningAction) ..._miningGemDrops(action),
+      if (action is AstrologyAction) ...astrologyDrops(action),
       // Fishing junk/special drops based on area's chances.
       if (action is FishingAction) ..._fishingDrops(action),
     ];

@@ -11,6 +11,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 import 'package:ui/src/widgets/xp_badges_row.dart';
@@ -36,7 +37,6 @@ class ConstellationDetailPage extends StatelessWidget {
     final isRunning = state.isActionActive(action);
     final isStunned = state.isStunned;
     final canToggle = (canStart || isRunning) && !isStunned;
-    final skillDrops = state.registries.drops.forSkill(Skill.astrology);
 
     return GameScaffold(
       title: Row(
@@ -70,7 +70,7 @@ class ConstellationDetailPage extends StatelessWidget {
             const SizedBox(height: 8),
             MasteryProgressCell(masteryXp: actionState.masteryXp),
             const SizedBox(height: 24),
-            _StardustInventory(skillDrops: skillDrops),
+            _StardustInventory(action: action),
             const SizedBox(height: 24),
             _ModifierShop(action: action),
           ],
@@ -173,9 +173,9 @@ class _StudyButton extends StatelessWidget {
 }
 
 class _StardustInventory extends StatelessWidget {
-  const _StardustInventory({required this.skillDrops});
+  const _StardustInventory({required this.action});
 
-  final List<Droppable> skillDrops;
+  final AstrologyAction action;
 
   @override
   Widget build(BuildContext context) {
@@ -183,9 +183,9 @@ class _StardustInventory extends StatelessWidget {
 
     // Build a map of stardust item IDs to inventory counts
     final stardustItems = <MelvorId, int>{};
-    for (final drop in skillDrops.whereType<Drop>()) {
-      final item = state.registries.items.byId(drop.itemId);
-      stardustItems[drop.itemId] = state.inventory.countOfItem(item);
+    for (final itemId in action.stardustIds) {
+      final item = state.registries.items.byId(itemId);
+      stardustItems[itemId] = state.inventory.countOfItem(item);
     }
 
     return Card(
@@ -220,9 +220,11 @@ class _ModifierShop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (action.standardModifiers.isEmpty && action.uniqueModifiers.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    final sections = [
+      for (final type in AstrologyModifierType.values)
+        if (action.modifiersOf(type).isNotEmpty) action.modifiersOf(type),
+    ];
+    if (sections.isEmpty) return const SizedBox.shrink();
 
     return Card(
       child: Padding(
@@ -235,17 +237,13 @@ class _ModifierShop extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
-            _ModifierSection(
-              modifiers: action.standardModifiers,
-              constellationId: action.id.localId,
-            ),
-            if (action.standardModifiers.isNotEmpty &&
-                action.uniqueModifiers.isNotEmpty)
-              const SizedBox(height: 8),
-            _ModifierSection(
-              modifiers: action.uniqueModifiers,
-              constellationId: action.id.localId,
-            ),
+            for (final (i, modifiers) in sections.indexed) ...[
+              if (i > 0) const SizedBox(height: 8),
+              _ModifierSection(
+                modifiers: modifiers,
+                constellationId: action.id.localId,
+              ),
+            ],
           ],
         ),
       ),
@@ -297,15 +295,20 @@ class _ModifierRow extends StatelessWidget {
       modifierIndex,
     );
     final isMaxed = currentLevel >= modifier.maxCount;
-    // Check mastery requirement
-    final constellation = state.registries.astrology.byId(constellationId);
-    final cost = constellation == null
-        ? modifier.costForLevel(currentLevel)
-        : state.astrologyUpgradeCost(constellation, modifier, currentLevel);
-    final masteryLevel = constellation != null
-        ? state.actionState(constellation.id).masteryLevel
-        : 0;
-    final masteryLocked = masteryLevel < modifier.unlockMasteryLevel;
+    final constellation = state.registries.astrology.byId(constellationId)!;
+    final cost = state.astrologyUpgradeCost(
+      constellation,
+      modifier,
+      currentLevel,
+    );
+    final masteryLocked =
+        state.actionState(constellation.id).masteryLevel <
+        modifier.unlockMasteryLevel;
+    final unmetRequirements = [
+      for (final req in modifier.otherRequirements)
+        if (!req.isMet(state)) req,
+    ];
+    final locked = masteryLocked || unmetRequirements.isNotEmpty;
 
     final canPurchase = state.canPurchaseAstrologyModifier(
       constellationId: constellationId,
@@ -324,16 +327,21 @@ class _ModifierRow extends StatelessWidget {
       decoration: BoxDecoration(
         color: Style.cellBackgroundColor,
         borderRadius: BorderRadius.circular(8),
-        border: masteryLocked
+        border: locked
             ? Border.all(color: Colors.grey.withValues(alpha: 0.3))
             : null,
       ),
       child: Row(
         children: [
           CachedImage(
-            assetPath: modifier.type == AstrologyModifierType.standard
-                ? 'assets/media/skills/astrology/star_standard.png'
-                : 'assets/media/skills/astrology/star_unique.png',
+            assetPath: switch (modifier.type) {
+              AstrologyModifierType.standard =>
+                'assets/media/skills/astrology/star_standard.png',
+              AstrologyModifierType.unique =>
+                'assets/media/skills/astrology/star_unique.png',
+              AstrologyModifierType.abyssal =>
+                'assets/media/skills/astrology/star_abyssal.png',
+            },
             size: 24,
           ),
           const SizedBox(width: 8),
@@ -341,7 +349,7 @@ class _ModifierRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (masteryLocked && constellation != null)
+                if (masteryLocked)
                   Row(
                     children: [
                       Text(
@@ -362,8 +370,13 @@ class _ModifierRow extends StatelessWidget {
                         style: TextStyle(color: Style.textColorMuted),
                       ),
                     ],
-                  )
-                else
+                  ),
+                if (unmetRequirements.isNotEmpty)
+                  UnmetRequirements(
+                    requirements: unmetRequirements,
+                    registries: state.registries,
+                  ),
+                if (!locked)
                   ...modifier
                       .formatDescriptionLines(
                         state.registries.modifierMetadata,
@@ -375,7 +388,7 @@ class _ModifierRow extends StatelessWidget {
               ],
             ),
           ),
-          if (!isMaxed && !masteryLocked)
+          if (!isMaxed && !locked)
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
