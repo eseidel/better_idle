@@ -49,6 +49,8 @@ class MiningAction extends SkillAction {
     this.fixedMaxHp,
     this.gemVeinWeight = 0,
     this.givesGemVeins = false,
+    this.abyssalGemVeinWeight = 0,
+    this.givesAbyssalGemVeins = false,
     super.placement,
   }) : respawnTime = Duration(seconds: respawnSeconds),
        super(skill: Skill.mining, duration: _miningSwingDuration);
@@ -58,6 +60,7 @@ class MiningAction extends SkillAction {
     required String namespace,
     MelvorId? gemReplacementId,
     bool givesGemVeins = false,
+    bool givesAbyssalGemVeins = false,
   }) {
     final productId = MelvorId.fromJsonWithNamespace(
       json['productId'] as String,
@@ -90,6 +93,8 @@ class MiningAction extends SkillAction {
       fixedMaxHp: json['fixedMaxHP'] as int?,
       gemVeinWeight: json['gemVeinWeight'] as int? ?? 0,
       givesGemVeins: givesGemVeins,
+      abyssalGemVeinWeight: json['abyssalGemVeinWeight'] as int? ?? 0,
+      givesAbyssalGemVeins: givesAbyssalGemVeins,
       placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
@@ -113,6 +118,15 @@ class MiningAction extends SkillAction {
   /// Whether mining this rock can find a gem vein: a level 100+ rock in a
   /// category that gives gem veins, Ore (Melvor: `rollForRandomGemVein`).
   final bool givesGemVeins;
+
+  /// This abyssal gem vein's weight when an abyssal gem vein is found, or 0
+  /// if it isn't one (Melvor: `Mining.getRandomAbyssalGemVein`).
+  final int abyssalGemVeinWeight;
+
+  /// Whether mining this rock can find an abyssal gem vein: any rock in a
+  /// category that gives them, the abyssal ores (Melvor:
+  /// `rollForRandomAbyssalGemVein`).
+  final bool givesAbyssalGemVeins;
 
   /// Time for the rock to respawn after being depleted.
   final Duration respawnTime;
@@ -211,6 +225,10 @@ class MiningRegistry {
   /// The gem veins a mining swing can find, with their weights.
   Iterable<MiningAction> get gemVeins =>
       actions.where((a) => a.gemVeinWeight > 0);
+
+  /// The abyssal gem veins a mining swing can find, with their weights.
+  Iterable<MiningAction> get abyssalGemVeins =>
+      actions.where((a) => a.abyssalGemVeinWeight > 0);
 
   /// The Meteorite vein Astrology can locate, if Throne of the Herald is
   /// loaded.

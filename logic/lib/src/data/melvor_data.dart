@@ -471,15 +471,18 @@ MiningRegistry parseMining(List<SkillDataEntry>? entries) {
   }
   const pureEssence = MelvorId('melvorTotH:Pure_Essence');
 
-  final gemVeinCategories = <MelvorId>{
+  // The categories whose rocks find (abyssal) gem veins.
+  Set<MelvorId> categoriesWith(String flag) => {
     for (final SkillDataEntry(:namespace, :data) in entries)
       for (final json in data['categories'] as List<dynamic>? ?? const [])
-        if ((json as Map<String, dynamic>)['givesGemVeins'] == true)
+        if ((json as Map<String, dynamic>)[flag] == true)
           MelvorId.fromJsonWithNamespace(
             json['id'] as String,
             defaultNamespace: namespace,
           ),
   };
+  final gemVeinCategories = categoriesWith('givesGemVeins');
+  final abyssalGemVeinCategories = categoriesWith('givesAbyssalGemVeins');
 
   final actions = <MiningAction>[
     for (final entry in entries)
@@ -503,6 +506,15 @@ MiningRegistry parseMining(List<SkillDataEntry>? entries) {
                   defaultNamespace: entry.namespace,
                 ),
               ),
+            _ => false,
+          },
+          givesAbyssalGemVeins: switch (json['category']) {
+            final String category => abyssalGemVeinCategories.contains(
+              MelvorId.fromJsonWithNamespace(
+                category,
+                defaultNamespace: entry.namespace,
+              ),
+            ),
             _ => false,
           },
         ),

@@ -1,43 +1,104 @@
 import 'dart:math';
 
 import 'package:logic/src/data/astrology.dart';
+import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/mining.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/types/modifier_names.dart';
+
+/// A vein's HP for each size, as inclusive ranges.
+typedef VeinSizes = ({(int, int) small, (int, int) medium, (int, int) large});
+
+/// Gem veins: 6–15, 11–25 or 21–60 HP (Melvor:
+/// `Mining.rollRandomHPForGemVein`).
+const VeinSizes gemVeinSizes = (
+  small: (6, 15),
+  medium: (11, 25),
+  large: (21, 60),
+);
+
+/// Abyssal gem veins: 3–5, 6–10 or 11–20 HP (Melvor:
+/// `Mining.rollRandomHPForAbyssalGemVein`).
+const VeinSizes abyssalGemVeinSizes = (
+  small: (3, 5),
+  medium: (6, 10),
+  large: (11, 20),
+);
 
 /// Percent chance per mining swing to find a gem vein, before choosing its
 /// size: 200/375% raised by `gemVeinChance` (Melvor:
 /// `Mining.rollRandomHPForGemVein`).
 double gemVeinChance(ModifierAccessors modifiers) =>
-    (200 / 375) * (1 + modifiers.gemVeinChance / 100);
+    _veinChance(modifiers.gemVeinChance);
+
+/// Percent chance per mining swing at an abyssal ore to find an abyssal gem
+/// vein: 200/375% raised by `abyssalGemVeinChanceIncrease` (Melvor:
+/// `Mining.rollRandomHPForAbyssalGemVein`).
+double abyssalGemVeinChance(ModifierAccessors modifiers) =>
+    _veinChance(modifiers.abyssalGemVeinChanceIncrease);
+
+double _veinChance(int increasePercent) =>
+    (200 / 375) * (1 + increasePercent / 100);
 
 /// Rolls for a gem vein after a swing at [rock]; a found vein adds HP to a
 /// gem vein picked by weight (Melvor: `Mining.rollForRandomGemVein`).
+/// Rocks of Into the Abyss's abyssal ores roll for an abyssal gem vein
+/// instead (`Mining.rollForRandomAbyssalGemVein`).
 ///
-/// A small vein (5 in 8) adds 6–15 HP, a medium one (2 in 8) 11–25 HP and
-/// a large one (1 in 8) 21–60 HP.
+/// A vein is small 5 times in 8, medium 2 in 8 and large 1 in 8; see
+/// [gemVeinSizes] and [abyssalGemVeinSizes].
 void rollForGemVein(
   StateUpdateBuilder builder,
   MiningAction rock,
   ModifierAccessors modifiers,
   Random random,
 ) {
-  if (!rock.givesGemVeins) return;
-  if (random.nextDouble() * 100 >= gemVeinChance(modifiers)) return;
-  final veins = builder.registries.mining.gemVeins.toList();
-  if (veins.isEmpty) return;
+  final mining = builder.registries.mining;
+  if (rock.givesGemVeins) {
+    _rollForVein(
+      builder,
+      random,
+      chance: gemVeinChance(modifiers),
+      sizes: gemVeinSizes,
+      veins: mining.gemVeins,
+      weightOf: (vein) => vein.gemVeinWeight,
+    );
+  }
+  if (rock.givesAbyssalGemVeins) {
+    _rollForVein(
+      builder,
+      random,
+      chance: abyssalGemVeinChance(modifiers),
+      sizes: abyssalGemVeinSizes,
+      veins: mining.abyssalGemVeins,
+      weightOf: (vein) => vein.abyssalGemVeinWeight,
+    );
+  }
+}
 
-  final size = random.nextInt(8);
-  final hp = switch (size) {
-    < 5 => 6 + random.nextInt(10),
-    < 7 => 11 + random.nextInt(15),
-    _ => 21 + random.nextInt(40),
+void _rollForVein(
+  StateUpdateBuilder builder,
+  Random random, {
+  required double chance,
+  required VeinSizes sizes,
+  required Iterable<MiningAction> veins,
+  required int Function(MiningAction vein) weightOf,
+}) {
+  if (random.nextDouble() * 100 >= chance) return;
+  final candidates = veins.toList();
+  if (candidates.isEmpty) return;
+
+  final (low, high) = switch (random.nextInt(8)) {
+    < 5 => sizes.small,
+    < 7 => sizes.medium,
+    _ => sizes.large,
   };
+  final hp = low + random.nextInt(high - low + 1);
 
-  final totalWeight = veins.fold(0, (sum, v) => sum + v.gemVeinWeight);
+  final totalWeight = candidates.fold(0, (sum, v) => sum + weightOf(v));
   var roll = random.nextInt(totalWeight);
-  for (final vein in veins) {
-    roll -= vein.gemVeinWeight;
+  for (final vein in candidates) {
+    roll -= weightOf(vein);
     if (roll < 0) {
       builder.addVeinHp(vein, hp);
       return;
@@ -71,4 +132,60 @@ void rollForMeteorite(
   final chance = meteoriteChance(constellation, modifiers);
   if (chance <= 0 || random.nextDouble() * 100 >= chance) return;
   builder.addVeinHp(meteorite, 5 + random.nextInt(20));
+}
+
+/// Percent chance that studying [constellation] locates a starfall: 0.1%
+/// plus `starFallChance`, or 0 for a constellation that can't (Melvor:
+/// `Astrology.starfallChance`).
+double starfallChance(
+  AstrologyAction constellation,
+  ModifierAccessors modifiers,
+) {
+  if (!constellation.canLocateStarfalls) return 0;
+  return 0.1 + modifiers.starFallChance;
+}
+
+/// A starfall vein and its HP for a large, medium and small starfall.
+typedef StarfallVein = ({MelvorId rockId, VeinSizes sizes});
+
+/// The rocks a starfall fills, each with its own HP ranges (Melvor:
+/// `Mining.addAbyciteVein`, `addMysticiteVein`, `addEchociteVein`).
+const List<StarfallVein> starfallVeins = [
+  (
+    rockId: MelvorId('melvorItA:Abycite'),
+    sizes: (small: (20, 59), medium: (40, 119), large: (80, 199)),
+  ),
+  (
+    rockId: MelvorId('melvorItA:Mysticite'),
+    sizes: (small: (10, 29), medium: (20, 59), large: (30, 89)),
+  ),
+  (
+    rockId: MelvorId('melvorItA:Echocite'),
+    sizes: (small: (2, 6), medium: (4, 13), large: (6, 20)),
+  ),
+];
+
+/// Rolls for a starfall after studying [constellation]. One starfall has a
+/// single size (large at 0.875 and up, medium from 0.625, else small) and
+/// adds HP to each of Abycite, Mysticite and Echocite (Melvor:
+/// `Astrology.rollForStarfall`). Without Into the Abyss nothing is rolled.
+void rollForStarfall(
+  StateUpdateBuilder builder,
+  AstrologyAction constellation,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final chance = starfallChance(constellation, modifiers);
+  if (chance <= 0 || random.nextDouble() * 100 >= chance) return;
+  final size = random.nextDouble();
+  for (final vein in starfallVeins) {
+    final rock = builder.registries.mining.byId(vein.rockId);
+    if (rock == null) continue;
+    final (low, high) = size >= 0.875
+        ? vein.sizes.large
+        : size >= 0.625
+        ? vein.sizes.medium
+        : vein.sizes.small;
+    builder.addVeinHp(rock, low + random.nextInt(high - low + 1));
+  }
 }
