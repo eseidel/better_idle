@@ -4304,7 +4304,7 @@ void _dropKillRewards(
   final stackLoot = combatModifiers.allowLootContainerStacking > 0;
 
   final combatDoublingChance =
-      combatLootDoublingPercent(combatModifiers) / 100.0;
+      combatLootDoublingPercent(combatModifiers, action) / 100.0;
 
   // Helper to apply combat loot doubling to an item stack.
   ItemStack applyLootDoubling(ItemStack stack) {
