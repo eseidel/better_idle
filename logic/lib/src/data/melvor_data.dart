@@ -1,6 +1,7 @@
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/data_packages.dart';
+import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
@@ -235,6 +236,8 @@ class MelvorData {
 
     // Parse pets (at data root, not skill-based)
     _pets = parsePets(dataFiles);
+
+    _gameModes = parseGameModes(dataFiles);
   }
 
   /// Loads MelvorData from an existing cache instance.
@@ -293,6 +296,7 @@ class MelvorData {
   late final ItemUpgradeRegistry _itemUpgrades;
   late final SlayerRegistry _slayer;
   late final PetRegistry _pets;
+  late final GameModeRegistry _gameModes;
 
   /// Creates a Registries instance from this MelvorData.
   Registries toRegistries() {
@@ -328,6 +332,7 @@ class MelvorData {
       itemUpgrades: _itemUpgrades,
       slayer: _slayer,
       pets: _pets,
+      gameModes: _gameModes,
     );
   }
 }
@@ -1748,6 +1753,26 @@ List<SlayerTaskCategory> parseSlayerTaskCategories(
         (json) => SlayerTaskCategory.fromJson(json, namespace: namespace),
       ) ??
       [];
+}
+
+/// Parses every game mode from the data files.
+GameModeRegistry parseGameModes(List<Map<String, dynamic>> dataFiles) {
+  final modes = <GameMode>[];
+  for (final json in dataFiles) {
+    final namespace = json['namespace'] as String;
+    final data = json['data'] as Map<String, dynamic>?;
+    if (data == null) continue;
+    final modesJson = data['gamemodes'] as List<dynamic>? ?? [];
+    for (final modeJson in modesJson) {
+      modes.add(
+        GameMode.fromJson(
+          modeJson as Map<String, dynamic>,
+          namespace: namespace,
+        ),
+      );
+    }
+  }
+  return GameModeRegistry(modes);
 }
 
 /// Parses all pet data from multiple data files.
