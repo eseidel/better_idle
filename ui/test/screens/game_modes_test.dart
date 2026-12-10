@@ -11,7 +11,7 @@ void main() {
       t.registries.gameModes.byId(MelvorId(id));
 
   testScreen('the new game sheet offers the selectable modes', (t) async {
-    GameMode? picked;
+    NewGameChoice? picked;
     await t.pump(
       Builder(
         builder: (context) => Scaffold(
@@ -37,7 +37,44 @@ void main() {
       findsOneWidget,
     );
     await t.tap(find.text('Start Hardcore'));
-    expect(picked, mode(t, 'melvorF:Hardcore'));
+    expect(picked!.mode, mode(t, 'melvorF:Hardcore'));
+    expect(picked!.expansions, isEmpty);
+  });
+
+  testScreen('the new game sheet starts with the last expansions chosen', (
+    t,
+  ) async {
+    NewGameChoice? picked;
+    await t.pump(
+      Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () async {
+              picked = await showNewGameSheet(
+                context,
+                t.registries.gameModes,
+                expansions: {Expansion.throneOfTheHerald},
+              );
+            },
+            child: const Text('New'),
+          ),
+        ),
+      ),
+      t.state(),
+    );
+    await t.tap(find.text('New'));
+    expect(find.text('Expansions'), findsOneWidget);
+    final toggle = find.widgetWithText(SwitchListTile, 'Throne of the Herald');
+    expect(t.tester.widget<SwitchListTile>(toggle).value, isTrue);
+    await t.tap(find.text('Start Standard'));
+    expect(picked!.expansions, {Expansion.throneOfTheHerald});
+
+    // Turning it off starts a base game.
+    await t.tap(find.text('New'));
+    await t.tap(toggle);
+    expect(t.tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await t.tap(find.text('Start Standard'));
+    expect(picked!.expansions, isEmpty);
   });
 
   testScreen('a fallen character sees the gravestone on every page', (t) async {

@@ -80,25 +80,61 @@ class PermadeathBanner extends StatelessWidget {
   }
 }
 
-/// Asks which game mode a new save should play. Returns null if dismissed.
-Future<GameMode?> showNewGameSheet(
+/// What the player picked for a new save.
+@immutable
+class NewGameChoice {
+  const NewGameChoice(this.mode, {this.expansions = const {}});
+
+  final GameMode mode;
+
+  /// The expansions the save plays from the start.
+  final Set<Expansion> expansions;
+}
+
+/// Asks which game mode and expansions a new save should play, starting
+/// from [expansions] (the player's last choice). Returns null if dismissed.
+Future<NewGameChoice?> showNewGameSheet(
   BuildContext context,
-  GameModeRegistry modes,
-) {
-  return showModalBottomSheet<GameMode>(
+  GameModeRegistry modes, {
+  Set<Expansion> expansions = const {},
+}) {
+  return showModalBottomSheet<NewGameChoice>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (context) => NewGameSheet(modes: modes.selectable),
+    builder: (context) =>
+        NewGameSheet(modes: modes.selectable, expansions: expansions),
   );
 }
 
-/// Lets the player pick a mode for a new save: one tap to pick, one to
-/// start. Standard is picked to begin with.
+/// What [expansion] adds, in a sentence or two for the player.
+String expansionSummary(Expansion expansion) => switch (expansion) {
+  Expansion.throneOfTheHerald =>
+    'Skill levels go up to 120, with new trees, ores, fish, recipes and '
+        'superior skillcapes past level 99, and new dungeons, slayer areas '
+        'and gear.',
+  Expansion.atlasOfDiscovery =>
+    'Adds Cartography and Archaeology: map the world, dig up artefacts and '
+        'fill the museum.',
+  Expansion.intoTheAbyss =>
+    'Adds Harvesting and Corruption, abyssal levels for every skill, and '
+        'the Abyss beyond the Throne of the Herald.',
+};
+
+/// Lets the player pick a mode for a new save, and which expansions it
+/// plays: one tap to pick, one to start. Standard is picked to begin with,
+/// and the expansions start as the player last chose them.
 class NewGameSheet extends StatefulWidget {
-  const NewGameSheet({required this.modes, super.key});
+  const NewGameSheet({
+    required this.modes,
+    this.expansions = const {},
+    super.key,
+  });
 
   final List<GameMode> modes;
+
+  /// Expansions switched on to begin with.
+  final Set<Expansion> expansions;
 
   @override
   State<NewGameSheet> createState() => _NewGameSheetState();
@@ -106,6 +142,10 @@ class NewGameSheet extends StatefulWidget {
 
 class _NewGameSheetState extends State<NewGameSheet> {
   late GameMode _selected = widget.modes.first;
+  late final Set<Expansion> _expansions = {
+    for (final expansion in widget.expansions)
+      if (Expansion.playable.contains(expansion)) expansion,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -134,6 +174,27 @@ class _NewGameSheetState extends State<NewGameSheet> {
                       selected: mode == _selected,
                       onTap: () => setState(() => _selected = mode),
                     ),
+                  if (Expansion.playable.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 4),
+                      child: Text(
+                        'Expansions',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    for (final expansion in Expansion.playable)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(expansion.displayName),
+                        subtitle: Text(expansionSummary(expansion)),
+                        value: _expansions.contains(expansion),
+                        onChanged: (on) => setState(
+                          () => on
+                              ? _expansions.add(expansion)
+                              : _expansions.remove(expansion),
+                        ),
+                      ),
+                  ],
                 ],
               ),
             ),
@@ -143,7 +204,9 @@ class _NewGameSheetState extends State<NewGameSheet> {
                 style: _selected.isPermadeath
                     ? FilledButton.styleFrom(backgroundColor: Style.errorColor)
                     : null,
-                onPressed: () => Navigator.of(context).pop(_selected),
+                onPressed: () => Navigator.of(
+                  context,
+                ).pop(NewGameChoice(_selected, expansions: {..._expansions})),
                 child: Text('Start ${_shortName(_selected)}'),
               ),
             ),

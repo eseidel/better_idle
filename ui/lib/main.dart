@@ -17,6 +17,7 @@ import 'package:ui/src/services/registries_loader.dart';
 import 'package:ui/src/services/save_slot_service.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/game_mode_widgets.dart' show NewGameChoice;
 import 'package:ui/src/widgets/router.dart';
 import 'package:ui/src/widgets/toast_overlay.dart';
 import 'package:ui/src/widgets/welcome_back_dialog.dart';
@@ -585,8 +586,10 @@ class _GameAppState extends State<_GameApp> {
     });
   }
 
-  /// Erases [slot], makes it active, and starts a new [mode] game there.
-  Future<void> startNewGame(int slot, GameMode mode) async {
+  /// Erases [slot], makes it active, and starts a new game there with
+  /// [choice]'s mode and expansions. The expansions are remembered for the
+  /// next new game.
+  Future<void> startNewGame(int slot, NewGameChoice choice) async {
     _store?.persistAndPausePersistor();
     _gameLoop?.dispose();
     setState(() {
@@ -595,13 +598,15 @@ class _GameAppState extends State<_GameApp> {
 
     await SaveSlotService.deleteSlot(slot);
     final meta = await SaveSlotService.loadMeta();
-    await SaveSlotService.saveMeta(meta.copyWith(activeSlot: slot));
+    await SaveSlotService.saveMeta(
+      meta.copyWith(activeSlot: slot, newGameExpansions: choice.expansions),
+    );
 
     _activeSlot = slot;
     _persistor = MyPersistor(widget.registries, activeSlot: slot);
     final newState = GlobalState.empty(
-      await widget.registries.base,
-      gameMode: mode,
+      await widget.registries.forExpansions(choice.expansions),
+      gameMode: choice.mode,
     );
     // Write it now so the slot shows as used with its mode right away.
     await _persistor!.persistDifference(

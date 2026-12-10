@@ -2,10 +2,15 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/services/game_persist.dart';
 import 'package:ui/src/services/logger.dart';
+import 'package:ui/src/widgets/game_mode_widgets.dart' show NewGameChoice;
 
 /// Metadata about all save slots.
 class SaveSlotMeta {
-  SaveSlotMeta({required this.activeSlot, required this.slots});
+  SaveSlotMeta({
+    required this.activeSlot,
+    required this.slots,
+    this.newGameExpansions = const {},
+  });
 
   factory SaveSlotMeta.fromJson(Map<String, dynamic> json) {
     final slotsJson = json['slots'] as Map<String, dynamic>? ?? {};
@@ -19,6 +24,10 @@ class SaveSlotMeta {
     return SaveSlotMeta(
       activeSlot: json['activeSlot'] as int? ?? 0,
       slots: slots,
+      newGameExpansions: {
+        for (final id in json['newGameExpansions'] as List<dynamic>? ?? [])
+          Expansion.fromJson(id as String),
+      },
     );
   }
 
@@ -27,17 +36,31 @@ class SaveSlotMeta {
   final int activeSlot;
   final Map<int, SlotInfo> slots;
 
+  /// The expansions the player last chose for a new game, offered again
+  /// next time.
+  final Set<Expansion> newGameExpansions;
+
   Map<String, dynamic> toJson() => {
     'activeSlot': activeSlot,
     'slots': {
       for (final e in slots.entries) e.key.toString(): e.value.toJson(),
     },
+    if (newGameExpansions.isNotEmpty)
+      'newGameExpansions': [
+        for (final expansion in Expansion.values)
+          if (newGameExpansions.contains(expansion)) expansion.toJson(),
+      ],
   };
 
-  SaveSlotMeta copyWith({int? activeSlot, Map<int, SlotInfo>? slots}) {
+  SaveSlotMeta copyWith({
+    int? activeSlot,
+    Map<int, SlotInfo>? slots,
+    Set<Expansion>? newGameExpansions,
+  }) {
     return SaveSlotMeta(
       activeSlot: activeSlot ?? this.activeSlot,
       slots: slots ?? this.slots,
+      newGameExpansions: newGameExpansions ?? this.newGameExpansions,
     );
   }
 }
@@ -193,8 +216,8 @@ class SaveSlotManager extends InheritedWidget {
   final Future<void> Function(int slot) deleteSlot;
 
   /// Erases a slot (if it held a save), makes it active, and starts a new
-  /// game there playing the given mode.
-  final Future<void> Function(int slot, GameMode mode) startNewGame;
+  /// game there with the chosen mode and expansions.
+  final Future<void> Function(int slot, NewGameChoice choice) startNewGame;
 
   /// Turns an expansion on for the save in a slot, for good.
   final Future<void> Function(int slot, Expansion expansion) enableExpansion;
