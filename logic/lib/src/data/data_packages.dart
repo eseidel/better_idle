@@ -69,6 +69,7 @@ const _realmAwareSkills = {
   'melvorD:Woodcutting',
   'melvorD:Fishing',
   'melvorD:Mining',
+  'melvorItA:Harvesting',
 };
 
 /// Returns [file] without the expansion content no system here implements:

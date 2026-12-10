@@ -9,6 +9,7 @@ import 'package:logic/src/archaeology.dart';
 import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/bonfire_state.dart';
+import 'package:logic/src/harvesting_state.dart';
 import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_magic.dart';
@@ -498,6 +499,7 @@ class GlobalState {
     this.summoning = const SummoningState.empty(),
     this.township = const TownshipState.empty(),
     this.bonfire = const BonfireState.empty(),
+    this.harvesting = const HarvestingState.empty(),
     this.loot = const LootState.empty(),
     this.astrology = const AstrologyState.empty(),
     this.archaeology = const ArchaeologyState.empty(),
@@ -590,6 +592,7 @@ class GlobalState {
     SummoningState summoning = const SummoningState.empty(),
     TownshipState? township,
     BonfireState bonfire = const BonfireState.empty(),
+    HarvestingState harvesting = const HarvestingState.empty(),
     LootState loot = const LootState.empty(),
     AstrologyState astrology = const AstrologyState.empty(),
     ArchaeologyState archaeology = const ArchaeologyState.empty(),
@@ -643,6 +646,7 @@ class GlobalState {
       summoning: summoning,
       township: township ?? TownshipState.initial(registries.township),
       bonfire: bonfire,
+      harvesting: harvesting,
       loot: loot,
       astrology: astrology,
       archaeology: archaeology,
@@ -758,6 +762,9 @@ class GlobalState {
       township =
           TownshipState.maybeFromJson(registries.township, json['township']) ??
           TownshipState.initial(registries.township),
+      harvesting =
+          HarvestingState.maybeFromJson(json['harvesting']) ??
+          const HarvestingState.empty(),
       bonfire =
           BonfireState.maybeFromJson(json['bonfire']) ??
           const BonfireState.empty(),
@@ -1003,6 +1010,7 @@ class GlobalState {
       'summoning': summoning.toJson(),
       'township': township.toJson(),
       'bonfire': bonfire.toJson(),
+      if (!harvesting.isEmpty) 'harvesting': harvesting.toJson(),
       'loot': loot.toJson(),
       'astrology': astrology.toJson(),
       if (!archaeology.isEmpty) 'archaeology': archaeology.toJson(),
@@ -1209,6 +1217,9 @@ class GlobalState {
 
   /// The bonfire state (active bonfire for firemaking XP bonus).
   final BonfireState bonfire;
+
+  /// Harvesting veins' intensities (Into the Abyss).
+  final HarvestingState harvesting;
 
   /// The combat loot container (items dropped but not yet collected).
   final LootState loot;
@@ -5222,6 +5233,7 @@ class GlobalState {
     SummoningState? summoning,
     TownshipState? township,
     BonfireState? bonfire,
+    HarvestingState? harvesting,
     LootState? loot,
     AstrologyState? astrology,
     ArchaeologyState? archaeology,
@@ -5281,6 +5293,7 @@ class GlobalState {
       summoning: summoning ?? this.summoning,
       township: township ?? this.township,
       bonfire: bonfire ?? this.bonfire,
+      harvesting: harvesting ?? this.harvesting,
       loot: loot ?? this.loot,
       astrology: astrology ?? this.astrology,
       archaeology: archaeology ?? this.archaeology,

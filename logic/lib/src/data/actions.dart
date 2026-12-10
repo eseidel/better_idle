@@ -29,6 +29,7 @@ export 'farming.dart';
 export 'firemaking.dart';
 export 'fishing.dart';
 export 'fletching.dart';
+export 'harvesting.dart';
 export 'herblore.dart';
 export 'items.dart';
 export 'mining.dart';
@@ -85,6 +86,13 @@ enum Skill {
     'Cartography',
     MelvorId('melvorAoD:Cartography'),
     expansion: Expansion.atlasOfDiscovery,
+  ),
+  // Harvesting has only abyssal levels: every vein grants abyssal XP and no
+  // normal XP, so its level stays 1 (`Harvesting.maxLevelCap`).
+  harvesting(
+    'Harvesting',
+    MelvorId('melvorItA:Harvesting'),
+    expansion: Expansion.intoTheAbyss,
   );
 
   const Skill(this.name, this.id, {this.expansion});
@@ -194,6 +202,7 @@ enum Skill {
     Skill.summoning,
     Skill.astrology,
     Skill.archaeology,
+    Skill.harvesting,
   };
 
   /// Returns the asset path for this skill's icon.

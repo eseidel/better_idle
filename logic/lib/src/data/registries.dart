@@ -86,6 +86,7 @@ class Registries {
     required Map<MelvorId, int> bankSortIndex,
     this.expansions = const {},
     RealmRegistry? realms,
+    this.harvesting = const HarvestingRegistry.empty(),
   }) : _bankSortIndex = bankSortIndex,
        realms = realms ?? RealmRegistry.base,
        _testActions = null;
@@ -212,6 +213,7 @@ class Registries {
     ArchaeologyRegistry? archaeology,
     CartographyRegistry? cartography,
   }) : pets = const PetRegistry.empty(),
+       harvesting = const HarvestingRegistry.empty(),
        realms = realms ?? RealmRegistry.base,
        golbinRaid = golbinRaid ?? const GolbinRaidRegistry.empty(),
        archaeology = archaeology ?? ArchaeologyRegistry.empty(),
@@ -291,6 +293,9 @@ class Registries {
   final AltMagicRegistry altMagic;
   final ArchaeologyRegistry archaeology;
   final CartographyRegistry cartography;
+
+  /// Harvesting's veins (Into the Abyss); empty without it.
+  final HarvestingRegistry harvesting;
   final CombatRegistry combat;
 
   /// Combat spells: spellbooks, attack spells, curses and auras.
@@ -396,6 +401,7 @@ class Registries {
         ...altMagic.actions,
         ...archaeology.digSites,
         ...cartography.paperRecipes,
+        ...harvesting.veins,
         ...combat.monsters,
       ];
 
