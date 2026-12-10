@@ -42,6 +42,7 @@ class ConditionContext {
     this.activeEffectGroups = const {},
     this.isFightingSlayerTask = false,
     this.isFightingBoss = false,
+    this.enemyEquipment,
   });
 
   /// Empty context - all conditions will fail except those that don't need
@@ -90,6 +91,10 @@ class ConditionContext {
   /// Whether the monster being fought is a boss.
   final bool isFightingBoss;
 
+  /// The gear stats of the monster being fought, or null out of a fight
+  /// (`maxHitBasedOnTargetResistance` reads its resistances).
+  final EquipmentStats? enemyEquipment;
+
   /// A copy with the given fields replaced.
   ConditionContext copyWith({
     Map<MelvorId, int>? itemCharges,
@@ -108,6 +113,7 @@ class ConditionContext {
     activeEffectGroups: activeEffectGroups,
     isFightingSlayerTask: isFightingSlayerTask,
     isFightingBoss: isFightingBoss,
+    enemyEquipment: enemyEquipment,
   );
 
   /// This context seen from the enemy's side: player and enemy swapped.
