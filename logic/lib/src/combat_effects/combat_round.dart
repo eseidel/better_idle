@@ -9,11 +9,14 @@ import 'package:logic/src/combat_effects/effect_engine.dart';
 import 'package:logic/src/combat_effects/effect_round.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
+import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/state_update_builder.dart';
@@ -109,21 +112,31 @@ class CombatRound extends EffectRound {
   @override
   final EffectBattle battle;
 
-  static final _withSummoningSynergy =
-      Expando<(SummoningSynergy, List<MergedApplicator>)>();
+  /// The last merge onto each modifier table's applicators.
+  static final _withLiveSources = Expando<_PlayerApplicators>();
 
-  /// The player's applicators from [state]'s gear, item synergies and
-  /// summoning synergy (Player.computeEffectApplicators), merged and
-  /// reused while those sources are unchanged.
+  /// The player's applicators (Player.computeEffectApplicators), merged:
+  /// [state]'s gear, item synergies and found pets (from the modifier
+  /// table), plus the summoning synergy, the attack spell when attacking
+  /// with magic, the active aura and the active prayers.
+  ///
+  /// Reused while those sources are the same objects, so an attack costs
+  /// a few lookups, not a merge. Food, attack styles and game modes also
+  /// carry applicators in Melvor, but no data gives them any.
   static List<MergedApplicator> playerApplicatorsOf(GlobalState state) {
-    final gear = state.modifierTable.gearApplicators;
-    final synergy = state.getActiveSynergy();
-    if (synergy == null || synergy.combatEffects.isEmpty) return gear;
-    final cached = _withSummoningSynergy[gear];
-    if (cached != null && identical(cached.$1, synergy)) return cached.$2;
-    final merged = MergedApplicator.mergeAll(synergy.combatEffects, into: gear);
-    _withSummoningSynergy[gear] = (synergy, merged);
-    return merged;
+    final table = state.modifierTable.applicators;
+    final sources = _PlayerApplicators(
+      table,
+      state.getActiveSynergy(),
+      state.castsAttackSpells ? state.attackSpell : null,
+      state.activeAura,
+      state.prayer.active,
+      state.registries.prayers,
+    );
+    final cached = _withLiveSources[table];
+    if (cached != null && cached.sameSources(sources)) return cached.merged;
+    _withLiveSources[table] = sources;
+    return sources.merged;
   }
 
   static int _hpOf(GlobalState state, PlayerCombatant player) {
@@ -172,4 +185,42 @@ class CombatRound extends EffectRound {
       source: (kind: EffectSourceKind.attack, damageDealt: 0, damageTaken: 0),
     );
   });
+}
+
+/// The player's applicator sources that live outside the modifier table,
+/// and the table's applicators merged with theirs.
+class _PlayerApplicators {
+  _PlayerApplicators(
+    this.table,
+    this.synergy,
+    this.spell,
+    this.aura,
+    this.prayerIds,
+    this._prayers,
+  );
+
+  final List<MergedApplicator> table;
+  final SummoningSynergy? synergy;
+  final AttackSpell? spell;
+  final AuraSpell? aura;
+  final Set<MelvorId> prayerIds;
+  final PrayerRegistry _prayers;
+
+  late final List<MergedApplicator> merged = () {
+    final extra = [
+      ...?synergy?.combatEffects,
+      ...?spell?.combatEffects,
+      ...?aura?.combatEffects,
+      for (final id in prayerIds) ...?_prayers.maybeById(id)?.combatEffects,
+    ];
+    return extra.isEmpty
+        ? table
+        : MergedApplicator.mergeAll(extra, into: table);
+  }();
+
+  bool sameSources(_PlayerApplicators other) =>
+      identical(synergy, other.synergy) &&
+      identical(spell, other.spell) &&
+      identical(aura, other.aura) &&
+      identical(prayerIds, other.prayerIds);
 }

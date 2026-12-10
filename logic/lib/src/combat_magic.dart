@@ -132,7 +132,8 @@ extension CombatMagic on GlobalState {
     return spell == null ? null : registries.spells.spellbookOf(spell);
   }
 
-  bool get _castsAttackSpells => attackStyle.combatType == CombatType.magic;
+  /// Whether the player attacks with magic, casting [attackSpell].
+  bool get castsAttackSpells => attackStyle.combatType == CombatType.magic;
 
   /// Whether gear lets curses and auras be used without attacking with
   /// magic (allowAttackAugmentingMagic).
@@ -145,7 +146,7 @@ extension CombatMagic on GlobalState {
   /// melee and ranged need allowAttackAugmentingMagic or
   /// allowNonMagicCurses.
   bool get canCurse {
-    if (_castsAttackSpells) return attackSpellbook?.allowCurses ?? false;
+    if (castsAttackSpells) return attackSpellbook?.allowCurses ?? false;
     return _augmentsNonMagicAttacks ||
         modifierTable.sum('allowNonMagicCurses', const ModifierQuery()) > 0;
   }
@@ -154,7 +155,7 @@ extension CombatMagic on GlobalState {
   /// checkMagicUsage): magic attacks need a spellbook that allows auras;
   /// melee and ranged need allowAttackAugmentingMagic.
   bool get canAura {
-    if (_castsAttackSpells) return attackSpellbook?.allowAuras ?? false;
+    if (castsAttackSpells) return attackSpellbook?.allowAuras ?? false;
     return _augmentsNonMagicAttacks;
   }
 
@@ -203,7 +204,7 @@ extension CombatMagic on GlobalState {
   /// How many attacks the held runes pay for, counting the attack spell
   /// and the active aura together, or null when attacks cost no runes.
   int? castsRemaining(ModifierAccessors modifiers) {
-    final spell = _castsAttackSpells ? attackSpell : null;
+    final spell = castsAttackSpells ? attackSpell : null;
     final aura = activeAura;
     if (spell == null && aura == null) return null;
     final perAttack = <MelvorId, int>{};

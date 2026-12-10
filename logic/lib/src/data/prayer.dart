@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
@@ -48,6 +50,7 @@ class Prayer {
     this.modifiers = const ModifierDataSet([]),
     this.enemyModifiers = const ModifierDataSet([]),
     this.book = PrayerBook.standard,
+    this.combatEffects = const [],
   });
 
   factory Prayer.fromJson(
@@ -81,6 +84,10 @@ class Prayer {
       modifiers: parseModifiers('modifiers'),
       enemyModifiers: parseModifiers('enemyModifiers'),
       book: book,
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
+        namespace: namespace,
+      ),
     );
   }
 
@@ -112,6 +119,9 @@ class Prayer {
 
   /// Modifiers given to the enemy while the prayer is active.
   final ModifierDataSet enemyModifiers;
+
+  /// Effects the player applies in combat while the prayer is active.
+  final List<EffectApplicator> combatEffects;
 
   final PrayerBook book;
 

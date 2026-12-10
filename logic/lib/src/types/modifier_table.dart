@@ -153,7 +153,7 @@ class ModifierTable {
     this.gearConditionalModifiers,
     this.itemSynergies,
     this.enemyModifiers,
-    this.gearApplicators,
+    this.applicators,
   );
 
   /// Builds the table from the given sources.
@@ -203,11 +203,16 @@ class ModifierTable {
       for (final petId in unlockedPets)
         ...registries.pets.byId(petId).enemyModifiers.modifiers,
     ],
+    applicators: [
+      for (final petId in unlockedPets)
+        ...registries.pets.byId(petId).combatEffects,
+    ],
     gearSlots: gearSlots,
   );
 
   /// Builds a table from [modifiers] (and [enemyModifiers], those the
-  /// sources give the enemy) and the gear in [gearSlots]: its modifiers,
+  /// sources give the enemy, and [applicators], the combat effects they
+  /// apply) and the gear in [gearSlots]: its modifiers,
   /// equipment stats and completed item synergies. The main
   /// player's table is [ModifierTable.build]; Golbin Raid's player builds
   /// its own from raid sources.
@@ -216,6 +221,7 @@ class ModifierTable {
     required Iterable<ModifierData> modifiers,
     required Map<EquipmentSlot, Item> gearSlots,
     Iterable<ModifierData> enemyModifiers = const [],
+    Iterable<EffectApplicator> applicators = const [],
   }) {
     final buckets = <String, _Bucket>{};
     void addAll(Iterable<ModifierData> modifiers) {
@@ -238,7 +244,7 @@ class ModifierTable {
     }
 
     final conditionals = <ConditionalModifier>[];
-    final applicators = <EffectApplicator>[];
+    final allApplicators = <EffectApplicator>[...applicators];
     for (final MapEntry(key: slot, value: item) in gearSlots.entries) {
       final providesStats =
           registries.equipmentSlots[slot]?.providesEquipStats ?? true;
@@ -247,7 +253,7 @@ class ModifierTable {
       if (providesStats) enemy.addAll(item.enemyModifiers.modifiers);
       // Familiars' effects apply in every fight (Player.mergeInherited-
       // EffectApplicators walks all equipment that provides stats).
-      if (providesStats) applicators.addAll(item.combatEffects);
+      if (providesStats) allApplicators.addAll(item.combatEffects);
       if (slot.isSummonSlot && item.isSummonTablet) continue;
       addAll(item.modifiers.modifiers);
       if (providesStats) addStats(item.equipmentStats);
@@ -261,7 +267,7 @@ class ModifierTable {
       addStats(synergy.equipmentStats);
       conditionals.addAll(synergy.conditionalModifiers);
       enemy.addAll(synergy.enemyModifiers.modifiers);
-      applicators.addAll(synergy.combatEffects);
+      allApplicators.addAll(synergy.combatEffects);
     }
 
     return ModifierTable._(
@@ -269,7 +275,7 @@ class ModifierTable {
       List.unmodifiable(conditionals),
       synergies,
       List.unmodifiable(enemy),
-      MergedApplicator.mergeAll(applicators),
+      MergedApplicator.mergeAll(allApplicators),
     );
   }
 
@@ -287,9 +293,10 @@ class ModifierTable {
   /// (familiars included), pets and item synergies.
   final List<ModifierData> enemyModifiers;
 
-  /// The effect applicators of the equipped gear and the item synergies
-  /// it completes, merged, for the player in combat.
-  final List<MergedApplicator> gearApplicators;
+  /// The effect applicators of the table's sources (found pets), the
+  /// equipped gear and the item synergies it completes, merged, for the
+  /// player in combat.
+  final List<MergedApplicator> applicators;
 
   /// The total of modifier [name] that applies to [query].
   num sum(String name, ModifierQuery query) => _buckets[name]?.sum(query) ?? 0;

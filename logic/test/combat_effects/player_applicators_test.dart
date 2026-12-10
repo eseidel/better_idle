@@ -1,9 +1,11 @@
+// cspell:words Karn
 import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -42,6 +44,11 @@ EffectApplicator _applicator(
   chance: chance,
   appliesWhen: trigger,
 );
+
+Set<MelvorId> _effectIds(GlobalState state) => {
+  for (final merged in CombatRound.playerApplicatorsOf(state))
+    (merged.applicator.selection as SingleEffect).effectId,
+};
 
 void main() {
   setUpAll(loadTestRegistries);
@@ -124,12 +131,103 @@ void main() {
       expect(builder.state.combatState!.effects.monster[_poison], isNotNull);
     });
 
+    test('the attack spell adds its effect only when casting', () {
+      // A castable stand-in: Into the Abyss's spells need abyssal levels.
+      final standard = testRegistries.spells.spellbooks.first;
+      final spell = AttackSpell(
+        id: const MelvorId('test:Toxic_Bolt'),
+        name: 'Toxic Bolt',
+        level: 1,
+        runes: const {},
+        maxHit: 10,
+        spellbookId: standard.id,
+        combatEffects: [_applicator('melvorD:Poison', chance: 8)],
+      );
+      final registries = Registries.test(
+        spells: SpellRegistry(
+          spellbooks: [standard],
+          attackSpells: [spell],
+          curses: const [],
+          auras: const [],
+        ),
+      );
+      GlobalState mage(AttackStyle style) => GlobalState.test(
+        registries,
+        attackStyle: style,
+        spellSelection: SpellSelection(attackSpellId: spell.id),
+      );
+      expect(_effectIds(mage(AttackStyle.standard)), {_poison});
+      expect(_effectIds(mage(AttackStyle.stab)), isEmpty);
+    });
+
     test('nothing lands without the ring', () {
       final monster = testRegistries.combatAction('Moss Giant');
       final state = _wearing(const {}).startAction(monster, random: Random(0));
       final builder = StateUpdateBuilder(state);
       consumeTicks(builder, 60, random: _Lucky());
       expect(builder.state.combatState!.effects.monster[_poison], isNull);
+    });
+  });
+
+  // Player.mergeInheritedEffectApplicators: found pets, prayers and the
+  // aura bring their effects too. Only expansions give them any.
+  group('expansion applicator sources', () {
+    late Registries expansions;
+    setUpAll(() async {
+      expansions = await loadCachedRegistries(
+        expansions: {Expansion.atlasOfDiscovery, Expansion.intoTheAbyss},
+      );
+    });
+
+    test('a found pet adds its effect', () {
+      final state = GlobalState.test(
+        expansions,
+        unlockedPets: {const MelvorId('melvorItA:KarnPet')},
+      );
+      expect(_effectIds(state), {const MelvorId('melvorD:Fear')});
+      expect(_effectIds(GlobalState.test(expansions)), isEmpty);
+    });
+
+    test('an active prayer adds its effect while on', () {
+      final state = GlobalState.test(
+        expansions,
+        prayer: PrayerState(active: {const MelvorId('melvorAoD:Maim')}),
+      );
+      expect(_effectIds(state), {const MelvorId('melvorF:ModifierSlow')});
+    });
+
+    test('the active aura adds its effect', () {
+      GlobalState mage(AttackStyle style) => GlobalState.test(
+        expansions,
+        attackStyle: style,
+        skillStates: {
+          Skill.magic: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+        },
+        spellSelection: const SpellSelection(
+          auraId: MelvorId('melvorAoD:Crystallization'),
+        ),
+      );
+      expect(_effectIds(mage(AttackStyle.standard)), {
+        const MelvorId('melvorD:Crystallize'),
+      });
+      // Melee can't use auras without attack-augmenting gear.
+      expect(_effectIds(mage(AttackStyle.stab)), isEmpty);
+    });
+
+    test('are merged once while their sources are unchanged', () {
+      final state = GlobalState.test(
+        expansions,
+        unlockedPets: {const MelvorId('melvorItA:KarnPet')},
+        prayer: PrayerState(active: {const MelvorId('melvorAoD:Maim')}),
+      );
+      final applicators = CombatRound.playerApplicatorsOf(state);
+      expect(applicators, hasLength(2));
+      expect(
+        CombatRound.playerApplicatorsOf(state.copyWith()),
+        same(applicators),
+      );
+      final prayerOff = state.copyWith(prayer: const PrayerState());
+      expect(CombatRound.playerApplicatorsOf(prayerOff), hasLength(1));
     });
   });
 }
