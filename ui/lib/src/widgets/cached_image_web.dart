@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// A widget that displays an image from the Melvor CDN using network requests.

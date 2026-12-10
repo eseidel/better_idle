@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';

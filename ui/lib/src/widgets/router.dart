@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/screens/achievements.dart';
 import 'package:ui/src/screens/agility.dart';
 import 'package:ui/src/screens/alt_magic.dart';

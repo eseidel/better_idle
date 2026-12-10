@@ -1,8 +1,8 @@
 // Examples of the ui test harness (test/helpers/ui_harness.dart): one per
 // common shape of screen test. Copy the closest one.
-import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/screens/combat.dart';
 
 import '../helpers/ui_harness.dart';

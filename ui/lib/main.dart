@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math' show Random, min;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:scoped_deps/scoped_deps.dart';
 import 'package:ui/src/logic/chunk_sizer.dart';
 import 'package:ui/src/logic/game_loop.dart';

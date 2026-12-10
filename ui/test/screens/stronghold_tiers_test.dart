@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../helpers/ui_harness.dart';
 

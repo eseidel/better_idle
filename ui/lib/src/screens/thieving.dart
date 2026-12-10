@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart' hide Action;
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/compact_food_selector.dart';

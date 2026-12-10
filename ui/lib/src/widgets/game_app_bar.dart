@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/equipment_slots.dart';
 import 'package:ui/src/widgets/potion_button.dart';
 

@@ -1,10 +1,10 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/file_cache.dart';
 import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:scoped_deps/scoped_deps.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/screens/bank.dart';

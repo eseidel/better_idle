@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// The color that marks a game mode in the UI: red for permadeath, blue for

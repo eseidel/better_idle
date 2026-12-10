@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/screens/save_slots.dart';
 import 'package:ui/src/services/registries_loader.dart';
 import 'package:ui/src/services/save_slot_service.dart';

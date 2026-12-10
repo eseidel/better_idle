@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/services/image_cache_service.dart';
 import 'package:ui/src/widgets/style.dart';
 
