@@ -53,7 +53,8 @@ void main() {
     final name = phase.offers.first.item.name;
     await t.tap(find.text(name).first);
     final after = store.state.golbinRaid.run!;
-    expect(after.player.weapon?.name, name);
+    // Weapon offers include thrown weapons, which go in the quiver.
+    expect(after.player.gear.values.map((item) => item.name), contains(name));
     expect(after.phase, isA<RaidSpawning>());
   });
 
