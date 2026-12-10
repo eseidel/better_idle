@@ -61,12 +61,15 @@ class ConstellationModifierState {
     return count;
   }
 
-  /// Yields all active modifier effects for a constellation.
+  /// Yields all active modifier effects for a constellation: the player's,
+  /// or with [enemy] those it gives the enemy in combat (Throne of the
+  /// Herald's Ashtar; Astrology.addAstroModProvidedStats).
   ///
   /// Each purchased modifier yields its stats times its level.
-  /// Enemy modifiers are not player modifiers, so they are left out.
-  // TODO(eseidel): Apply enemy constellation modifiers in combat (#294).
-  Iterable<ModifierData> activeModifiers(AstrologyAction constellation) sync* {
+  Iterable<ModifierData> activeModifiers(
+    AstrologyAction constellation, {
+    bool enemy = false,
+  }) sync* {
     for (final type in AstrologyModifierType.values) {
       final modifiers = switch (type) {
         AstrologyModifierType.standard => constellation.standardModifiers,
@@ -74,7 +77,7 @@ class ConstellationModifierState {
       };
       for (var i = 0; i < modifiers.length; i++) {
         final level = levelFor(type, i);
-        if (level > 0 && !modifiers[i].targetsEnemy) {
+        if (level > 0 && modifiers[i].targetsEnemy == enemy) {
           yield* modifiers[i].modifiersAt(level).modifiers;
         }
       }
