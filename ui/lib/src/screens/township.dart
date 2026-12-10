@@ -6,6 +6,7 @@ import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -32,9 +33,26 @@ class TownshipPage extends StatefulWidget {
   State<TownshipPage> createState() => _TownshipPageState();
 }
 
-class _TownshipPageState extends State<TownshipPage> {
+class _TownshipPageState extends State<TownshipPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController = createRememberedTabController(
+    vsync: this,
+    length: 3,
+    preferenceKey: 'townshipTab',
+  );
   final Set<MelvorId> _collapsedBiomes = {};
-  _BuildingFilter _buildingFilter = _BuildingFilter.all;
+  _BuildingFilter _buildingFilter =
+      uiPreferences.getEnum(
+        _BuildingFilter.preferenceKey,
+        _BuildingFilter.values,
+      ) ??
+      _BuildingFilter.all;
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,51 +66,52 @@ class _TownshipPageState extends State<TownshipPage> {
           );
         }
 
-        return DefaultTabController(
-          length: 3,
-          child: GameScaffold(
-            title: const Text('Township'),
-            bottom: const TabBar(
-              tabs: [
-                Tab(
-                  icon: CachedImage(
-                    assetPath: 'assets/media/skills/township/menu_town.png',
-                    size: 24,
-                  ),
-                  text: 'Town',
+        return GameScaffold(
+          title: const Text('Township'),
+          bottom: TabBar(
+            controller: _tabController,
+            tabs: const [
+              Tab(
+                icon: CachedImage(
+                  assetPath: 'assets/media/skills/township/menu_town.png',
+                  size: 24,
                 ),
-                Tab(
-                  icon: CachedImage(
-                    assetPath: 'assets/media/skills/township/menu_tasks.png',
-                    size: 24,
-                  ),
-                  text: 'Tasks',
+                text: 'Town',
+              ),
+              Tab(
+                icon: CachedImage(
+                  assetPath: 'assets/media/skills/township/menu_tasks.png',
+                  size: 24,
                 ),
-                Tab(icon: Icon(Icons.storefront, size: 24), text: 'Trade'),
-              ],
-            ),
-            body: TabBarView(
-              children: [
-                _TownView(
-                  viewModel: viewModel,
-                  collapsedBiomes: _collapsedBiomes,
-                  onToggleBiome: (biomeId) {
-                    setState(() {
-                      if (_collapsedBiomes.contains(biomeId)) {
-                        _collapsedBiomes.remove(biomeId);
-                      } else {
-                        _collapsedBiomes.add(biomeId);
-                      }
-                    });
-                  },
-                  buildingFilter: _buildingFilter,
-                  onFilterChanged: (filter) =>
-                      setState(() => _buildingFilter = filter),
-                ),
-                _TasksView(viewModel: viewModel),
-                TownshipTradeView(state: viewModel.state),
-              ],
-            ),
+                text: 'Tasks',
+              ),
+              Tab(icon: Icon(Icons.storefront, size: 24), text: 'Trade'),
+            ],
+          ),
+          body: TabBarView(
+            controller: _tabController,
+            children: [
+              _TownView(
+                viewModel: viewModel,
+                collapsedBiomes: _collapsedBiomes,
+                onToggleBiome: (biomeId) {
+                  setState(() {
+                    if (_collapsedBiomes.contains(biomeId)) {
+                      _collapsedBiomes.remove(biomeId);
+                    } else {
+                      _collapsedBiomes.add(biomeId);
+                    }
+                  });
+                },
+                buildingFilter: _buildingFilter,
+                onFilterChanged: (filter) {
+                  uiPreferences.setEnum(_BuildingFilter.preferenceKey, filter);
+                  setState(() => _buildingFilter = filter);
+                },
+              ),
+              _TasksView(viewModel: viewModel),
+              TownshipTradeView(state: viewModel.state),
+            ],
           ),
         );
       },
@@ -148,6 +167,9 @@ class _TownView extends StatelessWidget {
 enum _BuildingFilter {
   all,
   affordable;
+
+  /// [UiPreferences] key the chosen filter is remembered under.
+  static const preferenceKey = 'townshipBuildingFilter';
 
   String get label => switch (this) {
     all => 'All',
