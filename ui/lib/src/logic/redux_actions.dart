@@ -366,6 +366,7 @@ class StartCombatAction extends ReduxAction<GlobalState> {
     if (!_combatUnlocked(state)) return null;
     final area = state.registries.monsterArea(combatAction.id.localId);
     if (area != null && !_canEnter(state, area)) return null;
+    if (_rejected(state.monsterDamageTypeError(combatAction))) return null;
     // Start the combat action (this stops any other active action), and
     // remember the monster so the combat page can offer it again.
     return state
@@ -438,8 +439,8 @@ bool _combatUnlocked(GlobalState state) {
   return false;
 }
 
-/// Whether [state] meets [zone]'s entry requirements and may fight there
-/// with its damage type; if not, toasts why.
+/// Whether [state] meets [zone]'s entry requirements and deals a damage
+/// type it allows; if not, toasts why.
 bool _canEnter(GlobalState state, CombatZone zone) {
   final unmet = state.unmetEntryRequirements(zone);
   if (unmet.isNotEmpty) {
@@ -447,15 +448,7 @@ bool _canEnter(GlobalState state, CombatZone zone) {
     toastService.showError('${zone.name} requires: $needs');
     return false;
   }
-  if (!state.allowsPlayerDamageType(zone)) {
-    final damageTypes = state.registries.damageTypes;
-    final allowed = [
-      for (final type in zone.allowedDamageTypes) damageTypes[type].name,
-    ].join(' or ');
-    toastService.showError('${zone.name} only allows $allowed');
-    return false;
-  }
-  return true;
+  return !_rejected(state.zoneDamageTypeError(zone));
 }
 
 /// Starts a stronghold run at [tier], or toasts which tier item is missing.
@@ -526,6 +519,7 @@ class StartSlayerAreaCombatAction extends ReduxAction<GlobalState> {
   GlobalState? reduce() {
     if (state.isStunned) return null;
     if (!_combatUnlocked(state) || !_canEnter(state, area)) return null;
+    if (_rejected(state.monsterDamageTypeError(monster))) return null;
     return state.startSlayerAreaCombat(
       area: area,
       monster: monster,

@@ -329,19 +329,25 @@ void main() {
       damageTypes: abyss.damageTypes,
     );
 
+    /// Fights [monster] holding [weapon]. The fight starts with a weapon
+    /// of the monster's own damage type, which it never resists, since an
+    /// immune monster can't be picked; [weapon] is swapped in after.
     GlobalState fight(CombatAction monster, {Item? weapon}) {
+      Equipment holding(Item? weapon) => Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {EquipmentSlot.weapon: ?weapon},
+      );
       final state = GlobalState.test(
         registriesWith(monster),
         skillStates: const {
           Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
         },
-        equipment: Equipment(
-          foodSlots: const [null, null, null],
-          selectedFoodSlot: 0,
-          gearSlots: {EquipmentSlot.weapon: ?weapon},
-        ),
+        equipment: holding(_weapon(monster.damageType)),
       ).startAction(monster, random: Random(0));
-      final builder = StateUpdateBuilder(state);
+      final builder = StateUpdateBuilder(
+        state.copyWith(equipment: holding(weapon)),
+      );
       consumeTicks(builder, 600, random: Random(1));
       return builder.build();
     }

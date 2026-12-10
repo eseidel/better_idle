@@ -2148,8 +2148,67 @@ class GlobalState {
   /// The damage the player deals: the equipped weapon's, Normal unarmed
   /// (`Player.getEquipmentDamageType`).
   DamageType get playerDamageType =>
-      equipment.gearInSlot(EquipmentSlot.weapon)?.damageType ??
-      DamageType.normal;
+      _damageTypeOf(equipment.gearInSlot(EquipmentSlot.weapon));
+
+  static DamageType _damageTypeOf(Item? weapon) =>
+      weapon?.damageType ?? DamageType.normal;
+
+  /// The combat triangle between the player's [playerType] and a monster's
+  /// [monsterAttack] in the current fight: the area's triangle set (Into
+  /// the Abyss reverses it), read with the game mode's triangle type.
+  CombatTriangleModifiers combatTriangle(
+    CombatType playerType,
+    AttackType monsterAttack,
+  ) => CombatTriangle.getModifiers(
+    playerType,
+    monsterAttack,
+    type: gameMode.combatTriangle,
+    set: registries.combatTriangleSets[fightZone?.rules.combatTriangleSetId],
+  );
+
+  /// Why [zone] won't let the player fight there dealing [damageType]
+  /// (default: the damage they deal now), or null if it will.
+  ///
+  /// Melvor: `CombatManager.isDamageTypeBlockedFromArea`.
+  String? zoneDamageTypeError(CombatZone zone, [DamageType? damageType]) {
+    final type = damageType ?? playerDamageType;
+    final allowed = zone.rules.allowedDamageTypes;
+    if (allowed == null || allowed.contains(type)) return null;
+    final names = [for (final t in allowed) registries.damageTypes[t].name];
+    return '${zone.name} only allows ${names.join(' or ')}';
+  }
+
+  /// Why [monster] can't be fought dealing [damageType] (default: the
+  /// damage the player deals now), or null if it can.
+  ///
+  /// Melvor: `CombatManager.isDamageTypeBlockedFromMonster`.
+  String? monsterDamageTypeError(
+    CombatAction monster, [
+    DamageType? damageType,
+  ]) {
+    final type = damageType ?? playerDamageType;
+    final damageTypes = registries.damageTypes;
+    if (!damageTypes.isImmune(defender: monster.damageType, attacker: type)) {
+      return null;
+    }
+    return '${monster.name} is immune to ${damageTypes[type].name}';
+  }
+
+  /// Why the player can't switch to dealing [damageType] mid-fight, or null
+  /// if they can: the fight's area must allow it and the monster must not
+  /// be immune to it.
+  ///
+  /// Melvor: `Player.checkDamageTypeEquipRestrictions`.
+  String? damageTypeChangeError(DamageType damageType) {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return null;
+    final zone = fightZone;
+    final monster = registries.combat.monsterById(
+      activity.context.currentMonsterId,
+    );
+    return (zone == null ? null : zoneDamageTypeError(zone, damageType)) ??
+        monsterDamageTypeError(monster, damageType);
+  }
 
   /// Creates a ModifierProvider for combat.
   ///
@@ -2780,6 +2839,7 @@ class GlobalState {
       final area = registries.monsterArea(action.id.localId);
       if (area is SlayerArea) _requireSkillUnlocked(Skill.slayer);
       if (area != null) _requireCanEnter(area);
+      _throwIfError(monsterDamageTypeError(action));
     }
 
     // Prepare state for activity switch (handles cooking cleanup, etc.)
@@ -3250,20 +3310,19 @@ class GlobalState {
   /// selection checks. An area's `overrideDamageType` (Pure, on
   /// strongholds) is immune to no damage type, so it never blocks entry.
   bool allowsPlayerDamageType(CombatZone zone) =>
-      zone.allowedDamageTypes.isEmpty ||
-      zone.allowedDamageTypes.contains(playerDamageType);
+      zone.rules.allows(playerDamageType);
 
   /// Throws [StateError] unless the player meets [zone]'s entry
-  /// requirements and may fight there with their damage type.
+  /// requirements and may fight there with the damage they deal.
   void _requireCanEnter(CombatZone zone) {
     if (!meetsEntryRequirements(zone)) {
       throw StateError('Cannot enter ${zone.name}: requirements not met');
     }
-    if (!allowsPlayerDamageType(zone)) {
-      throw StateError(
-        'Cannot enter ${zone.name} dealing ${playerDamageType.name} damage',
-      );
-    }
+    _throwIfError(zoneDamageTypeError(zone));
+  }
+
+  static void _throwIfError(String? error) {
+    if (error != null) throw StateError(error);
   }
 
   /// Whether a running combat event locks every fight outside its own
@@ -3374,6 +3433,7 @@ class GlobalState {
     if (!area.monsterIds.contains(monster.id.localId)) {
       throw ArgumentError('${monster.name} is not in slayer area ${area.name}');
     }
+    _throwIfError(monsterDamageTypeError(monster));
 
     return _prepareForActivitySwitch(
       stayingInCooking: false,
@@ -5202,6 +5262,10 @@ class GlobalState {
     if (_strongholdTierItemIds.contains(current.id)) {
       return '${current.name} must remain equipped in this Stronghold Tier';
     }
+    if (slot == EquipmentSlot.weapon) {
+      final error = damageTypeChangeError(_damageTypeOf(replacement));
+      if (error != null) return error;
+    }
     return slayerAreaGearChangeError(current);
   }
 
@@ -5385,6 +5449,10 @@ class GlobalState {
     final lock = equipmentLockReason;
     if (lock != null) return lock;
     final target = equipmentSets.loadoutOf(index).gear;
+    final damageTypeError = damageTypeChangeError(
+      _damageTypeOf(target.gearSlots[EquipmentSlot.weapon]),
+    );
+    if (damageTypeError != null) return damageTypeError;
     for (final itemId in _strongholdTierItemIds) {
       if (!target.contains(itemId)) {
         final item = registries.items.byId(itemId);

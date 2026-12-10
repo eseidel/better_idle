@@ -3258,10 +3258,9 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       }
 
       // Get combat triangle modifiers based on player vs monster combat types
-      final triangleModifiers = CombatTriangle.getModifiers(
+      final triangleModifiers = builder.state.combatTriangle(
         playerCombatType,
         round.monster.attackType,
-        type: builder.state.gameMode.combatTriangle,
       );
 
       final hitChance = attack.cantMissWith(pStats.accuracy)
@@ -3753,10 +3752,9 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
     // Get combat triangle modifiers for damage reduction calculation
     final playerCombatType = builder.state.attackStyle.combatType;
-    final triangleModifiers = CombatTriangle.getModifiers(
+    final triangleModifiers = builder.state.combatTriangle(
       playerCombatType,
       round.monster.attackType,
-      type: builder.state.gameMode.combatTriangle,
     );
 
     // Calculate hit chance and roll to see if monster hits.
@@ -4073,11 +4071,7 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
         random,
         _playerHitChance(round, pStats, combatType, monsterHp),
       )) {
-    final triangle = CombatTriangle.getModifiers(
-      combatType,
-      round.monster.attackType,
-      type: state.gameMode.combatTriangle,
-    );
+    final triangle = state.combatTriangle(combatType, round.monster.attackType);
     final rolled = 1 + random.nextInt(maxHit);
     final damage = min(
       round.monster.stats.applyDamageReduction(

@@ -40,6 +40,7 @@ export 'src/data/combat_effects/combat_effect_registry.dart'
     show CombatEffectRegistry;
 export 'src/data/combat_effects/special_attack.dart'
     show AttackChance, AttackSelection, SpecialAttack;
+export 'src/data/combat_rules.dart';
 export 'src/data/combat_spells.dart';
 export 'src/data/currency.dart';
 export 'src/data/damage_type.dart';

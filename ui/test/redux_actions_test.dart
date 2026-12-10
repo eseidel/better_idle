@@ -4486,4 +4486,51 @@ void main() {
       expect(store.state.gp, 0);
     });
   });
+
+  group('damage type gating', () {
+    late Registries abyss;
+
+    setUpAll(() async {
+      abyss = await loadCachedRegistries(expansions: {Expansion.intoTheAbyss});
+    });
+
+    /// Dispatches [action] from [initial] and returns the state after it
+    /// with the errors it toasted.
+    Future<(GlobalState, List<String>)> dispatch(
+      GlobalState initial,
+      ReduxAction<GlobalState> action,
+    ) => runScoped(() async {
+      final errors = <String>[];
+      final listener = toastService.errorStream.listen(errors.add);
+      final store = Store<GlobalState>(initialState: initial);
+      await store.dispatchAndWait(action);
+      await Future<void>.delayed(Duration.zero);
+      await listener.cancel();
+      return (store.state, errors);
+    }, values: {toastServiceRef});
+
+    test('Into the Abyss turns away Normal damage with a toast', () async {
+      final dungeon = abyss.combat.dungeons.byId(
+        const MelvorId('melvorItA:Into_The_Abyss'),
+      );
+      final (state, errors) = await dispatch(
+        GlobalState.test(abyss).meetingEntryRequirementsOf(dungeon),
+        StartDungeonAction(dungeon: dungeon),
+      );
+      expect(state.activeActivity, isNull);
+      expect(errors, ['Into the Abyss only allows Abyssal Damage']);
+    });
+
+    test('a monster immune to the damage dealt is not fought', () async {
+      final chicken = abyss.combat.monsterById(
+        const MelvorId('melvorItA:AbyssalChicken'),
+      );
+      final (state, errors) = await dispatch(
+        GlobalState.test(abyss),
+        StartCombatAction(combatAction: chicken),
+      );
+      expect(state.activeActivity, isNull);
+      expect(errors, ['Abyssal Chicken is immune to Normal Damage']);
+    });
+  });
 }

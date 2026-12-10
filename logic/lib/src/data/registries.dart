@@ -4,6 +4,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/attack_styles.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
+import 'package:logic/src/data/combat_rules.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/game_mode.dart';
@@ -94,9 +95,12 @@ class Registries {
     DamageTypeRegistry? damageTypes,
     this.skillTrees = const SkillTreeRegistry.empty(),
     this.harvesting = const HarvestingRegistry.empty(),
+    CombatTriangleSetRegistry? combatTriangleSets,
   }) : _bankSortIndex = bankSortIndex,
        realms = realms ?? RealmRegistry.base,
        damageTypes = damageTypes ?? DamageTypeRegistry.base,
+       combatTriangleSets =
+           combatTriangleSets ?? CombatTriangleSetRegistry.base,
        _testActions = null;
 
   factory Registries.test({
@@ -130,6 +134,7 @@ class Registries {
     RealmRegistry? realms,
     DamageTypeRegistry? damageTypes,
     SkillTreeRegistry skillTrees = const SkillTreeRegistry.empty(),
+    CombatTriangleSetRegistry? combatTriangleSets,
   }) {
     // For tests, we store actions in a separate list that overrides
     // the allActions getter. This allows tests to use generic SkillAction
@@ -190,6 +195,7 @@ class Registries {
       realms: realms,
       damageTypes: damageTypes,
       skillTrees: skillTrees,
+      combatTriangleSets: combatTriangleSets,
       golbinRaid: golbinRaid,
     );
   }
@@ -226,6 +232,7 @@ class Registries {
     RealmRegistry? realms,
     DamageTypeRegistry? damageTypes,
     this.skillTrees = const SkillTreeRegistry.empty(),
+    CombatTriangleSetRegistry? combatTriangleSets,
     GolbinRaidRegistry? golbinRaid,
     ArchaeologyRegistry? archaeology,
     CartographyRegistry? cartography,
@@ -233,6 +240,8 @@ class Registries {
        harvesting = const HarvestingRegistry.empty(),
        realms = realms ?? RealmRegistry.base,
        damageTypes = damageTypes ?? DamageTypeRegistry.base,
+       combatTriangleSets =
+           combatTriangleSets ?? CombatTriangleSetRegistry.base,
        golbinRaid = golbinRaid ?? const GolbinRaidRegistry.empty(),
        archaeology = archaeology ?? ArchaeologyRegistry.empty(),
        cartography = cartography ?? const CartographyRegistry.empty(),
@@ -365,6 +374,9 @@ class Registries {
 
   /// Every skill's skill trees (Into the Abyss).
   final SkillTreeRegistry skillTrees;
+
+  /// The combat triangles the data defines, plus the normal one.
+  final CombatTriangleSetRegistry combatTriangleSets;
 
   /// The highest abyssal level any skill can reach: 1, or 60 with Into the
   /// Abyss (`Skill.maxAbyssalLevelCap` in skill.js).
