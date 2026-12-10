@@ -170,6 +170,70 @@ void main() {
     expect(Changes.fromJson(merged.toJson()).relicsFound, relics);
   });
 
+  group('finding in Farming and combat', () {
+    // Farming.harvestPlot calls rollForAncientRelics(recipe.level,
+    // recipe.realm) on every harvest.
+    test('a harvest rolls for a Farming relic', () {
+      final crop = aod.farming.cropById(
+        ActionId(Skill.farming.id, const MelvorId('melvorD:Potatoes')),
+      )!;
+      final plot = aod.farming
+          .plotsForCategory(const MelvorId('melvorD:Allotment'))
+          .first;
+      final state = GlobalState.test(
+        aod,
+        gameMode: ancientRelicsMode(),
+        unlockedPlots: {plot.id},
+        plotStates: {
+          plot.id: PlotState(cropId: crop.id, growthTicksRemaining: 0),
+        },
+      );
+      final (harvested, changes) = state.harvestCrop(plot.id, FixedRandom(0));
+      expect(harvested.foundRelics, {relic('FarmingRelic1')});
+      expect(changes.relicsFound, {relic('FarmingRelic1')});
+    });
+
+    // Player.rewardXPAndPetsForDamage rolls each skill's marks and relics
+    // in manager.areaRealm: the selected area's realm, or Melvor's with no
+    // area (CombatManager.areaRealm). Abyssal areas aren't loaded yet
+    // (withoutUnsupportedContent), so this one is made up.
+    test('a fight rolls in its area realm', () {
+      const abyssalMonster = MelvorId('test:AbyssalMonster');
+      final registries = Registries.test(
+        combat: CombatRegistry(
+          monsters: const [],
+          areas: CombatAreaRegistry(const [
+            CombatArea(
+              id: MelvorId('test:AbyssalArea'),
+              name: 'Abyssal Area',
+              monsterIds: [abyssalMonster],
+              rules: ZoneCombatRules(realm: Realm.abyssal),
+            ),
+          ]),
+          dungeons: DungeonRegistry(const []),
+          strongholds: StrongholdRegistry(const []),
+        ),
+      );
+      GlobalState fighting(MelvorId monsterId) => GlobalState.test(
+        registries,
+        activeActivity: CombatActivity(
+          context: MonsterCombatContext(monsterId: monsterId),
+          progress: const CombatProgressState(
+            monsterHp: 10,
+            playerAttackTicksRemaining: 10,
+            monsterAttackTicksRemaining: 10,
+          ),
+          progressTicks: 0,
+          totalTicks: 10,
+        ),
+      );
+      expect(fighting(abyssalMonster).fightRealm, Realm.abyssal);
+      // A monster fought outside any area, and no fight at all.
+      expect(fighting(const MelvorId('test:Loner')).fightRealm, Realm.melvor);
+      expect(GlobalState.test(registries).fightRealm, Realm.melvor);
+    });
+  });
+
   group('finding by levelling', () {
     test('reaching level 20 hands over one missing relic', () {
       // Skill.unlockAncientRelicsOnLevelUp: one per levelUpUnlocks entry.

@@ -3622,6 +3622,11 @@ class GlobalState {
     };
   }
 
+  /// The realm of the current fight's area ([fightZone]), or Melvor's realm
+  /// outside one (`CombatManager.areaRealm`). Combat rolls summoning marks
+  /// and Ancient Relics in this realm.
+  Realm get fightRealm => fightZone?.rules.realm ?? Realm.melvor;
+
   /// The category of the current fight's area ([fightZone]), which scopes
   /// `damageDealtToMonstersInArea`. Null outside an area, as in Melvor,
   /// whose `BaseManager.areaModQuery` is empty with no selected area.
@@ -6570,6 +6575,23 @@ class GlobalState {
             skillLevel: newState.skillState(Skill.farming).skillLevel,
           ),
         );
+
+    // A harvest rolls for Farming's relics at the crop's level, in its realm
+    // (Farming.harvestPlot calls rollForAncientRelics(recipe.level,
+    // recipe.realm)).
+    final relic = newState.rollAncientRelic(
+      Skill.farming,
+      crop.placement.realm,
+      level: crop.unlockLevel,
+      modifiers: modifiers,
+      random: random,
+    );
+    if (relic != null) {
+      newState = newState.copyWith(
+        foundRelics: {...newState.foundRelics, relic},
+      );
+      changes = changes.recordingRelicsFound([relic]);
+    }
 
     // A harvest can find a mastery token, like any other skill action.
     final token = rollMasteryToken(
