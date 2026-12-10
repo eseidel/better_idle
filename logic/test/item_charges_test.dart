@@ -136,8 +136,9 @@ void main() {
             consumesOnType: null,
           )
           .thievingStealth(actionId: man.id.localId);
-      expect(stealth(equipped()), 75);
-      expect(stealth(equipped(charges: 0)), 0);
+      // Thieving mastery adds a little stealth either way; the gloves add 75.
+      final withoutGloves = stealth(equipped(charges: 0));
+      expect(stealth(equipped()) - withoutGloves, 75);
     });
   });
 
