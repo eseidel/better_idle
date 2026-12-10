@@ -7554,6 +7554,87 @@ class GlobalState {
     );
   }
 
+  /// Saves [realm]'s course as blueprint [index], named [name], replacing
+  /// what was saved there (Melvor: `Agility.saveBlueprint`).
+  GlobalState saveAgilityBlueprint(
+    Realm realm,
+    int index, {
+    required String name,
+  }) {
+    if (index < 0 || index >= maxAgilityBlueprints) {
+      throw RangeError.range(index, 0, maxAgilityBlueprints - 1, 'index');
+    }
+    return copyWith(
+      agility: agility.withBlueprint(
+        realm,
+        index,
+        AgilityBlueprint.of(agility.course(realm), name: name),
+      ),
+    );
+  }
+
+  /// The obstacles and pillars of [blueprint] that [realm]'s course does
+  /// not have built.
+  ({List<(int, AgilityObstacle)> obstacles, List<AgilityPillar> pillars})
+  _agilityBlueprintBuilds(Realm realm, AgilityBlueprint blueprint) {
+    final built = agility.course(realm);
+    return (
+      obstacles: [
+        for (final MapEntry(key: slot, value: id)
+            in blueprint.obstacles.entries)
+          if (built.obstacleInSlot(slot) != id)
+            if (registries.agility.byId(id.localId) case final obstacle?)
+              (slot, obstacle),
+      ],
+      pillars: [
+        for (final MapEntry(key: slot, value: id) in blueprint.pillars.entries)
+          if (built.pillars[slot] != id) ?registries.agility.pillarById(id),
+      ],
+    );
+  }
+
+  /// What building [realm]'s blueprint [blueprint] costs: every obstacle
+  /// and pillar in it that is not built yet (Melvor:
+  /// `Agility.getBlueprintCostToBuild`).
+  AgilityBuildCosts agilityBlueprintBuildCosts(
+    Realm realm,
+    AgilityBlueprint blueprint,
+  ) {
+    final (:obstacles, :pillars) = _agilityBlueprintBuilds(realm, blueprint);
+    return AgilityBuildCosts.sum([
+      for (final (_, obstacle) in obstacles)
+        agilityObstacleBuildCosts(obstacle),
+      for (final pillar in pillars) agilityPillarBuildCosts(pillar),
+    ]);
+  }
+
+  /// Rebuilds [realm]'s course as blueprint [index]: builds its obstacles
+  /// and pillars that are not built and destroys obstacles in slots it
+  /// leaves empty (Melvor: `Agility.replaceCourseWithBlueprint`). Pillars
+  /// it leaves empty stay, as in Melvor. Every build must be affordable and
+  /// unlocked, so the course is never left half rebuilt.
+  GlobalState loadAgilityBlueprint(Realm realm, int index) {
+    final blueprint = agility.blueprint(realm, index);
+    if (blueprint == null) throw StateError('No blueprint $index to load');
+    if (!canAffordAgilityBuild(agilityBlueprintBuildCosts(realm, blueprint))) {
+      throw StateError('Cannot afford ${blueprint.name}');
+    }
+    var state = this;
+    for (final slot in agility.course(realm).obstacles.keys) {
+      if (!blueprint.obstacles.containsKey(slot)) {
+        state = state.destroyAgilityObstacle(slot, realm: realm);
+      }
+    }
+    final (:obstacles, :pillars) = _agilityBlueprintBuilds(realm, blueprint);
+    for (final (slot, obstacle) in obstacles) {
+      state = state.buildAgilityObstacle(slot, obstacle.id);
+    }
+    for (final pillar in pillars) {
+      state = state.buildAgilityPillar(pillar);
+    }
+    return state;
+  }
+
   /// Destroys the obstacle in [slot] of [realm]'s course.
   ///
   /// Does not refund any resources. Keeps purchase count for discount tracking.
@@ -8500,6 +8581,21 @@ SkillState _emptySkillState(int levelCap, int abyssalLevelCap) =>
 @immutable
 class AgilityBuildCosts {
   const AgilityBuildCosts({required this.currencies, required this.items});
+
+  /// Every cost in [all] added together.
+  factory AgilityBuildCosts.sum(Iterable<AgilityBuildCosts> all) {
+    final currencies = <Currency, int>{};
+    final items = <MelvorId, int>{};
+    for (final costs in all) {
+      for (final MapEntry(:key, :value) in costs.currencies.entries) {
+        currencies[key] = (currencies[key] ?? 0) + value;
+      }
+      for (final MapEntry(:key, :value) in costs.items.entries) {
+        items[key] = (items[key] ?? 0) + value;
+      }
+    }
+    return AgilityBuildCosts(currencies: currencies, items: items);
+  }
 
   final Map<Currency, int> currencies;
   final Map<MelvorId, int> items;
