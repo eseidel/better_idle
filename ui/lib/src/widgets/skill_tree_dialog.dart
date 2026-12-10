@@ -2,6 +2,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// A skill's skill tree (skillTreeMenus.js): its points and nodes, with an
@@ -23,10 +24,15 @@ class SkillTreeDialog extends StatelessWidget {
       title: Text('${skill.name} Skill Tree'),
       content: SizedBox(
         width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [for (final tree in trees) _TreeSection(tree: tree)],
+        // Reopens where the player left it: trees are long lists.
+        child: RememberedScroll(
+          preferenceKey: 'skillTreeScroll.${skill.name}',
+          builder: (context, controller) => SingleChildScrollView(
+            controller: controller,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final tree in trees) _TreeSection(tree: tree)],
+            ),
           ),
         ),
       ),
