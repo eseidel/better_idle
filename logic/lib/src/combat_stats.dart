@@ -302,7 +302,7 @@ class PlayerCombatStats extends Stats {
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
       enemyMagicLevel: conditionContext.enemyMagicLevel,
       enemyAttackType: conditionContext.enemyAttackType,
-      hitpointsPercent: state.playerHp * 100 / state.maxPlayerHp,
+      hitpointsPercent: state.playerHpPercent,
       isFightingBoss: conditionContext.isFightingBoss,
       hasActivePrayer: state.activePrayers.isNotEmpty,
       enemyDamageType: enemyDamageType == null

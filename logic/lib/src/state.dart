@@ -1480,7 +1480,18 @@ class GlobalState {
   }
 
   /// The current player HP (computed from maxPlayerHp - lostHp).
-  int get playerHp => (maxPlayerHp - health.lostHp).clamp(0, maxPlayerHp);
+  int get playerHp => _playerHpGiven(maxPlayerHp);
+
+  /// The player's current HP as a percent of [maxPlayerHp], 100 when max
+  /// HP is 0.
+  double get playerHpPercent {
+    // maxPlayerHp builds a modifier provider: read it once.
+    final maxHp = maxPlayerHp;
+    return maxHp > 0 ? _playerHpGiven(maxHp) * 100 / maxHp : 100;
+  }
+
+  /// The player's current HP when their max HP is [maxHp].
+  int _playerHpGiven(int maxHp) => (maxHp - health.lostHp).clamp(0, maxHp);
 
   /// The current prayer points.
   int get prayerPoints => prayer.points;
@@ -2113,7 +2124,9 @@ class GlobalState {
     AttackType? enemyRolledAttackType,
   }) {
     final maxHp = maxPlayerHp;
-    final playerHpPct = maxHp > 0 ? (playerHp * 100 ~/ maxHp) : 100;
+    final playerHpPct = maxHp > 0
+        ? (_playerHpGiven(maxHp) * 100 ~/ maxHp)
+        : 100;
     final enemyMaxHp = enemyMaxHitpoints(enemyAction);
     final enemyHpPct = enemyMaxHp > 0
         ? (enemyCurrentHp * 100 ~/ enemyMaxHp)
