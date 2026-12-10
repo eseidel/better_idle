@@ -1086,6 +1086,11 @@ void main() {
       // GP should be produced (100 base * 1 building * 100% efficiency * 1.5
       // education modifier)
       expect(result.gpProduced, greaterThan(0));
+
+      // The planner's income estimate matches what the update gives.
+      final income = townshipIncomePerUpdate(state, registry);
+      expect(income.gp, result.gpProduced);
+      expect(income.xp, result.xpGained);
     });
 
     test('produces resources that go into storage', () {

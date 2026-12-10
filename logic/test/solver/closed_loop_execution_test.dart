@@ -74,6 +74,39 @@ void main() {
     });
   });
 
+  group('consumeUntil deaths', () {
+    GlobalState thievingMan() {
+      final man = testRegistries.thievingAction('Man');
+      return GlobalState.empty(
+        testRegistries,
+      ).startAction(man, random: Random(1));
+    }
+
+    test('respawns and keeps going after a death', () {
+      final result = consumeUntil(
+        thievingMan(),
+        WaitForSkillXp(Skill.thieving, startXpForLevel(10)),
+        random: Random(1),
+      );
+
+      expect(result.deathCount, greaterThan(0));
+      expect(result.boundary, isA<WaitConditionSatisfied>());
+      expect(result.state.skillState(Skill.thieving).skillLevel, 10);
+    });
+
+    test('stops with Death after deaths that make no progress', () {
+      // Fishing XP never moves while thieving.
+      final result = consumeUntil(
+        thievingMan(),
+        WaitForSkillXp(Skill.fishing, startXpForLevel(2)),
+        random: Random(1),
+      );
+
+      expect(result.boundary, isA<Death>());
+      expect(result.deathCount, maxFruitlessDeaths);
+    });
+  });
+
   group('executePlan', () {
     Plan planWithFailingFirstStep() {
       final burnOak = testRegistries.firemakingAction('Burn Oak Logs');

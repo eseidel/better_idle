@@ -61,6 +61,10 @@ const int minStuckWindowTicks = 3000;
 int stuckWindowFor(int plannedTicks) =>
     (plannedTicks * 3).clamp(minStuckWindowTicks, defaultStuckWindowTicks);
 
+/// Deaths in a row without progress on the wait before [consumeUntil] stops
+/// respawning and returns a [Death] boundary.
+const int maxFruitlessDeaths = 5;
+
 /// Advances state until a condition is satisfied.
 ///
 /// Uses [consumeTicksUntil] to efficiently process ticks, checking the
@@ -111,6 +115,7 @@ ConsumeUntilResult consumeUntil(
   var totalTicksElapsed = 0;
   var deathCount = 0;
   final stuckWindow = maxTicks ?? defaultStuckWindowTicks;
+  var fruitlessDeaths = 0;
 
   // Keep running until the condition is satisfied, restarting after deaths
   while (true) {
@@ -162,8 +167,22 @@ ConsumeUntilResult consumeUntil(
       if (builder.stopReason == ActionStopReason.playerDied) {
         deathCount++;
 
-        // Return Death boundary immediately with post-death state.
-        // The boundary resolver layer handles re-equip/food recovery.
+        // Respawn and continue: death ends the activity, so restart it, as
+        // a player would. Stop with a Death boundary only if the activity
+        // can't restart or several lives in a row made no progress (dying
+        // in a loop).
+        final action = originalActivityId == null
+            ? null
+            : registries.actionById(originalActivityId);
+        fruitlessDeaths = waitFor.progress(state) > progressBefore
+            ? 0
+            : fruitlessDeaths + 1;
+        if (action != null &&
+            fruitlessDeaths < maxFruitlessDeaths &&
+            state.canStartAction(action)) {
+          state = state.startAction(action, random: random);
+          continue;
+        }
         return ConsumeUntilResult(
           state: state,
           ticksElapsed: totalTicksElapsed,

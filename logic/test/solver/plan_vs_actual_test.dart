@@ -84,7 +84,7 @@ final Map<String, _Expectation> _expectations = {
   // The first plan is worse than what replanning finds (-18%).
   'WC 50 + FM 50': const _KnownBad(321, _Reaches()),
   // Deaths end the macro instead of respawning.
-  'Thieving 30': const _KnownBad(304, _Reaches()),
+  'Thieving 30': const _KnownBad(388, _Reaches()),
   // Garum Herb needs Thieving 31 (or Farming) first, which the solver does
   // not plan (#305); failing fast with the reason is right for now.
   'Herblore 20': const _FailsFast('Garum Herb'),
