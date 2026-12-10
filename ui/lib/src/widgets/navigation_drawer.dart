@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_mode_widgets.dart';
@@ -130,7 +131,6 @@ class SkillTile extends StatelessWidget {
     final isSelected = selected || currentLocation == '/$routeName';
     final state = context.state;
     final skillState = state.skillState(skill);
-    final level = skillState.skillLevel;
 
     const valueStyle = TextStyle(color: Style.currencyValueColor);
     final slayerCoins = state.currency(Currency.slayerCoins);
@@ -205,9 +205,7 @@ class SkillTile extends StatelessWidget {
       title: titleWidget,
       // Harvesting has only abyssal levels (#553).
       trailing: Text(
-        skill == Skill.harvesting
-            ? '${skillState.abyssalLevel} / ${skillState.abyssalLevelCap}'
-            : '$level / ${skillState.levelCap}',
+        skillLevelLabel(skillState, abyssal: skill == Skill.harvesting),
       ),
       selected: isSelected,
       tileColor: isActiveSkill && !isSelected ? Style.activeColorLight : null,

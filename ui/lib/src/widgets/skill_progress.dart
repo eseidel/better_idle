@@ -1,5 +1,6 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/services/display_settings.dart';
 
 /// A skill's level and XP toward the next one.
 ///
@@ -57,11 +58,22 @@ class SkillProgress extends StatelessWidget {
             )
           else
             Text(
-              '${abyssal ? 'Abyssal ' : ''}Level ${xpProgress.level} (Max)',
+              '${abyssal ? 'Abyssal ' : ''}Level ${xpProgress.level} (Max)'
+              '${_virtualSuffix(abyssal: abyssal)}',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
         ],
       ),
     );
+  }
+
+  /// The level the XP has earned past the cap, when the player shows
+  /// virtual levels and it differs from the capped one.
+  String _virtualSuffix({required bool abyssal}) {
+    if (!DisplaySetting.virtualLevels.isOn) return '';
+    final (level, virtual) = abyssal
+        ? (skillState.abyssalLevel, skillState.virtualAbyssalLevel)
+        : (skillState.skillLevel, skillState.virtualLevel);
+    return virtual > level ? ', virtual level $virtual' : '';
   }
 }

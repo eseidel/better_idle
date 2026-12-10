@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/toast_service.dart';
 
 import '../helpers/ui_harness.dart';
@@ -19,4 +20,41 @@ void main() {
     await t.tester.pump();
     expect(find.text('Vein located: Onyx (+25 HP)'), findsOneWidget);
   }, expansions: {Expansion.throneOfTheHerald});
+
+  Changes logsAndXp(Item logs) => const Changes.empty().copyWith(
+    inventoryChanges: const Counts<MelvorId>.empty().addCount(logs.id, 3),
+    skillXpChanges: const Counts<Skill>.empty().addCount(Skill.woodcutting, 7),
+  );
+
+  testScreen('item and XP pop-ups follow the display settings', (t) async {
+    final logs = t.registries.items.byName('Normal Logs');
+    final inventory = Inventory.fromItems(t.registries.items, [
+      ItemStack(logs, count: 40),
+    ]);
+    await t.pumpRoute('/woodcutting', t.state(inventory: inventory));
+    // The toast hides two seconds after the last pop-up, then fades out.
+    Future<void> hideToast() async {
+      await t.tester.pump(const Duration(seconds: 2));
+      await t.tester.pump(const Duration(milliseconds: 400));
+    }
+
+    toastService.showToast(logsAndXp(logs));
+    await t.tester.pump();
+    expect(find.text('+3'), findsOneWidget);
+    expect(find.text('+7 XP'), findsOneWidget);
+    await hideToast();
+
+    DisplaySetting.xpNotifications.set(value: false);
+    DisplaySetting.itemQuantityInNotifications.set(value: true);
+    toastService.showToast(logsAndXp(logs));
+    await t.tester.pump();
+    expect(find.text('+3 (40)'), findsOneWidget);
+    expect(find.text('+7 XP'), findsNothing);
+    await hideToast();
+
+    DisplaySetting.itemNotifications.set(value: false);
+    toastService.showToast(logsAndXp(logs));
+    await t.tester.pump();
+    expect(find.textContaining('+3'), findsNothing);
+  });
 }

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/services/display_settings.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -25,5 +26,22 @@ void main() {
       find.widgetWithText(SwitchListTile, GameplaySetting.autoSlayer.label),
     );
     expect(tile.value, isFalse);
+  });
+
+  testScreen('virtual levels show past the cap once turned on', (t) async {
+    final skills = {
+      Skill.woodcutting: SkillState(xp: startXpForLevel(105), masteryPoolXp: 0),
+    };
+    await t.pumpRoute('/settings', t.state(skillStates: skills));
+    await t.tap(find.text(DisplaySetting.virtualLevels.label));
+    expect(DisplaySetting.virtualLevels.isOn, isTrue);
+
+    await t.goTo('/woodcutting');
+    expect(find.text('Level 99 (Max), virtual level 105'), findsOneWidget);
+
+    DisplaySetting.virtualLevels.set(value: false);
+    await t.goTo('/settings');
+    await t.goTo('/woodcutting');
+    expect(find.text('Level 99 (Max)'), findsOneWidget);
   });
 }
