@@ -772,6 +772,16 @@ class RaidRun {
   final List<RaidModifier> playerModifiers;
   final List<RaidModifier> golbinModifiers;
 
+  /// The total [golbinModifiers] give modifier [name]: every golbin holds
+  /// them as its own (Golbin.computeModifiers).
+  num golbinPickTotal(String name) {
+    num total = 0;
+    for (final pick in golbinModifiers) {
+      if (pick.name == name) total += pick.value;
+    }
+    return total;
+  }
+
   /// Combat effects on the player and the golbin being fought. The
   /// player's carry from golbin to golbin; a golbin's die with it.
   final CombatEffectsState effects;

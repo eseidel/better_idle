@@ -15,6 +15,7 @@ import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/combat_magic.dart';
+import 'package:logic/src/combat_rules.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/consume_ticks.dart'
     show HpRegenParams, applyHpRegenTicks;
@@ -520,10 +521,7 @@ extension GolbinRaid on GlobalState {
   MonsterCombatStats golbinStats(RaidRun run, Golbin golbin) {
     final passives = golbinModifiers(run, golbin);
     num modifier(String name) {
-      var total = passives(name);
-      for (final pick in run.golbinModifiers) {
-        if (pick.name == name) total += pick.value;
-      }
+      var total = passives(name) + run.golbinPickTotal(name);
       // Golbin.modifyAttackInterval halves the interval.
       if (name == 'halveAttackInterval') total += 1;
       return total;
@@ -1159,12 +1157,14 @@ extension GolbinRaid on GlobalState {
         : (attack: SpecialAttack.normal, hit: 0);
     if (canAttack) {
       hp = round.beforeAttack(player, hp, attack: attack);
+      final first = hitIndex == 0 || (attacks.player?.hitsLanded ?? 0) == 0;
       final result = _playerAttack(
         round,
         triangle,
         random,
         attack: attack,
         hitIndex: hitIndex,
+        firstLanding: first,
         golbinHp: hp,
       );
       if (result == null) {
@@ -1172,7 +1172,6 @@ extension GolbinRaid on GlobalState {
       } else {
         hp -= result.damage;
         damage = result.damage;
-        final first = hitIndex == 0 || (attacks.player?.hitsLanded ?? 0) == 0;
         hp = result.hit
             ? round.onHit(
                 player,
@@ -1262,6 +1261,7 @@ extension GolbinRaid on GlobalState {
     if (round.golbin.modifier('cantAttack') <= 0) {
       hp = round.beforeAttack(golbin, hp);
       final attack = _golbinAttack(round, triangle, random, golbinHp: hp);
+      hp = min(round.golbin.maxHitpoints, hp + attack.healed);
       hp -= attack.reflected;
       hp = attack.hit
           ? round.onHit(golbin, hp, damage: attack.damage, first: true)
@@ -1278,7 +1278,7 @@ extension GolbinRaid on GlobalState {
     }
     hp = round.endTurn(golbin, hp);
     round.raid = round.raid.copyWith(
-      player: _autoEat(round.raid, raidModifiersFor(round.raid)),
+      player: _autoEat(round.raid, raidModifiersFor(round.raid), random),
     );
     return hp;
   }
@@ -1288,13 +1288,15 @@ extension GolbinRaid on GlobalState {
   /// them per hit), falling back to the default weapon when it can't
   /// (RaidPlayer.onMagicAttackFailure and onRangedAttackFailure), then
   /// rolls the hit. Returns whether it hit and the damage, or null when it
-  /// couldn't attack.
+  /// couldn't attack. When [firstLanding] (no earlier hit of the attack
+  /// landed), a hit that lands is reflected (Character.attack).
   ({bool hit, int damage})? _playerAttack(
     RaidRound round,
     CombatTriangleModifiers triangle,
     Random random, {
     required SpecialAttack attack,
     required int hitIndex,
+    required bool firstLanding,
     required int golbinHp,
   }) {
     final run = round.raid;
@@ -1336,8 +1338,7 @@ extension GolbinRaid on GlobalState {
           );
           return null;
         }
-        final preserve = ammoPreservationChance(modifiers);
-        if (ammo != null && random.nextInt(100) >= preserve) {
+        if (ammo != null && !rollAmmoPreservation(modifiers, random)) {
           player = player.spendingAmmo();
         }
       case CombatType.melee || CombatType.magic || CombatType.ranged:
@@ -1345,16 +1346,16 @@ extension GolbinRaid on GlobalState {
     }
     final stats = round.player.stats;
     final target = golbin.stats;
-    final evasionType = switch (player.combatType) {
-      CombatType.melee => AttackType.melee,
-      CombatType.ranged => AttackType.ranged,
-      CombatType.magic => AttackType.magic,
-    };
-    final hitChance =
-        golbin.modifier('cantEvade') > 0 || attack.cantMissWith(stats.accuracy)
+    final hitChance = attack.cantMissWith(stats.accuracy)
         ? 1.0
         : CombatCalculator.withAttackRolls(
-            CombatCalculator.playerHitChance(stats, target, evasionType),
+            playerHitChance(
+              stats,
+              golbin,
+              target,
+              player.combatType,
+              monsterHp: golbinHp,
+            ),
             modifiers.attackRolls,
           );
     // Prayers are paid for after the attack, so they help it: once per
@@ -1367,9 +1368,19 @@ extension GolbinRaid on GlobalState {
     if (!CombatCalculator.rollHit(random, hitChance)) {
       return (hit: false, damage: 0);
     }
-    final rolled = attack.isNormal
-        ? stats.rollDamage(random)
-        : round.rollAttackDamage(CombatSide.player, attack, hitIndex, golbinHp);
+    final rolled = rollCrit(
+      attack.isNormal
+          ? stats.rollDamage(random)
+          : round.rollAttackDamage(
+              CombatSide.player,
+              attack,
+              hitIndex,
+              golbinHp,
+            ),
+      modifier: modifiers.getModifier,
+      combatType: player.combatType,
+      random: random,
+    );
     final damage = CombatCalculator.playerHitDamage(
       rolled,
       triangle: triangle,
@@ -1385,6 +1396,9 @@ extension GolbinRaid on GlobalState {
             areaCategoryId: null,
           ) +
           golbin.modifier('damageTaken'),
+      dragonBreathDamage: attack.isDragonbreath
+          ? golbin.modifier('dragonBreathDamage')
+          : 0,
     );
     // Character.lifesteal: the player's lifesteal plus the attack's.
     final healed = CombatCalculator.attackLifesteal(
@@ -1404,12 +1418,34 @@ extension GolbinRaid on GlobalState {
         player: round.raid.player.withHealth(health.heal(healed)),
       );
     }
+    if (firstLanding) {
+      final reflected = monsterReflect(
+        golbin,
+        damage: damage,
+        rawDamage: rolled,
+        playerResistance: stats.damageReduction,
+        playerHp: round.playerHp,
+        random: random,
+      );
+      if (reflected > 0) {
+        final health = round.raid.player.health;
+        round.raid = round.raid.copyWith(
+          player: round.raid.player.withHealth(
+            health.takeDamage(
+              reflected,
+              regenPerDamageTaken: modifiers.regenPerDamageTaken,
+            ),
+          ),
+        );
+      }
+    }
     return (hit: true, damage: damage);
   }
 
   /// The golbin's attack on the raid player in [round]. Returns whether it
-  /// hit, the damage dealt and the damage reflected back.
-  ({bool hit, int damage, int reflected}) _golbinAttack(
+  /// hit, the damage dealt, the damage reflected back and what the golbin
+  /// healed by lifesteal.
+  ({bool hit, int damage, int reflected, int healed}) _golbinAttack(
     RaidRound round,
     CombatTriangleModifiers triangle,
     Random random, {
@@ -1421,22 +1457,39 @@ extension GolbinRaid on GlobalState {
     final stats = golbin.stats;
     final playerStats = round.player.stats;
     final attackType = golbin.golbin.attackType;
-    final hitChance = round.player.modifier('cantEvade') > 0
-        ? 1.0
-        : CombatCalculator.monsterHitChance(stats, playerStats, attackType);
+    // Protection prayers and dodgeChance work against golbins too.
+    final hitChance = monsterHitChanceAgainstPlayer(
+      modifiers,
+      attackType,
+      evasionHitChance: () =>
+          CombatCalculator.monsterHitChance(stats, playerStats, attackType),
+    );
     if (!CombatCalculator.rollHit(random, hitChance)) {
-      return (hit: false, damage: 0, reflected: 0);
+      return (hit: false, damage: 0, reflected: 0, healed: 0);
     }
-    var damageDealt = golbin.modifier('damageDealt');
-    for (final pick in run.golbinModifiers) {
-      if (pick.name == 'damageDealt') damageDealt += pick.value;
-    }
+    final playerHp = round.playerHp;
     final damage = CombatCalculator.enemyHitDamage(
-      stats.rollDamage(random),
-      damageDealtPercent: damageDealt.toInt(),
+      rollCrit(
+        stats.rollDamage(random),
+        modifier: golbin.modifier,
+        combatType: attackType.combatType,
+        random: random,
+      ),
+      damageDealtPercent: golbin.modifier('damageDealt'),
       resistance: playerStats.damageReductionAgainst(attackType),
+      resistanceCap: playerStats.resistanceCap / 100,
       triangle: triangle,
       defender: modifiers,
+    );
+    final healed = CombatCalculator.attackLifesteal(
+      golbin.modifier,
+      attackType.combatType,
+      min(damage, playerHp),
+      targetHp: playerHp,
+      targetCursed: round.battle.hasGroup(
+        CombatSide.player,
+        EffectGroupIds.curse,
+      ),
     );
     round.raid = run.copyWith(
       player: run.player.withHealth(
@@ -1463,12 +1516,13 @@ extension GolbinRaid on GlobalState {
       enemyHp: golbinHp,
       random: random,
     );
-    return (hit: true, damage: damage, reflected: reflected);
+    return (hit: true, damage: damage, reflected: reflected, healed: healed);
   }
 
   /// Eats food below the auto-eat threshold up to its limit (Player.
-  /// autoEat); the raid player always has auto-eat.
-  RaidPlayer _autoEat(RaidRun run, ModifierAccessors modifiers) {
+  /// autoEat); the raid player always has auto-eat. Each bite may keep its
+  /// food (foodPreservationChance).
+  RaidPlayer _autoEat(RaidRun run, ModifierAccessors modifiers, Random random) {
     var player = run.player;
     final maxHp = raidPlayerMaxHp(run);
     int hp() => maxHp - player.health.lostHp;
@@ -1486,7 +1540,10 @@ extension GolbinRaid on GlobalState {
         efficiency: modifiers.autoEatEfficiency,
       );
       if (heal <= 0) break;
-      player = player.eatingOne().withHealth(player.health.heal(heal));
+      final eaten = rollFoodPreservation(modifiers, random)
+          ? player
+          : player.eatingOne();
+      player = eaten.withHealth(player.health.heal(heal));
     }
     return player;
   }

@@ -181,7 +181,8 @@ class GolbinView implements CombatantView {
   final RaidRun _run;
   final Golbin golbin;
 
-  /// Modifiers from the golbin's passives and its active effects.
+  /// Modifiers from the golbin's passives and its active effects. The
+  /// run's golbin picks add to these in [modifier].
   final MonsterModifiers modifiers;
 
   late final MonsterCombatStats stats = _state.golbinStats(_run, golbin);
@@ -197,7 +198,9 @@ class GolbinView implements CombatantView {
 
   @override
   num modifier(String name, {Set<MelvorId> effectGroups = const {}}) =>
-      modifiers(name, effectGroups: effectGroups.isEmpty ? null : effectGroups);
+      effectGroups.isEmpty
+      ? modifiers(name) + _run.golbinPickTotal(name)
+      : modifiers(name, effectGroups: effectGroups);
 
   @override
   num stat(String name) => combatStat(
@@ -218,5 +221,5 @@ class GolbinView implements CombatantView {
 
   @override
   num applyDamageModifiers(num damage) =>
-      damage * (1 + modifiers('damageDealt') / 100);
+      damage * (1 + modifier('damageDealt') / 100);
 }
