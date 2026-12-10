@@ -1261,12 +1261,14 @@ class _MonsterCard extends StatelessWidget {
     final currentHp = combatState?.monsterHp ?? maxHp;
     final effects = combatState?.effects.monster ?? CombatantEffects.none;
     final effectRegistry = state.registries.combatEffects;
+    final rolled = combatState?.rolledAttackType;
     final monsterStats = MonsterCombatStats.withEffects(
       action,
       EffectContributions.of(effects, effectRegistry),
       areaPassives: state.enemyAreaPassives(action),
       // UI display only.
       fromPlayer: state.enemyModifiers(ConditionContext.empty),
+      rolled: rolled,
     );
     final playerStats = computePlayerStats(
       state,
@@ -1277,10 +1279,10 @@ class _MonsterCard extends StatelessWidget {
     final monsterHitChance = CombatCalculator.monsterHitChance(
       monsterStats,
       playerStats,
-      action.attackType,
+      action.attackTypeFor(rolled),
     );
 
-    final attackType = action.attackType;
+    final attackType = action.attackTypeFor(rolled);
     final attackTypeName =
         attackType.name[0].toUpperCase() + attackType.name.substring(1);
 

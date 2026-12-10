@@ -2023,9 +2023,12 @@ class GlobalState {
   ///
   /// [enemyAction] is the monster being fought.
   /// [enemyCurrentHp] is the monster's current HP (for HP% conditions).
+  /// [enemyRolledAttackType] is the attack type a `random` monster rolled
+  /// at spawn, by default the one in the fight in progress.
   ConditionContext buildCombatConditionContext({
     required CombatAction enemyAction,
     required int enemyCurrentHp,
+    AttackType? enemyRolledAttackType,
   }) {
     final maxHp = maxPlayerHp;
     final playerHpPct = maxHp > 0 ? (playerHp * 100 ~/ maxHp) : 100;
@@ -2040,7 +2043,14 @@ class GlobalState {
         activity.context.currentMonsterId == slayerTask!.monsterId;
     return ConditionContext(
       playerAttackType: attackStyle.combatType,
-      enemyAttackType: enemyAction.attackType.combatType,
+      enemyAttackType: enemyAction
+          .attackTypeFor(
+            enemyRolledAttackType ??
+                (activity is CombatActivity
+                    ? activity.progress.rolledAttackType
+                    : null),
+          )
+          .combatType,
       playerHpPercent: playerHpPct,
       enemyHpPercent: enemyHpPct,
       enemyMagicLevel: enemyAction.levels.magic,

@@ -51,6 +51,7 @@ class CombatActionState {
     this.summonAttackTicksRemaining,
     this.attacks = CombatAttacksState.none,
     this.paused = false,
+    this.rolledAttackType,
   });
 
   /// Start a new combat against a monster, beginning with a spawn timer.
@@ -113,6 +114,7 @@ class CombatActionState {
       summonAttackTicksRemaining: progress.summonAttackTicksRemaining,
       attacks: progress.attacks,
       paused: progress.paused,
+      rolledAttackType: progress.rolledAttackType,
     );
   }
 
@@ -144,6 +146,10 @@ class CombatActionState {
   /// resume the dungeon (Melvor: `CombatManager.paused`).
   final bool paused;
 
+  /// The attack type a monster with a `random` one rolled at spawn; null
+  /// for every other monster.
+  final AttackType? rolledAttackType;
+
   bool get isSpawning => spawnTicksRemaining != null;
 
   /// Returns true if currently in a dungeon run.
@@ -159,6 +165,7 @@ class CombatActionState {
     int? dungeonMonsterIndex,
     CombatEffectsState? effects,
     CombatAttacksState? attacks,
+    AttackType? rolledAttackType,
   }) {
     return CombatActionState(
       monsterId: monsterId ?? this.monsterId,
@@ -174,6 +181,7 @@ class CombatActionState {
       summonAttackTicksRemaining: summonAttackTicksRemaining,
       attacks: attacks ?? this.attacks,
       paused: paused,
+      rolledAttackType: rolledAttackType ?? this.rolledAttackType,
     );
   }
 
@@ -190,6 +198,7 @@ class CombatActionState {
     summonAttackTicksRemaining: ticks,
     attacks: attacks,
     paused: paused,
+    rolledAttackType: rolledAttackType,
   );
 }
 

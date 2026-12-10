@@ -645,31 +645,36 @@ class MonsterCombatStats extends Stats {
   /// `computeAttackInterval` and `computeResistance`) with the passives'
   /// modifiers; [MonsterCombatStats.withEffects] adds active effects.
   ///
-  /// Monsters with a `random` attack type are treated as melee until the
-  /// per-spawn roll is modeled.
+  /// A monster with a `random` attack type fights with the type it
+  /// [rolled] at spawn ([CombatAction.rollAttackType]).
   ///
   /// The result depends only on immutable monster data, so it is computed
   /// once per monster and cached; the combat loop calls this every attack.
   ///
   /// [areaPassives] are the passives the fight's area adds
-  /// ([GlobalState.enemyAreaPassives]); stats are cached per monster and
-  /// set of area passives.
+  /// ([GlobalState.enemyAreaPassives]); stats are cached per monster, set
+  /// of area passives and attack type.
   factory MonsterCombatStats.fromAction(
     CombatAction action, {
     List<CombatPassive> areaPassives = const [],
+    AttackType? rolled,
   }) {
-    if (areaPassives.isEmpty) {
+    final attackType = action.attackTypeFor(rolled);
+    if (areaPassives.isEmpty && attackType == action.attackTypeFor(null)) {
       return _cache[action] ??= MonsterCombatStats._compute(
         action,
         MonsterModifiers(action.passives).call,
+        attackType: attackType,
       );
     }
     return _areaCache[_MonsterKey(
       action,
       areaPassives,
+      attackType,
     )] ??= MonsterCombatStats._compute(
       action,
       MonsterModifiers([...action.passives, ...areaPassives]).call,
+      attackType: attackType,
     );
   }
 
@@ -685,7 +690,9 @@ class MonsterCombatStats extends Stats {
     EffectContributions effects, {
     List<CombatPassive> areaPassives = const [],
     EnemyModifiers? fromPlayer,
+    AttackType? rolled,
   }) {
+    final attackType = action.attackTypeFor(rolled);
     final passives = areaPassives.isEmpty
         ? action.passives
         : [...action.passives, ...areaPassives];
@@ -694,15 +701,18 @@ class MonsterCombatStats extends Stats {
         return MonsterCombatStats.fromAction(
           action,
           areaPassives: areaPassives,
+          rolled: rolled,
         );
       }
       final byMonster = _effectCache[effects] ??= {};
       return byMonster[_MonsterKey(
         action,
         areaPassives,
+        attackType,
       )] ??= MonsterCombatStats._compute(
         action,
         MonsterModifiers(passives, effects).call,
+        attackType: attackType,
       );
     }
     // A handful of distinct sets exist at a time (one per loadout); drop
@@ -713,9 +723,11 @@ class MonsterCombatStats extends Stats {
     return byMonster[_MonsterKey(
       action,
       areaPassives,
+      attackType,
     )] ??= MonsterCombatStats._compute(
       action,
       MonsterModifiers(passives, effects, fromPlayer).call,
+      attackType: attackType,
     );
   }
 
@@ -744,14 +756,13 @@ class MonsterCombatStats extends Stats {
     num Function(String name) modifier, {
     EnemyStatScale scale = EnemyStatScale.none,
     bool standardMagicMaxHit = false,
+    AttackType? attackType,
   }) {
     final levels = action.levels;
     final equipment = action.equipmentStats;
     int stat(EquipmentStatModifier modifier) => equipment.valueOf(modifier);
 
-    final attackType = action.attackType == AttackType.random
-        ? AttackType.melee
-        : action.attackType;
+    attackType ??= action.attackTypeFor(null);
     // The modifier for this monster's attack type: meleeAccuracyRating,
     // rangedMaxHit, flatMagicMaxHit, ...
     final style = attackType.name;
@@ -918,19 +929,22 @@ class MonsterCombatStats extends Stats {
       (meleeEvasion + rangedEvasion + magicEvasion) / 3;
 }
 
-/// A monster and the passives its area adds, as a stats cache key. Area
-/// passives come from the registry or are memoized, so they compare by
-/// identity.
+/// A monster, the passives its area adds and the attack type it fights
+/// with, as a stats cache key. Area passives come from the registry or are
+/// memoized, so they compare by identity.
 @immutable
 class _MonsterKey {
-  const _MonsterKey(this.action, this.areaPassives);
+  const _MonsterKey(this.action, this.areaPassives, this.attackType);
 
   final CombatAction action;
   final List<CombatPassive> areaPassives;
+  final AttackType attackType;
 
   @override
   bool operator ==(Object other) {
-    if (other is! _MonsterKey || !identical(action, other.action)) {
+    if (other is! _MonsterKey ||
+        !identical(action, other.action) ||
+        attackType != other.attackType) {
       return false;
     }
     final theirs = other.areaPassives;
@@ -945,6 +959,7 @@ class _MonsterKey {
   int get hashCode => Object.hash(
     identityHashCode(action),
     Object.hashAll(areaPassives.map(identityHashCode)),
+    attackType,
   );
 }
 

@@ -431,6 +431,7 @@ class CombatProgressState {
     this.summonAttackTicksRemaining,
     this.attacks = CombatAttacksState.none,
     this.paused = false,
+    this.rolledAttackType,
   });
 
   factory CombatProgressState.fromJson(Map<String, dynamic> json) {
@@ -443,6 +444,10 @@ class CombatProgressState {
       summonAttackTicksRemaining: json['summonAttackTicksRemaining'] as int?,
       attacks: CombatAttacksState.maybeFromJson(json['attacks']),
       paused: json['paused'] as bool? ?? false,
+      rolledAttackType: switch (json['rolledAttackType']) {
+        final String type => AttackType.fromJson(type),
+        _ => null,
+      },
     );
   }
 
@@ -471,6 +476,10 @@ class CombatProgressState {
   /// dungeon before the fight starts.
   final bool paused;
 
+  /// The attack type a monster with a `random` one rolled at spawn; null
+  /// for every other monster.
+  final AttackType? rolledAttackType;
+
   /// Returns true if the monster is currently spawning.
   bool get isSpawning => spawnTicksRemaining != null;
 
@@ -481,6 +490,7 @@ class CombatProgressState {
     int? spawnTicksRemaining,
     CombatEffectsState? effects,
     CombatAttacksState? attacks,
+    AttackType? rolledAttackType,
   }) {
     return CombatProgressState(
       monsterHp: monsterHp ?? this.monsterHp,
@@ -493,6 +503,7 @@ class CombatProgressState {
       summonAttackTicksRemaining: summonAttackTicksRemaining,
       attacks: attacks ?? this.attacks,
       paused: paused,
+      rolledAttackType: rolledAttackType ?? this.rolledAttackType,
     );
   }
 
@@ -509,6 +520,7 @@ class CombatProgressState {
       'summonAttackTicksRemaining': ?summonAttackTicksRemaining,
       'attacks': ?attacksJson,
       if (paused) 'paused': true,
+      'rolledAttackType': ?rolledAttackType?.name,
     };
   }
 }

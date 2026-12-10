@@ -146,9 +146,10 @@ enum AttackType {
   }
 
   /// Returns the corresponding CombatType for this attack type.
-  /// For random, defaults to melee.
+  ///
+  /// A monster with a [random] attack type rolls a real one each spawn
+  /// ([CombatAction.rollAttackType]); unrolled, it counts as melee.
   CombatType get combatType => switch (this) {
-    // TODO(eseidel): mapping random here seems wrong?
     AttackType.melee || AttackType.random => CombatType.melee,
     AttackType.ranged => CombatType.ranged,
     AttackType.magic => CombatType.magic,
@@ -329,8 +330,23 @@ class CombatAction extends Action {
   /// The monster's levels
   final MonsterLevels levels;
 
-  /// The type of attack this monster uses.
+  /// The type of attack this monster uses; [AttackType.random] rolls one
+  /// each spawn ([rollAttackType]).
   final AttackType attackType;
+
+  /// The attack type for one spawn (Enemy.computeAttackType): a monster
+  /// with a [AttackType.random] attack type rolls melee, ranged or magic;
+  /// null for any other monster, which keeps its own.
+  AttackType? rollAttackType(Random random) => attackType == AttackType.random
+      ? const [AttackType.melee, AttackType.ranged, AttackType.magic][random
+            .nextInt(3)]
+      : null;
+
+  /// The attack type this monster fights with, given the type it [rolled]
+  /// at spawn: its own, or for a [AttackType.random] monster the rolled one
+  /// (melee before any roll).
+  AttackType attackTypeFor(AttackType? rolled) =>
+      attackType == AttackType.random ? rolled ?? AttackType.melee : attackType;
 
   /// Seconds between attacks.
   final double attackSpeed;
