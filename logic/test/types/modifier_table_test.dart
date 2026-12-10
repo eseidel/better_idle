@@ -305,6 +305,29 @@ void main() {
     });
   });
 
+  group('ModifierSources', () {
+    test('are equal when they hold the same objects', () {
+      final s = lateGame().state;
+      ModifierSources sources({
+        Set<MelvorId>? unlockedPets,
+        int checkpoints = 0,
+      }) => ModifierSources(
+        shop: s.shop,
+        unlockedPets: unlockedPets ?? s.unlockedPets,
+        astrology: s.astrology,
+        gearSlots: s.equipment.gearSlots,
+        townshipDeityCheckpoints: checkpoints,
+      );
+      expect(sources(), sources());
+      expect(sources().hashCode, sources().hashCode);
+      // An equal but distinct set is a new source: identity is the test.
+      expect(sources(unlockedPets: {...s.unlockedPets}), isNot(sources()));
+      // Checkpoints are counts, compared by value.
+      expect(sources(checkpoints: 2), sources(checkpoints: 2));
+      expect(sources(checkpoints: 2), isNot(sources(checkpoints: 1)));
+    });
+  });
+
   group('ModifierTableCache', () {
     test('reuses the table while the sources are unchanged', () {
       final s = lateGame().state;

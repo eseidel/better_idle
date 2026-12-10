@@ -1,6 +1,9 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/golbin_raid/raid_round.dart';
+import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -128,5 +131,76 @@ void main() {
     );
     expect(runOf(killed).kills, greaterThan(kills));
     expect(runOf(killed).effects.monster.isEmpty, isTrue);
+  });
+
+  // Character.checkEffectApplicatorCondition: an applicator's modifier
+  // condition reads the raid fight, as it reads the main game's.
+  test('applicator modifier conditions read the raid fight', () {
+    final random = Random(0);
+    final state = advanceUntil(
+      newRaid(0),
+      random,
+      (state) => runOf(state).phase is RaidFighting,
+    );
+    final run = runOf(state);
+    final fight = run.phase as RaidFighting;
+    final round = RaidRound(
+      state,
+      run,
+      fight.golbin,
+      golbinHp: fight.golbinHp,
+      random: random,
+    );
+    EffectApplicator burnWhen(ModifierCondition condition) => EffectApplicator(
+      selection: const SingleEffect(MelvorId('melvorD:Burn')),
+      condition: ModifierApplicatorCondition(condition),
+    );
+    // The player fights with its own combat type against the golbin's.
+    final playerType = burnWhen(
+      CombatTypeCondition(
+        character: ConditionCharacter.player,
+        thisAttackType: run.player.combatType,
+        targetAttackType: fight.golbin.attackType.combatType,
+      ),
+    );
+    round.battle.processApplicator(CombatSide.player, playerType);
+    expect(round.battle.state.monster.isEmpty, isFalse);
+
+    // The golbin's conditions see it as `Player`: at full HP it is not
+    // below half.
+    final golbinHurt = burnWhen(
+      const HitpointsCondition(
+        character: ConditionCharacter.player,
+        operator: ComparisonOperator.lessThan,
+        value: 50,
+      ),
+    );
+    round.battle.processApplicator(CombatSide.monster, golbinHurt);
+    expect(round.battle.state.player.isEmpty, isTrue);
+  });
+
+  test('raidConditionContext reads both sides of the fight', () {
+    final state = advanceUntil(
+      newRaid(0),
+      Random(0),
+      (state) => runOf(state).phase is RaidFighting,
+    );
+    final run = runOf(state);
+    final golbin = (run.phase as RaidFighting).golbin;
+    final context = raidConditionContext(
+      state,
+      run,
+      golbin,
+      playerHp: 30,
+      playerMaxHp: 120,
+      golbinHp: 50,
+      golbinMaxHp: 100,
+    );
+    expect(context.playerHpPercent, 25);
+    expect(context.enemyHpPercent, 50);
+    expect(context.playerAttackType, run.player.combatType);
+    expect(context.enemyAttackType, golbin.attackType.combatType);
+    expect(context.isFightingBoss, golbin.isBoss);
+    expect(context.mirrored.playerHpPercent, 50);
   });
 }

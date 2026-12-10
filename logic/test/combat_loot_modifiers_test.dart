@@ -148,4 +148,71 @@ void main() {
       expect(bones(doubled), 2 * bones(plain));
     });
   });
+
+  // CombatManager.dropSignetHalfB: combatLevel / 5000 percent per kill.
+  group('signet drop', () {
+    late CombatAction dragon;
+    setUp(() => dragon = testRegistries.combatAction('Black Dragon'));
+
+    double chance(CombatAction monster) => monster.combatLevel / 5000;
+
+    test('drops a Gold Topaz Ring under the chance', () {
+      final roll = _FixedRandom((chance(dragon) - 1e-6) / 100);
+      expect(
+        rollSignetDrop(
+          dragon,
+          StubModifierProvider(),
+          roll,
+          playerDamageType: DamageType.normal,
+        ),
+        goldTopazRingId,
+      );
+    });
+
+    test('allowSignetDrops drops the signet half instead', () {
+      final roll = _FixedRandom(0);
+      expect(
+        rollSignetDrop(
+          dragon,
+          StubModifierProvider({'allowSignetDrops': 1}),
+          roll,
+          playerDamageType: DamageType.normal,
+        ),
+        signetRingHalfBId,
+      );
+    });
+
+    test('drops nothing at the chance', () {
+      final roll = _FixedRandom(chance(dragon) / 100);
+      expect(
+        rollSignetDrop(
+          dragon,
+          StubModifierProvider(),
+          roll,
+          playerDamageType: DamageType.normal,
+        ),
+        isNull,
+      );
+    });
+
+    test('both rings exist in the data', () {
+      expect(testItems.byId(goldTopazRingId).name, 'Gold Topaz Ring');
+      expect(testItems.byId(signetRingHalfBId).name, isNotEmpty);
+    });
+  });
+}
+
+class _FixedRandom implements Random {
+  _FixedRandom(this._value);
+
+  final double _value;
+
+  @override
+  double nextDouble() => _value;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
 }

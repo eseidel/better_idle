@@ -284,7 +284,7 @@ void main() {
       state = state.startAction(cow, random: random);
 
       // Verify spawn ticks use the base duration (no modifiers equipped)
-      final combat = state.combatState;
+      final combat = state.combatProgress;
       expect(combat!.spawnTicksRemaining, 30); // 3 seconds = 30 ticks
     });
   });

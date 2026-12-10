@@ -132,11 +132,11 @@ void main() {
       _registries(monster),
       skillStates: _strong,
     ).startAction(monster, random: Random(0));
-    final spawn = state.combatState!.spawnTicksRemaining!;
-    expect(state.combatState!.monsterRegen, isNull);
+    final spawn = state.combatProgress!.spawnTicksRemaining!;
+    expect(state.combatProgress!.monsterRegen, isNull);
     final spawned = _run(state, spawn);
     expect(
-      spawned.combatState!.monsterRegen,
+      spawned.combatProgress!.monsterRegen,
       const MonsterRegenState(ticksRemaining: 80),
     );
   });
@@ -145,7 +145,7 @@ void main() {
     // Just a Scratch / Afflicted Vitality style regen.
     final monster = _monster(const {'hitpointRegeneration': 2.5});
     final after = _run(_fighting(monster, monsterHp: 50000), 1);
-    final combat = after.combatState!;
+    final combat = after.combatProgress!;
     expect(combat.monsterHp, 50000 + 2500);
     expect(combat.monsterRegen, const MonsterRegenState(ticksRemaining: 100));
   });
@@ -156,9 +156,9 @@ void main() {
       _fighting(monster, monsterHp: 50000, regenTicks: 50),
       30,
     );
-    expect(after.combatState!.monsterHp, 50000);
+    expect(after.combatProgress!.monsterHp, 50000);
     expect(
-      after.combatState!.monsterRegen,
+      after.combatProgress!.monsterRegen,
       const MonsterRegenState(ticksRemaining: 20),
     );
   });
@@ -179,7 +179,7 @@ void main() {
         effects: stunned,
       ),
       1,
-    ).combatState!;
+    ).combatProgress!;
     final dealt = 50000 - hit.monsterHp;
     expect(dealt, greaterThan(0));
     expect(hit.monsterRegen!.buffered, dealt ~/ 2);
@@ -187,7 +187,7 @@ void main() {
     final healed = _run(
       _fighting(monster, monsterHp: hit.monsterHp, buffered: dealt ~/ 2),
       1,
-    ).combatState!;
+    ).combatProgress!;
     expect(healed.monsterHp, hit.monsterHp + dealt ~/ 2);
     expect(healed.monsterRegen!.buffered, 0);
   });
@@ -197,7 +197,7 @@ void main() {
     final after = _run(
       _fighting(monster, monsterHp: 50000, buffered: 300),
       1,
-    ).combatState!;
+    ).combatProgress!;
     expect(after.monsterHp, 50000);
     expect(
       after.monsterRegen,

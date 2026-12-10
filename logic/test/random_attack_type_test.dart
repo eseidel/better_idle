@@ -61,7 +61,7 @@ void main() {
     final bane = monster('melvorF:Bane');
     final builder = StateUpdateBuilder(spawning(bane));
     consumeTicks(builder, 1, random: Random(7));
-    final rolled = builder.state.combatState!.rolledAttackType;
+    final rolled = builder.state.combatProgress!.rolledAttackType;
     expect(rolled, bane.rollAttackType(Random(7)));
 
     // The roll drives the fight's condition context.

@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:ui/src/logic/raid_actions.dart';
+import 'package:ui/src/widgets/pet_found_dialog.dart';
+
 import '../helpers/ui_harness.dart';
 
 void main() {
@@ -147,5 +150,34 @@ void main() {
     expect(store.state.golbinRaid.run, isNull);
     expect(store.state.golbinRaid.history, hasLength(1));
     expect(find.text('Start raid'), findsOneWidget);
+  });
+
+  testScreen('a pet unlocked mid-raid shows the pet dialog', (t) async {
+    const golbinId = Statistics.golbinMonsterId;
+    final pet = t.registries.combat.monsterById(golbinId).killPet!;
+    // One golbin short of the Golden Golbin.
+    var statistics = const Statistics.empty();
+    for (var i = 0; i < pet.kills - 1; i++) {
+      statistics = statistics.recordingMonsterKill(golbinId);
+    }
+    final state = GlobalState.test(
+      t.registries,
+      statistics: statistics,
+    ).selectRaidDifficulty(RaidDifficulty.easy).startRaid(Random(0));
+    final store = await t.pumpRoute('/golbin_raid', state);
+
+    final random = Random(0);
+    for (var i = 0; i < 20000; i++) {
+      final run = store.state.golbinRaid.run;
+      if (run == null || store.state.unlockedPets.contains(pet.petId)) break;
+      store.dispatchSync(
+        run.isChoosing
+            ? SkipRaidOfferAction()
+            : AdvanceRaidAction(1, random: random),
+      );
+    }
+    expect(store.state.unlockedPets, contains(pet.petId));
+    await t.tester.pumpAndSettle();
+    expect(find.byType(PetFoundDialog), findsOneWidget);
   });
 }

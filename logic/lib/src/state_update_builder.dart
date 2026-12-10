@@ -28,6 +28,15 @@ num skillXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
   return percent;
 }
 
+/// The percentage abyssal XP modifier for [skill]: `abyssalSkillXP` scoped
+/// to it, plus `abyssalCombatSkillXP` for combat skills (Melvor:
+/// `Skill.getAbyssalXPModifier`).
+num abyssalXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
+  var percent = modifiers.abyssalSkillXP(skillId: skill.id);
+  if (skill.isCombatSkill) percent += modifiers.abyssalCombatSkillXP;
+  return percent;
+}
+
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
 
@@ -404,6 +413,20 @@ class StateUpdateBuilder {
     if (xp > 0) addSkillXp(skill, xp);
   }
 
+  /// Adds [baseAbyssalXp] to [skill]'s abyssal XP after its abyssal XP
+  /// modifiers ([abyssalXpModifierPercent]), rounded to whole XP (Melvor:
+  /// `Skill.addAbyssalXP`, `Skill.modifyAbyssalXP`).
+  void addModifiedSkillAbyssalXp(
+    Skill skill,
+    double baseAbyssalXp,
+    ModifierAccessors modifiers,
+  ) {
+    if (baseAbyssalXp <= 0) return;
+    final percent = abyssalXpModifierPercent(modifiers, skill);
+    final xp = (baseAbyssalXp * (1 + percent / 100)).round();
+    if (xp > 0) addSkillAbyssalXp(skill, xp);
+  }
+
   /// Updates task progress for all uncompleted tasks with skillXP goals.
   void _updateTaskProgressForSkillXP(Skill skill, int amount) {
     // Build task index lazily on first use.
@@ -646,19 +669,30 @@ class StateUpdateBuilder {
 
   /// Pays the active prayers' costs for one [trigger] event, turning them
   /// off if the points run out.
-  void drainPrayer(PrayerTrigger trigger, Random random) {
+  ///
+  /// With [unholyOnly], only unholy prayers pay, as they do for every hit
+  /// of a multi-hit attack (`Player.attack`).
+  void drainPrayer(
+    PrayerTrigger trigger,
+    Random random, {
+    bool unholyOnly = false,
+  }) {
     final prayer = _state.prayer;
     final prayers = registries.prayers;
     // Skip building the cost modifiers when nothing costs anything.
-    final anyCost = prayer.active.any(
-      (id) => (prayers.maybeById(id)?.costFor(trigger) ?? 0) > 0,
-    );
+    final anyCost = prayer.active.any((id) {
+      final active = prayers.maybeById(id);
+      if (active == null) return false;
+      if (unholyOnly && active.book != PrayerBook.unholy) return false;
+      return active.costFor(trigger) > 0;
+    });
     if (!anyCost) return;
     final drained = prayer.drain(
       trigger,
       prayers: prayers,
       costs: _state.prayerCosts,
       random: random,
+      unholyOnly: unholyOnly,
     );
     if (!identical(drained, prayer)) {
       _stats.addGeneral(
@@ -759,47 +793,13 @@ class StateUpdateBuilder {
     return result;
   }
 
-  /// Writes [newCombat] into the active `CombatActivity`, the only place
-  /// in-flight combat state is stored.
-  void updateCombatState(ActionId actionId, CombatActionState newCombat) {
+  /// Writes [progress] into the active `CombatActivity`, the only place
+  /// in-flight combat state is stored. Does nothing outside combat.
+  void updateCombatProgress(CombatProgressState progress) {
     final activity = _state.activeActivity;
     if (activity is CombatActivity) {
-      final newProgress = CombatProgressState(
-        monsterHp: newCombat.monsterHp,
-        playerAttackTicksRemaining: newCombat.playerAttackTicksRemaining,
-        monsterAttackTicksRemaining: newCombat.monsterAttackTicksRemaining,
-        spawnTicksRemaining: newCombat.spawnTicksRemaining,
-        effects: newCombat.effects,
-        summonAttackTicksRemaining: newCombat.summonAttackTicksRemaining,
-        attacks: newCombat.attacks,
-        paused: newCombat.paused,
-        rolledAttackType: newCombat.rolledAttackType,
-        monsterRegen: newCombat.monsterRegen,
-      );
-
-      // Update context if dungeon monster index changed
-      var newContext = activity.context;
-      if (newCombat.dungeonId != null) {
-        // In a dungeon - update the context with new monster index
-        final currentContext = activity.context;
-        if (currentContext is SequenceCombatContext) {
-          newContext = currentContext.copyWith(
-            currentMonsterIndex: newCombat.dungeonMonsterIndex ?? 0,
-          );
-        }
-      } else if (actionId.localId != activity.context.currentMonsterId) {
-        throw StateError(
-          'Monster ID changed unexpectedly during combat: '
-          'expected ${activity.context.currentMonsterId}, '
-          'got ${actionId.localId}',
-        );
-      }
-
       _state = _state.copyWith(
-        activeActivity: activity.copyWith(
-          context: newContext,
-          progress: newProgress,
-        ),
+        activeActivity: activity.copyWith(progress: progress),
       );
     }
   }
@@ -1626,12 +1626,12 @@ class StateUpdateBuilder {
       updateMin(activeActivity.remainingTicks);
 
       // Combat timers (if in combat)
-      final combatState = _state.combatState;
-      if (combatState != null) {
-        updateMin(combatState.spawnTicksRemaining);
-        if (!combatState.isSpawning) {
-          updateMin(combatState.playerAttackTicksRemaining);
-          updateMin(combatState.monsterAttackTicksRemaining);
+      if (activeActivity is CombatActivity) {
+        final progress = activeActivity.progress;
+        updateMin(progress.spawnTicksRemaining);
+        if (!progress.isSpawning) {
+          updateMin(progress.playerAttackTicksRemaining);
+          updateMin(progress.monsterAttackTicksRemaining);
         }
       }
     }

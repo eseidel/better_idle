@@ -124,11 +124,11 @@ void main() {
         EquipmentSlot.ring: _item('melvorF:Poison_Virulence_Ring'),
       }).startAction(monster, random: Random(0));
       final builder = StateUpdateBuilder(state);
-      final spawn = builder.state.combatState!.spawnTicksRemaining!;
+      final spawn = builder.state.combatProgress!.spawnTicksRemaining!;
       consumeTicks(builder, spawn, random: _Lucky());
-      final attack = builder.state.combatState!.playerAttackTicksRemaining;
+      final attack = builder.state.combatProgress!.playerAttackTicksRemaining;
       consumeTicks(builder, attack, random: _Lucky());
-      expect(builder.state.combatState!.effects.monster[_poison], isNotNull);
+      expect(builder.state.combatProgress!.effects.monster[_poison], isNotNull);
     });
 
     test('the attack spell adds its effect only when casting', () {
@@ -184,7 +184,7 @@ void main() {
       final state = _wearing(const {}).startAction(monster, random: Random(0));
       final builder = StateUpdateBuilder(state);
       consumeTicks(builder, 60, random: _Lucky());
-      expect(builder.state.combatState!.effects.monster[_poison], isNull);
+      expect(builder.state.combatProgress!.effects.monster[_poison], isNull);
     });
   });
 

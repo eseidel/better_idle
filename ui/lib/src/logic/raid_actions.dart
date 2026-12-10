@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:async_redux/async_redux.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/services/action_random.dart';
+import 'package:ui/src/services/toast_service.dart';
 
 /// Golbin Raid's actions. Each applies one [GolbinRaid] operation.
 abstract class _RaidAction extends ReduxAction<GlobalState> {
@@ -28,6 +29,9 @@ class StartRaidAction extends _RaidAction {
 
 /// Advances the raid by [ticks] of raid time. Only the raid screen
 /// dispatches it, while it is open.
+///
+/// A pet the raid unlocks (the Golden Golbin, from raid kills) gets the
+/// usual pet dialog, as one found outside the raid does.
 class AdvanceRaidAction extends _RaidAction {
   AdvanceRaidAction(this.ticks, {super.random});
   final int ticks;
@@ -35,7 +39,13 @@ class AdvanceRaidAction extends _RaidAction {
   @override
   GlobalState? reduce() {
     if (state.golbinRaid.run == null) return null;
-    return state.advanceRaid(ticks, random);
+    final next = state.advanceRaid(ticks, random);
+    if (!identical(next.unlockedPets, state.unlockedPets)) {
+      next.unlockedPets
+          .difference(state.unlockedPets)
+          .forEach(toastService.showPetUnlocked);
+    }
+    return next;
   }
 }
 

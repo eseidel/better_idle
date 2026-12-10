@@ -22,7 +22,7 @@ void main() {
       state = state.startAction(cow, random: random);
 
       // Verify that the combat state starts in spawning mode
-      final combat = state.combatState;
+      final combat = state.combatProgress;
 
       expect(combat, isNotNull);
       expect(combat!.isSpawning, isTrue);
@@ -50,7 +50,7 @@ void main() {
       state = builder.build();
 
       // Verify that the monster has spawned
-      final combat = state.combatState;
+      final combat = state.combatProgress;
 
       expect(combat, isNotNull);
       expect(combat!.isSpawning, isFalse);
@@ -65,12 +65,12 @@ void main() {
       final builder = StateUpdateBuilder(state);
       consumeTicks(builder, 45, random: Random(0));
       state = builder.build();
-      final before = state.combatState!;
+      final before = state.combatProgress!;
 
       final restored = GlobalState.fromJson(testRegistries, state.toJson());
-      final after = restored.combatState!;
+      final after = restored.combatProgress!;
 
-      expect(after.monsterId, before.monsterId);
+      expect(restored.currentActionId, state.currentActionId);
       expect(after.monsterHp, before.monsterHp);
       expect(
         after.playerAttackTicksRemaining,

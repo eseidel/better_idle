@@ -447,6 +447,20 @@ class WorldMap {
     return null;
   }
 
+  late final Map<MelvorId, List<PointOfInterest>> _fastTravelGroups = () {
+    final groups = <MelvorId, List<PointOfInterest>>{};
+    for (final poi in pointsOfInterest) {
+      if (poi.fastTravelGroupId case final group?) {
+        groups.putIfAbsent(group, () => []).add(poi);
+      }
+    }
+    return groups;
+  }();
+
+  /// The points of interest in fast travel group [groupId], such as Ports.
+  List<PointOfInterest> fastTravelGroup(MelvorId groupId) =>
+      _fastTravelGroups[groupId] ?? const [];
+
   /// The map's hexes next to [coord].
   Iterable<MapHex> neighborsOf(HexCoord coord) =>
       coord.neighbors.map(hexAt).nonNulls;
