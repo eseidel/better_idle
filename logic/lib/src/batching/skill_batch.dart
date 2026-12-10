@@ -782,10 +782,11 @@ class _BatchPlan {
     final state = builder.state;
     final registries = builder.registries;
 
-    void before(int current, int perCompletion, int? threshold) {
+    // Mastery and pool XP are fractional, so this works on any number.
+    void before(num current, num perCompletion, int? threshold) {
       if (perCompletion <= 0 || threshold == null) return;
       // Completions that keep current + k * perCompletion below threshold.
-      final k = (threshold - current - 1) ~/ perCompletion;
+      final k = ((threshold - current) / perCompletion).ceil() - 1;
       limit = min(limit, max(0, k));
     }
 

@@ -118,7 +118,7 @@ GlobalState _lateGame(Registries registries, GlobalState state, Action action) {
     for (final skill in Skill.values)
       skill: SkillState(
         xp: xp99,
-        masteryPoolXp: maxMasteryPoolXpForSkill(registries, skill),
+        masteryPoolXp: maxMasteryPoolXpForSkill(registries, skill).toDouble(),
       ),
   };
   final actionStates = {

@@ -17,7 +17,7 @@ void main() {
     xp: 0,
     masteryPoolXp:
         (maxMasteryPoolXpForSkill(testRegistries, skill) * percent / 100)
-            .ceil(),
+            .ceilToDouble(),
   );
 
   double masteryXpBonus(GlobalState state, SkillAction action) => state

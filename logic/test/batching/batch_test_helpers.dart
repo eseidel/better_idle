@@ -32,10 +32,15 @@ void expectSameDistribution(String what, List<num> stepped, List<num> batched) {
       'batched mean ${b.mean} (var ${b.variance})';
   expect(
     (a.mean - b.mean).abs(),
-    lessThanOrEqualTo(max(4.5 * error, 1e-9)),
+    // Mastery XP is fractional: a batch adds k * perAction where stepping
+    // adds perAction k times, so allow for the float rounding between them.
+    lessThanOrEqualTo(max(4.5 * error, 1e-9 * max(1, a.mean.abs()))),
     reason: reason,
   );
-  if (a.variance > 0 && b.variance > 0 && a.mean >= 5 && b.mean >= 5) {
+  // Fractional mastery XP leaves float-rounding noise even where both runs
+  // are deterministic; that is no variance to compare.
+  final noise = pow(1e-9 * max(1, a.mean.abs()), 2);
+  if (a.variance > noise && b.variance > noise && a.mean >= 5 && b.mean >= 5) {
     expect(b.variance / a.variance, inInclusiveRange(1 / 4, 4), reason: reason);
   }
 }

@@ -1797,7 +1797,7 @@ class _ClaimMasteryTokenSectionState extends State<_ClaimMasteryTokenSection> {
         Text(
           'Adds ${preciseNumberString(xpPerToken)} XP per token to '
           '${skill.name} mastery pool '
-          '(${preciseNumberString(currentPoolXp)}'
+          '(${preciseNumberString(currentPoolXp.floor())}'
           ' / ${preciseNumberString(maxPoolXp)})',
           style: Theme.of(context).textTheme.bodyMedium,
         ),

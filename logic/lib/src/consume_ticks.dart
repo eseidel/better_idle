@@ -69,11 +69,11 @@ double masteryXpGlobalPercentIncrease(
 /// Returns the base amount of mastery XP gained per action, before modifiers.
 /// For hot-path usage during tick processing, use the builder overload
 /// which caches totalMasteryLevel and unlockedActionsCount.
-int masteryXpPerAction(GlobalState state, SkillAction action) =>
+double masteryXpPerAction(GlobalState state, SkillAction action) =>
     state.masteryXpPerAction(action);
 
 /// Cached version of [masteryXpPerAction] using the builder's caches.
-int _masteryXpPerActionCached(
+double _masteryXpPerActionCached(
   StateUpdateBuilder builder,
   SkillAction action,
   ModifierAccessors modifiers,
@@ -791,11 +791,13 @@ class XpPerAction {
     this.abyssalXp = 0,
   });
   final int xp;
-  final int masteryXp;
+
+  /// Fractional, like Melvor's (`Skill.getMasteryXPToAddForAction`).
+  final double masteryXp;
 
   /// The mastery pool's share of [masteryXp] (see
   /// [masteryPoolXpForMasteryXp]).
-  final int masteryPoolXp;
+  final double masteryPoolXp;
 
   /// Abyssal XP, granted by abyssal and eternal actions.
   final int abyssalXp;
@@ -836,7 +838,7 @@ XpPerAction _xpPerAction(
   GlobalState state,
   SkillAction action,
   ModifierAccessors modifiers, {
-  required int masteryXp,
+  required double masteryXp,
   int? baseXp,
 }) {
   // An agility obstacle's provider already holds Agility.getXPModifier's

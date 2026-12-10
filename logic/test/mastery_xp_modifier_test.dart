@@ -17,7 +17,7 @@ void main() {
       ModifierScope(skillId: Skill.woodcutting.id, actionId: actionId);
 
   /// The mastery XP one completion of [action] gives in [state].
-  int masteryXp(GlobalState state, SkillAction action) {
+  double masteryXp(GlobalState state, SkillAction action) {
     final modifiers = state.createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty,
@@ -66,7 +66,6 @@ void main() {
   // while halveMasteryXP is positive.
   group('halveMasteryXP', () {
     test('halves mastery XP', () {
-      // A high mastery level, so the amount is well clear of the minimum 1.
       final mastered = {tree.id: ActionState(masteryXp: startXpForLevel(90))};
       final plain = GlobalState.test(testRegistries, actionStates: mastered);
       final state = GlobalState.test(
@@ -76,10 +75,7 @@ void main() {
       );
       final full = plain.masteryXpPerAction(tree);
       expect(full, greaterThan(10));
-      expect(
-        masteryXp(state, tree),
-        inInclusiveRange(full ~/ 2 - 1, full ~/ 2),
-      );
+      expect(masteryXp(state, tree), closeTo(full / 2, 1e-9));
     });
 
     test('halves after the bonus', () {

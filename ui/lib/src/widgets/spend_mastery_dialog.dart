@@ -275,7 +275,7 @@ class _ActionMasteryRow extends StatelessWidget {
                       const Spacer(),
                       if (!isMaxLevel)
                         Text(
-                          '${preciseNumberString(totalCost ?? xpToNextLevel)}'
+                          '${preciseNumberString((totalCost ?? xpToNextLevel).ceil())}'
                           ' XP for +$actualLevels'
                           ' level${actualLevels == 1 ? '' : 's'}'
                           ' (+$globalPctIncrease%)',

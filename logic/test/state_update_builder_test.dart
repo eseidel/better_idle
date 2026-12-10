@@ -20,7 +20,15 @@ void main() {
       oakLogs = testRegistries.items.byName('Oak Logs');
     });
 
-    ({int xp, int pool, int mastery, int ticks, int gp, int logs, int slots})
+    ({
+      int xp,
+      double pool,
+      double mastery,
+      int ticks,
+      int gp,
+      int logs,
+      int slots,
+    })
     snapshot(GlobalState s) => (
       xp: s.skillState(Skill.woodcutting).xp,
       pool: s.skillState(Skill.woodcutting).masteryPoolXp,

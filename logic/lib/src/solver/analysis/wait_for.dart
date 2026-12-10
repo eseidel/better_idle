@@ -328,7 +328,8 @@ class WaitForMasteryXp extends WaitFor {
   }
 
   @override
-  int progress(GlobalState state) => state.actionState(actionId).masteryXp;
+  int progress(GlobalState state) =>
+      state.actionState(actionId).masteryXp.floor();
 
   @override
   int estimateTicks(GlobalState state, Rates rates) {

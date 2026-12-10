@@ -528,7 +528,7 @@ class StateUpdateBuilder {
 
   void addSkillMasteryXp(
     Skill skill,
-    int amount, {
+    num amount, {
     Realm realm = Realm.melvor,
   }) {
     _skillStates[skill] = _state.skillStateAddingMasteryPoolXp(
@@ -552,7 +552,7 @@ class StateUpdateBuilder {
     );
   }
 
-  void addActionMasteryXp(ActionId actionId, int amount) {
+  void addActionMasteryXp(ActionId actionId, num amount) {
     final oldState = _state.actionState(actionId);
     final oldLevel = oldState.masteryLevel;
     final newState = oldState.copyWith(masteryXp: oldState.masteryXp + amount);
