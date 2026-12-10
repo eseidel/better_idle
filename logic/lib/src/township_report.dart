@@ -323,7 +323,10 @@ class TownshipReport {
           ResourceBreakdown(
             resource: resource,
             stored: township.resourceAmount(resource.id),
-            maxAmount: township.maxResourceAmount(resource.id, stats.storage),
+            maxAmount: township.maxResourceAmount(
+              resource.id,
+              stats.capacity(resource.storage),
+            ),
             perHour: rates[resource.id] ?? 0,
             producers: _sorted([
               for (final MapEntry(:key, :value)
@@ -349,7 +352,7 @@ class TownshipReport {
       biome: biome,
       built: built,
       capacity: capacity,
-      lockReason: state.townshipTierLockReason(biome.tier),
+      lockReason: state.townshipBiomeLockReason(biome),
     );
   }
 
@@ -367,7 +370,7 @@ class TownshipReport {
     for (final biome in township.registry.biomes) {
       if (!state.isTownshipBiomeUnlocked(biome)) continue;
       for (final building in township.activeBuildingsForBiome(biome.id)) {
-        if (state.townshipTierLockReason(building.tier) != null) continue;
+        if (state.townshipBuildingLockReason(building) != null) continue;
         if (township.buildingsRemaining(biome.id, building.id) <= 0) continue;
         final after = TownshipStats.calculate(
           township.withBuildingsAdded(biome.id, building.id, 1),

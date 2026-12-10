@@ -4710,7 +4710,13 @@ class GlobalState {
   /// `getMaxPossibleConvertToTownshipValue`).
   int maxTownshipConversionQuantity(TownshipConversion conversion) {
     final item = registries.items.byId(conversion.itemId);
-    final free = max(0, townshipStats.storage - township.totalResourcesStored);
+    final storage = registries.township
+        .resourceById(conversion.resourceId)
+        .storage;
+    final free = max(
+      0,
+      townshipStats.capacity(storage) - township.resourcesStoredIn(storage),
+    );
     return min(
       inventory.countOfItem(item),
       free ~/ townshipConversionRate(conversion),
