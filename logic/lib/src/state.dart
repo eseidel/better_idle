@@ -1591,7 +1591,6 @@ class GlobalState {
 
     if (action is CookingAction) {
       // Cooking uses CookingActivity for multi-area progress tracking
-      final actionStateVal = prepared.actionState(actionId);
       final inputs = prepared.effectiveInputs(action);
 
       // Validate that all required items are available
@@ -1635,11 +1634,9 @@ class GlobalState {
           areaProgress: areaProgress,
           progressTicks: 0,
           totalTicks: totalTicks,
-          selectedRecipeIndex: actionStateVal.selectedRecipeIndex,
         ),
       );
     } else if (action is SkillAction) {
-      final actionStateVal = prepared.actionState(actionId);
       final inputs = prepared.effectiveInputs(action);
 
       // Validate that all required items are available for skill actions
@@ -1660,7 +1657,6 @@ class GlobalState {
           actionId: actionId.localId,
           progressTicks: 0,
           totalTicks: totalTicks,
-          selectedRecipeIndex: actionStateVal.selectedRecipeIndex,
         ),
       );
     } else if (action is CombatAction) {

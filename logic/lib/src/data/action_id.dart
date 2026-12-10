@@ -10,9 +10,9 @@ import 'package:meta/meta.dart';
 /// ActionId does NOT include alternative recipe selection. Some actions
 /// (like Bronze Bar in Smithing) have multiple recipe variants that use
 /// different inputs. The recipe selection is stored separately in
-/// `SkillActivity.selectedRecipeIndex` because:
+/// `ActionState.selectedRecipeIndex` because:
 /// 1. Mastery XP is shared across all recipe variants of the same action
-/// 2. Recipe selection is transient activity state, not a permanent property
+/// 2. Recipe selection is a remembered player choice, not part of identity
 /// 3. The action's outputs and XP rewards are the same regardless of recipe
 @immutable
 class ActionId {

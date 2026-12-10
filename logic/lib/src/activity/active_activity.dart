@@ -73,8 +73,8 @@ sealed class ActiveActivity {
 /// mining, cooking, etc. The [skill] identifies which skill is active,
 /// and [actionId] identifies the specific action within that skill.
 ///
-/// Recipe selection for actions with alternative costs is stored here
-/// rather than in a separate map, keeping all activity state together.
+/// The recipe choice for actions with alternative costs is not stored here:
+/// it is a remembered player choice and lives on `ActionState`.
 @immutable
 class SkillActivity extends ActiveActivity {
   const SkillActivity({
@@ -82,7 +82,6 @@ class SkillActivity extends ActiveActivity {
     required this.actionId,
     required super.progressTicks,
     required super.totalTicks,
-    this.selectedRecipeIndex,
     this.secondaryActionId,
   });
 
@@ -92,7 +91,6 @@ class SkillActivity extends ActiveActivity {
       actionId: MelvorId.fromJson(json['actionId'] as String),
       progressTicks: json['progressTicks'] as int,
       totalTicks: json['totalTicks'] as int,
-      selectedRecipeIndex: json['selectedRecipeIndex'] as int?,
       secondaryActionId: json['secondaryActionId'] != null
           ? MelvorId.fromJson(json['secondaryActionId'] as String)
           : null,
@@ -105,10 +103,6 @@ class SkillActivity extends ActiveActivity {
   /// The specific action within the skill (e.g., Oak_Tree for Woodcutting).
   final MelvorId actionId;
 
-  /// Selected recipe index for actions with alternative costs.
-  /// Null if the action has no alternatives or the default is selected.
-  final int? selectedRecipeIndex;
-
   /// Secondary action for multi-tree woodcutting.
   /// When set, both the primary and secondary trees are cut each cycle.
   /// The primary tree (actionId) is the slower tree that sets the timer.
@@ -120,7 +114,6 @@ class SkillActivity extends ActiveActivity {
     MelvorId? actionId,
     Tick? progressTicks,
     Tick? totalTicks,
-    int? selectedRecipeIndex,
     MelvorId? secondaryActionId,
   }) {
     return SkillActivity(
@@ -128,7 +121,6 @@ class SkillActivity extends ActiveActivity {
       actionId: actionId ?? this.actionId,
       progressTicks: progressTicks ?? this.progressTicks,
       totalTicks: totalTicks ?? this.totalTicks,
-      selectedRecipeIndex: selectedRecipeIndex ?? this.selectedRecipeIndex,
       secondaryActionId: secondaryActionId ?? this.secondaryActionId,
     );
   }
@@ -140,7 +132,6 @@ class SkillActivity extends ActiveActivity {
       actionId: actionId,
       progressTicks: progressTicks,
       totalTicks: totalTicks,
-      selectedRecipeIndex: selectedRecipeIndex,
       secondaryActionId: secondaryActionId,
     );
   }
@@ -152,7 +143,6 @@ class SkillActivity extends ActiveActivity {
       actionId: actionId,
       progressTicks: 0,
       totalTicks: newTotalTicks,
-      selectedRecipeIndex: selectedRecipeIndex,
       secondaryActionId: secondaryActionId,
     );
   }
@@ -165,8 +155,6 @@ class SkillActivity extends ActiveActivity {
       'actionId': actionId.toJson(),
       'progressTicks': progressTicks,
       'totalTicks': totalTicks,
-      if (selectedRecipeIndex != null)
-        'selectedRecipeIndex': selectedRecipeIndex,
       if (secondaryActionId != null)
         'secondaryActionId': secondaryActionId!.toJson(),
     };
@@ -192,7 +180,6 @@ class CookingActivity extends ActiveActivity {
     required this.areaProgress,
     required super.progressTicks,
     required super.totalTicks,
-    this.selectedRecipeIndex,
   });
 
   factory CookingActivity.fromJson(Map<String, dynamic> json) {
@@ -213,7 +200,6 @@ class CookingActivity extends ActiveActivity {
       areaProgress: areaProgress,
       progressTicks: json['progressTicks'] as int,
       totalTicks: json['totalTicks'] as int,
-      selectedRecipeIndex: json['selectedRecipeIndex'] as int?,
     );
   }
 
@@ -227,9 +213,6 @@ class CookingActivity extends ActiveActivity {
   /// Only includes areas with recipes; empty areas are not tracked.
   final Map<CookingArea, CookingAreaProgress> areaProgress;
 
-  /// Selected recipe index for actions with alternative costs.
-  final int? selectedRecipeIndex;
-
   /// Returns progress for a specific area, or null if not active.
   CookingAreaProgress? progressForArea(CookingArea area) => areaProgress[area];
 
@@ -241,7 +224,6 @@ class CookingActivity extends ActiveActivity {
       areaProgress: areaProgress,
       progressTicks: progressTicks,
       totalTicks: totalTicks,
-      selectedRecipeIndex: selectedRecipeIndex,
     );
   }
 
@@ -254,7 +236,6 @@ class CookingActivity extends ActiveActivity {
       areaProgress: areaProgress,
       progressTicks: 0,
       totalTicks: newTotalTicks,
-      selectedRecipeIndex: selectedRecipeIndex,
     );
   }
 
@@ -271,7 +252,6 @@ class CookingActivity extends ActiveActivity {
       areaProgress: newProgress,
       progressTicks: progressTicks,
       totalTicks: totalTicks,
-      selectedRecipeIndex: selectedRecipeIndex,
     );
   }
 
@@ -281,7 +261,6 @@ class CookingActivity extends ActiveActivity {
     Map<CookingArea, CookingAreaProgress>? areaProgress,
     Tick? progressTicks,
     Tick? totalTicks,
-    int? selectedRecipeIndex,
   }) {
     return CookingActivity(
       activeArea: activeArea ?? this.activeArea,
@@ -289,7 +268,6 @@ class CookingActivity extends ActiveActivity {
       areaProgress: areaProgress ?? this.areaProgress,
       progressTicks: progressTicks ?? this.progressTicks,
       totalTicks: totalTicks ?? this.totalTicks,
-      selectedRecipeIndex: selectedRecipeIndex ?? this.selectedRecipeIndex,
     );
   }
 
@@ -306,8 +284,6 @@ class CookingActivity extends ActiveActivity {
       'areaProgress': areaProgressJson,
       'progressTicks': progressTicks,
       'totalTicks': totalTicks,
-      if (selectedRecipeIndex != null)
-        'selectedRecipeIndex': selectedRecipeIndex,
     };
   }
 }

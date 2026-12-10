@@ -99,7 +99,6 @@ void main() {
         actionId: MelvorId('melvorD:Oak_Tree'),
         progressTicks: 10,
         totalTicks: 30,
-        selectedRecipeIndex: 2,
       );
 
       final json = activity.toJson();
@@ -111,23 +110,21 @@ void main() {
       expect(skill.actionId, const MelvorId('melvorD:Oak_Tree'));
       expect(skill.progressTicks, 10);
       expect(skill.totalTicks, 30);
-      expect(skill.selectedRecipeIndex, 2);
     });
 
-    test('SkillActivity round-trip without selectedRecipeIndex', () {
-      const activity = SkillActivity(
-        skill: Skill.fishing,
-        actionId: MelvorId('melvorD:Raw_Shrimp'),
-        progressTicks: 5,
-        totalTicks: 15,
-      );
-
-      final json = activity.toJson();
-      final restored = ActiveActivity.fromJson(json);
-
+    test('SkillActivity ignores a saved selectedRecipeIndex', () {
+      // Older saves copied the recipe choice into the activity. The choice
+      // lives on ActionState, so the key is ignored rather than migrated.
+      final restored = ActiveActivity.fromJson(const {
+        'type': 'skill',
+        'skill': 'melvorD:Smithing',
+        'actionId': 'melvorD:Bronze_Bar',
+        'progressTicks': 3,
+        'totalTicks': 20,
+        'selectedRecipeIndex': 1,
+      });
       expect(restored, isA<SkillActivity>());
-      final skill = restored as SkillActivity;
-      expect(skill.selectedRecipeIndex, isNull);
+      expect(restored.toJson().containsKey('selectedRecipeIndex'), isFalse);
     });
 
     test('maybeFromJson returns null for null input', () {
@@ -222,7 +219,6 @@ void main() {
         },
         progressTicks: 10,
         totalTicks: 30,
-        selectedRecipeIndex: 1,
       );
 
       final json = activity.toJson();
@@ -234,7 +230,6 @@ void main() {
       expect(cooking.activeRecipeId, shrimpRecipeId);
       expect(cooking.progressTicks, 10);
       expect(cooking.totalTicks, 30);
-      expect(cooking.selectedRecipeIndex, 1);
 
       // Check area progress
       expect(cooking.areaProgress.length, 2);
@@ -276,36 +271,6 @@ void main() {
       expect(cooking.activeArea, CookingArea.furnace);
       expect(cooking.activeRecipeId, shrimpRecipeId);
       expect(cooking.areaProgress, isEmpty);
-      expect(cooking.selectedRecipeIndex, isNull);
-    });
-
-    test('CookingActivity round-trip without selectedRecipeIndex', () {
-      const shrimpRecipeId = ActionId(
-        MelvorId('melvorD:Cooking'),
-        MelvorId('melvorD:Shrimp'),
-      );
-
-      const activity = CookingActivity(
-        activeArea: CookingArea.pot,
-        activeRecipeId: shrimpRecipeId,
-        areaProgress: {
-          CookingArea.pot: CookingAreaProgress(
-            recipeId: shrimpRecipeId,
-            ticksRemaining: 25,
-            totalTicks: 50,
-          ),
-        },
-        progressTicks: 0,
-        totalTicks: 50,
-      );
-
-      final json = activity.toJson();
-      final restored = ActiveActivity.fromJson(json);
-
-      expect(restored, isA<CookingActivity>());
-      final cooking = restored as CookingActivity;
-      expect(cooking.selectedRecipeIndex, isNull);
-      expect(cooking.progressTicks, 0);
     });
 
     test('CookingActivity copyWith', () {
@@ -324,12 +289,10 @@ void main() {
         activeArea: CookingArea.pot,
         progressTicks: 10,
         totalTicks: 40,
-        selectedRecipeIndex: 2,
       );
       expect(updated.activeArea, CookingArea.pot);
       expect(updated.progressTicks, 10);
       expect(updated.totalTicks, 40);
-      expect(updated.selectedRecipeIndex, 2);
       expect(updated.activeRecipeId, shrimpRecipeId);
     });
 
