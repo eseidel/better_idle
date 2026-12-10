@@ -80,6 +80,7 @@ export 'src/state_update_builder.dart';
 export 'src/strings.dart';
 export 'src/summoning_state.dart';
 export 'src/tick.dart';
+export 'src/township_report.dart';
 export 'src/township_state.dart';
 export 'src/township_update.dart';
 // Types

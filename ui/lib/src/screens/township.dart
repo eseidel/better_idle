@@ -2,6 +2,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/screens/township_resources.dart';
+import 'package:ui/src/screens/township_summary.dart';
 import 'package:ui/src/screens/township_trade.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
@@ -60,7 +61,7 @@ class _TownshipPageState extends State<TownshipPage>
     super.initState();
     _tabController = createRememberedTabController(
       vsync: this,
-      length: 3,
+      length: 4,
       preferenceKey: 'townshipTab',
     );
   }
@@ -104,6 +105,7 @@ class _TownshipPageState extends State<TownshipPage>
                 text: 'Tasks',
               ),
               Tab(icon: Icon(Icons.storefront, size: 24), text: 'Trade'),
+              Tab(icon: Icon(Icons.insights, size: 24), text: 'Summary'),
             ],
           ),
           body: TabBarView(
@@ -127,6 +129,7 @@ class _TownshipPageState extends State<TownshipPage>
               ),
               _TasksView(viewModel: viewModel),
               TownshipTradeView(state: viewModel.state),
+              TownshipSummaryView(state: viewModel.state),
             ],
           ),
         );
