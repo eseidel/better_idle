@@ -338,6 +338,31 @@ void main() {
     });
   });
 
+  group('globalItemDoublingChance', () {
+    test('doubles every monster drop at 100%', () {
+      // Melvor: CombatManager.getLootDoublingChance. Cows always drop one
+      // Bones, which the Amulet of Looting's autoLooting puts in the bank.
+      final cow = testRegistries.combatAction('Cow');
+      final ring = _testRing(const [
+        ModifierData(
+          name: 'globalItemDoublingChance',
+          entries: [ModifierEntry(value: 100)],
+        ),
+        ModifierData(name: 'autoLooting', entries: [ModifierEntry(value: 1)]),
+      ]);
+      final builder = StateUpdateBuilder(
+        _startCombatWithRing(ring, cow, Random(42)),
+      );
+      consumeTicks(builder, 5000, random: Random(42));
+      final state = builder.build();
+
+      final kills = state.statistics.monsterKillCount(cow.id.localId);
+      expect(kills, greaterThan(0));
+      final bones = testRegistries.items.byId(cow.bones!.itemId);
+      expect(state.inventory.countOfItem(bones), 2 * kills);
+    });
+  });
+
   group('applyPercentBonus', () {
     test('returns base when percent is 0', () {
       expect(applyPercentBonus(100, 0), 100);

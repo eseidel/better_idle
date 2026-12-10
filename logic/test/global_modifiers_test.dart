@@ -243,6 +243,16 @@ void main() {
       final modifiers = StubModifierProvider({'combatLootDoublingChance': 100});
       expect(modifiers.combatLootDoublingChance, 100);
     });
+
+    test('combat loot also doubles with globalItemDoublingChance', () {
+      // Melvor: CombatManager.getLootDoublingChance adds
+      // globalItemDoublingChance (Ring of Wealth) to combatLootDoublingChance.
+      final modifiers = StubModifierProvider({
+        'combatLootDoublingChance': 5,
+        'globalItemDoublingChance': 10,
+      });
+      expect(combatLootDoublingPercent(modifiers), 15);
+    });
   });
 
   group('doublingChance combines all sources', () {
