@@ -3,6 +3,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/toast_service.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
 import 'package:ui/src/widgets/currency_display.dart';
@@ -37,10 +38,16 @@ class _BankPageState extends State<BankPage> {
   bool _isSelectionMode = false;
   final Set<Item> _selectedItems = {};
 
-  // Search state
-  bool _isSearchMode = false;
-  String _searchQuery = '';
-  final TextEditingController _searchController = TextEditingController();
+  /// Where the search text is remembered, so a search survives leaving the
+  /// bank and restarting the app until the player closes it.
+  static const searchPreferenceKey = 'bankSearch';
+
+  // Search state, restored from [searchPreferenceKey].
+  late String _searchQuery = uiPreferences.getString(searchPreferenceKey) ?? '';
+  late bool _isSearchMode = _searchQuery.isNotEmpty;
+  late final TextEditingController _searchController = TextEditingController(
+    text: _searchQuery,
+  );
   final FocusNode _searchFocusNode = FocusNode();
 
   @override
@@ -60,11 +67,14 @@ class _BankPageState extends State<BankPage> {
   }
 
   void _exitSearchMode() {
-    setState(() {
-      _isSearchMode = false;
-      _searchQuery = '';
-      _searchController.clear();
-    });
+    _searchController.clear();
+    setState(() => _isSearchMode = false);
+    _setSearchQuery('');
+  }
+
+  void _setSearchQuery(String query) {
+    setState(() => _searchQuery = query);
+    uiPreferences.setString(searchPreferenceKey, query);
   }
 
   List<ItemStack> _filterStacks(List<ItemStack> stacks) {
@@ -276,7 +286,7 @@ class _BankPageState extends State<BankPage> {
                                 icon: const Icon(Icons.clear),
                                 onPressed: () {
                                   _searchController.clear();
-                                  setState(() => _searchQuery = '');
+                                  _setSearchQuery('');
                                   _searchFocusNode.requestFocus();
                                 },
                               )
@@ -284,8 +294,7 @@ class _BankPageState extends State<BankPage> {
                         isDense: true,
                         border: const OutlineInputBorder(),
                       ),
-                      onChanged: (value) =>
-                          setState(() => _searchQuery = value),
+                      onChanged: _setSearchQuery,
                     ),
                   ),
               ],

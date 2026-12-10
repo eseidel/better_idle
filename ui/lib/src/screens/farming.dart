@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
 import 'package:ui/src/widgets/disabled_button_tooltip.dart';
@@ -671,6 +672,99 @@ List<_CompostOption> _getCompostOptions(GlobalState state) {
   return options;
 }
 
+/// Base success chance is 50%; each point of compost adds 1%.
+int _compostSuccessChance(_CompostOption option) =>
+    (50 + option.successBoost).clamp(0, 100);
+
+/// Remembers the player's compost choice across both planting dialogs, the
+/// farming screen and app restarts, so planting the next crop with the same
+/// compost is a single tap.
+mixin _RememberedCompost<T extends StatefulWidget> on State<T> {
+  /// Saves the chosen compost's item id, or '' for none.
+  static const preferenceKey = 'farmingCompost';
+
+  late final List<_CompostOption> compostOptions;
+  late int selectedCompostIndex;
+
+  /// The options to choose between; read once when the dialog opens.
+  List<_CompostOption> buildCompostOptions();
+
+  @override
+  void initState() {
+    super.initState();
+    compostOptions = buildCompostOptions();
+    final saved = uiPreferences.getString(preferenceKey);
+    final index = compostOptions.indexWhere(
+      (option) => (option.item?.id.toJson() ?? '') == saved,
+    );
+    selectedCompostIndex = index < 0 ? 0 : index;
+  }
+
+  _CompostOption get selectedCompost => compostOptions[selectedCompostIndex];
+
+  void selectCompost(int index) {
+    setState(() => selectedCompostIndex = index);
+    uiPreferences.setString(
+      preferenceKey,
+      compostOptions[index].item?.id.toJson() ?? '',
+    );
+  }
+
+  /// The compost picker and its success chance and harvest bonus, or nothing
+  /// when the player owns no kind of compost.
+  List<Widget> compostPicker({List<Widget> details = const []}) {
+    if (compostOptions.length <= 1) return const [];
+    final selected = selectedCompost;
+    return [
+      const Text('Compost:'),
+      const SizedBox(height: 4),
+      SegmentedButton<int>(
+        segments: [
+          for (var i = 0; i < compostOptions.length; i++)
+            ButtonSegment(
+              value: i,
+              label: _CompostLabel(option: compostOptions[i]),
+            ),
+        ],
+        selected: {selectedCompostIndex},
+        onSelectionChanged: (selected) => selectCompost(selected.first),
+      ),
+      const SizedBox(height: 8),
+      Text('Success chance: ${_compostSuccessChance(selected)}%'),
+      if (selected.harvestBonus > 0)
+        Text('Harvest bonus: +${selected.harvestBonus}%'),
+      ...details,
+      const Divider(),
+    ];
+  }
+}
+
+class _CompostLabel extends StatelessWidget {
+  const _CompostLabel({required this.option});
+
+  final _CompostOption option;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = option.item;
+    if (item == null) {
+      return const Text('None', style: TextStyle(fontSize: 12));
+    }
+    final countColor = option.hasEnough ? null : Style.errorColor;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${option.count}',
+          style: TextStyle(fontSize: 12, color: countColor),
+        ),
+        const SizedBox(width: 4),
+        ItemImage(item: item, size: 16),
+      ],
+    );
+  }
+}
+
 /// Dialog for selecting a crop to plant with optional compost.
 class _CropSelectionDialog extends StatefulWidget {
   const _CropSelectionDialog({
@@ -689,15 +783,11 @@ class _CropSelectionDialog extends StatefulWidget {
   State<_CropSelectionDialog> createState() => _CropSelectionDialogState();
 }
 
-class _CropSelectionDialogState extends State<_CropSelectionDialog> {
-  int _selectedCompostIndex = 0;
-
-  int _getSuccessChance(int compostValue) {
-    // Base success chance is 50%, compost adds to it
-    // Each 10 compost = +10% success, max 80 compost = +80%
-    // So with 50 compost (5x regular), success = 50 + 50 = 100%
-    return (50 + compostValue).clamp(0, 100);
-  }
+class _CropSelectionDialogState extends State<_CropSelectionDialog>
+    with _RememberedCompost {
+  @override
+  List<_CompostOption> buildCompostOptions() =>
+      _getCompostOptions(widget.state);
 
   @override
   Widget build(BuildContext context) {
@@ -715,11 +805,7 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog> {
       return seedCount >= crop.seedCost;
     }).toList()..sort((a, b) => a.unlockLevel.compareTo(b.unlockLevel));
 
-    final compostOptions = _getCompostOptions(widget.state);
-    final selectedCompost = compostOptions[_selectedCompostIndex];
-    final compostValue =
-        (selectedCompost.item?.compostValue ?? 0) * selectedCompost.count;
-    final successChance = _getSuccessChance(compostValue);
+    final selectedCompost = this.selectedCompost;
 
     return AlertDialog(
       title: const Text('Select Crop'),
@@ -729,29 +815,7 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Compost selection
-            if (compostOptions.length > 1) ...[
-              const Text('Compost:'),
-              const SizedBox(height: 4),
-              SegmentedButton<int>(
-                segments: [
-                  for (var i = 0; i < compostOptions.length; i++)
-                    ButtonSegment(
-                      value: i,
-                      label: _buildCompostLabel(compostOptions[i]),
-                    ),
-                ],
-                selected: {_selectedCompostIndex},
-                onSelectionChanged: (selected) {
-                  setState(() => _selectedCompostIndex = selected.first);
-                },
-              ),
-              const SizedBox(height: 8),
-              Text('Success chance: $successChance%'),
-              if (selectedCompost.harvestBonus > 0)
-                Text('Harvest bonus: +${selectedCompost.harvestBonus}%'),
-              const Divider(),
-            ],
+            ...compostPicker(),
             // Crop list
             Flexible(
               child: availableCrops.isEmpty
@@ -801,26 +865,6 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog> {
     );
   }
 
-  Widget _buildCompostLabel(_CompostOption option) {
-    if (option.item == null) {
-      return const Text('None', style: TextStyle(fontSize: 12));
-    }
-
-    final countColor = option.hasEnough ? null : Style.errorColor;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '${option.count}',
-          style: TextStyle(fontSize: 12, color: countColor),
-        ),
-        const SizedBox(width: 4),
-        ItemImage(item: option.item!, size: 16),
-      ],
-    );
-  }
-
   void _plantCrop(FarmingCrop crop, _CompostOption compostOption) {
     final outerContext = widget.outerContext;
 
@@ -861,12 +905,11 @@ class _PlantAllDialog extends StatefulWidget {
   State<_PlantAllDialog> createState() => _PlantAllDialogState();
 }
 
-class _PlantAllDialogState extends State<_PlantAllDialog> {
-  int _selectedCompostIndex = 0;
-
-  int _getSuccessChance(int compostValue) {
-    return (50 + compostValue).clamp(0, 100);
-  }
+class _PlantAllDialogState extends State<_PlantAllDialog>
+    with _RememberedCompost {
+  @override
+  List<_CompostOption> buildCompostOptions() =>
+      _getCompostOptions(widget.state);
 
   @override
   Widget build(BuildContext context) {
@@ -881,11 +924,7 @@ class _PlantAllDialogState extends State<_PlantAllDialog> {
       return seedCount >= crop.seedCost;
     }).toList()..sort((a, b) => a.unlockLevel.compareTo(b.unlockLevel));
 
-    final compostOptions = _getCompostOptions(widget.state);
-    final selectedCompost = compostOptions[_selectedCompostIndex];
-    final compostValue =
-        (selectedCompost.item?.compostValue ?? 0) * selectedCompost.count;
-    final successChance = _getSuccessChance(compostValue);
+    final selectedCompost = this.selectedCompost;
 
     final gpCost = 5000 + (selectedCompost.item != null ? 2000 : 0);
     final canAfford = widget.state.gp >= gpCost;
@@ -917,40 +956,20 @@ class _PlantAllDialogState extends State<_PlantAllDialog> {
               ],
             ),
             const SizedBox(height: 8),
-            // Compost selection
-            if (compostOptions.length > 1) ...[
-              const Text('Compost:'),
-              const SizedBox(height: 4),
-              SegmentedButton<int>(
-                segments: [
-                  for (var i = 0; i < compostOptions.length; i++)
-                    ButtonSegment(
-                      value: i,
-                      label: _buildCompostLabel(compostOptions[i]),
+            ...compostPicker(
+              details: [
+                if (selectedCompost.item != null)
+                  Text(
+                    'Need $totalCompostNeeded ${selectedCompost.item!.name} '
+                    '(have ${selectedCompost.available})',
+                    style: TextStyle(
+                      color: selectedCompost.available >= totalCompostNeeded
+                          ? null
+                          : Style.errorColor,
                     ),
-                ],
-                selected: {_selectedCompostIndex},
-                onSelectionChanged: (selected) {
-                  setState(() => _selectedCompostIndex = selected.first);
-                },
-              ),
-              const SizedBox(height: 8),
-              Text('Success chance: $successChance%'),
-              if (selectedCompost.harvestBonus > 0)
-                Text('Harvest bonus: +${selectedCompost.harvestBonus}%'),
-              if (selectedCompost.item != null) ...[
-                Text(
-                  'Need $totalCompostNeeded ${selectedCompost.item!.name} '
-                  '(have ${selectedCompost.available})',
-                  style: TextStyle(
-                    color: selectedCompost.available >= totalCompostNeeded
-                        ? null
-                        : Style.errorColor,
                   ),
-                ),
               ],
-              const Divider(),
-            ],
+            ),
             // Crop list
             Flexible(
               child: availableCrops.isEmpty
@@ -995,26 +1014,6 @@ class _PlantAllDialogState extends State<_PlantAllDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-      ],
-    );
-  }
-
-  Widget _buildCompostLabel(_CompostOption option) {
-    if (option.item == null) {
-      return const Text('None', style: TextStyle(fontSize: 12));
-    }
-
-    final countColor = option.hasEnough ? null : Style.errorColor;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '${option.count}',
-          style: TextStyle(fontSize: 12, color: countColor),
-        ),
-        const SizedBox(width: 4),
-        ItemImage(item: option.item!, size: 16),
       ],
     );
   }
