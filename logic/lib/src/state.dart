@@ -4019,8 +4019,37 @@ class GlobalState {
       multiplier: modifiers == null
           ? 1
           : masteryXpMultiplier(action, modifiers),
-      actionTime: actionTime,
+      actionTime: actionTime ?? masteryIntervalSeconds(action, modifiers),
     );
+  }
+
+  /// The seconds one completion of [action] charges for mastery XP and
+  /// mark chances (Melvor: `masteryModifiedInterval`): a gathering action's
+  /// mean interval after interval modifiers, else its fixed
+  /// [Masterable.masteryActionTime]. [modifiers] defaults to the action's
+  /// own.
+  ///
+  /// Fishing charges the interval it rolled (`currentActionInterval`); the
+  /// formula is linear in the interval, so the mean gives the same mastery
+  /// on average.
+  double masteryIntervalSeconds(
+    Masterable action, [
+    ModifierAccessors? modifiers,
+  ]) {
+    if (action is! SkillAction || !action.masteryChargesModifiedInterval) {
+      return action.masteryActionTime;
+    }
+    final ticks = intervalWithModifiers(
+      action,
+      ticksFromDuration(action.meanDuration),
+      modifiers ??
+          createActionModifierProvider(
+            action,
+            conditionContext: ConditionContext.empty,
+            consumesOnType: null,
+          ),
+    );
+    return ticks * msPerTick / 1000;
   }
 
   /// What [modifiers] multiply the mastery XP of [action] by: the

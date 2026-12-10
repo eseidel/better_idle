@@ -150,7 +150,10 @@ class CookingAction extends SkillAction {
 
   /// Cooking charges 85% of the recipe's base cooking interval.
   @override
-  double get masteryActionTime => maxDuration.inSeconds * 0.85;
+  double get masteryActionTime => maxDuration.inMilliseconds / 1000 * 0.85;
+
+  @override
+  bool get masteryChargesModifiedInterval => false;
 
   /// The Melvor product ID (e.g., "melvorD:Shrimp").
   final MelvorId productId;

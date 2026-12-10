@@ -260,6 +260,9 @@ abstract interface class Masterable implements Action {
 mixin ArtisanMasteryTime on SkillAction {
   @override
   double get masteryActionTime => 1.7;
+
+  @override
+  bool get masteryChargesModifiedInterval => false;
 }
 
 List<Droppable> defaultRewards(SkillAction action, RecipeSelection selection) {
@@ -337,7 +340,13 @@ class SkillAction extends Action implements Masterable {
   /// skills use. Artisan skills mix in [ArtisanMasteryTime]; firemaking and
   /// cooking scale their interval.
   @override
-  double get masteryActionTime => maxDuration.inSeconds.toDouble();
+  double get masteryActionTime => maxDuration.inMilliseconds / 1000;
+
+  /// Whether a completion charges mastery (and mark chances) for the
+  /// action's interval after interval modifiers, as Melvor's gathering
+  /// skills do (`masteryModifiedInterval` is their `actionInterval`), rather
+  /// than the fixed [masteryActionTime] the artisan skills charge.
+  bool get masteryChargesModifiedInterval => true;
 
   /// Function that returns drops for this action based on recipe selection.
   final List<Droppable> Function(SkillAction action, RecipeSelection selection)
