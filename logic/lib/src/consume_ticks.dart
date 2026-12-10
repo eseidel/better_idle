@@ -903,7 +903,13 @@ bool rollAndCollectDrops(
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
       }
       final success = builder.addInventory(itemStack);
-      if (!success) {
+      if (success) {
+        builder.stats.addSkill(
+          action.skill,
+          SkillStat.itemsGained,
+          itemStack.count,
+        );
+      } else {
         allItemsAdded = false;
       }
     }
@@ -983,7 +989,9 @@ bool completeThievingAction(
     final adjustedGold = (baseGold * (1.0 + currencyGainMod / 100.0))
         .round()
         .clamp(1, baseGold * 10);
-    builder.addCurrency(Currency.gp, adjustedGold);
+    builder
+      ..addCurrency(Currency.gp, adjustedGold)
+      ..stats.addSkill(action.skill, SkillStat.gpEarned, adjustedGold);
 
     // Roll drops with doubling applied
     final actionState = builder.state.actionState(action.id);
@@ -994,7 +1002,9 @@ bool completeThievingAction(
   } else {
     // Thieving failed - deal damage
     final damage = action.rollDamage(random);
-    builder.damagePlayer(damage);
+    builder
+      ..stats.addSkill(action.skill, SkillStat.failures, 1)
+      ..damagePlayer(damage);
 
     // Try auto-eat after taking damage
     final modifiers = builder.state.createGlobalModifierProvider(
@@ -1050,13 +1060,17 @@ void completeCookingAction(
   final inputs = builder.state.effectiveInputs(action);
   for (final requirement in inputs.entries) {
     final item = registries.items.byId(requirement.key);
-    builder.removeInventory(ItemStack(item, count: requirement.value));
+    builder
+      ..removeInventory(ItemStack(item, count: requirement.value))
+      ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
   }
 
   if (!success) {
     // Failed cook: award only 1 XP, no mastery, no output
     // Note: Burnt items are NOT received in Melvor Idle
-    builder.addSkillXp(Skill.cooking, 1);
+    builder
+      ..addSkillXp(Skill.cooking, 1)
+      ..stats.addSkill(action.skill, SkillStat.failures, 1);
     return;
   }
 
@@ -1097,7 +1111,9 @@ void completeCookingAction(
     }
   }
 
-  builder.addInventory(ItemStack(outputItem, count: quantity));
+  builder
+    ..addInventory(ItemStack(outputItem, count: quantity))
+    ..stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
 }
 
 /// Rolls for the skill's pets after completing a skill action.
@@ -1224,7 +1240,11 @@ bool completeAction(
   // Check skill preservation chance (chance to not consume inputs).
   final preserved = _rollPreservation(action, modifierProvider, random);
 
-  if (!preserved) {
+  if (preserved) {
+    for (final count in builder.state.effectiveInputs(action).values) {
+      builder.stats.addSkill(action.skill, SkillStat.itemsPreserved, count);
+    }
+  } else {
     // For alt magic, roll rune preservation separately for rune inputs.
     final runePreserved =
         action is AltMagicAction &&
@@ -1239,7 +1259,9 @@ bool completeAction(
         continue;
       }
       final item = registries.items.byId(requirement.key);
-      builder.removeInventory(ItemStack(item, count: requirement.value));
+      builder
+        ..removeInventory(ItemStack(item, count: requirement.value))
+        ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
     }
   }
 
@@ -1343,11 +1365,14 @@ ForegroundResult _completeSkillAction(
   StateUpdateBuilder builder,
   SkillAction action,
   Random random,
-) => switch (action) {
-  ThievingAction() => _completeThievingForeground(builder, action, random),
-  CookingAction() => _completeCookingForeground(builder, action, random),
-  _ => _completeGenericSkillAction(builder, action, random),
-};
+) {
+  builder.stats.addSkill(action.skill, SkillStat.actions, 1);
+  return switch (action) {
+    ThievingAction() => _completeThievingForeground(builder, action, random),
+    CookingAction() => _completeCookingForeground(builder, action, random),
+    _ => _completeGenericSkillAction(builder, action, random),
+  };
+}
 
 /// Handles thieving completion with unique stun/death mechanics.
 ForegroundResult _completeThievingForeground(
@@ -1818,6 +1843,9 @@ int _adjustedCombatCurrency(
             damage = (damage * (1 + damageDealtPct / 100).clamp(0, 10)).floor();
           }
           monsterHp -= damage;
+          builder.stats
+            ..addGeneral(GeneralStat.attacksHit, 1)
+            ..addGeneral(GeneralStat.damageDealt, damage);
 
           // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
           final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit;
@@ -1833,8 +1861,10 @@ int _adjustedCombatCurrency(
           for (final entry in xpGrant.xpGrants.entries) {
             builder.addSkillXp(entry.key, entry.value);
           }
+        } else {
+          // Miss: no damage dealt, no XP granted
+          builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
         }
-        // Miss: no damage dealt, no XP granted
       }
 
       // Heal on attack based on resistance.
@@ -2144,7 +2174,9 @@ int _adjustedCombatCurrency(
         ),
       );
       health = health.takeDamage(reducedDamage);
-      builder.setHealth(health);
+      builder
+        ..setHealth(health)
+        ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage);
 
       // Reflect damage back to the monster when hit.
       // reflectDamage: percentage of damage taken reflected.
@@ -2186,6 +2218,7 @@ int _adjustedCombatCurrency(
   if (builder.state.playerHp <= 0) {
     builder
       ..killPlayer(random, killedBy: action.name)
+      ..stats.recordKilledBy(action.id.localId)
       ..stopAction(ActionStopReason.playerDied);
     return (ForegroundResult.stopped, ticksConsumed);
   }

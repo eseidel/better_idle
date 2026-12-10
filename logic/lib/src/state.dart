@@ -2568,7 +2568,14 @@ class GlobalState {
       gp = applyPercentBonus(gp, modifiers.currencyGainFromLogSales);
     }
 
-    return addCurrency(Currency.gp, gp).copyWith(inventory: newInventory);
+    final tally = StatisticsTally()
+      ..addGeneral(GeneralStat.itemsSold, stack.count)
+      ..addGeneral(GeneralStat.gpFromSales, gp)
+      ..addGeneral(GeneralStat.gpEarned, gp);
+    return addCurrency(
+      Currency.gp,
+      gp,
+    ).copyWith(inventory: newInventory, statistics: statistics.adding(tally));
   }
 
   /// Returns the XP added per mastery token claim for [skill] (0.1% of max).
@@ -3261,7 +3268,14 @@ class GlobalState {
     if (newEquipment == null) return null;
 
     final newHealth = health.heal(healAmount);
-    return copyWith(equipment: newEquipment, health: newHealth);
+    final tally = StatisticsTally()
+      ..addGeneral(GeneralStat.foodEaten, 1)
+      ..addGeneral(GeneralStat.hpFromFood, healAmount);
+    return copyWith(
+      equipment: newEquipment,
+      health: newHealth,
+      statistics: statistics.adding(tally),
+    );
   }
 
   /// Selects a food equipment slot.
@@ -3924,6 +3938,7 @@ class GlobalState {
 
     // Calculate and apply currency costs
     var newState = this;
+    final tally = StatisticsTally()..addGeneral(GeneralStat.shopPurchases, 1);
     final currencyCosts = purchase.cost.currencyCosts(
       bankSlotsPurchased: shop.bankSlotsPurchased,
       hasMerchantsPermit: hasMerchantsPermit,
@@ -3937,6 +3952,9 @@ class GlobalState {
         );
       }
       newState = newState.addCurrency(currency, -amount);
+      if (currency == Currency.gp) {
+        tally.addGeneral(GeneralStat.gpSpentInShop, amount);
+      }
     }
 
     // Check and apply item costs
@@ -3986,6 +4004,7 @@ class GlobalState {
       inventory: newInventory,
       itemCharges: newItemCharges,
       shop: newState.shop.withPurchase(purchaseId),
+      statistics: newState.statistics.adding(tally),
     );
   }
 
