@@ -4,6 +4,7 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/passive_cooking.dart';
+import 'package:logic/src/thieving_modifiers.dart';
 import 'package:meta/meta.dart';
 
 /// Returns the percentage increase in the global mastery XP multiplier
@@ -824,6 +825,28 @@ bool rollAndCollectDrops(
         registries.items,
         masteryLevel: builder.currentMasteryLevel(action),
       );
+    } else if (drop is ThievingAreaDrop) {
+      // Melvor (Thieving.areaUniqueChance): the base chance plus
+      // thievingAreaUniqueChance points, scaled by ...Percent.
+      final percent =
+          (drop.rate * 100 + modifiers.thievingAreaUniqueChance) *
+          (1 + modifiers.thievingAreaUniqueChancePercent / 100);
+      if (percent > 0 && random.nextDouble() * 100 < percent) {
+        itemStack = drop.toItemStack(registries.items);
+      }
+    } else if (drop is ThievingLootDrop) {
+      final loot = drop.roll(registries.items, random);
+      if (loot != null) {
+        final result = applyThievingLoot(
+          builder,
+          action as ThievingAction,
+          loot,
+          modifiers,
+          random,
+        );
+        itemStack = result.item;
+        if (!result.allAdded) allItemsAdded = false;
+      }
     } else if (drop is Drop) {
       // For simple drops, apply randomProductChance modifier
       // The modifier is scoped by itemId and skillId in Melvor data
@@ -1030,15 +1053,17 @@ bool completeThievingAction(
       ..addActionMasteryXp(action.id, perAction.masteryXp)
       ..addSkillMasteryXp(action.skill, perAction.masteryPoolXp);
 
-    // Grant gold with currencyGain modifier
-    final baseGold = action.rollGold(random);
-    final currencyGainMod = modifierProvider.currencyGain(
-      skillId: action.skill.id,
-      actionId: action.id.localId,
+    // Gold: rolled between the minThievingCurrencyGain floor and the NPC's
+    // maximum, then raised by flatThievingCurrencyGain and currencyGain.
+    final baseGold = action.rollGold(
+      random,
+      minPercent: modifierProvider.minThievingCurrencyGain,
     );
-    final adjustedGold = (baseGold * (1.0 + currencyGainMod / 100.0))
-        .round()
-        .clamp(1, baseGold * 10);
+    final adjustedGold = thievingCurrencyReward(
+      modifierProvider,
+      action,
+      baseGold,
+    );
     builder
       ..addCurrency(Currency.gp, adjustedGold)
       ..stats.addSkill(action.skill, SkillStat.gpEarned, adjustedGold);
@@ -1050,26 +1075,40 @@ bool completeThievingAction(
 
     return true;
   } else {
-    // Thieving failed - deal damage
-    final damage = action.rollDamage(random);
-    builder
-      ..stats.addSkill(action.skill, SkillStat.failures, 1)
-      ..damagePlayer(damage);
+    builder.stats.addSkill(action.skill, SkillStat.failures, 1);
 
-    // Try auto-eat after taking damage
-    final modifiers = builder.state.createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty, // Auto-eat threshold only.
-    );
-    builder.tryAutoEat(modifiers, random: random);
-
-    // Check if player died (after auto-eat attempt)
-    if (builder.state.playerHp <= 0) {
-      builder.killPlayer(random, killedBy: Skill.thieving.name);
-      return false;
+    // thievingStunAvoidanceChance: the failed attempt does nothing at all.
+    final avoidChance = modifierProvider.thievingStunAvoidanceChance;
+    if (avoidChance > 0 && random.nextDouble() * 100 < avoidChance) {
+      return true;
     }
 
-    // Stun the player
-    builder.setStunned(builder.state.stunned.stun());
+    // ignoreThievingDamage: the failure still stuns, but deals no damage.
+    final damage = action.rollDamage(random);
+    final ignoresDamage =
+        modifierProvider.ignoreThievingDamage(actionId: action.id.localId) > 0;
+    if (!ignoresDamage) {
+      builder.damagePlayer(damage);
+
+      // Try auto-eat after taking damage
+      final modifiers = builder.state.createGlobalModifierProvider(
+        conditionContext: ConditionContext.empty, // Auto-eat threshold only.
+      );
+      builder.tryAutoEat(modifiers, random: random);
+
+      // Check if player died (after auto-eat attempt)
+      if (builder.state.playerHp <= 0) {
+        builder.killPlayer(random, killedBy: Skill.thieving.name);
+        return false;
+      }
+    }
+
+    // Stun the player; thievingStunInterval changes how long.
+    builder.setStunned(
+      builder.state.stunned.stun(
+        intervalPercent: modifierProvider.thievingStunInterval,
+      ),
+    );
 
     return true;
   }

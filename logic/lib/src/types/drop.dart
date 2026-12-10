@@ -180,6 +180,22 @@ class MiningSuperiorGemDrop extends DropChance {
   const MiningSuperiorGemDrop(super.child, {required super.rate});
 }
 
+/// A unique drop shared by every NPC of a thieving area, tagged for the
+/// thieving modifiers `thievingAreaUniqueChance` and
+/// `thievingAreaUniqueChancePercent` (Melvor: `Thieving.areaUniqueChance`).
+@immutable
+class ThievingAreaDrop extends Drop {
+  const ThievingAreaDrop(super.itemId, {super.count, super.rate});
+}
+
+/// An NPC's common loot, tagged for the thieving modifiers that act on a
+/// common drop: `thievingAutoSellPrice`, `thievingMinerRandomBarChance` and
+/// `thievingFarmerHerbSackChance`.
+@immutable
+class ThievingLootDrop extends DropChance {
+  const ThievingLootDrop(super.child, {required super.rate});
+}
+
 /// Calculates drop chance based on player progress.
 ///
 /// Different implementations handle fixed chances vs scaling with level/mastery.

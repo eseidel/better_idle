@@ -1,0 +1,94 @@
+import 'dart:math';
+
+import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/thieving.dart';
+import 'package:logic/src/state_update_builder.dart';
+import 'package:logic/src/types/inventory.dart';
+import 'package:logic/src/types/modifier_names.dart';
+import 'package:logic/src/types/statistics.dart';
+
+/// Gold for a successful pickpocket of [action] after the thieving and
+/// currency modifiers: [amount] plus `flatThievingCurrencyGain`, scaled by
+/// `currencyGain`, and never below 1 (Melvor: `Thieving.modifyCurrencyReward`).
+int thievingCurrencyReward(
+  ModifierAccessors modifiers,
+  ThievingAction action,
+  int amount,
+) {
+  final flat = amount + modifiers.flatThievingCurrencyGain;
+  final gain = modifiers.currencyGain(
+    skillId: action.skill.id,
+    actionId: action.id.localId,
+  );
+  return (flat * (1.0 + gain / 100.0)).round().clamp(1, max(1, flat * 10));
+}
+
+/// What an NPC's common drop turns into once the thieving modifiers act on it.
+class ThievingLootResult {
+  const ThievingLootResult({this.item, this.allAdded = true});
+
+  /// The common drop still to be added to the inventory, or null if it was
+  /// sold on the spot.
+  final ItemStack? item;
+
+  /// False if a bonus item was lost to a full inventory.
+  final bool allAdded;
+}
+
+/// Applies the modifiers that act on an NPC's common drop [stack]
+/// (Melvor: `Thieving.actionRewards`):
+///
+/// - `thievingAutoSellPrice` sells the drop for that many times its sell price
+///   in gold, instead of giving the item.
+/// - `thievingMinerRandomBarChance` adds a random bar to the Miner's drop.
+/// - `thievingFarmerHerbSackChance` adds a Herb Sack to Bob the Farmer's drop.
+///
+/// Each roll only consumes randomness when its chance applies, so a run
+/// without the modifiers keeps its random sequence.
+ThievingLootResult applyThievingLoot(
+  StateUpdateBuilder builder,
+  ThievingAction action,
+  ItemStack stack,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final registries = builder.registries;
+  var allAdded = true;
+  void give(ItemStack bonus) {
+    if (!builder.addInventory(bonus)) allAdded = false;
+  }
+
+  ItemStack? item = stack;
+  final autoSell = modifiers.thievingAutoSellPrice;
+  if (autoSell > 0) {
+    final gold = thievingCurrencyReward(
+      modifiers,
+      action,
+      stack.item.sellsFor * autoSell,
+    );
+    builder
+      ..addCurrency(Currency.gp, gold)
+      ..stats.addSkill(action.skill, SkillStat.gpEarned, gold);
+    item = null;
+  }
+
+  final id = action.id.localId;
+  if (id == minerNpcId &&
+      _rollPercent(random, modifiers.thievingMinerRandomBarChance)) {
+    final bars = registries.smithing.bars;
+    give(
+      ItemStack(
+        registries.items.byId(bars[random.nextInt(bars.length)]),
+        count: 1,
+      ),
+    );
+  }
+  if (id == farmerNpcId &&
+      _rollPercent(random, modifiers.thievingFarmerHerbSackChance)) {
+    give(ItemStack(registries.items.byId(herbSackItemId), count: 1));
+  }
+  return ThievingLootResult(item: item, allAdded: allAdded);
+}
+
+bool _rollPercent(Random random, num percent) =>
+    percent > 0 && random.nextDouble() * 100 < percent;

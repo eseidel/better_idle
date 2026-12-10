@@ -1,0 +1,260 @@
+import 'dart:math';
+
+import 'package:logic/logic.dart';
+import 'package:logic/src/thieving_modifiers.dart';
+import 'package:test/test.dart';
+
+import 'test_helper.dart';
+
+/// A Random whose nextDouble always returns [_value]; nextInt returns 0.
+class _FixedRandom implements Random {
+  _FixedRandom(this._value);
+
+  final double _value;
+
+  @override
+  double nextDouble() => _value;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
+}
+
+void main() {
+  late ThievingAction man;
+  late ThievingAction king;
+  late ThievingAction miner;
+  late ThievingAction farmer;
+
+  setUpAll(() async {
+    await loadTestRegistries();
+    man = testRegistries.thievingAction('Man');
+    king = testRegistries.thievingAction('King');
+    miner = testRegistries.thievingAction('Miner');
+    farmer = testRegistries.thievingAction('Bob the Farmer');
+  });
+
+  /// Gear granting [modifierName], equipped in the ring slot.
+  Equipment equipModifier(String modifierName, num value) {
+    final item = Item(
+      id: MelvorId('test:${modifierName}_item'),
+      name: '$modifierName item',
+      itemType: 'Equipment',
+      sellsFor: 1,
+      validSlots: const [EquipmentSlot.ring],
+      modifiers: ModifierDataSet([
+        ModifierData(
+          name: modifierName,
+          entries: [ModifierEntry(value: value, scope: const ModifierScope())],
+        ),
+      ]),
+    );
+    return const Equipment.empty().equipGear(item, EquipmentSlot.ring).$1;
+  }
+
+  GlobalState stateWith(Map<String, num> modifier) {
+    final entry = modifier.entries.single;
+    return GlobalState.test(
+      testRegistries,
+      equipment: equipModifier(entry.key, entry.value),
+    );
+  }
+
+  /// Pickpockets [action] once; [roll] drives every random draw.
+  StateUpdateBuilder pickpocket(
+    ThievingAction action,
+    GlobalState state,
+    double roll,
+  ) {
+    final builder = StateUpdateBuilder(
+      state.startAction(action, random: Random(0)),
+    );
+    completeThievingAction(builder, action, _FixedRandom(roll));
+    return builder;
+  }
+
+  // Melvor (thieving2.js, getMinCurrencyRoll): the gold roll is at least
+  // max(1, floor(maxGold * minThievingCurrencyGain / 100)).
+  group('minThievingCurrencyGain', () {
+    test('raises the floor of the gold roll', () {
+      expect(man.rollGold(_FixedRandom(0)), 1);
+      expect(man.rollGold(_FixedRandom(0), minPercent: 50), 50);
+      expect(man.rollGold(_FixedRandom(0), minPercent: 100), man.maxGold);
+    });
+
+    test('a successful pickpocket pays at least the floor', () {
+      final state = stateWith({'minThievingCurrencyGain': 100});
+      final builder = pickpocket(man, state, 0);
+      expect(builder.state.gp, greaterThanOrEqualTo(man.maxGold));
+    });
+  });
+
+  // Melvor (modifyCurrencyReward): the flat bonus is added before the
+  // currencyGain percentage scales the total.
+  group('flatThievingCurrencyGain', () {
+    test('adds gold to every successful pickpocket', () {
+      final base = pickpocket(
+        man,
+        GlobalState.test(testRegistries),
+        0,
+      ).state.gp;
+      final state = stateWith({'flatThievingCurrencyGain': 25});
+      expect(pickpocket(man, state, 0).state.gp, base + 25);
+    });
+
+    test('thievingCurrencyReward applies flat before the percentage', () {
+      final modifiers = StubModifierProvider({
+        'flatThievingCurrencyGain': 20,
+        'currencyGain': 50,
+      });
+      expect(thievingCurrencyReward(modifiers, man, 80), 150);
+    });
+  });
+
+  // Melvor (Thieving.actionRewards, stunned): damage is zeroed but the player
+  // is still stunned.
+  group('ignoreThievingDamage', () {
+    test('a failure deals damage without the modifier', () {
+      final state = GlobalState.test(testRegistries);
+      final builder = pickpocket(king, state, 0.99);
+      expect(builder.state.playerHp, lessThan(state.playerHp));
+      expect(builder.state.isStunned, isTrue);
+    });
+
+    test('a failure still stuns but costs no HP', () {
+      final state = stateWith({'ignoreThievingDamage': 1});
+      final builder = pickpocket(king, state, 0.99);
+      expect(builder.state.playerHp, state.playerHp);
+      expect(builder.state.isStunned, isTrue);
+    });
+  });
+
+  // Melvor (Thieving.preAction): a failed attempt can avoid the stun, which
+  // means no damage either.
+  group('thievingStunAvoidanceChance', () {
+    test('a failed pickpocket that avoids the stun does nothing', () {
+      final state = stateWith({'thievingStunAvoidanceChance': 100});
+      final builder = pickpocket(king, state, 0.99);
+      expect(builder.state.playerHp, state.playerHp);
+      expect(builder.state.isStunned, isFalse);
+    });
+
+    test('a roll above the chance still stuns', () {
+      final state = stateWith({'thievingStunAvoidanceChance': 10});
+      final builder = pickpocket(king, state, 0.99);
+      expect(builder.state.isStunned, isTrue);
+    });
+  });
+
+  // Melvor (Thieving.getStunInterval): 3000ms scaled by the modifier, rounded
+  // down to a tick, at least 250ms.
+  group('thievingStunInterval', () {
+    test('lengthens and shortens the stun', () {
+      const none = StunnedState.fresh();
+      expect(none.stun().ticksRemaining, 30);
+      expect(none.stun(intervalPercent: 100).ticksRemaining, 60);
+      expect(none.stun(intervalPercent: -50).ticksRemaining, 15);
+    });
+
+    test('never drops below 250ms', () {
+      expect(
+        const StunnedState.fresh().stun(intervalPercent: -99).ticksRemaining,
+        3,
+      );
+    });
+
+    test('applies to the stun a failed pickpocket causes', () {
+      final state = stateWith({'thievingStunInterval': 100});
+      expect(pickpocket(king, state, 0.99).state.stunned.ticksRemaining, 60);
+    });
+  });
+
+  // Melvor (Thieving.areaUniqueChance): (0.2% + thievingAreaUniqueChance) *
+  // (1 + thievingAreaUniqueChancePercent / 100).
+  group('area unique drop chance', () {
+    const crate = MelvorId('melvorF:Crate_Of_Basic_Supplies');
+    late ThievingAction golbin;
+
+    setUpAll(() => golbin = testRegistries.thievingAction('Golbin'));
+
+    int crates(Map<String, num> modifiers, double roll) {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      rollAndCollectDrops(
+        builder,
+        golbin,
+        StubModifierProvider(modifiers),
+        _FixedRandom(roll),
+        const NoSelectedRecipe(),
+      );
+      return builder.state.inventory.countById(crate);
+    }
+
+    test('is 0.2% to start with', () {
+      expect(crates({}, 0.0019), 1);
+      expect(crates({}, 0.0021), 0);
+    });
+
+    test('thievingAreaUniqueChance adds percentage points', () {
+      expect(crates({'thievingAreaUniqueChance': 1}, 0.011), 1);
+      expect(crates({'thievingAreaUniqueChance': 1}, 0.013), 0);
+    });
+
+    test('thievingAreaUniqueChancePercent scales the chance', () {
+      // 0.2% * (1 + 900 / 100) = 2%.
+      expect(crates({'thievingAreaUniqueChancePercent': 900}, 0.019), 1);
+      expect(crates({'thievingAreaUniqueChancePercent': 900}, 0.021), 0);
+    });
+  });
+
+  group('common drop modifiers', () {
+    StateUpdateBuilder steal(ThievingAction action, Map<String, num> mods) {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      rollAndCollectDrops(
+        builder,
+        action,
+        StubModifierProvider(mods),
+        _FixedRandom(0),
+        const NoSelectedRecipe(),
+      );
+      return builder;
+    }
+
+    // The first loot table entry, which a roll of 0 selects.
+    ItemStack firstLoot(ThievingAction action) {
+      final loot = action.dropTable! as ThievingLootDrop;
+      return loot.roll(testItems, _FixedRandom(0))!;
+    }
+
+    test('thievingAutoSellPrice sells the drop instead of giving it', () {
+      final loot = firstLoot(miner);
+      final plain = steal(miner, {});
+      expect(plain.state.inventory.countOfItem(loot.item), 1);
+      expect(plain.state.gp, 0);
+
+      final sold = steal(miner, {'thievingAutoSellPrice': 15});
+      expect(sold.state.inventory.countOfItem(loot.item), 0);
+      expect(sold.state.gp, loot.item.sellsFor * 15);
+    });
+
+    test('thievingMinerRandomBarChance adds a bar to the Miner drop', () {
+      final bars = testRegistries.smithing.bars;
+      final withBar = steal(miner, {'thievingMinerRandomBarChance': 100});
+      expect(withBar.state.inventory.countById(bars.first), 1);
+
+      expect(steal(miner, {}).state.inventory.countById(bars.first), 0);
+      // Other NPCs never get the bar.
+      final goblinLoot = steal(man, {'thievingMinerRandomBarChance': 100});
+      expect(goblinLoot.state.inventory.countById(bars.first), 0);
+    });
+
+    test('thievingFarmerHerbSackChance adds a Herb Sack to Bob drops', () {
+      final withSack = steal(farmer, {'thievingFarmerHerbSackChance': 100});
+      expect(withSack.state.inventory.countById(herbSackItemId), 1);
+      expect(steal(farmer, {}).state.inventory.countById(herbSackItemId), 0);
+      final other = steal(miner, {'thievingFarmerHerbSackChance': 100});
+      expect(other.state.inventory.countById(herbSackItemId), 0);
+    });
+  });
+}

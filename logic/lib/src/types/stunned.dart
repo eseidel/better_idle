@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/src/tick.dart';
 import 'package:meta/meta.dart';
 
@@ -42,7 +44,19 @@ class StunnedState {
   bool get isStunned => ticksRemaining > 0;
 
   /// Creates a new stunned state with the full stun duration.
-  StunnedState stun() => StunnedState(ticksRemaining: stunnedDurationTicks);
+  ///
+  /// [intervalPercent] lengthens (or, if negative, shortens) the stun, as the
+  /// `thievingStunInterval` modifier does. The result is rounded down to a
+  /// whole tick and lasts at least 250ms (Melvor: `Thieving.getStunInterval`).
+  StunnedState stun({int intervalPercent = 0}) {
+    if (intervalPercent == 0) {
+      return StunnedState(ticksRemaining: stunnedDurationTicks);
+    }
+    final ms = stunnedDuration.inMilliseconds * (100 + intervalPercent) ~/ 100;
+    final roundedMs = ms ~/ msPerTick * msPerTick;
+    final ticks = (max(roundedMs, 250) + msPerTick - 1) ~/ msPerTick;
+    return StunnedState(ticksRemaining: ticks);
+  }
 
   /// Applies ticks to reduce the remaining stun duration.
   /// Returns a new state with the reduced duration.
