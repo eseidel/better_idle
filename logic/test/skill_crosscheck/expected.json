@@ -347,5 +347,15 @@
     "gpFrom1000": 1250,
     "masteryXp": 79.301738,
     "stealth": 114
+  },
+  {
+    "id": "fletching_bronze_arrows_cape",
+    "interval": 2000,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 0,
+    "preservationChance": 3.8000000000000003,
+    "gpFrom1000": 1000,
+    "masteryXp": 129.255627
   }
 ]
