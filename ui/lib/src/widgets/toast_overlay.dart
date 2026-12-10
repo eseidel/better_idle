@@ -33,6 +33,7 @@ class _ToastOverlayState extends State<ToastOverlay>
   Timer? _hideTimer;
   StreamSubscription<Changes>? _toastSubscription;
   StreamSubscription<String>? _errorSubscription;
+  StreamSubscription<String>? _messageSubscription;
   StreamSubscription<Counts<MelvorId>>? _deathSubscription;
   StreamSubscription<MelvorId>? _petSubscription;
   StreamSubscription<Skill>? _skillMilestoneSubscription;
@@ -40,6 +41,9 @@ class _ToastOverlayState extends State<ToastOverlay>
 
   /// Achievements earned while the toast is up, newest last.
   final _achievements = <Achievement>[];
+
+  /// Plain messages shown while the toast is up, without repeats.
+  final _messages = <String>{};
   bool _isDeathDialogShowing = false;
   bool _isPetDialogShowing = false;
   final _petQueue = <MelvorId>[];
@@ -57,6 +61,7 @@ class _ToastOverlayState extends State<ToastOverlay>
 
     _toastSubscription = widget.service.toastStream.listen(_showToast);
     _errorSubscription = widget.service.errorStream.listen(_showError);
+    _messageSubscription = widget.service.messageStream.listen(_showMessage);
     _deathSubscription = widget.service.deathStream.listen(_showDeathDialog);
     _petSubscription = widget.service.petUnlockedStream.listen(
       _showPetFoundDialog,
@@ -73,6 +78,7 @@ class _ToastOverlayState extends State<ToastOverlay>
   void dispose() {
     _toastSubscription?.cancel();
     _errorSubscription?.cancel();
+    _messageSubscription?.cancel();
     _deathSubscription?.cancel();
     _petSubscription?.cancel();
     _skillMilestoneSubscription?.cancel();
@@ -173,6 +179,11 @@ class _ToastOverlayState extends State<ToastOverlay>
     _resetHideTimer();
   }
 
+  void _showMessage(String message) {
+    setState(() => _messages.add(message));
+    _resetHideTimer();
+  }
+
   void _showError(String message) {
     setState(() {
       _errorMessage = message;
@@ -190,6 +201,7 @@ class _ToastOverlayState extends State<ToastOverlay>
             _currentData = null;
             _errorMessage = null;
             _achievements.clear();
+            _messages.clear();
           });
         }
       });
@@ -203,7 +215,7 @@ class _ToastOverlayState extends State<ToastOverlay>
     final hasData = currentData != null && !currentData.isEmpty;
     final hasError = errorMessage != null;
 
-    if (!hasData && !hasError && _achievements.isEmpty) {
+    if (!hasData && !hasError && _achievements.isEmpty && _messages.isEmpty) {
       return widget.child;
     }
 
@@ -257,6 +269,8 @@ class _ToastOverlayState extends State<ToastOverlay>
         bubbles.add(_buildBubble('Ancient Relic found: ${relic.name}'));
       }
     }
+
+    bubbles.addAll(_messages.map(_buildBubble));
 
     // Add error bubble at the bottom
     if (errorMessage != null) {
