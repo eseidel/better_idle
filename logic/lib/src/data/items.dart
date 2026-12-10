@@ -274,6 +274,7 @@ enum ConsumesOnType {
   cartographySurvey('CartographySurvey'),
   cartographyPaperMaking('CartographyPaperMaking'),
   cartographyMapUpgrade('CartographyMapUpgrade'),
+  harvestingAction('HarvestingAction'),
   bonfireLit('BonfireLit'),
   playerHitpointRegeneration('PlayerHitpointRegeneration'),
   foodEaten('FoodEaten'),

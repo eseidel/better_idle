@@ -104,6 +104,24 @@ void main() {
       expect(after.actionState(abyssalVein.id).masteryXp, greaterThan(0));
     });
 
+    test('every harvest spends a Harvesters Potion charge', () {
+      // harvesting.js actionRewards emits a HarvestingActionEvent on every
+      // harvest, empty ones included, and potionManager.js spends a charge
+      // of a potion that consumesOn it.
+      final potion = abyss.items.byId(
+        const MelvorId('melvorItA:Harvesters_Potion_I'),
+      );
+      final start = harvester()
+          .copyWith(
+            inventory: Inventory.fromItems(abyss.items, [
+              ItemStack(potion, count: 10),
+            ]),
+          )
+          .selectPotion(Skill.harvesting.id, potion.id);
+      final after = harvestTimes(start, 5);
+      expect(after.inventory.countOfItem(potion), 5);
+    });
+
     test('a full vein yields four times the base quantity', () {
       final full = harvester(
         harvesting: HarvestingState(

@@ -29,6 +29,7 @@ ConsumesOnType? consumesOnTypeForSkill(Skill skill) => switch (skill) {
   Skill.summoning => ConsumesOnType.summoningAction,
   Skill.astrology => ConsumesOnType.astrologyAction,
   Skill.farming => ConsumesOnType.farmingPlantAction,
+  Skill.harvesting => ConsumesOnType.harvestingAction,
   _ => null,
 };
 

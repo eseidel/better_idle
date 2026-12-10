@@ -1968,8 +1968,7 @@ bool completeHarvest(
     );
     builder
       ..addActionXp(vein, _xpPerActionCached(builder, vein, modifiers))
-      ..consumeSummonChargesForSkill(vein, random)
-      ..consumePotionCharge(vein, random);
+      ..consumeSummonChargesForSkill(vein, random);
   }
   if (roll.unique) {
     canRepeat &= builder.addInventory(
