@@ -1672,25 +1672,25 @@ class GlobalState {
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
-    inputs = applySkillCostReduction(
-      inputs,
-      modifiers.actionModifier(
-        'skillCostReduction',
-        skillId: action.skill.id,
-        actionId: action.id.localId,
-        categoryId: action.categoryId,
-      ),
+    final skillCostReduction = modifiers.actionModifier(
+      'skillCostReduction',
+      skillId: action.skill.id,
+      actionId: action.id.localId,
+      categoryId: action.categoryId,
     );
     if (action is RunecraftingAction) {
-      final reduction = modifiers.runecraftingRuneCostReduction(
-        skillId: action.skill.id,
-        actionId: action.id.localId,
-        categoryId: action.categoryId,
-      );
-      inputs = registries.runecrafting.applyRuneCostReduction(
+      inputs = registries.runecrafting.applyCostReduction(
         inputs,
-        reduction,
+        skillCostReduction: skillCostReduction,
+        runeCostReduction: modifiers.runecraftingRuneCostReduction(
+          skillId: action.skill.id,
+          actionId: action.id.localId,
+          categoryId: action.categoryId,
+        ),
+        makesEquipment: registries.items.byId(action.productId).isEquippable,
       );
+    } else {
+      inputs = applySkillCostReduction(inputs, skillCostReduction);
     }
     if (action is AltMagicAction) {
       // Paid like a combat spell: staves, combination runes, flat costs.

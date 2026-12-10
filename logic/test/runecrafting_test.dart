@@ -108,7 +108,7 @@ void main() {
 
       // Staff of Air costs: 1 Normal Logs + 100 Air Runes.
       // At mastery 90, cost reduction = 9 tiers * 5% = 45%.
-      // Reduced Air Rune cost: floor(100 * (1 - 0.45)) = 55.
+      // Reduced Air Rune cost: ceil(100 * 0.55) = 55.
       var state = GlobalState.test(
         testRegistries,
         inventory: Inventory.fromItems(testItems, [
@@ -135,8 +135,20 @@ void main() {
       expect(state.inventory.countOfItem(staffItem), 1);
       // 10000 - 55 = 9945 Air Runes remaining (not 10000 - 100 = 9900).
       expect(state.inventory.countOfItem(airRuneItem), 9945);
-      // Normal Logs not reduced (not a rune): 100 - 1 = 99.
+      // An equipment recipe's logs take it too, but never go below 1.
       expect(state.inventory.countOfItem(normalLogs), 99);
+    });
+
+    test('adds to skillCostReduction', () {
+      final state = GlobalState.test(
+        testRegistries,
+        equipment: ringWithModifier('skillCostReduction', 10),
+        actionStates: {
+          staffOfAir.id: ActionState(masteryXp: startXpForLevel(90)),
+        },
+      );
+      // 45% from mastery plus 10%: 100 Air Runes -> 45.
+      expect(state.effectiveInputs(staffOfAir)[airRuneItem.id], 45);
     });
 
     test('does not reduce costs for standard rune actions', () {
@@ -327,30 +339,47 @@ void main() {
     });
   });
 
-  group('applyRuneCostReduction', () {
-    test('reduces rune costs by percentage', () {
-      final result = testRegistries.runecrafting.applyRuneCostReduction({
-        MelvorId.fromJson('melvorD:Air_Rune'): 100,
-        MelvorId.fromJson('melvorD:Normal_Logs'): 1,
-      }, 45);
-      expect(result[MelvorId.fromJson('melvorD:Air_Rune')], 55);
-      expect(result[MelvorId.fromJson('melvorD:Normal_Logs')], 1);
+  // Runecrafting.getUncappedCostReduction and Skill.modifyItemCost.
+  group('applyCostReduction', () {
+    const airRune = MelvorId('melvorD:Air_Rune');
+    const logs = MelvorId('melvorD:Normal_Logs');
+    Map<MelvorId, int> reduce(
+      Map<MelvorId, int> inputs, {
+      num skill = 0,
+      num rune = 0,
+      bool makesEquipment = false,
+    }) => testRegistries.runecrafting.applyCostReduction(
+      inputs,
+      skillCostReduction: skill,
+      runeCostReduction: rune,
+      makesEquipment: makesEquipment,
+    );
+
+    test('runes take both reductions, added, rounded up', () {
+      final result = reduce({airRune: 33, logs: 33}, skill: 10, rune: 35);
+      // 33 * 0.55 = 18.15 -> 19; 33 * 0.9 = 29.7 -> 30.
+      expect(result[airRune], 19);
+      expect(result[logs], 30);
     });
 
-    test('enforces minimum of 1 for rune costs', () {
-      final result = testRegistries.runecrafting.applyRuneCostReduction({
-        MelvorId.fromJson('melvorD:Air_Rune'): 1,
-      }, 99);
-      expect(result[MelvorId.fromJson('melvorD:Air_Rune')], 1);
-    });
-
-    test('no-op when reduction is 0', () {
-      final inputs = {MelvorId.fromJson('melvorD:Air_Rune'): 100};
-      final result = testRegistries.runecrafting.applyRuneCostReduction(
-        inputs,
-        0,
+    test('every input of an equipment recipe takes the rune reduction', () {
+      final result = reduce(
+        {airRune: 10, logs: 10},
+        rune: 45,
+        makesEquipment: true,
       );
-      expect(result, inputs);
+      expect(result[airRune], 6);
+      expect(result[logs], 6);
+    });
+
+    test('caps the sum at 80% and never goes below 1', () {
+      expect(reduce({airRune: 100}, skill: 50, rune: 50)[airRune], 20);
+      expect(reduce({airRune: 1}, rune: 99)[airRune], 1);
+    });
+
+    test('no-op without reductions', () {
+      final inputs = {airRune: 100};
+      expect(reduce(inputs), inputs);
     });
   });
 }
