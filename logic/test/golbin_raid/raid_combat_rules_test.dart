@@ -198,4 +198,35 @@ void main() {
     );
     expect(kept, lessThan(base / 2));
   });
+  // Player.autoEat eats every bite it needs with one Player.eatFood
+  // (quantity), which rolls foodPreservationChance once for all of them.
+  test('auto-eat keeps all of its food or none of it', () {
+    final shrimp = testRegistries.items.byName('Shrimp');
+    final state = fight(
+      player: const [
+        RaidModifier('foodPreservationChance', 50),
+        // Shrimp then heals a few HP, so an auto-eat takes many bites.
+        RaidModifier('autoEatEfficiency', -70),
+      ],
+    );
+    final maxHp = state.raidPlayerMaxHp(runOf(state));
+    final eatenPerAttack = <int>[];
+    attacksBy(
+      state,
+      CombatSide.monster,
+      playerLostHp: maxHp - 1,
+      food: ItemStack(shrimp, count: 1000),
+      attacks: 60,
+      measure: (before, after) {
+        eatenPerAttack.add(
+          runOf(before).player.food!.count - runOf(after).player.food!.count,
+        );
+        return 0;
+      },
+    );
+    final kept = eatenPerAttack.where((eaten) => eaten == 0).length;
+    // Rolling each bite would almost never keep every bite.
+    expect(kept, greaterThan(eatenPerAttack.length / 4));
+    expect(kept, lessThan(eatenPerAttack.length * 3 / 4));
+  });
 }

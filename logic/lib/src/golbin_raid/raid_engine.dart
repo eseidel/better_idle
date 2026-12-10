@@ -1520,8 +1520,8 @@ extension GolbinRaid on GlobalState {
   }
 
   /// Eats food below the auto-eat threshold up to its limit (Player.
-  /// autoEat); the raid player always has auto-eat. Each bite may keep its
-  /// food (foodPreservationChance).
+  /// autoEat); the raid player always has auto-eat. It eats every bite it
+  /// needs at once, and one foodPreservationChance roll keeps all of them.
   RaidPlayer _autoEat(RaidRun run, ModifierAccessors modifiers, Random random) {
     var player = run.player;
     final maxHp = raidPlayerMaxHp(run);
@@ -1540,10 +1540,16 @@ extension GolbinRaid on GlobalState {
         efficiency: modifiers.autoEatEfficiency,
       );
       if (heal <= 0) break;
+      final bites = autoEatBites(
+        hp: hp(),
+        targetHp: target,
+        heal: heal,
+        available: food.count,
+      );
       final eaten = rollFoodPreservation(modifiers, random)
           ? player
-          : player.eatingOne();
-      player = eaten.withHealth(player.health.heal(heal));
+          : player.eating(bites);
+      player = eaten.withHealth(player.health.heal(heal * bites));
     }
     return player;
   }

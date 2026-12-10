@@ -213,20 +213,18 @@ class Equipment {
     return copyWith(foodSlots: newFoodSlots);
   }
 
-  /// Consumes one item from the selected food slot.
+  /// Consumes [count] (at least 1) of the selected food, emptying the slot
+  /// when that is all of it.
   /// Returns the updated equipment, or null if no food is selected.
-  Equipment? consumeSelectedFood() {
+  Equipment? consumeSelectedFood([int count = 1]) {
+    assert(count >= 1, 'consumes at least one food, not $count');
     final food = selectedFood;
     if (food == null) return null;
 
     final newFoodSlots = List<ItemStack?>.from(foodSlots);
-    if (food.count <= 1) {
-      // Last item - clear the slot
-      newFoodSlots[selectedFoodSlot] = null;
-    } else {
-      // Decrement count
-      newFoodSlots[selectedFoodSlot] = food.copyWith(count: food.count - 1);
-    }
+    newFoodSlots[selectedFoodSlot] = food.count <= count
+        ? null
+        : food.copyWith(count: food.count - count);
 
     return copyWith(foodSlots: newFoodSlots);
   }
