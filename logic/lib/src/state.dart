@@ -7077,7 +7077,39 @@ class GlobalState {
     final target = inventory.positionOf(onto);
     if (target == null || inventory.positionOf(item) == null) return this;
     if (item == onto) return this;
-    return _storeCustomBankOrder(inventory.moving(item, target));
+    return _storeCustomBankOrder(
+      inventory.moving(item, target),
+    )._checkForClueChasers();
+  }
+
+  /// The items that, first in the first bank tab in this order, reveal the
+  /// Clue Chasers Insignia (Melvor `Bank.checkForClueChasers`).
+  static const _clueChasersClue = [
+    MelvorId('melvorD:Maple_Logs'),
+    MelvorId('melvorD:Redwood_Logs'),
+    MelvorId('melvorD:Raw_Swordfish'),
+    MelvorId('melvorD:Raw_Crab'),
+    MelvorId('melvorD:Herring'),
+    MelvorId('melvorD:Burnt_Cave_Fish'),
+  ];
+  static const _clueChasersInsigniaId = MelvorId(
+    'melvorD:Clue_Chasers_Insignia',
+  );
+
+  /// Gives the Clue Chasers Insignia when the first bank tab starts with
+  /// [_clueChasersClue] in order and the bank holds no insignia (Melvor
+  /// `Bank.checkForClueChasers`, run after each move within the first tab).
+  /// A full bank gives nothing, as Melvor's `addItem` does.
+  GlobalState _checkForClueChasers() {
+    final insignia = registries.items.byId(_clueChasersInsigniaId);
+    if (inventory.countOfItem(insignia) > 0) return this;
+    final firstTab = stacksInTab(0);
+    if (firstTab.length < _clueChasersClue.length) return this;
+    for (final (i, id) in _clueChasersClue.indexed) {
+      if (firstTab[i].item.id != id) return this;
+    }
+    if (!inventory.canAdd(insignia, capacity: inventoryCapacity)) return this;
+    return copyWith(inventory: inventory.adding(ItemStack(insignia, count: 1)));
   }
 
   // =========================================================================
