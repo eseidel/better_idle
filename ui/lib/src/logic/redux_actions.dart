@@ -1341,6 +1341,15 @@ class RepairAllTownshipBuildingsAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Repairs the Township buildings whose costs are all in [storage].
+class RepairTownshipStorageAction extends ReduxAction<GlobalState> {
+  RepairTownshipStorageAction(this.storage);
+  final TownshipStorage storage;
+
+  @override
+  GlobalState reduce() => state.repairTownshipStorage(storage);
+}
+
 /// Claims a completed Township task and shows rewards in a toast.
 class ClaimTownshipTaskAction extends ReduxAction<GlobalState> {
   ClaimTownshipTaskAction(this.taskId);

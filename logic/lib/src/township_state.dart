@@ -972,6 +972,45 @@ class TownshipState {
     return costs;
   }
 
+  /// Whether every cost of [buildingId] in [biomeId] is a currency or a
+  /// resource kept in [storage], which picks the buildings a storage's
+  /// Repair All covers (Melvor: `getTotalRepairCostForStorage`).
+  bool repairsFromStorage(
+    MelvorId biomeId,
+    MelvorId buildingId,
+    TownshipStorage storage,
+  ) {
+    final costs = registry
+        .buildingById(buildingId)
+        ?.dataForBiome(biomeId)
+        ?.costs;
+    if (costs == null) return false;
+    return costs.keys.every(
+      (id) =>
+          isCurrencyResource(id) ||
+          registry.resourceById(id).storage == storage,
+    );
+  }
+
+  /// What repairing every building that [repairsFromStorage] [storage]
+  /// costs, by resource (Melvor: `getTotalRepairCostForStorage`).
+  Map<MelvorId, int> storageRepairCosts(
+    TownshipStorage storage, {
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) {
+    final costs = <MelvorId, int>{};
+    for (final MapEntry(key: biomeId, value: biome) in biomes.entries) {
+      for (final buildingId in biome.buildings.keys) {
+        if (!repairsFromStorage(biomeId, buildingId, storage)) continue;
+        _addCosts(
+          costs,
+          repairCosts(biomeId, buildingId, modifiers: modifiers),
+        );
+      }
+    }
+    return costs;
+  }
+
   static void _addCosts(Map<MelvorId, int> into, Map<MelvorId, int> costs) {
     for (final MapEntry(:key, :value) in costs.entries) {
       into[key] = (into[key] ?? 0) + value;

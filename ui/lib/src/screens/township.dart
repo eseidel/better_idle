@@ -1196,6 +1196,28 @@ class _TownshipStatsCard extends StatelessWidget {
                 onRepair: () =>
                     context.dispatch(RepairAllTownshipBuildingsAction()),
               ),
+              // Into the Abyss repairs each storage's buildings on their
+              // own, so abyssal resources need not wait on base ones.
+              if (township.registry.resources.any(
+                (r) => r.storage == TownshipStorage.soul,
+              ))
+                for (final storage in TownshipStorage.values)
+                  if (viewModel.state.townshipStorageRepairCosts(storage)
+                      case final costs when costs.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _RepairSection(
+                        viewModel: viewModel,
+                        label: switch (storage) {
+                          TownshipStorage.normal => 'Repair Normal',
+                          TownshipStorage.soul => 'Repair Soul',
+                        },
+                        costs: costs,
+                        onRepair: () => context.dispatch(
+                          RepairTownshipStorageAction(storage),
+                        ),
+                      ),
+                    ),
             ],
             if (viewModel.needsHealing) ...[
               const Divider(),
