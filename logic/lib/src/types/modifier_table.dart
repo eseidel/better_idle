@@ -14,6 +14,7 @@ import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/township.dart'
     show TownshipDeity, TownshipSeason;
 import 'package:logic/src/data/world_map.dart' show PointOfInterest;
+import 'package:logic/src/skill_tree_state.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -196,57 +197,74 @@ class ModifierTable {
     int townshipDeityCheckpoints = 0,
     CartographyBonuses cartographyBonuses = CartographyBonuses.none,
     PointOfInterest? standingOnPoi,
-  }) => ModifierTable.fromSources(
-    registries,
-    modifiers: [
-      // Each purchase counts once per time it was bought (Melvor: shop.js
-      // computeProvidedStats), so 50 bank slots give bankSpace 50.
-      for (final MapEntry(key: id, value: count) in shop.purchaseCounts.entries)
-        if (count > 0)
-          if (registries.shop.byId(id) case final purchase?
-              // Raid upgrades belong to the raid player only.
-              when !registries.shop.isGolbinRaidPurchase(purchase))
-            for (final modifier in purchase.contains.modifiers.modifiers)
-              modifier.times(count),
-      for (final MapEntry(key: id, value: count) in claimedTokens.entries)
-        for (final modifier in registries.items.byId(id).modifiers.modifiers)
-          modifier.times(count),
-      for (final petId in unlockedPets)
-        ...registries.pets.byId(petId).modifiers.modifiers,
-      for (final MapEntry(key: id, value: constellationState)
-          in astrology.constellationStates.entries)
-        if (registries.astrology.byId(id) case final constellation?)
-          ...constellationState.activeModifiers(constellation),
-      for (final reward in registries.archaeology.rewardsEarnedWith(
-        museumDonations.length,
-      ))
-        ...reward.modifiers.modifiers,
-      ...?townshipSeason?.modifiers.modifiers,
-      ...?townshipDeity?.globalModifiers(townshipDeityCheckpoints),
-      for (final pillar in agility.activePillars(registries.agility))
-        ...pillar.modifiers.modifiers,
-      ...cartographyModifiers(
-        registries.cartography,
-        cartographyBonuses,
-        standingOn: standingOnPoi,
-        doubleStandingOn: unlockedPets.contains(carthuluPetId),
-      ),
-    ],
-    enemyModifiers: [
-      for (final petId in unlockedPets)
-        ...registries.pets.byId(petId).enemyModifiers.modifiers,
-    ],
-    applicators: [
-      for (final petId in unlockedPets)
-        ...registries.pets.byId(petId).combatEffects,
-    ],
-    gearSlots: gearSlots,
-  );
+    SkillTreeState skillTrees = const SkillTreeState.empty(),
+  }) {
+    final nodes = [
+      for (final unlocked in skillTrees.all)
+        if (registries.skillTrees
+                .tree(unlocked.skill, unlocked.treeId)
+                ?.node(unlocked.nodeId)
+            case final node?)
+          node,
+    ];
+    return ModifierTable.fromSources(
+      registries,
+      modifiers: [
+        // Each purchase counts once per time it was bought (Melvor: shop.js
+        // computeProvidedStats), so 50 bank slots give bankSpace 50.
+        for (final MapEntry(key: id, value: count)
+            in shop.purchaseCounts.entries)
+          if (count > 0)
+            if (registries.shop.byId(id) case final purchase?
+                // Raid upgrades belong to the raid player only.
+                when !registries.shop.isGolbinRaidPurchase(purchase))
+              for (final modifier in purchase.contains.modifiers.modifiers)
+                modifier.times(count),
+        for (final MapEntry(key: id, value: count) in claimedTokens.entries)
+          for (final modifier in registries.items.byId(id).modifiers.modifiers)
+            modifier.times(count),
+        for (final petId in unlockedPets)
+          ...registries.pets.byId(petId).modifiers.modifiers,
+        for (final MapEntry(key: id, value: constellationState)
+            in astrology.constellationStates.entries)
+          if (registries.astrology.byId(id) case final constellation?)
+            ...constellationState.activeModifiers(constellation),
+        for (final reward in registries.archaeology.rewardsEarnedWith(
+          museumDonations.length,
+        ))
+          ...reward.modifiers.modifiers,
+        ...?townshipSeason?.modifiers.modifiers,
+        ...?townshipDeity?.globalModifiers(townshipDeityCheckpoints),
+        for (final pillar in agility.activePillars(registries.agility))
+          ...pillar.modifiers.modifiers,
+        ...cartographyModifiers(
+          registries.cartography,
+          cartographyBonuses,
+          standingOn: standingOnPoi,
+          doubleStandingOn: unlockedPets.contains(carthuluPetId),
+        ),
+        for (final node in nodes) ...node.modifiers.modifiers,
+      ],
+      conditionalModifiers: [
+        for (final node in nodes) ...node.conditionalModifiers,
+      ],
+      enemyModifiers: [
+        for (final petId in unlockedPets)
+          ...registries.pets.byId(petId).enemyModifiers.modifiers,
+      ],
+      applicators: [
+        for (final petId in unlockedPets)
+          ...registries.pets.byId(petId).combatEffects,
+      ],
+      gearSlots: gearSlots,
+    );
+  }
 
-  /// Builds a table from [modifiers] (and [enemyModifiers], those the
-  /// sources give the enemy, and [applicators], the combat effects they
-  /// apply) and the gear in [gearSlots]: its modifiers,
-  /// equipment stats and completed item synergies. The main
+  /// Builds a table from [modifiers], [conditionalModifiers] (and
+  /// [enemyModifiers], those the sources give the enemy, and
+  /// [applicators], the combat effects they apply) and the gear in
+  /// [gearSlots]: its modifiers, equipment stats and completed item
+  /// synergies. The main
   /// player's table is [ModifierTable.build]; Golbin Raid's player builds
   /// its own from raid sources.
   factory ModifierTable.fromSources(
@@ -255,6 +273,7 @@ class ModifierTable {
     required Map<EquipmentSlot, Item> gearSlots,
     Iterable<ModifierData> enemyModifiers = const [],
     Iterable<EffectApplicator> applicators = const [],
+    Iterable<ConditionalModifier> conditionalModifiers = const [],
   }) {
     final buckets = <String, _Bucket>{};
     void addAll(Iterable<ModifierData> modifiers) {
@@ -276,7 +295,7 @@ class ModifierTable {
       }
     }
 
-    final conditionals = <ConditionalModifier>[];
+    final conditionals = <ConditionalModifier>[...conditionalModifiers];
     final allApplicators = <EffectApplicator>[...applicators];
     for (final MapEntry(key: slot, value: item) in gearSlots.entries) {
       final providesStats =
@@ -314,9 +333,9 @@ class ModifierTable {
 
   final Map<String, _Bucket> _buckets;
 
-  /// Conditional modifiers on equipped gear (not tablets) and the item
-  /// synergies it completes, for the provider to evaluate against the live
-  /// condition context.
+  /// Conditional modifiers on equipped gear (not tablets), the item
+  /// synergies it completes and other sources (unlocked skill tree nodes),
+  /// for the provider to evaluate against the live condition context.
   final List<ConditionalModifier> gearConditionalModifiers;
 
   /// The item synergies the equipped gear completes.
@@ -367,6 +386,7 @@ class ModifierTableCache {
     int townshipDeityCheckpoints = 0,
     CartographyBonuses cartographyBonuses = CartographyBonuses.none,
     PointOfInterest? standingOnPoi,
+    SkillTreeState skillTrees = const SkillTreeState.empty(),
   }) {
     for (var i = 0; i < _entries.length; i++) {
       final e = _entries[i];
@@ -381,7 +401,8 @@ class ModifierTableCache {
           identical(e.townshipDeity, townshipDeity) &&
           e.townshipDeityCheckpoints == townshipDeityCheckpoints &&
           identical(e.cartographyBonuses, cartographyBonuses) &&
-          identical(e.standingOnPoi, standingOnPoi)) {
+          identical(e.standingOnPoi, standingOnPoi) &&
+          identical(e.skillTrees, skillTrees)) {
         if (i != 0) _entries.insert(0, _entries.removeAt(i));
         return e.table;
       }
@@ -400,6 +421,7 @@ class ModifierTableCache {
       townshipDeityCheckpoints: townshipDeityCheckpoints,
       cartographyBonuses: cartographyBonuses,
       standingOnPoi: standingOnPoi,
+      skillTrees: skillTrees,
     );
     _entries.insert(
       0,
@@ -416,6 +438,7 @@ class ModifierTableCache {
         townshipDeityCheckpoints,
         cartographyBonuses,
         standingOnPoi,
+        skillTrees,
         table,
       ),
     );
@@ -438,6 +461,7 @@ class _CacheEntry {
     this.townshipDeityCheckpoints,
     this.cartographyBonuses,
     this.standingOnPoi,
+    this.skillTrees,
     this.table,
   );
 
@@ -453,5 +477,6 @@ class _CacheEntry {
   final int townshipDeityCheckpoints;
   final CartographyBonuses cartographyBonuses;
   final PointOfInterest? standingOnPoi;
+  final SkillTreeState skillTrees;
   final ModifierTable table;
 }

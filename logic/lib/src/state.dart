@@ -42,6 +42,7 @@ import 'package:logic/src/json.dart';
 import 'package:logic/src/passive_cooking.dart';
 import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
+import 'package:logic/src/skill_tree_state.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/strings.dart' show approximateCreditString;
 import 'package:logic/src/summoning_state.dart';
@@ -511,6 +512,7 @@ class GlobalState {
     this.astrology = const AstrologyState.empty(),
     this.archaeology = const ArchaeologyState.empty(),
     this.cartography = const CartographyState.empty(),
+    this.skillTrees = const SkillTreeState.empty(),
     this.selectedSkillActions = const {},
     this.statistics = const Statistics.empty(),
     this.settings = const GameplaySettings(),
@@ -606,6 +608,7 @@ class GlobalState {
     AstrologyState astrology = const AstrologyState.empty(),
     ArchaeologyState archaeology = const ArchaeologyState.empty(),
     CartographyState cartography = const CartographyState.empty(),
+    SkillTreeState skillTrees = const SkillTreeState.empty(),
     Map<Skill, MelvorId> selectedSkillActions = const {},
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
@@ -662,6 +665,7 @@ class GlobalState {
       astrology: astrology,
       archaeology: archaeology,
       cartography: cartography,
+      skillTrees: skillTrees,
       selectedSkillActions: selectedSkillActions,
       readItems: readItems,
       statistics: statistics,
@@ -794,6 +798,9 @@ class GlobalState {
       cartography =
           CartographyState.maybeFromJson(json['cartography']) ??
           const CartographyState.empty(),
+      skillTrees =
+          SkillTreeState.maybeFromJson(json['skillTrees']) ??
+          const SkillTreeState.empty(),
       selectedSkillActions = _selectedSkillActionsFromJson(json),
       readItems = _readItemsFromJson(json),
       statistics =
@@ -1039,6 +1046,7 @@ class GlobalState {
       'astrology': astrology.toJson(),
       if (!archaeology.isEmpty) 'archaeology': archaeology.toJson(),
       if (!cartography.isEmpty) 'cartography': cartography.toJson(),
+      if (!skillTrees.isEmpty) 'skillTrees': skillTrees.toJson(),
       'selectedSkillActions': selectedSkillActions.map(
         (key, value) => MapEntry(key.name, value.toJson()),
       ),
@@ -1260,6 +1268,9 @@ class GlobalState {
 
   /// Cartography's world map progress.
   final CartographyState cartography;
+
+  /// The skill tree nodes unlocked (Into the Abyss).
+  final SkillTreeState skillTrees;
 
   /// The last selected action per skill for UI navigation.
   /// Used to remember which action (e.g., which log type in firemaking) the
@@ -1915,9 +1926,9 @@ class GlobalState {
   /// Tier II and III require Tier I, so checking Tier I is sufficient.
   bool get hasAutoEat => shop.owns(const MelvorId('melvorD:Auto_Eat_Tier_I'));
 
-  /// Modifiers from shop purchases, pets, astrology, gear, the town's
-  /// season and deity, and Cartography's journeys, indexed by name;
-  /// rebuilt only when one of those changes.
+  /// Modifiers from shop purchases, pets, astrology, gear, skill trees,
+  /// the town's season and deity, and Cartography's journeys, indexed
+  /// by name; rebuilt only when one of those changes.
   ModifierTable get modifierTable {
     final deity = township.worshipId == null
         ? null
@@ -1940,6 +1951,7 @@ class GlobalState {
       museumDonations: archaeology.donatedArtefacts,
       cartographyBonuses: cartography.bonuses,
       standingOnPoi: standingOnPoi,
+      skillTrees: skillTrees,
     );
   }
 
@@ -6114,6 +6126,7 @@ class GlobalState {
     AstrologyState? astrology,
     ArchaeologyState? archaeology,
     CartographyState? cartography,
+    SkillTreeState? skillTrees,
     Map<Skill, MelvorId>? selectedSkillActions,
     Set<MelvorId>? readItems,
     Statistics? statistics,
@@ -6176,6 +6189,7 @@ class GlobalState {
       astrology: astrology ?? this.astrology,
       archaeology: archaeology ?? this.archaeology,
       cartography: cartography ?? this.cartography,
+      skillTrees: skillTrees ?? this.skillTrees,
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,
