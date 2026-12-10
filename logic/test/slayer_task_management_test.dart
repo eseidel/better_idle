@@ -34,7 +34,7 @@ void main() {
     equipment: Equipment(
       foodSlots: const [null, null, null],
       selectedFoodSlot: 0,
-      gearSlots: {if (ring != null) EquipmentSlot.ring: ring},
+      gearSlots: {EquipmentSlot.ring: ?ring},
     ),
   );
 
