@@ -680,5 +680,67 @@
       "hitChance": 40.087439,
       "resistance": 0
     }
+  },
+  {
+    "id": "melee_obsidian_cape_protect_melee_vs_spiked_red_claw",
+    "player": {
+      "accuracy": 6408,
+      "evasion": {
+        "melee": 23400,
+        "ranged": 12800,
+        "magic": 2257
+      },
+      "maxHit": 224,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 830,
+      "hitChance": 5.172247,
+      "resistance": 8
+    },
+    "monster": {
+      "accuracy": 47846,
+      "evasion": {
+        "melee": 61946,
+        "ranged": 48766,
+        "magic": 27674
+      },
+      "maxHit": 522,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 9600,
+      "hitChance": 20,
+      "resistance": 45
+    }
+  },
+  {
+    "id": "ranged_stormsnap_vs_mistral",
+    "player": {
+      "accuracy": 23970,
+      "evasion": {
+        "melee": 5056,
+        "ranged": 5056,
+        "magic": 1920
+      },
+      "maxHit": 457,
+      "minHit": 1,
+      "attackInterval": 2600,
+      "maxHitpoints": 750,
+      "hitChance": 55.118899,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 32576,
+      "evasion": {
+        "melee": 31296,
+        "ranged": 21516,
+        "magic": 52312
+      },
+      "maxHit": 679,
+      "minHit": 1,
+      "attackInterval": 3400,
+      "maxHitpoints": 6000,
+      "hitChance": 97.053045,
+      "resistance": 25
+    }
   }
 ]
