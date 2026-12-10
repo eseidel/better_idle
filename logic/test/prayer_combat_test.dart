@@ -234,5 +234,19 @@ void main() {
       final after = _run(state, 200);
       expect(after.prayerPoints, 92);
     });
+
+    test('Rapid Heal adds one displayed HP (10) to each regeneration', () {
+      // Player.regen adds numberMultiplier * flatHPRegen.
+      final base = GlobalState.test(
+        testRegistries,
+        skillStates: const {Skill.prayer: _maxed, Skill.hitpoints: _maxed},
+        prayer: const PrayerState(points: 100),
+        health: const HealthState(lostHp: 500, hpRegenTicksRemaining: 100),
+      );
+      final healedWithout = 500 - _run(base, 100).health.lostHp;
+      final praying = base.togglePrayer(prayer('Rapid_Heal'));
+      final healedWith = 500 - _run(praying, 100).health.lostHp;
+      expect(healedWith - healedWithout, 10);
+    });
   });
 }

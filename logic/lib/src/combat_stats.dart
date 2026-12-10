@@ -421,6 +421,10 @@ class PlayerCombatStats extends Stats {
   /// Player's accuracy rating for hit chance calculation.
   final int accuracy;
 
+  /// The mean of the three evasion ratings (Character.computeEvasion).
+  double get averageEvasion =>
+      (meleeEvasion + rangedEvasion + magicEvasion) / 3;
+
   /// Player's melee evasion rating.
   final int meleeEvasion;
 
@@ -657,6 +661,10 @@ class MonsterCombatStats extends Stats {
 
   /// Monster's magic evasion rating.
   final int magicEvasion;
+
+  /// The mean of the three evasion ratings (Character.computeEvasion).
+  double get averageEvasion =>
+      (meleeEvasion + rangedEvasion + magicEvasion) / 3;
 }
 
 /// A monster's modifiers: its passives' plus its active effects'.

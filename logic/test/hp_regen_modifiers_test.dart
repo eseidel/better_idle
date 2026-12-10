@@ -11,166 +11,72 @@ void main() {
     await loadTestRegistries();
   });
 
+  // Formulas from Player.regen and Character.hpRegenInterval (player.js,
+  // character.js).
   group('HpRegenParams', () {
-    test('none has all-zero values', () {
-      const params = HpRegenParams.none;
-      expect(params.hitpointRegeneration, 0);
-      expect(params.flatHPRegen, 0);
-      expect(params.flatRegenerationInterval, 0);
-      expect(params.flatHPRegenBasedOnMaxHit, 0);
-      expect(params.hpRegenWhenEnemyHasMoreEvasion, 0);
-      expect(params.hitpointRegenerationAgainstSlayerTasks, 0);
-    });
-
-    test('fromModifiers reads hitpointRegeneration', () {
-      const modifiers = TestModifiers({'hitpointRegeneration': 50});
-      final params = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 100,
-        currentCombatType: CombatType.melee,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: false,
-      );
-      expect(params.hitpointRegeneration, 50);
-    });
-
-    test('fromModifiers reads flatHPRegen', () {
-      const modifiers = TestModifiers({'flatHPRegen': 5});
-      final params = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 100,
-        currentCombatType: CombatType.melee,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: false,
-      );
-      expect(params.flatHPRegen, 5);
-    });
-
-    test('fromModifiers reads flatRegenerationInterval', () {
-      const modifiers = TestModifiers({'flatRegenerationInterval': -2000});
-      final params = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 100,
-        currentCombatType: CombatType.melee,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: false,
-      );
-      expect(params.flatRegenerationInterval, -2000);
-    });
-
-    test('fromModifiers computes flatHPRegenBasedOnMeleeMaxHit', () {
-      const modifiers = TestModifiers({'flatHPRegenBasedOnMeleeMaxHit': 10});
-      final params = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 200,
-        currentCombatType: CombatType.melee,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: false,
-      );
-      // 10% of 200 = 20
-      expect(params.flatHPRegenBasedOnMaxHit, 20);
-    });
-
-    test('fromModifiers computes flatHPRegenBasedOnRangedMaxHit', () {
-      const modifiers = TestModifiers({'flatHPRegenBasedOnRangedMaxHit': 15});
-      final params = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 100,
-        currentCombatType: CombatType.ranged,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: false,
-      );
-      // 15% of 100 = 15
-      expect(params.flatHPRegenBasedOnMaxHit, 15);
-    });
-
-    test('fromModifiers computes flatHPRegenBasedOnMagicMaxHit', () {
-      const modifiers = TestModifiers({'flatHPRegenBasedOnMagicMaxHit': 20});
-      final params = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 150,
-        currentCombatType: CombatType.magic,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: false,
-      );
-      // 20% of 150 = 30
-      expect(params.flatHPRegenBasedOnMaxHit, 30);
-    });
-
-    test('maxHit-based regen is zero when combat type does not match', () {
-      // Modifier for melee, but player is using ranged.
-      const modifiers = TestModifiers({'flatHPRegenBasedOnMeleeMaxHit': 10});
-      final params = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 200,
-        currentCombatType: CombatType.ranged,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: false,
-      );
-      expect(params.flatHPRegenBasedOnMaxHit, 0);
-    });
-
-    test('maxHit-based regen is zero outside combat', () {
-      const modifiers = TestModifiers({'flatHPRegenBasedOnMeleeMaxHit': 10});
-      final params = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 0,
-        currentCombatType: null,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: false,
-      );
-      expect(params.flatHPRegenBasedOnMaxHit, 0);
-    });
-
-    test(
-      'hpRegenWhenEnemyHasMoreEvasion only applies when enemy evasion higher',
-      () {
-        const modifiers = TestModifiers({'hpRegenWhenEnemyHasMoreEvasion': 3});
-
-        // Enemy has more evasion.
-        final paramsActive = HpRegenParams.fromModifiers(
-          modifiers,
-          currentMaxHit: 100,
-          currentCombatType: CombatType.melee,
-          enemyHasMoreEvasion: true,
-          isFightingSlayerTask: false,
-        );
-        expect(paramsActive.hpRegenWhenEnemyHasMoreEvasion, 3);
-
-        // Enemy does NOT have more evasion.
-        final paramsInactive = HpRegenParams.fromModifiers(
-          modifiers,
-          currentMaxHit: 100,
-          currentCombatType: CombatType.melee,
-          enemyHasMoreEvasion: false,
-          isFightingSlayerTask: false,
-        );
-        expect(paramsInactive.hpRegenWhenEnemyHasMoreEvasion, 0);
-      },
+    HpRegenParams params(
+      Map<String, num> values, {
+      CombatType attackType = CombatType.melee,
+      int maxHit = 0,
+      bool enemyHasMoreEvasion = false,
+      bool isFightingSlayerTask = false,
+    }) => HpRegenParams.fromModifiers(
+      TestModifiers(values),
+      attackType: attackType,
+      maxHit: maxHit,
+      enemyHasMoreEvasion: enemyHasMoreEvasion,
+      isFightingSlayerTask: isFightingSlayerTask,
     );
 
-    test('hitpointRegenerationAgainstSlayerTasks only applies on task', () {
-      const modifiers = TestModifiers({
-        'hitpointRegenerationAgainstSlayerTasks': 25,
-      });
+    test('base regen is 1% of max HP, floored', () {
+      expect(HpRegenParams.none.healAmount(1000), 10);
+      // 9.9 floors to 9.
+      expect(HpRegenParams.none.healAmount(990), 9);
+    });
 
-      final paramsOnTask = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 100,
-        currentCombatType: CombatType.melee,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: true,
-      );
-      expect(paramsOnTask.hitpointRegenerationAgainstSlayerTasks, 25);
+    test('flatHPRegen is in displayed HP, so heals ten times its value', () {
+      // Rapid Heal gives flatHPRegen 1: one displayed HP, 10 internal.
+      expect(params({'flatHPRegen': 1}).healAmount(1000), 10 + 10);
+    });
 
-      final paramsOffTask = HpRegenParams.fromModifiers(
-        modifiers,
-        currentMaxHit: 100,
-        currentCombatType: CombatType.melee,
-        enemyHasMoreEvasion: false,
-        isFightingSlayerTask: false,
+    test('hitpointRegeneration scales the whole regen, flat part too', () {
+      // floor((10 + 20) * 1.5) = 45.
+      expect(
+        params({'flatHPRegen': 2, 'hitpointRegeneration': 50}).healAmount(1000),
+        45,
       );
-      expect(paramsOffTask.hitpointRegenerationAgainstSlayerTasks, 0);
+    });
+
+    test('max-hit regen uses only the modifier for the attack type', () {
+      final values = {
+        'flatHPRegenBasedOnMeleeMaxHit': 10,
+        'flatHPRegenBasedOnRangedMaxHit': 15,
+        'flatHPRegenBasedOnMagicMaxHit': 20,
+      };
+      // 10 + 10% of 200.
+      expect(params(values, maxHit: 200).healAmount(1000), 30);
+      final ranged = params(values, attackType: CombatType.ranged, maxHit: 200);
+      expect(ranged.healAmount(1000), 40);
+      final magic = params(values, attackType: CombatType.magic, maxHit: 200);
+      expect(magic.healAmount(1000), 50);
+    });
+
+    test('hpRegenWhenEnemyHasMoreEvasion is a percentage, when it holds', () {
+      const values = {'hpRegenWhenEnemyHasMoreEvasion': 30};
+      expect(params(values).healAmount(1000), 10);
+      expect(params(values, enemyHasMoreEvasion: true).healAmount(1000), 13);
+    });
+
+    test('hitpointRegenerationAgainstSlayerTasks applies on task only', () {
+      const values = {'hitpointRegenerationAgainstSlayerTasks': 50};
+      expect(params(values).healAmount(1000), 10);
+      expect(params(values, isFightingSlayerTask: true).healAmount(1000), 15);
+    });
+
+    test('interval is 10s plus flatRegenerationInterval, at least 2.5s', () {
+      expect(HpRegenParams.none.interval, 100);
+      expect(params({'flatRegenerationInterval': -2000}).interval, 80);
+      expect(params({'flatRegenerationInterval': -9000}).interval, 25);
     });
   });
 
