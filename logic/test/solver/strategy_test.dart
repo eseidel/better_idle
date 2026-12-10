@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
+import 'package:logic/src/solver/strategy/controller.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
 import 'package:test/test.dart';
@@ -84,6 +87,58 @@ void main() {
         const ReachSkillLevelGoal(Skill.firemaking, 30),
       )!;
       expect(plan.purchases.map((p) => p.purchase.name), contains('Iron Axe'));
+    });
+  });
+
+  group('runStrategy', () {
+    test('runs the plan on the engine and buys what it planned', () {
+      const goal = ReachSkillLevelGoal(Skill.woodcutting, 30);
+      final run = runStrategy(fresh, goal, random: Random(1));
+      expect(run.goalReached, isTrue);
+      expect(goal.isSatisfied(run.state), isTrue);
+      expect(
+        run.purchased.map((p) => p.name),
+        run.plan!.purchases.map((p) => p.purchase.name),
+      );
+      for (final p in run.purchased) {
+        expect(run.state.shop.purchaseCount(p.id), 1);
+      }
+      // The engine lands near the projection.
+      expect(
+        run.ticks,
+        closeTo(run.plan!.projection.ticks, run.plan!.projection.ticks * 0.1),
+      );
+    });
+
+    test('feeds a consuming skill from its producer', () {
+      const goal = ReachSkillLevelGoal(Skill.firemaking, 15);
+      final run = runStrategy(fresh, goal, random: Random(1));
+      expect(run.goalReached, isTrue);
+      expect(
+        run.state.skillState(Skill.woodcutting).skillLevel,
+        greaterThan(1),
+      );
+    });
+
+    test('stops at maxTicks', () {
+      final run = runStrategy(
+        fresh,
+        const ReachSkillLevelGoal(Skill.woodcutting, 50),
+        random: Random(1),
+        maxTicks: 1000,
+      );
+      expect(run.goalReached, isFalse);
+      expect(run.failure, contains('ran out of ticks'));
+    });
+
+    test('reports a goal the stage LP cannot reach', () {
+      final run = runStrategy(
+        fresh,
+        const ReachSkillLevelGoal(Skill.herblore, 5),
+        random: Random(1),
+      );
+      expect(run.goalReached, isFalse);
+      expect(run.plan, isNull);
     });
   });
 }

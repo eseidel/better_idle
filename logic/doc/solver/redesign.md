@@ -326,8 +326,13 @@ cases may only improve):
    and its producers come from the production graph (`producersOf`, drops
    included). `strategy/projection.dart` follows it stage by stage (`T`),
    buying planned purchases as selling the output pays for them, and
-   `strategy/investments.dart` picks purchases greedily by payback. The
-   plan isn't executed yet; the e2e tool prints it beside the A* results.
+   `strategy/investments.dart` picks purchases greedily by payback.
+   `strategy/controller.dart` runs the plan on the engine: each round
+   re-solves the stage LP and plays its actions for their time shares,
+   producers first, until the next unlock level or affordable purchase.
+   It sells the surplus when the bank fills and rests when thieving runs
+   out of HP. The e2e tool prints this beside the A* results. It solves
+   Gathering 99 (#617), which the A* can't.
    Finding: the LP bound for WC 99 (4.9M) owns every axe from tick 0,
    ignoring their level requirements. With unlimited GP the projection is
    still 9.07M, so the gap to the bound comes from the bound, not from

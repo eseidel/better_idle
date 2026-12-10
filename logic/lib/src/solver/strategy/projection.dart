@@ -130,8 +130,6 @@ Projection? projectGoal(
   List<ShopPurchase> purchases = const [],
   int maxStages = 400,
 }) {
-  final registries = state.registries;
-  final oracle = RateOracle.of(registries);
   var s = state;
   var gp = state.gp.toDouble();
   var tick = 0.0;
@@ -144,7 +142,7 @@ Projection? projectGoal(
 
     // Buy the cheapest planned purchase the state can make, at once, if
     // the GP covers it.
-    final next = _cheapestEligible(s, pending);
+    final next = cheapestEligible(s, pending);
     if (next != null && gp >= next.cost) {
       final purchase = next.purchase;
       gp -= next.cost;
@@ -164,45 +162,22 @@ Projection? projectGoal(
     final solution = solveStageLp(s, xpNeeded: xpNeeded);
     if (solution == null || solution.ticks <= 0) return null;
     final total = solution.ticks;
-    final shares = {
-      for (final MapEntry(:key, :value) in solution.ticksByAction.entries)
-        key: value / total,
-    };
-    final rates = {for (final a in shares.keys) a: oracle.ratesFor(s, a)};
-
-    // XP per tick in every skill the allocation trains, and GP per tick
-    // from selling what it makes beyond what it uses.
-    final xpPerTick = <Skill, double>{};
-    final netItems = <MelvorId, double>{};
-    var gpPerTick = 0.0;
-    for (final MapEntry(key: action, value: share) in shares.entries) {
-      final r = rates[action]!;
-      for (final MapEntry(:key, :value) in r.xpPerTickBySkill.entries) {
-        xpPerTick[key] = (xpPerTick[key] ?? 0) + share * value;
-      }
-      gpPerTick += share * r.directGpPerTick;
-      _addNet(netItems, r, share);
-    }
-    for (final MapEntry(:key, :value) in netItems.entries) {
-      if (value > 0) {
-        gpPerTick += value * registries.items.byId(key).sellsFor;
-      }
-    }
+    final flows = StageFlows(s, solution);
+    final shares = flows.shares;
+    final xpPerTick = flows.xpPerTick;
+    final gpPerTick = flows.gpPerTick;
 
     // The first event: the goal, a level that unlocks something, or the
     // next purchase becoming affordable.
     var dt = total;
     StageEnd end = const GoalReached();
-    for (final MapEntry(key: skill, value: rate) in xpPerTick.entries) {
-      if (rate <= 0) continue;
-      final level = _nextBoundary(s, skill, goal, pending);
-      if (level == null) continue;
-      final xpLeft = startXpForLevel(level) - s.skillState(skill).xp;
-      final t = max(xpLeft, 0) / rate;
-      if (t < dt) {
-        dt = t;
-        end = LevelReached(skill, level);
-      }
+    if (flows.untilLevel(goal, pending) case (
+      :final skill,
+      :final level,
+      :final ticks,
+    ) when ticks < dt) {
+      dt = ticks;
+      end = LevelReached(skill, level);
     }
     if (next != null && gpPerTick > 0) {
       final t = (next.cost - gp) / gpPerTick;
@@ -225,6 +200,57 @@ Projection? projectGoal(
   return null;
 }
 
+/// The flows of a stage LP's allocation from one state: the fraction of
+/// time on each action, XP per tick in every skill it trains, and GP per
+/// tick from selling what it makes beyond what it uses.
+class StageFlows {
+  StageFlows(this.state, StageLpSolution solution) {
+    final oracle = RateOracle.of(state.registries);
+    final net = <MelvorId, double>{};
+    for (final MapEntry(key: action, value: t)
+        in solution.ticksByAction.entries) {
+      final share = t / solution.ticks;
+      shares[action] = share;
+      final r = oracle.ratesFor(state, action);
+      for (final MapEntry(:key, :value) in r.xpPerTickBySkill.entries) {
+        xpPerTick[key] = (xpPerTick[key] ?? 0) + share * value;
+      }
+      gpPerTick += share * r.directGpPerTick;
+      _addNet(net, r, share);
+    }
+    for (final MapEntry(:key, :value) in net.entries) {
+      if (value > 0) {
+        gpPerTick += value * state.registries.items.byId(key).sellsFor;
+      }
+    }
+  }
+
+  final GlobalState state;
+  final Map<SkillAction, double> shares = {};
+  final Map<Skill, double> xpPerTick = {};
+  double gpPerTick = 0;
+
+  /// The first trained skill to reach a level where rates change, and the
+  /// ticks until it does at these flows; null if none will.
+  ({Skill skill, int level, double ticks})? untilLevel(
+    Goal goal,
+    List<ShopPurchase> pending,
+  ) {
+    ({Skill skill, int level, double ticks})? first;
+    for (final MapEntry(key: skill, value: rate) in xpPerTick.entries) {
+      if (rate <= 0) continue;
+      final level = nextRateBoundary(state, skill, goal, pending);
+      if (level == null) continue;
+      final xpLeft = startXpForLevel(level) - state.skillState(skill).xp;
+      final ticks = max(xpLeft, 0) / rate;
+      if (first == null || ticks < first.ticks) {
+        first = (skill: skill, level: level, ticks: ticks);
+      }
+    }
+    return first;
+  }
+}
+
 void _addNet(Map<MelvorId, double> net, Rates rates, double share) {
   for (final MapEntry(:key, :value) in rates.itemFlowsPerTick.entries) {
     net[key] = (net[key] ?? 0) + share * value;
@@ -237,7 +263,7 @@ void _addNet(Map<MelvorId, double> net, Rates rates, double share) {
 /// The cheapest of [pending] that [state] could buy now given the GP: its
 /// level requirements met and the shop showing it (the tier before it
 /// owned). Null if none is.
-({ShopPurchase purchase, int cost})? _cheapestEligible(
+({ShopPurchase purchase, int cost})? cheapestEligible(
   GlobalState state,
   List<ShopPurchase> pending,
 ) {
@@ -264,7 +290,7 @@ void _addNet(Map<MelvorId, double> net, Rates rates, double share) {
 /// The next level of [skill] above the current one where rates can change:
 /// an action unlocks, the goal's target, or a planned purchase's level
 /// requirement. Null if none is left.
-int? _nextBoundary(
+int? nextRateBoundary(
   GlobalState state,
   Skill skill,
   Goal goal,

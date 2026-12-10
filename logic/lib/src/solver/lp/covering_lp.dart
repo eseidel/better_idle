@@ -26,6 +26,8 @@
 /// the code short.
 library;
 
+import 'dart:math';
+
 import 'package:meta/meta.dart';
 
 /// The result of [solveCoveringLp].
@@ -103,10 +105,17 @@ CoveringLpResult solveCoveringLp({
     line[rhs] = costs[j];
     return line;
   });
-  // Objective row holds reduced costs for maximizing demands . y.
+  // Objective row holds reduced costs for maximizing demands . y. The LP
+  // is homogeneous in the demands (scaling them scales x and leaves y), so
+  // solve with demands scaled to at most 1: the tolerances are absolute,
+  // and pivoting noise on demands in the millions (XP to 99) would
+  // otherwise pass for an improving column and end in a false
+  // "unbounded".
+  final scale = demands.fold<double>(0, (m, d) => max(m, d.abs()));
+  final unit = scale > 0 ? scale : 1.0;
   final objective = List<double>.filled(width, 0);
   for (var i = 0; i < rowCount; i++) {
-    objective[i] = -demands[i];
+    objective[i] = -demands[i] / unit;
   }
   final basis = List<int>.generate(columns, (j) => rowCount + j);
 
@@ -144,10 +153,10 @@ CoveringLpResult solveCoveringLp({
   }
 
   return CoveringLpSolution(
-    objective: objective[rhs],
+    objective: objective[rhs] * unit,
     // Primal x_j is the reduced cost of the dual's slack for column j.
     allocation: [
-      for (var j = 0; j < columns; j++) _clean(objective[rowCount + j]),
+      for (var j = 0; j < columns; j++) _clean(objective[rowCount + j]) * unit,
     ],
     shadowPrices: _duals(tableau, basis, rowCount, rhs),
   );
