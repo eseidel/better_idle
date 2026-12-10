@@ -89,6 +89,9 @@ enum Skill {
 
   final String name;
 
+  /// The level a new character has in this skill: 10 Hitpoints, 1 elsewhere.
+  int get startingLevel => this == hitpoints ? 10 : 1;
+
   /// The Melvor ID for this skill (e.g., melvorD:Woodcutting).
   final MelvorId id;
 

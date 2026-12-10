@@ -29,6 +29,8 @@ ignorePaths:
   - "ui/windows/runner/*.cpp"
   - "ui/windows/runner/*.h"
 words:
+  - Completionist
+  - Mumma
   - spellbook
   - spellbooks
   - Magicks

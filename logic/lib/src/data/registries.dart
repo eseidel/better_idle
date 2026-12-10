@@ -1,3 +1,4 @@
+import 'package:logic/src/data/achievements.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
@@ -73,6 +74,7 @@ class Registries {
     required this.gameModes,
     required this.itemSynergies,
     required this.combatEffects,
+    required this.achievements,
     required Map<MelvorId, int> bankSortIndex,
     this.expansions = const {},
   }) : _bankSortIndex = bankSortIndex,
@@ -98,6 +100,7 @@ class Registries {
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
     CombatEffectRegistry? combatEffects,
+    AchievementRegistry? achievements,
     Map<MelvorId, int>? bankSortIndex,
     Set<Expansion> expansions = const {},
   }) {
@@ -147,6 +150,7 @@ class Registries {
       prayers: prayers,
       combatEffects: combatEffects,
       expansions: expansions,
+      achievements: achievements,
     );
   }
 
@@ -176,7 +180,9 @@ class Registries {
     PrayerRegistry? prayers,
     CombatEffectRegistry? combatEffects,
     this.expansions = const {},
+    AchievementRegistry? achievements,
   }) : pets = const PetRegistry.empty(),
+       achievements = achievements ?? const AchievementRegistry.empty(),
        prayers = prayers ?? const PrayerRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
        itemSynergies = itemSynergies ?? const ItemSynergyRegistry.empty(),
@@ -265,6 +271,9 @@ class Registries {
   int get skillLevelCap => expansions.contains(Expansion.throneOfTheHerald)
       ? throneOfTheHeraldSkillLevelCap
       : baseSkillLevelCap;
+
+  /// Melvor's achievements (its Steam achievements).
+  final AchievementRegistry achievements;
 
   // Convenience getters that delegate to specialized registries.
   List<FishingArea> get fishingAreas => fishing.areas;

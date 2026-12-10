@@ -375,6 +375,7 @@ class GlobalState {
     this.plotStates = const {},
     this.unlockedPlots = const {},
     this.unlockedPets = const {},
+    this.earnedAchievements = const {},
     this.dungeonCompletions = const {},
     this.strongholdCompletions = const {},
     this.slayerTaskCompletions = const {},
@@ -463,6 +464,7 @@ class GlobalState {
     Map<MelvorId, PlotState> plotStates = const {},
     Set<MelvorId> unlockedPlots = const {},
     Set<MelvorId> unlockedPets = const {},
+    Set<MelvorId> earnedAchievements = const {},
     Map<MelvorId, int> dungeonCompletions = const {},
     Map<MelvorId, int> strongholdCompletions = const {},
     Map<MelvorId, int> slayerTaskCompletions = const {},
@@ -510,6 +512,7 @@ class GlobalState {
       plotStates: plotStates,
       unlockedPlots: unlockedPlots,
       unlockedPets: unlockedPets,
+      earnedAchievements: earnedAchievements,
       dungeonCompletions: dungeonCompletions,
       strongholdCompletions: strongholdCompletions,
       slayerTaskCompletions: slayerTaskCompletions,
@@ -641,7 +644,8 @@ class GlobalState {
       prayer =
           PrayerState.maybeFromJson(json['prayer']) ??
           const PrayerState.empty(),
-      unlockedPets = _unlockedPetsFromJson(json);
+      unlockedPets = _unlockedPetsFromJson(json),
+      earnedAchievements = _idSetFromJson(json['earnedAchievements']);
 
   /// Parses activeActivity from JSON.
   static ActiveActivity? _parseActiveActivity(Map<String, dynamic> json) {
@@ -764,6 +768,11 @@ class GlobalState {
     return registries.gameModes.byId(MelvorId.fromJson(json as String));
   }
 
+  static Set<MelvorId> _idSetFromJson(dynamic json) => {
+    for (final id in json as List<dynamic>? ?? const [])
+      MelvorId.fromJson(id as String),
+  };
+
   static Set<MelvorId> _unlockedPetsFromJson(Map<String, dynamic> json) {
     final petsJson = json['unlockedPets'] as List<dynamic>? ?? [];
     return petsJson.map((e) => MelvorId.fromJson(e as String)).toSet();
@@ -796,6 +805,7 @@ class GlobalState {
       ),
       'unlockedPlots': unlockedPlots.map((e) => e.toJson()).toList(),
       'unlockedPets': unlockedPets.map((e) => e.toJson()).toList(),
+      'earnedAchievements': earnedAchievements.map((e) => e.toJson()).toList(),
       'dungeonCompletions': dungeonCompletions.map(
         (key, value) => MapEntry(key.toJson(), value),
       ),
@@ -920,6 +930,10 @@ class GlobalState {
 
   /// The set of unlocked pets (from dungeon completions).
   final Set<MelvorId> unlockedPets;
+
+  /// Achievements this save has earned. Earning is permanent: an
+  /// achievement stays earned even if its condition later stops holding.
+  final Set<MelvorId> earnedAchievements;
 
   /// Map of dungeon ID to number of completions.
   final Map<MelvorId, int> dungeonCompletions;
@@ -4520,6 +4534,7 @@ class GlobalState {
     Map<MelvorId, PlotState>? plotStates,
     Set<MelvorId>? unlockedPlots,
     Set<MelvorId>? unlockedPets,
+    Set<MelvorId>? earnedAchievements,
     Map<MelvorId, int>? dungeonCompletions,
     Map<MelvorId, int>? strongholdCompletions,
     Map<MelvorId, int>? slayerTaskCompletions,
@@ -4574,6 +4589,7 @@ class GlobalState {
       plotStates: plotStates ?? this.plotStates,
       unlockedPlots: unlockedPlots ?? this.unlockedPlots,
       unlockedPets: unlockedPets ?? this.unlockedPets,
+      earnedAchievements: earnedAchievements ?? this.earnedAchievements,
       dungeonCompletions: dungeonCompletions ?? this.dungeonCompletions,
       strongholdCompletions:
           strongholdCompletions ?? this.strongholdCompletions,
