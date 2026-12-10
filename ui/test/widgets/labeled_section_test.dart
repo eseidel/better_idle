@@ -22,7 +22,7 @@ void main() {
     final man = action<ThievingAction>(t, 'Man');
     await t.pump(ThievingDropsDialog(action: man), t.state());
     for (final label in [
-      'GP',
+      'Currency',
       'Common Drops',
       'Rare Drops',
       'Area Unique Drops',
