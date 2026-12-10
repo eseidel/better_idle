@@ -9,6 +9,7 @@
 // mastery XP in the pool.
 
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
@@ -21,7 +22,7 @@ class MasteryPoolBonus {
   const MasteryPoolBonus({
     required this.percent,
     required this.modifiers,
-    this.realm,
+    this.realm = Realm.melvor,
   });
 
   factory MasteryPoolBonus.fromJson(
@@ -33,12 +34,10 @@ class MasteryPoolBonus {
         ? ModifierDataSet.fromJson(modifiersJson, namespace: namespace)
         : const ModifierDataSet([]);
 
-    final realmString = json['realm'] as String?;
-
     return MasteryPoolBonus(
       percent: json['percent'] as int,
       modifiers: modifiers,
-      realm: realmString != null ? MelvorId.fromJson(realmString) : null,
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
     );
   }
 
@@ -49,8 +48,8 @@ class MasteryPoolBonus {
   /// The modifiers granted by this bonus.
   final ModifierDataSet modifiers;
 
-  /// The realm this bonus applies to (if realm-specific).
-  final MelvorId? realm;
+  /// The realm whose mastery pool reaches this checkpoint.
+  final Realm realm;
 
   /// Returns true if this bonus is active at the given pool percentage.
   bool isActiveAt(double poolPercent) => poolPercent >= percent;

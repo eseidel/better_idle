@@ -29,6 +29,10 @@ ignorePaths:
   - "ui/windows/runner/*.cpp"
   - "ui/windows/runner/*.h"
 words:
+  - Abyssia
+  - Riftwood
+  - Treant
+  - Voidburst
   - Ameria
   - Arachi
   - Completionist

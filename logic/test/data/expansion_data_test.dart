@@ -183,10 +183,25 @@ void main() {
       );
     });
 
-    test('leaves out abyssal skill content until abyssal levels exist', () {
+    test('loads abyssal content only for realm-aware skills', () {
+      int count(Registries r, Skill skill) => r.actionsForSkill(skill).length;
+      // Abyssal and eternal trees, rocks and fish load.
       expect(
-        registries.allActions.whereType<SkillAction>().length,
-        testRegistries.allActions.whereType<SkillAction>().length,
+        count(registries, Skill.woodcutting),
+        count(testRegistries, Skill.woodcutting) + 14,
+      );
+      expect(
+        count(registries, Skill.mining),
+        greaterThan(count(testRegistries, Skill.mining)),
+      );
+      expect(
+        count(registries, Skill.fishing),
+        greaterThan(count(testRegistries, Skill.fishing)),
+      );
+      // Skills whose parsers ignore the realm keep only Melvor content.
+      expect(
+        count(registries, Skill.cooking),
+        count(testRegistries, Skill.cooking),
       );
       expect(
         registries.combatAreas.all.length,
@@ -194,18 +209,33 @@ void main() {
       );
     });
 
-    test('does not add abyssal mastery checkpoints to base skills', () {
+    test('abyssal mastery checkpoints belong to the Abyssal realm', () {
       for (final skill in [Skill.woodcutting, Skill.fishing, Skill.mining]) {
-        expect(
-          registries.masteryPoolBonuses.forSkill(skill.id)!.bonuses,
-          hasLength(
-            testRegistries.masteryPoolBonuses
-                .forSkill(skill.id)!
-                .bonuses
-                .length,
-          ),
-        );
+        final bonuses = registries.masteryPoolBonuses
+            .forSkill(skill.id)!
+            .bonuses;
+        final base = testRegistries.masteryPoolBonuses
+            .forSkill(skill.id)!
+            .bonuses
+            .length;
+        expect(bonuses.where((b) => b.realm == Realm.melvor), hasLength(base));
+        expect(bonuses.where((b) => b.realm == Realm.abyssal), hasLength(4));
       }
+    });
+
+    test('abyssal trees carry their realm, abyssal level and abyssal XP', () {
+      final abyssia = registries.woodcutting.byId(
+        const MelvorId('melvorItA:Abyssia'),
+      )!;
+      expect(abyssia.placement.realm, Realm.abyssal);
+      expect(abyssia.placement.abyssalLevel, 1);
+      expect(abyssia.placement.abyssalXp, 1204);
+      expect(abyssia.unlockLevel, 99);
+      expect(abyssia.xp, 0);
+      final riftwood = registries.woodcutting.byId(
+        const MelvorId('melvorItA:Riftwood'),
+      )!;
+      expect(riftwood.placement.realm, Realm.eternal);
     });
 
     test('leaves out its Township tasks, which are all abyssal', () {

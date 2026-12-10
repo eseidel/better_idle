@@ -63,13 +63,22 @@ const _realmScopedLists = {
   'slayerTaskCategories',
 };
 
+/// Skills whose parsers read each object's realm, abyssal level and abyssal
+/// XP, so their abyssal and eternal content loads.
+const _realmAwareSkills = {
+  'melvorD:Woodcutting',
+  'melvorD:Fishing',
+  'melvorD:Mining',
+};
+
 /// Returns [file] without the expansion content no system here implements:
 ///
 /// - skill data for skills missing from [Skill] (Into the Abyss's
 ///   Harvesting and Corruption), since nothing could train them;
 /// - skill objects and areas in a realm other than Melvor (Into the Abyss's
-///   abyssal recipes, mastery checkpoints and areas), since they need
-///   abyssal levels to be gated correctly.
+///   abyssal recipes, mastery checkpoints and areas), except in the
+///   [_realmAwareSkills], since the other parsers don't read the abyssal
+///   level that gates them.
 ///
 /// Base-game files pass through unchanged.
 // TODO(eseidel): Load these as the new skills, abyssal levels and realms
@@ -95,7 +104,10 @@ Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
   if (skillData != null) {
     filtered['skillData'] = [
       for (final skill in skillData.cast<Map<String, dynamic>>())
-        if (Skill.maybeFromId(MelvorId(skill['skillID'] as String)) != null)
+        if (_realmAwareSkills.contains(skill['skillID']))
+          skill
+        else if (Skill.maybeFromId(MelvorId(skill['skillID'] as String)) !=
+            null)
           {
             ...skill,
             'data': {

@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/skill_products.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
@@ -28,6 +29,7 @@ class WoodcuttingTree extends SkillAction {
     required this.productId,
     required this.media,
     this.randomProducts = const [],
+    super.placement,
   }) : super(skill: Skill.woodcutting, rewardsAtLevel: _woodcuttingRewards);
 
   factory WoodcuttingTree.fromJson(
@@ -58,6 +60,7 @@ class WoodcuttingTree extends SkillAction {
         parseProductIds(json, 'randomProducts', namespace: namespace),
         baseInterval: Duration(milliseconds: baseInterval),
       ),
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
 

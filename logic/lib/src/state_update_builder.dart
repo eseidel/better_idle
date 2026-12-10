@@ -18,13 +18,13 @@ class StateUpdateBuilder {
   /// [build] so the tick loop never copies the statistics maps.
   final StatisticsTally _stats = StatisticsTally();
 
-  /// Cached total mastery levels per skill, lazily populated and
+  /// Cached total mastery levels per skill and realm, lazily populated and
   /// incrementally updated when mastery XP changes.
-  final Map<Skill, int> _totalMasteryLevelCache = {};
+  final Map<(Skill, Realm), int> _totalMasteryLevelCache = {};
 
-  /// Cached unlocked action counts per skill, lazily populated and
-  /// invalidated when skill level changes.
-  final Map<Skill, int> _unlockedActionsCache = {};
+  /// Cached unlocked action counts per skill and realm, lazily populated and
+  /// invalidated when a skill or abyssal level changes.
+  final Map<(Skill, Realm), int> _unlockedActionsCache = {};
 
   // Collections this builder copied out of the state during the current run.
   // The state holds them, and nothing outside the builder has seen them, so
@@ -78,12 +78,12 @@ class StateUpdateBuilder {
   /// Returns the cached total mastery level for a skill.
   /// Delegates to [GlobalState.totalMasteryLevelForSkill] on first access,
   /// then caches and incrementally updates via [addActionMasteryXp].
-  int totalMasteryLevelForSkill(Skill skill) {
-    final cached = _totalMasteryLevelCache.putIfAbsent(skill, () {
-      return _state.totalMasteryLevelForSkill(skill);
+  int totalMasteryLevelForSkill(Skill skill, {Realm realm = Realm.melvor}) {
+    final cached = _totalMasteryLevelCache.putIfAbsent((skill, realm), () {
+      return _state.totalMasteryLevelForSkill(skill, realm: realm);
     });
     assert(() {
-      final actual = _state.totalMasteryLevelForSkill(skill);
+      final actual = _state.totalMasteryLevelForSkill(skill, realm: realm);
       if (cached != actual) {
         throw StateError(
           'Stale totalMasteryLevel cache for $skill: '
@@ -98,12 +98,12 @@ class StateUpdateBuilder {
   /// Returns the cached unlocked action count for a skill.
   /// Delegates to [GlobalState.unlockedActionsCount] on first access,
   /// then caches and invalidates via [addSkillXp] on level-ups.
-  int unlockedActionsCount(Skill skill) {
-    final cached = _unlockedActionsCache.putIfAbsent(skill, () {
-      return _state.unlockedActionsCount(skill);
+  int unlockedActionsCount(Skill skill, {Realm realm = Realm.melvor}) {
+    final cached = _unlockedActionsCache.putIfAbsent((skill, realm), () {
+      return _state.unlockedActionsCount(skill, realm: realm);
     });
     assert(() {
-      final actual = _state.unlockedActionsCount(skill);
+      final actual = _state.unlockedActionsCount(skill, realm: realm);
       if (cached != actual) {
         throw StateError(
           'Stale unlockedActionsCount cache for $skill: '
@@ -337,7 +337,7 @@ class StateUpdateBuilder {
     if (newLevel > oldLevel) {
       _changes = _changes.addingSkillLevel(skill, oldLevel, newLevel);
       // Invalidate unlocked actions cache since new level may unlock actions.
-      _unlockedActionsCache.remove(skill);
+      _forgetUnlockedActions(skill);
     }
 
     // Track task progress for skillXP goals
@@ -420,9 +420,44 @@ class StateUpdateBuilder {
     }
   }
 
-  void addSkillMasteryXp(Skill skill, int amount) {
-    _skillStates[skill] = _state.skillStateAddingMasteryPoolXp(skill, amount);
+  void _forgetUnlockedActions(Skill skill) {
+    _unlockedActionsCache.removeWhere((key, _) => key.$1 == skill);
+  }
+
+  /// Adds [amount] abyssal XP to [skill].
+  void addSkillAbyssalXp(Skill skill, int amount) {
+    final old = _state.skillState(skill);
+    final updated = _state.skillStateAddingAbyssalXp(skill, amount);
+    if (updated == null) return;
+    _skillStates[skill] = updated;
+    // A new abyssal level may unlock abyssal actions.
+    if (updated.abyssalLevel != old.abyssalLevel) _forgetUnlockedActions(skill);
+  }
+
+  void addSkillMasteryXp(
+    Skill skill,
+    int amount, {
+    Realm realm = Realm.melvor,
+  }) {
+    _skillStates[skill] = _state.skillStateAddingMasteryPoolXp(
+      skill,
+      amount,
+      realm: realm,
+    );
     // Skill Mastery XP is not tracked in the changes object.
+  }
+
+  /// Grants one completion of [action] (or [times] completions): skill XP,
+  /// abyssal XP, the action's mastery XP and its realm's mastery pool XP.
+  void addActionXp(Masterable action, XpPerAction perAction, {int times = 1}) {
+    addSkillXp(action.skill, perAction.xp * times);
+    addSkillAbyssalXp(action.skill, perAction.abyssalXp * times);
+    addActionMasteryXp(action.id, perAction.masteryXp * times);
+    addSkillMasteryXp(
+      action.skill,
+      perAction.masteryPoolXp * times,
+      realm: action.placement.realm,
+    );
   }
 
   void addActionMasteryXp(ActionId actionId, int amount) {
@@ -433,12 +468,18 @@ class StateUpdateBuilder {
     final newLevel = newState.masteryLevel;
     // Incrementally update the cached total mastery level if it changed.
     if (newLevel != oldLevel) {
-      final skill = _state.registries.actionById(actionId).skill;
-      final cached = _totalMasteryLevelCache[skill];
+      final key = _masteryCacheKey(actionId);
+      final cached = _totalMasteryLevelCache[key];
       if (cached != null) {
-        _totalMasteryLevelCache[skill] = cached + (newLevel - oldLevel);
+        _totalMasteryLevelCache[key] = cached + (newLevel - oldLevel);
       }
     }
+  }
+
+  (Skill, Realm) _masteryCacheKey(ActionId actionId) {
+    final action = _state.registries.actionById(actionId);
+    final realm = action is Masterable ? action.placement.realm : Realm.melvor;
+    return (action.skill, realm);
   }
 
   void addActionTicks(ActionId actionId, Tick ticks) {
@@ -456,8 +497,7 @@ class StateUpdateBuilder {
     _actionStates[actionId] = newState;
     // Invalidate mastery cache if level changed (defensive).
     if (newState.masteryLevel != oldLevel) {
-      final skill = _state.registries.actionById(actionId).skill;
-      _totalMasteryLevelCache.remove(skill);
+      _totalMasteryLevelCache.remove(_masteryCacheKey(actionId));
     }
   }
 

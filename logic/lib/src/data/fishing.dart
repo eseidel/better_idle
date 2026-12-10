@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
 
 /// A fishing area parsed from Melvor data.
@@ -16,6 +17,7 @@ class FishingArea {
     this.requiredItemID,
     this.isSecret = false,
     this.unlockedByItemID,
+    this.realm = Realm.melvor,
   });
 
   factory FishingArea.fromJson(
@@ -64,6 +66,7 @@ class FishingArea {
               defaultNamespace: namespace,
             )
           : null,
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
     );
   }
 
@@ -78,6 +81,10 @@ class FishingArea {
 
   /// The item that must be read to unlock this area (for secret areas).
   final MelvorId? unlockedByItemID;
+
+  /// The realm the area is in; its special catch comes from that realm's
+  /// table.
+  final Realm realm;
 }
 
 /// A fishing action parsed from Melvor data.
@@ -95,6 +102,7 @@ class FishingAction extends SkillAction {
     required this.strengthXP,
     required this.media,
     required this.area,
+    super.placement,
   }) : super.ranged(skill: Skill.fishing);
 
   factory FishingAction.fromJson(
@@ -128,6 +136,7 @@ class FishingAction extends SkillAction {
       strengthXP: json['strengthXP'] as int? ?? 0,
       media: json['media'] as String? ?? '',
       area: area,
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
 

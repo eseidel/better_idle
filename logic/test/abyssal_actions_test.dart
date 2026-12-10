@@ -1,0 +1,234 @@
+import 'dart:math';
+
+import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
+import 'package:test/test.dart';
+
+import 'test_helper.dart';
+
+void main() {
+  late Registries abyss;
+  late WoodcuttingTree abyssia;
+  late WoodcuttingTree normalTree;
+
+  setUpAll(() async {
+    await loadTestRegistries();
+    abyss = await loadCachedRegistries(expansions: {Expansion.intoTheAbyss});
+    abyssia = abyss.woodcutting.byId(const MelvorId('melvorItA:Abyssia'))!;
+    normalTree = abyss.woodcutting.byId(const MelvorId('melvorD:Normal'))!;
+  });
+
+  /// A woodcutter at level 99 with the Abyssal realm open.
+  GlobalState abyssalWoodcutter({int abyssalXp = 0}) => GlobalState.test(
+    abyss,
+    skillStates: {
+      Skill.woodcutting: SkillState(
+        xp: startXpForLevel(99),
+        masteryPoolXp: 0,
+        abyssalXp: abyssalXp,
+      ),
+    },
+    dungeonCompletions: {const MelvorId('melvorItA:Into_The_Abyss'): 1},
+  );
+
+  group('level requirements', () {
+    test('an abyssal tree needs level 99 and its abyssal level', () {
+      final state = abyssalWoodcutter();
+      expect(state.meetsLevelRequirements(abyssia), isTrue);
+      final low = GlobalState.test(abyss);
+      expect(low.meetsLevelRequirements(abyssia), isFalse);
+
+      final harder = abyss.woodcutting.actions.firstWhere(
+        (t) => t.placement.abyssalLevel > 1,
+      );
+      expect(state.meetsLevelRequirements(harder), isFalse);
+      final trained = abyssalWoodcutter(
+        abyssalXp: startXpForAbyssalLevel(harder.placement.abyssalLevel),
+      );
+      expect(trained.meetsLevelRequirements(harder), isTrue);
+    });
+  });
+
+  group('mastery by realm', () {
+    test('each realm has its own mastery actions and pool size', () {
+      final melvor = abyss.masteryActionsForSkill(Skill.woodcutting);
+      final abyssal = abyss.masteryActionsForSkill(
+        Skill.woodcutting,
+        realm: Realm.abyssal,
+      );
+      expect(
+        melvor,
+        hasLength(
+          testRegistries.masteryActionsForSkill(Skill.woodcutting).length,
+        ),
+      );
+      expect(abyssal, hasLength(12));
+      expect(abyssal.every((a) => a.placement.realm == Realm.abyssal), isTrue);
+      expect(
+        abyss.allMasteryActionsForSkill(Skill.woodcutting),
+        hasLength(melvor.length + abyssal.length + 2),
+      );
+      expect(abyss.masteryRealmsForSkill(Skill.woodcutting), Realm.values);
+      expect(
+        maxMasteryPoolXpForSkill(
+          abyss,
+          Skill.woodcutting,
+          realm: Realm.abyssal,
+        ),
+        12 * 500000,
+      );
+    });
+
+    test('unlocked counts are per realm', () {
+      final state = abyssalWoodcutter();
+      expect(
+        state.unlockedActionsCount(Skill.woodcutting),
+        abyss.masteryActionsForSkill(Skill.woodcutting).length,
+      );
+      final abyssalUnlocked = state.unlockedActionsCount(
+        Skill.woodcutting,
+        realm: Realm.abyssal,
+      );
+      expect(abyssalUnlocked, greaterThan(0));
+      expect(abyssalUnlocked, lessThan(12));
+    });
+  });
+
+  group('completing an abyssal action', () {
+    GlobalState chop(GlobalState start, SkillAction tree) {
+      final random = Random(0);
+      final state = start.startAction(tree, random: random);
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(
+        builder,
+        ticksFromDuration(tree.maxDuration),
+        random: random,
+      );
+      return builder.build();
+    }
+
+    test('grants abyssal XP and fills the abyssal pool only', () {
+      final after = chop(abyssalWoodcutter(), abyssia);
+      final skill = after.skillState(Skill.woodcutting);
+      expect(skill.xp, startXpForLevel(99), reason: 'no normal XP');
+      expect(skill.abyssalXp, abyssia.placement.abyssalXp);
+      expect(skill.masteryPoolXp, 0);
+      expect(skill.masteryPoolXpIn(Realm.abyssal), greaterThan(0));
+      expect(after.actionState(abyssia.id).masteryXp, greaterThan(0));
+    });
+
+    test('a Melvor tree still fills the Melvor pool only', () {
+      final after = chop(abyssalWoodcutter(), normalTree);
+      final skill = after.skillState(Skill.woodcutting);
+      expect(skill.abyssalXp, 0);
+      expect(skill.masteryPoolXp, greaterThan(0));
+      expect(skill.masteryPoolXpIn(Realm.abyssal), 0);
+    });
+
+    test('the mastery XP formula counts only the action realm', () {
+      final state = abyssalWoodcutter();
+      final unlocked = state.unlockedActionsCount(
+        Skill.woodcutting,
+        realm: Realm.abyssal,
+      );
+      final expected = calculateMasteryXpPerAction(
+        registries: abyss,
+        action: abyssia,
+        unlockedActions: unlocked,
+        playerTotalMasteryLevel: state.totalMasteryLevelForSkill(
+          Skill.woodcutting,
+          realm: Realm.abyssal,
+        ),
+        itemMasteryLevel: 1,
+        bonus: 0,
+      );
+      expect(state.masteryXpPerAction(abyssia), expected);
+      // 12 abyssal trees at level 1 sum to 12.
+      expect(
+        state.totalMasteryLevelForSkill(
+          Skill.woodcutting,
+          realm: Realm.abyssal,
+        ),
+        12,
+      );
+    });
+
+    test('a skill without abyssal levels earns no abyssal XP', () {
+      final state = GlobalState.test(testRegistries);
+      expect(state.addSkillAbyssalXp(Skill.woodcutting, 100), same(state));
+    });
+  });
+
+  group('realm-scoped modifiers', () {
+    const abyssalScope = ModifierScope(
+      skillId: MelvorId('melvorD:Woodcutting'),
+      realmId: MelvorId('melvorItA:Abyssal'),
+    );
+    const melvorScope = ModifierScope(
+      skillId: MelvorId('melvorD:Woodcutting'),
+      realmId: MelvorId('melvorD:Melvor'),
+    );
+
+    test('apply only in their realm', () {
+      const melvorQuery = ModifierQuery(
+        skillId: MelvorId('melvorD:Woodcutting'),
+      );
+      const abyssalQuery = ModifierQuery(
+        skillId: MelvorId('melvorD:Woodcutting'),
+        realm: Realm.abyssal,
+      );
+      expect(melvorQuery.matches(abyssalScope), isFalse);
+      expect(melvorQuery.matches(melvorScope), isTrue);
+      expect(abyssalQuery.matches(abyssalScope), isTrue);
+      expect(abyssalQuery.matches(melvorScope), isFalse);
+      expect(
+        melvorQuery.matchesMastery(abyssalScope, autoScopeToAction: true),
+        isFalse,
+      );
+    });
+
+    test('abyssal pool checkpoints need the abyssal pool', () {
+      final bonuses = abyss.masteryPoolBonuses
+          .forSkill(Skill.woodcutting.id)!
+          .bonuses
+          .where((b) => b.realm == Realm.abyssal);
+      final first = bonuses.reduce((a, b) => a.percent < b.percent ? a : b);
+      final full = abyssalWoodcutter();
+      final filled = full.copyWith(
+        skillStates: {
+          Skill.woodcutting: full
+              .skillState(Skill.woodcutting)
+              .withMasteryPoolXpIn(Realm.abyssal, 12 * 500000),
+        },
+      );
+      double masteryXpBonus(GlobalState state, SkillAction action) => state
+          .createActionModifierProvider(
+            action,
+            conditionContext: ConditionContext.empty,
+            consumesOnType: null,
+          )
+          .masteryXP(skillId: Skill.woodcutting.id);
+      expect(first.percent, greaterThan(0));
+      // The abyssal checkpoint raises abyssal mastery XP, not Melvor's.
+      expect(
+        masteryXpBonus(filled, abyssia),
+        greaterThan(masteryXpBonus(full, abyssia)),
+      );
+      expect(
+        masteryXpBonus(filled, normalTree),
+        masteryXpBonus(full, normalTree),
+      );
+    });
+  });
+
+  test('abyssal fishing areas catch from the abyssal special table', () {
+    final fish = abyss.fishing.actions.firstWhere(
+      (f) => f.area.realm == Realm.abyssal && f.area.specialChance > 0,
+    );
+    final drops = abyss.drops.allDropsForAction(fish, const NoSelectedRecipe());
+    final special = drops.whereType<FishingSpecialDrop>().single;
+    expect((special.child as DropTable).entries.map((e) => e.itemID), [
+      const MelvorId('melvorItA:Abyssal_Fishing_Chest'),
+    ]);
+  });
+}

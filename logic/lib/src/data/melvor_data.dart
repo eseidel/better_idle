@@ -560,19 +560,19 @@ DropTable? parseFishingJunk(List<SkillDataEntry>? entries) {
   return DropTable(junkEntries);
 }
 
-/// Parses fishing special items and builds a drop table for Melvor realm.
-DropTable? parseFishingSpecial(List<SkillDataEntry>? entries) {
-  if (entries == null) return null;
+/// Parses fishing's special catch tables, one per realm.
+Map<Realm, DropTable> parseFishingSpecial(List<SkillDataEntry>? entries) {
+  if (entries == null) return const {};
 
-  final specialItemsByRealm = <MelvorId, List<DropTableEntry>>{};
+  final specialItemsByRealm = <Realm, List<DropTableEntry>>{};
   for (final entry in entries) {
     final specialJson = entry.data['specialItems'] as List<dynamic>?;
     if (specialJson != null) {
       for (final special in specialJson) {
         final specialMap = special as Map<String, dynamic>;
-        final realmId = MelvorId.fromJsonWithNamespace(
-          specialMap['realmID'] as String,
-          defaultNamespace: entry.namespace,
+        final realm = Realm.fromJsonField(
+          specialMap['realmID'],
+          namespace: entry.namespace,
         );
         final drops = specialMap['drops'] as List<dynamic>? ?? [];
         final tableEntries = drops
@@ -583,17 +583,14 @@ DropTable? parseFishingSpecial(List<SkillDataEntry>? entries) {
               ),
             )
             .toList();
-        specialItemsByRealm[realmId] = tableEntries;
+        specialItemsByRealm[realm] = tableEntries;
       }
     }
   }
-
-  // Build special drop table for Melvor realm (the default realm).
-  // TODO(eseidel): Support per-realm special items when areas have realm info.
-  const melvorRealm = MelvorId('melvorD:Melvor');
-  final melvorSpecialItems = specialItemsByRealm[melvorRealm];
-  if (melvorSpecialItems == null || melvorSpecialItems.isEmpty) return null;
-  return DropTable(melvorSpecialItems);
+  return {
+    for (final MapEntry(:key, :value) in specialItemsByRealm.entries)
+      if (value.isNotEmpty) key: DropTable(value),
+  };
 }
 
 /// Parses all cooking data. Returns CookingRegistry.
@@ -1838,7 +1835,7 @@ DropsRegistry buildDropsRegistry(
     randomSuperiorGems: superiorGems,
     randomJewelry: randomJewelry,
     fishingJunk: fishingJunk,
-    fishingSpecial: fishingSpecial,
+    fishingSpecialByRealm: fishingSpecial,
   );
 }
 

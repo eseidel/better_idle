@@ -29,11 +29,15 @@ int masteryXpPerAction(GlobalState state, SkillAction action) =>
 
 /// Cached version of [masteryXpPerAction] using the builder's caches.
 int _masteryXpPerActionCached(StateUpdateBuilder builder, SkillAction action) {
+  final realm = action.placement.realm;
   return calculateMasteryXpPerAction(
     registries: builder.registries,
     action: action,
-    unlockedActions: builder.unlockedActionsCount(action.skill),
-    playerTotalMasteryLevel: builder.totalMasteryLevelForSkill(action.skill),
+    unlockedActions: builder.unlockedActionsCount(action.skill, realm: realm),
+    playerTotalMasteryLevel: builder.totalMasteryLevelForSkill(
+      action.skill,
+      realm: realm,
+    ),
     itemMasteryLevel: builder.state.actionState(action.id).masteryLevel,
     bonus: 0,
   );
@@ -676,9 +680,16 @@ void _applyPassiveCookingTicks(
 }
 
 class XpPerAction {
-  const XpPerAction({required this.xp, required this.masteryXp});
+  const XpPerAction({
+    required this.xp,
+    required this.masteryXp,
+    this.abyssalXp = 0,
+  });
   final int xp;
   final int masteryXp;
+
+  /// Abyssal XP, granted by abyssal and eternal actions.
+  final int abyssalXp;
   int get masteryPoolXp => masteryPoolXpForMasteryXp(masteryXp);
 }
 
@@ -736,12 +747,25 @@ XpPerAction _xpPerAction(
   }
 
   final baseXp = action.xp;
-  final adjustedXp = (baseXp * (1.0 + xpModifier / 100.0)).round().clamp(
-    1,
-    baseXp * 10,
-  );
+  // Abyssal actions grant no normal XP.
+  final adjustedXp = baseXp == 0
+      ? 0
+      : (baseXp * (1.0 + xpModifier / 100.0)).round().clamp(1, baseXp * 10);
 
-  return XpPerAction(xp: adjustedXp, masteryXp: masteryXp);
+  return XpPerAction(
+    xp: adjustedXp,
+    masteryXp: masteryXp,
+    abyssalXp: _abyssalXpPerAction(action, modifiers),
+  );
+}
+
+/// The abyssal XP one completion of [action] grants: its base abyssal XP
+/// raised by abyssalSkillXP (`Skill.modifyAbyssalXP`).
+int _abyssalXpPerAction(SkillAction action, ModifierAccessors modifiers) {
+  final base = action.placement.abyssalXp;
+  if (base == 0) return 0;
+  final modifier = modifiers.abyssalSkillXP(skillId: action.skill.id);
+  return max(0, (base * (1 + modifier / 100)).round());
 }
 
 /// Rolls all drops for an action and adds them to inventory.
@@ -1027,10 +1051,7 @@ bool completeThievingAction(
   if (success) {
     // Grant XP on success
     final perAction = _xpPerActionCached(builder, action, modifierProvider);
-    builder
-      ..addSkillXp(action.skill, perAction.xp)
-      ..addActionMasteryXp(action.id, perAction.masteryXp)
-      ..addSkillMasteryXp(action.skill, perAction.masteryPoolXp);
+    builder.addActionXp(action, perAction);
 
     // Gold: rolled between the minThievingCurrencyGain floor and the NPC's
     // maximum, then raised by flatThievingCurrencyGain and currencyGain.
@@ -1146,10 +1167,7 @@ void completeCookingAction(
   // Passive cooking gets NO XP, mastery, preservation, doubling, or perfect
   if (!isPassive) {
     final perAction = _xpPerActionCached(builder, action, modifiers);
-    builder
-      ..addSkillXp(action.skill, perAction.xp)
-      ..addActionMasteryXp(action.id, perAction.masteryXp)
-      ..addSkillMasteryXp(action.skill, perAction.masteryPoolXp);
+    builder.addActionXp(action, perAction);
   }
 
   // Determine output item (perfect cook or normal)
@@ -1347,9 +1365,7 @@ bool completeAction(
   final perAction = _xpPerActionCached(builder, action, modifierProvider);
 
   builder
-    ..addSkillXp(action.skill, perAction.xp)
-    ..addActionMasteryXp(action.id, perAction.masteryXp)
-    ..addSkillMasteryXp(action.skill, perAction.masteryPoolXp)
+    ..addActionXp(action, perAction)
     ..consumeSummonChargesForSkill(action, random)
     ..consumePotionCharge(action, random);
 
@@ -1594,13 +1610,7 @@ void _completeSecondaryWoodcutting(
   // Grant scaled XP and mastery
   final perAction = _xpPerActionCached(builder, secondaryAction, modifiers);
   final scaledXp = perAction.xp * mAction;
-  builder
-    ..addSkillXp(secondaryAction.skill, scaledXp)
-    ..addActionMasteryXp(secondaryAction.id, perAction.masteryXp * mAction)
-    ..addSkillMasteryXp(
-      secondaryAction.skill,
-      perAction.masteryPoolXp * mAction,
-    );
+  builder.addActionXp(secondaryAction, perAction, times: mAction);
 
   // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
   final wcToFmPct = modifiers.woodcuttingXPAddedAsFiremakingXP;
@@ -2494,10 +2504,7 @@ int _adjustedCombatCurrency(
     );
     final perAction = _xpPerActionCached(builder, obstacle, modifiers);
 
-    builder
-      ..addSkillXp(Skill.agility, perAction.xp)
-      ..addActionMasteryXp(obstacle.id, perAction.masteryXp)
-      ..addSkillMasteryXp(Skill.agility, perAction.masteryPoolXp);
+    builder.addActionXp(obstacle, perAction);
 
     // Award currency rewards (e.g., GP from obstacle)
     for (final reward in obstacle.currencyRewards) {

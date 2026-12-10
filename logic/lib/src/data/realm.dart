@@ -151,3 +151,46 @@ RealmRegistry parseRealms(List<Map<String, dynamic>> dataFiles) {
   }
   return RealmRegistry(realms: realms, skillsWithAbyssalLevels: abyssalSkills);
 }
+
+/// Where a skill action lives: its realm, the abyssal level that unlocks it
+/// and the abyssal XP each completion grants. Abyssal and Eternal actions
+/// also ask for a normal level (99 for most abyssal ones) and grant no
+/// normal XP.
+@immutable
+class RealmPlacement {
+  const RealmPlacement({
+    this.realm = Realm.melvor,
+    this.abyssalLevel = 0,
+    this.abyssalXp = 0,
+  });
+
+  /// Reads the `realm`, `abyssalLevel` and `baseAbyssalExperience` fields
+  /// every realm-scoped skill object carries (`BasicSkillRecipe`).
+  factory RealmPlacement.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    final realm = Realm.fromJsonField(json['realm'], namespace: namespace);
+    final abyssalLevel = json['abyssalLevel'] as int? ?? 0;
+    final abyssalXp = json['baseAbyssalExperience'] as int? ?? 0;
+    if (realm == Realm.melvor && abyssalLevel == 0 && abyssalXp == 0) {
+      return melvor;
+    }
+    return RealmPlacement(
+      realm: realm,
+      abyssalLevel: abyssalLevel,
+      abyssalXp: abyssalXp,
+    );
+  }
+
+  /// A base-game action's placement.
+  static const melvor = RealmPlacement();
+
+  final Realm realm;
+
+  /// The abyssal level the action needs; 0 when it needs none.
+  final int abyssalLevel;
+
+  /// Abyssal XP granted per completion, before modifiers.
+  final int abyssalXp;
+}
