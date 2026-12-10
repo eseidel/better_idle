@@ -81,6 +81,26 @@ void main() {
       );
       expect(flatResistance(state), -1);
     });
+
+    test('are summed once per set of sources', () {
+      final bone = GlobalState.test(
+        testRegistries,
+        unlockedPets: {const MelvorId('melvorF:Bone')},
+        skillStates: const {Skill.prayer: _maxed},
+        prayer: const PrayerState(points: 100),
+      );
+      final first = bone.enemyModifiers(ConditionContext.empty);
+      expect(
+        identical(bone.enemyModifiers(ConditionContext.empty), first),
+        isTrue,
+      );
+      // A prayer turned on is a new set; turning it off finds the old one.
+      final praying = bone.togglePrayer(
+        testRegistries.prayers.byId(const MelvorId('melvorF:Battleheart')),
+      );
+      expect(flatResistance(praying), -6);
+      expect(flatResistance(bone), -1);
+    });
   });
 
   group('monster stats with enemy modifiers', () {

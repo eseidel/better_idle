@@ -158,9 +158,9 @@ void main() {
         Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
       },
     );
-    // Hitpoints starts at level 10.
-    expect(low.maxPlayerHp, 100);
+    // A test state's skills start at level 1.
+    expect(low.maxPlayerHp, 10);
     expect(high.maxPlayerHp, 990);
-    expect(low.maxPlayerHp, 100);
+    expect(low.maxPlayerHp, 10);
   });
 }

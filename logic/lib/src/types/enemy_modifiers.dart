@@ -40,8 +40,9 @@ class EnemyModifiers {
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is EnemyModifiers &&
-      const MapEquality<String, num>().equals(_totals, other._totals);
+          const MapEquality<String, num>().equals(_totals, other._totals);
 
   @override
   String toString() => 'EnemyModifiers($_totals)';

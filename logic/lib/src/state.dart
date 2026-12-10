@@ -2682,16 +2682,22 @@ class GlobalState {
   /// Not yet included: food, auroras, attack styles and game modes (no
   /// base-game data gives them enemy modifiers, or the game mode is
   /// unsupported) and agility obstacles (expansion data only).
+  ///
+  /// Summed once per set of sources and conditions held: a fight asks on
+  /// every event.
   EnemyModifiers enemyModifiers(ConditionContext conditionContext) {
     final table = modifierTable;
     final synergy = _getActiveSynergy();
     final prayers = activePrayers;
     final unholy = unholyPrayerMultiplier;
     final conditionals = [
-      ...table.gearConditionalModifiers,
-      ...?synergy?.conditionalModifiers,
-      for (final prayer in prayers) ...prayer.conditionalModifiersFor(unholy),
-    ].where((conditional) => conditional.enemyModifiers != null);
+      for (final conditional in [
+        ...table.gearConditionalModifiers,
+        ...?synergy?.conditionalModifiers,
+        for (final prayer in prayers) ...prayer.conditionalModifiersFor(unholy),
+      ])
+        if (conditional.enemyModifiers != null) conditional,
+    ];
     if (table.enemyModifiers.isEmpty &&
         synergy == null &&
         prayers.isEmpty &&
@@ -2699,7 +2705,16 @@ class GlobalState {
       return EnemyModifiers.none;
     }
     final context = _withStateContext(conditionContext);
-    return EnemyModifiers.sum([
+    final inputs = _EnemyModifierInputs(
+      synergy: synergy,
+      prayers: prayers,
+      unholyMultiplier: unholy,
+      conditionsHeld: [
+        for (final conditional in conditionals)
+          context.evaluate(conditional.condition),
+      ],
+    );
+    EnemyModifiers sum() => EnemyModifiers.sum([
       ...table.enemyModifiers,
       for (final prayer in prayers)
         ..._scaledPrayerModifiers(
@@ -2707,11 +2722,27 @@ class GlobalState {
           prayer.modifierMultiplier(unholy),
         ),
       ...?synergy?.enemyModifiers.modifiers,
-      for (final conditional in conditionals)
-        if (context.evaluate(conditional.condition))
-          ...conditional.enemyModifiers!.modifiers,
+      for (final (i, conditional) in conditionals.indexed)
+        if (inputs.conditionsHeld[i]) ...conditional.enemyModifiers!.modifiers,
     ]);
+    final cache = _enemyModifierCaches[table] ??= RecentResults();
+    final cached = cache.lookup(inputs);
+    if (cached != null) {
+      assert(
+        cached == sum(),
+        'Cached enemy modifiers differ from a fresh sum: '
+        'enemyModifiers misses an input.',
+      );
+      return cached;
+    }
+    return cache.store(inputs, sum());
   }
+
+  /// [enemyModifiers] already summed, per modifier table.
+  static final _enemyModifierCaches =
+      Expando<RecentResults<_EnemyModifierInputs, EnemyModifiers>>(
+        'enemyModifiers',
+      );
 
   static List<ModifierData> _scaledPrayerModifiers(
     ModifierDataSet modifiers,
@@ -8623,6 +8654,49 @@ class GlobalState {
         : 0;
     return potionChargesLeftForSkill(skillId) +
         bottles * potionDisplayCharges(potion);
+  }
+}
+
+/// What [GlobalState.enemyModifiers] reads besides the modifier table.
+@immutable
+class _EnemyModifierInputs {
+  const _EnemyModifierInputs({
+    required this.synergy,
+    required this.prayers,
+    required this.unholyMultiplier,
+    required this.conditionsHeld,
+  });
+
+  final SummoningSynergy? synergy;
+  final List<Prayer> prayers;
+  final num unholyMultiplier;
+
+  /// Whether each conditional modifier with enemy modifiers holds.
+  final List<bool> conditionsHeld;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _EnemyModifierInputs &&
+      identical(other.synergy, synergy) &&
+      _sameElements(other.prayers, prayers) &&
+      other.unholyMultiplier == unholyMultiplier &&
+      _sameElements(other.conditionsHeld, conditionsHeld);
+
+  @override
+  int get hashCode => Object.hash(
+    identityHashCode(synergy),
+    prayers.length,
+    unholyMultiplier,
+    Object.hashAll(conditionsHeld),
+  );
+
+  static bool _sameElements<T>(List<T> a, List<T> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 }
 
