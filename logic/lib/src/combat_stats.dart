@@ -558,11 +558,18 @@ class PlayerCombatStats extends Stats {
 
     // Character.getAccuracyModifier: the global accuracyRating plus the
     // attack type's.
-    final accuracy = _computeAccuracyOrEvasion(
+    var accuracy = _computeAccuracyOrEvasion(
       effectiveLevel: accuracyLevel,
       bonus: accuracyBonus,
       modifier: bonuses.accuracyRating + accuracyModifier,
     );
+    // Character.modifyAccuracy: accuracyRatingHPScaling times the current
+    // HP percent scales accuracy (the Adaptive Accuracy potions).
+    final accuracyHpScaling = bonuses.accuracyRatingHPScaling;
+    if (accuracyHpScaling > 0) {
+      accuracy = (accuracy * accuracyHpScaling * hitpointsPercent / 100)
+          .floor();
+    }
 
     // --- Evasion Ratings ---
     // Formula: floor((EffLevel + 9) * (Bonus + 64) * (1 + Mod/100)), with
