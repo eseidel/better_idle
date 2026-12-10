@@ -1912,6 +1912,13 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
         const SizedBox(height: 8),
         // Show costs
         _buildCostDisplay(context, upgrade, upgradeCountInt),
+        if (state.unmetUpgradeMasteryLevel(upgrade) case final level?) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Needs Herblore mastery $level',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
         const SizedBox(height: 16),
         // Quantity slider (only if max > 1)
         if (maxAffordable > 1) ...[
@@ -1981,11 +1988,14 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
             upgrade.upgradedItemId,
           );
           final maxAffordable = state.maxAffordableUpgrades(upgrade);
+          final masteryNeeded = state.unmetUpgradeMasteryLevel(upgrade);
           return ListTile(
             leading: ItemImage(item: outputItem),
             title: Text(outputItem.name),
             subtitle: Text(
-              maxAffordable > 0
+              masteryNeeded != null
+                  ? 'Needs Herblore mastery $masteryNeeded'
+                  : maxAffordable > 0
                   ? 'Can make: ${approximateCountString(maxAffordable)}'
                   : 'Cannot afford',
             ),

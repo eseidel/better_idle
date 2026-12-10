@@ -170,6 +170,7 @@ class ShopContents extends Equatable {
     this.items = const [],
     this.itemCharges,
     this.lootBox = false,
+    this.petId,
   });
 
   factory ShopContents.fromJson(
@@ -201,6 +202,12 @@ class ShopContents extends Equatable {
         namespace: namespace,
       ),
       lootBox: json['lootBox'] as bool? ?? false,
+      petId: json['petID'] == null
+          ? null
+          : MelvorId.fromJsonWithNamespace(
+              json['petID'] as String,
+              defaultNamespace: namespace,
+            ),
     );
   }
 
@@ -223,6 +230,10 @@ class ShopContents extends Equatable {
   /// raid rather than anything granted directly.
   final bool lootBox;
 
+  /// The pet buying this unlocks, if any (`Shop.buyItemOnClick`:
+  /// `petManager.unlockPet`), such as the Township pets.
+  final MelvorId? petId;
+
   /// Bank space modifier value, or null if not present.
   int? get bankSpace => modifiers.byName('bankSpace')?.totalValue.toInt();
 
@@ -233,6 +244,7 @@ class ShopContents extends Equatable {
     items,
     itemCharges,
     lootBox,
+    petId,
   ];
 }
 

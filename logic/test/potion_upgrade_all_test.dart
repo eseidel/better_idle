@@ -29,6 +29,50 @@ void main() {
     normalLogs = testItems.byName('Normal Logs');
   });
 
+  // Bank.upgradeItemOnClick: checkUpgradePotionRequirement gates a single
+  // upgrade on the potion tier's Herblore mastery level (20, 50, 90).
+  group('upgradeItem potion tier mastery', () {
+    ItemUpgrade upgradeTo(Item potion) => testRegistries.itemUpgrades.all
+        .firstWhere((u) => u.upgradedItemId == potion.id);
+
+    GlobalState withMastery(int level) {
+      final recipeId = testRegistries.herblore.recipeIdForPotionItem(
+        potionII.id,
+      )!;
+      final action = testRegistries.herblore.byId(recipeId)!;
+      return GlobalState.test(
+        testRegistries,
+        actionStates: {
+          action.id: ActionState(masteryXp: startXpForLevel(level)),
+        },
+        inventory: Inventory.fromItems(testItems, [
+          ItemStack(potionI, count: 3),
+        ]),
+      );
+    }
+
+    test('needs mastery 20 for a tier II potion', () {
+      final upgrade = upgradeTo(potionII);
+      final low = withMastery(19);
+      expect(low.unmetUpgradeMasteryLevel(upgrade), 20);
+      expect(low.maxAffordableUpgrades(upgrade), 0);
+      expect(low.upgradeItem(upgrade, 1), isNull);
+
+      final enough = withMastery(20);
+      expect(enough.unmetUpgradeMasteryLevel(upgrade), isNull);
+      expect(enough.maxAffordableUpgrades(upgrade), 1);
+      final upgraded = enough.upgradeItem(upgrade, 1)!;
+      expect(upgraded.inventory.countOfItem(potionII), 1);
+    });
+
+    test('non-potion upgrades are not gated', () {
+      final upgrade = testRegistries.itemUpgrades.all.firstWhere(
+        (u) => testItems.byId(u.upgradedItemId).potionTier == null,
+      );
+      expect(withMastery(1).unmetUpgradeMasteryLevel(upgrade), isNull);
+    });
+  });
+
   group('upgradeAllPotions', () {
     test('basic upgrade: 9 tier-I cascades to 1 tier-III', () {
       final state = GlobalState.test(

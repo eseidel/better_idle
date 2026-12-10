@@ -22,6 +22,19 @@ class _FixedRandom implements Random {
   bool nextBool() => false;
 }
 
+/// A Random whose rolls all come out highest: nextDouble 0.99, and nextInt
+/// its largest value.
+class _MaxRandom implements Random {
+  @override
+  double nextDouble() => 0.99;
+
+  @override
+  int nextInt(int max) => max - 1;
+
+  @override
+  bool nextBool() => true;
+}
+
 void main() {
   late ThievingAction man;
   late ThievingAction king;
@@ -173,6 +186,40 @@ void main() {
         pickpocket(king, unlucky, 0.99).state.playerHp,
         lessThan(unlucky.playerHp),
       );
+    });
+  });
+
+  // Melvor (Thieving.actionRewards, stunned): a Melvor-realm NPC's damage is
+  // lowered by the player's Normal damage reduction, rounded down.
+  group('thievingStunDamage', () {
+    test('damage reduction lowers the stun damage', () {
+      final plain = GlobalState.test(testRegistries);
+      expect(thievingStunDamage(plain, king, _MaxRandom()), king.maxHit);
+      final armoured = GlobalState.test(
+        testRegistries,
+        equipment: ringWithModifier('flatResistance', 50),
+      );
+      expect(
+        thievingStunDamage(armoured, king, _MaxRandom()),
+        king.maxHit ~/ 2,
+      );
+    });
+
+    test('a failed pickpocket deals the reduced damage', () {
+      // Hitpoints 99, so the hit can't kill.
+      final state = GlobalState.test(
+        testRegistries,
+        skillStates: {
+          ...thieving99,
+          Skill.hitpoints: const SkillState(xp: 13034431, masteryPoolXp: 0),
+        },
+        equipment: ringWithModifier('flatResistance', 50),
+      );
+      final builder = StateUpdateBuilder(
+        state.startAction(king, random: Random(0)),
+      );
+      completeThievingAction(builder, king, _MaxRandom());
+      expect(state.playerHp - builder.state.playerHp, king.maxHit ~/ 2);
     });
   });
 
