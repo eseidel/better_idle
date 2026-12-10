@@ -273,8 +273,8 @@ of phases interleaving training and investments:
 ...
 ```
 
-This replaces the meta planner (`solver/meta`): its milestones and phases
-are this layer, with the LP standing in for the A* oracle it calls today.
+This replaced the meta planner (`solver/meta`, deleted): its milestones and
+phases are this layer, with the LP standing in for the A* oracle it called.
 
 ### Reporting
 
@@ -294,9 +294,9 @@ answer rather than an emergent property of a search.
 | `consumeUntil`-style stuck detection, inside the controller | Replan-boundary plumbing for routine events (deaths, inventory full) |
 | | ~~`SkillGoalBound`~~ (replaced by `SkillGoalLp`) |
 
-The meta planner (`solver/meta`) is replaced by the strategic layer
+The meta planner (`solver/meta`) was replaced by the strategic layer
 (section 5), which keeps its phase idea and asks the LP for time-to-goal
-instead of calling A*.
+instead of calling A*; it has been deleted.
 
 ## Migration
 
@@ -339,8 +339,8 @@ cases may only improve):
    purchase timing.
 6. More investment kinds (Agility, mastery pool checkpoints, Astrology,
    Township, pets); "99 in every gathering skill" in the e2e table.
-7. Delete the A* solver, the meta planner's A* oracle and their supporting
-   code.
+7. Delete the A* solver and its supporting code. The meta planner and its
+   A* oracle are gone (#398).
 
 Steps that need only the data, not fast playback, can start now: the
 production graph, the simplex and LP (fed by today's `estimateRates` until
