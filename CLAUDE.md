@@ -26,8 +26,9 @@ Inspired by Melvor Idle, built with Flutter for mobile. Two packages:
 - **`ui/pubspec.lock` is checked in** (it is an app, not a library) so a newer
   SDK re-resolving it is a real change to commit, not noise.
 - **`.github/workflows/shorebird_ci.yaml` is generated** by `shorebird_ci
-  generate`, which drops the two hand-added cache-warming steps. They are
-  marked with comments; re-add them after regenerating.
+  generate`, which drops the hand-added steps: the two cache-warming steps
+  and the `test_with_coverage` test run (#642). They are marked with
+  comments; re-add them after regenerating.
 
 ## Design Goals
 

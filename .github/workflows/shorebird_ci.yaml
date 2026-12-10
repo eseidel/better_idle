@@ -88,11 +88,19 @@ jobs:
       # connection resets. Warming once first leaves one fetch.
       - name: Warm asset cache
         run: '[ -f tool/warm_cache.dart ] && dart run tool/warm_cache.dart || true'
+      # Hand-added: `shorebird_ci generate` will put back `dart test
+      # --coverage`, which connects to the VM service twice for every test
+      # file, and on a loaded runner one connection can fail that file's load
+      # ("Connection closed before full header was received", #642).
+      # test_with_coverage collects over a single connection as each suite's
+      # isolate exits, and writes coverage/lcov.info for the package's lib.
+      # Its intermediate coverage.json (~10MB) is removed so codecov uploads
+      # only the lcov.
       - name: Run Tests
         run: |
           dart pub global activate coverage && \
-          dart test --coverage=coverage && \
-          dart pub global run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info --report-on=lib --check-ignore
+          dart pub global run coverage:test_with_coverage && \
+          rm coverage/coverage.json
       - uses: codecov/codecov-action@v6
         with:
           flags: ${{ matrix.name }}

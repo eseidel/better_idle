@@ -13,35 +13,21 @@ void main(List<String> args) {
 
   final logicDir = _findLogicDir();
 
-  // Run tests with coverage.
+  // Run tests with coverage into coverage/lcov.info, as CI does.
+  // test_with_coverage collects over one VM service connection as each
+  // suite's isolate exits; `dart test --coverage` connects twice per test
+  // file, and under load a connection can fail a file's load (#642).
   final testResult = Process.runSync('dart', [
-    'test',
-    '--coverage=coverage',
+    'pub',
+    'global',
+    'run',
+    'coverage:test_with_coverage',
   ], workingDirectory: logicDir);
   if (testResult.exitCode != 0) {
     stderr
       ..writeln('Tests failed:')
       ..writeln(testResult.stdout)
       ..writeln(testResult.stderr);
-    exit(1);
-  }
-
-  // Format coverage to lcov.
-  final formatResult = Process.runSync('dart', [
-    'pub',
-    'global',
-    'run',
-    'coverage:format_coverage',
-    '--lcov',
-    '--in=coverage',
-    '--out=coverage/lcov.info',
-    '--report-on=lib/',
-  ], workingDirectory: logicDir);
-  if (formatResult.exitCode != 0) {
-    stderr
-      ..writeln('Coverage formatting failed:')
-      ..writeln(formatResult.stdout)
-      ..writeln(formatResult.stderr);
     exit(1);
   }
 
