@@ -84,20 +84,17 @@ class EquipmentSlotDef extends Equatable {
 
   /// Parses an EquipmentSlotDef from Melvor JSON.
   ///
-  /// The `requirements` field in the demo data uses an impossible SkillLevel
-  /// (Attack 1000) to lock the Passive slot. The full data replaces this with
-  /// a DungeonCompletion requirement for "Into the Mist". Since we only support
-  /// the full game, we directly parse the dungeon requirement and ignore the
-  /// SkillLevel requirement.
+  /// Only `DungeonCompletion` requirements are modelled: the Passive slot is
+  /// the one slot with a requirement once melvorFull's patch has replaced the
+  /// demo's impossible Attack 1000 lock with completing Into the Mist.
   factory EquipmentSlotDef.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
   }) {
-    final idString = json['id'] as String;
-    // Handle both namespaced IDs (from melvorFull patches) and plain IDs.
-    final id = idString.contains(':')
-        ? MelvorId.fromJson(idString)
-        : MelvorId.fromJsonWithNamespace(idString, defaultNamespace: namespace);
+    final id = MelvorId.fromJsonWithNamespace(
+      json['id'] as String,
+      defaultNamespace: namespace,
+    );
 
     final gridJson = json['gridPosition'] as Map<String, dynamic>;
     final gridPosition = GridPosition(
@@ -105,43 +102,17 @@ class EquipmentSlotDef extends Equatable {
       row: gridJson['row'] as int,
     );
 
-    // Parse unlock dungeon from requirements.
-    // We only support DungeonCompletion requirements (used for Passive slot).
-    // SkillLevel requirements with level 1000 are ignored (demo-only lock).
-    MelvorId? unlockDungeonId;
-    final requirements = json['requirements'];
-    if (requirements is List<dynamic>) {
-      // Demo format: array of requirement objects.
-      for (final req in requirements) {
-        final reqMap = req as Map<String, dynamic>;
-        final type = reqMap['type'] as String;
-        if (type == 'DungeonCompletion') {
-          unlockDungeonId = MelvorId.fromJsonWithNamespace(
-            reqMap['dungeonID'] as String,
+    final requirements = json['requirements'] as List<dynamic>? ?? const [];
+    final dungeonRequirement = requirements
+        .cast<Map<String, dynamic>>()
+        .where((req) => req['type'] == 'DungeonCompletion')
+        .firstOrNull;
+    final unlockDungeonId = dungeonRequirement == null
+        ? null
+        : MelvorId.fromJsonWithNamespace(
+            dungeonRequirement['dungeonID'] as String,
             defaultNamespace: namespace,
           );
-          break;
-        }
-        // Ignore SkillLevel requirements (demo-only impossible requirements).
-      }
-    } else if (requirements is Map<String, dynamic>) {
-      // Full game patch format: { "remove": [...], "add": [...] }.
-      // Only process the "add" section since we're not supporting demo-only.
-      final addList = requirements['add'] as List<dynamic>?;
-      if (addList != null) {
-        for (final req in addList) {
-          final reqMap = req as Map<String, dynamic>;
-          final type = reqMap['type'] as String;
-          if (type == 'DungeonCompletion') {
-            unlockDungeonId = MelvorId.fromJsonWithNamespace(
-              reqMap['dungeonID'] as String,
-              defaultNamespace: namespace,
-            );
-            break;
-          }
-        }
-      }
-    }
 
     // Parse the enum from the slot name.
     final slotName = id.localId;

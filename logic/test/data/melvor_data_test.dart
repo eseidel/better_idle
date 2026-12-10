@@ -1,4 +1,5 @@
 import 'package:logic/logic.dart';
+import 'package:logic/src/data/data_packages.dart';
 import 'package:test/test.dart';
 
 /// Creates minimal data files for testing MelvorData parsing.
@@ -186,8 +187,9 @@ Map<String, dynamic> _createDemoData() {
 /// This mirrors how melvorFull.json patches the Passive slot from demo data.
 Map<String, dynamic> _createFullPatchData() {
   return {
-    'namespace': 'melvorFull',
-    'data': {
+    'namespace': 'melvorF',
+    'data': <String, dynamic>{},
+    'modifications': {
       // Patch for the Passive slot - uses namespaced ID to reference existing
       'equipmentSlots': [
         {
@@ -212,10 +214,9 @@ void main() {
   group('MelvorData equipment slot patching', () {
     test('patches Passive slot requirements from demo to full format', () {
       // Load demo data first (base definitions), then full data (patches)
-      final melvorData = MelvorData([
-        _createDemoData(),
-        _createFullPatchData(),
-      ]);
+      final melvorData = MelvorData(
+        resolveDataPackages([_createDemoData(), _createFullPatchData()]),
+      );
       final equipmentSlots = melvorData.toRegistries().equipmentSlots;
 
       // Verify the Passive slot was patched correctly
@@ -249,11 +250,11 @@ void main() {
       expect(passiveSlot.requiresUnlock, isFalse);
     });
 
-    test('patch for non-existent slot is ignored', () {
-      final demoData = _createDemoData();
+    test('patch for non-existent slot throws', () {
       final patchData = {
-        'namespace': 'melvorFull',
-        'data': {
+        'namespace': 'melvorF',
+        'data': <String, dynamic>{},
+        'modifications': {
           'equipmentSlots': [
             {
               // Reference a slot that doesn't exist
@@ -268,10 +269,11 @@ void main() {
         },
       };
 
-      // Should not throw - patch is silently ignored
-      final melvorData = MelvorData([demoData, patchData]);
-      final equipmentSlots = melvorData.toRegistries().equipmentSlots;
-      expect(equipmentSlots.all.length, 19);
+      // Melvor refuses to modify an unregistered object, and so do we.
+      expect(
+        () => resolveDataPackages([_createDemoData(), patchData]),
+        throwsStateError,
+      );
     });
   });
 }

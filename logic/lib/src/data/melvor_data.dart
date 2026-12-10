@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/data_packages.dart';
@@ -121,46 +122,16 @@ class MelvorData {
         );
       }
 
-      // Collect equipment slots (merging demo base with full game patches).
+      // Collect equipment slots. Later packages patch them through
+      // `modifications`, already applied by resolveDataPackages.
       final slotsJson = data['equipmentSlots'] as List<dynamic>? ?? [];
       for (final slotJson in slotsJson) {
-        final slotMap = slotJson as Map<String, dynamic>;
-        final slotId = slotMap['id'] as String;
-
-        // Check if this is a patch (has add/remove in requirements).
-        // Patches reference existing slots by namespaced ID.
-        if (slotId.contains(':')) {
-          // This is a patch - find and update the existing slot.
-          final existingIndex = equipmentSlots.indexWhere(
-            (s) => s.id.toJson() == slotId,
-          );
-          if (existingIndex >= 0) {
-            // Re-parse with merged data. The fromJson handles the patch format.
-            final existing = equipmentSlots[existingIndex];
-            // Create a merged JSON with base slot data + patch requirements.
-            final mergedJson = <String, dynamic>{
-              'id': existing.id.toJson(),
-              'allowQuantity': existing.allowQuantity,
-              'emptyMedia': existing.emptyMedia,
-              'emptyName': existing.emptyName,
-              'providesEquipStats': existing.providesEquipStats,
-              'gridPosition': {
-                'col': existing.gridPosition.col,
-                'row': existing.gridPosition.row,
-              },
-              'requirements': slotMap['requirements'],
-            };
-            equipmentSlots[existingIndex] = EquipmentSlotDef.fromJson(
-              mergedJson,
-              namespace: namespace,
-            );
-          }
-        } else {
-          // This is a new slot definition.
-          equipmentSlots.add(
-            EquipmentSlotDef.fromJson(slotMap, namespace: namespace),
-          );
-        }
+        equipmentSlots.add(
+          EquipmentSlotDef.fromJson(
+            slotJson as Map<String, dynamic>,
+            namespace: namespace,
+          ),
+        );
       }
     }
 
@@ -201,6 +172,18 @@ class MelvorData {
         ),
       );
     }
+    // Melvor lists areas in their category's order, which the data packages
+    // patch (melvorFull slots its dungeons between the demo's), not in the
+    // order the files define them.
+    final areaOrder = parseCombatAreaOrder(dataFiles);
+    int byAreaOrder(MelvorId a, MelvorId b) =>
+        (areaOrder[a] ?? areaOrder.length).compareTo(
+          areaOrder[b] ?? areaOrder.length,
+        );
+    mergeSort(combatAreas, compare: (a, b) => byAreaOrder(a.id, b.id));
+    mergeSort(dungeons, compare: (a, b) => byAreaOrder(a.id, b.id));
+    mergeSort(strongholds, compare: (a, b) => byAreaOrder(a.id, b.id));
+    mergeSort(slayerAreas, compare: (a, b) => byAreaOrder(a.id, b.id));
     _combatAreas = CombatAreaRegistry(combatAreas);
     _dungeons = DungeonRegistry(dungeons);
     _strongholds = StrongholdRegistry(strongholds);
@@ -561,23 +544,58 @@ CookingRegistry parseCooking(List<SkillDataEntry>? entries) {
 }
 
 /// Parses all firemaking data. Returns FiremakingRegistry.
+///
+/// Every package's product tables and defaults are gathered before any log
+/// is built: as in Melvor, a log without its own product list uses the
+/// defaults of every loaded package (Coal from the demo, Ash from the full
+/// game, Charcoal from Throne of the Herald).
 FiremakingRegistry parseFiremaking(List<SkillDataEntry>? entries) {
   if (entries == null) return const FiremakingRegistry([]);
 
-  final actions = <FiremakingAction>[];
-  for (final entry in entries) {
-    final logs = entry.data['logs'] as List<dynamic>?;
-    if (logs != null) {
-      actions.addAll(
-        logs.map(
-          (json) => FiremakingAction.fromJson(
-            json as Map<String, dynamic>,
-            namespace: entry.namespace,
-          ),
-        ),
-      );
+  final primary = <MelvorId, FiremakingProductInfo>{};
+  final secondary = <MelvorId, FiremakingProductInfo>{};
+  final defaultPrimary = <MelvorId>[];
+  final defaultSecondary = <MelvorId>[];
+  for (final SkillDataEntry(:namespace, :data) in entries) {
+    MelvorId id(Object? json) => MelvorId.fromJsonWithNamespace(
+      json! as String,
+      defaultNamespace: namespace,
+    );
+    void addTable(String key, Map<MelvorId, FiremakingProductInfo> table) {
+      final products = data[key] as List<dynamic>? ?? const [];
+      for (final product in products.cast<Map<String, dynamic>>()) {
+        // Into the Abyss's products are only used by its abyssal logs, which
+        // are not loaded, and some scale with abyssal level.
+        final scaling = product['quantityScaling'] as Map<String, dynamic>?;
+        if (scaling?['type'] == 'AbyssalLevel') continue;
+        table[id(product['itemID'])] = FiremakingProductInfo.fromJson(product);
+      }
     }
+
+    addTable('primaryProducts', primary);
+    addTable('secondaryProducts', secondary);
+    final defaults = data['defaultPrimaryProducts'] as List<dynamic>? ?? [];
+    defaultPrimary.addAll(defaults.map(id));
+    final secondaryDefaults =
+        data['defaultSecondaryProducts'] as List<dynamic>? ?? [];
+    defaultSecondary.addAll(secondaryDefaults.map(id));
   }
+  final products = FiremakingProductTables(
+    primary: primary,
+    secondary: secondary,
+    defaultPrimary: defaultPrimary,
+    defaultSecondary: defaultSecondary,
+  );
+
+  final actions = <FiremakingAction>[
+    for (final entry in entries)
+      for (final json in entry.data['logs'] as List<dynamic>? ?? const [])
+        FiremakingAction.fromJson(
+          json as Map<String, dynamic>,
+          namespace: entry.namespace,
+          products: products,
+        ),
+  ];
   return FiremakingRegistry(actions).withCache();
 }
 
@@ -952,6 +970,22 @@ List<CombatAction> parseCombatActions(
         ),
       )
       .toList();
+}
+
+/// Returns each combat area's position in Melvor's listing: categories in
+/// the order they are registered, areas in each category's (patched) order.
+Map<MelvorId, int> parseCombatAreaOrder(List<Map<String, dynamic>> dataFiles) {
+  final order = <MelvorId, int>{};
+  for (final file in dataFiles) {
+    final data = file['data'] as Map<String, dynamic>?;
+    final categories = data?['combatAreaCategories'] as List<dynamic>? ?? [];
+    for (final category in categories.cast<Map<String, dynamic>>()) {
+      for (final id in (category['areas'] as List<dynamic>).cast<String>()) {
+        order.putIfAbsent(MelvorId(id), () => order.length);
+      }
+    }
+  }
+  return order;
 }
 
 List<CombatArea> parseCombatAreas(
@@ -1545,27 +1579,6 @@ Map<Skill, List<Droppable>> parseSkillDrops(
       final randomProducts = data['randomProducts'] as List<dynamic>?;
       if (randomProducts != null) {
         for (final product in randomProducts) {
-          final productMap = product as Map<String, dynamic>;
-          final itemId = MelvorId.fromJsonWithNamespace(
-            productMap['itemID'] as String,
-            defaultNamespace: namespace,
-          );
-          final chancePercent = (productMap['chance'] as num).toDouble();
-          final quantity = productMap['quantity'] as int? ?? 1;
-          drops.add(Drop(itemId, rate: chancePercent / 100, count: quantity));
-        }
-      }
-
-      // Parse primaryProducts (e.g., Firemaking's Coal/Ash)
-      // Chance is in %, e.g., 40 means 40% = 0.40
-      final primaryProducts = data['primaryProducts'] as List<dynamic>?;
-      if (primaryProducts != null) {
-        for (final product in primaryProducts) {
-          // Can be either a simple string ID or an object with chance
-          if (product is String) {
-            // Simple string means 100% chance (e.g., per-log overrides)
-            continue; // Skip these, they're per-action not per-skill
-          }
           final productMap = product as Map<String, dynamic>;
           final itemId = MelvorId.fromJsonWithNamespace(
             productMap['itemID'] as String,
