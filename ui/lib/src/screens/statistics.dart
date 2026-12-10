@@ -1,72 +1,264 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
-class StatisticsPage extends StatelessWidget {
+/// The statistics overview that is not a skill.
+///
+/// Shares the selection preference with [Skill] (Combat is [Skill.combat]):
+/// their names don't collide, so one key remembers either.
+enum StatisticsOverview { general }
+
+/// A page of the Statistics screen: [StatisticsOverview.general] or a
+/// [Skill] (with [Skill.combat] for combat).
+typedef StatisticsCategory = Enum;
+
+/// [UiPreferences] key the selected category is remembered under.
+const statisticsCategoryKey = 'statisticsCategory';
+
+/// Every category, in the order the selector lists them.
+final List<StatisticsCategory> statisticsCategories = [
+  StatisticsOverview.general,
+  Skill.combat,
+  ...Skill.values.where((s) => s != Skill.combat),
+];
+
+/// A labelled value on the Statistics screen.
+@immutable
+class StatLine {
+  const StatLine(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StatLine && other.label == label && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(label, value);
+}
+
+/// The lines for one category, compared by value so the page rebuilds only
+/// when a shown number changes rather than on every tick.
+@immutable
+class _StatLines {
+  const _StatLines(this.lines);
+
+  final List<StatLine> lines;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _StatLines && listEquals(other.lines, lines);
+
+  @override
+  int get hashCode => Object.hashAll(lines);
+}
+
+String _count(int value) => preciseNumberString(value);
+
+String _time(int ticks) => compactDurationFromTicks(ticks);
+
+/// The lines shown for [category] in [state].
+List<StatLine> statLinesFor(GlobalState state, StatisticsCategory category) {
+  if (category == StatisticsOverview.general) return _generalLines(state);
+  final skill = category as Skill;
+  if (skill == Skill.combat) return _combatLines(state);
+  return _skillLines(state, skill);
+}
+
+List<StatLine> _generalLines(GlobalState state) {
+  final stats = state.statistics;
+  var totalXp = 0;
+  for (final skill in Skill.values) {
+    totalXp += state.skillState(skill).xp;
+  }
+  var masteryLevel = 0;
+  var masteryXp = 0;
+  for (final actionState in state.actionStates.values) {
+    masteryLevel += actionState.masteryLevel;
+    masteryXp += actionState.masteryXp;
+  }
+  var ticksSpent = 0;
+  for (final counts in stats.skills.values) {
+    ticksSpent += counts[SkillStat.ticksSpent] ?? 0;
+  }
+  int general(GeneralStat stat) => stats.generalStat(stat);
+  return [
+    StatLine('Total XP', _count(totalXp)),
+    StatLine('Total mastery level', _count(masteryLevel)),
+    StatLine('Total mastery XP', _count(masteryXp)),
+    StatLine('Time spent on actions', _time(ticksSpent)),
+    StatLine('GP earned', _count(general(GeneralStat.gpEarned))),
+    StatLine('Items sold', _count(general(GeneralStat.itemsSold))),
+    StatLine('GP from sales', _count(general(GeneralStat.gpFromSales))),
+    StatLine('Shop purchases', _count(general(GeneralStat.shopPurchases))),
+    StatLine('GP spent in shop', _count(general(GeneralStat.gpSpentInShop))),
+  ];
+}
+
+List<StatLine> _combatLines(GlobalState state) {
+  final stats = state.statistics;
+  int general(GeneralStat stat) => stats.generalStat(stat);
+  final hits = general(GeneralStat.attacksHit);
+  final misses = general(GeneralStat.attacksMissed);
+  final attacks = hits + misses;
+  return [
+    StatLine('Monsters killed', _count(stats.totalMonsterKills)),
+    StatLine('Deaths', _count(general(GeneralStat.deaths))),
+    StatLine(
+      'Time fighting',
+      _time(stats.skillStat(Skill.combat, SkillStat.ticksSpent)),
+    ),
+    StatLine('Damage dealt', _count(general(GeneralStat.damageDealt))),
+    StatLine('Damage taken', _count(general(GeneralStat.damageTaken))),
+    StatLine('Attacks hit', _count(hits)),
+    StatLine('Attacks missed', _count(misses)),
+    StatLine(
+      'Accuracy',
+      attacks == 0 ? '-' : '${(100 * hits / attacks).toStringAsFixed(1)}%',
+    ),
+    StatLine('Food eaten', _count(general(GeneralStat.foodEaten))),
+    StatLine('HP from food', _count(general(GeneralStat.hpFromFood))),
+  ];
+}
+
+/// What a failed action is called in [skill], or null if it can't fail.
+String? _failureLabel(Skill skill) => switch (skill) {
+  Skill.cooking => 'Food burnt',
+  Skill.thieving => 'Failed pickpockets',
+  _ => null,
+};
+
+List<StatLine> _skillLines(GlobalState state, Skill skill) {
+  final stats = state.statistics;
+  final skillState = state.skillState(skill);
+  int stat(SkillStat s) => stats.skillStat(skill, s);
+  final failureLabel = _failureLabel(skill);
+  final gpLabel = skill == Skill.thieving ? 'GP stolen' : 'GP earned';
+  return [
+    StatLine('Level', _count(skillState.skillLevel)),
+    StatLine('XP', _count(skillState.xp)),
+    StatLine('Actions', _count(stat(SkillStat.actions))),
+    StatLine('Time spent', _time(stat(SkillStat.ticksSpent))),
+    StatLine('Items gained', _count(stat(SkillStat.itemsGained))),
+    if (skill.isConsuming) ...[
+      StatLine('Items used', _count(stat(SkillStat.itemsUsed))),
+      StatLine('Items preserved', _count(stat(SkillStat.itemsPreserved))),
+    ],
+    if (failureLabel != null)
+      StatLine(failureLabel, _count(stat(SkillStat.failures))),
+    if (skill == Skill.thieving || stat(SkillStat.gpEarned) > 0)
+      StatLine(gpLabel, _count(stat(SkillStat.gpEarned))),
+  ];
+}
+
+String _categoryLabel(StatisticsCategory category) => switch (category) {
+  StatisticsOverview.general => 'General',
+  final Skill skill => skill.name,
+  _ => category.name,
+};
+
+/// Lifetime statistics, General and Combat first and then one page per
+/// skill. The selected page is remembered across visits and restarts.
+class StatisticsPage extends StatefulWidget {
   const StatisticsPage({super.key});
+
+  @override
+  State<StatisticsPage> createState() => _StatisticsPageState();
+}
+
+class _StatisticsPageState extends State<StatisticsPage> {
+  StatisticsCategory _selected =
+      uiPreferences.getEnum(statisticsCategoryKey, statisticsCategories) ??
+      StatisticsOverview.general;
+
+  void _select(StatisticsCategory category) {
+    uiPreferences.setEnum(statisticsCategoryKey, category);
+    setState(() => _selected = category);
+  }
 
   @override
   Widget build(BuildContext context) {
     return GameScaffold(
       title: const Text('Statistics'),
-      body: StoreConnector<GlobalState, _StatisticsViewModel>(
-        converter: (store) => _StatisticsViewModel(store.state),
-        builder: (context, viewModel) {
-          return ListView(
-            children: [
-              const _SectionHeader(title: 'General'),
-              _StatRow(label: 'Total XP', value: viewModel.formattedTotalXp),
-              _StatRow(
-                label: 'Total Mastery Level',
-                value: viewModel.formattedTotalMasteryLevel,
+      body: Column(
+        children: [
+          _CategorySelector(selected: _selected, onSelected: _select),
+          const Divider(height: 1),
+          Expanded(
+            child: StoreConnector<GlobalState, _StatLines>(
+              converter: (store) =>
+                  _StatLines(statLinesFor(store.state, _selected)),
+              distinct: true,
+              builder: (context, viewModel) => ListView(
+                children: [
+                  _SectionHeader(title: _categoryLabel(_selected)),
+                  for (final line in viewModel.lines)
+                    _StatRow(label: line.label, value: line.value),
+                ],
               ),
-              _StatRow(
-                label: 'Total Mastery XP',
-                value: viewModel.formattedTotalMasteryXp,
-              ),
-            ],
-          );
-        },
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _StatisticsViewModel {
-  _StatisticsViewModel(this._state);
+class _CategorySelector extends StatefulWidget {
+  const _CategorySelector({required this.selected, required this.onSelected});
 
-  final GlobalState _state;
+  final StatisticsCategory selected;
+  final ValueChanged<StatisticsCategory> onSelected;
 
-  int get totalXp {
-    var total = 0;
-    for (final skill in Skill.values) {
-      total += _state.skillState(skill).xp;
-    }
-    return total;
+  @override
+  State<_CategorySelector> createState() => _CategorySelectorState();
+}
+
+class _CategorySelectorState extends State<_CategorySelector> {
+  final GlobalKey _selectedKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    // Bring a remembered selection far down the list into view.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = _selectedKey.currentContext;
+      if (context != null && context.mounted) {
+        Scrollable.ensureVisible(context, alignment: 0.5);
+      }
+    });
   }
 
-  int get totalMasteryLevel {
-    var total = 0;
-    for (final actionState in _state.actionStates.values) {
-      total += actionState.masteryLevel;
-    }
-    return total;
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      child: Row(
+        children: [
+          for (final category in statisticsCategories)
+            Padding(
+              key: category == widget.selected ? _selectedKey : null,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: ChoiceChip(
+                avatar: category is Skill
+                    ? SkillImage(skill: category, size: 20)
+                    : const Icon(Icons.bar_chart, size: 20),
+                label: Text(_categoryLabel(category)),
+                selected: category == widget.selected,
+                onSelected: (_) => widget.onSelected(category),
+              ),
+            ),
+        ],
+      ),
+    );
   }
-
-  int get totalMasteryXp {
-    var total = 0;
-    for (final actionState in _state.actionStates.values) {
-      total += actionState.masteryXp;
-    }
-    return total;
-  }
-
-  String get formattedTotalXp => preciseNumberString(totalXp);
-  String get formattedTotalMasteryLevel =>
-      preciseNumberString(totalMasteryLevel);
-  String get formattedTotalMasteryXp => preciseNumberString(totalMasteryXp);
 }
 
 class _SectionHeader extends StatelessWidget {

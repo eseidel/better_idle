@@ -1,0 +1,81 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:logic/logic.dart';
+import 'package:ui/src/screens/statistics.dart';
+
+import '../helpers/ui_harness.dart';
+
+GlobalState _withStats(UiTester t, StatisticsTally tally) => GlobalState.test(
+  t.registries,
+  statistics: const Statistics.empty().adding(tally),
+);
+
+void main() {
+  testScreen('opens on General with economy counters', (t) async {
+    final state = _withStats(
+      t,
+      StatisticsTally()
+        ..addGeneral(GeneralStat.itemsSold, 1234)
+        ..addGeneral(GeneralStat.shopPurchases, 7),
+    );
+    await t.pumpRoute('/statistics', state);
+
+    expect(find.text('Items sold'), findsOneWidget);
+    expect(find.text('1,234'), findsOneWidget);
+    expect(find.text('Shop purchases'), findsOneWidget);
+  });
+
+  testScreen('shows a skill page with its own labels', (t) async {
+    final state = _withStats(
+      t,
+      StatisticsTally()
+        ..addSkill(Skill.cooking, SkillStat.actions, 40)
+        ..addSkill(Skill.cooking, SkillStat.failures, 9),
+    );
+    await t.pumpRoute('/statistics', state);
+    await t.tap(find.widgetWithText(ChoiceChip, 'Cooking'));
+
+    expect(find.text('Food burnt'), findsOneWidget);
+    expect(find.text('9'), findsOneWidget);
+    expect(find.text('40'), findsOneWidget);
+    expect(find.text('Failed pickpockets'), findsNothing);
+  });
+
+  testScreen('combat page shows kills and accuracy', (t) async {
+    final state = _withStats(
+      t,
+      StatisticsTally()
+        ..recordMonsterKill(const MelvorId('melvorD:Chicken'))
+        ..recordMonsterKill(const MelvorId('melvorD:Cow'))
+        ..addGeneral(GeneralStat.attacksHit, 3)
+        ..addGeneral(GeneralStat.attacksMissed, 1),
+    );
+    await t.pumpRoute('/statistics', state);
+    await t.tap(find.widgetWithText(ChoiceChip, 'Combat'));
+
+    expect(find.text('Monsters killed'), findsOneWidget);
+    expect(find.text('75.0%'), findsOneWidget);
+  });
+
+  testScreen('remembers the selected page across navigation', (t) async {
+    await t.pumpRoute('/statistics', t.state());
+    await t.tap(find.widgetWithText(ChoiceChip, 'Thieving'));
+
+    await t.goTo('/bank');
+    await t.goTo('/statistics');
+
+    final chip = t.tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, 'Thieving'),
+    );
+    expect(chip.selected, isTrue);
+    expect(find.text('Failed pickpockets'), findsOneWidget);
+  });
+
+  test('every category has lines and General leads', () {
+    expect(statisticsCategories.first, StatisticsOverview.general);
+    expect(statisticsCategories[1], Skill.combat);
+    expect(statisticsCategories.toSet().length, statisticsCategories.length);
+    final names = statisticsCategories.map((c) => c.name).toSet();
+    expect(names.length, statisticsCategories.length);
+  });
+}
