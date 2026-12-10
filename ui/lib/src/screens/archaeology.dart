@@ -10,6 +10,7 @@ import 'package:ui/src/widgets/disabled_button_tooltip.dart';
 import 'package:ui/src/widgets/duration_badge_cell.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
@@ -318,12 +319,10 @@ class _DigSiteDetail extends StatelessWidget {
           const SizedBox(height: 12),
           _ToolPicker(site: site, siteState: siteState),
           const SizedBox(height: 12),
-          const Text(
-            'On a find:',
-            style: TextStyle(fontWeight: FontWeight.bold),
+          LabeledSection(
+            label: 'On a find',
+            child: Center(child: XpBadgesRow(action: site)),
           ),
-          const SizedBox(height: 4),
-          Center(child: XpBadgesRow(action: site)),
           const SizedBox(height: 12),
           if (isActive) ...[
             ActionProgressBar(action: site),

@@ -3,6 +3,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/labeled_section.dart';
 
 /// Shows a dialog displaying the possible contents of an openable item.
 void showOpenableContentsDialog(BuildContext context, Item item) {
@@ -37,25 +38,28 @@ class OpenableContentsDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Possible contents:',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            LabeledSection(
+              label: 'Possible contents',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (dropTable != null)
+                    ...dropTable.entries
+                        .sorted((a, b) => b.weight.compareTo(a.weight))
+                        .map((entry) {
+                          final entryItem = items.byId(entry.itemID);
+                          return DropRow(
+                            prefix: _formatQuantity(
+                              entry.minQuantity,
+                              entry.maxQuantity,
+                            ),
+                            icon: ItemImage(item: entryItem, size: 20),
+                            name: entryItem.name,
+                          );
+                        }),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            if (dropTable != null)
-              ...dropTable.entries
-                  .sorted((a, b) => b.weight.compareTo(a.weight))
-                  .map((entry) {
-                    final entryItem = items.byId(entry.itemID);
-                    return _DropRow(
-                      prefix: _formatQuantity(
-                        entry.minQuantity,
-                        entry.maxQuantity,
-                      ),
-                      icon: ItemImage(item: entryItem, size: 20),
-                      name: entryItem.name,
-                    );
-                  }),
           ],
         ),
       ),
@@ -73,33 +77,5 @@ class OpenableContentsDialog extends StatelessWidget {
       return '$min x';
     }
     return 'Up to $max x';
-  }
-}
-
-class _DropRow extends StatelessWidget {
-  const _DropRow({
-    required this.prefix,
-    required this.icon,
-    required this.name,
-  });
-
-  final String prefix;
-  final Widget icon;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 8, bottom: 4),
-      child: Row(
-        children: [
-          Text(prefix),
-          const SizedBox(width: 4),
-          icon,
-          const SizedBox(width: 4),
-          Expanded(child: Text(name)),
-        ],
-      ),
-    );
   }
 }
