@@ -10,6 +10,7 @@ import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/enemy_modifiers.dart';
+import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -507,7 +508,8 @@ class PlayerCombatStats extends Stats {
     // if unarmed. Equipment can modify this via attackInterval (percentage)
     // and flatAttackInterval (milliseconds).
     final weaponSpeed = bonuses.equipmentAttackSpeed;
-    var attackSpeedMs = (weaponSpeed > 0 ? weaponSpeed : 4000).toDouble();
+    var attackSpeedMs = (weaponSpeed > 0 ? weaponSpeed : unarmedAttackSpeed)
+        .toDouble();
 
     // Apply percentage modifier first
     final intervalPercent = bonuses.attackInterval;

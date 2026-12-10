@@ -12,27 +12,53 @@ void showEquipmentStatsDialog(BuildContext context, Item item) {
   );
 }
 
+/// One stat row: the item's own value and how wearing it would change the
+/// player's total (null when nothing is compared).
+typedef _StatRow = ({EquipmentStatModifier stat, int value, int? change});
+
 /// A dialog that displays equipment stats organized into three cards:
 /// item info, offensive stats, and defensive stats.
+///
+/// Each stat also shows how the player's totals would change if the item
+/// replaced what the selected equipment set wears in its slot (Melvor's
+/// `viewItemStats` comparison), so choosing gear needs no note-taking.
 class EquipmentStatsDialog extends StatelessWidget {
   const EquipmentStatsDialog({required this.item, super.key});
 
   final Item item;
 
+  /// The slot to compare against: the one [item] is worn in, else its first
+  /// unlocked slot (Melvor compares with `validSlots[0]`).
+  static EquipmentSlot? compareSlotFor(GlobalState state, Item item) {
+    final slots = item.validSlots.where(state.isSlotUnlocked).toList();
+    for (final slot in slots) {
+      if (state.equipment.gearInSlot(slot) == item) return slot;
+    }
+    return slots.firstOrNull;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final state = context.state;
     final stats = item.equipmentStats;
+    final slot = compareSlotFor(state, item);
+    final changes = slot == null
+        ? null
+        : state.equipment.statChangesIfEquipped(item, slot);
+    final isWorn = slot != null && state.equipment.gearInSlot(slot) == item;
+    final sets = state.equipmentSets;
+    final inSet = state.equipmentSetCount > 1
+        ? ' in ${sets.nameOf(sets.selected)}'
+        : '';
 
-    final offensiveStats = <(EquipmentStatModifier, int)>[];
-    final defensiveStats = <(EquipmentStatModifier, int)>[];
-    for (final modifier in EquipmentStatModifier.values) {
-      final value = stats.getAsModifier(modifier);
-      if (value == null) continue;
-      if (modifier.isOffensive) {
-        offensiveStats.add((modifier, value));
-      } else {
-        defensiveStats.add((modifier, value));
-      }
+    final offensiveStats = <_StatRow>[];
+    final defensiveStats = <_StatRow>[];
+    for (final stat in EquipmentStatModifier.values) {
+      final value = stats.valueOf(stat);
+      final change = changes?[stat];
+      if (value == 0 && change == null) continue;
+      final row = (stat: stat, value: value, change: change);
+      (stat.isOffensive ? offensiveStats : defensiveStats).add(row);
     }
 
     return AlertDialog(
@@ -40,15 +66,31 @@ class EquipmentStatsDialog extends StatelessWidget {
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _ItemInfoCard(item: item),
-              const SizedBox(width: 8),
-              _StatsCard(title: 'Offensive Stats', stats: offensiveStats),
-              const SizedBox(width: 8),
-              _StatsCard(title: 'Defensive Stats', stats: defensiveStats),
+              if (slot != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    isWorn ? 'Worn$inSet' : 'Change if worn$inSet',
+                    style: const TextStyle(color: Style.textColorSecondary),
+                  ),
+                ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _ItemInfoCard(item: item),
+                    const SizedBox(width: 8),
+                    _StatsCard(title: 'Offensive Stats', stats: offensiveStats),
+                    const SizedBox(width: 8),
+                    _StatsCard(title: 'Defensive Stats', stats: defensiveStats),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -120,12 +162,12 @@ class _StatsCard extends StatelessWidget {
   const _StatsCard({required this.title, required this.stats});
 
   final String title;
-  final List<(EquipmentStatModifier, int)> stats;
+  final List<_StatRow> stats;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 160,
+      width: 190,
       child: Card(
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -147,7 +189,7 @@ class _StatsCard extends StatelessWidget {
                   style: TextStyle(color: Style.textColorSecondary),
                 )
               else
-                for (final (modifier, value) in stats)
+                for (final row in stats)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
@@ -155,7 +197,7 @@ class _StatsCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            modifier.displayName,
+                            row.stat.displayName,
                             style: const TextStyle(
                               fontSize: 13,
                               color: Style.textColorSecondary,
@@ -163,9 +205,22 @@ class _StatsCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '$value',
+                          _format(row.stat, row.value),
                           style: const TextStyle(fontWeight: FontWeight.w500),
                         ),
+                        if (row.change case final change?) ...[
+                          const SizedBox(width: 4),
+                          Text(
+                            _formatChange(row.stat, change),
+                            key: ValueKey('stat-change-${row.stat.name}'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: _isBetter(row.stat, change)
+                                  ? Style.textColorSuccess
+                                  : Style.textColorError,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -176,3 +231,30 @@ class _StatsCard extends StatelessWidget {
     );
   }
 }
+
+String _seconds(int ms) {
+  final text = (ms / 1000).toStringAsFixed(2);
+  return '${text.replaceFirst(RegExp(r'\.?0+$'), '')}s';
+}
+
+/// An item's value for [stat]; attack speed reads as seconds.
+String _format(EquipmentStatModifier stat, int value) =>
+    stat == EquipmentStatModifier.equipmentAttackSpeed
+    ? _seconds(value)
+    : '$value';
+
+/// A signed change in [stat], e.g. "+3" or "-1.2s".
+String _formatChange(EquipmentStatModifier stat, int change) {
+  final sign = change > 0 ? '+' : '-';
+  final magnitude = change.abs();
+  return stat == EquipmentStatModifier.equipmentAttackSpeed
+      ? '$sign${_seconds(magnitude)}'
+      : '$sign$magnitude';
+}
+
+/// Whether [change] helps the player: more of every stat, except attack
+/// speed, where less time between attacks is better.
+bool _isBetter(EquipmentStatModifier stat, int change) =>
+    stat == EquipmentStatModifier.equipmentAttackSpeed
+    ? change < 0
+    : change > 0;

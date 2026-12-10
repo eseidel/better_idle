@@ -331,5 +331,76 @@ void main() {
         );
       });
     });
+
+    // Melvor: viewItemStats(item, compareToSet) in uiCallbacks.js.
+    group('statChangesIfEquipped', () {
+      const stab = EquipmentStatModifier.flatStabAttackBonus;
+      const slash = EquipmentStatModifier.flatSlashAttackBonus;
+      const meleeDefence = EquipmentStatModifier.flatMeleeDefenceBonus;
+      const speed = EquipmentStatModifier.equipmentAttackSpeed;
+
+      Equipment wearing(List<(String, EquipmentSlot)> gear) {
+        var equipment = const Equipment.empty();
+        for (final (name, slot) in gear) {
+          equipment = equipment.equipGear(testItems.byName(name), slot).$1;
+        }
+        return equipment;
+      }
+
+      test('into an empty slot adds the item stats', () {
+        final changes = const Equipment.empty().statChangesIfEquipped(
+          testItems.byName('Bronze Helmet'),
+          EquipmentSlot.helmet,
+        );
+        expect(changes[meleeDefence], 4);
+        expect(changes[EquipmentStatModifier.flatMagicAttackBonus], -6);
+        expect(changes.containsKey(speed), isFalse);
+      });
+
+      test('a swap shows the difference from the worn item', () {
+        final changes = wearing([('Bronze Helmet', EquipmentSlot.helmet)])
+            .statChangesIfEquipped(
+              testItems.byName('Iron Helmet'),
+              EquipmentSlot.helmet,
+            );
+        expect(changes, {
+          meleeDefence: 2,
+          EquipmentStatModifier.flatRangedDefenceBonus: 2,
+        });
+      });
+
+      test('an item already worn changes nothing', () {
+        final helmet = testItems.byName('Bronze Helmet');
+        final changes = wearing([
+          ('Bronze Helmet', EquipmentSlot.helmet),
+        ]).statChangesIfEquipped(helmet, EquipmentSlot.helmet);
+        expect(changes, isEmpty);
+      });
+
+      test('a two-handed weapon also takes off the shield', () {
+        final changes =
+            wearing([
+              ('Bronze Sword', EquipmentSlot.weapon),
+              ('Bronze Shield', EquipmentSlot.shield),
+            ]).statChangesIfEquipped(
+              testItems.byName('Bronze 2H Sword'),
+              EquipmentSlot.weapon,
+            );
+        // 2H stab -4 vs sword 9; the shield's melee defence 5 comes off.
+        expect(changes[stab], -13);
+        expect(changes[slash], 16);
+        expect(changes[meleeDefence], -5);
+        // 3600ms against the sword's 2400ms: slower.
+        expect(changes[speed], 1200);
+      });
+
+      test('attack speed compares against unarmed with no weapon', () {
+        final changes = const Equipment.empty().statChangesIfEquipped(
+          testItems.byName('Bronze Sword'),
+          EquipmentSlot.weapon,
+        );
+        expect(changes[speed], 2400 - unarmedAttackSpeed);
+      });
+    });
   });
 }
