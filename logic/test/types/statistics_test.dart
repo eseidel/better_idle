@@ -25,6 +25,71 @@ void main() {
       expect(loaded.monsterKills, statistics.monsterKills);
     });
 
+    test('round-trips skill and general counters through JSON', () {
+      final tally = StatisticsTally()
+        ..addSkill(Skill.cooking, SkillStat.failures, 3)
+        ..addSkill(Skill.cooking, SkillStat.actions, 10)
+        ..addGeneral(GeneralStat.deaths, 2)
+        ..recordKilledBy(cow);
+      final statistics = const Statistics.empty().adding(tally);
+      final loaded = Statistics.fromJson(statistics.toJson());
+      expect(loaded.skillStat(Skill.cooking, SkillStat.failures), 3);
+      expect(loaded.skillStat(Skill.cooking, SkillStat.actions), 10);
+      expect(loaded.generalStat(GeneralStat.deaths), 2);
+      expect(loaded.killedByCount(cow), 1);
+    });
+
+    test('fromJson skips unknown skills and counters', () {
+      final loaded = Statistics.fromJson(const {
+        'general': {'deaths': 1, 'notAStat': 5},
+        'skills': {
+          'melvorD:Cooking': {'actions': 2, 'notAStat': 5},
+          'melvorAoD:Cartography': {'actions': 4},
+        },
+      });
+      expect(loaded.generalStat(GeneralStat.deaths), 1);
+      expect(loaded.general.length, 1);
+      expect(loaded.skillStat(Skill.cooking, SkillStat.actions), 2);
+      expect(loaded.skills.keys, [Skill.cooking]);
+    });
+
+    test('adding sums onto existing counters', () {
+      final first = const Statistics.empty()
+          .addingGeneral(GeneralStat.gpEarned, 10)
+          .adding(
+            StatisticsTally()..addSkill(Skill.mining, SkillStat.actions, 1),
+          );
+      final second = first.adding(
+        StatisticsTally()
+          ..addGeneral(GeneralStat.gpEarned, 5)
+          ..addSkill(Skill.mining, SkillStat.actions, 2)
+          ..recordMonsterKill(chicken),
+      );
+      expect(second.generalStat(GeneralStat.gpEarned), 15);
+      expect(second.skillStat(Skill.mining, SkillStat.actions), 3);
+      expect(second.totalMonsterKills, 1);
+      // The original is unchanged.
+      expect(first.skillStat(Skill.mining, SkillStat.actions), 1);
+    });
+
+    test('an empty tally returns the same statistics', () {
+      const statistics = Statistics.empty();
+      expect(identical(statistics.adding(StatisticsTally()), statistics), true);
+    });
+
+    test('tally clear resets every counter', () {
+      final tally = StatisticsTally()
+        ..addGeneral(GeneralStat.deaths, 1)
+        ..addSkill(Skill.mining, SkillStat.actions, 1)
+        ..recordMonsterKill(chicken)
+        ..recordKilledBy(cow);
+      expect(tally.isEmpty, false);
+      tally
+        ..clear()
+        ..addGeneral(GeneralStat.deaths, 0);
+      expect(tally.isEmpty, true);
+    });
+
     test('maybeFromJson returns null for null', () {
       expect(Statistics.maybeFromJson(null), isNull);
     });

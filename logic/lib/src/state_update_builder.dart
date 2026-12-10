@@ -13,6 +13,10 @@ class StateUpdateBuilder {
   Tick? _stoppedAtTick;
   DeathPenaltyResult? _lastDeathPenalty;
 
+  /// Statistics recorded during this batch, folded into the state once in
+  /// [build] so the tick loop never copies the statistics maps.
+  final StatisticsTally _stats = StatisticsTally();
+
   /// Cached total mastery levels per skill, lazily populated and
   /// incrementally updated when mastery XP changes.
   final Map<Skill, int> _totalMasteryLevelCache = {};
@@ -66,6 +70,10 @@ class StateUpdateBuilder {
   }
 
   Registries get registries => _state.registries;
+
+  /// Lifetime statistics recorded during this batch. [state]'s
+  /// `statistics` does not include them until [build].
+  StatisticsTally get stats => _stats;
 
   GlobalState get state => _state;
 
@@ -325,9 +333,7 @@ class StateUpdateBuilder {
   /// progress and the welcome back dialog.
   void trackMonsterKill(MelvorId monsterId) {
     // Lifetime kill count (monster log, statistics).
-    _state = _state.copyWith(
-      statistics: _state.statistics.recordingMonsterKill(monsterId),
-    );
+    _stats.recordMonsterKill(monsterId);
 
     // Track for welcome back dialog
     _changes = _changes.recordingMonsterKill(monsterId);
@@ -386,6 +392,8 @@ class StateUpdateBuilder {
   }
 
   void addActionTicks(ActionId actionId, Tick ticks) {
+    final skill = Skill.maybeFromId(actionId.skillId);
+    if (skill != null) _stats.addSkill(skill, SkillStat.ticksSpent, ticks);
     final oldState = _state.actionState(actionId);
     final newState = oldState.copyWith(
       cumulativeTicks: oldState.cumulativeTicks + ticks,
@@ -426,6 +434,9 @@ class StateUpdateBuilder {
   }
 
   void addCurrency(Currency currency, int amount) {
+    if (currency == Currency.gp && amount > 0) {
+      _stats.addGeneral(GeneralStat.gpEarned, amount);
+    }
     _state = _state.addCurrency(currency, amount);
     _changes = _changes.addingCurrency(currency, amount);
   }
@@ -504,6 +515,7 @@ class StateUpdateBuilder {
   /// [killedBy] ends the game. Otherwise the normal death penalty applies.
   /// Either way the player is back at full health.
   void killPlayer(Random random, {required String killedBy}) {
+    _stats.addGeneral(GeneralStat.deaths, 1);
     if (_state.gameMode.isPermadeath) {
       _state = _state.copyWith(gravestone: Gravestone(killedBy: killedBy));
       _changes = _changes.recordingDeath();
@@ -684,6 +696,10 @@ class StateUpdateBuilder {
 
         _state = _state.copyWith(equipment: newEquipment);
       }
+
+      _stats
+        ..addGeneral(GeneralStat.foodEaten, 1)
+        ..addGeneral(GeneralStat.hpFromFood, effectiveHeal);
 
       // Apply the heal (whether food was consumed or preserved)
       _state = _state.copyWith(health: _state.health.heal(effectiveHeal));
@@ -1072,7 +1088,14 @@ class StateUpdateBuilder {
     }
   }
 
-  GlobalState build() => _state;
+  /// Returns the updated state, with this batch's statistics folded in.
+  GlobalState build() {
+    if (!_stats.isEmpty) {
+      _state = _state.copyWith(statistics: _state.statistics.adding(_stats));
+      _stats.clear();
+    }
+    return _state;
+  }
 
   Changes get changes => _changes;
 

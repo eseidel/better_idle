@@ -1,0 +1,213 @@
+import 'dart:math';
+
+import 'package:logic/logic.dart';
+import 'package:test/test.dart';
+
+import 'test_helper.dart';
+import 'test_modifiers.dart';
+
+/// Runs [ticks] of the state's active action and returns the built state.
+GlobalState _run(GlobalState state, int ticks, {int seed = 0}) {
+  final builder = StateUpdateBuilder(state);
+  consumeTicks(builder, ticks, random: Random(seed));
+  return builder.build();
+}
+
+void main() {
+  setUpAll(loadTestRegistries);
+
+  group('statistics recorded by the tick loop', () {
+    test('counts skill actions, time and items gained', () {
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      var state = GlobalState.empty(
+        testRegistries,
+      ).startAction(tree, random: Random(0));
+      // Five 3s completions.
+      state = _run(state, 150);
+
+      final stats = state.statistics;
+      expect(stats.skillStat(Skill.woodcutting, SkillStat.actions), 5);
+      expect(stats.skillStat(Skill.woodcutting, SkillStat.ticksSpent), 150);
+      final logs = testRegistries.items.byName('Normal Logs');
+      expect(
+        stats.skillStat(Skill.woodcutting, SkillStat.itemsGained),
+        state.inventory.countOfItem(logs),
+      );
+      expect(stats.hasSkillStats(Skill.fishing), isFalse);
+    });
+
+    test('folds the batch in only when the builder builds', () {
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final state = GlobalState.empty(
+        testRegistries,
+      ).startAction(tree, random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 30, random: Random(0));
+      expect(builder.state.statistics.hasSkillStats(Skill.woodcutting), false);
+      final built = builder.build();
+      expect(
+        built.statistics.skillStat(Skill.woodcutting, SkillStat.actions),
+        1,
+      );
+      // Building again does not count the batch twice.
+      expect(
+        builder.build().statistics.skillStat(
+          Skill.woodcutting,
+          SkillStat.actions,
+        ),
+        1,
+      );
+    });
+
+    test('accumulates across batches', () {
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      var state = GlobalState.empty(
+        testRegistries,
+      ).startAction(tree, random: Random(0));
+      state = _run(state, 30);
+      state = _run(state, 30, seed: 1);
+      expect(
+        state.statistics.skillStat(Skill.woodcutting, SkillStat.actions),
+        2,
+      );
+    });
+
+    test('cooking counts burnt food as failures and inputs as used', () {
+      final shrimp = testRegistries.cookingAction('Shrimp');
+      final raw = testRegistries.items.byName('Raw Shrimp');
+      var state = GlobalState.test(
+        testRegistries,
+        inventory: Inventory.fromItems(testRegistries.items, [
+          ItemStack(raw, count: 100),
+        ]),
+      ).startAction(shrimp, random: Random(0));
+      state = _run(state, 20 * ticksFromDuration(shrimp.meanDuration));
+
+      final stats = state.statistics;
+      final actions = stats.skillStat(Skill.cooking, SkillStat.actions);
+      final failures = stats.skillStat(Skill.cooking, SkillStat.failures);
+      expect(actions, greaterThan(0));
+      // At mastery 1 the success rate is 70%, so 20 cooks burn some.
+      expect(failures, greaterThan(0));
+      expect(stats.skillStat(Skill.cooking, SkillStat.itemsUsed), actions);
+      expect(
+        stats.skillStat(Skill.cooking, SkillStat.itemsGained),
+        actions - failures,
+      );
+    });
+
+    test('thieving counts GP stolen and failed pickpockets', () {
+      final man = testRegistries.thievingAction('Man');
+      var state = GlobalState.empty(
+        testRegistries,
+      ).startAction(man, random: Random(0));
+      state = _run(state, 2000);
+
+      final stats = state.statistics;
+      final stolen = stats.skillStat(Skill.thieving, SkillStat.gpEarned);
+      expect(stolen, greaterThan(0));
+      expect(
+        stats.skillStat(Skill.thieving, SkillStat.failures),
+        greaterThan(0),
+      );
+      expect(stats.generalStat(GeneralStat.gpEarned), state.gp);
+    });
+
+    test('combat counts damage, hits and time fighting', () {
+      final plant = testRegistries.combatAction('Plant');
+      var state = GlobalState.empty(
+        testRegistries,
+      ).startAction(plant, random: Random(0));
+      state = _run(state, 600);
+
+      final stats = state.statistics;
+      expect(stats.generalStat(GeneralStat.damageDealt), greaterThan(0));
+      expect(
+        stats.generalStat(GeneralStat.attacksHit) +
+            stats.generalStat(GeneralStat.attacksMissed),
+        greaterThan(0),
+      );
+      // Respawn waits are not time spent fighting.
+      expect(
+        stats.skillStat(Skill.combat, SkillStat.ticksSpent),
+        allOf(greaterThan(0), lessThanOrEqualTo(600)),
+      );
+      expect(stats.totalMonsterKills, stats.monsterKillCount(plant.id.localId));
+    });
+
+    test('auto-eat counts food eaten and HP healed', () {
+      final shrimp = testRegistries.items.byName('Shrimp');
+      final state = GlobalState.test(
+        testRegistries,
+        health: const HealthState(lostHp: 9),
+        equipment: Equipment(
+          foodSlots: [ItemStack(shrimp, count: 5), null, null],
+          selectedFoodSlot: 0,
+        ),
+      );
+      final builder = StateUpdateBuilder(state)
+        ..tryAutoEat(
+          const TestModifiers({
+            'autoEatThreshold': 50,
+            'autoEatEfficiency': 100,
+            'autoEatHPLimit': 100,
+          }),
+        );
+      final stats = builder.build().statistics;
+      expect(stats.generalStat(GeneralStat.foodEaten), 1);
+      expect(stats.generalStat(GeneralStat.hpFromFood), shrimp.healsFor);
+    });
+
+    test('dying counts deaths', () {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries))
+        ..killPlayer(Random(0), killedBy: 'Plant')
+        ..stats.recordKilledBy(const MelvorId('melvorD:Plant'));
+      final stats = builder.build().statistics;
+      expect(stats.generalStat(GeneralStat.deaths), 1);
+      expect(stats.killedByCount(const MelvorId('melvorD:Plant')), 1);
+    });
+  });
+
+  group('statistics recorded by player actions', () {
+    test('selling counts items sold and GP from sales', () {
+      final logs = testRegistries.items.byName('Normal Logs');
+      final state = GlobalState.test(
+        testRegistries,
+        inventory: Inventory.fromItems(testRegistries.items, [
+          ItemStack(logs, count: 5),
+        ]),
+      ).sellItem(ItemStack(logs, count: 5));
+      final stats = state.statistics;
+      expect(stats.generalStat(GeneralStat.itemsSold), 5);
+      expect(stats.generalStat(GeneralStat.gpFromSales), state.gp);
+      expect(stats.generalStat(GeneralStat.gpEarned), state.gp);
+    });
+
+    test('shop purchases count purchases and GP spent', () {
+      final state = GlobalState.test(
+        testRegistries,
+        gp: 1000000,
+      ).purchaseShopItem(const MelvorId('melvorD:Extra_Bank_Slot'));
+      final stats = state.statistics;
+      expect(stats.generalStat(GeneralStat.shopPurchases), 1);
+      expect(stats.generalStat(GeneralStat.gpSpentInShop), 1000000 - state.gp);
+    });
+
+    test('eating food counts food eaten', () {
+      final shrimp = testRegistries.items.byName('Shrimp');
+      final state = GlobalState.test(
+        testRegistries,
+        health: const HealthState(lostHp: 9),
+        equipment: Equipment(
+          foodSlots: [ItemStack(shrimp, count: 5), null, null],
+          selectedFoodSlot: 0,
+        ),
+      ).eatSelectedFood()!;
+      expect(state.statistics.generalStat(GeneralStat.foodEaten), 1);
+      expect(
+        state.statistics.generalStat(GeneralStat.hpFromFood),
+        shrimp.healsFor,
+      );
+    });
+  });
+}

@@ -80,7 +80,7 @@ void main() {
         ..trackMonsterKill(chicken)
         ..trackMonsterKill(cow);
 
-      final statistics = builder.state.statistics;
+      final statistics = builder.build().statistics;
       expect(statistics.monsterKillCount(chicken), 2);
       expect(statistics.monsterKillCount(cow), 1);
       expect(statistics.monsterKillCount(const MelvorId('melvorD:Golbin')), 0);
