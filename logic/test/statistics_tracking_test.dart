@@ -202,6 +202,72 @@ void main() {
       expect(died.build().statistics.monsterStat(id, MonsterStat.ranAway), 0);
     });
 
+    test('passive cooking counts passive cooks and passive time', () {
+      final shrimp = testRegistries.cookingAction('Shrimp');
+      final furnace = testRegistries.cooking.actions.firstWhere(
+        (a) => a.isInCategory('Furnace'),
+      );
+      final furnaceInput = testRegistries.items.byId(
+        furnace.recipe.inputs.keys.first,
+      );
+      final empty = GlobalState.empty(testRegistries);
+      var state = empty
+          .copyWith(
+            cooking: empty.cooking
+                .withAreaState(
+                  CookingArea.fire,
+                  CookingAreaState(recipeId: shrimp.id),
+                )
+                .withAreaState(
+                  CookingArea.furnace,
+                  CookingAreaState(recipeId: furnace.id),
+                ),
+            inventory: empty.inventory
+                .adding(
+                  ItemStack(
+                    testRegistries.items.byName('Raw Shrimp'),
+                    count: 1000,
+                  ),
+                )
+                .adding(ItemStack(furnaceInput, count: 1000)),
+          )
+          .startAction(shrimp, random: Random(0));
+      // Long enough for a few passive furnace cooks.
+      final ticks = 4 * state.passiveCookingTicks(furnace);
+      state = _run(state, ticks);
+
+      final stats = state.statistics;
+      expect(
+        stats.skillStat(Skill.cooking, SkillStat.passiveActions),
+        greaterThanOrEqualTo(3),
+      );
+      expect(stats.skillStat(Skill.cooking, SkillStat.passiveTicks), ticks);
+      // Passive time is kept apart from the active cooking time.
+      expect(stats.skillStat(Skill.cooking, SkillStat.ticksSpent), ticks);
+    });
+
+    test('a bonfire counts as lit and its burning time as passive', () {
+      final logs =
+          testRegistries.firemakingAction('Burn Normal Logs')
+              as FiremakingAction;
+      final logItem = testRegistries.items.byName('Normal Logs');
+      var state = GlobalState.test(
+        testRegistries,
+        inventory: Inventory.fromItems(testRegistries.items, [
+          ItemStack(logItem, count: 100),
+        ]),
+      ).startBonfire(logs, Random(0)).startAction(logs, random: Random(0));
+      final bonfireTicks = state.bonfire.ticksRemaining;
+      state = _run(state, 50);
+
+      final stats = state.statistics;
+      expect(stats.skillStat(Skill.firemaking, SkillStat.passiveActions), 1);
+      expect(
+        stats.skillStat(Skill.firemaking, SkillStat.passiveTicks),
+        bonfireTicks < 50 ? bonfireTicks : 50,
+      );
+    });
+
     test('auto-eat counts food eaten and HP healed', () {
       final shrimp = testRegistries.items.byName('Shrimp');
       final state = GlobalState.test(
@@ -349,6 +415,24 @@ void main() {
       final stats = state.statistics;
       expect(stats.generalStat(GeneralStat.shopPurchases), 1);
       expect(stats.generalStat(GeneralStat.gpSpentInShop), 1000000 - state.gp);
+    });
+
+    test('GP spent counts every GP payment, in the shop or not', () {
+      var state = GlobalState.test(
+        testRegistries,
+        gp: 1000000,
+      ).purchaseShopItem(const MelvorId('melvorD:Extra_Bank_Slot'));
+      final inShop = 1000000 - state.gp;
+      // Outside the shop: any GP paid through addCurrency.
+      state = state.addCurrency(Currency.gp, -500);
+      final stats = state.statistics;
+      expect(stats.generalStat(GeneralStat.gpSpentInShop), inShop);
+      expect(stats.generalStat(GeneralStat.gpSpent), inShop + 500);
+      // Gaining GP is not spending it, nor is spending other currencies.
+      final gained = state
+          .addCurrency(Currency.gp, 100)
+          .addCurrency(Currency.slayerCoins, -5);
+      expect(gained.statistics.generalStat(GeneralStat.gpSpent), inShop + 500);
     });
 
     test('eating food counts food eaten', () {

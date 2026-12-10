@@ -616,6 +616,11 @@ void _applyBackgroundTicks(
     final action = builder.registries.actionById(activeActionId);
     if (action is FiremakingAction) {
       final bonfire = builder.state.bonfire;
+      builder.stats.addSkill(
+        Skill.firemaking,
+        SkillStat.passiveTicks,
+        min(ticks, bonfire.ticksRemaining),
+      );
       final newBonfire = bonfire.consumeTicks(ticks);
       builder.setBonfire(newBonfire);
 
@@ -738,6 +743,7 @@ void _applyPassiveCookingTicks(
     if (!builder.state.canStartAction(action)) continue;
 
     final recipeDuration = builder.state.passiveCookingTicks(action);
+    builder.stats.addSkill(Skill.cooking, SkillStat.passiveTicks, ticks);
 
     // Loop to handle multiple completions, carrying excess ticks over.
     var ticksLeft = ticks;
@@ -1446,11 +1452,8 @@ bool completeCookingAction(
     final product = registries.items.byId(action.productId);
     builder
       ..addInventory(ItemStack(product, count: action.baseQuantity))
-      ..stats.addSkill(
-        action.skill,
-        SkillStat.itemsGained,
-        action.baseQuantity,
-      );
+      ..stats.addSkill(action.skill, SkillStat.itemsGained, action.baseQuantity)
+      ..stats.addSkill(action.skill, SkillStat.passiveActions, 1);
     return true;
   }
 

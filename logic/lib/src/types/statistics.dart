@@ -39,6 +39,15 @@ enum SkillStat {
   /// Rock HP those veins held (Melvor `MiningStats.Total*GemNodeHPFound`,
   /// `AstrologyStats.TotalMeteoriteHP`).
   veinHpFound,
+
+  /// Actions done passively: passive cooks (Melvor
+  /// `CookingsStats.PassiveCooks`) and bonfires lit
+  /// (`FiremakingStats.BonfiresLit`).
+  passiveActions,
+
+  /// Ticks the skill ran passively, which [ticksSpent] leaves out: each
+  /// passive cooking area's cooking time and the time a bonfire burned.
+  passiveTicks,
 }
 
 /// A lifetime counter that is not tied to one skill.
@@ -48,6 +57,10 @@ enum GeneralStat {
 
   /// GP spent in the shop (Melvor `ShopStats.GPSpent`).
   gpSpentInShop,
+
+  /// All GP spent, in the shop and everywhere else: upgrades, Township,
+  /// costs paid by skills (Melvor `CurrencyStats.TotalSpent` for GP).
+  gpSpent,
 
   /// Shop purchases made (Melvor `ShopStats.PurchasesMade`).
   shopPurchases,
