@@ -188,6 +188,7 @@ class MelvorData {
     _cartography = parseCartography(
       skillDataById['melvorAoD:Cartography'],
       items: _items,
+      digSites: _archaeology.digSites,
     );
 
     // Spells come before monsters, whose magic max hit is their spell's.
@@ -2030,14 +2031,16 @@ PetRegistry parsePets(List<Map<String, dynamic>> dataFiles) {
   return PetRegistry(pets, skillPetIds: skillPetIds);
 }
 
-/// Parses Archaeology's dig sites, tools and museum rewards.
-/// Parses Cartography's paper recipes from every package that adds some.
+/// Parses Cartography's paper recipes from every package that adds some,
+/// with a map upgrade action for each of [digSites].
 CartographyRegistry parseCartography(
   List<SkillDataEntry>? entries, {
   required ItemRegistry items,
+  required List<DigSite> digSites,
 }) {
   if (entries == null) return const CartographyRegistry.empty();
   return CartographyRegistry(
+    digSites: digSites,
     paperRecipes: [
       for (final entry in entries)
         for (final json
@@ -2052,6 +2055,7 @@ CartographyRegistry parseCartography(
   );
 }
 
+/// Parses Archaeology's dig sites, tools and museum rewards.
 ArchaeologyRegistry parseArchaeology(
   List<SkillDataEntry>? entries, {
   required ItemRegistry items,

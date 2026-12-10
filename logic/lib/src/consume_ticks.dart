@@ -1523,6 +1523,11 @@ ForegroundResult _completeSkillAction(
   return switch (action) {
     ThievingAction() => _completeThievingForeground(builder, action, random),
     DigSite() => _completeExcavationForeground(builder, action, random),
+    MapUpgradeAction() => _completeMapUpgradeForeground(
+      builder,
+      action,
+      random,
+    ),
     CookingAction() => _completeCookingForeground(builder, action, random),
     _ => _completeGenericSkillAction(builder, action, random),
   };
@@ -1550,6 +1555,51 @@ ForegroundResult _completeThievingForeground(
     return ForegroundResult.continued;
   }
   return _restartOrStop(builder, action, true, random);
+}
+
+/// Handles a Cartography map upgrade: paid, preserved and rewarded like any
+/// action (its cost is the map's tier's, see `effectiveInputs`), then the
+/// map gains an upgrade action. It stops when no map is left to improve.
+ForegroundResult _completeMapUpgradeForeground(
+  StateUpdateBuilder builder,
+  MapUpgradeAction action,
+  Random random,
+) {
+  final canRepeat = completeAction(builder, action, random: random);
+  completeMapUpgrade(builder, action, random);
+  return _restartOrStop(builder, action, canRepeat, random);
+}
+
+/// Adds one upgrade action to the map [action] upgrades
+/// (`DigSiteMap.addUpgradeAction`). A map reaching its best tier hands the
+/// upgrades to the site's first map that can still improve
+/// (`Cartography.mapUpgradeAction`).
+void completeMapUpgrade(
+  StateUpdateBuilder builder,
+  MapUpgradeAction action,
+  Random random,
+) {
+  final site = action.site;
+  final siteId = site.id.localId;
+  final siteState = builder.state.archaeology.digSite(siteId);
+  final index = siteState.effectiveUpgradeMapIndex!;
+  final modifiers = builder.state.createActionModifierProvider(
+    action,
+    conditionContext: ConditionContext.empty,
+    consumesOnType: null,
+  );
+  final upgraded = siteState.maps[index].upgraded(
+    random,
+    chargeBonusPercent: modifiers.mapUpgradeActions,
+  );
+  var updated = siteState.replacingMap(index, upgraded);
+  if (upgraded.atMaxTier) {
+    final next = updated.maps.indexWhere((map) => !map.atMaxTier);
+    if (next != -1) updated = updated.selectingUpgradeMap(next);
+  }
+  builder.setArchaeology(
+    builder.state.archaeology.withDigSite(siteId, updated),
+  );
 }
 
 /// Handles an Archaeology excavation, which spends a map charge and may

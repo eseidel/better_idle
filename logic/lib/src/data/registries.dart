@@ -160,7 +160,7 @@ class Registries {
         ...actions,
         ...?farming?.crops,
         ...?archaeology?.digSites,
-        ...?cartography?.paperRecipes,
+        ...?cartography?.actions,
       ],
       archaeology: archaeology,
       cartography: cartography,
@@ -396,7 +396,7 @@ class Registries {
         ...astrology.actions,
         ...altMagic.actions,
         ...archaeology.digSites,
-        ...cartography.paperRecipes,
+        ...cartography.actions,
         ...combat.monsters,
       ];
 

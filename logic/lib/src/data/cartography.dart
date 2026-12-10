@@ -68,14 +68,60 @@ class PaperRecipe extends SkillAction {
   final int baseQuantity;
 }
 
+/// How long one map upgrade action takes
+/// (`Cartography.BASE_MAP_UPGRADE_INTERVAL`).
+const mapUpgradeDuration = Duration(seconds: 5);
+
+/// Upgrading one of [site]'s maps (`Cartography.mapUpgradeAction`): each
+/// action costs the map's current tier's [DigSite.mapUpgradeCosts] and moves
+/// it toward its next tier (see `DigSiteMap.upgraded`).
+///
+/// Its local id is the dig site's, as in Melvor, where the dig site itself is
+/// Cartography's action, so per-site modifiers reach it. Which map is upgraded
+/// is the site's `DigSiteState.upgradeMap`.
+@immutable
+class MapUpgradeAction extends SkillAction {
+  MapUpgradeAction(this.site)
+    : super(
+        id: ActionId(Skill.cartography.id, site.id.localId),
+        name: site.name,
+        skill: Skill.cartography,
+        duration: mapUpgradeDuration,
+        xp: site.unlockLevel * 2, // getMapUpgradeBaseXP
+        unlockLevel: 1,
+      );
+
+  /// The dig site whose maps this upgrades.
+  final DigSite site;
+}
+
 /// Cartography's data.
 // TODO(eseidel): Add world maps, points of interest and travel (#295).
 @immutable
 class CartographyRegistry {
-  const CartographyRegistry({required this.paperRecipes});
+  CartographyRegistry({
+    required this.paperRecipes,
+    Iterable<DigSite> digSites = const [],
+  }) : mapUpgrades = [for (final site in digSites) MapUpgradeAction(site)];
 
-  const CartographyRegistry.empty() : paperRecipes = const [];
+  const CartographyRegistry.empty()
+    : paperRecipes = const [],
+      mapUpgrades = const [];
 
   /// Paper recipes in data order.
   final List<PaperRecipe> paperRecipes;
+
+  /// One map upgrade action per dig site, in dig site order.
+  final List<MapUpgradeAction> mapUpgrades;
+
+  /// The action upgrading maps of the dig site with local id [siteId].
+  MapUpgradeAction? mapUpgradeFor(MelvorId siteId) {
+    for (final action in mapUpgrades) {
+      if (action.site.id.localId == siteId) return action;
+    }
+    return null;
+  }
+
+  /// Every Cartography action.
+  List<SkillAction> get actions => [...paperRecipes, ...mapUpgrades];
 }
