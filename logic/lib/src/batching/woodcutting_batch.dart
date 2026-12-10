@@ -17,6 +17,11 @@ const minBatchCompletions = 16;
 /// a new one cannot be missed silently.
 const zeroOnlyWoodcuttingModifiers = {
   'skillPreservationChance',
+  'woodcuttingAXPAddedAsFiremakingAXP',
+  'additionalRandomAbyssalGemChance',
+  'additionalRandomAbyssalGemChancePerInterval',
+  'additionalRandomFragmentChance',
+  'additionalRandomFiremakingOilChance',
   'flatBasePrimaryProductQuantityChance',
   'basePrimaryProductQuantity',
   'additionalRandomGemChance',
@@ -56,6 +61,8 @@ const batchedWoodcuttingModifiers = {
   'summoningChargePreservationChanceBypass',
   'potionChargePreservationChance',
   'woodcuttingXPAddedAsFiremakingXP',
+  // Steps while it pays (checked in the logs' sale currency).
+  'currencyGainBasedOnProduct',
   'woodcuttingArrowShaftChance',
   'allowSignetDrops',
   'skillPetLocationChance',
@@ -204,6 +211,14 @@ class _WoodcuttingPlan {
       }
     }
     if (_namedItemsNonZero(builder, action, modifiers)) return null;
+    if (productBasedCurrency(
+          modifiers,
+          action,
+          builder.registries.items.byId(action.productId),
+        ) !=
+        null) {
+      return null;
+    }
 
     // The odds, read as rollAndCollectDrops does.
     var doubling = action.doublingChance(modifiers);
