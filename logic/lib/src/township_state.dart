@@ -631,6 +631,31 @@ class TownshipState {
     return deity.buildingCostModifier(worshipPercent);
   }
 
+  /// The total of modifier [name] that the town's buildings provide, such
+  /// as the Town Hall's `townshipTaxPerCitizen`. Only unscoped entries count.
+  ///
+  /// See [TownshipBuilding.modifierScale] for how copies and efficiency
+  /// scale each building's modifiers.
+  double buildingModifier(String name) {
+    var total = 0.0;
+    for (final building in registry.buildings) {
+      final modifier = building.modifiers.byName(name);
+      if (modifier == null) continue;
+      final scale = TownshipBuilding.modifierScale(
+        biomes.values.map((biome) {
+          final state = biome.buildingState(building.id);
+          return (count: state.count, efficiency: state.efficiency);
+        }),
+      );
+      for (final entry in modifier.entries) {
+        if (entry.scope != null) continue;
+        final value = entry.value;
+        total += value * (value >= 0 ? scale.positive : scale.negative);
+      }
+    }
+    return total;
+  }
+
   // ---------------------------------------------------------------------------
   // Building Cost Methods
   // ---------------------------------------------------------------------------
