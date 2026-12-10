@@ -69,6 +69,29 @@ enum GeneralStat {
 
   /// Hitpoints restored by food (Melvor `CombatStats.HPFromFood`).
   hpFromFood,
+
+  /// Slayer Coins earned (Melvor `SlayerCoins` currency stats).
+  slayerCoinsEarned,
+
+  /// Monsters killed while they were the slayer task
+  /// (Melvor `SlayerStats.MonstersKilledOnTask`).
+  slayerTaskKills,
+
+  /// Prayer points gained, from bones and combat
+  /// (Melvor `PrayerStats.PrayerPointsEarned`).
+  prayerPointsEarned,
+
+  /// Prayer points paid for active prayers
+  /// (Melvor `PrayerStats.PrayerPointsSpent`).
+  prayerPointsSpent,
+
+  /// Summoning tablet charges spent by familiars
+  /// (Melvor `SummoningStats.TabletsUsed`).
+  summoningTabletsUsed,
+
+  /// Agility courses run from first obstacle to last
+  /// (Melvor `AgilityStats.CoursesCompleted`).
+  agilityCoursesCompleted,
 }
 
 /// A lifetime Golbin Raid counter (Melvor `RaidStats`, statistics.js).

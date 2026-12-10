@@ -2765,6 +2765,7 @@ int _adjustedCombatCurrency(
 
     // Track kill count and handle task completion.
     if (isOnSlayerTask) {
+      builder.stats.addGeneral(GeneralStat.slayerTaskKills, 1);
       final updatedTask = slayerTask.recordKill();
 
       if (updatedTask.isComplete) {
@@ -3137,6 +3138,10 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
     // Advance to next obstacle
     final nextIndex =
         (activity.currentObstacleIndex + 1) % activity.obstacleCount;
+    builder.stats.addSkill(Skill.agility, SkillStat.actions, 1);
+    if (nextIndex == 0) {
+      builder.stats.addGeneral(GeneralStat.agilityCoursesCompleted, 1);
+    }
     final nextObstacleId = activity.obstacleIds[nextIndex];
     final nextObstacle = builder.registries.agility.byId(
       nextObstacleId.localId,

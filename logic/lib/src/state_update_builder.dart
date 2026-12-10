@@ -569,8 +569,12 @@ class StateUpdateBuilder {
   }
 
   void addCurrency(Currency currency, int amount) {
-    if (currency == Currency.gp && amount > 0) {
-      _stats.addGeneral(GeneralStat.gpEarned, amount);
+    if (amount > 0) {
+      if (currency == Currency.gp) {
+        _stats.addGeneral(GeneralStat.gpEarned, amount);
+      } else if (currency == Currency.slayerCoins) {
+        _stats.addGeneral(GeneralStat.slayerCoinsEarned, amount);
+      }
     }
     _currencies[currency] = (_state.currencies[currency] ?? 0) + amount;
     _changes.addingCurrency(currency, amount);
@@ -612,6 +616,7 @@ class StateUpdateBuilder {
 
   void addPrayerPoints(int amount) {
     if (amount == 0) return;
+    if (amount > 0) _stats.addGeneral(GeneralStat.prayerPointsEarned, amount);
     _state = _state.copyWith(prayer: _state.prayer.addPoints(amount));
   }
 
@@ -632,6 +637,10 @@ class StateUpdateBuilder {
       random: random,
     );
     if (!identical(drained, prayer)) {
+      _stats.addGeneral(
+        GeneralStat.prayerPointsSpent,
+        prayer.points - drained.points,
+      );
       _state = _state.copyWith(prayer: drained);
     }
     // Player.consumePrayerPoints fires PrayerPointConsumption when it pays.
@@ -1204,6 +1213,7 @@ class StateUpdateBuilder {
 
       if (!chargesPreserved) {
         equipment = equipment.consumeSummonCharges(slot, charges);
+        _stats.addGeneral(GeneralStat.summoningTabletsUsed, charges);
       }
     }
 

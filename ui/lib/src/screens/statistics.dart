@@ -151,6 +151,23 @@ List<StatLine> _raidLines(GlobalState state) {
   ];
 }
 
+/// General counters that belong on [skill]'s page.
+List<(String, GeneralStat)> _skillGeneralStats(Skill skill) => switch (skill) {
+  Skill.slayer => const [
+    ('Slayer Coins earned', GeneralStat.slayerCoinsEarned),
+    ('Monsters killed on task', GeneralStat.slayerTaskKills),
+  ],
+  Skill.prayer => const [
+    ('Prayer points earned', GeneralStat.prayerPointsEarned),
+    ('Prayer points spent', GeneralStat.prayerPointsSpent),
+  ],
+  Skill.summoning => const [('Tablets used', GeneralStat.summoningTabletsUsed)],
+  Skill.agility => const [
+    ('Courses completed', GeneralStat.agilityCoursesCompleted),
+  ],
+  _ => const [],
+};
+
 /// What a failed action is called in [skill], or null if it can't fail.
 String? _failureLabel(Skill skill) => switch (skill) {
   Skill.cooking => 'Food burnt',
@@ -178,6 +195,8 @@ List<StatLine> _skillLines(GlobalState state, Skill skill) {
       StatLine(failureLabel, _count(stat(SkillStat.failures))),
     if (skill == Skill.thieving || stat(SkillStat.gpEarned) > 0)
       StatLine(gpLabel, _count(stat(SkillStat.gpEarned))),
+    for (final (label, general) in _skillGeneralStats(skill))
+      StatLine(label, _count(stats.generalStat(general))),
   ];
 }
 

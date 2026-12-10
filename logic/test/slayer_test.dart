@@ -262,6 +262,12 @@ void main() {
 
       // Should have incremented task completion count at least once.
       expect(state.slayerTaskCompletions[category.id], greaterThanOrEqualTo(1));
+      final stats = state.statistics;
+      expect(
+        stats.generalStat(GeneralStat.slayerTaskKills),
+        greaterThanOrEqualTo(testKills),
+      );
+      expect(stats.generalStat(GeneralStat.slayerCoinsEarned), greaterThan(0));
 
       // Auto-roll should NOT charge the roll cost.
       for (final cost in category.rollCost.costs) {

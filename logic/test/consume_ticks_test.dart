@@ -2963,6 +2963,10 @@ void main() {
 
       // Should have gained XP for 3 completions
       expect(state.skillState(Skill.agility).xp, obstacle.xp * 3);
+      // A one-obstacle course completes on every obstacle.
+      final stats = state.statistics;
+      expect(stats.skillStat(Skill.agility, SkillStat.actions), 3);
+      expect(stats.generalStat(GeneralStat.agilityCoursesCompleted), 3);
     });
 
     test('startAgilityCourse returns null when no obstacles built', () {
