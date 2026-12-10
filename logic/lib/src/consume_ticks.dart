@@ -1104,6 +1104,7 @@ bool rollAndCollectDrops(
   final tokenStack = rollMasteryToken(
     registries,
     action.skill,
+    realm: action.placement.realm,
     unlockedActions: builder.unlockedActionsCount(action.skill),
     modifiers: modifiers,
     random: random,

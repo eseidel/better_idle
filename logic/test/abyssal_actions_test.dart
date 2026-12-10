@@ -331,4 +331,26 @@ void main() {
     expect(rareDrops(melvor), contains('Circlet_of_Rhaelyx'));
     expect(rareDrops(abyssal), contains('Circlet_of_Rhaelyx'));
   });
+
+  // Skill.rollForMasteryTokens rolls the tokens of the action's realm;
+  // every token in the data is a Melvor one.
+  test('only Melvor actions roll mastery tokens', () {
+    ItemStack? roll(Realm realm) => rollMasteryToken(
+      abyss,
+      Skill.woodcutting,
+      realm: realm,
+      // A certain drop: the chance is unlocked actions over 18500.
+      unlockedActions: MasteryTokenDrop.baseDenominator,
+      modifiers: GlobalState.test(
+        abyss,
+      ).createGlobalModifierProvider(conditionContext: ConditionContext.empty),
+      random: Random(1),
+    );
+    expect(
+      roll(Realm.melvor)?.item.id,
+      const MasteryTokenDrop(skill: Skill.woodcutting).itemId,
+    );
+    expect(roll(Realm.abyssal), isNull);
+    expect(roll(Realm.eternal), isNull);
+  });
 }
