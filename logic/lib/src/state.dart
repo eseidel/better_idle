@@ -2107,6 +2107,13 @@ class GlobalState {
 
     if (eligibleMonsters.isEmpty) return null;
 
+    // A new task never repeats the monster of the one it replaces, unless it
+    // is the only choice (slayer.js `getMonsterSelection`).
+    final current = slayerTask?.monsterId;
+    if (current != null && eligibleMonsters.length > 1) {
+      eligibleMonsters.removeWhere((m) => m.id.localId == current);
+    }
+
     final monster = eligibleMonsters[random.nextInt(eligibleMonsters.length)];
 
     // Apply slayerTaskLength modifier (percentage increase to task length).
@@ -2151,13 +2158,9 @@ class GlobalState {
       );
     }
 
-    // Check currency cost
-    for (final cost in category.rollCost.costs) {
-      if (currency(cost.currency) < cost.amount) {
-        throw ArgumentError(
-          'Not enough ${cost.currency.abbreviation} to roll slayer task',
-        );
-      }
+    final cost = slayerRollCost(category);
+    if (!canAffordCosts(cost)) {
+      throw ArgumentError('Not enough currency to roll slayer task');
     }
 
     final task = rollSlayerTask(category: category, random: random);
@@ -2165,14 +2168,75 @@ class GlobalState {
       throw StateError('No eligible monsters for ${category.name} slayer task');
     }
 
-    // Deduct currency cost
-    final newCurrencies = Map<Currency, int>.from(currencies);
-    for (final cost in category.rollCost.costs) {
-      newCurrencies[cost.currency] =
-          (newCurrencies[cost.currency] ?? 0) - cost.amount;
-    }
+    return copyWith(slayerTask: task, currencies: _payCosts(cost));
+  }
 
-    return copyWith(slayerTask: task, currencies: newCurrencies);
+  /// The currency cost of rolling a task in [category], after the
+  /// `slayerTaskCost` modifier (slayer.js `getRollCosts`).
+  CurrencyCosts slayerRollCost(SlayerTaskCategory category) =>
+      _modifiedCosts(category.rollCost, 'slayerTaskCost');
+
+  /// The currency cost of extending the active task, after the
+  /// `slayerTaskExtensionCost` modifier (slayer.js `getExtensionCosts`).
+  CurrencyCosts slayerExtensionCost(SlayerTaskCategory category) =>
+      _modifiedCosts(category.extensionCost, 'slayerTaskExtensionCost');
+
+  /// Scales [base] by a percentage cost modifier. Each amount is floored and
+  /// the multiplier never goes below zero.
+  CurrencyCosts _modifiedCosts(CurrencyCosts base, String modifier) {
+    if (base.isEmpty) return base;
+    final percent = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    ).getModifier(modifier).toInt();
+    final multiplier = max(1 + percent / 100, 0);
+    return CurrencyCosts([
+      for (final cost in base.costs)
+        CurrencyStack(cost.currency, (cost.amount * multiplier).floor()),
+    ]);
+  }
+
+  /// Whether the player holds every currency in [costs].
+  bool canAffordCosts(CurrencyCosts costs) =>
+      costs.costs.every((c) => currency(c.currency) >= c.amount);
+
+  Map<Currency, int> _payCosts(CurrencyCosts costs) {
+    final paid = Map<Currency, int>.from(currencies);
+    for (final cost in costs.costs) {
+      paid[cost.currency] = (paid[cost.currency] ?? 0) - cost.amount;
+    }
+    return paid;
+  }
+
+  /// Whether the active slayer task can be extended: it exists, has not been
+  /// extended before and the extension is affordable.
+  bool get canExtendSlayerTask {
+    final task = slayerTask;
+    if (task == null || task.extended) return false;
+    final category = registries.slayer.taskCategories.byId(task.categoryId);
+    return canAffordCosts(slayerExtensionCost(category));
+  }
+
+  /// Extends the active slayer task once for a fee, adding
+  /// `extensionMultiplier * (10 + slayerLevel / 5)` kills
+  /// (slayer.js `extendTask`).
+  GlobalState extendSlayerTask() {
+    final task = slayerTask;
+    if (task == null) throw StateError('No slayer task to extend');
+    if (task.extended) throw StateError('Slayer task is already extended');
+    final category = registries.slayer.taskCategories.byId(task.categoryId);
+    final cost = slayerExtensionCost(category);
+    if (!canAffordCosts(cost)) {
+      throw ArgumentError('Not enough currency to extend slayer task');
+    }
+    final level = skillState(Skill.slayer).skillLevel;
+    final extraKills = category.extensionMultiplier * (10 + level ~/ 5);
+    return copyWith(
+      slayerTask: task.copyWith(
+        killsRequired: task.killsRequired + extraKills,
+        extended: true,
+      ),
+      currencies: _payCosts(cost),
+    );
   }
 
   /// Checks whether the player meets all requirements for a slayer area.

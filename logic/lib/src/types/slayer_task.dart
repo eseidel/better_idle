@@ -13,6 +13,7 @@ class SlayerTask {
     required this.monsterId,
     required this.killsRequired,
     required this.killsCompleted,
+    this.extended = false,
   });
 
   factory SlayerTask.fromJson(Map<String, dynamic> json) {
@@ -21,6 +22,7 @@ class SlayerTask {
       monsterId: MelvorId.fromJson(json['monsterId'] as String),
       killsRequired: json['killsRequired'] as int,
       killsCompleted: json['killsCompleted'] as int,
+      extended: json['extended'] as bool? ?? false,
     );
   }
 
@@ -36,6 +38,10 @@ class SlayerTask {
   /// Number of kills completed so far.
   final int killsCompleted;
 
+  /// Whether the task has already been extended. A task can be extended
+  /// only once (slayer.js `extendTask`).
+  final bool extended;
+
   /// Returns the number of kills remaining.
   int get killsRemaining => killsRequired - killsCompleted;
 
@@ -49,6 +55,7 @@ class SlayerTask {
       monsterId: monsterId,
       killsRequired: killsRequired,
       killsCompleted: killsCompleted + 1,
+      extended: extended,
     );
   }
 
@@ -57,12 +64,14 @@ class SlayerTask {
     MelvorId? monsterId,
     int? killsRequired,
     int? killsCompleted,
+    bool? extended,
   }) {
     return SlayerTask(
       categoryId: categoryId ?? this.categoryId,
       monsterId: monsterId ?? this.monsterId,
       killsRequired: killsRequired ?? this.killsRequired,
       killsCompleted: killsCompleted ?? this.killsCompleted,
+      extended: extended ?? this.extended,
     );
   }
 
@@ -72,6 +81,7 @@ class SlayerTask {
       'monsterId': monsterId.toJson(),
       'killsRequired': killsRequired,
       'killsCompleted': killsCompleted,
+      'extended': extended,
     };
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/attack_style_selector.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/compact_food_selector.dart';
@@ -1174,7 +1175,13 @@ class _SlayerTaskCard extends StatelessWidget {
               ],
             ),
             // Task details: only when a task is active.
-            if (hasTask) ...[const Divider(), _SlayerTaskDetails(task: task)],
+            if (hasTask) ...[
+              const Divider(),
+              _SlayerTaskDetails(task: task),
+              const SizedBox(height: 8),
+              _SlayerTaskActions(task: task),
+            ] else
+              const _QuickRollButton(),
           ],
         ),
       ),
@@ -1224,6 +1231,136 @@ class _SlayerTaskDetails extends StatelessWidget {
           child: const Text('Fight'),
         ),
       ],
+    );
+  }
+}
+
+/// UI preference key remembering the slayer category the player last rolled.
+const lastSlayerCategoryKey = 'lastSlayerCategory';
+
+/// The category to offer for a quick roll: the active task's category, else
+/// the one the player last chose (if they can still roll it).
+SlayerTaskCategory? _rememberedSlayerCategory(GlobalState state) {
+  final slayer = state.registries.slayer.taskCategories;
+  final task = state.slayerTask;
+  if (task != null) return slayer.byId(task.categoryId);
+  final saved = uiPreferences.getString(lastSlayerCategoryKey);
+  if (saved == null) return null;
+  final level = state.skillState(Skill.slayer).skillLevel;
+  for (final category in slayer.all) {
+    if (category.id.toJson() == saved && level >= category.level) {
+      return category;
+    }
+  }
+  return null;
+}
+
+void _rollSlayerTask(BuildContext context, SlayerTaskCategory category) {
+  uiPreferences.setString(lastSlayerCategoryKey, category.id.toJson());
+  context.dispatch(StartSlayerTaskAction(category: category));
+}
+
+/// One-tap roll of the category the player used last, so repeating a task
+/// type does not need the selection dialog.
+class _QuickRollButton extends StatelessWidget {
+  const _QuickRollButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final category = _rememberedSlayerCategory(state);
+    if (category == null) return const SizedBox.shrink();
+    final cost = state.slayerRollCost(category);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: _CostButton(
+        label: 'Roll ${category.name}',
+        cost: cost,
+        state: state,
+        onPressed: state.isStunned
+            ? null
+            : () => _rollSlayerTask(context, category),
+      ),
+    );
+  }
+}
+
+/// Extend and reroll for the active task.
+class _SlayerTaskActions extends StatelessWidget {
+  const _SlayerTaskActions({required this.task});
+
+  final SlayerTask task;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final category = state.registries.slayer.taskCategories.byId(
+      task.categoryId,
+    );
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (task.extended)
+          const Chip(label: Text('Extended'))
+        else
+          _CostButton(
+            label: 'Extend',
+            cost: state.slayerExtensionCost(category),
+            state: state,
+            onPressed: state.canExtendSlayerTask
+                ? () => context.dispatch(ExtendSlayerTaskAction())
+                : null,
+          ),
+        _CostButton(
+          label: 'Reroll',
+          cost: state.slayerRollCost(category),
+          state: state,
+          onPressed: state.isStunned
+              ? null
+              : () => _rollSlayerTask(context, category),
+        ),
+      ],
+    );
+  }
+}
+
+/// An outlined button labelled with what it costs; the amount is colored
+/// when the player cannot afford it.
+class _CostButton extends StatelessWidget {
+  const _CostButton({
+    required this.label,
+    required this.cost,
+    required this.state,
+    required this.onPressed,
+  });
+
+  final String label;
+  final CurrencyCosts cost;
+  final GlobalState state;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onPressed != null && state.canAffordCosts(cost)
+          ? onPressed
+          : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          const SizedBox(width: 8),
+          CurrencyListDisplay.fromCosts(
+            cost,
+            canAfford: {
+              for (final c in cost.costs)
+                c.currency: state.currency(c.currency) >= c.amount,
+            },
+            emptyText: 'Free',
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1424,9 +1561,10 @@ class _SlayerTaskCategoryTile extends StatelessWidget {
     final isUnlocked = slayerLevel >= category.level;
 
     // Check affordability per currency for color-coding.
+    final rollCost = state.slayerRollCost(category);
     final canAffordMap = <Currency, bool>{};
     var canAfford = true;
-    for (final cost in category.rollCost.costs) {
+    for (final cost in rollCost.costs) {
       final affordable = state.currency(cost.currency) >= cost.amount;
       canAffordMap[cost.currency] = affordable;
       if (!affordable) canAfford = false;
@@ -1446,7 +1584,7 @@ class _SlayerTaskCategoryTile extends StatelessWidget {
       child: InkWell(
         onTap: canStart
             ? () {
-                context.dispatch(StartSlayerTaskAction(category: category));
+                _rollSlayerTask(context, category);
                 Navigator.of(context).pop();
               }
             : null,
@@ -1471,7 +1609,7 @@ class _SlayerTaskCategoryTile extends StatelessWidget {
               Text(levelRange),
               const SizedBox(width: 12),
               CurrencyListDisplay.fromCosts(
-                category.rollCost,
+                rollCost,
                 canAfford: canAffordMap,
                 emptyText: 'Free',
               ),
