@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/skill_products.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
@@ -26,7 +27,9 @@ class FiremakingAction extends SkillAction {
     required this.logId,
     required this.bonfireInterval,
     required this.bonfireXPBonus,
+    this.bonfireAbyssalXPBonus = 0,
     this.products = const [],
+    super.placement,
   }) : super(skill: Skill.firemaking, rewardsAtLevel: _firemakingRewards);
 
   factory FiremakingAction.fromJson(
@@ -42,6 +45,7 @@ class FiremakingAction extends SkillAction {
     final baseInterval = Duration(milliseconds: json['baseInterval'] as int);
     final baseBonfireInterval = json['baseBonfireInterval'] as int;
     final bonfireXPBonus = json['bonfireXPBonus'] as int;
+    final placement = RealmPlacement.fromJson(json, namespace: namespace);
 
     // Action name is "Burn X Logs" based on the log name.
     final actionName = 'Burn ${logId.name}';
@@ -60,14 +64,18 @@ class FiremakingAction extends SkillAction {
       logId: logId,
       bonfireInterval: Duration(milliseconds: baseBonfireInterval),
       bonfireXPBonus: bonfireXPBonus,
+      bonfireAbyssalXPBonus: json['bonfireAXPBonus'] as int? ?? 0,
+      placement: placement,
       products: [
         ...primaryProducts.dropsFor(
           parseProductIds(json, 'primaryProducts', namespace: namespace),
           baseInterval: baseInterval,
+          abyssalLevel: placement.abyssalLevel,
         ),
         ...secondaryProducts.dropsFor(
           parseProductIds(json, 'secondaryProducts', namespace: namespace),
           baseInterval: baseInterval,
+          abyssalLevel: placement.abyssalLevel,
         ),
       ],
     );
@@ -83,8 +91,12 @@ class FiremakingAction extends SkillAction {
   /// Duration of the bonfire effect.
   final Duration bonfireInterval;
 
-  /// XP bonus percentage when bonfire is active.
+  /// Skill XP bonus percentage while this log's bonfire burns.
   final int bonfireXPBonus;
+
+  /// Abyssal XP bonus percentage while this log's bonfire burns
+  /// (`bonfireAXPBonus`; abyssal logs only).
+  final int bonfireAbyssalXPBonus;
 
   /// What burning this log can give besides XP: its primary products (Coal,
   /// Ash, Stardust from Magic Logs) and secondary ones (Generous Fire

@@ -15,13 +15,15 @@ class BonfireState {
     required this.ticksRemaining,
     required this.totalTicks,
     required this.xpBonus,
+    this.abyssalXpBonus = 0,
   });
 
   const BonfireState.empty()
     : actionId = null,
       ticksRemaining = 0,
       totalTicks = 0,
-      xpBonus = 0;
+      xpBonus = 0,
+      abyssalXpBonus = 0;
 
   factory BonfireState.fromJson(Map<String, dynamic> json) {
     final actionIdJson = json['actionId'];
@@ -32,6 +34,7 @@ class BonfireState {
       ticksRemaining: json['ticksRemaining'] as Tick? ?? 0,
       totalTicks: json['totalTicks'] as Tick? ?? 0,
       xpBonus: json['xpBonus'] as int? ?? 0,
+      abyssalXpBonus: json['abyssalXpBonus'] as int? ?? 0,
     );
   }
 
@@ -53,8 +56,12 @@ class BonfireState {
   /// Total ticks for this bonfire (used for progress bar display).
   final Tick totalTicks;
 
-  /// XP bonus percentage while this bonfire is active.
+  /// Skill XP bonus percentage while this bonfire is active.
   final int xpBonus;
+
+  /// Abyssal XP bonus percentage while this bonfire is active: only an
+  /// abyssal log's bonfire has one (`Firemaking.bonfireBonusAXP`).
+  final int abyssalXpBonus;
 
   /// Returns true if a bonfire is currently active.
   bool get isActive => actionId != null && ticksRemaining > 0;
@@ -70,12 +77,14 @@ class BonfireState {
     Tick? ticksRemaining,
     Tick? totalTicks,
     int? xpBonus,
+    int? abyssalXpBonus,
   }) {
     return BonfireState(
       actionId: actionId ?? this.actionId,
       ticksRemaining: ticksRemaining ?? this.ticksRemaining,
       totalTicks: totalTicks ?? this.totalTicks,
       xpBonus: xpBonus ?? this.xpBonus,
+      abyssalXpBonus: abyssalXpBonus ?? this.abyssalXpBonus,
     );
   }
 
@@ -98,6 +107,7 @@ class BonfireState {
       'ticksRemaining': ticksRemaining,
       'totalTicks': totalTicks,
       'xpBonus': xpBonus,
+      if (abyssalXpBonus != 0) 'abyssalXpBonus': abyssalXpBonus,
     };
   }
 

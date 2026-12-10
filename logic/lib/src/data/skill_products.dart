@@ -2,6 +2,38 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
 
+/// What a product's quantity scales with (`quantityScaling.type`).
+enum QuantityScalingType {
+  /// The action's base interval in milliseconds (Ash: 0.001, so 2 Ash from
+  /// a 2s log).
+  baseInterval,
+
+  /// The action's abyssal level (Withered Ash: 0.1, so 1 per 10 levels).
+  abyssalLevel,
+}
+
+/// A product quantity that is multiplied by [factor] times what [type]
+/// names (`Firemaking.computeProductInfo`).
+@immutable
+class QuantityScaling {
+  const QuantityScaling({required this.type, required this.factor});
+
+  factory QuantityScaling.fromJson(Map<String, dynamic> json) =>
+      QuantityScaling(
+        type: switch (json['type']) {
+          'BaseInterval' => QuantityScalingType.baseInterval,
+          'AbyssalLevel' => QuantityScalingType.abyssalLevel,
+          final type => throw UnsupportedError(
+            'Unsupported quantityScaling: $type',
+          ),
+        },
+        factor: (json['factor'] as num).toDouble(),
+      );
+
+  final QuantityScalingType type;
+  final double factor;
+}
+
 /// How one bonus product rolls, from a skill-level product table such as
 /// Firemaking's `primaryProducts` (Coal, Ash) or Woodcutting's
 /// `randomProducts` (Bird Nest).
@@ -10,25 +42,15 @@ class SkillProductInfo {
   const SkillProductInfo({
     required this.chancePercent,
     required this.quantity,
-    this.intervalScaling,
+    this.scaling,
   });
 
   factory SkillProductInfo.fromJson(Map<String, dynamic> json) {
     final scaling = json['quantityScaling'] as Map<String, dynamic>?;
-    double? intervalScaling;
-    if (scaling != null) {
-      final type = scaling['type'] as String;
-      if (type != 'BaseInterval') {
-        // AbyssalLevel scaling belongs to Into the Abyss's actions, which
-        // are not loaded until abyssal levels exist (#296).
-        throw UnsupportedError('Unsupported quantityScaling: $type');
-      }
-      intervalScaling = (scaling['factor'] as num).toDouble();
-    }
     return SkillProductInfo(
       chancePercent: (json['chance'] as num).toDouble(),
       quantity: json['quantity'] as int,
-      intervalScaling: intervalScaling,
+      scaling: scaling == null ? null : QuantityScaling.fromJson(scaling),
     );
   }
 
@@ -42,19 +64,31 @@ class SkillProductInfo {
   /// Base quantity received.
   final int quantity;
 
-  /// When set, the quantity is multiplied by this factor times the action's
-  /// base interval in milliseconds (Ash: 0.001, so 2 Ash from a 2s log).
-  final double? intervalScaling;
+  /// How the quantity grows with the action, or null for a fixed quantity.
+  final QuantityScaling? scaling;
 
-  /// The drop this product gives on an action with [baseInterval].
+  /// The drop this product gives on an action with [baseInterval] and
+  /// [abyssalLevel].
   ///
   /// Mirrors `Firemaking.computeProductInfo`: the scaled quantity is floored
   /// and never below 1.
-  Drop dropFor(MelvorId itemId, Duration baseInterval) {
-    final scaling = intervalScaling;
-    final scaled = scaling == null
-        ? quantity
-        : (quantity * scaling * baseInterval.inMilliseconds).floor();
+  Drop dropFor(
+    MelvorId itemId, {
+    required Duration baseInterval,
+    required int abyssalLevel,
+  }) {
+    final scaled = switch (scaling) {
+      null => quantity,
+      QuantityScaling(:final type, :final factor) =>
+        (quantity *
+                factor *
+                switch (type) {
+                  QuantityScalingType.baseInterval =>
+                    baseInterval.inMilliseconds,
+                  QuantityScalingType.abyssalLevel => abyssalLevel,
+                })
+            .floor(),
+    };
     return Drop(
       itemId,
       rate: chancePercent / 100,
@@ -79,12 +113,19 @@ class SkillProductTable {
   final List<MelvorId> defaults;
 
   /// The drops for an action whose own product list is [ids] (null means
-  /// the defaults) and whose base interval is [baseInterval].
-  List<Drop> dropsFor(List<MelvorId>? ids, {required Duration baseInterval}) =>
-      [
-        for (final id in ids ?? defaults)
-          (products[id] ?? SkillProductInfo.unlisted).dropFor(id, baseInterval),
-      ];
+  /// the defaults), with [baseInterval] and [abyssalLevel].
+  List<Drop> dropsFor(
+    List<MelvorId>? ids, {
+    required Duration baseInterval,
+    int abyssalLevel = 0,
+  }) => [
+    for (final id in ids ?? defaults)
+      (products[id] ?? SkillProductInfo.unlisted).dropFor(
+        id,
+        baseInterval: baseInterval,
+        abyssalLevel: abyssalLevel,
+      ),
+  ];
 }
 
 /// Reads an action's own product list, [key] in [json], or null when the

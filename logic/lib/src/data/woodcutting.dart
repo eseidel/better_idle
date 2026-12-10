@@ -42,6 +42,7 @@ class WoodcuttingTree extends SkillAction {
       defaultNamespace: namespace,
     );
     final baseInterval = json['baseInterval'] as int;
+    final placement = RealmPlacement.fromJson(json, namespace: namespace);
 
     final localId = MelvorId.fromJsonWithNamespace(
       json['id'] as String,
@@ -59,8 +60,9 @@ class WoodcuttingTree extends SkillAction {
       randomProducts: randomProducts.dropsFor(
         parseProductIds(json, 'randomProducts', namespace: namespace),
         baseInterval: Duration(milliseconds: baseInterval),
+        abyssalLevel: placement.abyssalLevel,
       ),
-      placement: RealmPlacement.fromJson(json, namespace: namespace),
+      placement: placement,
     );
   }
 

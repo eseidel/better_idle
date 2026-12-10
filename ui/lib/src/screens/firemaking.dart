@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
@@ -11,8 +12,10 @@ import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/recycle_chance_badge_cell.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
+import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -21,48 +24,32 @@ import 'package:ui/src/widgets/style.dart';
 import 'package:ui/src/widgets/tweened_progress_indicator.dart';
 import 'package:ui/src/widgets/xp_badges_row.dart';
 
-class FiremakingPage extends StatelessWidget {
+class FiremakingPage extends StatefulWidget {
   const FiremakingPage({super.key});
+
+  @override
+  State<FiremakingPage> createState() => _FiremakingPageState();
+}
+
+class _FiremakingPageState extends State<FiremakingPage> {
+  Realm? _realm;
 
   @override
   Widget build(BuildContext context) {
     const skill = Skill.firemaking;
     final state = context.state;
-    final registries = state.registries;
-    final actions = registries.firemaking.actions;
+    final realm = _realm ??= initialRealm(state, skill);
     final skillState = state.skillState(skill);
-    final skillLevel = skillState.skillLevel;
 
-    // Sort actions by unlock level
-    final sortedActions = List<FiremakingAction>.from(actions)
-      ..sort(
-        (FiremakingAction a, FiremakingAction b) =>
-            a.unlockLevel.compareTo(b.unlockLevel),
-      );
+    // The realm's logs, by abyssal level, then level.
+    final sortedActions = [
+      for (final action in state.registries.firemaking.actions)
+        if (action.placement.realm == realm) action,
+    ]..sort(_byRequirement);
 
-    // Get unlocked actions
-    final unlockedActions = sortedActions
-        .where((FiremakingAction a) => skillLevel >= a.unlockLevel)
-        .toList();
-
-    // Try to restore the last selected action from persisted state,
-    // falling back to the currently active action if none saved.
-    final savedActionId =
-        state.selectedSkillAction(skill) ?? state.currentActionId?.localId;
-    FiremakingAction? savedAction;
-    if (savedActionId != null) {
-      savedAction = sortedActions.cast<FiremakingAction?>().firstWhere(
-        (a) => a?.id.localId == savedActionId,
-        orElse: () => null,
-      );
-    }
-
-    // Use saved action if available, otherwise default to first unlocked action
-    final selectedAction =
-        savedAction ??
-        (unlockedActions.isNotEmpty
-            ? unlockedActions.first
-            : sortedActions.first);
+    // The log last picked here, else the one burning, else the first the
+    // player can burn.
+    final selectedAction = resolveSelectedAction(state, skill, sortedActions)!;
 
     return GameScaffold(
       title: const Text('Firemaking'),
@@ -75,8 +62,14 @@ class FiremakingPage extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              SkillProgress(skillState: skillState),
-              const MasteryPoolProgress(skill: skill),
+              RealmSelector(
+                skill: skill,
+                realms: state.realmsForSkill(skill),
+                selected: realm,
+                onChanged: (realm) => setState(() => _realm = realm),
+              ),
+              SkillProgress(skillState: skillState, realm: realm),
+              MasteryPoolProgress(skill: skill, realm: realm),
               const SizedBox(height: 16),
               Wrap(
                 spacing: 16,
@@ -87,14 +80,12 @@ class FiremakingPage extends StatelessWidget {
                     constraints: const BoxConstraints(maxWidth: 500),
                     child: _FiremakingDisplay(
                       action: selectedAction,
-                      skillLevel: skillLevel,
                       actions: sortedActions,
                       onSelectLog: () {
                         _showLogSelectionDialog(
                           context: context,
                           actions: sortedActions,
                           selectedAction: selectedAction,
-                          skillLevel: skillLevel,
                         );
                       },
                     ),
@@ -116,15 +107,11 @@ class FiremakingPage extends StatelessWidget {
     required BuildContext context,
     required List<FiremakingAction> actions,
     required FiremakingAction selectedAction,
-    required int skillLevel,
   }) async {
     final result = await showDialog<FiremakingAction>(
       context: context,
-      builder: (dialogContext) => _LogSelectionDialog(
-        actions: actions,
-        selectedAction: selectedAction,
-        skillLevel: skillLevel,
-      ),
+      builder: (dialogContext) =>
+          _LogSelectionDialog(actions: actions, selectedAction: selectedAction),
     );
     if (result != null && context.mounted) {
       // Persist the selection
@@ -149,24 +136,26 @@ class FiremakingPage extends StatelessWidget {
   }
 }
 
+/// Orders logs by what unlocks them: abyssal level, then level.
+int _byRequirement(FiremakingAction a, FiremakingAction b) {
+  final abyssal = a.placement.abyssalLevel.compareTo(b.placement.abyssalLevel);
+  return abyssal != 0 ? abyssal : a.unlockLevel.compareTo(b.unlockLevel);
+}
+
 class _FiremakingDisplay extends StatelessWidget {
   const _FiremakingDisplay({
     required this.action,
-    required this.skillLevel,
     required this.actions,
     required this.onSelectLog,
   });
 
   final FiremakingAction action;
-  final int skillLevel;
   final List<FiremakingAction> actions;
   final VoidCallback onSelectLog;
 
-  bool get _isUnlocked => skillLevel >= action.unlockLevel;
-
   @override
   Widget build(BuildContext context) {
-    if (!_isUnlocked) {
+    if (!context.state.meetsLevelRequirements(action)) {
       return _buildLocked(context);
     }
     return _buildUnlocked(context);
@@ -196,7 +185,7 @@ class _FiremakingDisplay extends StatelessWidget {
             children: [
               const Text('Unlocked at '),
               const SkillImage(skill: Skill.firemaking, size: 16),
-              Text(' Level ${action.unlockLevel}'),
+              Text(' ${levelRequirementText(context.state, action)}'),
             ],
           ),
         ],
@@ -404,12 +393,10 @@ class _LogSelectionDialog extends StatelessWidget {
   const _LogSelectionDialog({
     required this.actions,
     required this.selectedAction,
-    required this.skillLevel,
   });
 
   final List<FiremakingAction> actions;
   final FiremakingAction selectedAction;
-  final int skillLevel;
 
   @override
   Widget build(BuildContext context) {
@@ -425,7 +412,7 @@ class _LogSelectionDialog extends StatelessWidget {
               return _LogCard(
                 action: action,
                 isSelected: action.id == selectedAction.id,
-                isUnlocked: skillLevel >= action.unlockLevel,
+                isUnlocked: context.state.meetsLevelRequirements(action),
               );
             }).toList(),
           ),
@@ -473,7 +460,7 @@ class _LogCard extends StatelessWidget {
                 ),
                 const SkillImage(skill: Skill.firemaking, size: 14),
                 Text(
-                  ' Level ${action.unlockLevel}',
+                  ' ${levelRequirementText(context.state, action)}',
                   style: const TextStyle(color: Style.textColorSecondary),
                 ),
               ],
@@ -596,7 +583,11 @@ class _LogCard extends StatelessWidget {
                           children: [
                             const SkillImage(skill: Skill.firemaking, size: 14),
                             const SizedBox(width: 4),
-                            Text('${perAction.xp} Skill XP'),
+                            Text(
+                              perAction.abyssalXp > 0
+                                  ? '${perAction.abyssalXp} Abyssal XP'
+                                  : '${perAction.xp} Skill XP',
+                            ),
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -609,7 +600,12 @@ class _LogCard extends StatelessWidget {
                               size: 14,
                             ),
                             const SizedBox(width: 4),
-                            Text('+${action.bonfireXPBonus}% Bonfire XP'),
+                            Text(
+                              action.placement.realm == Realm.melvor
+                                  ? '+${action.bonfireXPBonus}% Bonfire XP'
+                                  : '+${action.bonfireAbyssalXPBonus}% '
+                                        'Bonfire Abyssal XP',
+                            ),
                           ],
                         ),
                       ],
@@ -734,6 +730,9 @@ class _BonfireCard extends StatelessWidget {
                       xpBonus: isActive
                           ? bonfire.xpBonus
                           : displayAction.bonfireXPBonus,
+                      abyssalXpBonus: isActive
+                          ? bonfire.abyssalXpBonus
+                          : displayAction.bonfireAbyssalXPBonus,
                       isActive: isActive,
                     ),
                   ],
@@ -789,15 +788,24 @@ class _BonfireCard extends StatelessWidget {
 }
 
 class _BonfireXpBonusText extends StatelessWidget {
-  const _BonfireXpBonusText({required this.xpBonus, required this.isActive});
+  const _BonfireXpBonusText({
+    required this.xpBonus,
+    required this.abyssalXpBonus,
+    required this.isActive,
+  });
 
   final int xpBonus;
+
+  /// An abyssal log's bonfire raises abyssal XP instead.
+  final int abyssalXpBonus;
   final bool isActive;
 
   @override
   Widget build(BuildContext context) {
     return Text(
-      'Firemaking Skill XP Bonus: $xpBonus%',
+      abyssalXpBonus > 0
+          ? 'Firemaking Abyssal XP Bonus: $abyssalXpBonus%'
+          : 'Firemaking Skill XP Bonus: $xpBonus%',
       style: TextStyle(
         color: isActive ? Style.successColor : null,
         fontWeight: isActive ? FontWeight.bold : null,
