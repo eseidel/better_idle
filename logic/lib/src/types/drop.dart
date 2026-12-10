@@ -472,31 +472,12 @@ class MasteryTokenDrop extends Droppable {
 
   @override
   ItemStack? roll(ItemRegistry items, Random random) {
-    // MasteryTokenDrop requires context (unlocked action count).
-    // Use rollWithContext() instead.
+    // MasteryTokenDrop requires context (realm, unlocked action count).
+    // Use rollMasteryToken() instead.
     throw UnimplementedError(
       'MasteryTokenDrop.roll() requires context. '
-      'Use rollWithContext() instead.',
+      'Use rollMasteryToken() instead.',
     );
-  }
-
-  /// Rolls the drop with the number of unlocked actions.
-  ///
-  /// [chanceMultiplier] scales the drop chance (offItemChance modifier).
-  ///
-  /// Returns the mastery token if the roll succeeds, null otherwise.
-  ItemStack? rollWithContext(
-    ItemRegistry items,
-    Random random, {
-    required int unlockedActions,
-    double chanceMultiplier = 1,
-  }) {
-    final rate = dropChance(unlockedActions) * chanceMultiplier;
-    if (rate <= 0 || random.nextDouble() >= rate) {
-      return null;
-    }
-    final item = items.byId(itemId);
-    return ItemStack(item, count: 1);
   }
 }
 

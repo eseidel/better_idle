@@ -158,16 +158,37 @@ void main() {
   });
 
   group('flatMasteryTokens', () {
-    test('MasteryTokenDrop rollWithContext returns 1 token normally', () {
-      const drop = MasteryTokenDrop(skill: Skill.woodcutting);
-      // With 18500 unlocked, chance is 100%.
-      final result = drop.rollWithContext(
-        testItems,
-        Random(42),
-        unlockedActions: 18500,
+    test('masteryTokenOdds drops 1 token normally, more with the bonus', () {
+      final odds = masteryTokenOdds(
+        testRegistries,
+        Skill.woodcutting,
+        realm: Realm.melvor,
+        unlockedActions: 185,
+        modifiers: StubModifierProvider(),
+      )!;
+      expect(odds.chance, closeTo(0.01, 1e-12));
+      expect(odds.count, 1);
+      final bonus = masteryTokenOdds(
+        testRegistries,
+        Skill.woodcutting,
+        realm: Realm.melvor,
+        unlockedActions: 185,
+        modifiers: StubModifierProvider({'flatMasteryTokens': 2}),
+      )!;
+      expect(bonus.count, 3);
+    });
+
+    test('masteryTokenOdds is null outside the Melvor realm', () {
+      expect(
+        masteryTokenOdds(
+          testRegistries,
+          Skill.woodcutting,
+          realm: Realm.abyssal,
+          unlockedActions: 185,
+          modifiers: StubModifierProvider(),
+        ),
+        isNull,
       );
-      expect(result, isNotNull);
-      expect(result!.count, 1);
     });
 
     test('flatMasteryTokens bonus is applied in rollAndCollectDrops', () {

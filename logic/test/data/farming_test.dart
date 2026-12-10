@@ -1133,17 +1133,12 @@ void main() {
     });
 
     test('a harvest can find a mastery token', () {
-      final tokenDrop = testRegistries.drops.masteryTokenForSkill(
-        Skill.farming,
-      )!;
-      final token = tokenDrop.rollWithContext(
-        testItems,
-        _AlwaysRolls(),
-        unlockedActions: 1,
-      )!;
+      final tokenId = testRegistries.drops
+          .masteryTokenForSkill(Skill.farming)!
+          .itemId;
       // With every roll succeeding the token always drops.
       final (after, _) = atMastery(1).harvestCrop(plotId, _AlwaysRolls());
-      expect(after.inventory.countOfItem(token.item), greaterThan(0));
+      expect(after.inventory.countById(tokenId), greaterThan(0));
     });
   });
 

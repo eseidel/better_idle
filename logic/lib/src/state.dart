@@ -20,6 +20,7 @@ import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/completion.dart';
+import 'package:logic/src/consume_ticks.dart' show offItemMultiplier;
 import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
@@ -8207,14 +8208,38 @@ class AgilityBuildCosts {
   final Map<MelvorId, int> items;
 }
 
-/// Rolls [skill]'s mastery token for one completed action in [realm], or
-/// null when none drops. The chance grows with [unlockedActions] and
-/// offItemChance; flatMasteryTokens adds tokens to a drop (Melvor:
-/// `rollForMasteryTokens`).
+/// The mastery token one completed [skill] action in [realm] can drop: the
+/// token's item id, the chance (0 to 1) a completion drops it, and how many
+/// drop (Melvor: `rollForMasteryTokens`). Null when the action rolls none.
 ///
-/// Melvor rolls the tokens of the action's realm (`masteryTokens.get(
-/// action.realm)`). Every token item in the data belongs to the Melvor
-/// realm, so abyssal and eternal actions roll none.
+/// The chance grows with [unlockedActions] and offItemChance;
+/// flatMasteryTokens adds tokens to a drop. Melvor rolls the tokens of the
+/// action's realm (`masteryTokens.get(action.realm)`). Every token item in
+/// the data belongs to the Melvor realm, so abyssal and eternal actions roll
+/// none.
+///
+/// The tick path ([rollMasteryToken]) and the batch both use this, so they
+/// can't drift.
+({MelvorId itemId, double chance, int count})? masteryTokenOdds(
+  Registries registries,
+  Skill skill, {
+  required Realm realm,
+  required int unlockedActions,
+  required ModifierAccessors modifiers,
+}) {
+  if (realm != Realm.melvor) return null;
+  final drop = registries.drops.masteryTokenForSkill(skill);
+  if (drop == null) return null;
+  return (
+    itemId: drop.itemId,
+    chance: (drop.dropChance(unlockedActions) * offItemMultiplier(modifiers))
+        .clamp(0.0, 1.0),
+    count: 1 + max(0, modifiers.flatMasteryTokens),
+  );
+}
+
+/// Rolls [skill]'s mastery token for one completed action in [realm], or
+/// null when none drops (see [masteryTokenOdds]).
 ItemStack? rollMasteryToken(
   Registries registries,
   Skill skill, {
@@ -8223,19 +8248,16 @@ ItemStack? rollMasteryToken(
   required ModifierAccessors modifiers,
   required Random random,
 }) {
-  if (realm != Realm.melvor) return null;
-  final drop = registries.drops.masteryTokenForSkill(skill);
-  if (drop == null) return null;
-  final token = drop.rollWithContext(
-    registries.items,
-    random,
+  final odds = masteryTokenOdds(
+    registries,
+    skill,
+    realm: realm,
     unlockedActions: unlockedActions,
-    chanceMultiplier: 1.0 + modifiers.offItemChance / 100.0,
+    modifiers: modifiers,
   );
-  if (token == null) return null;
-  final flatBonus = modifiers.flatMasteryTokens;
-  if (flatBonus <= 0) return token;
-  return ItemStack(token.item, count: token.count + flatBonus);
+  if (odds == null || odds.chance <= 0) return null;
+  if (random.nextDouble() >= odds.chance) return null;
+  return ItemStack(registries.items.byId(odds.itemId), count: odds.count);
 }
 
 /// Thrown when starting an action its levels or realm lock (see

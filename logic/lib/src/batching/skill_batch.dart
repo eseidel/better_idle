@@ -716,17 +716,18 @@ class _BatchPlan {
       }
     }
 
-    final tokenDrop = registries.drops.masteryTokenForSkill(action.skill);
-    final token = tokenDrop == null
+    final tokenOdds = masteryTokenOdds(
+      registries,
+      action.skill,
+      realm: action.placement.realm,
+      unlockedActions: builder.unlockedActionsCount(action.skill),
+      modifiers: modifiers,
+    );
+    final token = tokenOdds == null
         ? null
         : _ItemOdds(
-            registries.items.byId(tokenDrop.itemId),
-            chance:
-                (tokenDrop.dropChance(
-                          builder.unlockedActionsCount(action.skill),
-                        ) *
-                        offItem)
-                    .clamp(0.0, 1.0),
+            registries.items.byId(tokenOdds.itemId),
+            chance: tokenOdds.chance,
             count: 1,
           );
 
@@ -922,7 +923,7 @@ class _BatchPlan {
       currencyCosts: currencyCosts,
       preservation: preservationChance(action, modifiers),
       token: token,
-      tokenCount: 1 + max(0, modifiers.flatMasteryTokens),
+      tokenCount: tokenOdds?.count ?? 1,
       arrowShafts: shafts,
       pickRolls: pickRolls,
       meteorite: meteorite,
