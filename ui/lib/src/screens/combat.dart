@@ -19,6 +19,7 @@ import 'package:ui/src/widgets/monster_drops_dialog.dart';
 import 'package:ui/src/widgets/prayer_selector.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
+import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skills.dart';
 import 'package:ui/src/widgets/spell_selector.dart';
@@ -48,6 +49,8 @@ class CombatPage extends StatelessWidget {
 
     return GameScaffold(
       title: const Text('Combat'),
+      // Gear and food without a trip to the bank, as every skill page has.
+      floatingActionButton: const SkillFab(skill: Skill.combat),
       body: RememberedScroll(
         preferenceKey: 'combatScroll',
         builder: (context, controller) => SingleChildScrollView(
