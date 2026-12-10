@@ -30,6 +30,8 @@ ignorePaths:
   - "ui/windows/runner/*.h"
 words:
   - unawaited
+  - superheats
+  - Ragsto
   - Abyssia
   - Riftwood
   - Moneysack
@@ -97,6 +99,7 @@ words:
   - defence # Consider removing and forcing all our code to use Defense.
   - dists
   - dragonhide
+  - dragonite
   - equippable
   - eseidel
   - firemaking

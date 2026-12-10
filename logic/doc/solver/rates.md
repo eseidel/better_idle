@@ -19,7 +19,7 @@ class Rates {
 
 ## Design Principle: Flows, Not Value
 
-`estimateRates` is a **mechanical model** returning **expected flows per tick**:
+`estimateRates` returns **expected flows per tick**:
 - Direct GP per tick (coins from thieving)
 - Items per tick (including drops from tables)
 - XP per tick (skill and mastery)
@@ -29,109 +29,42 @@ It must NOT encode "sell everything" or any goal policy. Conversion of items →
 
 Drops are represented in `itemFlowsPerTick` rather than immediately turned into GP. This allows different `ValueModel`s to value items differently.
 
-## Calculation Flow
+## Measured, Not Modelled
 
-```
-Action
-  |
-  +-- Base duration (ticks per action)
-  |
-  +-- Modifiers (upgrades, skill bonuses)
-  |
-  v
-Effective duration
-  |
-  v
-Outputs per action / duration = items/tick
-  |
-  v
-Drop tables (action + skill + global)
-  |
-  v
-Doubling modifiers (from resolveModifiers)
-  |
-  v
-Final Rates
-```
+`estimateRatesForAction` asks `RateOracle` (`analysis/measured_rates.dart`),
+which plays the action on the engine and divides what changed by the ticks
+that passed. Nothing about the game's rules is written twice: cooking burns,
+thieving stealth and stuns, preservation, doubling, mining rock depletion and
+every interval modifier come from the engine.
 
-## Key Concepts
+A measurement:
 
-### Base vs Effective Duration
+1. Starts from a canonical copy of the state: skill XP at the start of its
+   level, mastery XP in the middle of its mastery band, only the action's
+   inputs in the bank (enough for the window), full health, no Township.
+2. Plays 8 chunks of 25 completions with a fixed seed, each from the
+   canonical state, so XP gained inside the measurement doesn't level the
+   skill and blur the rate into the next level's. A chunk that stops early
+   (a death, a full bank) counts the ticks it ran.
+3. Divides XP, mastery XP, GP, items made and used, and HP lost by ticks.
+   Items seen fewer than 25 times (bird nests, gems) take the drop tables'
+   expectation per successful completion instead, so their value doesn't
+   swing with the seed.
 
-Actions have a base duration, modified by:
-- Tool upgrades (e.g., bronze axe -> iron axe)
-- Shop duration modifiers
+Results are cached per registries by `RateKey`: the action and recipe, the
+skill level, the mastery band (5 levels), the mastery pool checkpoint, shop
+purchases, and the identity of the collections that make modifiers (gear,
+pets, astrology, agility, potions, summoning, Township). Township's income is
+added analytically by `estimateRates`.
 
-```dart
-final baseExpectedTicks = ticksFromDuration(action.meanDuration).toDouble();
-final percentModifier = state.shopDurationModifierForSkill(action.skill);
-final expectedTicks = baseExpectedTicks * (1.0 + percentModifier);
-```
+## Rates Change as You Train
 
-### Item Flows
-
-Items come from:
-1. **Action outputs**: Guaranteed items per action
-2. **Action drops**: Random drops from the action's drop table
-3. **Skill drops**: Random drops based on skill level
-4. **Global drops**: Universal random drops
-
-All drops are computed via `allDropsForAction` which combines all sources.
-
-### Drop Handling
-
-```dart
-// allDropsForAction includes:
-// - Action outputs (via rewardsForSelection -> rewardsAtLevel)
-// - Skill-level drops (e.g., Bobby's Pocket for thieving)
-// - Global drops (e.g., gems)
-final dropsForAction = registries.drops.allDropsForAction(action, selection);
-
-// Get doubling chance from modifiers
-final modifiers = state.resolveSkillModifiers(action);
-final doublingChance = (modifiers.skillItemDoublingChance / 100.0).clamp(0.0, 1.0);
-
-final itemFlowsPerAction = expectedItemsForDrops(dropsForAction, doublingChance: doublingChance);
-```
-
-### Consuming Skills
-
-For skills like Firemaking that consume inputs:
-
-```dart
-// Inputs consumed per tick
-final inputs = action.inputsForRecipe(selection);
-final itemsConsumedPerTick = <MelvorId, double>{};
-for (final entry in inputs.entries) {
-  itemsConsumedPerTick[entry.key] = entry.value / expectedTicks;
-}
-```
-
-### Thieving Special Case
-
-Thieving has success/failure mechanics with stun time:
-
-```dart
-final stealth = calculateStealth(thievingLevel, mastery);
-final successChance = ((100 + stealth) / (100 + action.perception)).clamp(0.0, 1.0);
-final failureChance = 1.0 - successChance;
-
-// Expected gold per attempt (only on success)
-final expectedThievingGold = successChance * (1 + action.maxGold) / 2;
-
-// Expected damage per attempt (only on failure)
-final expectedDamagePerAttempt = failureChance * (1 + action.maxHit) / 2;
-
-// Effective ticks = action duration + (failure chance * stun)
-final effectiveTicks = expectedTicks + failureChance * stunnedDurationTicks;
-
-final directGpPerTick = expectedThievingGold / effectiveTicks;
-final hpLossPerTick = expectedDamagePerAttempt / effectiveTicks;
-
-// XP and item drops only on success
-final expectedXpPerAction = successChance * action.xp;
-final xpPerTick = expectedXpPerAction / effectiveTicks;
-```
+A rate holds for one level and one mastery band. `advanceUntil`
+(`execution/state_advance.dart`) projects a stretch of training segment by
+segment, re-measuring at each level and band, so a macro earns the faster
+rates it grows into (thieving success and cooking burns both improve with
+mastery). Consuming macros do the same over a cycle of consuming plus making
+the inputs through their whole chain.
 
 ## estimateRates() Functions
 
@@ -183,12 +116,8 @@ int? ticksUntilNextMasteryLevel(GlobalState state, Rates rates)
 
 ## Rate Caching
 
-Rates only depend on:
-- Action ID
-- Skill levels (affect unlocks)
-- Tool tiers (affect durations/yield)
-
-The solver caches `bestUnlockedRate` by state key to avoid recomputation.
+`RateOracle` caches measurements (above). The A* heuristic's `RateCache`
+separately caches the best unlocked rate by skill levels and tool tiers.
 
 ## Value Model Layer
 

@@ -10,10 +10,8 @@ void main() {
     test('empty state has expected defaults', () {
       const state = AgilitySlotState.empty();
       expect(state.obstacleId, isNull);
-      expect(state.purchaseCount, 0);
       expect(state.isEmpty, true);
       expect(state.hasObstacle, false);
-      expect(state.costDiscount, 0.0);
     });
 
     test('state with obstacle has hasObstacle true', () {
@@ -22,104 +20,12 @@ void main() {
       expect(state.hasObstacle, true);
     });
 
-    group('costDiscount', () {
-      test('returns 0 for 0 purchases', () {
-        const state = AgilitySlotState();
-        expect(state.costDiscount, 0.0);
-      });
-
-      test('returns 4% per purchase', () {
-        const state1 = AgilitySlotState(purchaseCount: 1);
-        expect(state1.costDiscount, 0.04);
-
-        const state5 = AgilitySlotState(purchaseCount: 5);
-        expect(state5.costDiscount, 0.20);
-      });
-
-      test('caps at 40% for 10+ purchases', () {
-        const state10 = AgilitySlotState(purchaseCount: 10);
-        expect(state10.costDiscount, 0.40);
-
-        const state15 = AgilitySlotState(purchaseCount: 15);
-        expect(state15.costDiscount, 0.40);
-      });
-    });
-
-    test('withObstacle creates state with incremented purchaseCount', () {
-      const state = AgilitySlotState(purchaseCount: 3);
-      final newState = state.withObstacle(testObstacle1);
-
-      expect(newState.obstacleId, testObstacle1);
-      expect(newState.purchaseCount, 4);
-    });
-
-    test('destroyed removes obstacle but keeps purchaseCount', () {
-      final state = AgilitySlotState(
-        obstacleId: testObstacle1,
-        purchaseCount: 5,
-      );
-      final newState = state.destroyed();
-
-      expect(newState.obstacleId, isNull);
-      expect(newState.isEmpty, true);
-      expect(newState.purchaseCount, 5);
-    });
-
-    group('JSON serialization', () {
-      test('empty state round-trips correctly', () {
-        const original = AgilitySlotState.empty();
-        final json = original.toJson();
-        final loaded = AgilitySlotState.fromJson(json);
-
-        expect(loaded.isEmpty, true);
-        expect(loaded.obstacleId, isNull);
-        expect(loaded.purchaseCount, 0);
-      });
-
-      test('state with obstacle round-trips correctly', () {
-        final original = AgilitySlotState(
-          obstacleId: testObstacle1,
-          purchaseCount: 3,
-        );
-        final json = original.toJson();
-        final loaded = AgilitySlotState.fromJson(json);
-
-        expect(loaded.obstacleId, testObstacle1);
-        expect(loaded.purchaseCount, 3);
-      });
-
-      test('state with only purchaseCount round-trips correctly', () {
-        const original = AgilitySlotState(purchaseCount: 7);
-        final json = original.toJson();
-        final loaded = AgilitySlotState.fromJson(json);
-
-        expect(loaded.obstacleId, isNull);
-        expect(loaded.purchaseCount, 7);
-      });
-
-      test('toJson omits default values', () {
-        const state = AgilitySlotState.empty();
-        final json = state.toJson();
-        expect(json, isEmpty);
-      });
-
-      test('toJson includes non-default values', () {
-        final state = AgilitySlotState(
-          obstacleId: testObstacle1,
-          purchaseCount: 2,
-        );
-        final json = state.toJson();
-        expect(json.containsKey('obstacleId'), true);
-        expect(json.containsKey('purchaseCount'), true);
-      });
-
-      test('fromJson handles missing optional fields with defaults', () {
-        final json = <String, dynamic>{};
-        final loaded = AgilitySlotState.fromJson(json);
-
-        expect(loaded.obstacleId, isNull);
-        expect(loaded.purchaseCount, 0);
-      });
+    test('round-trips through JSON and omits an empty slot', () {
+      final original = AgilitySlotState(obstacleId: testObstacle1);
+      final loaded = AgilitySlotState.fromJson(original.toJson());
+      expect(loaded.obstacleId, testObstacle1);
+      expect(const AgilitySlotState.empty().toJson(), isEmpty);
+      expect(AgilitySlotState.fromJson(const {}).obstacleId, isNull);
     });
   });
 
@@ -127,46 +33,25 @@ void main() {
     test('empty state has expected defaults', () {
       const state = AgilityState.empty();
       expect(state.slots, isEmpty);
+      expect(state.buildCounts, isEmpty);
       expect(state.isEmpty, true);
       expect(state.hasAnyObstacle, false);
       expect(state.builtObstacleCount, 0);
       expect(state.builtObstacles, isEmpty);
+      expect(state.buildCount(testObstacle1), 0);
     });
 
     test('slotState returns empty state for missing slot', () {
       const state = AgilityState.empty();
-      final slotState = state.slotState(5);
-
-      expect(slotState.isEmpty, true);
-      expect(slotState.purchaseCount, 0);
+      expect(state.slotState(5).isEmpty, true);
     });
 
-    test('slotState returns correct state for existing slot', () {
-      final state = AgilityState(
-        slots: {
-          0: AgilitySlotState(obstacleId: testObstacle1, purchaseCount: 2),
-        },
-      );
-      final slotState = state.slotState(0);
-
-      expect(slotState.obstacleId, testObstacle1);
-      expect(slotState.purchaseCount, 2);
-    });
-
-    test('hasObstacle returns correct values', () {
+    test('hasObstacle and obstacleInSlot', () {
       final state = AgilityState(
         slots: {0: AgilitySlotState(obstacleId: testObstacle1)},
       );
-
       expect(state.hasObstacle(0), true);
       expect(state.hasObstacle(1), false);
-    });
-
-    test('obstacleInSlot returns correct values', () {
-      final state = AgilityState(
-        slots: {0: AgilitySlotState(obstacleId: testObstacle1)},
-      );
-
       expect(state.obstacleInSlot(0), testObstacle1);
       expect(state.obstacleInSlot(1), isNull);
     });
@@ -179,172 +64,62 @@ void main() {
           1: AgilitySlotState(obstacleId: testObstacle2),
         },
       );
-
       expect(state.builtObstacles, [
         testObstacle1,
         testObstacle2,
         testObstacle3,
       ]);
+      expect(state.builtObstacleCount, 3);
     });
 
-    test('builtObstacles skips empty slots', () {
-      final state = AgilityState(
-        slots: {
-          0: AgilitySlotState(obstacleId: testObstacle1),
-          1: const AgilitySlotState(purchaseCount: 2), // Empty but has history
-          2: AgilitySlotState(obstacleId: testObstacle2),
-        },
-      );
+    // Melvor counts builds per obstacle (agility.js obstacleBuildCount), so
+    // rebuilding one obstacle never discounts a different one in its slot.
+    test('withObstacle counts builds per obstacle, not per slot', () {
+      var state = const AgilityState.empty()
+          .withObstacle(0, testObstacle1)
+          .withObstacleDestroyed(0)
+          .withObstacle(0, testObstacle2)
+          .withObstacle(0, testObstacle1);
 
-      expect(state.builtObstacles, [testObstacle1, testObstacle2]);
-    });
-
-    test('builtObstacleCount counts correctly', () {
-      final state = AgilityState(
-        slots: {
-          0: AgilitySlotState(obstacleId: testObstacle1),
-          1: const AgilitySlotState(purchaseCount: 2), // Empty
-          2: AgilitySlotState(obstacleId: testObstacle2),
-        },
-      );
-
-      expect(state.builtObstacleCount, 2);
-    });
-
-    test('withObstacle adds obstacle and increments purchaseCount', () {
-      const state = AgilityState.empty();
-      final newState = state.withObstacle(0, testObstacle1);
-
-      expect(newState.hasObstacle(0), true);
-      expect(newState.obstacleInSlot(0), testObstacle1);
-      expect(newState.slotState(0).purchaseCount, 1);
-    });
-
-    test('withObstacle on existing slot increments purchaseCount', () {
-      var state = const AgilityState.empty();
-      state = state.withObstacle(0, testObstacle1);
-      state = state.withObstacleDestroyed(0);
-      state = state.withObstacle(0, testObstacle2);
-
-      expect(state.slotState(0).purchaseCount, 2);
-      expect(state.obstacleInSlot(0), testObstacle2);
-    });
-
-    test('withObstacleDestroyed removes obstacle but keeps purchaseCount', () {
-      var state = const AgilityState.empty();
-      state = state.withObstacle(0, testObstacle1);
-      expect(state.slotState(0).purchaseCount, 1);
+      expect(state.obstacleInSlot(0), testObstacle1);
+      expect(state.buildCount(testObstacle1), 2);
+      expect(state.buildCount(testObstacle2), 1);
 
       state = state.withObstacleDestroyed(0);
       expect(state.hasObstacle(0), false);
-      expect(state.slotState(0).purchaseCount, 1);
+      expect(state.buildCount(testObstacle1), 2);
     });
 
     test('withObstacleDestroyed on empty slot returns same state', () {
       const state = AgilityState.empty();
-      final newState = state.withObstacleDestroyed(0);
-
-      expect(identical(state, newState), true);
+      expect(identical(state, state.withObstacleDestroyed(0)), true);
     });
 
-    // Note: currentObstacleIndex tests removed - progress is now tracked
-    // in AgilityActivity, not AgilityState.
-
     group('JSON serialization', () {
-      test('empty state round-trips correctly', () {
-        const original = AgilityState.empty();
-        final json = original.toJson();
-        final loaded = AgilityState.fromJson(json);
-
-        expect(loaded.isEmpty, true);
-        expect(loaded.slots, isEmpty);
+      test('empty state serializes to nothing', () {
+        expect(const AgilityState.empty().toJson(), isEmpty);
+        expect(AgilityState.fromJson(const {}).slots, isEmpty);
       });
 
-      test('state with slots round-trips correctly', () {
-        final original = AgilityState(
-          slots: {
-            0: AgilitySlotState(obstacleId: testObstacle1, purchaseCount: 2),
-            2: AgilitySlotState(obstacleId: testObstacle2, purchaseCount: 5),
-          },
-        );
-        final json = original.toJson();
-        final loaded = AgilityState.fromJson(json);
+      test('slots and build counts round-trip', () {
+        final original = const AgilityState.empty()
+            .withObstacle(0, testObstacle1)
+            .withObstacle(2, testObstacle2)
+            .withObstacleDestroyed(2);
+        final loaded = AgilityState.fromJson(original.toJson());
 
-        expect(loaded.slots.length, 2);
-        expect(loaded.slotState(0).obstacleId, testObstacle1);
-        expect(loaded.slotState(0).purchaseCount, 2);
-        expect(loaded.slotState(2).obstacleId, testObstacle2);
-        expect(loaded.slotState(2).purchaseCount, 5);
-      });
-
-      test('state with empty slots (purchaseCount only) round-trips', () {
-        final original = AgilityState(
-          slots: {
-            0: const AgilitySlotState(purchaseCount: 3), // No obstacle
-            1: AgilitySlotState(obstacleId: testObstacle1),
-          },
-        );
-        final json = original.toJson();
-        final loaded = AgilityState.fromJson(json);
-
-        expect(loaded.slotState(0).obstacleId, isNull);
-        expect(loaded.slotState(0).purchaseCount, 3);
-        expect(loaded.slotState(1).obstacleId, testObstacle1);
-      });
-
-      test('toJson omits default values', () {
-        const state = AgilityState.empty();
-        final json = state.toJson();
-        expect(json, isEmpty);
-      });
-
-      test('toJson omits slots with empty state', () {
-        const state = AgilityState(
-          slots: {
-            0: AgilitySlotState.empty(), // Should be omitted
-          },
-        );
-        final json = state.toJson();
-        expect(json.containsKey('slots'), false);
+        expect(loaded.obstacleInSlot(0), testObstacle1);
+        expect(loaded.hasObstacle(2), false);
+        expect(loaded.buildCount(testObstacle1), 1);
+        expect(loaded.buildCount(testObstacle2), 1);
       });
 
       test('maybeFromJson returns null for null input', () {
         expect(AgilityState.maybeFromJson(null), isNull);
-      });
-
-      test('maybeFromJson parses valid input', () {
-        final original = AgilityState(
+        final json = AgilityState(
           slots: {0: AgilitySlotState(obstacleId: testObstacle1)},
-        );
-        final json = original.toJson();
-
-        final loaded = AgilityState.maybeFromJson(json);
-        expect(loaded, isNotNull);
-        expect(loaded!.hasObstacle(0), true);
-      });
-
-      test('fromJson handles missing optional fields with defaults', () {
-        final json = <String, dynamic>{};
-        final loaded = AgilityState.fromJson(json);
-
-        expect(loaded.slots, isEmpty);
-      });
-
-      test('fromJson ignores legacy currentObstacleIndex', () {
-        // Legacy JSON may have currentObstacleIndex, which should be ignored
-        final json = <String, dynamic>{
-          'slots': {
-            '0': {'obstacleId': testObstacle1.toJson(), 'purchaseCount': 1},
-            '3': {'obstacleId': testObstacle2.toJson(), 'purchaseCount': 4},
-          },
-          'currentObstacleIndex': 1, // Legacy field, should be ignored
-        };
-        final loaded = AgilityState.fromJson(json);
-
-        expect(loaded.slots.length, 2);
-        expect(loaded.slots[0]?.obstacleId, testObstacle1);
-        expect(loaded.slots[3]?.obstacleId, testObstacle2);
-        // currentObstacleIndex is now in AgilityActivity, not AgilityState
+        ).toJson();
+        expect(AgilityState.maybeFromJson(json)!.hasObstacle(0), true);
       });
     });
   });

@@ -111,6 +111,12 @@ class SellItems extends Interaction {
 sealed class SellPolicy {
   const SellPolicy();
 
+  /// Whether this policy sells [itemId].
+  bool sells(MelvorId itemId) => switch (this) {
+    SellAllPolicy() => true,
+    SellExceptPolicy(:final keepItems) => !keepItems.contains(itemId),
+  };
+
   /// Serializes this [SellPolicy] to a JSON-compatible map.
   Map<String, dynamic> toJson();
 
@@ -301,10 +307,7 @@ Set<MelvorId> _computeKeepItemsForSkills(
 int sellableValue(GlobalState state, SellPolicy sellPolicy) {
   var total = 0;
   for (final stack in state.inventory.items) {
-    if (sellPolicy is SellExceptPolicy &&
-        sellPolicy.keepItems.contains(stack.item.id)) {
-      continue;
-    }
+    if (!sellPolicy.sells(stack.item.id)) continue;
     total += stack.sellsFor;
   }
   return total;

@@ -69,10 +69,7 @@ void main() {
           ),
         );
       }
-      stateWith = stateWith.buildAgilityObstacle(
-        cliffClimb.category,
-        cliffClimb.id,
-      );
+      stateWith = stateWith.withObstacleBuilt(cliffClimb);
 
       final taskWith = stateWith.rollSlayerTask(
         category: category,
@@ -247,7 +244,9 @@ void main() {
     // getObstacleCostModifier, so agilityObstacleCost also discounts items.
     test('equipment modifier reduces item costs when building', () {
       final obstacle = testRegistries.agility.obstacles.firstWhere(
-        (o) => o.recipe.inputs.values.any((q) => q >= 20),
+        (o) =>
+            o.requirements.isEmpty &&
+            o.recipe.inputs.values.any((q) => q >= 20),
       );
       final cape = _itemWithModifier('agilityObstacleCost');
       final slot = cape.validSlots.first;
@@ -355,7 +354,7 @@ void main() {
           ),
         );
       }
-      state = state.buildAgilityObstacle(obstacle.category, obstacle.id);
+      state = state.withObstacleBuilt(obstacle);
       return state
           .createGlobalModifierProvider(
             conditionContext: ConditionContext.empty,
@@ -520,17 +519,19 @@ void main() {
         ),
         health: const HealthState(lostHp: 980),
       ).startAction(monster, random: Random(0));
-      if (inArea) {
-        final activity = state.activeActivity! as CombatActivity;
-        state = state.copyWith(
-          activeActivity: activity.copyWith(
-            context: SlayerAreaCombatContext(
-              slayerAreaId: area.id,
-              monsterId: monster.id.localId,
-            ),
-          ),
-        );
-      }
+      // startAction fights an area monster in its area; take it out of the
+      // area for the baseline.
+      final activity = state.activeActivity! as CombatActivity;
+      state = state.copyWith(
+        activeActivity: activity.copyWith(
+          context: inArea
+              ? SlayerAreaCombatContext(
+                  slayerAreaId: area.id,
+                  monsterId: monster.id.localId,
+                )
+              : MonsterCombatContext(monsterId: monster.id.localId),
+        ),
+      );
 
       final random = Random(0);
       for (var tick = 0; tick < 1000; tick++) {

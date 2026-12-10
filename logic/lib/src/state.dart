@@ -1527,6 +1527,13 @@ class GlobalState {
     final actionStateVal = actionState(action.id);
     final selection = actionStateVal.recipeSelection(action);
     var inputs = action.recipe.inputsFor(selection);
+    if (action is MapUpgradeAction) {
+      final site = action.site;
+      inputs = mapUpgradeInputs(
+        site,
+        archaeology.digSite(site.id.localId).upgradeMap,
+      );
+    }
     final modifiers = createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty,
@@ -1545,7 +1552,10 @@ class GlobalState {
     }
     if (action is AltMagicAction) {
       // Paid like a combat spell: staves, combination runes, flat costs.
-      inputs = runeCost(action, modifiers);
+      inputs = {...runeCost(action, modifiers)};
+      for (final cost in altMagicItemCosts(action).entries) {
+        inputs[cost.key] = (inputs[cost.key] ?? 0) + cost.value;
+      }
     }
     if (action is SmithingAction) {
       inputs = applySmithingCoalCost(
@@ -1576,22 +1586,61 @@ class GlobalState {
         flatShardCost: flatShardCost,
         flatTierShardCost: flatTierShardCost,
       );
-      final nonShardReduction = modifiers.nonShardSummoningCostReduction(
-        actionId: action.id.localId,
-      );
       inputs = SummoningRegistry.applyNonShardCostReduction(
         inputs,
-        action.shardItemIds,
-        nonShardReduction,
+        action,
+        _summoningNonShardItemReduction(action, modifiers),
       );
     }
     return inputs;
   }
 
+  /// The non-shard cost reduction for [action] in percent, capped at 80%
+  /// (Melvor: `Summoning.getNonShardCostReduction`).
+  int _summoningNonShardReduction(
+    SummoningAction action,
+    ModifierProvider modifiers,
+  ) => min(
+    80,
+    modifiers.nonShardSummoningCostReduction(actionId: action.id.localId),
+  );
+
+  /// [_summoningNonShardReduction] for [action]'s non-shard items: the
+  /// Salamander loses it under `disableSalamanderItemReduction`.
+  int _summoningNonShardItemReduction(
+    SummoningAction action,
+    ModifierProvider modifiers,
+  ) {
+    if (action.id.localId == const MelvorId('melvorF:Salamander') &&
+        modifiers.getModifier('disableSalamanderItemReduction') > 0) {
+      return 0;
+    }
+    return _summoningNonShardReduction(action, modifiers);
+  }
+
   /// The currency [action] costs per completion right now
-  /// (Melvor: `ArtisanSkill.getRecipeCosts`).
-  CurrencyCosts effectiveCurrencyCosts(SkillAction action) =>
-      action.recipe.currencyCosts;
+  /// (Melvor: `ArtisanSkill.getRecipeCosts`). Summoning's non-shard cost
+  /// reduction lowers it too (`Summoning.modifyCurrencyCost`).
+  CurrencyCosts effectiveCurrencyCosts(SkillAction action) {
+    final base = action.recipe.currencyCosts;
+    if (action is! SummoningAction || base.isEmpty) return base;
+    final reduction = _summoningNonShardReduction(
+      action,
+      createActionModifierProvider(
+        action,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      ),
+    );
+    if (reduction <= 0) return base;
+    return CurrencyCosts([
+      for (final cost in base.costs)
+        CurrencyStack(
+          cost.currency,
+          reducedSummoningCost(cost.amount, reduction),
+        ),
+    ]);
+  }
 
   /// The most HP the mining rock [action] can have right now.
   int miningRockMaxHp(MiningAction action) => action.maxHp(
@@ -1617,6 +1666,108 @@ class GlobalState {
   /// Returns true if all required inputs for the action are available.
   bool canStartAction(Action action) => cannotStartReason(action) == null;
 
+  /// The item [spell] works on (see [ActionState.selectedItemId]), or null
+  /// if the spell needs none or none is picked yet.
+  MelvorId? altMagicSelection(AltMagicAction spell) =>
+      spell.cost.needsSelection ? actionState(spell.id).selectedItemId : null;
+
+  /// The items [spell] consumes per cast besides runes: the picked item or
+  /// the picked bar's ingredients, and its fixed costs (Melvor:
+  /// `AltMagic.getCurrentRecipeCosts`). Empty of the picked part until the
+  /// player picks something.
+  Map<MelvorId, int> altMagicItemCosts(AltMagicAction spell) {
+    final costs = {...spell.fixedItemCosts};
+    void add(MelvorId itemId, int count) =>
+        costs[itemId] = (costs[itemId] ?? 0) + count;
+
+    final selection = altMagicSelection(spell);
+    if (selection != null) {
+      if (spell.cost.picksItem) {
+        add(selection, spell.costQuantity);
+      } else if (registries.smithing.barRecipe(selection) case final recipe?) {
+        // Melvor: AltMagic.getSuperheatBarCosts.
+        final useCoal = spell.cost == AltMagicCost.barIngredientsWithCoal;
+        for (final input in recipe.recipe.inputs.entries) {
+          if (input.key == smithingCoalId && !useCoal) continue;
+          add(input.key, input.value * spell.costQuantity);
+        }
+      }
+    }
+    return costs;
+  }
+
+  CookingAction? _cookingRecipeFor(MelvorId foodId) {
+    for (final recipe in registries.cooking.actions) {
+      if (recipe.productId == foodId) return recipe;
+    }
+    return null;
+  }
+
+  /// The perfect version of the cooked [foodId], which Embellish makes, or
+  /// null if no recipe cooks it perfectly.
+  MelvorId? perfectFoodFor(MelvorId foodId) =>
+      _cookingRecipeFor(foodId)?.perfectCookId;
+
+  /// The base XP one cast of [spell] grants: its own, plus 3% of the picked
+  /// item's value for Transmutation (Melvor: `AltMagic.
+  /// selectSpellTotalBaseXP`).
+  int altMagicBaseXp(AltMagicAction spell) {
+    final selection = altMagicSelection(spell);
+    if (spell.productKind != AltMagicProductKind.magicXp || selection == null) {
+      return spell.xp;
+    }
+    return (spell.xp + registries.items.byId(selection).sellsFor * 0.03)
+        .round();
+  }
+
+  /// Why [spell] cannot be cast with what the player picked, or null.
+  String? _cannotCastReason(AltMagicAction spell) {
+    if (!spell.cost.needsSelection) return null;
+    final selection = altMagicSelection(spell);
+    if (selection == null) {
+      return spell.cost.picksBar ? 'Select a bar' : 'Select an item';
+    }
+    return altMagicPickProblem(spell, selection);
+  }
+
+  /// Why the player cannot pick [selection] for [spell], or null if they
+  /// can.
+  String? altMagicPickProblem(AltMagicAction spell, MelvorId selection) {
+    switch (spell.cost) {
+      // Melvor offers only items of the spell's kind
+      // (AltMagic.getSpellItemSelection).
+      case AltMagicCost.junkItem:
+        final junk = registries.drops.fishingJunk?.entries ?? const [];
+        if (!junk.any((entry) => entry.itemID == selection)) {
+          return '${registries.items.byId(selection).name} is not junk';
+        }
+      case AltMagicCost.anySuperiorGem:
+        final item = registries.items.byId(selection);
+        if (item.type != 'Superior Gem') {
+          return '${item.name} is not a superior gem';
+        }
+      case AltMagicCost.anyNormalFood:
+        if (_cookingRecipeFor(selection) == null) {
+          return '${registries.items.byId(selection).name} is not cooked food';
+        }
+      case AltMagicCost.barIngredientsWithCoal ||
+          AltMagicCost.barIngredientsWithoutCoal:
+        // Melvor's bar menu offers only bars the player can smelt
+        // (AltMagicItemMenuElement.setBarSelection).
+        final recipe = registries.smithing.barRecipe(selection);
+        if (recipe == null) {
+          return '${registries.items.byId(selection).name} is not a bar';
+        }
+        final level = skillState(Skill.smithing).skillLevel;
+        if (level < recipe.unlockLevel) {
+          return 'Need Smithing level ${recipe.unlockLevel}';
+        }
+      case AltMagicCost.none || AltMagicCost.anyItem:
+        break;
+    }
+    return null;
+  }
+
   /// Returns a human-readable reason why the action cannot be started,
   /// or null if the action can be started.
   String? cannotStartReason(Action action) {
@@ -1636,11 +1787,20 @@ class GlobalState {
         final reason = cannotExcavateReason(action);
         if (reason != null) return reason;
       }
+      if (action is MapUpgradeAction) {
+        final reason = cannotUpgradeMapReason(action);
+        if (reason != null) return reason;
+      }
 
       for (final cost in effectiveCurrencyCosts(action).costs) {
         if (currency(cost.currency) < cost.amount) {
           return 'Need ${cost.amount} ${cost.currency.name}';
         }
+      }
+
+      if (action is AltMagicAction) {
+        final reason = _cannotCastReason(action);
+        if (reason != null) return reason;
       }
 
       // Summoning requires a mark to craft tablets.
@@ -1925,21 +2085,13 @@ class GlobalState {
   List<Prayer> get activePrayers =>
       prayer.active.map(registries.prayers.maybeById).nonNulls.toList();
 
-  /// Computes the set of active herblore recipe IDs from selected potions.
-  Set<MelvorId> _activePotionRecipeIds() {
-    final result = <MelvorId>{};
-    for (final potionItemId in selectedPotions.values) {
-      final recipeId = registries.herblore.recipeIdForPotionItem(potionItemId);
-      if (recipeId != null) result.add(recipeId);
-    }
-    return result;
-  }
-
   /// Fills in the parts of a condition context that come from the saved
   /// state: active potions and item charges.
   ConditionContext _withStateContext(ConditionContext context) =>
       context.copyWith(
-        activePotionRecipes: _activePotionRecipeIds(),
+        activePotionRecipes: registries.herblore.activeRecipeIds(
+          selectedPotions,
+        ),
         itemCharges: itemCharges,
       );
 
@@ -2937,14 +3089,22 @@ class GlobalState {
       registries.realms.hasAbyssalLevels(skill) &&
       isRealmUnlocked(Realm.abyssal);
 
-  /// Whether [action]'s skill levels allow it: its level and, for an
-  /// abyssal action, its abyssal level (`Skill.isBasicSkillRecipeUnlocked`).
-  /// Whether its realm is open is [isRealmUnlocked]'s question.
+  /// Whether [action]'s skill levels allow it: its level, for an abyssal
+  /// action its abyssal level (`Skill.isBasicSkillRecipeUnlocked`), and for
+  /// a rock like Dragonite its total Mining mastery
+  /// (`Mining.isMasteryActionUnlocked`). Whether its realm is open is
+  /// [isRealmUnlocked]'s question.
   bool meetsLevelRequirements(Masterable action) {
     final state = skillState(action.skill);
     return state.skillLevel >= action.unlockLevel &&
-        state.abyssalLevel >= action.placement.abyssalLevel;
+        state.abyssalLevel >= action.placement.abyssalLevel &&
+        _meetsTotalMastery(action);
   }
+
+  bool _meetsTotalMastery(Masterable action) =>
+      action is! MiningAction ||
+      action.totalMasteryRequired <= 0 ||
+      totalMasteryLevelForSkill(Skill.mining) >= action.totalMasteryRequired;
 
   /// Returns the number of [realm]'s mastery actions in [skill] the
   /// player's levels unlock.
@@ -3281,6 +3441,17 @@ class GlobalState {
     return copyWith(actionStates: newActionStates);
   }
 
+  /// Picks [itemId] for [spell] to work on: the item it consumes, or the bar
+  /// it superheats (Melvor: `AltMagic.selectItemOnClick` and
+  /// `selectBarOnClick`).
+  GlobalState selectAltMagicItem(AltMagicAction spell, MelvorId itemId) {
+    final newActionStates = Map<ActionId, ActionState>.from(actionStates);
+    newActionStates[spell.id] = actionState(
+      spell.id,
+    ).copyWith(selectedItemId: itemId);
+    return copyWith(actionStates: newActionStates);
+  }
+
   /// Sets the selected recipe index for an action with alternative costs.
   GlobalState setRecipeIndex(ActionId actionId, int recipeIndex) {
     final oldState = actionState(actionId);
@@ -3555,6 +3726,7 @@ class GlobalState {
       maxStoragePercent: modifiers.townshipMaxStorage,
       gpProductionPercent: modifiers.townshipGPProduction,
       taxPerCitizen: modifiers.townshipTaxPerCitizen,
+      minimumEfficiency: modifiers.minimumTownshipBuildingEfficiency,
       repairCostPercent: modifiers.townshipRepairCost,
       resourceProductionPercent: {
         for (final resource in registries.township.resources)
@@ -3583,11 +3755,8 @@ class GlobalState {
   );
 
   /// Township stats with player modifiers applied.
-  TownshipStats get townshipStats => TownshipStats.calculate(
-    township,
-    township.registry,
-    modifiers: townshipModifiers,
-  );
+  TownshipStats get townshipStats =>
+      TownshipStats.calculate(township, modifiers: townshipModifiers);
 
   // ---------------------------------------------------------------------------
   // Township Trading Methods
@@ -5228,82 +5397,97 @@ class GlobalState {
     return copyWith(clearActiveActivity: true);
   }
 
+  /// What building [obstacle] costs now.
+  ///
+  /// Every currency is scaled by agilityObstacleCost and
+  /// agilityObstacleCurrencyCost. Items are scaled by agilityObstacleCost
+  /// and agilityObstacleItemCost and get 4% off for each earlier build of
+  /// this obstacle, up to 10. Each reduction stops at 95%, or 100% with
+  /// agilityItemCostReductionCanReach100 (Melvor: agility.js
+  /// `addSingleObstacleBuildCost`, `getObstacleItemCostModifier`).
+  AgilityBuildCosts agilityObstacleBuildCosts(AgilityObstacle obstacle) {
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    final cap = modifiers.agilityItemCostReductionCanReach100 > 0 ? 100 : 95;
+    final costModifier = modifiers.agilityObstacleCost(
+      actionId: obstacle.id.localId,
+    );
+    final currencyModifier = max(
+      costModifier + modifiers.agilityObstacleCurrencyCost,
+      -cap,
+    );
+    final builds = min(agility.buildCount(obstacle.id), 10);
+    final itemModifier = max(
+      costModifier + modifiers.agilityObstacleItemCost - 4 * builds,
+      -cap,
+    );
+    int scaled(int quantity, int modifier) =>
+        (quantity * (1 + modifier / 100)).floor();
+    return AgilityBuildCosts(
+      currencies: {
+        for (final cost in obstacle.currencyCosts.costs)
+          cost.currency: scaled(cost.amount, currencyModifier),
+      },
+      items: {
+        for (final MapEntry(key: itemId, value: quantity)
+            in obstacle.recipe.inputs.entries)
+          if (scaled(quantity, itemModifier) > 0)
+            itemId: scaled(quantity, itemModifier),
+      },
+    );
+  }
+
+  /// What [obstacle] needs that the player doesn't have yet: its slot's
+  /// Agility level, then its own skill requirements (Melvor:
+  /// `buildObstacleOnClick` checks `isSlotUnlocked` and
+  /// `skillRequirements`).
+  List<ShopRequirement> unmetAgilityRequirements(AgilityObstacle obstacle) => [
+    for (final requirement in [
+      SkillLevelRequirement(skill: Skill.agility, level: obstacle.unlockLevel),
+      ...obstacle.requirements,
+    ])
+      if (!requirement.isMet(this)) requirement,
+  ];
+
+  /// Whether the player holds every currency and item in [costs].
+  bool canAffordAgilityBuild(AgilityBuildCosts costs) =>
+      costs.currencies.entries.every((e) => currency(e.key) >= e.value) &&
+      costs.items.entries.every((e) => inventory.countById(e.key) >= e.value);
+
   /// Builds an obstacle in the specified agility course slot.
   ///
-  /// Deducts the build costs (GP and items) and adds the obstacle to the slot.
-  /// Increments the slot's purchase count for cost discount tracking.
-  /// Stops the agility course if it is currently running.
+  /// Charges [agilityObstacleBuildCosts], counts the build towards the
+  /// obstacle's discount, and stops the course if it is running.
   GlobalState buildAgilityObstacle(int slot, ActionId obstacleId) {
     _requireSkillUnlocked(Skill.agility);
     final obstacle = registries.agility.byId(obstacleId.localId);
     if (obstacle == null) {
       throw StateError('Unknown agility obstacle: $obstacleId');
     }
-
-    var newState = _stopAgilityIfActive();
-
-    // Get current slot state for purchase-count discount
-    final slotState = newState.agility.slotState(slot);
-    final purchaseDiscount = slotState.costDiscount;
-
-    // Apply agilityObstacleCost modifier (percentage reduction to GP cost,
-    // scoped by obstacle action ID).
-    final modifiers = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
-    final obstacleCostMod = modifiers.agilityObstacleCost(
-      actionId: obstacleId.localId,
-    );
-    final currencyCostMultiplier =
-        (1.0 - purchaseDiscount + obstacleCostMod.toPercent()).clamp(0.0, 1.0);
-
-    // Item cost uses agilityObstacleItemCost (global percentage reduction) on
-    // top of the general agilityObstacleCost, combined with the purchase-count
-    // discount (Melvor: Agility.getObstacleItemCostModifier).
-    // agilityItemCostReductionCanReach100 removes the 95% cap.
-    final itemCostMod = modifiers.agilityObstacleItemCost;
-    final canReach100 = modifiers.agilityItemCostReductionCanReach100 > 0;
-    final maxItemReduction = canReach100 ? 1.0 : maxAgilityItemCostReduction;
-    final itemCostReduction =
-        (purchaseDiscount -
-                itemCostMod.toPercent() -
-                obstacleCostMod.toPercent())
-            .clamp(0.0, maxItemReduction);
-    final itemCostMultiplier = 1.0 - itemCostReduction;
-
-    // Check and deduct GP cost
-    final gpCost = obstacle.currencyCosts.gpCost;
-    if (gpCost > 0) {
-      final discountedGp = (gpCost * currencyCostMultiplier).round();
-      final balance = currency(Currency.gp);
-      if (balance < discountedGp) {
-        throw StateError('Not enough GP. Need $discountedGp, have $balance');
-      }
-      newState = newState.addCurrency(Currency.gp, -discountedGp);
+    if (unmetAgilityRequirements(obstacle).isNotEmpty) {
+      throw StateError('Requirements not met for ${obstacle.name}');
+    }
+    final costs = agilityObstacleBuildCosts(obstacle);
+    if (!canAffordAgilityBuild(costs)) {
+      throw StateError('Cannot afford ${obstacle.name}');
     }
 
-    // Check and deduct item costs
-    for (final entry in obstacle.recipe.inputs.entries) {
-      final discountedQty = (entry.value * itemCostMultiplier).ceil();
-      if (discountedQty <= 0) continue;
-      final available = newState.inventory.countById(entry.key);
-      if (available < discountedQty) {
-        final item = registries.items.byId(entry.key);
-        throw StateError(
-          'Not enough ${item.name}. Need $discountedQty, have $available',
-        );
-      }
-      final item = registries.items.byId(entry.key);
+    var newState = _stopAgilityIfActive();
+    for (final MapEntry(key: currency, value: amount)
+        in costs.currencies.entries) {
+      newState = newState.addCurrency(currency, -amount);
+    }
+    for (final MapEntry(key: itemId, value: quantity) in costs.items.entries) {
       newState = newState.copyWith(
         inventory: newState.inventory.removing(
-          ItemStack(item, count: discountedQty),
+          ItemStack(registries.items.byId(itemId), count: quantity),
         ),
       );
     }
-
-    // Update agility state with the new obstacle
-    final newAgility = newState.agility.withObstacle(slot, obstacleId);
-    return newState.copyWith(agility: newAgility);
+    return newState.copyWith(
+      agility: newState.agility.withObstacle(slot, obstacleId),
+    );
   }
 
   /// Destroys the obstacle in the specified agility course slot.
@@ -5837,3 +6021,12 @@ SkillState _emptySkillState(int levelCap, int abyssalLevelCap) =>
         abyssalLevelCap: abyssalLevelCap,
       ),
     );
+
+/// What building an agility obstacle costs, after modifiers and discounts.
+@immutable
+class AgilityBuildCosts {
+  const AgilityBuildCosts({required this.currencies, required this.items});
+
+  final Map<Currency, int> currencies;
+  final Map<MelvorId, int> items;
+}

@@ -267,24 +267,33 @@ ItemStack applySeedConversion(
 /// (base quantity, the random flat addition, the percentage change) and
 /// [afterDoubling] (additions that doubling does not touch).
 class PrimaryQuantityModifiers {
-  PrimaryQuantityModifiers(ModifierAccessors modifiers, SkillAction action)
-    : _flatBaseChance = _read(
-        modifiers,
-        'flatBasePrimaryProductQuantityChance',
-        action,
-      ),
-      _basePercent = _read(modifiers, 'basePrimaryProductQuantity', action),
-      _flatAdditional = max(
-        0,
-        _read(modifiers, 'flatAdditionalPrimaryProductQuantity', action),
-      ),
-      _additionalChances = [
-        (1, _read(modifiers, 'additionalPrimaryProductChance', action)),
-        (2, _read(modifiers, 'additional2PrimaryProductChance', action)),
-        (3, _read(modifiers, 'additional3PrimaryProductChance', action)),
-        (5, _read(modifiers, 'additional5PrimaryProductChance', action)),
-        (8, _read(modifiers, 'additional8PrimaryProductChance', action)),
-      ];
+  /// Reads the modifiers for [action] from [modifiers].
+  ///
+  /// [extraAdditionalChances] are further `(quantity, percent)` chances to add
+  /// to the product after doubling, for a source the action's own modifiers
+  /// do not cover (a perfect cook's `additionalPerfectItemChance`).
+  PrimaryQuantityModifiers(
+    ModifierAccessors modifiers,
+    SkillAction action, {
+    List<(int, num)> extraAdditionalChances = const [],
+  }) : _flatBaseChance = _read(
+         modifiers,
+         'flatBasePrimaryProductQuantityChance',
+         action,
+       ),
+       _basePercent = _read(modifiers, 'basePrimaryProductQuantity', action),
+       _flatAdditional = max(
+         0,
+         _read(modifiers, 'flatAdditionalPrimaryProductQuantity', action),
+       ),
+       _additionalChances = [
+         (1, _read(modifiers, 'additionalPrimaryProductChance', action)),
+         (2, _read(modifiers, 'additional2PrimaryProductChance', action)),
+         (3, _read(modifiers, 'additional3PrimaryProductChance', action)),
+         (5, _read(modifiers, 'additional5PrimaryProductChance', action)),
+         (8, _read(modifiers, 'additional8PrimaryProductChance', action)),
+         ...extraAdditionalChances,
+       ];
 
   // The typed accessors only take the scope fields the base game uses, so
   // one an expansion scopes by category or action would be missed.

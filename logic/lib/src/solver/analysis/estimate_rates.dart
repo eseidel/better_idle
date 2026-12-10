@@ -2,7 +2,8 @@
 ///
 /// ## Flows, Not Value
 ///
-/// [estimateRates] is a mechanical model returning **expected flows per tick**:
+/// [estimateRates] returns **expected flows per tick**, measured on the
+/// engine by `RateOracle` (see measured_rates.dart):
 /// - Direct GP per tick (coins from thieving)
 /// - Items per tick (including drops from tables)
 /// - XP per tick (skill and mastery)
@@ -18,20 +19,17 @@
 /// differently (e.g., sell price vs shadow price for crafting chains).
 library;
 
-import 'package:logic/src/consume_ticks.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/xp.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/next_decision_delta.dart';
 import 'package:logic/src/solver/analysis/wait_for.dart';
 import 'package:logic/src/solver/core/value_model.dart';
 import 'package:logic/src/state.dart';
-import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_state.dart' show ticksPerHour;
 import 'package:logic/src/township_update.dart';
-import 'package:logic/src/types/modifier_provider.dart';
-import 'package:logic/src/types/stunned.dart';
 import 'package:meta/meta.dart';
 
 /// Expected rates (flows) for the current state, used by the planner.
@@ -208,160 +206,26 @@ int? ticksUntilNextMasteryLevel(GlobalState state, Rates rates) {
   return (xpNeeded / rates.masteryXpPerTick).ceil();
 }
 
-/// Estimates expected rates for a specific action, regardless of active action.
+/// Expected rates for doing [actionId] from [state], whatever is active.
 ///
-/// This allows computing rates for an "intended" action when the current
-/// active action differs (e.g., computing consuming skill rates when
-/// the producer action is active).
+/// Measured on the engine by [RateOracle] and cached; non-skill actions
+/// (combat) have no rates here.
 Rates estimateRatesForAction(GlobalState state, ActionId actionId) {
   final action = state.registries.actionById(actionId);
-
-  // Only skill actions have predictable rates
-  if (action is! SkillAction) {
-    return Rates.empty;
-  }
-
-  // Calculate expected ticks per action completion (with upgrades applied)
-  final baseExpectedTicks = ticksFromDuration(action.meanDuration).toDouble();
-
-  // Apply upgrade modifier
-  final percentModifier = state.shopDurationModifierForSkill(action.skill);
-  final expectedTicks = baseExpectedTicks * (1.0 + percentModifier);
-
-  if (expectedTicks <= 0) {
-    return Rates.empty;
-  }
-
-  // Compute item flows per action
-  final actionState = state.actionState(action.id);
-  final selection = actionState.recipeSelection(action);
-  final itemFlowsPerAction = _computeItemFlowsPerAction(
-    state,
-    action,
-    selection,
-  );
-
-  // Compute items consumed per tick, using effective inputs (with cost
-  // reduction modifiers applied).
-  final inputs = state.effectiveInputs(action);
-  final itemsConsumedPerTick = <MelvorId, double>{};
-  for (final entry in inputs.entries) {
-    itemsConsumedPerTick[entry.key] = entry.value / expectedTicks;
-  }
-
-  // For thieving, calculate rates accounting for stun time on failure.
-  if (action is ThievingAction) {
-    final thievingLevel = state.skillState(Skill.thieving).skillLevel;
-    final mastery = state.actionState(action.id).masteryLevel;
-    final stealth = estimateStealth(thievingLevel, mastery);
-    final successChance = thievingSuccessChance(stealth, action.perception);
-    final failureChance = 1.0 - successChance;
-
-    final expectedThievingGold = successChance * (1 + action.maxGold) / 2;
-    final expectedDamagePerAttempt = failureChance * (1 + action.maxHit) / 2;
-    final effectiveTicks = expectedTicks + failureChance * stunnedDurationTicks;
-
-    final directGpPerTick = expectedThievingGold / effectiveTicks;
-    final hpLossPerTick = expectedDamagePerAttempt / effectiveTicks;
-
-    final itemFlowsPerTick = <MelvorId, double>{};
-    for (final entry in itemFlowsPerAction.entries) {
-      itemFlowsPerTick[entry.key] =
-          entry.value * successChance / effectiveTicks;
-    }
-
-    final expectedXpPerAction = successChance * action.xp;
-    final xpPerTick = expectedXpPerAction / effectiveTicks;
-    final xpPerTickBySkill = <Skill, double>{action.skill: xpPerTick};
-
-    final baseMasteryXpPerAction = masteryXpPerAction(state, action);
-    final expectedMasteryXpPerAction = successChance * baseMasteryXpPerAction;
-    final masteryXpPerTick = expectedMasteryXpPerAction / effectiveTicks;
-
-    final uniqueOutputTypes = itemFlowsPerAction.length.toDouble();
-    final itemTypesPerTick = uniqueOutputTypes > 0
-        ? uniqueOutputTypes / effectiveTicks
-        : 0.0;
-
-    return Rates(
-      directGpPerTick: directGpPerTick,
-      itemFlowsPerTick: itemFlowsPerTick,
-      itemsConsumedPerTick: itemsConsumedPerTick,
-      xpPerTickBySkill: xpPerTickBySkill,
-      itemTypesPerTick: itemTypesPerTick,
-      hpLossPerTick: hpLossPerTick,
-      masteryXpPerTick: masteryXpPerTick,
-      actionId: action.id,
-    );
-  }
-
-  // Non-thieving actions
-  final itemFlowsPerTick = <MelvorId, double>{};
-  for (final entry in itemFlowsPerAction.entries) {
-    itemFlowsPerTick[entry.key] = entry.value / expectedTicks;
-  }
-
-  final xpPerTick = action.xp / expectedTicks;
-  final xpPerTickBySkill = <Skill, double>{action.skill: xpPerTick};
-
-  final baseMasteryXpPerAction = masteryXpPerAction(state, action);
-  final masteryXpPerTick = baseMasteryXpPerAction / expectedTicks;
-
-  final uniqueOutputTypes = itemFlowsPerAction.length.toDouble();
-  final itemTypesPerTick = uniqueOutputTypes > 0
-      ? uniqueOutputTypes / expectedTicks
-      : 0.0;
-
-  return Rates(
-    directGpPerTick: 0,
-    itemFlowsPerTick: itemFlowsPerTick,
-    itemsConsumedPerTick: itemsConsumedPerTick,
-    xpPerTickBySkill: xpPerTickBySkill,
-    itemTypesPerTick: itemTypesPerTick,
-    masteryXpPerTick: masteryXpPerTick,
-    actionId: action.id,
-  );
+  if (action is! SkillAction) return Rates.empty;
+  return RateOracle.of(state.registries).ratesFor(state, action);
 }
 
-/// Computes expected item flows per action from all drops.
-///
-/// Returns a map of item name -> expected count per action.
-/// Uses allDropsForAction which includes action outputs (via rewardsAtLevel),
-/// skill-level drops, and global drops.
-/// Applies skillItemDoublingChance and other modifiers (e.g.,
-/// randomProductChance for SkillDrops).
-Map<MelvorId, double> _computeItemFlowsPerAction(
+/// Ticks for [actionId] to make [quantity] more of [itemId] from [state], at
+/// its measured output rate; [infTicks] if it makes none.
+int ticksToProduce(
   GlobalState state,
-  SkillAction action,
-  RecipeSelection selection,
+  ActionId actionId,
+  MelvorId itemId,
+  num quantity,
 ) {
-  // allDropsForAction includes:
-  // - Action outputs (via rewardsForSelection -> rewardsAtLevel)
-  // - Skill-level drops (e.g., Bobby's Pocket for thieving)
-  // - Global drops (e.g., gems)
-  final dropsForAction = state.registries.drops.allDropsForAction(
-    action,
-    selection,
-  );
-
-  // Get modifiers for rate calculations
-  final modifiers = state.createActionModifierProvider(
-    action,
-    conditionContext: ConditionContext.empty, // Rate estimate, no combat.
-    consumesOnType: null,
-  );
-  final doublingChance = action.doublingChance(modifiers);
-  final multiplier = 1.0 + doublingChance;
-
-  // Compute expected items using base drop rates
-  // TODO(future): Account for randomProductChance modifiers for more accuracy
-  final result = <MelvorId, double>{};
-  for (final drop in dropsForAction) {
-    for (final entry in drop.expectedItems.entries) {
-      result[entry.key] = (result[entry.key] ?? 0) + entry.value * multiplier;
-    }
-  }
-  return result;
+  final rates = estimateRatesForAction(state, actionId);
+  return rates.ticksForRate(quantity, rates.itemFlowsPerTick[itemId] ?? 0);
 }
 
 /// Estimates expected rates (flows) for the current state.
@@ -406,134 +270,8 @@ Rates _withBackgroundIncome(GlobalState state, Rates rates) {
 /// The active action's expected rates, or zero rates if there is none.
 Rates _activityRates(GlobalState state) {
   final activeActionId = state.currentActionId;
-  if (activeActionId == null) {
-    return Rates.empty;
-  }
-
-  final action = state.registries.actionById(activeActionId);
-
-  // Only skill actions have predictable rates
-  if (action is! SkillAction) {
-    return Rates.empty;
-  }
-
-  // Calculate expected ticks per action completion (with upgrades applied)
-  final baseExpectedTicks = ticksFromDuration(action.meanDuration).toDouble();
-
-  // Apply upgrade modifier
-  final percentModifier = state.shopDurationModifierForSkill(action.skill);
-  final expectedTicks = baseExpectedTicks * (1.0 + percentModifier);
-
-  if (expectedTicks <= 0) {
-    return Rates.empty;
-  }
-
-  // Compute item flows per action
-  final actionState = state.actionState(action.id);
-  final selection = actionState.recipeSelection(action);
-  final itemFlowsPerAction = _computeItemFlowsPerAction(
-    state,
-    action,
-    selection,
-  );
-
-  // Compute items consumed per tick, using effective inputs (with cost
-  // reduction modifiers applied).
-  final inputs = state.effectiveInputs(action);
-  final itemsConsumedPerTick = <MelvorId, double>{};
-  for (final entry in inputs.entries) {
-    itemsConsumedPerTick[entry.key] = entry.value / expectedTicks;
-  }
-
-  // For thieving, calculate rates accounting for stun time on failure.
-  // On failure, the player is stunned for stunnedDurationTicks, which
-  // increases the effective time per action attempt.
-  // Also compute HP loss rate for hazard modeling.
-  if (action is ThievingAction) {
-    final thievingLevel = state.skillState(Skill.thieving).skillLevel;
-    final mastery = state.actionState(action.id).masteryLevel;
-    final stealth = estimateStealth(thievingLevel, mastery);
-    final successChance = thievingSuccessChance(stealth, action.perception);
-    final failureChance = 1.0 - successChance;
-
-    // Direct GP per attempt (only on success) - thieving gold coins
-    final expectedThievingGold = successChance * (1 + action.maxGold) / 2;
-
-    // Expected HP loss per attempt (only on failure)
-    // Damage is uniform 1 to maxHit, so expected damage = (1 + maxHit) / 2
-    final expectedDamagePerAttempt = failureChance * (1 + action.maxHit) / 2;
-
-    // Effective ticks per attempt = action duration + (failure chance * stun)
-    final effectiveTicks = expectedTicks + failureChance * stunnedDurationTicks;
-
-    final directGpPerTick = expectedThievingGold / effectiveTicks;
-    final hpLossPerTick = expectedDamagePerAttempt / effectiveTicks;
-
-    // Convert item flows per action to per tick (drops only on success)
-    final itemFlowsPerTick = <MelvorId, double>{};
-    for (final entry in itemFlowsPerAction.entries) {
-      itemFlowsPerTick[entry.key] =
-          entry.value * successChance / effectiveTicks;
-    }
-
-    // XP is only gained on success, so expected XP = successChance * xp
-    final expectedXpPerAction = successChance * action.xp;
-    final xpPerTick = expectedXpPerAction / effectiveTicks;
-    final xpPerTickBySkill = <Skill, double>{action.skill: xpPerTick};
-
-    // Mastery XP is also only gained on success
-    final baseMasteryXpPerAction = masteryXpPerAction(state, action);
-    final expectedMasteryXpPerAction = successChance * baseMasteryXpPerAction;
-    final masteryXpPerTick = expectedMasteryXpPerAction / effectiveTicks;
-
-    // Item types per tick for inventory estimation
-    final uniqueOutputTypes = itemFlowsPerAction.length.toDouble();
-    final itemTypesPerTick = uniqueOutputTypes > 0
-        ? uniqueOutputTypes / effectiveTicks
-        : 0.0;
-
-    return Rates(
-      directGpPerTick: directGpPerTick,
-      itemFlowsPerTick: itemFlowsPerTick,
-      itemsConsumedPerTick: itemsConsumedPerTick,
-      xpPerTickBySkill: xpPerTickBySkill,
-      itemTypesPerTick: itemTypesPerTick,
-      hpLossPerTick: hpLossPerTick,
-      masteryXpPerTick: masteryXpPerTick,
-      actionId: action.id,
-    );
-  }
-
-  // Non-thieving actions: no direct GP, all value comes from items
-  // Convert item flows per action to per tick
-  final itemFlowsPerTick = <MelvorId, double>{};
-  for (final entry in itemFlowsPerAction.entries) {
-    itemFlowsPerTick[entry.key] = entry.value / expectedTicks;
-  }
-
-  // XP rate for the action's skill
-  final xpPerTick = action.xp / expectedTicks;
-  final xpPerTickBySkill = <Skill, double>{action.skill: xpPerTick};
-
-  // Mastery XP rate
-  final baseMasteryXpPerAction = masteryXpPerAction(state, action);
-  final masteryXpPerTick = baseMasteryXpPerAction / expectedTicks;
-
-  // Item types per tick for inventory estimation
-  final uniqueOutputTypes = itemFlowsPerAction.length.toDouble();
-  final itemTypesPerTick = uniqueOutputTypes > 0
-      ? uniqueOutputTypes / expectedTicks
-      : 0.0;
-
-  return Rates(
-    directGpPerTick: 0, // Non-thieving actions have no direct GP
-    itemFlowsPerTick: itemFlowsPerTick,
-    itemsConsumedPerTick: itemsConsumedPerTick,
-    xpPerTickBySkill: xpPerTickBySkill,
-    itemTypesPerTick: itemTypesPerTick,
-    masteryXpPerTick: masteryXpPerTick,
-    actionId: action.id,
-  );
+  if (activeActionId == null) return Rates.empty;
+  return estimateRatesForAction(state, activeActionId);
 }
 
 /// Finds the best action from [actionIds] that maximizes a rate function.
