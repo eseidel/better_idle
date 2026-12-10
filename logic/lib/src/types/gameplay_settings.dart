@@ -56,6 +56,17 @@ enum GameplaySetting {
         'Once unlocked, cooked food goes to a matching or empty food slot '
         'instead of the bank.',
     defaultValue: true,
+  ),
+
+  /// With the auto-swap unlock, auto-eat moves on to the next food slot
+  /// once the selected one runs out (Melvor `enableAutoSwapFood`, default
+  /// on; `Player.autoEat`).
+  autoSwapFood(
+    label: 'Auto-swap food',
+    description:
+        'Once unlocked, auto-eat moves to the next food slot when the '
+        'selected one runs out.',
+    defaultValue: true,
   );
 
   const GameplaySetting({

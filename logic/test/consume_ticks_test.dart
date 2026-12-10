@@ -1943,6 +1943,34 @@ void main() {
       expect(builder.state.equipment.foodSlots[1]?.count, 5);
     });
 
+    // Melvor Player.autoEat checks settings.enableAutoSwapFood.
+    test('auto-swap does nothing with the setting off', () {
+      final equipment = Equipment(
+        foodSlots: [ItemStack(shrimp, count: 1), ItemStack(lobster, count: 5)],
+        selectedFoodSlot: 0,
+      );
+      final state = GlobalState.test(
+        testRegistries,
+        equipment: equipment,
+        health: const HealthState(lostHp: 9),
+        settings: const GameplaySettings().withValue(
+          GameplaySetting.autoSwapFood,
+          value: false,
+        ),
+      );
+
+      final builder = StateUpdateBuilder(state);
+      const modifiers = TestModifiers({
+        'autoEatThreshold': 20,
+        'autoEatEfficiency': 100,
+        'autoEatHPLimit': 100,
+        'autoSwapFoodUnlocked': 1,
+      });
+      expect(builder.tryAutoEat(modifiers), 1);
+      expect(builder.state.equipment.selectedFoodSlot, 0);
+      expect(builder.state.equipment.foodSlots[1]?.count, 5);
+    });
+
     test('auto-swap stops when all slots are empty', () {
       // Only one slot has food, other slots empty.
       final equipment = Equipment(

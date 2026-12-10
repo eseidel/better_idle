@@ -946,7 +946,9 @@ class StateUpdateBuilder {
     // Calculate efficiency
     final efficiency = modifiers.autoEatEfficiency;
 
-    final canAutoSwap = modifiers.autoSwapFoodUnlocked > 0;
+    final canAutoSwap =
+        modifiers.autoSwapFoodUnlocked > 0 &&
+        _state.settings[GameplaySetting.autoSwapFood];
 
     var foodConsumed = 0;
     var hp = currentHp;
