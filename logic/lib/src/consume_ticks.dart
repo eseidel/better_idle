@@ -3564,12 +3564,6 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         builder.consumeAmmo(combatModifiers, random);
       }
 
-      // Get combat triangle modifiers based on player vs monster combat types
-      final triangleModifiers = builder.state.combatTriangle(
-        playerCombatType,
-        round.monster.attackType,
-      );
-
       final hitChance = attack.cantMissWith(pStats.accuracy)
           ? 1.0
           : playerHitChance(
@@ -3631,20 +3625,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         // spell from a book without damage modifiers.
         var damage = CombatCalculator.playerHitDamage(
           baseDamage,
-          triangle: triangleModifiers,
+          triangle: round.triangle,
           target: mStats,
           damageDealtPercent: skipsDamageModifiers
               ? 0
               : combatModifiers.damageDealt,
           damageModifierPercent: skipsDamageModifiers
               ? 0
-              : combatModifiers.targetDamageModifier(
-                      isBoss: action.isBoss,
-                      isFightingSlayerTask: combatContext.isFightingSlayerTask,
-                      areaCategoryId: builder.state.fightAreaCategoryId,
-                      targetDamageType: action.damageType,
-                    ) +
-                    round.monster.modifier('damageTaken') +
+              : round.playerDamageModifier(player) +
                     round.situationalDamageModifier(
                       CombatSide.player,
                       monsterHp: monsterHp,
@@ -4074,7 +4062,6 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       action,
       enemyHp: monsterHp,
     );
-    final combatCtx = defender.conditionContext;
     final pStats = defender.stats;
     final defenceModifiers = defender.modifiers;
 
@@ -4110,13 +4097,6 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           modifiers: defenceModifiers,
         );
     }
-
-    // Get combat triangle modifiers for damage reduction calculation
-    final playerCombatType = builder.state.attackStyle.combatType;
-    final triangleModifiers = builder.state.combatTriangle(
-      playerCombatType,
-      round.monster.attackType,
-    );
 
     // Calculate hit chance and roll to see if monster hits.
     final hitChance = monsterHitChanceAgainstPlayer(
@@ -4180,7 +4160,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         ),
         resistance: pStats.damageReductionAgainst(round.monster.attackType),
         resistanceCap: pStats.resistanceCap / 100,
-        triangle: triangleModifiers,
+        triangle: round.triangle,
         defender: defenceModifiers,
         dragonBreathDamage: attack.isDragonbreath
             ? defenceModifiers.dragonBreathDamage
@@ -4245,16 +4225,9 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           defenceModifiers,
           numberMultiplier: builder.state.numberMultiplier,
           damageTaken: reducedDamage,
-          triangle: triangleModifiers,
+          triangle: round.triangle,
           damageDealtPercent: defenceModifiers.damageDealt,
-          damageModifierPercent:
-              defenceModifiers.targetDamageModifier(
-                isBoss: action.isBoss,
-                isFightingSlayerTask: combatCtx.isFightingSlayerTask,
-                areaCategoryId: builder.state.fightAreaCategoryId,
-                targetDamageType: action.damageType,
-              ) +
-              round.monster.modifier('damageTaken'),
+          damageModifierPercent: round.playerDamageModifier(defender),
           resistance: pStats.damageReductionAgainst(round.monster.attackType),
           enemyHp: monsterHp,
           random: random,
@@ -4415,14 +4388,13 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
           monsterHp: monsterHp,
         ),
       )) {
-    final triangle = state.combatTriangle(combatType, round.monster.attackType);
     final rolled = 1 + random.nextInt(maxHit);
     final barrier = round.monsterBarrier;
     final damage = min(
       barrier > 0
           ? round.monster.stats.applyDamageReduction(
               familiarBarrierDamage(
-                CombatTriangle.applyDamageModifier(rolled, triangle),
+                CombatTriangle.applyDamageModifier(rolled, round.triangle),
                 modifiers,
                 combatType: combatType,
                 numberMultiplier: state.numberMultiplier,
@@ -4430,7 +4402,7 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
             )
           : CombatCalculator.playerHitDamage(
               rolled,
-              triangle: triangle,
+              triangle: round.triangle,
               target: round.monster.stats,
             ),
       barrier > 0 ? barrier : monsterHp,
