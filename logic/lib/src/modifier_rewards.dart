@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/types/inventory.dart';
@@ -39,6 +40,33 @@ bool rollModifierRewards(
         random,
       ),
     );
+  }
+
+  // additionalRandomSkillItemChance and flatAdditionalSkillItem: items the
+  // modifiers name, for this skill (Melvor: `rollForAdditionalItems`).
+  final skillId = action.skill.id;
+  final named = builder.registries.drops.modifierItems;
+  final items = builder.registries.items;
+  for (final itemId in named.itemsFor(
+    additionalRandomSkillItemChanceName,
+    skillId,
+  )) {
+    final chance = modifiers.additionalRandomSkillItemChance(
+      skillId: skillId,
+      actionId: action.id.localId,
+      itemId: itemId,
+    );
+    if (_rollPercent(random, chance)) {
+      give(ItemStack(items.byId(itemId), count: 1));
+    }
+  }
+  for (final itemId in named.itemsFor(flatAdditionalSkillItemName, skillId)) {
+    final count = modifiers.flatAdditionalSkillItem(
+      skillId: skillId,
+      actionId: action.id.localId,
+      itemId: itemId,
+    );
+    if (count > 0) give(ItemStack(items.byId(itemId), count: count));
   }
 
   if (action is RunecraftingAction) {
