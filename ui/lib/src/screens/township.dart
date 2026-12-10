@@ -7,6 +7,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -40,7 +41,7 @@ class _TownshipPageState extends State<TownshipPage>
     length: 3,
     preferenceKey: 'townshipTab',
   );
-  final Set<MelvorId> _collapsedBiomes = {};
+  final _collapsed = CollapsedSections(preferenceKey: 'townshipCollapsed');
   _BuildingFilter _buildingFilter =
       uiPreferences.getEnum(
         _BuildingFilter.preferenceKey,
@@ -51,6 +52,7 @@ class _TownshipPageState extends State<TownshipPage>
   @override
   void dispose() {
     _tabController.dispose();
+    _collapsed.dispose();
     super.dispose();
   }
 
@@ -93,16 +95,9 @@ class _TownshipPageState extends State<TownshipPage>
             children: [
               _TownView(
                 viewModel: viewModel,
-                collapsedBiomes: _collapsedBiomes,
-                onToggleBiome: (biomeId) {
-                  setState(() {
-                    if (_collapsedBiomes.contains(biomeId)) {
-                      _collapsedBiomes.remove(biomeId);
-                    } else {
-                      _collapsedBiomes.add(biomeId);
-                    }
-                  });
-                },
+                collapsed: _collapsed,
+                onToggleBiome: (biomeId) =>
+                    setState(() => _collapsed.toggle(biomeId)),
                 buildingFilter: _buildingFilter,
                 onFilterChanged: (filter) {
                   uiPreferences.setEnum(_BuildingFilter.preferenceKey, filter);
@@ -123,21 +118,29 @@ class _TownshipPageState extends State<TownshipPage>
 class _TownView extends StatelessWidget {
   const _TownView({
     required this.viewModel,
-    required this.collapsedBiomes,
+    required this.collapsed,
     required this.onToggleBiome,
     required this.buildingFilter,
     required this.onFilterChanged,
   });
 
   final TownshipViewModel viewModel;
-  final Set<MelvorId> collapsedBiomes;
-  final void Function(MelvorId) onToggleBiome;
+  final CollapsedSections collapsed;
+  final void Function(String biomeId) onToggleBiome;
   final _BuildingFilter buildingFilter;
   final void Function(_BuildingFilter) onFilterChanged;
 
   @override
   Widget build(BuildContext context) {
+    return RememberedScroll(
+      preferenceKey: 'townshipTownScroll',
+      builder: _buildList,
+    );
+  }
+
+  Widget _buildList(BuildContext context, ScrollController controller) {
     return ListView(
+      controller: controller,
       children: [
         SkillProgress(skillState: viewModel.townshipState),
         _TownshipStatsCard(viewModel: viewModel),
@@ -154,8 +157,8 @@ class _TownView extends StatelessWidget {
             (TownshipBiome biome) => _BiomeSection(
               viewModel: viewModel,
               biome: biome,
-              isCollapsed: collapsedBiomes.contains(biome.id),
-              onToggleCollapse: () => onToggleBiome(biome.id),
+              isCollapsed: collapsed.isCollapsed(biome.id.toJson()),
+              onToggleCollapse: () => onToggleBiome(biome.id.toJson()),
             ),
           ),
       ],

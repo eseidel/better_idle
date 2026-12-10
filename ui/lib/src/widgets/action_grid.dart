@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/count_badge_cell.dart';
 import 'package:ui/src/widgets/duration_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 import 'package:ui/src/widgets/tweened_progress_indicator.dart';
@@ -16,11 +17,15 @@ import 'package:ui/src/widgets/xp_badges_row.dart';
 class ActionGrid extends StatelessWidget {
   const ActionGrid({
     required this.actions,
+    required this.scrollPreferenceKey,
     super.key,
     this.cellSize = const Size(300, 150),
   });
 
   final List<SkillAction> actions;
+
+  /// The `UiPreferences` key the scroll offset is remembered under.
+  final String scrollPreferenceKey;
   final Size cellSize;
 
   @override
@@ -29,38 +34,42 @@ class ActionGrid extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1200),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: actions.map((action) {
-              final progressTicks = context.state.activeProgress(action);
-              final actionState = context.state.actionState(action.id);
-              return SizedBox(
-                width: cellSize.width,
-                height: cellSize.height,
-                child: switch (action) {
-                  WoodcuttingTree() => WoodcuttingActionCell(
-                    action: action,
-                    actionState: actionState,
-                  ),
-                  MiningAction() => MiningActionCell(
-                    action: action,
-                    actionState: actionState,
-                  ),
-                  AstrologyAction() => AstrologyActionCell(
-                    action: action,
-                    actionState: actionState,
-                  ),
-                  _ => ActionCell(
-                    action: action,
-                    actionState: actionState,
-                    progressTicks: progressTicks,
-                  ),
-                },
-              );
-            }).toList(),
+        child: RememberedScroll(
+          preferenceKey: scrollPreferenceKey,
+          builder: (context, controller) => SingleChildScrollView(
+            controller: controller,
+            padding: const EdgeInsets.all(8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: actions.map((action) {
+                final progressTicks = context.state.activeProgress(action);
+                final actionState = context.state.actionState(action.id);
+                return SizedBox(
+                  width: cellSize.width,
+                  height: cellSize.height,
+                  child: switch (action) {
+                    WoodcuttingTree() => WoodcuttingActionCell(
+                      action: action,
+                      actionState: actionState,
+                    ),
+                    MiningAction() => MiningActionCell(
+                      action: action,
+                      actionState: actionState,
+                    ),
+                    AstrologyAction() => AstrologyActionCell(
+                      action: action,
+                      actionState: actionState,
+                    ),
+                    _ => ActionCell(
+                      action: action,
+                      actionState: actionState,
+                      progressTicks: progressTicks,
+                    ),
+                  },
+                );
+              }).toList(),
+            ),
           ),
         ),
       ),

@@ -61,7 +61,11 @@ class _SimpleSkillPageState extends State<SimpleSkillPage> {
           SkillProgress(skillState: skillState, realm: realm),
           MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
-            child: ActionGrid(actions: actions, cellSize: widget.cellSize),
+            child: ActionGrid(
+              actions: actions,
+              cellSize: widget.cellSize,
+              scrollPreferenceKey: '${skill.name}Scroll',
+            ),
           ),
         ],
       ),

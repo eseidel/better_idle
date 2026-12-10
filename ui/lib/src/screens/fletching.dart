@@ -6,6 +6,7 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -19,12 +20,15 @@ class FletchingPage extends StatefulWidget {
 }
 
 class _FletchingPageState extends State<FletchingPage> {
-  final Set<MelvorId> _collapsedCategories = {};
-  final ScrollController _scrollController = ScrollController();
+  final _collapsed = CollapsedSections(preferenceKey: 'fletchingCollapsed');
+  final _scrollController = RememberedScrollController(
+    preferenceKey: 'fletchingScroll',
+  );
 
   @override
   void dispose() {
     _scrollController.dispose();
+    _collapsed.dispose();
     super.dispose();
   }
 
@@ -81,7 +85,7 @@ class _FletchingPageState extends State<FletchingPage> {
                   CategorizedActionList<FletchingCategory, FletchingAction>(
                     actionsByCategory: actionsByCategory,
                     selectedAction: selectedAction,
-                    collapsedCategories: _collapsedCategories,
+                    collapsed: _collapsed,
                     skill: skill,
                     skillLevel: skillLevel,
                     onSelect: (action) {
@@ -96,15 +100,6 @@ class _FletchingPageState extends State<FletchingPage> {
                         duration: const Duration(milliseconds: 300),
                         curve: Curves.easeOut,
                       );
-                    },
-                    onToggleCategory: (category) {
-                      setState(() {
-                        if (_collapsedCategories.contains(category.id)) {
-                          _collapsedCategories.remove(category.id);
-                        } else {
-                          _collapsedCategories.add(category.id);
-                        }
-                      });
                     },
                     categoryId: (c) => c.id,
                     categoryName: (c) => c.name,

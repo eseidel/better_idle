@@ -55,6 +55,24 @@ class UiPreferences {
   /// Saves [value] under [key].
   void setInt(String key, int value) => _set(key, value);
 
+  /// Returns the number saved under [key], or null if none is saved.
+  double? getDouble(String key) {
+    final value = _values[key];
+    return value is num ? value.toDouble() : null;
+  }
+
+  /// Saves [value] under [key].
+  void setDouble(String key, double value) => _set(key, value);
+
+  /// Returns the strings saved under [key], or null if none are saved.
+  List<String>? getStringList(String key) {
+    final value = _values[key];
+    return value is List ? value.whereType<String>().toList() : null;
+  }
+
+  /// Saves [value] under [key].
+  void setStringList(String key, List<String> value) => _set(key, value);
+
   void _set(String key, Object value) {
     _values[key] = value;
     unawaited(_save());
@@ -67,10 +85,7 @@ class UiPreferences {
   }
 
   /// Saves [value] under [key].
-  void setString(String key, String value) {
-    _values[key] = value;
-    unawaited(_save());
-  }
+  void setString(String key, String value) => _set(key, value);
 
   Future<void> _save() async {
     try {

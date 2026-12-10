@@ -69,13 +69,18 @@ keep one in a widget's `State` field. Pick the home by what the choice is:
   next to its enum. Tabs: `createRememberedTabController`
   (`ui/lib/src/widgets/remembered_tab_controller.dart`); never
   `DefaultTabController` for a screen's main tabs.
+- **Scroll position and collapsed sections**
+  (`ui/lib/src/widgets/remembered_view.dart`): give a screen's scroll view a
+  `RememberedScrollController` (or wrap a stateless one in
+  `RememberedScroll`), and keep collapsed categories in a
+  `CollapsedSections`, each under a key like `'smithingScroll'`. Give each
+  tab its own key.
 - Do not add UI choices to `GlobalState` or invent another store; the solver
   clones `GlobalState`, and a second mechanism is one more place to forget.
 
 Every remembered choice gets a harness test: change it, `t.goTo` another
 route and back, assert it is still set (see `remembered_view_test.dart`,
-`remembered_selection_test.dart`). Not yet remembered: scroll position and
-collapsed categories (#413).
+`remembered_selection_test.dart`, `remembered_layout_test.dart`).
 
 ## Testing
 

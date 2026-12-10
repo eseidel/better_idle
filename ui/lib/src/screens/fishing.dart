@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/realm_selector.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_action_display.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -23,7 +24,18 @@ class FishingPage extends StatefulWidget {
 }
 
 class _FishingPageState extends State<FishingPage> {
-  final Set<String> _collapsedAreas = {};
+  final _collapsed = CollapsedSections(preferenceKey: 'fishingCollapsed');
+  final _scrollController = RememberedScrollController(
+    preferenceKey: 'fishingScroll',
+  );
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _collapsed.dispose();
+    super.dispose();
+  }
+
   Realm? _realm;
 
   @override
@@ -103,6 +115,7 @@ class _FishingPageState extends State<FishingPage> {
           MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
             child: SingleChildScrollView(
+              controller: _scrollController,
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
@@ -143,7 +156,7 @@ class _FishingPageState extends State<FishingPage> {
                     actionsByArea: actionsByArea,
                     selectedAction: selectedAction,
                     skillLevel: skillLevel,
-                    collapsedAreas: _collapsedAreas,
+                    collapsed: _collapsed,
                     onSelect: (action) {
                       context.dispatch(
                         SetSelectedSkillAction(
@@ -151,15 +164,6 @@ class _FishingPageState extends State<FishingPage> {
                           actionId: action.id.localId,
                         ),
                       );
-                    },
-                    onToggleArea: (areaName) {
-                      setState(() {
-                        if (_collapsedAreas.contains(areaName)) {
-                          _collapsedAreas.remove(areaName);
-                        } else {
-                          _collapsedAreas.add(areaName);
-                        }
-                      });
                     },
                   ),
                 ],
@@ -214,20 +218,23 @@ class _ActionList extends StatelessWidget {
     required this.actionsByArea,
     required this.selectedAction,
     required this.skillLevel,
-    required this.collapsedAreas,
+    required this.collapsed,
     required this.onSelect,
-    required this.onToggleArea,
   });
 
   final Map<FishingArea, List<FishingAction>> actionsByArea;
   final FishingAction? selectedAction;
   final int skillLevel;
-  final Set<String> collapsedAreas;
+  final CollapsedSections collapsed;
   final void Function(FishingAction) onSelect;
-  final void Function(String) onToggleArea;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: collapsed,
+    builder: (context, _) => _buildList(context),
+  );
+
+  Widget _buildList(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -239,14 +246,15 @@ class _ActionList extends StatelessWidget {
         ...actionsByArea.entries.map((entry) {
           final area = entry.key;
           final actions = entry.value;
-          final isCollapsed = collapsedAreas.contains(area.name);
+          final areaId = area.id.toJson();
+          final isCollapsed = collapsed.isCollapsed(areaId);
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Area header with collapse toggle
               InkWell(
-                onTap: () => onToggleArea(area.name),
+                onTap: () => collapsed.toggle(areaId),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,

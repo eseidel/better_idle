@@ -12,6 +12,7 @@ import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/recycle_chance_badge_cell.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -33,23 +34,27 @@ class CookingPage extends StatelessWidget {
       title: const Text('Cooking'),
       actions: const [SkillOverflowMenu(skill: skill)],
       floatingActionButton: const SkillFab(skill: skill),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            SkillProgress(skillState: skillState),
-            const MasteryPoolProgress(skill: skill),
-            const SizedBox(height: 16),
-            const Wrap(
-              spacing: 16,
-              runSpacing: 16,
-              children: [
-                _CookingAreaCard(area: CookingArea.fire),
-                _CookingAreaCard(area: CookingArea.furnace),
-                _CookingAreaCard(area: CookingArea.pot),
-              ],
-            ),
-          ],
+      body: RememberedScroll(
+        preferenceKey: 'cookingScroll',
+        builder: (context, controller) => SingleChildScrollView(
+          controller: controller,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              SkillProgress(skillState: skillState),
+              const MasteryPoolProgress(skill: skill),
+              const SizedBox(height: 16),
+              const Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  _CookingAreaCard(area: CookingArea.fire),
+                  _CookingAreaCard(area: CookingArea.furnace),
+                  _CookingAreaCard(area: CookingArea.pot),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

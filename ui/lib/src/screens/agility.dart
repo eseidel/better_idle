@@ -5,6 +5,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -75,47 +76,55 @@ class AgilityPage extends StatelessWidget {
           SkillProgress(skillState: skillState),
           const MasteryPoolProgress(skill: skill),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Course Summary Header
-                  _CourseSummaryHeader(
-                    totalDuration: totalDuration,
-                    totalXp: totalXp,
-                    totalGp: totalGp,
-                    hasBuiltObstacles: hasBuiltObstacles,
-                    builtObstacles: builtObstacles.values.toList(),
-                  ),
-                  const SizedBox(height: 16),
+            child: RememberedScroll(
+              preferenceKey: 'agilityScroll',
+              builder: (context, controller) => SingleChildScrollView(
+                controller: controller,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Course Summary Header
+                    _CourseSummaryHeader(
+                      totalDuration: totalDuration,
+                      totalXp: totalXp,
+                      totalGp: totalGp,
+                      hasBuiltObstacles: hasBuiltObstacles,
+                      builtObstacles: builtObstacles.values.toList(),
+                    ),
+                    const SizedBox(height: 16),
 
-                  // Course progress bar (when running)
-                  _CourseProgressBar(builtObstacles: builtObstacles),
-                  const SizedBox(height: 16),
+                    // Course progress bar (when running)
+                    _CourseProgressBar(builtObstacles: builtObstacles),
+                    const SizedBox(height: 16),
 
-                  // Slot cards
-                  const Text(
-                    'Course Obstacles',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  ...slotsToShow.map((slot) {
-                    final slotLevel =
-                        course != null && slot < course.obstacleSlots.length
-                        ? course.obstacleSlots[slot]
-                        : 1;
-                    return _ObstacleSlotCard(
-                      slot: slot,
-                      slotLevel: slotLevel,
-                      obstacle: builtObstacles[slot],
-                    );
-                  }),
-                  if (course != null)
-                    for (final (slot, pillarSlot) in course.pillarSlots.indexed)
-                      if (skillState.skillLevel >= pillarSlot.level)
-                        _PillarSlotCard(slot: slot, pillarSlot: pillarSlot),
-                ],
+                    // Slot cards
+                    const Text(
+                      'Course Obstacles',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ...slotsToShow.map((slot) {
+                      final slotLevel =
+                          course != null && slot < course.obstacleSlots.length
+                          ? course.obstacleSlots[slot]
+                          : 1;
+                      return _ObstacleSlotCard(
+                        slot: slot,
+                        slotLevel: slotLevel,
+                        obstacle: builtObstacles[slot],
+                      );
+                    }),
+                    if (course != null)
+                      for (final (slot, pillarSlot)
+                          in course.pillarSlots.indexed)
+                        if (skillState.skillLevel >= pillarSlot.level)
+                          _PillarSlotCard(slot: slot, pillarSlot: pillarSlot),
+                  ],
+                ),
               ),
             ),
           ),
