@@ -124,6 +124,7 @@ void main() {
         options: [fishFirst],
         minGain: -1, // Any order wins.
         maxMilestones: 2,
+        localSearch: false,
       );
       expect(search.best.milestones, [fishFirst]);
       // The second step had nothing left to try.
@@ -143,6 +144,81 @@ void main() {
       ]),
       isTrue,
     );
+  });
+
+  group('neighborOrders', () {
+    const wc = ReachSkillLevelGoal(Skill.woodcutting, 15);
+    const fish7 = ReachSkillLevelGoal(Skill.fishing, 7);
+
+    test('swaps each neighboring pair and drops each milestone', () {
+      String describe(List<Goal> order) =>
+          order.map((m) => m.describe()).join(', ');
+      expect(neighborOrders(const [wc, fishFirst]).map(describe), [
+        describe(const [fishFirst, wc]),
+        describe(const [fishFirst]),
+        describe(const [wc]),
+      ]);
+    });
+
+    test('leaves out an order with a milestone already reached', () {
+      // Fishing 15 before Fishing 7 makes the 7 a no-op.
+      final orders = neighborOrders(const [fish7, fishFirst]);
+      expect(orders, isNot(contains(equals(const [fishFirst, fish7]))));
+      expect(orders, hasLength(2));
+    });
+  });
+
+  test('searchMilestones scores the neighbors of the order it built', () {
+    final search = searchMilestones(
+      fresh,
+      goal,
+      options: [fishFirst],
+      minGain: -1, // Any order wins, so the greedy step takes Fishing 15.
+    );
+    // Dropping it is its one neighbor, and the local search scores it.
+    expect(
+      search.scored.map((o) => o.milestones),
+      containsAll([
+        [fishFirst],
+        <Goal>[],
+      ]),
+    );
+  });
+
+  test('topOrders: distinct orders with milestones, soonest first', () {
+    const wc = ReachSkillLevelGoal(Skill.woodcutting, 15);
+    const search = MilestoneSearch(
+      baselineTicks: 100,
+      best: ScoredOrder([fishFirst], 80),
+      scored: [
+        ScoredOrder([wc], 90),
+        ScoredOrder([fishFirst], 80),
+        ScoredOrder([], 100),
+        ScoredOrder([wc, fishFirst], null),
+        ScoredOrder([fishFirst], 80),
+      ],
+    );
+    expect(topOrders(search, 5).map((o) => o.ticks), [80, 90]);
+    expect(topOrders(search, 1).single.milestones, [fishFirst]);
+  });
+
+  test('planWithMilestones with rescore keeps the fastest run', () {
+    final result = planWithMilestones(
+      fresh,
+      goal,
+      rescore: 2,
+      maxMilestones: 1,
+    )!;
+    expect(result.rescored.first.label, 'joint');
+    expect(result.rescored, hasLength(greaterThan(1)));
+    final fastest = result.rescored
+        .where((r) => r.run.goalReached)
+        .map((r) => r.run.ticks)
+        .reduce(min);
+    final chosen = result.rescored.firstWhere(
+      (r) => identical(r.plan, result.plan),
+    );
+    expect(chosen.run.ticks, fastest);
   });
 
   test('planWithMilestones never projects later than the joint plan', () {
