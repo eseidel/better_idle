@@ -1,4 +1,5 @@
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -176,6 +177,116 @@ void main() {
       expect(fresh.completionPercent, lessThan(100));
       expect(const CompletionRequirement(percent: 100).isMet(fresh), isFalse);
       expect(const CompletionRequirement(percent: 0).isMet(fresh), isTrue);
+    });
+  });
+
+  group('CompletionScope', () {
+    test('base game counts the demo and full namespaces only', () {
+      expect(CompletionScope.baseGame.includes('melvorD'), isTrue);
+      expect(CompletionScope.baseGame.includes('melvorF'), isTrue);
+      expect(CompletionScope.baseGame.includes('melvorTotH'), isFalse);
+      expect(CompletionScope.throneOfTheHerald.includes('melvorTotH'), isTrue);
+      expect(CompletionScope.throneOfTheHerald.includes('melvorD'), isFalse);
+      expect(CompletionScope.everything.includes('melvorItA'), isTrue);
+    });
+
+    test('only the base game is offered without expansions', () {
+      expect(CompletionScope.available(testRegistries), [
+        CompletionScope.baseGame,
+      ]);
+    });
+
+    test('base game completion ignores nothing when no expansion loads', () {
+      final state = GlobalState.test(testRegistries);
+      final base = Completion.of(state);
+      final everything = Completion.of(
+        state,
+        scope: CompletionScope.everything,
+      );
+      expect(base.items, everything.items);
+      expect(base.items.maximum, testRegistries.completionItems.length);
+      expect(base.skills, everything.skills);
+    });
+
+    group('with Throne of the Herald', () {
+      late Registries throne;
+      setUpAll(() async {
+        throne = await loadCachedRegistries(
+          expansions: {Expansion.throneOfTheHerald},
+        );
+      });
+
+      test('offers base, the expansion and true completion', () {
+        expect(CompletionScope.available(throne), [
+          CompletionScope.baseGame,
+          CompletionScope.throneOfTheHerald,
+          CompletionScope.everything,
+        ]);
+      });
+
+      test('levels 100-120 count toward the expansion', () {
+        final state = GlobalState.test(
+          throne,
+          skillStates: {
+            Skill.woodcutting: SkillState(
+              xp: startXpForLevel(110),
+              masteryPoolXp: 0,
+              levelCap: throneOfTheHeraldSkillLevelCap,
+            ),
+          },
+        );
+        // completionLog.js updateSkillProgress: each namespace in
+        // levelCompletionBreakdown takes its slice of the level.
+        expect(
+          Completion.skillProgress(state, Skill.woodcutting),
+          const CompletionProgress(99, 99),
+        );
+        expect(
+          Completion.skillProgress(
+            state,
+            Skill.woodcutting,
+            scope: CompletionScope.throneOfTheHerald,
+          ),
+          const CompletionProgress(11, 21),
+        );
+        expect(
+          Completion.skillProgress(
+            state,
+            Skill.woodcutting,
+            scope: CompletionScope.everything,
+          ),
+          const CompletionProgress(110, 120),
+        );
+      });
+
+      test('items, monsters and mastery split by namespace', () {
+        final state = GlobalState.test(throne);
+        final base = Completion.of(state);
+        final expansion = Completion.of(
+          state,
+          scope: CompletionScope.throneOfTheHerald,
+        );
+        final everything = Completion.of(
+          state,
+          scope: CompletionScope.everything,
+        );
+        for (final pick in [
+          (Completion c) => c.items,
+          (Completion c) => c.monsters,
+          (Completion c) => c.mastery,
+        ]) {
+          expect(pick(expansion).maximum, greaterThan(0));
+          expect(
+            pick(base).maximum + pick(expansion).maximum,
+            pick(everything).maximum,
+          );
+        }
+        // Base-game completion matches a save without the expansion.
+        expect(
+          base.items.maximum,
+          Completion.of(GlobalState.test(testRegistries)).items.maximum,
+        );
+      });
     });
   });
 }

@@ -62,9 +62,13 @@ String formatCompletionPercent(double percent) =>
 /// The Completion Log: overall completion and, per category, what is done
 /// and what is missing.
 ///
-/// Unlike Melvor, the open tab and filter survive restarts, each tab keeps
-/// its scroll position for the session, and missing items and monsters are
-/// shown (dimmed, with their names) so the player knows what to look for.
+/// With expansion data loaded, a picker switches between the base game, each
+/// expansion and true completion (Melvor's visible-completion buttons).
+///
+/// Unlike Melvor, the open tab, filter and scope survive restarts, each tab
+/// keeps its scroll position for the session, and missing items and
+/// monsters are shown (dimmed, with their names) so the player knows what
+/// to look for.
 class CompletionLogPage extends StatefulWidget {
   const CompletionLogPage({super.key});
 
@@ -85,6 +89,13 @@ class _CompletionLogPageState extends State<CompletionLogPage>
         CompletionLogFilter.values,
       ) ??
       CompletionLogFilter.all;
+
+  /// [UiPreferences] key the completion scope is remembered under.
+  static const scopePreferenceKey = 'completionScope';
+
+  CompletionScope _scope =
+      uiPreferences.getEnum(scopePreferenceKey, CompletionScope.values) ??
+      CompletionScope.baseGame;
 
   @override
   void initState() {
@@ -115,6 +126,11 @@ class _CompletionLogPageState extends State<CompletionLogPage>
     setState(() => _filter = filter);
   }
 
+  void _setScope(CompletionScope scope) {
+    uiPreferences.setEnum(scopePreferenceKey, scope);
+    setState(() => _scope = scope);
+  }
+
   @override
   void dispose() {
     _tabController.dispose();
@@ -124,10 +140,19 @@ class _CompletionLogPageState extends State<CompletionLogPage>
   @override
   Widget build(BuildContext context) {
     return StoreConnector<GlobalState, _CompletionLogViewModel>(
-      converter: (store) => _CompletionLogViewModel(store.state),
+      converter: (store) {
+        final scopes = CompletionScope.available(store.state.registries);
+        // A remembered expansion that is no longer loaded falls back to the
+        // base game.
+        final scope = scopes.contains(_scope)
+            ? _scope
+            : CompletionScope.baseGame;
+        return _CompletionLogViewModel(store.state, scope, scopes);
+      },
       distinct: true,
       builder: (context, viewModel) {
         final completion = viewModel.completion;
+        final scope = viewModel.scope;
         return GameScaffold(
           title: const Text('Completion Log'),
           bottom: TabBar(
@@ -145,6 +170,9 @@ class _CompletionLogPageState extends State<CompletionLogPage>
                 completion: completion,
                 filter: _filter,
                 onFilterChanged: _setFilter,
+                scope: scope,
+                scopes: viewModel.scopes,
+                onScopeChanged: _setScope,
               ),
               Expanded(
                 child: TabBarView(
@@ -155,7 +183,7 @@ class _CompletionLogPageState extends State<CompletionLogPage>
                         offsets: _scrollOffsets,
                         tab: tab,
                         builder: (controller) =>
-                            _buildTab(tab, viewModel.state, controller),
+                            _buildTab(tab, viewModel.state, scope, controller),
                       ),
                   ],
                 ),
@@ -170,6 +198,7 @@ class _CompletionLogPageState extends State<CompletionLogPage>
   Widget _buildTab(
     CompletionLogTab tab,
     GlobalState state,
+    CompletionScope scope,
     ScrollController controller,
   ) {
     final registries = state.registries;
@@ -178,16 +207,16 @@ class _CompletionLogPageState extends State<CompletionLogPage>
         controller: controller,
         rows: [
           for (final skill in Skill.leveled)
-            (skill, Completion.skillProgress(state, skill)),
-        ].where((row) => _filter.shows(done: row.$2.isComplete)).toList(),
+            (skill, Completion.skillProgress(state, skill, scope: scope)),
+        ].where(_showsRow).toList(),
         detail: (progress) => 'Level ${progress.current} / ${progress.maximum}',
       ),
       CompletionLogTab.mastery => _ProgressList(
         controller: controller,
         rows: [
           for (final skill in Skill.withMastery)
-            (skill, Completion.masteryProgress(state, skill)),
-        ].where((row) => _filter.shows(done: row.$2.isComplete)).toList(),
+            (skill, Completion.masteryProgress(state, skill, scope: scope)),
+        ].where(_showsRow).toList(),
         detail: (progress) =>
             'Mastery ${progress.current} / ${progress.maximum}',
       ),
@@ -195,7 +224,8 @@ class _CompletionLogPageState extends State<CompletionLogPage>
         controller: controller,
         cells: [
           for (final item in registries.completionItems)
-            if (_filter.shows(done: state.hasFoundItem(item.id)))
+            if (scope.includes(item.id.namespace) &&
+                _filter.shows(done: state.hasFoundItem(item.id)))
               _LogCell(
                 name: item.name,
                 media: item.media,
@@ -207,7 +237,8 @@ class _CompletionLogPageState extends State<CompletionLogPage>
         controller: controller,
         cells: [
           for (final monster in registries.completionMonsters)
-            if (_filter.shows(done: state.hasKilledMonster(monster.id.localId)))
+            if (scope.includes(monster.id.localId.namespace) &&
+                _filter.shows(done: state.hasKilledMonster(monster.id.localId)))
               _LogCell(
                 name: monster.name,
                 media: monster.media,
@@ -222,7 +253,8 @@ class _CompletionLogPageState extends State<CompletionLogPage>
         controller: controller,
         cells: [
           for (final pet in registries.pets.completionPets)
-            if (_filter.shows(done: state.unlockedPets.contains(pet.id)))
+            if (scope.includes(pet.id.namespace) &&
+                _filter.shows(done: state.unlockedPets.contains(pet.id)))
               _LogCell(
                 name: pet.name,
                 media: pet.media,
@@ -243,15 +275,23 @@ class _CompletionLogPageState extends State<CompletionLogPage>
     };
   }
 
+  /// Whether the filter shows a progress row. Rows with nothing to do in
+  /// this scope (a skill with no expansion levels) are left out.
+  bool _showsRow((Skill, CompletionProgress) row) =>
+      row.$2.maximum > 0 && _filter.shows(done: row.$2.isComplete);
+
   static String _killText(int kills) => kills == 1 ? '1 kill' : '$kills kills';
 }
 
 /// Rebuilds only when something the log shows changes, not on every tick.
 @immutable
 class _CompletionLogViewModel {
-  _CompletionLogViewModel(this.state) : completion = state.completion;
+  _CompletionLogViewModel(this.state, this.scope, this.scopes)
+    : completion = Completion.of(state, scope: scope);
 
   final GlobalState state;
+  final CompletionScope scope;
+  final List<CompletionScope> scopes;
   final Completion completion;
 
   // Every category only grows, so equal progress means an equal log. Kill
@@ -259,6 +299,7 @@ class _CompletionLogViewModel {
   @override
   bool operator ==(Object other) =>
       other is _CompletionLogViewModel &&
+      other.scope == scope &&
       identical(other.state.statistics, state.statistics) &&
       other.completion.skills == completion.skills &&
       other.completion.mastery == completion.mastery &&
@@ -268,6 +309,7 @@ class _CompletionLogViewModel {
 
   @override
   int get hashCode => Object.hash(
+    scope,
     completion.skills,
     completion.mastery,
     completion.items,
@@ -281,11 +323,17 @@ class _OverallHeader extends StatelessWidget {
     required this.completion,
     required this.filter,
     required this.onFilterChanged,
+    required this.scope,
+    required this.scopes,
+    required this.onScopeChanged,
   });
 
   final Completion completion;
   final CompletionLogFilter filter;
   final ValueChanged<CompletionLogFilter> onFilterChanged;
+  final CompletionScope scope;
+  final List<CompletionScope> scopes;
+  final ValueChanged<CompletionScope> onScopeChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -302,6 +350,17 @@ class _OverallHeader extends StatelessWidget {
             'Completion: ${formatCompletionPercent(completion.percent)}',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
           ),
+          if (scopes.length > 1)
+            DropdownButton<CompletionScope>(
+              value: scope,
+              items: [
+                for (final s in scopes)
+                  DropdownMenuItem(value: s, child: Text(s.label)),
+              ],
+              onChanged: (s) {
+                if (s != null) onScopeChanged(s);
+              },
+            ),
           SegmentedButton<CompletionLogFilter>(
             showSelectedIcon: false,
             segments: [

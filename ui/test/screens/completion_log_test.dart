@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:ui/src/screens/completion_log.dart';
 
 import '../helpers/ui_harness.dart';
@@ -70,5 +73,31 @@ void main() {
       find.byType(SegmentedButton<CompletionLogFilter>),
     );
     expect(filter.selected, {CompletionLogFilter.missing});
+  });
+
+  testScreen('offers no scope picker without expansions', (t) async {
+    await t.pumpRoute('/completion_log', t.state());
+    expect(find.byType(DropdownButton<CompletionScope>), findsNothing);
+  });
+
+  testScreen('picks and remembers a completion scope', (t) async {
+    final throne = (await t.tester.runAsync(
+      () => loadCachedRegistries(
+        cacheDir: Directory('.cache'),
+        expansions: {Expansion.throneOfTheHerald},
+      ),
+    ))!;
+    await t.pumpRoute('/completion_log', GlobalState.test(throne));
+    expect(find.text('Base Game'), findsOneWidget);
+
+    await t.tap(find.byType(DropdownButton<CompletionScope>));
+    await t.tap(find.text('Throne of the Herald').last);
+
+    await t.goTo('/bank');
+    await t.goTo('/completion_log');
+    final picker = t.tester.widget<DropdownButton<CompletionScope>>(
+      find.byType(DropdownButton<CompletionScope>),
+    );
+    expect(picker.value, CompletionScope.throneOfTheHerald);
   });
 }
