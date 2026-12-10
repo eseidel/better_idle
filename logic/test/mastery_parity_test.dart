@@ -14,7 +14,13 @@ void main() {
     test('is 25% before level 99 and 50% at 99', () {
       expect(masteryPoolXpForMasteryXp(100, skillLevel: 98), 25);
       expect(masteryPoolXpForMasteryXp(100, skillLevel: 99), 50);
-      expect(masteryPoolXpForMasteryXp(1, skillLevel: 1), 1);
+    });
+
+    // Melvor keeps the pool as a float: no rounding, no minimum of 1.
+    test('keeps fractions', () {
+      expect(masteryPoolXpForMasteryXp(3, skillLevel: 1), 0.75);
+      expect(masteryPoolXpForMasteryXp(7, skillLevel: 1), 1.75);
+      expect(masteryPoolXpForMasteryXp(1.5, skillLevel: 99), 0.75);
     });
 
     test('an action at skill level 99 fills the pool twice as fast', () {
@@ -30,8 +36,8 @@ void main() {
       );
       final low = xpPerAction(at(98), tree, StubModifierProvider());
       final high = xpPerAction(at(99), tree, StubModifierProvider());
-      expect(low.masteryPoolXp, max(1, low.masteryXp ~/ 4));
-      expect(high.masteryPoolXp, max(1, high.masteryXp ~/ 2));
+      expect(low.masteryPoolXp, low.masteryXp / 4);
+      expect(high.masteryPoolXp, high.masteryXp / 2);
     });
   });
 

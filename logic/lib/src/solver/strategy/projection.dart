@@ -229,7 +229,7 @@ Projection? projectGoal(
     // pool is left as it was: filling it made the plans optimistic (#888).
     for (final MapEntry(key: action, value: rate)
         in flows.masteryPerTick.entries) {
-      s = s.addActionMasteryXp(action.id, (rate * dt).floor());
+      s = s.addActionMasteryXp(action.id, rate * dt);
     }
     gp += gpPerTick * dt;
     for (final MapEntry(key: purchase, value: count)

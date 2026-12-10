@@ -241,7 +241,7 @@ class SpreadMasteryResult {
 
   final GlobalState state;
   final int levelsAdded;
-  final int xpSpent;
+  final double xpSpent;
 }
 
 /// Per-skill serialized state.
@@ -267,7 +267,7 @@ class SkillState {
     this.levelCap = baseSkillLevelCap,
     this.abyssalLevelCap = 1,
   }) : xp = 0,
-       masteryPoolXp = 0,
+       masteryPoolXp = 0.0,
        abyssalXp = 0,
        otherRealmPoolXp = const {};
 
@@ -279,12 +279,13 @@ class SkillState {
     final pools = json['realmMasteryPoolXp'] as Map<String, dynamic>?;
     return SkillState(
       xp: json['xp'] as int,
-      masteryPoolXp: json['masteryPoolXp'] as int,
+      masteryPoolXp: (json['masteryPoolXp'] as num).toDouble(),
       abyssalXp: json['abyssalXp'] as int? ?? 0,
       otherRealmPoolXp: {
         if (pools != null)
           for (final MapEntry(:key, :value) in pools.entries)
-            ?Realm.maybeFromId(MelvorId.fromJson(key)): value as int,
+            ?Realm.maybeFromId(MelvorId.fromJson(key)): (value as num)
+                .toDouble(),
       },
       levelCap: levelCap,
       abyssalLevelCap: abyssalLevelCap,
@@ -339,13 +340,14 @@ class SkillState {
 
   /// Mastery pool xp of the Melvor realm, accumulated for this skill.
   /// Can be spent to gain mastery levels for actions within this skill.
-  final int masteryPoolXp;
+  /// Fractional, like Melvor's (`Skill._masteryPoolXP`).
+  final double masteryPoolXp;
 
   /// Mastery pool XP of each realm other than Melvor that has any.
-  final Map<Realm, int> otherRealmPoolXp;
+  final Map<Realm, double> otherRealmPoolXp;
 
   /// The mastery pool XP of [realm].
-  int masteryPoolXpIn(Realm realm) =>
+  double masteryPoolXpIn(Realm realm) =>
       realm == Realm.melvor ? masteryPoolXp : otherRealmPoolXp[realm] ?? 0;
 
   /// Returns the mastery pool percentage (0-100) for this skill.
@@ -364,10 +366,10 @@ class SkillState {
     return ((poolXp / maxPoolXp) * 100).clamp(0.0, 100.0);
   }
 
-  SkillState copyWith({int? xp, int? masteryPoolXp, int? abyssalXp}) {
+  SkillState copyWith({int? xp, num? masteryPoolXp, int? abyssalXp}) {
     return SkillState(
       xp: xp ?? this.xp,
-      masteryPoolXp: masteryPoolXp ?? this.masteryPoolXp,
+      masteryPoolXp: masteryPoolXp?.toDouble() ?? this.masteryPoolXp,
       abyssalXp: abyssalXp ?? this.abyssalXp,
       otherRealmPoolXp: otherRealmPoolXp,
       levelCap: levelCap,
@@ -376,13 +378,13 @@ class SkillState {
   }
 
   /// This state with [realm]'s mastery pool holding [poolXp].
-  SkillState withMasteryPoolXpIn(Realm realm, int poolXp) {
+  SkillState withMasteryPoolXpIn(Realm realm, num poolXp) {
     if (realm == Realm.melvor) return copyWith(masteryPoolXp: poolXp);
     return SkillState(
       xp: xp,
       masteryPoolXp: masteryPoolXp,
       abyssalXp: abyssalXp,
-      otherRealmPoolXp: {...otherRealmPoolXp, realm: poolXp},
+      otherRealmPoolXp: {...otherRealmPoolXp, realm: poolXp.toDouble()},
       levelCap: levelCap,
       abyssalLevelCap: abyssalLevelCap,
     );
@@ -3843,7 +3845,7 @@ class GlobalState {
   /// all the solver's rate estimates need. [actionTime] (seconds) replaces
   /// the action's own mastery time, for a harvest whose mastery scales with
   /// growth time and quantity.
-  int masteryXpPerAction(
+  double masteryXpPerAction(
     Masterable action, {
     ModifierAccessors? modifiers,
     double? actionTime,
@@ -4000,7 +4002,7 @@ class GlobalState {
   /// [masteryPoolCap]. A negative [amount] spends from the pool.
   GlobalState addSkillMasteryXp(
     Skill skill,
-    int amount, {
+    num amount, {
     Realm realm = Realm.melvor,
   }) => _updateSkillState(
     skill,
@@ -4010,17 +4012,20 @@ class GlobalState {
   /// The state of [skill] after [addSkillMasteryXp].
   SkillState skillStateAddingMasteryPoolXp(
     Skill skill,
-    int amount, {
+    num amount, {
     Realm realm = Realm.melvor,
   }) {
     final oldState = skillState(skill);
     final oldXp = oldState.masteryPoolXpIn(realm);
-    var newXp = oldXp + amount;
+    var newXp = oldXp + amount.toDouble();
     // The cap is only looked up when the base cap is exceeded, which keeps
     // the modifier lookup off the per-action hot path.
     if (amount > 0 &&
         newXp > maxMasteryPoolXpForSkill(registries, skill, realm: realm)) {
-      newXp = min(newXp, max(masteryPoolCap(skill, realm: realm), oldXp));
+      newXp = min(
+        newXp,
+        max(masteryPoolCap(skill, realm: realm), oldXp),
+      ).toDouble();
     }
     return oldState.withMasteryPoolXpIn(realm, newXp);
   }
@@ -4098,7 +4103,7 @@ class GlobalState {
 
   /// Returns the XP cost to raise an action's mastery to the next level,
   /// or null if already at max mastery (99).
-  int? masteryLevelUpCost(ActionId actionId) {
+  double? masteryLevelUpCost(ActionId actionId) {
     final action = actionState(actionId);
     final currentLevel = action.masteryLevel;
     if (currentLevel >= 99) return null;
@@ -4107,7 +4112,7 @@ class GlobalState {
 
   /// Returns the total XP cost to raise an action's mastery by [levels] levels,
   /// or null if already at max mastery (99).
-  int? masteryLevelUpCostForLevels(ActionId actionId, int levels) {
+  double? masteryLevelUpCostForLevels(ActionId actionId, int levels) {
     if (levels <= 0) return null;
     final action = actionState(actionId);
     final currentLevel = action.masteryLevel;
@@ -4138,13 +4143,13 @@ class GlobalState {
 
     var current = this;
     var totalLevelsAdded = 0;
-    var totalXpSpent = 0;
+    var totalXpSpent = 0.0;
 
     // Greedy loop: find the cheapest next-level-up and spend on it.
     while (true) {
       // Find the action with the cheapest next level-up cost.
       ActionId? cheapestAction;
-      int? cheapestCost;
+      double? cheapestCost;
 
       for (final action in actions) {
         final cost = current.masteryLevelUpCost(action.id);
@@ -4180,7 +4185,7 @@ class GlobalState {
   /// spent from the pool for [skill]. Returns null if no checkpoint is crossed.
   int? masteryPoolCheckpointCrossed(
     Skill skill,
-    int xpCost, {
+    num xpCost, {
     Realm realm = Realm.melvor,
   }) {
     final pool = skillState(skill).masteryPoolXpIn(realm);
@@ -4203,7 +4208,7 @@ class GlobalState {
     return null;
   }
 
-  GlobalState addActionMasteryXp(ActionId actionId, int amount) {
+  GlobalState addActionMasteryXp(ActionId actionId, num amount) {
     final oldState = actionState(actionId);
     final newState = oldState.copyWith(masteryXp: oldState.masteryXp + amount);
     final newActionStates = Map<ActionId, ActionState>.from(actionStates);
@@ -4424,7 +4429,7 @@ class GlobalState {
 
     final remaining = masteryPoolCap(skill) - skillState(skill).masteryPoolXp;
     final xpPerToken = masteryTokenXpPerClaim(skill);
-    final totalXp = (xpPerToken * toClaim).clamp(0, remaining);
+    final totalXp = min((xpPerToken * toClaim).toDouble(), remaining);
 
     final tokenStack = ItemStack(token, count: toClaim);
     final newInventory = inventory.removing(tokenStack);

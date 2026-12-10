@@ -138,10 +138,10 @@ AdvanceResult advanceExpected(GlobalState state, int deltaTicks) {
     }
   }
 
-  // Compute expected mastery XP gains
+  // Compute expected mastery XP gains, fractional like the game's.
   var newActionStates = state.actionStates;
   if (rates.masteryXpPerTick > 0 && rates.actionId != null) {
-    final masteryXpGain = _expectedCount(rates.masteryXpPerTick, deltaTicks);
+    final masteryXpGain = rates.masteryXpPerTick * deltaTicks;
     if (masteryXpGain > 0) {
       final actionId = rates.actionId!;
       final currentActionState = state.actionState(actionId);

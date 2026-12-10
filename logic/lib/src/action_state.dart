@@ -49,17 +49,19 @@ class SelectedRecipe extends RecipeSelection {
 @immutable
 class ActionState {
   // Not const: pre-computes masteryLevel from masteryXp for performance.
+  // Takes any number (a level's start XP is an int) and stores a double.
   ActionState({
-    required this.masteryXp,
+    required num masteryXp,
     this.cumulativeTicks = 0,
     this.selectedRecipeIndex,
     this.selectedItemId,
-  }) : masteryLevel = levelForXp(masteryXp).clamp(1, 99);
+  }) : masteryXp = masteryXp.toDouble(),
+       masteryLevel = levelForXp(masteryXp).clamp(1, 99);
 
   // Not const: matches primary constructor which pre-computes masteryLevel.
   // ignore: prefer_const_constructors_in_immutables
   ActionState._empty()
-    : masteryXp = 0,
+    : masteryXp = 0.0,
       cumulativeTicks = 0,
       selectedRecipeIndex = null,
       selectedItemId = null,
@@ -70,15 +72,16 @@ class ActionState {
 
   factory ActionState.fromJson(Map<String, dynamic> json) {
     return ActionState(
-      masteryXp: json['masteryXp'] as int,
+      masteryXp: (json['masteryXp'] as num).toDouble(),
       cumulativeTicks: json['cumulativeTicks'] as int? ?? 0,
       selectedRecipeIndex: json['selectedRecipeIndex'] as int?,
       selectedItemId: MelvorId.maybeFromJson(json['selectedItemId'] as String?),
     );
   }
 
-  /// How much accumulated mastery xp this action has.
-  final int masteryXp;
+  /// How much accumulated mastery xp this action has. Fractional, like
+  /// Melvor's (`SkillWithMastery.encode` writes it as a float64).
+  final double masteryXp;
 
   /// Cumulative ticks spent performing this action.
   final int cumulativeTicks;
@@ -115,7 +118,7 @@ class ActionState {
   final int masteryLevel;
 
   ActionState copyWith({
-    int? masteryXp,
+    num? masteryXp,
     int? cumulativeTicks,
     int? selectedRecipeIndex,
     MelvorId? selectedItemId,

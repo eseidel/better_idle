@@ -259,11 +259,16 @@ void main() {
       consumeTicks(builder, 30, random: random);
       state = builder.build();
 
-      // Verify mastery XP increased
+      // The pool gets a quarter of the action's mastery XP, fractions kept
+      // (Skill.getMasteryXPToAddToPool).
       final masteryXpAfterFirst = state
           .skillState(normalTree.skill)
           .masteryPoolXp;
-      expect(masteryXpAfterFirst, 1);
+      expect(masteryXpAfterFirst, greaterThan(0));
+      expect(
+        masteryXpAfterFirst,
+        closeTo(state.actionState(normalTree.id).masteryXp / 4, 1e-9),
+      );
 
       // Advance time by exactly 1 more completion
       final builder2 = StateUpdateBuilder(state);
@@ -274,7 +279,7 @@ void main() {
       final masteryXpAfterSecond = state
           .skillState(normalTree.skill)
           .masteryPoolXp;
-      expect(masteryXpAfterSecond, 2);
+      expect(masteryXpAfterSecond, closeTo(2 * masteryXpAfterFirst, 1e-9));
     });
 
     test('skill-level drops are processed on action completion', () {

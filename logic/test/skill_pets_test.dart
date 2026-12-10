@@ -208,7 +208,10 @@ void main() {
         testRegistries,
         unlockedPets: {_beavis},
         skillStates: {
-          Skill.woodcutting: SkillState(xp: xp, masteryPoolXp: maxPool),
+          Skill.woodcutting: SkillState(
+            xp: xp,
+            masteryPoolXp: maxPool.toDouble(),
+          ),
         },
       );
       // pets.js scaleChanceWithMasteryPool: interval *= 1 + progress / 100,

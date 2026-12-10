@@ -59,7 +59,7 @@ void main() {
       skillStates: {
         Skill.thieving: SkillState(
           xp: startXpForLevel(99),
-          masteryPoolXp: poolFull ? poolCap : 0,
+          masteryPoolXp: poolFull ? poolCap.toDouble() : 0,
         ),
       },
       actionStates: {

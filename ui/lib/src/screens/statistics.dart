@@ -89,7 +89,7 @@ List<StatLine> _generalLines(GlobalState state) {
     totalXp += state.skillState(skill).xp;
   }
   var masteryLevel = 0;
-  var masteryXp = 0;
+  var masteryXp = 0.0;
   for (final actionState in state.actionStates.values) {
     masteryLevel += actionState.masteryLevel;
     masteryXp += actionState.masteryXp;
@@ -102,7 +102,7 @@ List<StatLine> _generalLines(GlobalState state) {
   return [
     StatLine('Total XP', _count(totalXp)),
     StatLine('Total mastery level', _count(masteryLevel)),
-    StatLine('Total mastery XP', _count(masteryXp)),
+    StatLine('Total mastery XP', _count(masteryXp.floor())),
     StatLine('Time spent on actions', _time(ticksSpent)),
     StatLine('GP earned', _count(general(GeneralStat.gpEarned))),
     StatLine('Items sold', _count(general(GeneralStat.itemsSold))),

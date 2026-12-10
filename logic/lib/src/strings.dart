@@ -110,6 +110,11 @@ String approximateCountString(int value) {
 /// The correct string for a precise number value.
 String preciseNumberString(int value) => NumberFormat('#,##0').format(value);
 
+/// [value] to at most two decimal places, for fractional amounts such as
+/// the mastery XP one action grants.
+String fractionalNumberString(double value) =>
+    NumberFormat('#,##0.##').format(value);
+
 String signedCountString(int value) {
   if (value == 0) {
     return '0';

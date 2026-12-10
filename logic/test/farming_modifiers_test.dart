@@ -124,7 +124,7 @@ void main() {
       ]),
     );
 
-    int harvestMasteryXp({Item? modifierItem}) {
+    double harvestMasteryXp({Item? modifierItem}) {
       final state = plantAndGrow(createState(modifierItem: modifierItem));
       final (harvested, _) = state.harvestCrop(plotId, _FixedRandom(0.01));
       return harvested.actionState(crop.id).masteryXp;

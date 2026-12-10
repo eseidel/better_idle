@@ -1,3 +1,4 @@
+import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
@@ -16,7 +17,8 @@ class MasteryPoolXpBadgeCell extends StatelessWidget {
     super.key,
   });
 
-  final int masteryPoolXp;
+  /// Fractional, like the game's mastery XP.
+  final double masteryPoolXp;
 
   /// The size of the cell (width and height). Defaults to 48.
   final double inradius;
@@ -24,9 +26,9 @@ class MasteryPoolXpBadgeCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final iconSize = inradius * 28 / TextBadgeCell.defaultInradius;
-    return CountBadgeCell(
+    return TextBadgeCell(
       backgroundColor: Style.xpBadgeBackgroundColor,
-      count: masteryPoolXp,
+      text: fractionalNumberString(masteryPoolXp),
       inradius: inradius,
       child: Center(
         child: CachedImage(

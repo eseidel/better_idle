@@ -197,7 +197,7 @@ class RateOracle {
 
   /// Measurements of level-independent actions, keyed without the level,
   /// with the mastery XP per action at the state they were measured from.
-  final Map<RateKey, ({Rates rates, int masteryPerAction})> _levelFree = {};
+  final Map<RateKey, ({Rates rates, double masteryPerAction})> _levelFree = {};
 
   /// Whether each action's rates change with its skill level.
   final Map<ActionId, bool> _levelDependent = {};
@@ -409,7 +409,7 @@ class RateOracle {
       actionStates: {
         ...state.actionStates,
         action.id: actionState.copyWith(
-          masteryXp: startXpForLevel(masteryLevel),
+          masteryXp: startXpForLevel(masteryLevel).toDouble(),
         ),
       },
       inventory: stock,
@@ -458,7 +458,7 @@ class _Tally {
 
   int ticks = 0;
   int gp = 0;
-  int masteryXp = 0;
+  double masteryXp = 0;
   int hpLost = 0;
 
   /// Completions that succeeded (not burnt, not caught); drops roll on these.

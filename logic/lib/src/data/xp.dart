@@ -173,7 +173,9 @@ class XpProgress {
   final int? nextLevelXp;
 }
 
-int levelForXp(int xp) {
+/// The level [xp] has reached. Mastery XP is fractional (Melvor keeps it as
+/// a float), so this takes any number.
+int levelForXp(num xp) {
   // Binary search for the last index where _xpTable[index] <= xp.
   var lo = 0;
   var hi = _xpTable.length;
@@ -199,7 +201,7 @@ int startXpForLevel(int level) {
 }
 
 /// Mastery XP progress, capped at level 99.
-XpProgress masteryProgressForXp(int xp) =>
+XpProgress masteryProgressForXp(num xp) =>
     _progressForXp(xp, maxLevel: masteryLevelCap);
 
 /// Skill XP progress toward [levelCap]; XP past the cap still counts, but
@@ -207,7 +209,7 @@ XpProgress masteryProgressForXp(int xp) =>
 XpProgress skillProgressForXp(int xp, {required int levelCap}) =>
     _progressForXp(xp, maxLevel: levelCap);
 
-XpProgress _progressForXp(int xp, {int? maxLevel}) {
+XpProgress _progressForXp(num xp, {int? maxLevel}) {
   final effectiveMaxLevel = maxLevel ?? _xpTable.length;
   final level = levelForXp(xp);
 
@@ -305,9 +307,10 @@ XpProgress abyssalProgressForXp(int abyssalXp, {required int levelCap}) {
 
 /// Returns the mastery pool XP earned alongside [masteryXp] for one action
 /// of a skill at [skillLevel]: 25% of the action's mastery XP, or 50% once
-/// the skill is level 99 (Melvor: `Skill.getMasteryXPToAddToPool`).
-int masteryPoolXpForMasteryXp(int masteryXp, {required int skillLevel}) =>
-    max(1, (masteryXp * (skillLevel >= 99 ? 0.5 : 0.25)).toInt());
+/// the skill is level 99 (Melvor: `Skill.getMasteryXPToAddToPool`), kept
+/// fractional like Melvor's float pool.
+double masteryPoolXpForMasteryXp(double masteryXp, {required int skillLevel}) =>
+    masteryXp * (skillLevel >= 99 ? 0.5 : 0.25);
 
 /// Calculates the amount of mastery XP gained per action from raw values.
 /// [actionTime] (seconds) replaces `action.masteryActionTime` when given;
@@ -318,7 +321,7 @@ int masteryPoolXpForMasteryXp(int masteryXp, {required int skillLevel}) =>
 /// The formula uses mastery **levels** (1-99), not mastery XP values:
 /// - playerTotalMasteryLevel: sum of mastery levels across all actions in skill
 /// - totalMasteryForSkill: totalItems × 99 (max mastery level)
-int calculateMasteryXpPerAction({
+double calculateMasteryXpPerAction({
   required Registries registries,
   required Masterable action,
   required int unlockedActions,
@@ -336,7 +339,7 @@ int calculateMasteryXpPerAction({
   final totalItemsInSkill = masteryActions.length;
   // A skill with no registered actions has no mastery to spread; bail out
   // rather than dividing by zero below.
-  if (totalItemsInSkill == 0) return 1;
+  if (totalItemsInSkill == 0) return 0;
   final time = actionTime ?? action.masteryActionTime;
   // Total Mastery for Skill = number of items × 99 (max mastery level per item)
   final totalMasteryForSkill = totalItemsInSkill * 99;
@@ -344,5 +347,7 @@ int calculateMasteryXpPerAction({
       unlockedActions * (playerTotalMasteryLevel / totalMasteryForSkill);
   final itemPortion = itemMasteryLevel * (totalItemsInSkill / 10);
   final baseValue = masteryPortion + itemPortion;
-  return max(1, baseValue * time * 0.5 * multiplier).toInt();
+  // Fractional, neither rounded nor floored, like
+  // `Skill.getMasteryXPToAddForAction`.
+  return baseValue * time * 0.5 * multiplier;
 }

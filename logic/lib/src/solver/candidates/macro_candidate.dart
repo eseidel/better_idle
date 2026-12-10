@@ -2004,9 +2004,12 @@ class _Cycle {
       actionStates: {
         ...state.actionStates,
         for (final MapEntry(key: id, value: m) in mastery.entries)
+          // Mastery XP is fractional, like the game's.
           id: state
               .actionState(id)
-              .copyWith(masteryXp: state.actionState(id).masteryXp + gain(m)),
+              .copyWith(
+                masteryXp: state.actionState(id).masteryXp + m * cycles,
+              ),
       },
     );
   }

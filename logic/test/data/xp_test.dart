@@ -222,8 +222,12 @@ void main() {
       expect(xpWithMaxMastery, greaterThan(100));
     });
 
-    test('returns at least 1 XP', () {
+    // Skill.getMasteryXPToAddForAction neither rounds nor floors.
+    test('keeps fractions', () {
       final action = testRegistries.firemakingAction('Burn Normal Logs');
+      final total = testRegistries
+          .masteryActionsForSkill(Skill.firemaking)
+          .length;
 
       final xp = calculateMasteryXpPerAction(
         registries: testRegistries,
@@ -231,9 +235,12 @@ void main() {
         unlockedActions: 1,
         playerTotalMasteryLevel: 1,
         itemMasteryLevel: 1,
+        multiplier: 1.0025,
       );
 
-      expect(xp, greaterThanOrEqualTo(1));
+      final base = 1 / (total * 99) + total / 10;
+      expect(xp, closeTo(base * action.masteryActionTime * 0.5 * 1.0025, 1e-9));
+      expect(xp, isNot(xp.floorToDouble()));
     });
 
     test('bonus increases XP', () {

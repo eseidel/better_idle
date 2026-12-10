@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
@@ -18,6 +20,28 @@ void main() {
           ActionState(masteryXp: 500).toJson(),
         );
         expect(restored.masteryXp, 500);
+      });
+
+      // SkillWithMastery.encode writes mastery XP as a float64.
+      test('round-trips fractional masteryXp through JSON text', () {
+        final restored = ActionState.fromJson(
+          jsonDecode(jsonEncode(ActionState(masteryXp: 12.75).toJson()))
+              as Map<String, dynamic>,
+        );
+        expect(restored.masteryXp, 12.75);
+      });
+
+      test('round-trips a fractional mastery pool through JSON text', () {
+        const skill = SkillState(
+          xp: 0,
+          masteryPoolXp: 3.25,
+          otherRealmPoolXp: {Realm.abyssal: 0.5},
+        );
+        final restored = SkillState.fromJson(
+          jsonDecode(jsonEncode(skill.toJson())) as Map<String, dynamic>,
+        );
+        expect(restored.masteryPoolXp, 3.25);
+        expect(restored.masteryPoolXpIn(Realm.abyssal), 0.5);
       });
 
       test('ignores a saved combat entry', () {

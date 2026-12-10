@@ -226,6 +226,8 @@ class _ActionMasteryRow extends StatelessWidget {
     final xpToNextLevel = progress.nextLevelXp != null
         ? progress.nextLevelXp! - masteryXp
         : 0;
+    // Mastery XP is fractional; show the cost rounded up.
+    final costShown = (totalCost ?? xpToNextLevel).ceil();
 
     final globalPctIncrease = masteryXpGlobalPercentIncrease(
       state,
@@ -275,7 +277,7 @@ class _ActionMasteryRow extends StatelessWidget {
                       const Spacer(),
                       if (!isMaxLevel)
                         Text(
-                          '${preciseNumberString(totalCost ?? xpToNextLevel)}'
+                          '${preciseNumberString(costShown)}'
                           ' XP for +$actualLevels'
                           ' level${actualLevels == 1 ? '' : 's'}'
                           ' (+$globalPctIncrease%)',

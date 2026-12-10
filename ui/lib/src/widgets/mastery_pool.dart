@@ -78,7 +78,7 @@ class MasteryPoolBar extends StatelessWidget {
     super.key,
   });
 
-  final int currentXp;
+  final double currentXp;
   final int maxXp;
 
   @override
@@ -101,7 +101,7 @@ class MasteryPoolBar extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '${preciseNumberString(currentXp)}'
+                '${preciseNumberString(currentXp.floor())}'
                 ' / ${preciseNumberString(maxXp)}'
                 ' (${percentToString(progress)})',
                 style: Theme.of(context).textTheme.bodySmall,
@@ -116,7 +116,7 @@ class MasteryPoolBar extends StatelessWidget {
 
 class MasteryProgressCell extends StatelessWidget {
   const MasteryProgressCell({required this.masteryXp, super.key});
-  final int masteryXp;
+  final double masteryXp;
 
   @override
   Widget build(BuildContext context) {
@@ -124,7 +124,7 @@ class MasteryProgressCell extends StatelessWidget {
     final isMaxLevel = progress.nextLevelXp == null;
     final progressLabel = isMaxLevel
         ? 'Max Level'
-        : '${preciseNumberString(masteryXp)} / '
+        : '${preciseNumberString(masteryXp.floor())} / '
               '${preciseNumberString(progress.nextLevelXp!)}';
     return Row(
       children: [
