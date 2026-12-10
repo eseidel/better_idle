@@ -2413,16 +2413,21 @@ int _adjustedCombatCurrency(
     final isOnSlayerTask =
         slayerTask != null && slayerTask.monsterId == action.id.localId;
 
-    // Grant GP drop with combat currency modifiers applied.
-    final baseGpDrop = action.rollGpDrop(random);
-    final adjustedGp = _adjustedCombatCurrency(
-      baseGpDrop,
-      combatModifiers,
-      isOnSlayerTask: isOnSlayerTask,
-    );
-    // Add flat GP bonus per monster kill.
-    final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops;
-    builder.addCurrency(Currency.gp, adjustedGp + flatGp);
+    // Grant GP drop with combat currency modifiers applied. A dungeon pays
+    // only its last monster's drop, on completion (Melvor: a Dungeon's
+    // dropsCurrency is false; increaseDungeonProgress calls
+    // dropEnemyCurrency).
+    if (!isDungeon || seqContext!.isLastMonster) {
+      final baseGpDrop = action.rollGpDrop(random);
+      final adjustedGp = _adjustedCombatCurrency(
+        baseGpDrop,
+        combatModifiers,
+        isOnSlayerTask: isOnSlayerTask,
+      );
+      // Add flat GP bonus per monster kill.
+      final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops;
+      builder.addCurrency(Currency.gp, adjustedGp + flatGp);
+    }
 
     // Check if the player has the Amulet of Looting equipped.
     // When active, drops go directly to inventory instead of loot.

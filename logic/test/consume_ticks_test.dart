@@ -2305,12 +2305,12 @@ void main() {
       consumeTicks(builder, 300, random: random);
       state = builder.build();
 
-      // GP gained indicates monsters were killed
-      expect(
-        builder.changes.currenciesGained[Currency.gp],
-        greaterThan(0),
-        reason: 'Should have killed monsters',
-      );
+      expect(state.combatState!.dungeonMonsterIndex, greaterThan(0));
+      expect(state.dungeonCompletions[chickenCoopDungeon.id] ?? 0, 0);
+      // A dungeon pays currency only on completion
+      // (CombatManager.increaseDungeonProgress; Dungeon.dropsCurrency is
+      // false).
+      expect(builder.changes.currenciesGained[Currency.gp] ?? 0, 0);
     });
 
     test('dungeon completion increments completion count and loops', () {
@@ -2390,8 +2390,60 @@ void main() {
         reason: 'Should get one Egg Chest per dungeon completion',
       );
 
-      // GP still drops from individual monsters.
+      // The completing kill pays the last monster's currency drop.
       expect(builder.changes.currenciesGained[Currency.gp], greaterThan(0));
+    });
+
+    group('completion rewards', () {
+      // CombatManager.increaseDungeonProgress.
+      SequenceCombatContext finished(Dungeon dungeon) => SequenceCombatContext(
+        sequenceType: SequenceType.dungeon,
+        sequenceId: dungeon.id,
+        currentMonsterIndex: dungeon.monsterIds.length - 1,
+        monsterIds: dungeon.monsterIds,
+      );
+
+      test('the one-time reward comes until the player has found it', () {
+        final mist = testRegistries.dungeons.byId(
+          MelvorId.fromJson('melvorF:Into_the_Mist'),
+        );
+        final reward = testRegistries.items.byId(mist.oneTimeRewardId!);
+        final first = StateUpdateBuilder(GlobalState.test(testRegistries))
+          ..completeSequence(finished(mist), Random(0));
+        expect(first.state.inventory.countOfItem(reward), 1);
+
+        final again = StateUpdateBuilder(first.build())
+          ..completeSequence(finished(mist), Random(0));
+        expect(again.state.inventory.countOfItem(reward), 1);
+      });
+
+      test('combat loot doubling doubles the reward items', () {
+        const ring = Item(
+          id: MelvorId('test:doublingRing'),
+          name: 'Doubling Ring',
+          itemType: 'Equipment',
+          sellsFor: 0,
+          validSlots: [EquipmentSlot.ring],
+          modifiers: ModifierDataSet([
+            ModifierData(
+              name: 'combatLootDoublingChance',
+              entries: [ModifierEntry(value: 100)],
+            ),
+          ]),
+        );
+        final builder = StateUpdateBuilder(
+          GlobalState.test(
+            testRegistries,
+            equipment: const Equipment(
+              foodSlots: [null, null, null],
+              selectedFoodSlot: 0,
+              gearSlots: {EquipmentSlot.ring: ring},
+            ),
+          ),
+        )..completeSequence(finished(chickenCoopDungeon), Random(0));
+        final eggChest = testItems.byName('Egg Chest');
+        expect(builder.state.inventory.countOfItem(eggChest), 2);
+      });
     });
 
     group('pet drops', () {
@@ -2428,6 +2480,35 @@ void main() {
           ..completeSequence(finished(dungeonWithPet), Random(0));
         // Should not re-record the pet.
         expect(builder.changes.petsUnlocked, isEmpty);
+      });
+
+      group('fixed pet clears', () {
+        // CombatManager.increaseDungeonProgress: with fixedPetClears the pet
+        // comes on the completion that reaches its weight, with no roll.
+        late Dungeon mist;
+        setUpAll(() {
+          mist = testRegistries.dungeons.byId(
+            MelvorId.fromJson('melvorF:Into_the_Mist'),
+          );
+        });
+
+        test('Into the Mist gives Pablo on the fifth completion', () {
+          expect(mist.fixedPetClears, isTrue);
+          expect(mist.pet!.weight, 5);
+          for (var seed = 0; seed < 5; seed++) {
+            final early = StateUpdateBuilder(
+              GlobalState.test(
+                testRegistries,
+                dungeonCompletions: {mist.id: 3},
+              ),
+            )..completeSequence(finished(mist), Random(seed));
+            expect(early.state.unlockedPets, isEmpty);
+          }
+          final fifth = StateUpdateBuilder(
+            GlobalState.test(testRegistries, dungeonCompletions: {mist.id: 4}),
+          )..completeSequence(finished(mist), Random(0));
+          expect(fifth.state.unlockedPets, contains(mist.pet!.petId));
+        });
       });
 
       test('completeSequence does nothing for dungeon without pet', () {

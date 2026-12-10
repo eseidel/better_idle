@@ -934,21 +934,44 @@ class StateUpdateBuilder {
     incrementSequenceCompletion(run.sequenceType, run.sequenceId);
     switch (run.sequenceType) {
       case SequenceType.dungeon:
-        final dungeon = registries.combat.dungeons.byId(run.sequenceId);
-        for (final rewardId in dungeon.rewardItemIds) {
-          addInventory(ItemStack(registries.items.byId(rewardId), count: 1));
-        }
-        _rollAreaPet(dungeon.pet, random);
-        rollDungeonCoal(
-          this,
-          _state.createCombatModifierProvider(
-            conditionContext: ConditionContext.empty,
-          ),
-          random,
-        );
+        _grantDungeonRewards(run, random);
       case SequenceType.stronghold:
         _grantStrongholdRewards(run, random);
     }
+  }
+
+  /// A dungeon completion: the reward items (doubled by combat loot
+  /// doubling), the one-time reward if never found, the pet, and the
+  /// coal bonus. The last monster's currency drop is paid by the kill.
+  ///
+  /// Melvor: `CombatManager.increaseDungeonProgress`.
+  void _grantDungeonRewards(SequenceCombatContext run, Random random) {
+    final dungeon = registries.combat.dungeons.byId(run.sequenceId);
+    final modifiers = _state.createCombatModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    final lootMultiplier =
+        _rollPercent(combatLootDoublingPercent(modifiers), random) ? 2 : 1;
+    for (final rewardId in dungeon.rewardItemIds) {
+      addInventory(
+        ItemStack(registries.items.byId(rewardId), count: lootMultiplier),
+      );
+    }
+    final oneTimeRewardId = dungeon.oneTimeRewardId;
+    if (oneTimeRewardId != null && !_state.hasFoundItem(oneTimeRewardId)) {
+      addInventory(ItemStack(registries.items.byId(oneTimeRewardId), count: 1));
+    }
+    final pet = dungeon.pet;
+    if (dungeon.fixedPetClears && pet != null) {
+      final completions = _state.dungeonCompletions[dungeon.id] ?? 0;
+      if (completions >= pet.weight &&
+          !_state.unlockedPets.contains(pet.petId)) {
+        _unlockPet(pet.petId);
+      }
+    } else {
+      _rollAreaPet(pet, random);
+    }
+    rollDungeonCoal(this, modifiers, random);
   }
 
   /// A stronghold completion: the tier's reward items (doubled by combat
