@@ -136,17 +136,27 @@ void main() {
       return harvested.actionState(crop.id).masteryXp;
     }
 
+    test('counts a thousandth of the growth time, as Melvor does', () {
+      // Farming.harvestPlot passes the growth time in seconds to a formula
+      // that reads milliseconds; the 10s crop harvests 5 items.
+      final state = createState();
+      final expected = state.masteryXpPerAction(
+        crop,
+        actionTime: 10 / 1000 * 5,
+      );
+      expect(harvestMasteryXp(), closeTo(expected, 1e-9));
+    });
+
     test('masteryXP raises it', () {
       final plain = harvestMasteryXp();
       final doubled = harvestMasteryXp(modifierItem: ring('masteryXP', 100));
-      expect(doubled, inInclusiveRange(plain * 2 - 1, plain * 2 + 1));
+      expect(doubled, closeTo(plain * 2, 1e-9));
     });
 
     test('halveMasteryXP halves it', () {
       final plain = harvestMasteryXp();
       final halved = harvestMasteryXp(modifierItem: ring('halveMasteryXP', 1));
-      expect(halved, inInclusiveRange(plain ~/ 2 - 1, plain ~/ 2 + 1));
-      expect(halved, lessThan(plain));
+      expect(halved, closeTo(plain / 2, 1e-9));
     });
   });
 

@@ -414,8 +414,10 @@ void main() {
       final oak = testRegistries.farming.crops.firstWhere(
         (crop) => crop.name == 'Oak_Logs',
       );
-      expect(potatoes.masteryActionTime, 2400);
-      expect(oak.masteryActionTime, 2400);
+      // Melvor reads growthTime (seconds) as ms: a thousandth of the real
+      // interval.
+      expect(potatoes.masteryActionTime, closeTo(2.4, 1e-9));
+      expect(oak.masteryActionTime, closeTo(2.4, 1e-9));
     });
   });
 

@@ -6644,13 +6644,18 @@ class GlobalState {
       ),
     );
 
-    // Mastery XP counts the growth time once per harvested item, over the
-    // category's divider (Farming.harvestPlot).
-    final growthSeconds = cropGrowthTicks(crop) * msPerTick / 1000;
+    // Melvor keeps a plot's growth time in seconds (Farming.plantPlot:
+    // `growthTime = interval / 1000`) but hands it to the mastery XP and pet
+    // formulas, which take milliseconds (Farming.harvestPlot). So a harvest
+    // counts as an action of a thousandth of its (modified) growth time,
+    // once per harvested item over the category's divider for mastery XP
+    // (see FarmingCrop.masteryActionTime).
+    final harvestActionSeconds = cropGrowthTicks(crop) * msPerTick / 1e6;
     final masteryXpAmount = newState.masteryXpPerAction(
       crop,
       modifiers: modifiers,
-      actionTime: growthSeconds * quantity / max(1, crop.masteryXPDivider),
+      actionTime:
+          harvestActionSeconds * quantity / max(1, crop.masteryXPDivider),
     );
     newState = newState
         .addActionMasteryXp(cropId, masteryXpAmount)
@@ -6693,10 +6698,11 @@ class GlobalState {
       changes = changes.adding(token);
     }
 
-    // Farming rolls pets once per harvest, using the crop's growth time.
+    // Farming rolls pets once per harvest, with the same thousandth of the
+    // growth time.
     final pets = newState.rollSkillPets(
       Skill.farming,
-      intervalSeconds: growthSeconds,
+      intervalSeconds: harvestActionSeconds,
       random: random,
       realm: crop.placement.realm,
     );
