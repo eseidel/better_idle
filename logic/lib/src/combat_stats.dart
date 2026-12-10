@@ -1359,6 +1359,14 @@ class CombatCalculator {
     return max(0, (damage * percent / 100 + flat).floor());
   }
 
+  /// Prayer points for one instance of [damage] the player takes
+  /// (Player.addPrayerPointsBasedOnDamage): `damageTakenAddedAsPrayerPoints`
+  /// ([modifier], in tenths of a percent) of the damage, rounded down.
+  static int prayerPointsForDamageTaken(int damage, num modifier) {
+    if (modifier <= 0 || damage <= 0) return 0;
+    return (damage * modifier / _numberMultiplier / 100).floor();
+  }
+
   /// Damage a player's hit of [baseDamage] deals to [target]: the combat
   /// [triangle]'s damage modifier, then the target's resistance, then
   /// [damageDealtPercent] (the attacker's damageDealt modifiers plus the
