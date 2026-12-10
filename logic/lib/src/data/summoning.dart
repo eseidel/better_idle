@@ -26,8 +26,8 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
     required this.tier,
     required this.markMedia,
     required this.markSkillIds,
-    this.currencyCosts = CurrencyCosts.empty,
     required this.shardItemIds,
+    this.currencyCosts = CurrencyCosts.empty,
     super.alternativeRecipes,
   }) : super(skill: Skill.summoning, duration: _summoningDuration);
 
