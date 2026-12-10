@@ -9,6 +9,7 @@ library;
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/solver/analysis/skill_goal_bound.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/core/solver.dart';
 import 'package:logic/src/solver/execution/execute_plan.dart';
@@ -52,6 +53,7 @@ class PlanVsActualReport {
     required this.actualTicks,
     required this.replanCount,
     required this.wallTime,
+    this.lowerBoundTicks,
     this.failureReason,
   });
 
@@ -71,6 +73,11 @@ class PlanVsActualReport {
 
   /// Wall-clock time for solving and executing.
   final Duration wallTime;
+
+  /// Admissible lower bound on ticks to the goal ([SkillGoalBound]), or null
+  /// for goals it doesn't cover. No plan can beat it, so planned ticks over
+  /// this bounds how far a plan is from optimal.
+  final int? lowerBoundTicks;
 
   /// Why the run stopped short of the goal, if it did.
   final String? failureReason;
@@ -96,7 +103,8 @@ class PlanVsActualReport {
         : '${((ratio - 1) * 100).toStringAsFixed(1)}%';
     final outcome = goalReached ? 'reached' : 'FAILED: $failureReason';
     return '${testCase.name}: $outcome; planned=${plannedTicks ?? '-'} '
-        'actual=$actualTicks drift=$drift replans=$replanCount '
+        'actual=$actualTicks bound=${lowerBoundTicks ?? '-'} drift=$drift '
+        'replans=$replanCount '
         'wall=${wallTime.inMilliseconds}ms';
   }
 }
@@ -130,6 +138,10 @@ PlanVsActualReport runPlanVsActual(
     actualTicks: result.totalTicks,
     replanCount: result.replanCount,
     wallTime: stopwatch.elapsed,
+    lowerBoundTicks: SkillGoalBound.forGoal(
+      initial.registries,
+      testCase.goal,
+    )?.ticks(initial),
     failureReason: result.terminatingBoundary?.describe(),
   );
 }

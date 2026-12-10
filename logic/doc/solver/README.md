@@ -1,6 +1,6 @@
 # Solver System
 
-The Better Idle solver is an A* pathfinding system that finds optimal plans to reach game goals. It answers the question: "What sequence of actions gets me to my goal in minimum time?"
+The Better Idle solver is a best-first (A*-style) search that finds good plans to reach game goals. Its heuristic is not admissible, so plans are not guaranteed optimal; `dart run bin/solver_e2e.dart` reports each plan against an admissible lower bound. It answers the question: "What sequence of actions gets me to my goal in minimum time?"
 
 ## Quick Start
 
@@ -53,7 +53,7 @@ The game has a huge state space (inventory items, skill levels, equipment, etc.)
 - Most states are dominated by better alternatives
 - Macro-level jumps reduce branching dramatically
 
-A* with dominance pruning and macro expansion efficiently finds optimal solutions.
+Best-first search with dominance pruning and macro expansion finds good plans quickly. It does not guarantee optimal ones; see [A* Search](astar.md#heuristic-function).
 
 ## Key Design Principles
 

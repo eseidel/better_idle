@@ -20,8 +20,11 @@ Future<void> main(List<String> args) async {
   final registries = await loadRegistries();
   final initial = GlobalState.empty(registries);
 
-  print('| Goal | Outcome | Planned | Actual | Drift | Replans | Wall |');
-  print('|---|---|---|---|---|---|---|');
+  print(
+    '| Goal | Outcome | Lower bound | Planned | Actual | Drift | Replans '
+    '| Wall |',
+  );
+  print('|---|---|---|---|---|---|---|---|');
   for (final testCase in standardPlanVsActualCases) {
     final r = runPlanVsActual(initial, testCase, seed: seed);
     final ratio = r.driftRatio;
@@ -30,7 +33,8 @@ Future<void> main(List<String> args) async {
         : '${((ratio - 1) * 100).toStringAsFixed(1)}%';
     final outcome = r.goalReached ? 'reached' : 'failed: ${r.failureReason}';
     print(
-      '| ${testCase.name} | $outcome | ${r.plannedTicks ?? '-'} '
+      '| ${testCase.name} | $outcome | ${r.lowerBoundTicks ?? '-'} '
+      '| ${r.plannedTicks ?? '-'} '
       '| ${r.actualTicks} | $drift | ${r.replanCount} '
       '| ${r.wallTime.inMilliseconds}ms |',
     );

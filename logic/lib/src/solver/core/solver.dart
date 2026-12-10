@@ -294,13 +294,21 @@ class _ParetoFrontier {
 const int defaultMaxExpandedNodes = 200000;
 const int defaultMaxQueueSize = 500000;
 
-/// A* heuristic: optimistic lower bound on ticks to reach goal.
-/// Uses best unlocked rate for tighter, state-aware estimates.
+/// Search heuristic: estimated ticks to reach the goal.
 /// h(state) = ceil(remaining / R_bestUnlocked)
 ///
-/// For multi-skill goals, returns the SUM of time needed for each skill,
-/// since skills must be trained serially (can only do one activity at a time).
-/// This is admissible because we can't train two skills simultaneously.
+/// For multi-skill goals, returns the SUM of time needed for each skill.
+///
+/// This is NOT admissible, so plans are not guaranteed optimal:
+/// - it uses the best rate unlocked *now*, so it overestimates once faster
+///   actions or tools would unlock before the goal;
+/// - the multi-skill sum double-counts time that trains two goal skills at
+///   once (cutting logs for Firemaking also trains Woodcutting).
+///
+/// It is kept because it makes the search fast. The admissible
+/// `SkillGoalBound` is used to report how far a plan could be from optimal;
+/// searching with it (plain or weighted A*) expanded thousands of nodes where
+/// this takes tens. See the heuristic section of the solver A* doc.
 int _heuristic(GlobalState state, Goal goal, RateCache rateCache) {
   if (goal is MultiSkillGoal) {
     // For multi-skill goals, sum the estimated time for each unfinished skill.
