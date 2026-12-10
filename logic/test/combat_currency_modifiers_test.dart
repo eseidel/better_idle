@@ -216,6 +216,40 @@ void main() {
     });
   });
 
+  // Bank.getItemSalePrice: raw fish (and Raw Magic Fish) sell for
+  // currencyGainFromRawFishSales percent more, rounded down.
+  group('currencyGainFromRawFishSales', () {
+    GlobalState seller() => GlobalState.test(
+      testRegistries,
+      equipment: Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {
+          EquipmentSlot.ring: _testRing(const [
+            ModifierData(
+              name: 'currencyGainFromRawFishSales',
+              entries: [ModifierEntry(value: 50)],
+            ),
+          ]),
+        },
+      ),
+    );
+
+    test('raises the price of raw fish', () {
+      final shrimp = ItemStack(testItems.byName('Raw Shrimp'), count: 3);
+      expect(seller().salePrice(shrimp), (shrimp.sellsFor * 1.5).floor());
+      final magic = ItemStack(testItems.byId(rawMagicFishId), count: 1);
+      expect(seller().salePrice(magic), (magic.sellsFor * 1.5).floor());
+    });
+
+    test('leaves cooked fish and logs alone', () {
+      final shrimp = ItemStack(testItems.byName('Shrimp'), count: 3);
+      expect(seller().salePrice(shrimp), shrimp.sellsFor);
+      final logs = ItemStack(testItems.byName('Normal Logs'), count: 3);
+      expect(seller().salePrice(logs), logs.sellsFor);
+    });
+  });
+
   group('currencyGainFromLogSales', () {
     test('increases GP when selling logs', () {
       // Find a log item from woodcutting.

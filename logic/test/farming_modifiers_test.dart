@@ -113,10 +113,6 @@ void main() {
     Item ring(String name, num value) => Item(
       id: MelvorId('test:${name}_ring'),
       name: '$name ring',
-      itemType: 'Equipment',
-      sellsFor: 1,
-      validSlots: const [EquipmentSlot.ring],
-      modifiers: ModifierDataSet([
         ModifierData(
           name: name,
           entries: [ModifierEntry(value: value)],
@@ -141,6 +137,42 @@ void main() {
       final halved = harvestMasteryXp(modifierItem: ring('halveMasteryXP', 1));
       expect(halved, inInclusiveRange(plain ~/ 2 - 1, plain ~/ 2 + 1));
       expect(halved, lessThan(plain));
+    });
+  });
+
+  // Farming.getRecipeSeedCost: floor(cost * (1 + farmingSeedCost / 100))
+  // + flatFarmingSeedCost, at least 1.
+  group('farmingSeedCost', () {
+    Item ring(Map<String, num> modifiers) => Item(
+      id: const MelvorId('test:seed_ring'),
+      name: 'Seed ring',
+        for (final entry in modifiers.entries)
+          ModifierData(
+            name: entry.key,
+            entries: [ModifierEntry(value: entry.value)],
+          ),
+      ]),
+    );
+
+    int seedCost(Map<String, num> modifiers) =>
+        createState(modifierItem: ring(modifiers)).cropSeedCost(crop);
+
+    test('scales the seed cost and rounds down', () {
+      expect(seedCost({}), 3);
+      expect(seedCost({'farmingSeedCost': 100}), 6);
+      expect(seedCost({'farmingSeedCost': -50}), 1); // floor(1.5)
+    });
+
+    test('applies before the flat cost and never drops below 1', () {
+      expect(seedCost({'farmingSeedCost': 100, 'flatFarmingSeedCost': -2}), 4);
+      expect(seedCost({'farmingSeedCost': -50, 'flatFarmingSeedCost': -2}), 1);
+    });
+
+    test('planting spends the modified cost', () {
+      final state = createState(
+        modifierItem: ring({'farmingSeedCost': 100}),
+      ).plantCrop(plotId, crop);
+      expect(state.inventory.countOfItem(seed), 10 - 6);
     });
   });
 

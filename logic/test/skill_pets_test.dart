@@ -126,6 +126,41 @@ void main() {
       expect(found, [_beavis, _ty]);
     });
 
+    // pets.js rollForSkillPet: the chance times
+    // 1 + skillPetLocationChance / 100.
+    test('skillPetLocationChance raises the chance', () {
+      const skills = {
+        Skill.woodcutting: SkillState(xp: 13034431, masteryPoolXp: 0),
+      };
+      final beavis = testRegistries.pets.byId(_beavis);
+      final base = beavis.skillChance(intervalSeconds: 3, level: 99);
+      // A roll half again above the base chance finds nothing without the
+      // modifier and Beavis with it doubled.
+      final roll = _FixedRandom(base * 1.5);
+      final plain = GlobalState.test(testRegistries, skillStates: skills);
+      expect(
+        plain.rollSkillPets(
+          Skill.woodcutting,
+          intervalSeconds: 3,
+          random: roll,
+        ),
+        isNot(contains(_beavis)),
+      );
+      final lucky = GlobalState.test(
+        testRegistries,
+        skillStates: skills,
+        equipment: ringWithModifier('skillPetLocationChance', 100),
+      );
+      expect(
+        lucky.rollSkillPets(
+          Skill.woodcutting,
+          intervalSeconds: 3,
+          random: roll,
+        ),
+        contains(_beavis),
+      );
+    });
+
     test('finds nothing on an unlucky roll', () {
       final state = GlobalState.test(testRegistries);
       expect(
