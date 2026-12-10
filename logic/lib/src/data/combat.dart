@@ -725,6 +725,20 @@ class CombatRegistry {
   /// monster from the `itmMonsters` pool each run.
   static const randomItmMonsterId = MelvorId('melvorF:RandomITM');
 
+  /// The placeholder monster in the Lair of the Spider Queen's slots,
+  /// replaced by a random monster from the `spiderLairMonsters` pool.
+  static const randomSpiderLairMonsterId = MelvorId(
+    'melvorTotH:RandomSpiderLair',
+  );
+
+  /// The data key of each random monster pool, by the placeholder it fills.
+  /// Melvor wires these two by hand (`Game.registerDataPackage`).
+  static const List<({MelvorId placeholder, String dataKey})>
+  randomMonsterPoolKeys = [
+    (placeholder: randomItmMonsterId, dataKey: 'itmMonsters'),
+    (placeholder: randomSpiderLairMonsterId, dataKey: 'spiderLairMonsters'),
+  ];
+
   /// Placeholder monster IDs mapped to the pool a real monster is drawn
   /// from when the placeholder comes up in a dungeon or stronghold.
   final Map<MelvorId, List<MelvorId>> randomMonsterPools;
@@ -755,9 +769,9 @@ class CombatRegistry {
   }
 
   /// Returns [monsterIds] with each placeholder replaced by a monster drawn
-  /// at random from its pool, as Melvor does for each Into the Mist slot
-  /// (CombatManager.loadNextEnemy). Returns [monsterIds] itself when it has
-  /// no placeholders.
+  /// at random from its pool, as Melvor does for each Into the Mist and
+  /// Spider Lair slot (CombatManager.loadNextEnemy). Returns [monsterIds]
+  /// itself when it has no placeholders.
   List<MelvorId> rollMonsterIds(List<MelvorId> monsterIds, Random random) {
     if (!monsterIds.any(randomMonsterPools.containsKey)) return monsterIds;
     return [
