@@ -310,6 +310,98 @@ class TriggerCondition {
   ];
 }
 
+/// When an [EffectApplicator]'s chance counts
+/// (`CombatEffectApplicator.getConditionFromData`, combatEffects.js).
+///
+/// Applicators read a few things modifier conditions cannot: the damage of
+/// the hit that triggered them, and comparisons of expressions over the
+/// character applying them. Anything else is a combat [ModifierCondition].
+/// Expressions read `self` as the applying character and `target` as its
+/// opponent.
+@immutable
+sealed class ApplicatorCondition {
+  const ApplicatorCondition();
+
+  factory ApplicatorCondition.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    List<ApplicatorCondition> nested() => [
+      for (final condition in _maps(json['conditions']))
+        ApplicatorCondition.fromJson(condition, namespace: namespace),
+    ];
+    BinaryOperator operator() =>
+        BinaryOperator.comparisonFromJson(json['operator'] as String);
+    EffectExpression rhValue() =>
+        EffectExpression.fromJson(json['rhValue'] as Object);
+    return switch (json['type']) {
+      'Every' => AllApplicatorConditions(nested()),
+      'Some' => AnyApplicatorCondition(nested()),
+      'DamageDealt' => HitDamageCondition(
+        HitDamage.dealt,
+        operator(),
+        rhValue(),
+      ),
+      'DamageTaken' => HitDamageCondition(
+        HitDamage.taken,
+        operator(),
+        rhValue(),
+      ),
+      'CharacterValue' => CharacterValueCondition(
+        TriggerCondition.fromJson(json),
+      ),
+      _ => ModifierApplicatorCondition(
+        ModifierCondition.fromJson(json, namespace: namespace),
+      ),
+    };
+  }
+}
+
+/// Holds when every one of [conditions] holds.
+class AllApplicatorConditions extends ApplicatorCondition {
+  const AllApplicatorConditions(this.conditions);
+  final List<ApplicatorCondition> conditions;
+}
+
+/// Holds when any one of [conditions] holds.
+class AnyApplicatorCondition extends ApplicatorCondition {
+  const AnyApplicatorCondition(this.conditions);
+  final List<ApplicatorCondition> conditions;
+}
+
+/// Which damage of the triggering hit a [HitDamageCondition] reads.
+enum HitDamage {
+  /// Damage the applying character dealt (`DamageDealt`).
+  dealt,
+
+  /// Damage the applying character took (`DamageTaken`).
+  taken,
+}
+
+/// Compares the triggering hit's damage against [threshold]: the Fighter
+/// Amulet stuns on melee hits taken above 30% of max hitpoints.
+///
+/// Applicators fired by no hit read 0 damage.
+class HitDamageCondition extends ApplicatorCondition {
+  const HitDamageCondition(this.damage, this.operator, this.threshold);
+  final HitDamage damage;
+  final BinaryOperator operator;
+  final EffectExpression threshold;
+}
+
+/// A comparison of two expressions over the applying character, such as
+/// `self.modifier.onHitSlowMagnitude > 0`.
+class CharacterValueCondition extends ApplicatorCondition {
+  const CharacterValueCondition(this.comparison);
+  final TriggerCondition comparison;
+}
+
+/// A combat modifier condition (attack type, hitpoints, effect groups...).
+class ModifierApplicatorCondition extends ApplicatorCondition {
+  const ModifierApplicatorCondition(this.condition);
+  final ModifierCondition condition;
+}
+
 /// When a behavior runs: an [event], optionally narrowed by [name] (the
 /// parameter, stat group or timer), equipment, and a [condition].
 @immutable
@@ -817,7 +909,7 @@ class EffectApplicator {
       chance: json['chance'] as num? ?? 100,
       condition: condition == null
           ? null
-          : ModifierCondition.fromJson(condition, namespace: namespace),
+          : ApplicatorCondition.fromJson(condition, namespace: namespace),
       appliesWhen: appliesWhen == null
           ? ApplicatorTrigger.preAttack
           : ApplicatorTrigger.fromJson(appliesWhen),
@@ -857,7 +949,7 @@ class EffectApplicator {
   final num chance;
 
   /// When set, [chance] only counts while this holds.
-  final ModifierCondition? condition;
+  final ApplicatorCondition? condition;
 
   /// When the applicator is tried. Ignored inside special attacks, which
   /// list pre-hit and on-hit applicators separately.

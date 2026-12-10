@@ -103,6 +103,11 @@ Rules from `character.js` and `combatEffects.js` that the engine keeps:
   type above. Unsupported expansion behaviors parse to a no-op subclass.
 - `EffectApplicator`: single effect or table, chance, condition,
   `appliesWhen`, target override, `bypassBarrier`, initial parameters.
+  Its `ApplicatorCondition` is a combat modifier condition, the triggering
+  hit's damage against an expression (`DamageTaken > self.stats.maxHitpoints
+  * 0.3`, the Fighter Amulet's stun), a `CharacterValue` comparison, or
+  `Every`/`Some` of these; expressions read `self` as the applying
+  character.
 - `DamageRoll`: `{character, minRoll, maxRoll, percents, roll}`, shared with
   special attacks (A3).
 - `CombatPassive`: name, description, `ModifierSet` for the monster, and

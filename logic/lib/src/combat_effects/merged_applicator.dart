@@ -3,12 +3,11 @@ library;
 
 import 'package:collection/collection.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
-import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:meta/meta.dart';
 
 /// One chance a [MergedApplicator] gets from one source: `chance` percent,
 /// counted only while `condition` holds when it has one.
-typedef ApplicatorChance = ({num chance, ModifierCondition? condition});
+typedef ApplicatorChance = ({num chance, ApplicatorCondition? condition});
 
 /// Applicators that would apply the same thing at the same time, merged so
 /// they roll once with their chances added (Character.mergeEffectApplicator).
