@@ -4,6 +4,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/raid_actions.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
@@ -468,6 +469,7 @@ class _PlayerPanel extends StatelessWidget {
     final runeCount = player.runes.values.fold(0, (a, b) => a + b);
     final hp = state.raidPlayerHp(run);
     final maxHp = state.raidPlayerMaxHp(run);
+    final attackStyle = state.raidAttackStyle(run);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -497,15 +499,55 @@ class _PlayerPanel extends StatelessWidget {
                 for (final style in player.combatType.attackStyles)
                   ChoiceChip(
                     label: Text(style.name),
-                    selected: style == player.attackStyle,
+                    selected: style == attackStyle,
                     onSelected: (_) =>
                         context.dispatch(SetRaidAttackStyleAction(style)),
                   ),
               ],
             ),
+            if (player.combatType == CombatType.magic) ...[
+              const SizedBox(height: 8),
+              _RaidSpellPicker(run: run),
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// One tap picks the spell the raid player casts. Lists the spells its
+/// magic level allows; the one being cast is selected, and spells the held
+/// runes can't pay for are dimmed. The pick carries over to later raids.
+class _RaidSpellPicker extends StatelessWidget {
+  const _RaidSpellPicker({required this.run});
+
+  final RaidRun run;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final casting = state.raidAttackSpell(run);
+    final spells = state.raidCastableSpells(run);
+    if (spells.isEmpty) return const Text('No spells castable yet');
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        for (final spell in spells)
+          ChoiceChip(
+            avatar: CachedImage(assetPath: spell.media, size: 20),
+            label: Text(
+              spell.name,
+              style: state.raidCanAffordSpell(run, spell)
+                  ? null
+                  : const TextStyle(color: Style.textColorSecondary),
+            ),
+            selected: spell == casting,
+            onSelected: (_) =>
+                context.dispatch(SetRaidAttackSpellAction(spell)),
+          ),
+      ],
     );
   }
 }

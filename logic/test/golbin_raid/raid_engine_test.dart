@@ -62,6 +62,35 @@ void main() {
       );
     });
 
+    test('attack style and spell carry over to later raids', () {
+      final staff = testItems.byName('Staff of Air');
+      final windStrike = testRegistries.spells.attackSpells.firstWhere(
+        (spell) => spell.name == 'Wind Strike',
+      );
+      var state = fresh().startRaid(Random(1));
+      state = state
+          .setRaidAttackStyle(AttackStyle.block)
+          .setRaidAttackSpell(windStrike);
+      expect(state.raidAttackStyle(state.golbinRaid.run!), AttackStyle.block);
+
+      // The next raid starts with both choices.
+      state = state.fleeRaid().startRaid(Random(2));
+      final run = state.golbinRaid.run!;
+      expect(state.raidAttackStyle(run), AttackStyle.block);
+      final magic = run.copyWith(player: run.player.equip(staff));
+      expect(state.raidCastableSpells(magic), contains(windStrike));
+      expect(state.raidAttackSpell(magic), windStrike);
+      expect(state.raidCanAffordSpell(magic, windStrike), isTrue);
+
+      final loaded = GolbinRaidState.fromJson(
+        testItems,
+        state.golbinRaid.toJson(),
+      );
+      expect(loaded.attackSpellId, windStrike.id);
+      expect(loaded.attackStyleFor(CombatType.melee), AttackStyle.block);
+      expect(loaded.attackStyleFor(CombatType.magic), AttackStyle.standard);
+    });
+
     test('cannot start twice', () {
       final state = fresh().startRaid(Random(1));
       expect(() => state.startRaid(Random(1)), throwsStateError);

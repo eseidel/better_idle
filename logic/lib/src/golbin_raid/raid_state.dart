@@ -22,6 +22,8 @@ class GolbinRaidState {
     this.selectedDifficulty = RaidDifficulty.medium,
     this.history = const [],
     this.ownedCrateItems = const {},
+    this.attackStyles = const {},
+    this.attackSpellId,
     this.run,
   });
 
@@ -30,6 +32,8 @@ class GolbinRaidState {
     Map<String, dynamic> json,
   ) {
     final run = json['run'] as Map<String, dynamic>?;
+    final styles = json['attackStyles'] as Map<String, dynamic>? ?? const {};
+    final spell = json['attackSpell'] as String?;
     return GolbinRaidState(
       selectedDifficulty: RaidDifficulty.values.byName(
         json['selectedDifficulty'] as String? ?? RaidDifficulty.medium.name,
@@ -42,6 +46,13 @@ class GolbinRaidState {
         for (final id in json['ownedCrateItems'] as List<dynamic>? ?? const [])
           MelvorId.fromJson(id as String),
       },
+      attackStyles: {
+        for (final MapEntry(:key, :value) in styles.entries)
+          CombatType.values.byName(key): AttackStyle.values.byName(
+            value as String,
+          ),
+      },
+      attackSpellId: spell == null ? null : MelvorId.fromJson(spell),
       run: run == null ? null : RaidRun.fromJson(items, run),
     );
   }
@@ -63,23 +74,41 @@ class GolbinRaidState {
   /// Golbin Crate items unlocked, which join the raid's item offers.
   final Set<MelvorId> ownedCrateItems;
 
+  /// The raid player's chosen style for each combat type, kept across
+  /// raids; unset types use the first.
+  final Map<CombatType, AttackStyle> attackStyles;
+
+  /// The raid player's chosen attack spell, kept across raids; null casts
+  /// the strongest it can pay for.
+  final MelvorId? attackSpellId;
+
   /// The raid in progress, if any.
   final RaidRun? run;
+
+  /// The style the raid player attacks with using [type].
+  AttackStyle attackStyleFor(CombatType type) =>
+      attackStyles[type] ?? type.attackStyles.first;
 
   bool get isEmpty =>
       run == null &&
       history.isEmpty &&
       ownedCrateItems.isEmpty &&
+      attackStyles.isEmpty &&
+      attackSpellId == null &&
       selectedDifficulty == RaidDifficulty.medium;
 
   GolbinRaidState copyWith({
     RaidDifficulty? selectedDifficulty,
     List<RaidHistoryEntry>? history,
     Set<MelvorId>? ownedCrateItems,
+    Map<CombatType, AttackStyle>? attackStyles,
+    MelvorId? attackSpellId,
   }) => GolbinRaidState(
     selectedDifficulty: selectedDifficulty ?? this.selectedDifficulty,
     history: history ?? this.history,
     ownedCrateItems: ownedCrateItems ?? this.ownedCrateItems,
+    attackStyles: attackStyles ?? this.attackStyles,
+    attackSpellId: attackSpellId ?? this.attackSpellId,
     run: run,
   );
 
@@ -88,6 +117,8 @@ class GolbinRaidState {
     selectedDifficulty: selectedDifficulty,
     history: history,
     ownedCrateItems: ownedCrateItems,
+    attackStyles: attackStyles,
+    attackSpellId: attackSpellId,
     run: run,
   );
 
@@ -97,6 +128,12 @@ class GolbinRaidState {
       'history': [for (final entry in history) entry.toJson()],
     if (ownedCrateItems.isNotEmpty)
       'ownedCrateItems': [for (final id in ownedCrateItems) id.toJson()],
+    if (attackStyles.isNotEmpty)
+      'attackStyles': {
+        for (final MapEntry(:key, :value) in attackStyles.entries)
+          key.name: value.name,
+      },
+    if (attackSpellId != null) 'attackSpell': attackSpellId!.toJson(),
     if (run != null) 'run': run!.toJson(),
   };
 }
@@ -270,15 +307,11 @@ class RaidPlayer {
     this.runes = const {},
     this.health = const HealthState.full(),
     this.prayer = const PrayerState.empty(),
-    this.attackStyles = const {},
-    this.attackSpellId,
   });
 
   factory RaidPlayer.fromJson(ItemRegistry items, Map<String, dynamic> json) {
     Item item(dynamic id) => items.byId(MelvorId.fromJson(id as String));
     final food = json['food'] as Map<String, dynamic>?;
-    final styles = json['attackStyles'] as Map<String, dynamic>? ?? const {};
-    final spell = json['attackSpell'] as String?;
     return RaidPlayer(
       gear: {
         for (final MapEntry(:key, :value)
@@ -300,13 +333,6 @@ class RaidPlayer {
       prayer:
           PrayerState.maybeFromJson(json['prayer']) ??
           const PrayerState.empty(),
-      attackStyles: {
-        for (final MapEntry(:key, :value) in styles.entries)
-          CombatType.values.byName(key): AttackStyle.values.byName(
-            value as String,
-          ),
-      },
-      attackSpellId: spell == null ? null : MelvorId.fromJson(spell),
     );
   }
 
@@ -327,12 +353,6 @@ class RaidPlayer {
   /// Prayer points and the prayers on, apart from the main player's.
   final PrayerState prayer;
 
-  /// The chosen style for each combat type; unset types use the first.
-  final Map<CombatType, AttackStyle> attackStyles;
-
-  /// The chosen attack spell, or null for the first castable one.
-  final MelvorId? attackSpellId;
-
   /// The weapon, if any.
   Item? get weapon => gear[EquipmentSlot.weapon];
 
@@ -345,11 +365,6 @@ class RaidPlayer {
       _ => CombatType.melee,
     };
   }
-
-  /// The style attacks use: the chosen one for [combatType], else its
-  /// first.
-  AttackStyle get attackStyle =>
-      attackStyles[combatType] ?? combatType.attackStyles.first;
 
   /// Whether [item] is equipped in any slot.
   bool hasEquipped(Item item) => gear.values.contains(item);
@@ -430,28 +445,12 @@ class RaidPlayer {
 
   RaidPlayer withPrayer(PrayerState prayer) => _copyWith(prayer: prayer);
 
-  RaidPlayer withAttackStyle(AttackStyle style) =>
-      _copyWith(attackStyles: {...attackStyles, style.combatType: style});
-
-  RaidPlayer withAttackSpell(MelvorId spellId) => RaidPlayer(
-    gear: gear,
-    quiverCount: quiverCount,
-    food: food,
-    runes: runes,
-    health: health,
-    prayer: prayer,
-    attackStyles: attackStyles,
-    attackSpellId: spellId,
-  );
-
   RaidPlayer _copyWithoutFood() => RaidPlayer(
     gear: gear,
     quiverCount: quiverCount,
     runes: runes,
     health: health,
     prayer: prayer,
-    attackStyles: attackStyles,
-    attackSpellId: attackSpellId,
   );
 
   RaidPlayer _copyWith({
@@ -461,7 +460,6 @@ class RaidPlayer {
     Map<MelvorId, int>? runes,
     HealthState? health,
     PrayerState? prayer,
-    Map<CombatType, AttackStyle>? attackStyles,
   }) => RaidPlayer(
     gear: gear ?? this.gear,
     quiverCount: quiverCount ?? this.quiverCount,
@@ -469,8 +467,6 @@ class RaidPlayer {
     runes: runes ?? this.runes,
     health: health ?? this.health,
     prayer: prayer ?? this.prayer,
-    attackStyles: attackStyles ?? this.attackStyles,
-    attackSpellId: attackSpellId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -487,12 +483,6 @@ class RaidPlayer {
       },
     'health': health.toJson(),
     if (prayer != const PrayerState.empty()) 'prayer': prayer.toJson(),
-    if (attackStyles.isNotEmpty)
-      'attackStyles': {
-        for (final MapEntry(:key, :value) in attackStyles.entries)
-          key.name: value.name,
-      },
-    if (attackSpellId != null) 'attackSpell': attackSpellId!.toJson(),
   };
 }
 

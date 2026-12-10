@@ -85,6 +85,29 @@ void main() {
     expect(find.text('Prayer'), findsNothing);
   });
 
+  testScreen('a magic raid player picks its spell in one tap', (t) async {
+    final started = GlobalState.test(
+      t.registries,
+    ).selectRaidDifficulty(RaidDifficulty.easy).startRaid(Random(4));
+    final staff = t.registries.items.byName('Staff of Air');
+    final run = started.golbinRaid.run!;
+    // Wave 10: magic level 11 casts Wind Strike, Water Strike and Earth
+    // Strike.
+    final magic = run.copyWith(wave: 10, player: run.player.equip(staff));
+    final state = started.copyWith(
+      golbinRaid: started.golbinRaid.withRun(magic),
+    );
+    final store = await t.pumpRoute('/golbin_raid', state);
+
+    expect(find.widgetWithText(ChoiceChip, 'Wind Strike'), findsOneWidget);
+    await t.tap(find.widgetWithText(ChoiceChip, 'Water Strike'));
+    expect(store.state.golbinRaid.attackSpellId?.localId, 'WaterStrike');
+    final chip = t.tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, 'Water Strike'),
+    );
+    expect(chip.selected, isTrue);
+  });
+
   testScreen('fleeing asks first, then pays out', (t) async {
     final state = GlobalState.test(
       t.registries,
