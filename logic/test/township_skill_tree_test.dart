@@ -52,6 +52,9 @@ void main() {
   test('wave nodes raise the AP and ASC a wave pays', () {
     final base = town();
     expect(base.abyssalWaveAbyssalPieces, 0);
+    // township.js getAPGainFromAbyssalWave / getASCGainFromAbyssalWave:
+    // applyModifier(abyssalWaveSize, abyssalWave{AP,ASC}Gain, 3), i.e.
+    // floor(size * percent / 100), then the currency's gain modifiers.
     // C1: abyssalWaveAPGain +10. D1: abyssalWaveASCGain +4.
     final unlocked = base
         .unlockSkillTreeNode(tree, node('NodeC1'))
@@ -61,6 +64,15 @@ void main() {
     expect(unlocked.abyssalWaveAbyssalSlayerCoins, 4000);
     final fought = unlocked.fightAbyssalWave();
     expect(fought.currency(Currency.abyssalPieces), 10000);
+  });
+
+  test('abyssalWaveAPGain from several nodes stacks', () {
+    // C1 + C2: abyssalWaveAPGain +20, so 20% of a 100,000 wave.
+    final both = town()
+        .unlockSkillTreeNode(tree, node('NodeC1'))
+        .unlockSkillTreeNode(tree, node('NodeC2'));
+    expect(both.abyssalWaveAbyssalPieces, 20000);
+    expect(both.abyssalWaveAbyssalSlayerCoins, 0);
   });
 
   test("A1 raises a wave's abyssal XP by 5%", () {
