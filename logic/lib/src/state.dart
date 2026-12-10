@@ -6345,6 +6345,25 @@ class GlobalState {
   // Astrology
   // =========================================================================
 
+  /// What upgrading [modifier] of [constellation] from [currentLevel] costs, or
+  /// null when it is maxed. `astrologyModifierCost` scales the cost by a
+  /// percentage, rounded down to at least 1
+  /// (`Astrology.getAstroModUpgradeCost`).
+  int? astrologyUpgradeCost(
+    AstrologyAction constellation,
+    AstrologyModifier modifier,
+    int currentLevel,
+  ) {
+    final base = modifier.costForLevel(currentLevel);
+    if (base == null) return null;
+    final percent = createActionModifierProvider(
+      constellation,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    ).astrologyModifierCost;
+    return max(1, (base * (1 + percent / 100)).floor());
+  }
+
   /// Purchases one level of an astrology modifier for a constellation.
   ///
   /// Consumes stardust (for standard) or golden stardust (for unique) from
@@ -6382,7 +6401,7 @@ class GlobalState {
     }
 
     // Get the cost and check inventory
-    final cost = modifier.costs[currentLevel];
+    final cost = astrologyUpgradeCost(constellation, modifier, currentLevel)!;
     final currencyItem = registries.items.byId(modifierType.currencyItemId);
     final currencyCount = inventory.countOfItem(currencyItem);
 
@@ -6438,7 +6457,7 @@ class GlobalState {
     if (masteryLevel < modifier.unlockMasteryLevel) return false;
 
     // Check currency
-    final cost = modifier.costs[currentLevel];
+    final cost = astrologyUpgradeCost(constellation, modifier, currentLevel)!;
     final currencyItem = registries.items.byId(modifierType.currencyItemId);
     final currencyCount = inventory.countOfItem(currencyItem);
 
