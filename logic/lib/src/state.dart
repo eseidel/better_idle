@@ -6772,6 +6772,19 @@ class GlobalState {
     );
   }
 
+  /// The potion selected for [skillId] while it is in effect: it has
+  /// charges left, or bottles in the bank to drink (as the modifier
+  /// provider counts potions).
+  Item? activePotionForSkill(MelvorId skillId) {
+    final potionId = selectedPotions[skillId];
+    if (potionId == null) return null;
+    if (inventory.countById(potionId) == 0 &&
+        potionChargesUsedForSkill(skillId) == 0) {
+      return null;
+    }
+    return registries.items.byId(potionId);
+  }
+
   /// Returns the number of charges used on the current potion for a skill.
   int potionChargesUsedForSkill(MelvorId skillId) {
     return potionChargesUsed[skillId] ?? 0;
