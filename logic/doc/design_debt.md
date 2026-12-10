@@ -24,7 +24,7 @@ Growth that night (lines added minus removed, `logic/lib` and `ui/lib`):
 | Requirement lists were parsed four ways and some dropped unknown types (#968); unknown requirements now fail closed | #1010 |
 | Golbin Raid's second combat engine (#963): the raid calls the shared `combat_rules.dart` (hit chance, crit, reflect, preservation rolls, auto-eat), `flatAttackDamageBonus`, `prayerPointsForDamageTaken`, `HpRegenParams` and `EffectRound.situationalDamageModifier`; all four combatant views share `CombatantStatsView` | #1022, #1069, #1073, #1062, #1083, #1098 |
 | Township's `can*` checks returned a reason; now `cannot...Reason`. `categoryOf`/`inputsOf`/`outputsOf` are `...For` like the rest, and unknown ids fall back to `MelvorId.name` (#973) | #1136 |
-| Agility had its own build-cost type and afford/pay code; it now uses `ItemCurrencyCosts` (`data/item_costs.dart`) and `ItemCurrencyPayments` (`item_currency_payments.dart`, which adds `canAfford`) (#967) | PRNUM |
+| Agility had its own build-cost type and afford/pay code; it now uses `ItemCurrencyCosts` (`data/item_costs.dart`) and `ItemCurrencyPayments` (`item_currency_payments.dart`, which adds `canAfford`) (#967) | #1118 |
 | The player's attack interval skipped Melvor's 50 ms rounding and 250 ms floor that monsters used; both share `computeAttackIntervalMs` | #1056 |
 
 ## Open, in proposed order
