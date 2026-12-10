@@ -72,7 +72,7 @@ class TownshipModifiers {
 
   /// Percentage change to a resource's production, by resource
   /// (`townshipResourceProduction`). It adds to education.
-  final Map<MelvorId, int> resourceProductionPercent;
+  final Map<MelvorId, double> resourceProductionPercent;
 
   /// The rare seasons the player's `enable*Season` modifiers allow, by
   /// season order: 4 Nightfall, 5 Solar Eclipse, 6 Lemon, 7 Eternal
