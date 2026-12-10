@@ -522,6 +522,29 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
   );
 }
 
+/// A crop that has just finished growing either grows or dies, on the
+/// plot's growth chance, and the time it waited is counted (Melvor:
+/// `Farming.growPlots`).
+PlotState _finishGrowing(
+  StateUpdateBuilder builder,
+  PlotState plot,
+  Random random,
+) {
+  final state = builder.state;
+  final crop = state.registries.farming.cropById(plot.cropId!);
+  if (crop == null) return plot;
+  final grows = random.nextDouble() * 100 < state.plotGrowthChance(plot, crop);
+  final waited = state.cropGrowthTicks(crop);
+  if (grows) {
+    builder.stats.addGeneral(GeneralStat.ticksWaitingForCrops, waited);
+    return plot;
+  }
+  builder.stats
+    ..addGeneral(GeneralStat.cropsDied, 1)
+    ..addGeneral(GeneralStat.ticksWaitingForDeadCrops, waited);
+  return plot.copyWith(isDead: true);
+}
+
 /// Applies ticks to all background actions and updates the builder.
 /// Re-reads the current state from the builder to avoid stale data issues
 /// when foreground and background both modify the same action's state.
@@ -610,7 +633,12 @@ void _applyBackgroundTicks(
     }
 
     final result = farmingBg.applyTicks(ticks);
-    builder.updatePlotState(plotId, result.newState);
+    builder.updatePlotState(
+      plotId,
+      result.completed
+          ? _finishGrowing(builder, result.newState, random)
+          : result.newState,
+    );
   }
 
   // Idle Harvesting veins lose intensity over time.

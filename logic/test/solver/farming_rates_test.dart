@@ -31,7 +31,7 @@ void main() {
 
   group('FarmingRateOracle', () {
     test('a plot with no compost loses about half its crops', () {
-      // Farming.harvestPlot: a crop survives with (50 + compost)% chance.
+      // Farming.growPlots: a crop grows with (50 + compost)% chance.
       final bare = oracle.ratesFor(fresh, potato);
       final full = oracle.ratesFor(
         fresh,

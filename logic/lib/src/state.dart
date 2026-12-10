@@ -6255,6 +6255,17 @@ class GlobalState {
   static const _compostId = MelvorId('melvorD:Compost');
   static const _weirdGloopId = MelvorId('melvorD:Weird_Gloop');
 
+  /// The percent chance [plot]'s [crop] grows rather than dies when it
+  /// finishes: 50% plus the compost, 100% under farmingCropsCannotDie
+  /// (Melvor: `Farming.getPlotGrowthChance`).
+  num plotGrowthChance(PlotState plot, FarmingCrop crop) {
+    final modifiers = createMasterableModifierProvider(crop);
+    if (modifiers.farmingCropsCannotDie(actionId: crop.id.localId) > 0) {
+      return 100;
+    }
+    return 50 + plot.compostApplied;
+  }
+
   /// Harvests a ready crop from a plot, returning both new state and changes.
   (GlobalState, Changes) harvestCrop(MelvorId plotId, Random random) {
     // Validate plot has a ready crop
@@ -6282,16 +6293,8 @@ class GlobalState {
     // Modifiers for this crop, including its mastery and pool bonuses.
     final modifiers = createMasterableModifierProvider(crop);
 
-    // Check success chance (50% base + compost value)
-    final successChance = (50 + plotState.compostApplied) / 100.0;
-    final succeeded = random.nextDouble() < successChance;
-
     // Get product item (throws if not found)
     final product = registries.items.byId(crop.productId);
-
-    // farmingCropsCannotDie prevents crop death (failed harvest)
-    final cropsCannotDie =
-        modifiers.farmingCropsCannotDie(actionId: crop.id.localId) > 0;
 
     // A harvest spends a Farming potion charge whatever its outcome, after
     // the potion has applied to it (farming2.js FarmingHarvestActionEvent).
@@ -6312,19 +6315,11 @@ class GlobalState {
       );
     }
 
-    // If failed and crops can die, just clear the plot (no harvest, no XP)
-    if (!succeeded && !cropsCannotDie) {
+    // A crop that died as it finished growing is cleared for nothing
+    // (Farming.clearDeadPlot).
+    if (plotState.isDead) {
       return spendingPotionCharge(
-        copyWith(
-          statistics: statistics.adding(
-            StatisticsTally()
-              ..addGeneral(GeneralStat.cropsDied, 1)
-              ..addGeneral(
-                GeneralStat.ticksWaitingForDeadCrops,
-                cropGrowthTicks(crop),
-              ),
-          ),
-        )._plotAfterHarvest(plotId, plotState, modifiers, random),
+        _plotAfterHarvest(plotId, plotState, modifiers, random),
         const Changes.empty(),
         successful: false,
       );
@@ -6379,8 +6374,7 @@ class GlobalState {
     var newState = copyWith(
       inventory: newInventory,
       statistics: statistics.adding(
-        _harvestTally(category.id, product, quantity)
-          ..addGeneral(GeneralStat.ticksWaitingForCrops, cropGrowthTicks(crop)),
+        _harvestTally(category.id, product, quantity),
       ),
     );
 

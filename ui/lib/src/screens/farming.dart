@@ -635,7 +635,10 @@ class _ReadyPlotContent extends StatelessWidget {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Icon(Icons.check_circle, size: 48, color: Colors.green),
+        if (plotState.isDead)
+          const Icon(Icons.cancel, size: 48, color: Colors.red)
+        else
+          const Icon(Icons.check_circle, size: 48, color: Colors.green),
         const SizedBox(height: 8),
         Text(
           crop.name,
@@ -644,7 +647,7 @@ class _ReadyPlotContent extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 4),
-        const Text('Ready to Harvest!'),
+        Text(plotState.isDead ? 'Died: tap to clear' : 'Ready to Harvest!'),
       ],
     );
   }

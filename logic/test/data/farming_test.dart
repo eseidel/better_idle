@@ -308,12 +308,16 @@ void main() {
         // Plant the crop
         state = state.plantCrop(plotId, allotmentCrop);
 
-        // Set as ready to harvest (no compost = 50% success chance)
-        final readyPlotState = PlotState(
+        // One tick from grown (no compost = 50% growth chance); the crop
+        // lives or dies as it finishes (Farming.growPlots).
+        final growingPlotState = PlotState(
           cropId: allotmentCrop.id,
-          growthTicksRemaining: 0,
+          growthTicksRemaining: 1,
         );
-        state = state.copyWith(plotStates: {plotId: readyPlotState});
+        state = state.copyWith(plotStates: {plotId: growingPlotState});
+        final builder = StateUpdateBuilder(state);
+        consumeTicks(builder, 1, random: random);
+        state = builder.build();
 
         final product = testRegistries.items.byId(allotmentCrop.productId);
         (state, _) = state.harvestCrop(plotId, random);
@@ -359,45 +363,44 @@ void main() {
       expect(state.inventory.countOfItem(product), greaterThan(0));
     });
 
-    test('harvest can fail with fixed seed that would otherwise fail', () {
-      // Find a seed that causes failure at 50% chance
-      // We need to find a random seed where nextDouble() >= 0.5
-      int? failingSeed;
-      for (var i = 0; i < 100; i++) {
-        final testRandom = Random(i);
-        if (testRandom.nextDouble() >= 0.5) {
-          failingSeed = i;
-          break;
-        }
-      }
-      expect(failingSeed, isNotNull, reason: 'Should find a failing seed');
-
-      final random = Random(failingSeed);
+    test('a dead crop is cleared for nothing', () {
       final seed = testRegistries.items.byId(allotmentCrop.seedId);
-      var state = GlobalState.empty(testRegistries);
-      state = state.copyWith(
+      var state = GlobalState.empty(testRegistries).copyWith(
         inventory: Inventory.fromItems(testItems, [
           ItemStack(seed, count: allotmentCrop.seedCost),
         ]),
       );
-
-      // Plant the crop
       state = state.plantCrop(plotId, allotmentCrop);
-
-      // Set as ready to harvest (no compost = 50% success chance)
-      final readyPlotState = PlotState(
-        cropId: allotmentCrop.id,
-        growthTicksRemaining: 0,
+      state = state.copyWith(
+        plotStates: {
+          plotId: PlotState(
+            cropId: allotmentCrop.id,
+            growthTicksRemaining: 0,
+            isDead: true,
+          ),
+        },
       );
-      state = state.copyWith(plotStates: {plotId: readyPlotState});
 
       final product = testRegistries.items.byId(allotmentCrop.productId);
-      (state, _) = state.harvestCrop(plotId, random);
+      (state, _) = state.harvestCrop(plotId, Random(0));
 
-      // With a failing seed at 50% chance, we should get no product
       expect(state.inventory.countOfItem(product), 0);
-      // Plot should be cleared even on failure
       expect(state.plotStates[plotId], isNull);
+    });
+
+    test('a dead plot survives a save', () {
+      final dead = PlotState(
+        cropId: allotmentCrop.id,
+        growthTicksRemaining: 0,
+        isDead: true,
+      );
+      final restored = PlotState.fromJson(testItems, dead.toJson());
+      expect(restored.isDead, isTrue);
+      expect(restored.isReadyToHarvest, isTrue);
+      expect(
+        PlotState.fromJson(testItems, const PlotState().toJson()).isDead,
+        isFalse,
+      );
     });
   });
 
@@ -1052,11 +1055,12 @@ void main() {
           allotmentPlotId: PlotState(
             cropId: allotmentCrop.id,
             growthTicksRemaining: 0,
+            isDead: true,
           ),
         },
       );
 
-      // Seed 0 fails the 50% harvest roll, so the crop dies.
+      // The crop died as it finished growing (Farming.clearDeadPlot).
       final (after, _) = state.harvestCrop(allotmentPlotId, Random(0));
 
       expect(after.actionState(allotmentCrop.id).masteryXp, 0);
