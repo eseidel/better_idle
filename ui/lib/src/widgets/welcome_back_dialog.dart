@@ -1,5 +1,6 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/item_change_row.dart';
 import 'package:ui/src/widgets/item_image.dart';
@@ -72,7 +73,7 @@ class WelcomeBackDialog extends StatelessWidget {
 
   /// Formats a per-hour rate string.
   String _perHourString(double rate) {
-    return '${approximateCountString(rate.round())}/hr';
+    return '${formatCount(rate.round())}/hr';
   }
 
   @override
@@ -160,7 +161,7 @@ class WelcomeBackDialog extends StatelessWidget {
                   final xpPerHour = timeAway.predictedXpPerHour[skill];
                   final xpText = signedCountString(xpGained);
                   final prediction = xpPerHour != null
-                      ? ' (${approximateCountString(xpPerHour)}/hr)'
+                      ? ' (${formatCount(xpPerHour)}/hr)'
                       : '';
 
                   final xpColor = xpGained > 0
@@ -316,11 +317,10 @@ class WelcomeBackDialog extends StatelessWidget {
 
                   final String prediction;
                   if (itemCount > 0 && gainedPerHour != null) {
-                    prediction =
-                        ' (${approximateCountString(gainedPerHour.round())}/hr)';
+                    prediction = ' (${formatCount(gainedPerHour.round())}/hr)';
                   } else if (itemCount < 0 && consumedPerHour != null) {
                     prediction =
-                        ' (${approximateCountString(consumedPerHour.round())}/hr)';
+                        ' (${formatCount(consumedPerHour.round())}/hr)';
                   } else {
                     prediction = '';
                   }

@@ -1,5 +1,5 @@
-import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// A bordered cell with rounded corners and an optional text badge.
@@ -145,7 +145,7 @@ class CountBadgeCell extends StatelessWidget {
       backgroundColor: backgroundColor,
       borderColor: borderColor,
       badgeBackgroundColor: badgeBackgroundColor,
-      text: count != null ? approximateCountString(count!) : null,
+      text: count != null ? formatCount(count!) : null,
       child: child,
     );
   }

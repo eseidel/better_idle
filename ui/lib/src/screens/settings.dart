@@ -22,6 +22,7 @@ class SettingsPage extends StatelessWidget {
           const Divider(),
           for (final setting in DisplaySetting.values)
             DisplaySettingSwitch(setting: setting),
+          const _CountStylePicker(),
           const _TipsSwitch(),
         ],
       ),
@@ -66,6 +67,45 @@ class _DisplaySettingSwitchState extends State<DisplaySettingSwitch> {
       subtitle: Text(setting.description),
       value: setting.isOn,
       onChanged: (value) => setState(() => setting.set(value: value)),
+    );
+  }
+}
+
+/// Picks how large numbers read (Melvor `formatNumberSetting`), one tap
+/// per style.
+class _CountStylePicker extends StatefulWidget {
+  const _CountStylePicker();
+
+  @override
+  State<_CountStylePicker> createState() => _CountStylePickerState();
+}
+
+class _CountStylePickerState extends State<_CountStylePicker> {
+  @override
+  Widget build(BuildContext context) {
+    final style = countStyle;
+    return ListTile(
+      title: const Text('Number format'),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SegmentedButton<CountStyle>(
+              segments: [
+                for (final style in CountStyle.values)
+                  ButtonSegment(value: style, label: Text(style.label)),
+              ],
+              selected: {style},
+              showSelectedIcon: false,
+              onSelectionChanged: (selection) =>
+                  setState(() => countStyle = selection.single),
+            ),
+            const SizedBox(height: 4),
+            Text('For example: ${style.example}'),
+          ],
+        ),
+      ),
     );
   }
 }

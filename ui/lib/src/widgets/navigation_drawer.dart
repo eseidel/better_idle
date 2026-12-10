@@ -167,7 +167,7 @@ class SkillTile extends StatelessWidget {
           Text('${skill.name} '),
           CachedImage(assetPath: Currency.slayerCoins.assetPath, size: 16),
           const SizedBox(width: 2),
-          Text(approximateCreditString(slayerCoins), style: valueStyle),
+          Text(formatCredits(slayerCoins), style: valueStyle),
         ],
       ),
       Skill.farming when harvestReady > 0 => Text.rich(
@@ -262,7 +262,7 @@ class NavigationContent extends StatelessWidget {
                 CachedImage(assetPath: Currency.gp.assetPath, size: 16),
                 const SizedBox(width: 2),
                 Text(
-                  approximateCreditString(gp),
+                  formatCredits(gp),
                   style: const TextStyle(color: Style.currencyValueColor),
                 ),
                 // Into the Abyss's shop and sales pay Abyssal Pieces.
@@ -276,9 +276,7 @@ class NavigationContent extends StatelessWidget {
                   ),
                   const SizedBox(width: 2),
                   Text(
-                    approximateCreditString(
-                      state.currency(Currency.abyssalPieces),
-                    ),
+                    formatCredits(state.currency(Currency.abyssalPieces)),
                     style: const TextStyle(color: Style.currencyValueColor),
                   ),
                 ],

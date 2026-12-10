@@ -353,7 +353,7 @@ class _ToastOverlayState extends State<ToastOverlay>
               held == null
                   ? signedCountString(count)
                   : '${signedCountString(count)} '
-                        '(${approximateCountString(held)})',
+                        '(${formatCount(held)})',
               style: const TextStyle(color: Style.textColorPrimary),
             ),
           ],

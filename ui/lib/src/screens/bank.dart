@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/bank_filter.dart';
@@ -1049,7 +1050,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
                   ),
                 ),
                 Text(
-                  approximateCountString(maxCount),
+                  formatCount(maxCount),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -1153,7 +1154,7 @@ class _EquipFoodSectionState extends State<_EquipFoodSection> {
           ),
         const SizedBox(height: 16),
         Text(
-          'Quantity: ${approximateCountString(equipCountInt)}',
+          'Quantity: ${formatCount(equipCountInt)}',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 8),
@@ -1391,7 +1392,7 @@ class _OpenItemSectionState extends State<_OpenItemSection> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Quantity: ${approximateCountString(openCountInt)}',
+          'Quantity: ${formatCount(openCountInt)}',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 8),
@@ -1597,7 +1598,7 @@ class _EquipSummonSection extends StatelessWidget {
         Text('Equip Summon', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(
-          'In inventory: ${approximateCountString(maxCount)}',
+          'In inventory: ${formatCount(maxCount)}',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         // Show unmet requirements if any
@@ -1805,12 +1806,12 @@ class _SellConfirmationDialog extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'x${approximateCountString(stack.count)}',
+                          'x${formatCount(stack.count)}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '@${approximateCountString(unitPrice)}',
+                          '@${formatCount(unitPrice)}',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: Style.textColorMuted),
                         ),
@@ -1929,7 +1930,7 @@ class _ClaimMasteryTokenSectionState extends State<_ClaimMasteryTokenSection> {
           ),
         const SizedBox(height: 16),
         Text(
-          'Quantity: ${approximateCountString(claimCountInt)}',
+          'Quantity: ${formatCount(claimCountInt)}',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 8),
@@ -2041,7 +2042,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
         // Quantity slider (only if max > 1)
         if (maxAffordable > 1) ...[
           Text(
-            'Quantity: ${approximateCountString(upgradeCountInt)}',
+            'Quantity: ${formatCount(upgradeCountInt)}',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 8),
@@ -2072,7 +2073,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
                 : null,
             child: Text(
               upgradeCountInt > 1
-                  ? 'Upgrade x${approximateCountString(upgradeCountInt)}'
+                  ? 'Upgrade x${formatCount(upgradeCountInt)}'
                   : 'Upgrade',
             ),
           ),
@@ -2114,7 +2115,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
               masteryNeeded != null
                   ? 'Needs Herblore mastery $masteryNeeded'
                   : maxAffordable > 0
-                  ? 'Can make: ${approximateCountString(maxAffordable)}'
+                  ? 'Can make: ${formatCount(maxAffordable)}'
                   : 'Cannot afford',
             ),
             enabled: maxAffordable > 0,
@@ -2149,14 +2150,14 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
             ItemImage(item: item, size: 24),
             const SizedBox(width: 8),
             Text(
-              '${approximateCountString(required)} ${item.name}',
+              '${formatCount(required)} ${item.name}',
               style: TextStyle(
                 color: canAfford ? null : Theme.of(context).colorScheme.error,
               ),
             ),
             const SizedBox(width: 4),
             Text(
-              '(have ${approximateCountString(available)})',
+              '(have ${formatCount(available)})',
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: Style.textColorMuted),
@@ -2181,7 +2182,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
             ),
             const SizedBox(width: 4),
             Text(
-              '(have ${approximateCreditString(state.gp)})',
+              '(have ${formatCredits(state.gp)})',
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: Style.textColorMuted),

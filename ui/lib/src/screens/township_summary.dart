@@ -2,6 +2,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/screens/township_resources.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
@@ -444,14 +445,14 @@ class _ResourceBlock extends StatelessWidget {
                 ),
               ),
               Text(
-                '${approximateCountString(resource.stored)} / '
-                '${approximateCountString(resource.maxAmount)}',
+                '${formatCount(resource.stored)} / '
+                '${formatCount(resource.maxAmount)}',
               ),
             ],
           ),
           Text(
             [
-              '+${approximateCountString(resource.perHour.round())}/hr',
+              '+${formatCount(resource.perHour.round())}/hr',
               if (resource.bonusPercent != 0)
                 '(${_signed(resource.bonusPercent)}% bonus)',
               if (full.isNotEmpty) full,

@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/style.dart';
@@ -89,7 +90,7 @@ class CompactFoodSelector extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        'x${approximateCountString(selectedFood.count)}',
+                        'x${formatCount(selectedFood.count)}',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -215,7 +216,7 @@ class _FoodTile extends StatelessWidget {
       title: Text(item.name),
       subtitle: Text(
         canEquip
-            ? 'Heals ${item.healsFor} - x${approximateCountString(stack.count)}'
+            ? 'Heals ${item.healsFor} - x${formatCount(stack.count)}'
             : 'Food slots full',
       ),
       enabled: canEquip,
