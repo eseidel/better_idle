@@ -215,7 +215,6 @@ void main() {
           realm: Realm.abyssal,
         ),
         itemMasteryLevel: 1,
-        bonus: 0,
       );
       expect(state.masteryXpPerAction(abyssia), expected);
       // 12 abyssal trees at level 1 sum to 12.

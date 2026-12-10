@@ -176,7 +176,6 @@ void main() {
         unlockedActions: actionsInSkill,
         playerTotalMasteryLevel: actionsInSkill, // All actions at level 1
         itemMasteryLevel: 1,
-        bonus: 0,
       );
 
       // At mastery level 50, itemPortion is 50× larger
@@ -186,7 +185,6 @@ void main() {
         unlockedActions: actionsInSkill,
         playerTotalMasteryLevel: actionsInSkill * 50, // All actions at level 50
         itemMasteryLevel: 50,
-        bonus: 0,
       );
 
       // The XP at level 50 should be much higher than at level 1
@@ -212,7 +210,6 @@ void main() {
         unlockedActions: actionsInSkill,
         playerTotalMasteryLevel: actionsInSkill * 99, // All at level 99
         itemMasteryLevel: 99,
-        bonus: 0,
       );
 
       // For firemaking with ~9 actions, action time = 6 seconds:
@@ -234,7 +231,6 @@ void main() {
         unlockedActions: 1,
         playerTotalMasteryLevel: 1,
         itemMasteryLevel: 1,
-        bonus: 0,
       );
 
       expect(xp, greaterThanOrEqualTo(1));
@@ -252,7 +248,6 @@ void main() {
         unlockedActions: actionsInSkill,
         playerTotalMasteryLevel: actionsInSkill * 50,
         itemMasteryLevel: 50,
-        bonus: 0,
       );
 
       final xpWith50PercentBonus = calculateMasteryXpPerAction(
@@ -261,7 +256,7 @@ void main() {
         unlockedActions: actionsInSkill,
         playerTotalMasteryLevel: actionsInSkill * 50,
         itemMasteryLevel: 50,
-        bonus: 0.5, // 50% bonus
+        multiplier: 1.5, // 50% bonus
       );
 
       // With 50% bonus, XP should be 1.5× higher
@@ -287,7 +282,6 @@ void main() {
         unlockedActions: 8, // Level 79 unlocks 8 of 9 logs
         playerTotalMasteryLevel: playerTotalMasteryLevel,
         itemMasteryLevel: 1, // Magic logs just started
-        bonus: 0,
       );
 
       // With 9 actions, playerTotalMasteryLevel = 94:
@@ -304,7 +298,6 @@ void main() {
         unlockedActions: 8,
         playerTotalMasteryLevel: playerTotalMasteryLevel,
         itemMasteryLevel: 10, // If this action were also ~10
-        bonus: 0,
       );
 
       // With itemMasteryLevel = 10:

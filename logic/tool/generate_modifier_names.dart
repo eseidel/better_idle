@@ -157,6 +157,14 @@ void main() async {
       hasCategoryId: true,
     );
 
+    // Modifiers the data defines but grants from nowhere (only mods and
+    // game modes can), which the game still reads.
+    for (final name in const ['halveMasteryXP']) {
+      modifierScopes.putIfAbsent(name, ModifierScopeInfo.new)
+        ..recordOccurrence(isScalar: true)
+        ..recordValue(1);
+    }
+
     print('Found ${modifierScopes.length} unique modifier names.');
 
     // Print some stats

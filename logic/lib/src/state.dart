@@ -3320,11 +3320,19 @@ class GlobalState {
         realm: realm,
       ),
       itemMasteryLevel: actionState(action.id).masteryLevel,
-      bonus: modifiers == null
-          ? 0
-          : masteryXpBonusPercent(action, modifiers) / 100,
+      multiplier: modifiers == null
+          ? 1
+          : masteryXpMultiplier(action, modifiers),
       actionTime: actionTime,
     );
+  }
+
+  /// What [modifiers] multiply the mastery XP of [action] by: the
+  /// [masteryXpBonusPercent], then halved under `halveMasteryXP`
+  /// (`Skill.getMasteryXPToAddForAction`).
+  double masteryXpMultiplier(Masterable action, ModifierAccessors modifiers) {
+    final multiplier = 1 + masteryXpBonusPercent(action, modifiers) / 100;
+    return modifiers.halveMasteryXP > 0 ? multiplier / 2 : multiplier;
   }
 
   /// The percentage [modifiers] add to the mastery XP of [action]: the
@@ -5198,6 +5206,7 @@ class GlobalState {
     final growthSeconds = cropGrowthTicks(crop) * msPerTick / 1000;
     final masteryXpAmount = newState.masteryXpPerAction(
       crop,
+      modifiers: modifiers,
       actionTime: growthSeconds * quantity / max(1, crop.masteryXPDivider),
     );
     newState = newState

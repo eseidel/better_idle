@@ -47,7 +47,7 @@ int _masteryXpPerActionCached(
       realm: realm,
     ),
     itemMasteryLevel: builder.state.actionState(action.id).masteryLevel,
-    bonus: builder.state.masteryXpBonusPercent(action, modifiers) / 100,
+    multiplier: builder.state.masteryXpMultiplier(action, modifiers),
   );
 }
 
