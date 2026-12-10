@@ -1323,6 +1323,36 @@ class BuyTownshipTradeAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Caps a Township resource at a share of storage.
+class SetTownshipResourceCapAction extends ReduxAction<GlobalState> {
+  SetTownshipResourceCapAction({required this.resourceId, required this.cap});
+
+  final MelvorId resourceId;
+
+  /// Percent of storage, 0-100.
+  final int cap;
+
+  @override
+  GlobalState reduce() =>
+      state.copyWith(township: state.township.setResourceCap(resourceId, cap));
+}
+
+/// Throws away up to [amount] of a Township resource to free storage.
+class DiscardTownshipResourceAction extends ReduxAction<GlobalState> {
+  DiscardTownshipResourceAction({
+    required this.resourceId,
+    required this.amount,
+  });
+
+  final MelvorId resourceId;
+  final int amount;
+
+  @override
+  GlobalState reduce() => state.copyWith(
+    township: state.township.discardResource(resourceId, amount),
+  );
+}
+
 class HealTownshipAction extends ReduxAction<GlobalState> {
   HealTownshipAction({required this.resource, required this.amount});
 

@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/township_resources.dart';
 import 'package:ui/src/screens/township_trade.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
@@ -1412,13 +1413,20 @@ class _TownshipResourcesCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final township = viewModel.township;
-    final nonZeroResources = township.registry.resources.where((
-      TownshipResource r,
-    ) {
-      // Exclude GP (depositsToBank) as it's shown elsewhere
-      if (r.depositsToBank) return false;
-      return township.resourceAmount(r.id) > 0;
-    }).toList();
+    final rates = township.productionRatesPerHour(
+      modifiers: viewModel.modifiers,
+    );
+    // GP (depositsToBank) is shown elsewhere. A resource shows once the town
+    // stores or produces it, or the player has capped it.
+    final nonZeroResources = township.registry.resources
+        .where(
+          (r) =>
+              !r.depositsToBank &&
+              (township.resourceAmount(r.id) > 0 ||
+                  (rates[r.id] ?? 0) > 0 ||
+                  township.resourceCap(r.id) < TownshipState.maxResourceCap),
+        )
+        .toList();
 
     final storageTitle = _buildStorageTitle(context);
 
@@ -1456,15 +1464,14 @@ class _TownshipResourcesCard extends StatelessWidget {
               spacing: 16,
               runSpacing: 8,
               children: nonZeroResources.map((resource) {
-                final amount = township.resourceAmount(resource.id);
-                final rates = township.productionRatesPerHour(
-                  modifiers: viewModel.modifiers,
-                );
-                final rate = rates[resource.id] ?? 0;
+                final cap = township.resourceCap(resource.id);
                 return _ResourceChip(
+                  name: resource.name,
                   media: resource.media,
-                  amount: amount,
-                  ratePerHour: rate,
+                  amount: township.resourceAmount(resource.id),
+                  ratePerHour: rates[resource.id] ?? 0,
+                  cap: cap < TownshipState.maxResourceCap ? cap : null,
+                  onTap: () => showTownshipResourceDialog(context, resource.id),
                 );
               }).toList(),
             ),
@@ -1493,17 +1500,38 @@ class _TownshipResourcesCard extends StatelessWidget {
 
 class _ResourceChip extends StatelessWidget {
   const _ResourceChip({
+    required this.name,
     required this.media,
     required this.amount,
+    required this.onTap,
     this.ratePerHour = 0,
+    this.cap,
   });
 
+  final String name;
   final String? media;
   final int amount;
   final double ratePerHour;
 
+  /// The resource's storage cap in percent, or null when uncapped.
+  final int? cap;
+
+  /// Opens the resource's manager.
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
+    return Tooltip(
+      message: name,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(4),
+        child: _buildChip(),
+      ),
+    );
+  }
+
+  Widget _buildChip() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
@@ -1536,6 +1564,14 @@ class _ResourceChip extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 9,
                     color: Style.successColor.withValues(alpha: 0.8),
+                  ),
+                ),
+              if (cap != null)
+                Text(
+                  'Cap $cap%',
+                  style: const TextStyle(
+                    fontSize: 9,
+                    color: Style.textColorSecondary,
                   ),
                 ),
             ],

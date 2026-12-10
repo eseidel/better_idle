@@ -182,6 +182,7 @@ class TownshipState {
     required this.registry,
     this.biomes = const {},
     this.resources = const {},
+    this.resourceCaps = const {},
     this.worshipId,
     this.health = 100.0,
     this.seasonId,
@@ -243,6 +244,12 @@ class TownshipState {
         .map((e) => MelvorId.fromJson(e as String))
         .toSet();
 
+    final capsJson = json['resourceCaps'] as Map<String, dynamic>? ?? {};
+    final resourceCaps = {
+      for (final MapEntry(:key, :value) in capsJson.entries)
+        MelvorId.fromJson(key): value as int,
+    };
+
     final activeCasualJson = json['activeCasualTasks'] as List<dynamic>? ?? [];
     final activeCasualTasks = activeCasualJson
         .map((e) => MelvorId.fromJson(e as String))
@@ -252,6 +259,7 @@ class TownshipState {
       registry: registry,
       biomes: biomes,
       resources: resources,
+      resourceCaps: resourceCaps,
       worshipId: json['worshipId'] != null
           ? MelvorId.fromJson(json['worshipId'] as String)
           : null,
@@ -284,6 +292,14 @@ class TownshipState {
   /// Township resources (resourceId -> amount).
   /// Note: GP is not stored here, it goes directly to player currencies.
   final Map<MelvorId, int> resources;
+
+  /// The share of storage, in percent, each resource may fill; a resource
+  /// not listed may fill all of it ([maxResourceCap]). Melvor: `cap` on
+  /// `TownshipResource`.
+  final Map<MelvorId, int> resourceCaps;
+
+  /// The highest (and default) resource cap: all of storage.
+  static const int maxResourceCap = 100;
 
   /// Selected deity for worship (null if none selected).
   final MelvorId? worshipId;
@@ -470,6 +486,36 @@ class TownshipState {
   /// Returns the amount of a specific resource.
   int resourceAmount(MelvorId resourceId) {
     return resources[resourceId] ?? 0;
+  }
+
+  /// The share of storage, in percent, [resourceId] may fill.
+  int resourceCap(MelvorId resourceId) =>
+      resourceCaps[resourceId] ?? maxResourceCap;
+
+  /// The most of [resourceId] the town keeps with [storage]: its
+  /// [resourceCap] share, rounded down (Melvor: `getMaxResourceAmount`).
+  int maxResourceAmount(MelvorId resourceId, int storage) =>
+      storage * resourceCap(resourceId) ~/ maxResourceCap;
+
+  /// Caps [resourceId] at [percent] of storage, clamped to 0-100 (Melvor:
+  /// `setResourceCap`). The next town update discards any excess.
+  TownshipState setResourceCap(MelvorId resourceId, int percent) {
+    final cap = percent.clamp(0, maxResourceCap);
+    final caps = Map<MelvorId, int>.from(resourceCaps);
+    if (cap == maxResourceCap) {
+      caps.remove(resourceId);
+    } else {
+      caps[resourceId] = cap;
+    }
+    return copyWith(resourceCaps: caps);
+  }
+
+  /// Throws away up to [amount] of [resourceId] to free storage (Melvor:
+  /// `processYeet`).
+  TownshipState discardResource(MelvorId resourceId, int amount) {
+    final discarded = min(amount, resourceAmount(resourceId));
+    if (discarded <= 0) return this;
+    return removeResource(resourceId, discarded);
   }
 
   /// Returns the number of completed main tasks.
@@ -884,6 +930,7 @@ class TownshipState {
   TownshipState copyWith({
     Map<MelvorId, BiomeState>? biomes,
     Map<MelvorId, int>? resources,
+    Map<MelvorId, int>? resourceCaps,
     MelvorId? worshipId,
     double? health,
     MelvorId? seasonId,
@@ -899,6 +946,7 @@ class TownshipState {
       registry: registry,
       biomes: biomes ?? this.biomes,
       resources: resources ?? this.resources,
+      resourceCaps: resourceCaps ?? this.resourceCaps,
       worshipId: worshipId ?? this.worshipId,
       health: health ?? this.health,
       seasonId: seasonId ?? this.seasonId,
@@ -1053,6 +1101,7 @@ class TownshipState {
       registry: registry,
       biomes: biomes,
       resources: resources,
+      resourceCaps: resourceCaps,
       health: health,
       seasonId: seasonId,
       previousSeasonId: previousSeasonId,
@@ -1073,6 +1122,10 @@ class TownshipState {
         ),
       if (resources.isNotEmpty)
         'resources': resources.map(
+          (key, value) => MapEntry(key.toJson(), value),
+        ),
+      if (resourceCaps.isNotEmpty)
+        'resourceCaps': resourceCaps.map(
           (key, value) => MapEntry(key.toJson(), value),
         ),
       if (worshipId != null) 'worshipId': worshipId!.toJson(),
