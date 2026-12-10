@@ -111,6 +111,24 @@ void main() {
         (500 + 200) * 10,
       );
     });
+
+    test('dying and losing the Abyssal weapon revives within the new max '
+        'HP (Player.processDeath, computeMaxHP)', () {
+      final state = fighter(DamageType.abyssal);
+      // The death penalty rolls a slot; find a seed that takes the weapon.
+      for (var seed = 0; seed < 200; seed++) {
+        final builder = StateUpdateBuilder(state)
+          ..killPlayer(Random(seed), killedBy: 'test');
+        final after = builder.build();
+        if (after.equipment.gearSlots.isNotEmpty) continue;
+        expect(after.maxPlayerHp, 990);
+        // A fifth of the old 49,900 is past the new max: capped at it.
+        expect(after.playerHp, 990);
+        expect(after.health.lostHp, 0);
+        return;
+      }
+      fail('never rolled the weapon slot');
+    });
   });
 
   group('magic max hit (Player.computeMagicMaxHit)', () {

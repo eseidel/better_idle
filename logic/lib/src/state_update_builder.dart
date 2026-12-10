@@ -805,6 +805,9 @@ class StateUpdateBuilder {
   /// Either way the player comes back with a fifth of their max HP (at least
   /// 1) and every prayer off, except Protect Item while `freeProtectItem`
   /// makes it free (Melvor: `Player.processDeath`, `disableActivePrayers`).
+  /// The fifth is of the max HP before the penalty, capped at the max HP
+  /// after it: losing an Abyssal weapon can cut max HP below it (Melvor's
+  /// `computeMaxHP` clamps the hitpoints `processDeath` set).
   void killPlayer(Random random, {required String killedBy}) {
     _stats.addGeneral(GeneralStat.deaths, 1);
     // Max HP is read before the death penalty can take a piece of gear.
@@ -824,9 +827,12 @@ class StateUpdateBuilder {
     } else {
       applyDeathPenalty(random);
     }
-    final revivedHp = max(1, maxHp ~/ 5);
+    final maxHpAfter = _state.maxPlayerHp;
+    final revivedHp = min(max(1, maxHp ~/ 5), maxHpAfter);
     _state = _state.copyWith(
-      health: const HealthState.full().takeDamage(max(0, maxHp - revivedHp)),
+      health: const HealthState.full().takeDamage(
+        max(0, maxHpAfter - revivedHp),
+      ),
       prayer: _state.prayer.deactivateAll(
         keep: {if (keepsProtectItem) Prayer.protectItemId},
       ),
