@@ -70,10 +70,10 @@ void main() {
     });
 
     test('multiplies the chance of a bird nest from woodcutting', () {
-      final nestDrop = testDrops
-          .forSkill(Skill.woodcutting)
-          .whereType<Drop>()
-          .firstWhere((d) => d.itemId == birdNest.id);
+      // Each tree lists its own nests (WoodcuttingTree.randomProducts).
+      final nestDrop = (oak as WoodcuttingTree).randomProducts.firstWhere(
+        (d) => d.itemId == birdNest.id,
+      );
       final between = nestDrop.rate * 1.5;
       final base = roll(oak, between);
       final boosted = roll(oak, between, offItemChance: 100);
