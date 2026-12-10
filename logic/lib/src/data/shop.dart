@@ -171,6 +171,7 @@ class ShopContents extends Equatable {
     this.itemCharges,
     this.lootBox = false,
     this.petId,
+    this.bankTab = false,
   });
 
   factory ShopContents.fromJson(
@@ -208,6 +209,7 @@ class ShopContents extends Equatable {
               json['petID'] as String,
               defaultNamespace: namespace,
             ),
+      bankTab: json['bankTab'] as bool? ?? false,
     );
   }
 
@@ -234,6 +236,10 @@ class ShopContents extends Equatable {
   /// `petManager.unlockPet`), such as the Township pets.
   final MelvorId? petId;
 
+  /// Whether buying this allows one more bank tab (Extra Bank Tab,
+  /// `Bank.addTabs`).
+  final bool bankTab;
+
   /// Bank space modifier value, or null if not present.
   int? get bankSpace => modifiers.byName('bankSpace')?.totalValue.toInt();
 
@@ -245,6 +251,7 @@ class ShopContents extends Equatable {
     itemCharges,
     lootBox,
     petId,
+    bankTab,
   ];
 }
 
