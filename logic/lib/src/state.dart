@@ -1310,6 +1310,27 @@ class GlobalState {
     return inputs;
   }
 
+  /// The most HP the mining rock [action] can have right now.
+  int miningRockMaxHp(MiningAction action) => action.maxHp(
+    createActionModifierProvider(
+      action,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    ),
+  );
+
+  /// The HP the mining rock [action] has left right now.
+  int miningRockCurrentHp(MiningAction action) => miningState
+      .rockState(action.id.localId)
+      .currentHp(
+        action,
+        createActionModifierProvider(
+          action,
+          conditionContext: ConditionContext.empty,
+          consumesOnType: null,
+        ),
+      );
+
   /// Returns true if all required inputs for the action are available.
   bool canStartAction(Action action) => cannotStartReason(action) == null;
 
