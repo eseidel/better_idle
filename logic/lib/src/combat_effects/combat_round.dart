@@ -10,6 +10,7 @@ import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/tick.dart';
 
@@ -98,10 +99,16 @@ class CombatRound {
   /// Runs [body] against the battle with [monsterHp] and the player's
   /// current hitpoints, then writes the player's back and returns the
   /// monster's.
-  int run(int monsterHp, void Function(EffectBattle battle) body) {
+  ///
+  /// Skipped while nothing can happen ([_quiet]) unless [always].
+  int run(
+    int monsterHp,
+    void Function(EffectBattle battle) body, {
+    bool always = false,
+  }) {
     // Most fights have no effects and nothing that applies one; skip the
     // hitpoint syncing (max HP walks every modifier source).
-    if (_quiet) return monsterHp;
+    if (_quiet && !always) return monsterHp;
     final playerHp = _playerHp;
     battle
       ..setHp(CombatSide.player, playerHp)
@@ -155,6 +162,30 @@ class CombatRound {
       source: (kind: EffectSourceKind.attack, damageDealt: 0, damageTaken: 0),
     );
     applicators(attacker.opponent, ApplicatorTrigger.beingAttacked);
+  });
+
+  /// The player casts [curse] on the monster as an attack starts
+  /// (Player.castCurseSpell): unless the monster already has its effect or
+  /// can't take it, [payRunes] pays for the cast and, when it could, the
+  /// effect lands.
+  int castCurse(
+    int monsterHp,
+    CurseSpell curse, {
+    required bool Function() payRunes,
+  }) => run(monsterHp, always: true, (battle) {
+    const monster = CombatSide.monster;
+    final effect = battle.registry.effect(curse.effectId);
+    if (battle.hasEffect(monster, effect.id) ||
+        battle.ignoreChance(monster, effect) >= 100) {
+      return;
+    }
+    if (!payRunes()) return;
+    battle.applyEffect(
+      effect,
+      to: monster,
+      by: CombatSide.player,
+      source: (kind: EffectSourceKind.attack, damageDealt: 0, damageTaken: 0),
+    );
   });
 
   /// Effects of [attacker] landing a hit of [damage].

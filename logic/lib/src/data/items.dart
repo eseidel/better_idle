@@ -1,4 +1,4 @@
-// cspell:words summoningMaxhit succesful
+// cspell:words summoningMaxhit succesful smithed
 import 'dart:math';
 
 import 'package:equatable/equatable.dart';
@@ -221,30 +221,70 @@ enum ConsumesOnType {
   static ConsumesOnType? fromJson(String type) => _byJsonName[type];
 }
 
-/// Defines when a consumable item is consumed.
+/// One entry of a `consumesOn` or `consumesChargesOn` list: the game event
+/// that spends a consumable, a potion charge, an item charge or a synergy's
+/// tablet charges (Melvor's `GameEventMatcher`).
+///
+/// [type] picks the event; the other fields narrow it. An empty list or a
+/// null field doesn't narrow.
 @immutable
 class ConsumesOn extends Equatable {
-  const ConsumesOn({required this.type, this.attackTypes, this.successful});
+  const ConsumesOn({
+    required this.type,
+    this.attackTypes,
+    this.successful,
+    this.actionIds = const [],
+    this.npcIds = const [],
+    this.categoryIds = const [],
+    this.subcategoryIds = const [],
+    this.activePotionIds = const [],
+    this.consumedItemIds = const [],
+    this.realms = const [],
+    this.commonDropObtained,
+    this.nestGiven,
+    this.smithedVersionExists,
+    this.cookedVersionExists,
+    this.actionGivesGems,
+  });
 
-  factory ConsumesOn.fromJson(Map<String, dynamic> json) {
-    final typeString = json['type'] as String;
-    final type = ConsumesOnType.fromJson(typeString);
+  factory ConsumesOn.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    List<MelvorId> parseIds(String key) =>
+        (json[key] as List<dynamic>?)
+            ?.map(
+              (id) => MelvorId.fromJsonWithNamespace(
+                id as String,
+                defaultNamespace: namespace,
+              ),
+            )
+            .toList() ??
+        const [];
 
-    // Parse attack types if present (for PlayerAttack/EnemyAttack)
-    final attackTypesJson = json['attackTypes'] as List<dynamic>?;
-    final attackTypes = attackTypesJson
+    final attackTypes = (json['attackTypes'] as List<dynamic>?)
         ?.cast<String>()
         .map(CombatType.fromJson)
         .toList();
 
-    // Parse successful flag if present (for ThievingAction)
-    // Note: 'succesful' is a typo in Melvor data that we must match.
-    final successful = json['succesful'] as bool?;
-
     return ConsumesOn(
-      type: type,
+      type: ConsumesOnType.fromJson(json['type'] as String),
       attackTypes: attackTypes,
-      successful: successful,
+      // 'succesful' is a typo in Melvor data that we must match.
+      successful: json['succesful'] as bool?,
+      actionIds: parseIds('actionIDs'),
+      npcIds: parseIds('npcIDs'),
+      // Mining's matcher names its categories `categories`.
+      categoryIds: [...parseIds('categoryIDs'), ...parseIds('categories')],
+      subcategoryIds: parseIds('subcategoryIDs'),
+      activePotionIds: parseIds('activePotionIDs'),
+      consumedItemIds: parseIds('consumedItemIDs'),
+      realms: parseIds('realms'),
+      commonDropObtained: json['commonDropObtained'] as bool?,
+      nestGiven: json['nestGiven'] as bool?,
+      smithedVersionExists: json['smithedVersionExists'] as bool?,
+      cookedVersionExists: json['cookedVersionExists'] as bool?,
+      actionGivesGems: json['actionGivesGems'] as bool?,
     );
   }
 
@@ -256,8 +296,25 @@ class ConsumesOn extends Equatable {
   /// Null means all attack types.
   final List<CombatType>? attackTypes;
 
-  /// For ThievingAction: whether only successful actions trigger consumption.
+  /// For ThievingAction: whether only successful (or only failed) actions
+  /// trigger consumption.
   final bool? successful;
+
+  final List<MelvorId> actionIds;
+  final List<MelvorId> npcIds;
+  final List<MelvorId> categoryIds;
+  final List<MelvorId> subcategoryIds;
+  final List<MelvorId> activePotionIds;
+  final List<MelvorId> consumedItemIds;
+
+  /// The realms (`melvorD:Melvor`, ...) whose actions trigger consumption.
+  final List<MelvorId> realms;
+
+  final bool? commonDropObtained;
+  final bool? nestGiven;
+  final bool? smithedVersionExists;
+  final bool? cookedVersionExists;
+  final bool? actionGivesGems;
 
   /// Whether an event of [trigger] type fires this entry.
   ///
@@ -281,8 +338,43 @@ class ConsumesOn extends Equatable {
     return true;
   }
 
+  /// Whether this entry's static narrowing (actions, NPCs, categories,
+  /// realms) admits a successful completion of the action [actionId] in
+  /// [categoryId] and [realm]. Entries about a failed thieving attempt never
+  /// admit it.
+  bool admits({
+    required MelvorId actionId,
+    required MelvorId? categoryId,
+    required MelvorId realm,
+  }) {
+    if (successful == false) return false;
+    if (actionIds.isNotEmpty && !actionIds.contains(actionId)) return false;
+    if (npcIds.isNotEmpty && !npcIds.contains(actionId)) return false;
+    if (categoryIds.isNotEmpty && !categoryIds.contains(categoryId)) {
+      return false;
+    }
+    if (realms.isNotEmpty && !realms.contains(realm)) return false;
+    return true;
+  }
+
   @override
-  List<Object?> get props => [type, attackTypes, successful];
+  List<Object?> get props => [
+    type,
+    attackTypes,
+    successful,
+    actionIds,
+    npcIds,
+    categoryIds,
+    subcategoryIds,
+    activePotionIds,
+    consumedItemIds,
+    realms,
+    commonDropObtained,
+    nestGiven,
+    smithedVersionExists,
+    cookedVersionExists,
+    actionGivesGems,
+  ];
 }
 
 /// An item loaded from the Melvor game data.
@@ -448,11 +540,17 @@ class Item {
 
     // Parse consumesOn for consumable equipment.
     final consumesOn =
-        maybeList<ConsumesOn>(json['consumesOn'], ConsumesOn.fromJson) ??
+        maybeList<ConsumesOn>(
+          json['consumesOn'],
+          (e) => ConsumesOn.fromJson(e, namespace: namespace),
+        ) ??
         const [];
 
     final consumesChargesOn =
-        maybeList<ConsumesOn>(json['consumesChargesOn'], ConsumesOn.fromJson) ??
+        maybeList<ConsumesOn>(
+          json['consumesChargesOn'],
+          (e) => ConsumesOn.fromJson(e, namespace: namespace),
+        ) ??
         const [];
 
     // Parse conditionalModifiers if present.
