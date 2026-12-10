@@ -24,11 +24,11 @@ class AgilityObstacle extends SkillAction {
     required this.category,
     this.media,
     this.currencyCosts = CurrencyCosts.empty,
+    this.itemCosts = const {},
     this.currencyRewards = const [],
     this.modifiers = const ModifierDataSet([]),
     this.requirements = const [],
     super.placement,
-    super.recipe,
   }) : super(skill: Skill.agility);
 
   /// Parses an obstacle of the course in [courses] for its realm.
@@ -37,8 +37,8 @@ class AgilityObstacle extends SkillAction {
     required String namespace,
     required Map<Realm, AgilityCourse> courses,
   }) {
-    // Parse item costs as inputs
-    final inputs = parseItemQuantities(
+    // Items spent once to build the obstacle; running it costs nothing.
+    final itemCosts = parseItemQuantities(
       json['itemCosts'] as List<dynamic>?,
       namespace: namespace,
     );
@@ -99,8 +99,8 @@ class AgilityObstacle extends SkillAction {
       duration: Duration(milliseconds: baseInterval),
       category: json['category'] as int,
       media: json['media'] as String?,
-      recipe: Recipe(inputs: inputs),
       currencyCosts: currencyCosts,
+      itemCosts: itemCosts,
       currencyRewards: currencyRewards,
       modifiers: modifiers,
       requirements: ShopRequirement.parseEntryRequirements(
@@ -118,6 +118,11 @@ class AgilityObstacle extends SkillAction {
 
   /// Currency costs to build this obstacle (e.g., GP).
   final CurrencyCosts currencyCosts;
+
+  /// Items spent once to build this obstacle, before cost modifiers
+  /// (`GlobalState.agilityObstacleBuildCosts`). Running the obstacle in the
+  /// course costs nothing, so its [recipe] is empty.
+  final Map<MelvorId, int> itemCosts;
 
   /// Currency rewards for completing this obstacle.
   final List<CurrencyStack> currencyRewards;

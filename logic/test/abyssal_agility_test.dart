@@ -39,7 +39,7 @@ void main() {
       inventory: Inventory.fromItems(abyss.items, [
         for (final obstacle in costs)
           for (final MapEntry(key: id, value: count)
-              in obstacle.recipe.inputs.entries)
+              in obstacle.itemCosts.entries)
             ItemStack(abyss.items.byId(id), count: count * 10),
       ]),
       currencies: const {Currency.abyssalPieces: 1000000000},

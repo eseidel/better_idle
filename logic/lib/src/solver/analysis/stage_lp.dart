@@ -34,6 +34,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
+import 'package:logic/src/solver/analysis/agility_course.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
 import 'package:logic/src/solver/analysis/feasibility.dart';
 import 'package:logic/src/solver/analysis/measured_rates.dart';
@@ -230,6 +231,7 @@ StageLpSolution? solveStageLp(
 
   void add(SkillAction action, int depth) {
     if (!unlocked(action) ||
+        !isColumn(state, action) ||
         rates.containsKey(action) ||
         exclude.contains(action)) {
       return;

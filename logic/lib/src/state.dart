@@ -3035,6 +3035,15 @@ class GlobalState {
     Action action, {
     required int Function(SkillAction) skillDuration,
   }) {
+    // Agility trains by running the built course; an obstacle is not an
+    // action of its own (Melvor: `Agility.startAgilityCourse`).
+    if (action is AgilityObstacle) {
+      throw ArgumentError.value(
+        action.name,
+        'action',
+        'Agility obstacles run as part of the course: use startAgilityCourse',
+      );
+    }
     _checkCanStartAction(action.skill);
     if (action is SkillAction) {
       _requireLevelRequirements(action);
@@ -7130,7 +7139,7 @@ class GlobalState {
       },
       items: {
         for (final MapEntry(key: itemId, value: quantity)
-            in obstacle.recipe.inputs.entries)
+            in obstacle.itemCosts.entries)
           if (scaled(quantity, itemModifier) > 0)
             itemId: scaled(quantity, itemModifier),
       },

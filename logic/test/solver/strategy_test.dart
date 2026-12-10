@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/solver/analysis/agility_course.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
@@ -340,6 +342,91 @@ void main() {
       ]);
       // It paid for them: 60k GP and 250 Oak Logs it chopped.
       expect(run.state.agility.buildCount(obstacle('Monkey Bars').id), 1);
+    });
+  });
+
+  // #1002: Agility trains by running the built course, not obstacles.
+  group('the course is the Agility action', () {
+    AgilityObstacle obstacle(String name) =>
+        testRegistries.agility.obstacles.firstWhere((o) => o.name == name);
+    GlobalState build(GlobalState state, List<String> names) {
+      var s = state;
+      for (final (i, name) in names.indexed) {
+        s = s.copyWith(
+          agility: s.agility.withObstacle(Realm.melvor, i, obstacle(name).id),
+        );
+      }
+      return s;
+    }
+
+    const agilityXp = {Skill.agility: 1000.0};
+
+    test('with nothing built, the stage LP has no Agility column', () {
+      expect(solveStageLp(fresh, xpNeeded: agilityXp), isNull);
+      expect(canStart(fresh, Skill.agility), isFalse);
+    });
+
+    test('once built, the course lead is the only Agility column', () {
+      final built = build(
+        fresh.addSkillXp(Skill.agility, startXpForLevel(10)),
+        ['Cargo Net', 'Balance Beam'],
+      );
+      final solution = solveStageLp(built, xpNeeded: agilityXp)!;
+      expect(solution.ticksByAction.keys, [obstacle('Cargo Net')]);
+      expect(courseLead(built), obstacle('Cargo Net'));
+      expect(canStart(built, Skill.agility), isTrue);
+    });
+
+    test('the lead is measured as the whole course, spending nothing', () {
+      final oracle = RateOracle.of(testRegistries);
+      final level10 = fresh.addSkillXp(Skill.agility, startXpForLevel(10));
+      final net = obstacle('Cargo Net');
+      final beam = obstacle('Balance Beam');
+      final one = oracle.ratesFor(build(level10, ['Cargo Net']), net);
+      final both = oracle.ratesFor(
+        build(level10, ['Cargo Net', 'Balance Beam']),
+        net,
+      );
+      expect(one.itemsConsumedPerTick, isEmpty);
+      expect(both.itemsConsumedPerTick, isEmpty);
+      double xpPerTick(List<AgilityObstacle> course) =>
+          course.fold<int>(0, (t, o) => t + o.xp) /
+          course.fold<int>(
+            0,
+            (t, o) => t + o.minDuration.inMilliseconds ~/ 100,
+          );
+      expect(
+        one.xpPerTickBySkill[Skill.agility],
+        closeTo(xpPerTick([net]), xpPerTick([net]) * 0.05),
+      );
+      expect(
+        both.xpPerTickBySkill[Skill.agility],
+        closeTo(xpPerTick([net, beam]), xpPerTick([net, beam]) * 0.05),
+      );
+    });
+
+    test('an Agility goal first builds the cheapest first-slot obstacle', () {
+      const goal = ReachSkillLevelGoal(Skill.agility, 10);
+      final required = enablingInvestments(fresh, goal);
+      expect(required, hasLength(1));
+      final first = required.single as CourseInvestment;
+      expect(first.firstSlot, 0);
+      expect(first.target.category, 0);
+      // Nothing for a goal without Agility, or once a course runs.
+      const wc = ReachSkillLevelGoal(Skill.woodcutting, 10);
+      expect(enablingInvestments(fresh, wc), isEmpty);
+      expect(enablingInvestments(build(fresh, ['Cargo Net']), goal), isEmpty);
+    });
+
+    test('Agility 30 from a fresh state: plan vs actual', () {
+      const goal = ReachSkillLevelGoal(Skill.agility, 30);
+      final plan = planInvestments(fresh, goal)!;
+      expect(plan.purchases.first.isRequired, isTrue);
+      final run = runStrategy(fresh, goal, random: Random(42), given: plan);
+      expect(run.goalReached, isTrue, reason: run.failure);
+      expect(run.purchased.first, plan.purchases.first.purchase);
+      final drift = run.ticks / plan.projection.ticks - 1;
+      expect(drift.abs(), lessThan(0.15), reason: 'drift $drift');
     });
   });
 

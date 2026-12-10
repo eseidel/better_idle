@@ -231,6 +231,11 @@ Projection? projectGoal(
         solution = solveStageLp(s, xpNeeded: unblocked, noBuy: noBuy);
       }
     }
+    if (solution == null && next != null) {
+      // The goal can't train until an investment is made (Agility before
+      // its first obstacle): earn what it costs.
+      solution = solveStageLp(s, gpNeeded: next.cost, noBuy: noBuy);
+    }
     if (solution == null || solution.ticks <= 0) return null;
     final total = solution.ticks;
     final flows = StageFlows(s, solution);
