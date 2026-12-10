@@ -822,8 +822,30 @@ bool rollAndCollectDrops(
   final randomProductsAreOffItems =
       action.skill == Skill.woodcutting || action.skill == Skill.firemaking;
 
+  void collect(ItemStack stack, {bool canDouble = true}) {
+    var itemStack = stack;
+    final doublingChance = baseDoublingChance.clamp(0.0, 1.0);
+    if (canDouble &&
+        doublingChance > 0 &&
+        random.nextDouble() < doublingChance) {
+      itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
+    }
+    if (builder.addInventory(itemStack)) {
+      builder.stats.addSkill(
+        action.skill,
+        SkillStat.itemsGained,
+        itemStack.count,
+      );
+    } else {
+      allItemsAdded = false;
+    }
+  }
+
   for (final drop in registries.drops.allDropsForAction(action, selection)) {
     ItemStack? itemStack;
+    // Superior gems always come one at a time
+    // (`Mining.addRandomSuperiorGemReward`).
+    var canDouble = true;
 
     if (drop is TieredDrop) {
       // Mastery-tiered drops (herblore potions): select item by mastery level.
@@ -933,12 +955,20 @@ bool rollAndCollectDrops(
       final gemRate = (drop.rate + bonus) * offItemMultiplier;
       if (random.nextDouble() < gemRate) {
         itemStack = drop.child.roll(registries.items, random);
+        // Mole + Octopus: a chance at another gem with each gem
+        // (`Mining.actionRewards`).
+        final anotherGem = modifiers.summoningSynergy45;
+        if (anotherGem > 0 && random.nextDouble() * 100 < anotherGem) {
+          final extra = drop.child.roll(registries.items, random);
+          if (extra != null) collect(extra);
+        }
       }
     } else if (drop is MiningSuperiorGemDrop) {
       // qualitySuperiorGemChance adds percentage points.
       final superiorRate = drop.rate + modifiers.qualitySuperiorGemChance / 100;
       if (random.nextDouble() < superiorRate) {
         itemStack = drop.child.roll(registries.items, random);
+        canDouble = false;
       }
     } else {
       // For other Droppable types (DropTable, DropChance), use base roll
@@ -964,20 +994,7 @@ bool rollAndCollectDrops(
         }
       }
 
-      final doublingChance = baseDoublingChance.clamp(0.0, 1.0);
-      if (doublingChance > 0 && random.nextDouble() < doublingChance) {
-        itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
-      }
-      final success = builder.addInventory(itemStack);
-      if (success) {
-        builder.stats.addSkill(
-          action.skill,
-          SkillStat.itemsGained,
-          itemStack.count,
-        );
-      } else {
-        allItemsAdded = false;
-      }
+      collect(itemStack, canDouble: canDouble);
     }
   }
 
