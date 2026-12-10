@@ -325,45 +325,64 @@ class ModifierProvider with ModifierAccessors {
     MelvorId? categoryId,
     MelvorId? currencyId,
     Set<MelvorId>? subcategoryIds,
-  }) => _total(
-    name,
-    ModifierQuery(
-      skillId: skillId,
-      actionId: actionId,
-      itemId: itemId,
-      categoryId: categoryId,
-      currencyId: currencyId,
-      subcategoryIds:
-          subcategoryIds ??
-          (skillId != null && actionId != null
-              ? registries.subcategoriesOf(ActionId(skillId, actionId))
-              : const {}),
-      // Entries scoped to an effect group apply while the player has an
-      // effect in it (Ice Prison's damage taken while stunned).
-      effectGroups: combatEffects.groups,
-      realm: realm,
-      damageType: damageType,
-    ),
-  );
+  }) {
+    final value = _total(
+      name,
+      ModifierQuery(
+        skillId: skillId,
+        actionId: actionId,
+        itemId: itemId,
+        categoryId: categoryId,
+        currencyId: currencyId,
+        subcategoryIds:
+            subcategoryIds ??
+            (skillId != null && actionId != null
+                ? registries.subcategoriesOf(ActionId(skillId, actionId))
+                : const {}),
+        // Entries scoped to an effect group apply while the player has an
+        // effect in it (Ice Prison's damage taken while stunned).
+        effectGroups: combatEffects.groups,
+        realm: realm,
+        damageType: damageType,
+      ),
+    );
+    debugOnLookup?.call(name, value);
+    return value;
+  }
 
   @override
-  num damageTypeModifier(String name, DamageType damageType) => _total(
-    name,
-    ModifierQuery(
-      effectGroups: combatEffects.groups,
-      realm: realm,
-      damageType: damageType,
-    ),
-  );
+  num damageTypeModifier(String name, DamageType damageType) {
+    final value = _total(
+      name,
+      ModifierQuery(
+        effectGroups: combatEffects.groups,
+        realm: realm,
+        damageType: damageType,
+      ),
+    );
+    debugOnLookup?.call(name, value);
+    return value;
+  }
+
+  /// Called with the name and value of every modifier looked up, for tests
+  /// and tools that need to know what a piece of game logic reads. Null,
+  /// and free, in play.
+  static void Function(String name, num value)? debugOnLookup;
 
   /// Modifier [name] for [currency]: unscoped entries plus those scoped to
-  /// it (Melvor's `forEachCurrency`).
-  num currencyModifier(String name, Currency currency) => _total(
+  /// it (Melvor's `forEachCurrency`). Entries also scoped to a damage type
+  /// count for [damageType] only.
+  num currencyModifier(
+    String name,
+    Currency currency, {
+    DamageType damageType = DamageType.normal,
+  }) => _total(
     name,
     ModifierQuery(
       currencyId: currency.id,
       effectGroups: combatEffects.groups,
       realm: realm,
+      damageType: damageType,
     ),
   );
 

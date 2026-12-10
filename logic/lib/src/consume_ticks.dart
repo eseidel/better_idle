@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
+import 'package:logic/src/batching/woodcutting_batch.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/combatants.dart' show MonsterCombatant;
 import 'package:logic/src/combat_effects/special_attacks.dart';
@@ -1554,14 +1555,6 @@ void _onActionCompleted(
 }
 
 /// Rolls for summoning mark discovery after completing a skill action.
-///
-/// Mark discovery follows this formula:
-/// Chance = (actionTimeSeconds / ((tier + 1)² × 200)) × equipmentModifier
-///
-/// Mark discovery is blocked if:
-/// - The skill doesn't have any associated familiars
-/// - The player doesn't have the required summoning level for the familiar
-/// - The player has found one mark but hasn't crafted a tablet yet
 void _rollMarkDiscovery(
   StateUpdateBuilder builder,
   SkillAction action,
@@ -1588,34 +1581,57 @@ void _rollMarksForSkill(
   required double intervalSeconds,
   required Random random,
 }) {
-  final familiars = builder.registries.summoning.familiarsForSkill(skill);
-  if (familiars.isEmpty) return;
-
-  final state = builder.state;
-  final summoningSkill = state.skillState(Skill.summoning);
-  for (final familiar in familiars) {
-    if (familiar.placement.realm != realm) continue;
-    // An abyssal mark needs only its abyssal level (rollForMark).
-    final levelTooLow = realm == Realm.abyssal
-        ? summoningSkill.abyssalLevel < familiar.placement.abyssalLevel
-        : summoningSkill.skillLevel < familiar.unlockLevel;
-    if (levelTooLow) continue;
-    final summoning = builder.state.summoning;
-    if (summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
-    if (summoning.markLevel(familiar.productId) >= maxMarkLevel) continue;
-
-    final chance = markDiscoveryChance(
-      actionTimeSeconds: intervalSeconds,
-      tier: familiar.tier,
-      equipmentModifier: familiarMarkChanceModifier(
-        familiarEquipped: state.equipment.hasItemEquipped(familiar.productId),
-        skillHasMastery: skill.hasMastery,
-      ),
-    );
-    if (random.nextDouble() < chance) {
-      builder.addSummoningMark(familiar.productId);
-    }
+  for (final (familiarId, chance) in markDiscoveryChances(
+    builder.state,
+    skill,
+    realm: realm,
+    intervalSeconds: intervalSeconds,
+  )) {
+    if (random.nextDouble() < chance) builder.addSummoningMark(familiarId);
   }
+}
+
+/// The summoning marks of [realm] one action of [skill] lasting
+/// [intervalSeconds] can find, with each one's chance:
+/// (intervalSeconds / ((tier + 1)² × 200)) × equipmentModifier.
+///
+/// A familiar rolls only while the player has its Summoning level (an
+/// abyssal mark needs only its abyssal level, `rollForMark`), its discovery
+/// is not blocked (a mark found but no tablet crafted yet), and it is below
+/// its highest mark level.
+List<(MelvorId familiarId, double chance)> markDiscoveryChances(
+  GlobalState state,
+  Skill skill, {
+  required Realm realm,
+  required double intervalSeconds,
+}) {
+  final familiars = state.registries.summoning.familiarsForSkill(skill);
+  if (familiars.isEmpty) return const [];
+  final summoningSkill = state.skillState(Skill.summoning);
+  final summoning = state.summoning;
+  bool levelTooLow(SummoningAction familiar) => realm == Realm.abyssal
+      ? summoningSkill.abyssalLevel < familiar.placement.abyssalLevel
+      : summoningSkill.skillLevel < familiar.unlockLevel;
+  return [
+    for (final familiar in familiars)
+      if (familiar.placement.realm == realm &&
+          !levelTooLow(familiar) &&
+          !summoning.isMarkDiscoveryBlocked(familiar.productId) &&
+          summoning.markLevel(familiar.productId) < maxMarkLevel)
+        (
+          familiar.productId,
+          markDiscoveryChance(
+            actionTimeSeconds: intervalSeconds,
+            tier: familiar.tier,
+            equipmentModifier: familiarMarkChanceModifier(
+              familiarEquipped: state.equipment.hasItemEquipped(
+                familiar.productId,
+              ),
+              skillHasMastery: skill.hasMastery,
+            ),
+          ),
+        ),
+  ];
 }
 
 /// The chance (0 to 1) a completion of [action] keeps its inputs. In
@@ -2414,6 +2430,13 @@ ForegroundResult _restartOrStop(
     throw StateError('Active activity is null');
   }
 
+  // Resolve a stretch of identical completions in one step where the skill
+  // supports it (logic/doc/batching.md).
+  if (builder.batchCompletions && action is WoodcuttingTree) {
+    final ticksUsed = batchWoodcutting(builder, action, ticksAvailable, random);
+    if (ticksUsed > 0) return (ForegroundResult.continued, ticksUsed);
+  }
+
   // Process action progress
   final ticksToApply = min(ticksAvailable, currentActivity.remainingTicks);
   final newRemainingTicks = currentActivity.remainingTicks - ticksToApply;
@@ -2436,6 +2459,119 @@ ForegroundResult _restartOrStop(
 
   // Action still in progress
   return (ForegroundResult.continued, ticksToApply);
+}
+
+/// Adds `base(currency)` of each currency through the combat currency
+/// modifiers ([combatCurrencyReward], CombatManager.addCurrency).
+void payCombatCurrencies(
+  StateUpdateBuilder builder,
+  ModifierAccessors modifiers,
+  num Function(Currency currency) base,
+) {
+  for (final currency in Currency.values) {
+    final amount = base(currency);
+    if (amount <= 0) continue;
+    final reward = combatCurrencyReward(modifiers, currency, amount);
+    if (reward > 0) builder.addCurrency(currency, reward);
+  }
+}
+
+/// `currencyGainBasedOnSummonDamage`: a percent of the displayed damage a
+/// familiar's attack dealt, as currency (Player.rewardCurrencyForSummonDamage).
+void _rewardCurrencyForSummonDamage(
+  StateUpdateBuilder builder,
+  ModifierProvider modifiers,
+  int damage,
+) {
+  const name = 'currencyGainBasedOnSummonDamage';
+  if (damage <= 0 || modifiers.anyCurrencyModifier(name) == 0) return;
+  payCombatCurrencies(
+    builder,
+    modifiers,
+    (currency) =>
+        damage /
+        HpRegenParams.numberMultiplier *
+        modifiers.currencyModifier(name, currency) /
+        100,
+  );
+}
+
+/// What a hit that lands on [monster] pays the player (Player.onHit):
+/// `flatCurrencyGainOnEnemyHit` every hit; on the attack's [firstHit],
+/// `flatCurrencyGainOnEnemyHitBasedOnCombatLevel` per monster combat level;
+/// [onSlayerTask], `flatCurrencyGainOnHitOnSlayerTask` per point of the
+/// monster's gear resistance to the entry's damage type. Each currency goes
+/// through the combat currency modifiers (CombatManager.addCurrency). Then,
+/// on the [firstHit], `healingOnHitBasedOnTargetResistance` heals that many
+/// tenths of a hit point per point of the monster's gear resistance.
+void _playerOnHit(
+  StateUpdateBuilder builder,
+  ModifierProvider modifiers,
+  CombatAction monster, {
+  required bool firstHit,
+  required bool onSlayerTask,
+}) {
+  final resistances = monster.equipmentStats.resistances;
+  bool has(String name) => modifiers.anyCurrencyModifier(name) != 0;
+  final perHit = has('flatCurrencyGainOnEnemyHit');
+  final perLevel =
+      firstHit && has('flatCurrencyGainOnEnemyHitBasedOnCombatLevel');
+  final perResistance =
+      onSlayerTask &&
+      resistances.isNotEmpty &&
+      has('flatCurrencyGainOnHitOnSlayerTask');
+  if (perHit || perLevel || perResistance) {
+    payCombatCurrencies(builder, modifiers, (currency) {
+      num of(String name, [DamageType type = DamageType.normal]) =>
+          modifiers.currencyModifier(name, currency, damageType: type);
+      var base = of('flatCurrencyGainOnEnemyHit');
+      if (perLevel) {
+        base +=
+            of('flatCurrencyGainOnEnemyHitBasedOnCombatLevel') *
+            monster.combatLevel;
+      }
+      if (perResistance) {
+        for (final MapEntry(key: type, value: resistance)
+            in resistances.entries) {
+          base += of('flatCurrencyGainOnHitOnSlayerTask', type) * resistance;
+        }
+      }
+      return base;
+    });
+  }
+  if (!firstHit || resistances.isEmpty) return;
+  var healing = 0.0;
+  for (final MapEntry(key: type, value: resistance) in resistances.entries) {
+    healing +=
+        modifiers.damageTypeModifier(
+          'healingOnHitBasedOnTargetResistance',
+          type,
+        ) *
+        HpRegenParams.numberMultiplier *
+        resistance /
+        100;
+  }
+  final amount = healing.floor();
+  if (amount > 0) builder.setHealth(builder.state.health.heal(amount));
+}
+
+/// The player takes [damage] outside an enemy attack (reflected or
+/// self-inflicted; Player.damage): hit points, then
+/// `damageTakenAddedAsPrayerPoints`.
+void _damagePlayer(
+  StateUpdateBuilder builder,
+  ModifierAccessors modifiers,
+  int damage,
+) {
+  if (damage <= 0) return;
+  builder
+    ..setHealth(builder.state.health.takeDamage(damage))
+    ..addPrayerPoints(
+      CombatCalculator.prayerPointsForDamageTaken(
+        damage,
+        modifiers.damageTakenAddedAsPrayerPoints,
+      ),
+    );
 }
 
 /// Heals the player by an attack's lifesteal and pays
@@ -3162,9 +3298,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
             playerHp: builder.state.playerHp,
             random: random,
           );
-          if (reflected > 0) {
-            builder.setHealth(builder.state.health.takeDamage(reflected));
-          }
+          _damagePlayer(builder, combatModifiers, reflected);
         }
         monsterHp = round.onHit(
           CombatSide.player,
@@ -3182,13 +3316,13 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           onSlayerTask: combatContext.isFightingSlayerTask,
         );
 
-        // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
-        final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit(
-          currency: Currency.gp,
+        _playerOnHit(
+          builder,
+          combatModifiers,
+          action,
+          firstHit: first,
+          onSlayerTask: combatContext.isFightingSlayerTask,
         );
-        if (flatGpOnHit > 0) {
-          builder.addCurrency(Currency.gp, flatGpOnHit);
-        }
 
         _grantCombatXp(builder, damage, combatModifiers);
       } else if (!hit) {
@@ -3240,9 +3374,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         hitIndex: hitIndex,
         landed: hit,
       );
-      if (selfDamage > 0) {
-        builder.setHealth(builder.state.health.takeDamage(selfDamage));
-      }
+      _damagePlayer(builder, combatModifiers, selfDamage);
       (attacks, continues) = round.afterHit(
         attacks,
         CombatSide.player,
@@ -3643,6 +3775,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       builder
         ..setHealth(health)
         ..stats.recordMonsterHit(action.id.localId, reducedDamage)
+        ..addPrayerPoints(
+          CombatCalculator.prayerPointsForDamageTaken(
+            reducedDamage,
+            defenceModifiers.damageTakenAddedAsPrayerPoints,
+          ),
+        )
         // Player.onBeingHit: points for every hit taken.
         ..addPrayerPoints(max(0, defenceModifiers.flatPrayerPointsWhenHit))
         ..addSoulPoints(max(0, defenceModifiers.flatSoulPointsWhenHit));
@@ -3888,6 +4026,7 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
     if (lifesteal > 0) {
       builder.setHealth(builder.state.health.heal(lifesteal));
     }
+    _rewardCurrencyForSummonDamage(builder, modifiers, damage);
   }
 
   builder.consumeSummonChargesForFamiliarAttack(
@@ -4367,14 +4506,20 @@ ConsumeTicksStopReason consumeTicksUntil(
 }
 
 /// Consumes a specified number of ticks and returns the changes.
+///
+/// With [batch], stretches of identical completions of the skills that
+/// support it are resolved in one step (logic/doc/batching.md): the same
+/// distribution of outcomes, far faster, but a different random sequence
+/// than stepping each completion.
 (TimeAway, GlobalState) consumeManyTicks(
   GlobalState state,
   Tick ticks, {
   required Random random,
   DateTime? endTime,
+  bool batch = true,
 }) {
   final registries = state.registries;
-  final builder = StateUpdateBuilder(state);
+  final builder = StateUpdateBuilder(state, batchCompletions: batch);
   consumeTicks(builder, ticks, random: random);
 
   final startTime = state.updatedAt;

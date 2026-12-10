@@ -9,6 +9,7 @@ import 'package:logic/src/agility_modifiers.dart';
 import 'package:logic/src/archaeology.dart';
 import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/astrology_state.dart';
+import 'package:logic/src/batching/sampler.dart';
 import 'package:logic/src/bonfire_state.dart';
 import 'package:logic/src/cartography.dart';
 import 'package:logic/src/cartography_state.dart';
@@ -1521,11 +1522,12 @@ class GlobalState {
 
   /// The player's current HP as a percent of [maxPlayerHp], 100 when max
   /// HP is 0.
-  double get playerHpPercent {
-    // maxPlayerHp builds a modifier provider: read it once.
-    final maxHp = maxPlayerHp;
-    return maxHp > 0 ? _playerHpGiven(maxHp) * 100 / maxHp : 100;
-  }
+  double get playerHpPercent => playerHpPercentGiven(maxPlayerHp);
+
+  /// [playerHpPercent] when the player's max HP is [maxHp], for callers
+  /// that already have it ([maxPlayerHp] builds a modifier provider).
+  double playerHpPercentGiven(int maxHp) =>
+      maxHp > 0 ? _playerHpGiven(maxHp) * 100 / maxHp : 100;
 
   /// The player's current HP when their max HP is [maxHp].
   int _playerHpGiven(int maxHp) => (maxHp - health.lostHp).clamp(0, maxHp);
@@ -2160,8 +2162,9 @@ class GlobalState {
     required CombatAction enemyAction,
     required int enemyCurrentHp,
     AttackType? enemyRolledAttackType,
+    int? maxPlayerHp,
   }) {
-    final maxHp = maxPlayerHp;
+    final maxHp = maxPlayerHp ?? this.maxPlayerHp;
     final playerHpPct = maxHp > 0
         ? (_playerHpGiven(maxHp) * 100 ~/ maxHp)
         : 100;
@@ -2580,24 +2583,39 @@ class GlobalState {
     required double intervalSeconds,
     required Random random,
   }) {
-    final locked = lockedSkillPets(skill);
-    if (locked.isEmpty) return const [];
+    return [
+      for (final (petId, chance) in skillPetChances(
+        skill,
+        intervalSeconds: intervalSeconds,
+      ))
+        if (random.nextDouble() < chance) petId,
+    ];
+  }
+
+  /// The undiscovered pets of [skill] one completed action with the given
+  /// [intervalSeconds] can find, with each one's chance.
+  List<(MelvorId petId, double chance)> skillPetChances(
+    Skill skill, {
+    required double intervalSeconds,
+  }) {
     final skillState = this.skillState(skill);
     final locationChance = _baseModifierProvider().skillPetLocationChance;
-    final found = <MelvorId>[];
-    for (final pet in locked) {
-      var interval = intervalSeconds;
-      if (pet.scaleChanceWithMasteryPool) {
-        interval *= 1 + skillState.masteryPoolPercent(registries, skill) / 100;
-      }
-      final chance = pet.skillChance(
-        intervalSeconds: interval,
-        level: skillState.skillLevel,
-        locationChancePercent: locationChance.toDouble(),
-      );
-      if (random.nextDouble() < chance) found.add(pet.id);
-    }
-    return found;
+    return [
+      for (final pet in lockedSkillPets(skill))
+        (
+          pet.id,
+          pet.skillChance(
+            intervalSeconds: pet.scaleChanceWithMasteryPool
+                ? intervalSeconds *
+                      (1 +
+                          skillState.masteryPoolPercent(registries, skill) /
+                              100)
+                : intervalSeconds,
+            level: skillState.skillLevel,
+            locationChancePercent: locationChance.toDouble(),
+          ),
+        ),
+    ];
   }
 
   /// Township pets are found by the town itself rather than by completing
@@ -5780,7 +5798,14 @@ class GlobalState {
     if (!succeeded && !cropsCannotDie) {
       return spendingPotionCharge(
         copyWith(
-          statistics: statistics.addingGeneral(GeneralStat.cropsDied, 1),
+          statistics: statistics.adding(
+            StatisticsTally()
+              ..addGeneral(GeneralStat.cropsDied, 1)
+              ..addGeneral(
+                GeneralStat.ticksWaitingForDeadCrops,
+                cropGrowthTicks(crop),
+              ),
+          ),
         )._plotAfterHarvest(plotId, plotState, modifiers, random),
         const Changes.empty(),
         successful: false,
@@ -5837,7 +5862,8 @@ class GlobalState {
     var newState = copyWith(
       inventory: newInventory,
       statistics: statistics.adding(
-        _harvestTally(category.id, product, quantity),
+        _harvestTally(category.id, product, quantity)
+          ..addGeneral(GeneralStat.ticksWaitingForCrops, cropGrowthTicks(crop)),
       ),
     );
 
@@ -7387,9 +7413,35 @@ class GlobalState {
     bool successful = true,
     ModifierProvider? modifiers,
   }) {
+    final potionId = selectedPotions[action.skill.id];
+    final (state, bottles) = spendPotionCharges(
+      event,
+      action,
+      random,
+      successful: successful,
+      modifiers: modifiers,
+    );
+    return (state, bottles > 0 ? potionId : null);
+  }
+
+  /// [spendPotionCharge] for [completions] matching events at once: the
+  /// charges preservation keeps are one binomial draw rather than a roll
+  /// each (batched completions, logic/doc/batching.md). One completion rolls
+  /// exactly as [spendPotionCharge] does. Returns the new state and how many
+  /// bottles were used up.
+  ///
+  /// The caller makes sure the bank holds the bottles [completions] can use.
+  (GlobalState, int) spendPotionCharges(
+    ConsumesOnType event,
+    Masterable action,
+    Random random, {
+    bool successful = true,
+    ModifierProvider? modifiers,
+    int completions = 1,
+  }) {
     final skillId = action.skill.id;
     final potionId = selectedPotions[skillId];
-    if (potionId == null) return (this, null);
+    if (potionId == null) return (this, 0);
     final potion = registries.items.byId(potionId);
     final triggered = potion.consumesOn.any(
       (entry) => entry.firesFor(
@@ -7400,8 +7452,8 @@ class GlobalState {
         realm: action.placement.realm.id,
       ),
     );
-    if (!triggered) return (this, null);
-    return _spendPotionCharge(skillId, potion, random, modifiers);
+    if (!triggered) return (this, 0);
+    return _spendPotionCharges(skillId, potion, random, modifiers, completions);
   }
 
   /// Spends a charge of the Combat potion if its `consumesOn` matches
@@ -7423,49 +7475,66 @@ class GlobalState {
       (entry) => entry.matches(event, herbSeedDrop: herbSeedDrop),
     );
     if (!triggered) return (this, null);
-    return _spendPotionCharge(skillId, potion, random, modifiers);
+    final (state, bottles) = _spendPotionCharges(
+      skillId,
+      potion,
+      random,
+      modifiers,
+      1,
+    );
+    return (state, bottles > 0 ? potionId : null);
   }
 
-  /// Spends one charge of [potion], selected for [skillId], once its
-  /// event has fired: `potionChargePreservationChance`, capped at 80%, keeps
-  /// the charge, and the bottle's last charge drinks the next one.
-  (GlobalState, MelvorId?) _spendPotionCharge(
+  /// Spends a charge of [potion], selected for [skillId], for each of
+  /// [completions] events that fired: `potionChargePreservationChance`,
+  /// capped at 80%, keeps a charge, and a bottle's last charge drinks the
+  /// next one. One event rolls once; many draw a binomial. Returns the new
+  /// state and how many bottles were used up.
+  (GlobalState, int) _spendPotionCharges(
     MelvorId skillId,
     Item potion,
     Random random,
-    ModifierProvider? modifiers,
+    ModifierProvider? provider,
+    int completions,
   ) {
-    final potionId = potion.id;
-
-    modifiers ??= createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
+    final modifiers =
+        provider ??
+        createGlobalModifierProvider(conditionContext: ConditionContext.empty);
     final preserveChance = min(80, modifiers.potionChargePreservationChance);
-    if (preserveChance > 0 && random.nextDouble() * 100 < preserveChance) {
-      return (this, null);
+    final int spent;
+    if (completions == 1) {
+      final preserved =
+          preserveChance > 0 && random.nextDouble() * 100 < preserveChance;
+      spent = preserved ? 0 : 1;
+    } else {
+      spent = Sampler(random).binomial(completions, 1 - preserveChance / 100);
     }
+    if (spent == 0) return (this, 0);
 
-    final usedCharges = potionChargesUsedForSkill(skillId) + 1;
+    final totalCharges = potionChargesUsedForSkill(skillId) + spent;
     final maxCharges = potionMaxCharges(potion, modifiers);
-    if (usedCharges < maxCharges) {
-      return (
-        copyWith(
-          potionChargesUsed: {...potionChargesUsed, skillId: usedCharges},
-        ),
-        null,
-      );
+    final bottles = totalCharges ~/ maxCharges;
+    final usedCharges = totalCharges % maxCharges;
+    final newChargesUsed = {...potionChargesUsed};
+    if (usedCharges == 0) {
+      newChargesUsed.remove(skillId);
+    } else {
+      newChargesUsed[skillId] = usedCharges;
+    }
+    if (bottles == 0) {
+      return (copyWith(potionChargesUsed: newChargesUsed), 0);
     }
 
-    // The bottle is empty: drink the next one from the bank.
-    final newInventory = inventory.removing(ItemStack(potion, count: 1));
+    // Bottles emptied: drink the next ones from the bank.
+    final newInventory = inventory.removing(ItemStack(potion, count: bottles));
     final emptied = copyWith(
       inventory: newInventory,
-      potionChargesUsed: {...potionChargesUsed}..remove(skillId),
+      potionChargesUsed: newChargesUsed,
       selectedPotions: newInventory.countOfItem(potion) > 0
           ? selectedPotions
           : ({...selectedPotions}..remove(skillId)),
     );
-    return (emptied, potionId);
+    return (emptied, bottles);
   }
 
   /// Returns the remaining charges on the current potion bottle for a skill.

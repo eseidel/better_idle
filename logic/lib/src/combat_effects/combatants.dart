@@ -50,6 +50,8 @@ class PlayerCombatant implements CombatantView {
   late final PlayerCombatStats stats = computePlayerStats(
     state,
     conditionContext: conditionContext,
+    modifiers: modifiers,
+    maxPlayerHp: maxHitpoints,
   );
 
   @override

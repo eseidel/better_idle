@@ -136,6 +136,14 @@ enum GeneralStat {
 
   /// Logs harvested from trees (Melvor `FarmingStats.LogsGained`).
   logsGained,
+
+  /// Ticks crops that were harvested spent growing
+  /// (Melvor `FarmingStats.TimeSpentWaitingForCrops`).
+  ticksWaitingForCrops,
+
+  /// Ticks crops that died spent growing
+  /// (Melvor `FarmingStats.TimeSpentWaitingForDeadCrops`).
+  ticksWaitingForDeadCrops,
 }
 
 /// A lifetime Golbin Raid counter (Melvor `RaidStats`, statistics.js).

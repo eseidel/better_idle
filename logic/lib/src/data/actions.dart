@@ -403,6 +403,9 @@ class DropsRegistry {
     required this.randomGems,
     this.randomSuperiorGems,
     this.randomJewelry,
+    this.randomAbyssalGems,
+    this.randomFragments,
+    this.randomFiremakingOils,
     this.fishingJunk,
     this.fishingSpecialByRealm = const {},
     this.modifierItems = const ModifierItemScopes.empty(),
@@ -424,6 +427,20 @@ class DropsRegistry {
   /// The superior gem table Throne of the Herald's gem rocks roll, or null
   /// without that expansion.
   final DropTable? randomSuperiorGems;
+
+  /// Into the Abyss's random abyssal gem table, rolled by abyssal rocks and
+  /// the additionalRandomAbyssalGemChance modifiers, or null without that
+  /// expansion (Melvor: `game.randomAbyssalGemTable`).
+  final DropTable? randomAbyssalGems;
+
+  /// Into the Abyss's random fragment table, rolled by the
+  /// additionalRandomFragmentChance modifier (`game.randomFragmentTable`).
+  final DropTable? randomFragments;
+
+  /// Into the Abyss's random firemaking oil table, rolled by the
+  /// additionalRandomFiremakingOilChance modifier
+  /// (`game.randomFiremakingOilTable`).
+  final DropTable? randomFiremakingOils;
 
   /// The gem roll of a rock that the miningGemChance modifier boosts.
   late final MiningGemDrop miningGems = MiningGemDrop(randomGems);

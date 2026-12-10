@@ -1,7 +1,8 @@
 # Batching completions in fast-forward
 
-Status: proposal, not implemented. Builds on the cached modifier table
-(#383) and the tick loop updating its maps in place (#396).
+Status: Woodcutting is batched (`lib/src/batching/`); the other skills
+step. Builds on the cached modifier table (#383) and the tick loop updating
+its maps in place (#396).
 
 ## Problem
 
@@ -135,7 +136,35 @@ modifier table, combat stats caching and in-place state instead.
 1. Factor each batchable skill's completion into "compute rates" and "apply
    one completion" so both stepping and batching use the same rates.
 2. A `Sampler` with binomial, multinomial and geometric draws, tested
-   against their distributions.
+   against their distributions. Done: `lib/src/batching/sampler.dart`.
 3. Batch woodcutting and fishing first (fixed interval, simple drop tables),
    with the statistical tests; then the production skills limited by inputs.
+   Woodcutting done (below); fishing next.
 4. Extend the event list as other systems land (Township tasks, item charges).
+
+## Woodcutting, as built
+
+`batchWoodcutting` (`lib/src/batching/woodcutting_batch.dart`) runs from
+`_processSkillForeground` when the builder allows batching
+(`consumeManyTicks(batch: true)`, the default for resumes; every other caller
+steps). Step 1 was skipped for now: the batch reads the same modifiers as
+`rollAndCollectDrops` but computes its odds itself, so the two must be kept
+in step. Two guards keep that honest:
+
+- Any modifier the batch does not model must be zero
+  (`zeroOnlyWoodcuttingModifiers`), or the completion steps.
+- A test records every modifier a stepped woodcutting completion reads and
+  fails if one is in neither list, so a modifier added to the drop code
+  later cannot be missed silently.
+
+A stretch is batched only when at least 16 completions fit before the next
+deterministic event (levels, mastery, pool checkpoint, potion or tablet
+running out, Summoning level). Marks and pets are then drawn as geometric
+first-success indices and end the batch on the completion that finds them,
+so a draw is never thrown away (throwing away a draw that showed an early
+find would bias finds later). Gear that spends charges, a second tree,
+preservation, the primary-quantity chances, nest jewelry and
+modifier-named items all step for now.
+
+Moving `rollAndCollectDrops` onto the shared rates (step 1) would remove
+the duplication; it is the natural first step for fishing.

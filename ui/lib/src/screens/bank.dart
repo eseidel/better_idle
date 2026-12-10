@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/bank_filter.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
 import 'package:ui/src/widgets/currency_display.dart';
@@ -67,6 +68,16 @@ class _BankPageState extends State<BankPage> {
     text: _searchQuery,
   );
   final FocusNode _searchFocusNode = FocusNode();
+
+  // The kind of item shown, remembered across visits.
+  late BankFilter _filter =
+      uiPreferences.getEnum(BankFilter.preferenceKey, BankFilter.values) ??
+      BankFilter.all;
+
+  void _setFilter(BankFilter filter) {
+    setState(() => _filter = filter);
+    uiPreferences.setEnum(BankFilter.preferenceKey, filter);
+  }
 
   @override
   void dispose() {
@@ -226,9 +237,15 @@ class _BankPageState extends State<BankPage> {
     final tabs = state.bankTabs;
     final selectedTab = tabs.selectedTab;
     // Search looks across every tab; otherwise show just the selected tab.
-    final filteredStacks = _searchQuery.isEmpty
+    final shownStacks = _searchQuery.isEmpty
         ? state.stacksInTab(selectedTab)
         : _filterStacks(state.inventory.items);
+    final filteredStacks = _filter == BankFilter.all
+        ? shownStacks
+        : [
+            for (final stack in shownStacks)
+              if (_filter.matches(stack.item)) stack,
+          ];
 
     final gridColumn = Column(
       children: [
@@ -315,6 +332,12 @@ class _BankPageState extends State<BankPage> {
             ),
           ),
         if (!_isSelectionMode && _searchQuery.isEmpty) const _BankTabBar(),
+        if (!_isSelectionMode)
+          BankFilterChips(
+            stacks: shownStacks,
+            selected: _filter,
+            onSelected: _setFilter,
+          ),
         Expanded(
           // Each bank tab keeps its own place; search results start at the top.
           child: RememberedScroll(
