@@ -247,9 +247,8 @@ void main() {
       );
       baseState = _startCombat(baseState, plantMonster);
 
-      const seed = 55;
-      final reflectAfter = _runCombatTicks(state, 500, seed: seed);
-      final baseAfter = _runCombatTicks(baseState, 500, seed: seed);
+      final reflectAfter = _runCombatTicks(state, 500);
+      final baseAfter = _runCombatTicks(baseState, 500);
 
       final reflectHp = reflectAfter.combatProgress?.monsterHp;
       final baseHp = baseAfter.combatProgress?.monsterHp;
