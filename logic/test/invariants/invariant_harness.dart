@@ -30,8 +30,10 @@ enum Fixture {
   midGame,
 
   /// Every skill at its cap (abyssal levels too), full mastery, every pet,
-  /// shop purchase, dungeon and stronghold completion, the best gear, and
-  /// plenty of every currency. Meant for registries with every expansion.
+  /// shop purchase, dungeon and stronghold completion, the best gear, every
+  /// item found and point of interest discovered (which opens the Eternal
+  /// realm and the areas behind them), and plenty of every currency. Meant
+  /// for registries with every expansion.
   lateGame,
 }
 
@@ -88,32 +90,47 @@ GlobalState _lateGame(Registries registries) {
             abyssalLevelCap: registries.abyssalLevelCap,
           ),
       },
-      dungeonCompletions: {for (final d in registries.dungeons.all) d.id: 1},
+      // Infernal Stronghold needs 100 Volcanic Caves.
+      dungeonCompletions: {for (final d in registries.dungeons.all) d.id: 100},
       strongholdCompletions: {
         for (final s in registries.strongholds.all) s.id: 1,
       },
       unlockedPlots: {for (final p in registries.farming.plots) p.id},
-      cartography: _everyDigSiteFound(registries, base.cartography),
+      cartography: _everyPoiFound(registries, base.cartography),
+      inventory: _everyItemFound(registries, base.inventory),
     ),
     1000000000,
   );
 }
 
-/// [cartography] with every dig site's point of interest discovered.
-CartographyState _everyDigSiteFound(
+/// [cartography] with every point of interest on every map discovered.
+CartographyState _everyPoiFound(
   Registries registries,
   CartographyState cartography,
 ) {
   var found = cartography;
-  for (final site in registries.allActions.whereType<DigSite>()) {
-    final poi = registries.cartography.digSitePoi(site.id.localId);
-    if (poi == null) continue;
-    found = found.withMap(
-      poi.map.id,
-      found.map(poi.map.id).discovering(poi.poi.id),
-    );
+  for (final map in registries.cartography.worldMaps) {
+    var mapState = found.map(map.id);
+    for (final poi in map.pointsOfInterest) {
+      mapState = mapState.discovering(poi.id);
+    }
+    found = found.withMap(map.id, mapState);
   }
   return found;
+}
+
+/// [inventory] with every item ever found (the item log), and holding no
+/// more than it did.
+Inventory _everyItemFound(Registries registries, Inventory inventory) {
+  final editor = InventoryEditor(inventory);
+  for (final item in registries.items.all) {
+    if (inventory.hasEverAcquired(item.id)) continue;
+    final one = ItemStack(item, count: 1);
+    editor
+      ..add(one)
+      ..remove(one);
+  }
+  return editor.inventory;
 }
 
 GlobalState _withCurrencies(GlobalState state, int amount) =>
@@ -121,10 +138,14 @@ GlobalState _withCurrencies(GlobalState state, int amount) =>
 
 /// One thing the harness runs: an activity started on a fixture save.
 class HarnessCase {
-  const HarnessCase(this.name, this.start, {this.isSkillAction = false});
+  const HarnessCase(this.name, this.start, {this.action});
+
+  /// The one action the case runs, or null for a sequence of fights, a
+  /// course, plots or a town.
+  final Action? action;
 
   /// Whether the case runs one skill action, whose completions batch.
-  final bool isSkillAction;
+  bool get isSkillAction => action is SkillAction;
 
   /// What the case runs, e.g. `woodcutting:Normal Tree`.
   final String name;
@@ -149,20 +170,28 @@ List<SkillAction> sweptSkillActions(Registries registries) => [
 ];
 
 /// A case starting [action] after [prepareSave] supplies it.
-HarnessCase actionCase(Registries registries, Action action) =>
-    HarnessCase('${action.skill.name}:${action.name}', (base, random) {
-      var state = prepareSave(registries, base, action);
-      if (action is AltMagicAction) state = _withAltMagicPick(state, action);
-      if (action is CombatAction) {
-        state = combatSupplies(registries, state);
-      } else {
-        state = _withEffectiveInputs(registries, state, action);
-      }
-      if (state.cannotStartReason(action) case final reason?) {
-        throw CannotStart(reason);
-      }
-      return state.startAction(action, random: random);
-    }, isSkillAction: action is SkillAction);
+HarnessCase actionCase(Registries registries, Action action) => HarnessCase(
+  '${action.skill.name}:${action.name}',
+  (base, random) {
+    var state = prepareSave(registries, base, action);
+    if (action is AltMagicAction) state = _withAltMagicPick(state, action);
+    if (action is MiningAction && action.isVein) {
+      state = _withVeinFound(state, action);
+    }
+    if (action is DigSite) state = _withDigSiteMap(state, action);
+    if (action is MapUpgradeAction) state = _withDigSiteMap(state, action.site);
+    if (action is CombatAction) {
+      state = combatSupplies(registries, state);
+    } else {
+      state = _withEffectiveInputs(registries, state, action);
+    }
+    if (state.cannotStartReason(action) case final reason?) {
+      throw CannotStart(reason);
+    }
+    return state.startAction(action, random: random);
+  },
+  action: action,
+);
 
 /// [state] with the first item [spell] can work on picked, and plenty of
 /// it, if the spell needs a pick.
@@ -177,6 +206,58 @@ GlobalState _withAltMagicPick(GlobalState state, AltMagicAction spell) {
       .copyWith(
         inventory: state.inventory.adding(ItemStack(item, count: 10000000)),
       );
+}
+
+/// [state] with plenty of HP found for the vein [rock].
+GlobalState _withVeinFound(GlobalState state, MiningAction rock) {
+  final id = rock.id.localId;
+  final rockState = state.miningState.rockState(id);
+  return state.copyWith(
+    miningState: state.miningState.withRockState(
+      id,
+      rockState.copyWith(veinHp: 100000),
+    ),
+  );
+}
+
+/// [state] with a map of [site] that lasts all run, selected for digging
+/// with every tool, and upgradable.
+GlobalState _withDigSiteMap(GlobalState state, DigSite site) {
+  final id = site.id.localId;
+  var siteState = state.archaeology
+      .digSite(id)
+      .withMap(
+        DigSiteMap(
+          charges: 100000,
+          artefactValues: {
+            for (final size in ArtefactSize.values)
+              size: DigSiteMapRolls.baseArtefactValue,
+          },
+        ),
+      );
+  for (final size in ArtefactSize.values) {
+    if (!siteState.selectedTools.contains(size)) {
+      siteState = siteState.togglingTool(size);
+    }
+  }
+  return state.copyWith(
+    archaeology: state.archaeology.withDigSite(id, siteState),
+  );
+}
+
+/// [state] wearing each slayer item [zone] needs to enter, if it can.
+GlobalState _wearingSlayerItems(GlobalState state, CombatZone zone) {
+  var worn = state;
+  for (final requirement in zone.entryRequirements) {
+    if (requirement is! SlayerItemRequirement || requirement.isMet(worn)) {
+      continue;
+    }
+    final item = state.registries.items.byId(requirement.itemId);
+    worn = worn
+        .copyWith(inventory: worn.inventory.adding(ItemStack(item, count: 1)))
+        .equipGear(item, item.validSlots.first);
+  }
+  return worn;
 }
 
 /// [state] with plenty of what [action] actually consumes, which can differ
@@ -215,7 +296,10 @@ List<HarnessCase> specialCases(Registries registries, {int stride = 1}) {
       if (area.monsterIds.isNotEmpty)
         HarnessCase('slayerArea:${area.name}', (base, random) {
           final monster = registries.combat.monsterById(area.monsterIds.first);
-          final state = combatSupplies(registries, base);
+          final state = _wearingSlayerItems(
+            combatSupplies(registries, base),
+            area,
+          );
           return state.startSlayerAreaCombat(
             area: area,
             monster: monster,
@@ -466,7 +550,68 @@ CaseResult runCase(
     final frames = stack.toString().split('\n').take(6).join('\n');
     return CaseResult(c.name, violations: ['ticking threw $e\n$frames']);
   }
-  return CaseResult(c.name, violations: stateViolations(started, after));
+  return CaseResult(
+    c.name,
+    violations: [
+      ...stateViolations(started, after),
+      if (c.action case final SkillAction action)
+        ...inputViolations(action, started, after),
+    ],
+  );
+}
+
+/// How [action] broke item conservation between [before] and [after]:
+/// every input item that left the bank was used by a completion
+/// ([SkillStat.itemsUsed]), and each completion used or preserved its
+/// recipe's inputs, no more and no less.
+///
+/// Items gained count back in through the items ever acquired, so a drop
+/// of an input (or a rune made from runes) does not hide a use. Mastery
+/// cuts Runecrafting's and Summoning's costs as the run goes, so each
+/// completion's inputs lie between what they were at the start and at the
+/// end. Alt. Magic keeps no count of the runes rune preservation keeps
+/// (Melvor's `AltMagic.recordCostPreservationStats` is empty), and a map
+/// upgrade costs what its map's tier asks, which rises and then falls to
+/// nothing, so for those only the bank is checked.
+List<String> inputViolations(
+  SkillAction action,
+  GlobalState before,
+  GlobalState after,
+) {
+  final inputs = before.effectiveInputs(action);
+  if (inputs.isEmpty) return const [];
+  final skill = action.skill;
+  int delta(SkillStat stat) =>
+      after.statistics.skillStat(skill, stat) -
+      before.statistics.skillStat(skill, stat);
+  final registries = before.registries;
+  var leftBank = 0;
+  for (final id in inputs.keys) {
+    final item = registries.items.byId(id);
+    leftBank +=
+        before.inventory.countOfItem(item) -
+        after.inventory.countOfItem(item) +
+        after.inventory.totalAcquiredCount(id) -
+        before.inventory.totalAcquiredCount(id);
+  }
+  final used = delta(SkillStat.itemsUsed);
+  final preserved = delta(SkillStat.itemsPreserved);
+  final completions = delta(SkillStat.actions);
+  final atStart = inputs.values.sum;
+  final atEnd = after.effectiveInputs(action).values.sum;
+  final spent = used + preserved;
+  final fewest = completions * min(atStart, atEnd);
+  final most = completions * max(atStart, atEnd);
+  final spentMessage =
+      '$completions completions of $atStart to $atEnd inputs, but $used '
+      'used and $preserved preserved';
+  return [
+    if (leftBank != used) '$leftBank inputs left the bank, $used used',
+    if (action is! AltMagicAction &&
+        action is! MapUpgradeAction &&
+        (spent < fewest || spent > most))
+      spentMessage,
+  ];
 }
 
 /// The invariants [after] breaks, having been ticked forward from
@@ -555,6 +700,79 @@ List<String> stateViolations(GlobalState before, GlobalState after) {
     }
   } on Object catch (e) {
     violations.add('fromJson(toJson()) threw $e');
+  }
+  return violations;
+}
+
+/// What buying [purchase] once on [before] breaks, or null if [before]
+/// can't buy it: the purchase must take exactly the currencies and items
+/// [GlobalState.resolveShopCost] quoted, count the GP in the statistics,
+/// and give what it contains, leaving a valid state ([stateViolations]).
+List<String>? purchaseViolations(GlobalState before, ShopPurchase purchase) {
+  final quote = before.resolveShopCost(purchase);
+  final GlobalState after;
+  try {
+    after = before.purchaseShopItem(purchase.id);
+  } on StateError {
+    return null;
+  }
+  final violations = stateViolations(before, after);
+  void check(bool ok, String message) {
+    if (!ok) violations.add(message);
+  }
+
+  final quoted = {
+    for (final (currency, amount) in quote.currencyCosts) currency: amount,
+  };
+  for (final currency in Currency.values) {
+    final paid = before.currency(currency) - after.currency(currency);
+    final cost = quoted[currency] ?? 0;
+    check(paid == cost, 'paid $paid ${currency.name}, quoted $cost');
+  }
+  final gp = quoted[Currency.gp] ?? 0;
+  int general(GlobalState s, GeneralStat stat) =>
+      s.statistics.generalStat(stat);
+  for (final stat in [GeneralStat.gpSpentInShop, GeneralStat.gpSpent]) {
+    final counted = general(after, stat) - general(before, stat);
+    check(counted == gp, '${stat.name} grew $counted, paid $gp GP');
+  }
+  check(
+    general(after, GeneralStat.shopPurchases) ==
+        general(before, GeneralStat.shopPurchases) + 1,
+    'shopPurchases did not grow by 1',
+  );
+  check(
+    after.shop.purchaseCount(purchase.id) ==
+        before.shop.purchaseCount(purchase.id) + 1,
+    'purchase count did not grow by 1',
+  );
+
+  final expected = <MelvorId, int>{};
+  for (final (item, quantity, _) in quote.itemCosts) {
+    expected[item.id] = (expected[item.id] ?? 0) - quantity;
+  }
+  for (final stack in purchase.contains.items) {
+    expected[stack.itemId] = (expected[stack.itemId] ?? 0) + stack.quantity;
+  }
+  final charges = purchase.contains.itemCharges;
+  if (charges != null) {
+    final item = before.registries.items.byId(charges.itemId);
+    // Charges come with the item when the bank has none.
+    if (before.inventory.countOfItem(item) == 0) {
+      expected[item.id] = (expected[item.id] ?? 0) + 1;
+    }
+    final added =
+        (after.itemCharges[item.id] ?? 0) - (before.itemCharges[item.id] ?? 0);
+    check(
+      added == charges.quantity,
+      '${item.id} charges grew $added, not ${charges.quantity}',
+    );
+  }
+  for (final MapEntry(key: id, value: change) in expected.entries) {
+    final item = before.registries.items.byId(id);
+    final actual =
+        after.inventory.countOfItem(item) - before.inventory.countOfItem(item);
+    check(actual == change, '$id changed by $actual, not $change');
   }
   return violations;
 }
@@ -657,10 +875,32 @@ void defineInvariantTests(
   }
 }
 
-/// Expects [c] to gain about the same XP in every skill over an hour
-/// whether its completions are batched or stepped. The two use different
-/// random sequences, so they agree within 10% (plus a little for skills
-/// that gain only a few completions' worth).
+/// Declares one test per fixture that buys each shop purchase it can, once,
+/// and expects no [purchaseViolations].
+void definePurchaseTests(Registries registries) {
+  group('shop purchases', () {
+    for (final fixture in Fixture.values) {
+      test(fixture.name, () {
+        final base = fixtureSave(registries, fixture);
+        final broken = <String, List<String>>{};
+        var bought = 0;
+        for (final purchase in registries.shop.all) {
+          final violations = purchaseViolations(base, purchase);
+          if (violations == null) continue;
+          bought++;
+          if (violations.isNotEmpty) broken[purchase.name] = violations;
+        }
+        expect(broken, isEmpty);
+        if (fixture != Fixture.fresh) expect(bought, greaterThan(0));
+      });
+    }
+  });
+}
+
+/// Expects [c] to gain about the same XP in every skill, and about the
+/// same change in every item and currency, over an hour whether its
+/// completions are batched or stepped. The two use different random
+/// sequences, so they agree within [roughlyEqual]'s bounds.
 void expectBatchingAgrees(HarnessCase c, GlobalState base) {
   final started = startCase(c, base, 1).state;
   if (started == null) return;
@@ -682,4 +922,54 @@ void expectBatchingAgrees(HarnessCase c, GlobalState base) {
       reason: '$skill XP: stepped +$s, batched +$b',
     );
   }
+  expect(
+    batchingDisagreements(started, stepped, batched),
+    isEmpty,
+    reason: 'items and currencies, stepped against batched',
+  );
+}
+
+/// The items and currencies whose change from [started] differs between
+/// [stepped] and [batched] by more than [roughlyEqual] allows.
+List<String> batchingDisagreements(
+  GlobalState started,
+  GlobalState stepped,
+  GlobalState batched,
+) {
+  final disagreements = <String>[];
+  void compare(String what, int s, int b) {
+    if (!roughlyEqual(s, b)) disagreements.add('$what: stepped $s, batched $b');
+  }
+
+  final items = {
+    for (final state in [started, stepped, batched])
+      for (final stack in state.inventory.items) stack.item,
+  };
+  for (final item in items) {
+    final was = started.inventory.countOfItem(item);
+    compare(
+      '${item.id}',
+      stepped.inventory.countOfItem(item) - was,
+      batched.inventory.countOfItem(item) - was,
+    );
+  }
+  for (final currency in Currency.values) {
+    final was = started.currency(currency);
+    compare(
+      currency.name,
+      stepped.currency(currency) - was,
+      batched.currency(currency) - was,
+    );
+  }
+  return disagreements;
+}
+
+/// Whether two changes from runs with different random sequences agree:
+/// within 25% of the larger, plus four standard deviations of a Poisson
+/// count that size, plus 5. Drops come in lumps (Revenant Logs' Ash, 30 at
+/// a time, 20% of burns), so two honest hours can differ by a third; the
+/// check is for a drop gone missing, doubled or paid in the wrong item.
+bool roughlyEqual(int a, int b) {
+  final larger = max(a.abs(), b.abs());
+  return (a - b).abs() <= larger * 0.25 + 4 * sqrt(larger) + 5;
 }

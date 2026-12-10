@@ -2,7 +2,8 @@
 // (test/invariants/invariant_harness.dart): every skill action and a set of
 // combat, slayer, dungeon, agility, farming and Township cases, on a fresh,
 // a mid-game and a late-game save with every expansion, for ten minutes of
-// game time each. invariants_slow_test.dart runs the same for eight hours.
+// game time each, and one of every shop purchase each save can buy.
+// invariants_slow_test.dart runs the cases for eight hours.
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
@@ -65,5 +66,6 @@ Future<void> main() async {
     });
   });
 
+  definePurchaseTests(registries);
   defineInvariantTests(registries, duration: const Duration(minutes: 10));
 }
