@@ -2052,6 +2052,22 @@ CartographyRegistry parseCartography(
       entry.data[key] as List<dynamic>? ?? const [];
   return CartographyRegistry(
     digSites: digSites,
+    worldMaps: [
+      for (final entry in entries)
+        ...parseWorldMaps(
+          list(entry, 'worldMaps').cast<Map<String, dynamic>>(),
+          list(entry, 'mapPortals').cast<Map<String, dynamic>>(),
+          namespace: entry.namespace,
+        ),
+    ],
+    travelEvents: [
+      for (final entry in entries)
+        for (final json in list(entry, 'travelEvents'))
+          TravelEvent.fromJson(
+            json as Map<String, dynamic>,
+            namespace: entry.namespace,
+          ),
+    ],
     refinementSlotCosts: [
       for (final entry in entries)
         for (final json in list(entry, 'refinementSlotCosts'))
