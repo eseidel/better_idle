@@ -1481,7 +1481,29 @@ class GlobalState {
     final base = playerDamageType.usesAbyssalLevels
         ? (10 * min<int>(99, level) + 200 * hitpoints.abyssalLevel) * 10
         : level * 10;
-    return applyMaxHpModifiers(base, mods);
+    // Character.modifyMaxHP: in a fight, maxHitpointsAgainstDamageType for
+    // the monster's damage type (an Into the Abyss pet's +2% against Abyssal).
+    final enemy = _fightingMonster;
+    return applyMaxHpModifiers(
+      base,
+      mods,
+      extraPercent: enemy == null
+          ? 0
+          : mods.damageTypeModifier(
+              'maxHitpointsAgainstDamageType',
+              enemy.damageType,
+            ),
+    );
+  }
+
+  /// The monster being fought, or null outside a fight or while the next
+  /// one spawns (Melvor's `fightInProgress`).
+  CombatAction? get _fightingMonster {
+    final activity = activeActivity;
+    if (activity is! CombatActivity || activity.progress.isSpawning) {
+      return null;
+    }
+    return registries.combat.monsterById(activity.context.currentMonsterId);
   }
 
   /// The player's combat level using Melvor Idle formula.
@@ -7766,9 +7788,13 @@ class GlobalState {
 ///
 /// Applies `maxHitpoints` (percentage) first, then `flatMaxHitpoints` (flat),
 /// and clamps the result to [1, 999999].
-int applyMaxHpModifiers(int baseHp, ModifierAccessors modifiers) {
+int applyMaxHpModifiers(
+  int baseHp,
+  ModifierAccessors modifiers, {
+  num extraPercent = 0,
+}) {
   var hp = baseHp;
-  final pct = modifiers.maxHitpoints;
+  final pct = modifiers.maxHitpoints + extraPercent;
   if (pct != 0) {
     hp = (hp * (1 + pct / 100)).floor();
   }
