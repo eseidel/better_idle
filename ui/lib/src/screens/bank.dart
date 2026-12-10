@@ -911,7 +911,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               const SizedBox(height: 16),
               _OpenItemSection(
                 item: itemData,
-                maxCount: maxCount,
+                maxCount: context.state.openableCount(itemData),
                 onClose: widget.onClose,
               ),
             ],
@@ -1362,17 +1362,44 @@ class _OpenItemSectionState extends State<_OpenItemSection> {
 
   @override
   Widget build(BuildContext context) {
+    final key = widget.item.keyItem;
+    final keyItem = key == null
+        ? null
+        : context.state.registries.items.byId(key.id);
+    final contents = [
+      Text('Open Item', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 8),
+      TextButton(
+        onPressed: () => showOpenableContentsDialog(context, widget.item),
+        child: const Text('View Contents'),
+      ),
+      if (key != null && keyItem != null) ...[
+        const SizedBox(height: 8),
+        Text(
+          'Each one uses ${key.quantity} ${keyItem.name}',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      ],
+    ];
+    if (widget.maxCount < 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ...contents,
+          const SizedBox(height: 16),
+          const SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(onPressed: null, child: Text('Open')),
+          ),
+        ],
+      );
+    }
     final openCountInt = _openCount.round().clamp(1, widget.maxCount);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Open Item', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: () => showOpenableContentsDialog(context, widget.item),
-          child: const Text('View Contents'),
-        ),
+        ...contents,
         const SizedBox(height: 8),
         Text(
           'Quantity: ${approximateCountString(openCountInt)}',

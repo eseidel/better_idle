@@ -617,6 +617,7 @@ class Item {
     this.disablesSeedRefund = false,
     this.compostAllCost,
     this.dropTable,
+    this.keyItem,
     this.media,
     this.validSlots = const <EquipmentSlot>[],
     this.modifiers = const ModifierDataSet([]),
@@ -671,6 +672,7 @@ class Item {
     this.potionAction,
     this.consumesOn = const [],
     this.dropTable,
+    this.keyItem,
     this.modifiers = const ModifierDataSet([]),
     this.enemyModifiers = const ModifierDataSet([]),
     this.ignoreCompletion = false,
@@ -739,6 +741,13 @@ class Item {
           .toList();
       dropTable = DropTable(entries);
     }
+    final keyItem = switch (json['keyItem']) {
+      {'id': final String keyId, 'quantity': final int quantity} => (
+        id: MelvorId.fromJsonWithNamespace(keyId, defaultNamespace: namespace),
+        quantity: quantity,
+      ),
+      _ => null,
+    };
 
     // Parse media path, stripping query params (e.g., "?2").
     final media = (json['media'] as String?)?.split('?').first;
@@ -828,6 +837,7 @@ class Item {
       disablesSeedRefund: json['disableSeedRefund'] as bool? ?? false,
       compostAllCost: compostAllCost,
       dropTable: dropTable,
+      keyItem: keyItem,
       media: media,
       validSlots: validSlots,
       description: json['customDescription'] as String?,
@@ -979,6 +989,11 @@ class Item {
 
   /// The drop table for openable items. Null if not openable.
   final DropTable? dropTable;
+
+  /// The item, and how many of it, each opening uses up: the Locked
+  /// Chest's key (Melvor: `OpenableItem.keyItem`). Null if opening needs
+  /// nothing.
+  final ({MelvorId id, int quantity})? keyItem;
 
   /// The asset path for this item's icon (e.g., "assets/media/bank/logs_normal.png").
   final String? media;

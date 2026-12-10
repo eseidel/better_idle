@@ -1003,6 +1003,55 @@ void main() {
       expect(result.openedCount, 2);
       expect(newState.inventory.countOfItem(eggChest), 0);
     });
+
+    // Bank.processItemOpen: an item with a keyItem opens only as many times
+    // as the keys allow, and each opening uses up its key.
+    group('the Locked Chest', () {
+      late Item chest;
+      late Item key;
+
+      setUpAll(() {
+        chest = testItems.byName('Locked Chest');
+        key = testItems.byName('Locked Chest Key');
+      });
+
+      GlobalState withChestsAndKeys(int chests, int keys) => GlobalState.test(
+        testRegistries,
+        inventory: Inventory.fromItems(testItems, [
+          ItemStack(chest, count: chests),
+          if (keys > 0) ItemStack(key, count: keys),
+        ]),
+      );
+
+      test('needs its key', () {
+        expect(chest.keyItem, (id: key.id, quantity: 1));
+        final state = withChestsAndKeys(3, 0);
+        expect(state.openableCount(chest), 0);
+        final (after, result) = state.openItems(
+          chest,
+          count: 1,
+          random: Random(1),
+        );
+        expect(result.openedCount, 0);
+        expect(result.error, 'Needs 1 Locked Chest Key');
+        expect(after.inventory.countOfItem(chest), 3);
+      });
+
+      test('uses one key per chest, no more than the keys allow', () {
+        final state = withChestsAndKeys(3, 2);
+        expect(state.openableCount(chest), 2);
+        final (after, result) = state.openItems(
+          chest,
+          count: 3,
+          random: Random(1),
+        );
+        expect(result.openedCount, 2);
+        expect(after.inventory.countOfItem(chest), 1);
+        // Each key is used up, and each chest holds a key.
+        expect(result.drops, {key: 2});
+        expect(after.inventory.countOfItem(key), 2);
+      });
+    });
   });
 
   group('GlobalState.equipGear', () {

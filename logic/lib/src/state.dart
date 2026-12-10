@@ -5814,8 +5814,18 @@ class GlobalState {
   GlobalState renameEquipmentSet(int index, String name) =>
       copyWith(equipmentSets: equipmentSets.rename(index, name));
 
+  /// How many of [item] the player can open now: as many as are in the bank,
+  /// and no more than its keys allow (Melvor: `Bank.processItemOpen`).
+  int openableCount(Item item) {
+    final count = inventory.countOfItem(item);
+    final key = item.keyItem;
+    if (key == null || key.quantity <= 0) return count;
+    return min(count, inventory.countById(key.id) ~/ key.quantity);
+  }
+
   /// Opens openable items and adds the resulting drops to inventory.
-  /// Opens items one by one until inventory is full or count is reached.
+  /// Opens items one by one until inventory is full or count is reached;
+  /// each opening uses up the item's key, if it has one.
   /// Returns (newState, OpenResult) with combined drops and any error.
   /// Throws StateError if player doesn't have the item or item is not openable.
   (GlobalState, OpenResult) openItems(
@@ -5832,8 +5842,24 @@ class GlobalState {
       throw StateError('Cannot open ${item.name}: not in inventory');
     }
 
-    // Clamp count to available
-    final toOpen = count.clamp(1, availableCount);
+    final key = item.keyItem;
+    final keyStack = key == null || key.quantity <= 0
+        ? null
+        : ItemStack(registries.items.byId(key.id), count: key.quantity);
+    final openable = openableCount(item);
+    if (openable < 1) {
+      return (
+        this,
+        OpenResult(
+          openedCount: 0,
+          drops: const {},
+          error: 'Needs ${keyStack!.count} ${keyStack.item.name}',
+        ),
+      );
+    }
+
+    // Clamp count to what can be opened.
+    final toOpen = count.clamp(1, openable);
 
     var currentInventory = inventory;
     var result = const OpenResult(openedCount: 0, drops: {});
@@ -5848,10 +5874,12 @@ class GlobalState {
         break;
       }
 
-      // Remove one openable and add the drop
-      currentInventory = currentInventory
-          .removing(ItemStack(item, count: 1))
-          .adding(drop);
+      // Remove one openable and its key, and add the drop
+      currentInventory = currentInventory.removing(ItemStack(item, count: 1));
+      if (keyStack != null) {
+        currentInventory = currentInventory.removing(keyStack);
+      }
+      currentInventory = currentInventory.adding(drop);
       result = result.addDrop(drop);
     }
 
