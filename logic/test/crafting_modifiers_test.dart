@@ -118,4 +118,48 @@ void main() {
       );
     });
   });
+
+  // Crafting.actionRewards: craftingEnchantedUrnChance swaps a crafted urn
+  // for its enchanted version, in the same quantity.
+  group('craftingEnchantedUrnChance', () {
+    late CraftingAction smallUrn;
+    setUpAll(() {
+      smallUrn = testRegistries.crafting.actions.firstWhere(
+        (a) => a.productId == const MelvorId('melvorF:Small_Urn'),
+      );
+    });
+
+    int count(StateUpdateBuilder builder, String id) =>
+        builder.state.inventory.countOfItem(testItems.byId(MelvorId(id)));
+
+    test('a 100% chance enchants the urn', () {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      rollAndCollectDrops(
+        builder,
+        smallUrn,
+        StubModifierProvider({'craftingEnchantedUrnChance': 100}),
+        Random(0),
+        const NoSelectedRecipe(),
+      );
+      expect(count(builder, 'melvorF:Small_Urn'), 0);
+      expect(count(builder, 'melvorF:Small_Urn_Enchanted'), 1);
+    });
+
+    test('other products are never swapped', () {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      rollAndCollectDrops(
+        builder,
+        leatherRecipe,
+        StubModifierProvider({'craftingEnchantedUrnChance': 100}),
+        Random(0),
+        const NoSelectedRecipe(),
+      );
+      expect(
+        builder.state.inventory.countOfItem(
+          testItems.byId(leatherRecipe.productId),
+        ),
+        1,
+      );
+    });
+  });
 }
