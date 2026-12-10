@@ -1592,10 +1592,44 @@ class GlobalState {
   /// The base is 10 per Hitpoints level, hidden levels included. A player
   /// dealing Abyssal or Eternal damage has 10 per level up to 99 plus 200
   /// per abyssal Hitpoints level, all times 10, then [applyMaxHpModifiers].
-  int get maxPlayerHp {
-    final mods = createCombatModifierProvider(
-      conditionContext: ConditionContext.empty,
+  int get maxPlayerHp => maxPlayerHpFrom(
+    createCombatModifierProvider(conditionContext: ConditionContext.empty),
+  );
+
+  /// [maxPlayerHp] from [mods], the player's combat modifiers outside any
+  /// condition ([ConditionContext.empty]), for a caller that has them.
+  ///
+  /// Worked out once for each Hitpoints level, enemy damage type and set of
+  /// live modifier inputs ([ModifierProvider.liveInputs]) per set of
+  /// shared modifier values: every combat event reads it.
+  int maxPlayerHpFrom(ModifierProvider mods) {
+    final hitpoints = skillState(Skill.hitpoints);
+    final inputs = (
+      mods.liveInputs,
+      hitpoints.skillLevel,
+      hitpoints.abyssalLevel,
+      _fightingMonster?.damageType,
     );
+    final cache = _maxHpCaches[mods.sharedValues] ??= {};
+    final cached = cache[inputs];
+    if (cached != null) {
+      assert(
+        cached == _computeMaxPlayerHp(mods),
+        'Cached max HP differs from a fresh compute: '
+        'maxPlayerHpFrom misses an input.',
+      );
+      return cached;
+    }
+    if (cache.length >= 64) cache.clear();
+    return cache[inputs] = _computeMaxPlayerHp(mods);
+  }
+
+  static final _maxHpCaches =
+      Expando<Map<(LiveModifierInputs, int, int, DamageType?), int>>(
+        'maxPlayerHpFrom',
+      );
+
+  int _computeMaxPlayerHp(ModifierProvider mods) {
     final hitpoints = skillState(Skill.hitpoints);
     final level = withHiddenSkillLevels(
       mods,
@@ -2498,6 +2532,15 @@ class GlobalState {
       attackStyleModifiers: registries.attackStyles.modifiersFor(attackStyle),
     );
   }
+
+  /// [combatModifiers], a [createCombatModifierProvider] of this state, in
+  /// [conditionContext] instead: what [createCombatModifierProvider] gives
+  /// for it, without gathering the sources again.
+  ModifierProvider withCombatConditions(
+    ModifierProvider combatModifiers,
+    ConditionContext conditionContext,
+  ) =>
+      combatModifiers.withConditionContext(_withStateContext(conditionContext));
 
   /// Whether the player wears enough unholy gear to use unholy prayers:
   /// `allowUnholyPrayerUse` of at least 2 (`Player.canEnablePrayer`).
