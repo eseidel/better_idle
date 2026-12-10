@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math' show Random, min;
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 import 'package:logic/logic.dart';
@@ -9,6 +9,7 @@ import 'package:ui/src/logic/chunk_sizer.dart';
 import 'package:ui/src/logic/game_loop.dart';
 import 'package:ui/src/logic/game_store.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/action_random.dart';
 import 'package:ui/src/services/cache_factory.dart';
 import 'package:ui/src/services/cache_services.dart';
 import 'package:ui/src/services/game_persist.dart';
@@ -33,7 +34,7 @@ void main() {
       return true;
     };
     runApp(const MyApp());
-  }, values: {loggerRef, toastServiceRef, uiPreferencesRef});
+  }, values: {loggerRef, toastServiceRef, uiPreferencesRef, actionRandomRef});
 }
 
 class MyPersistor extends Persistor<GlobalState> {
@@ -360,7 +361,7 @@ class _AppLifecycleManagerState extends State<AppLifecycleManager>
       var currentState = widget.store.state;
       var remaining = totalTicks;
       TimeAway? mergedTimeAway;
-      final random = Random();
+      final random = actionRandom;
       final sizer = ChunkSizer();
       final stopwatch = Stopwatch();
 
