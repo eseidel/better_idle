@@ -295,6 +295,58 @@ void main() {
       expect(ancient.spellSelection.curseId, isNotNull);
     });
 
+    // Player.applyDamageModifiers returns after the combat triangle when
+    // cantUseDamageModifiers: Ancient Magicks hits skip damageDealt and the
+    // other damage bonuses.
+    test('Ancient Magicks skips damage modifiers', () {
+      final veteran = {const MelvorId('melvorD:Volcanic_Cave'): 100};
+      final slicingWinds = attackSpell('melvorF:SlicingWinds');
+      final fireSurge = attackSpell('melvorD:FireSurge');
+      expect(
+        mage(
+          dungeonCompletions: veteran,
+        ).selectAttackSpell(slicingWinds).attacksSkipDamageModifiers,
+        isTrue,
+      );
+      expect(
+        mage().selectAttackSpell(fireSurge).attacksSkipDamageModifiers,
+        isFalse,
+      );
+
+      int damageDealt(AttackSpell spell, {required bool boosted}) {
+        final ring = ringWithModifier('damageDealt', 100);
+        final state = GlobalState.test(
+          testRegistries,
+          attackStyle: AttackStyle.standard,
+          skillStates: {
+            ...magicLevel(99),
+            Skill.hitpoints: const SkillState(xp: 13034431, masteryPoolXp: 0),
+          },
+          equipment: boosted ? ring : const Equipment.empty(),
+          dungeonCompletions: veteran,
+          inventory: Inventory.fromItems(testItems, [
+            for (final runeId in spell.runes.keys)
+              ItemStack(testItems.byId(runeId), count: 100000),
+          ]),
+        ).selectAttackSpell(spell);
+        final fighting = state.startAction(
+          testRegistries.combatAction('Cow'),
+          random: Random(7),
+        );
+        final builder = StateUpdateBuilder(fighting);
+        consumeTicks(builder, 600, random: Random(7));
+        return builder.build().statistics.generalStat(GeneralStat.damageDealt);
+      }
+
+      final ancient = damageDealt(slicingWinds, boosted: false);
+      expect(ancient, greaterThan(0));
+      expect(damageDealt(slicingWinds, boosted: true), ancient);
+      expect(
+        damageDealt(fireSurge, boosted: true),
+        greaterThan(damageDealt(fireSurge, boosted: false)),
+      );
+    });
+
     test('a curse below the Magic level cannot be selected', () {
       expect(
         () => mage(level: 1).toggleCurse(curse('melvorF:BlindingI')),

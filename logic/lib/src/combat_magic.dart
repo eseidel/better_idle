@@ -156,6 +156,14 @@ extension CombatMagic on GlobalState {
   /// Whether the player attacks with magic, casting [attackSpell].
   bool get castsAttackSpells => attackStyle.combatType == CombatType.magic;
 
+  /// Whether the player's attacks skip every damage modifier: casting a
+  /// spell from a book that doesn't allow them, like Ancient Magicks
+  /// (`Character.cantUseDamageModifiers`). Such a spell hits for its base
+  /// max hit, and its damage skips damageDealt, the boss, slayer and area
+  /// bonuses and the target's damageTaken (`Player.applyDamageModifiers`).
+  bool get attacksSkipDamageModifiers =>
+      castsAttackSpells && !(attackSpellbook?.allowDamageModifiers ?? true);
+
   /// Whether gear lets curses and auras be used without attacking with
   /// magic (allowAttackAugmentingMagic).
   bool get _augmentsNonMagicAttacks =>
