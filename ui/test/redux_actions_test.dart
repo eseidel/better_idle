@@ -3785,7 +3785,7 @@ void main() {
       state = state.copyWith(
         inventory: state.inventory.adding(ItemStack(logItem, count: 20)),
       );
-      state = state.startBonfire(firemakingAction);
+      state = state.startBonfire(firemakingAction, Random(0));
       expect(state.bonfire.isActive, isTrue);
 
       final store = Store<GlobalState>(initialState: state)

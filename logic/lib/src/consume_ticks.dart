@@ -552,7 +552,7 @@ void _applyBackgroundTicks(
         final bonfireAction = builder.registries.firemaking.byId(
           bonfire.actionId!.localId,
         )!;
-        builder.restartBonfire(bonfireAction);
+        builder.restartBonfire(bonfireAction, random);
       }
     }
   }
@@ -1290,16 +1290,25 @@ void _rollSkillPets(
 }
 
 /// Everything that happens once a skill action completes whatever its
-/// outcome: item charges are spent and pets are rolled for.
+/// outcome: item and potion charges are spent and pets are rolled for.
 void _onActionCompleted(
   StateUpdateBuilder builder,
   SkillAction action,
-  Random random,
-) {
-  builder.consumeItemChargesForAction(
-    action,
-    successful: !builder.state.isStunned,
-  );
+  Random random, {
+  ModifierProvider? modifiers,
+}) {
+  final successful = !builder.state.isStunned;
+  builder.consumeItemChargesForAction(action, successful: successful);
+  final event = consumesOnTypeForSkill(action.skill);
+  if (event != null) {
+    builder.consumePotionCharge(
+      event,
+      action,
+      random,
+      successful: successful,
+      modifiers: modifiers,
+    );
+  }
   _rollSkillPets(builder, action, random);
 }
 
@@ -1454,8 +1463,7 @@ bool completeAction(
 
   builder
     ..addActionXp(action, perAction)
-    ..consumeSummonChargesForSkill(action, random)
-    ..consumePotionCharge(action, random, modifiers: modifierProvider);
+    ..consumeSummonChargesForSkill(action, random);
 
   // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
   if (action.skill == Skill.woodcutting) {
@@ -1482,7 +1490,7 @@ bool completeAction(
 
   // Roll for summoning mark discovery
   _rollMarkDiscovery(builder, action, random);
-  _onActionCompleted(builder, action, random);
+  _onActionCompleted(builder, action, random, modifiers: modifierProvider);
 
   // Mark tablet as crafted when completing a summoning action
   // This unblocks further mark discovery for that familiar.

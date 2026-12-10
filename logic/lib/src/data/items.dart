@@ -201,7 +201,8 @@ enum ConsumesOnType {
   fletchingAction('FletchingAction'),
   agilityAction('AgilityAction'),
   summoningAction('SummoningAction'),
-  astrologyAction('AstrologyAction');
+  astrologyAction('AstrologyAction'),
+  bonfireLit('BonfireLit');
 
   const ConsumesOnType(this.jsonName);
 

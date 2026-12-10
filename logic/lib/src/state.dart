@@ -4740,11 +4740,34 @@ class GlobalState {
     final cropsCannotDie =
         modifiers.farmingCropsCannotDie(actionId: crop.id.localId) > 0;
 
+    // A harvest spends a Farming potion charge whatever its outcome, after
+    // the potion has applied to it (farming2.js FarmingHarvestActionEvent).
+    (GlobalState, Changes) spendingPotionCharge(
+      GlobalState state,
+      Changes changes, {
+      required bool successful,
+    }) {
+      final (spent, usedUp) = state.spendPotionCharge(
+        ConsumesOnType.farmingHarvestAction,
+        crop,
+        random,
+        successful: successful,
+      );
+      return (
+        spent,
+        usedUp == null ? changes : changes.recordingPotionUsed(usedUp),
+      );
+    }
+
     // If failed and crops can die, just clear the plot (no harvest, no XP)
     if (!succeeded && !cropsCannotDie) {
       final newPlotStates = Map<MelvorId, PlotState>.from(plotStates)
         ..remove(plotId);
-      return (copyWith(plotStates: newPlotStates), const Changes.empty());
+      return spendingPotionCharge(
+        copyWith(plotStates: newPlotStates),
+        const Changes.empty(),
+        successful: false,
+      );
     }
 
     // Calculate harvest quantity
@@ -4836,7 +4859,11 @@ class GlobalState {
       }
     }
 
-    return (newState.clearPlot(plotId), changes);
+    return spendingPotionCharge(
+      newState.clearPlot(plotId),
+      changes,
+      successful: true,
+    );
   }
 
   /// Harvests all ready crops in a category.
@@ -5927,22 +5954,47 @@ class GlobalState {
   // Bonfire
   // =========================================================================
 
+  /// Logs a bonfire burns when lit.
+  static const int bonfireLogCost = 10;
+
+  bool _bonfireIsFree(ModifierProvider modifiers) =>
+      // freeBonfires comes from potions, so pass skillId explicitly.
+      modifiers.getModifier('freeBonfires', skillId: Skill.firemaking.id) > 0;
+
+  /// Whether a bonfire of [action]'s logs can be lit: it is free
+  /// (`freeBonfires`) or [bonfireLogCost] logs are in the bank.
+  bool canLightBonfire(FiremakingAction action) {
+    final modifiers = createActionModifierProvider(
+      action,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    );
+    if (_bonfireIsFree(modifiers)) return true;
+    final logItem = registries.items.byId(action.logId);
+    return inventory.countOfItem(logItem) >= bonfireLogCost;
+  }
+
   /// Starts a bonfire from a firemaking action.
   ///
   /// Consumes 10 logs from inventory and starts the bonfire timer.
   /// The bonfire provides an XP bonus to firemaking while active.
-  static const int bonfireLogCost = 10;
+  GlobalState startBonfire(FiremakingAction action, Random random) =>
+      lightBonfire(action, random).$1;
 
-  GlobalState startBonfire(FiremakingAction action) {
+  /// Lights a bonfire of [action]'s logs, as [startBonfire] does, and also
+  /// returns the id of a potion bottle used up, if any: lighting it spends
+  /// a charge of a `BonfireLit` potion (firemakingTicks.js BonfireLitEvent).
+  (GlobalState, MelvorId?) lightBonfire(
+    FiremakingAction action,
+    Random random,
+  ) {
     _requireSkillUnlocked(Skill.firemaking);
     final modifiers = createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
-    // freeBonfires comes from potions, so pass skillId explicitly.
-    final isFree =
-        modifiers.getModifier('freeBonfires', skillId: Skill.firemaking.id) > 0;
+    final isFree = _bonfireIsFree(modifiers);
     final logItem = registries.items.byId(action.logId);
 
     if (!isFree) {
@@ -5974,7 +6026,10 @@ class GlobalState {
       xpBonus: action.bonfireXPBonus,
     );
 
-    return copyWith(inventory: newInventory, bonfire: newBonfire);
+    return copyWith(
+      inventory: newInventory,
+      bonfire: newBonfire,
+    ).spendPotionCharge(ConsumesOnType.bonfireLit, action, random);
   }
 
   /// Stops the current bonfire, clearing the timer.
@@ -6021,6 +6076,76 @@ class GlobalState {
       selectedPotions: newSelectedPotions,
       potionChargesUsed: newChargesUsed,
     );
+  }
+
+  /// Spends one charge of the potion selected for [action]'s skill when the
+  /// potion's `consumesOn` matches [event] for [action] (Melvor:
+  /// `PotionManager.consumeChargeForAction`, run by the potion's event
+  /// matchers). `potionChargePreservationChance`, capped at 80%, keeps the
+  /// charge.
+  ///
+  /// When the bottle's last charge goes, one potion leaves the inventory and
+  /// the next bottle starts full; the selection clears once none remain.
+  /// Returns the new state and the id of a potion bottle used up, if any.
+  ///
+  /// [modifiers], a provider the caller already has, saves building one.
+  (GlobalState, MelvorId?) spendPotionCharge(
+    ConsumesOnType event,
+    Masterable action,
+    Random random, {
+    bool successful = true,
+    ModifierProvider? modifiers,
+  }) {
+    final skillId = action.skill.id;
+    final potionId = selectedPotions[skillId];
+    if (potionId == null) return (this, null);
+    final potion = registries.items.byId(potionId);
+    final triggered = potion.consumesOn.any(
+      (entry) =>
+          entry.matches(event, wasSuccessful: successful) &&
+          entry.admits(
+            actionId: action.id.localId,
+            categoryId: action.categoryId,
+            realm: action.placement.realm.id,
+          ),
+    );
+    if (!triggered) return (this, null);
+
+    modifiers ??= createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    final preserveChance = min(80, modifiers.potionChargePreservationChance);
+    if (preserveChance > 0 && random.nextDouble() * 100 < preserveChance) {
+      return (this, null);
+    }
+
+    final usedCharges = potionChargesUsedForSkill(skillId) + 1;
+    final maxCharges = modifiedPotionCharges(
+      potion.potionCharges ?? 1,
+      flat: modifiers.flatPotionCharges,
+      percent: modifiers.potionCharges(
+        actionId: registries.herblore.recipeIdForPotionItem(potionId),
+      ),
+    );
+    if (usedCharges < maxCharges) {
+      return (
+        copyWith(
+          potionChargesUsed: {...potionChargesUsed, skillId: usedCharges},
+        ),
+        null,
+      );
+    }
+
+    // The bottle is empty: drink the next one from the bank.
+    final newInventory = inventory.removing(ItemStack(potion, count: 1));
+    final emptied = copyWith(
+      inventory: newInventory,
+      potionChargesUsed: {...potionChargesUsed}..remove(skillId),
+      selectedPotions: newInventory.countOfItem(potion) > 0
+          ? selectedPotions
+          : ({...selectedPotions}..remove(skillId)),
+    );
+    return (emptied, potionId);
   }
 
   /// Returns the remaining charges on the current potion bottle for a skill.
