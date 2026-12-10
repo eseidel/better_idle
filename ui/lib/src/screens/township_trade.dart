@@ -5,6 +5,7 @@ import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// How many items a tap on a trade's buy button purchases.
@@ -118,44 +119,48 @@ class _TownshipTradeViewState extends State<TownshipTradeView> {
         );
     }
 
-    return ListView(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Wrap(
-            spacing: 16,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SegmentedButton<TradeQuantity>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final q in TradeQuantity.values)
-                    ButtonSegment(value: q, label: Text(q.label)),
-                ],
-                selected: {_quantity},
-                onSelectionChanged: (s) => _setQuantity(s.first),
-              ),
-              SegmentedButton<TradeFilter>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final f in TradeFilter.values)
-                    ButtonSegment(value: f, label: Text(f.label)),
-                ],
-                selected: {_filter},
-                onSelectionChanged: (s) => _setFilter(s.first),
-              ),
-            ],
+    return RememberedScroll(
+      preferenceKey: 'townshipTradeScroll',
+      builder: (context, controller) => ListView(
+        controller: controller,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SegmentedButton<TradeQuantity>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final q in TradeQuantity.values)
+                      ButtonSegment(value: q, label: Text(q.label)),
+                  ],
+                  selected: {_quantity},
+                  onSelectionChanged: (s) => _setQuantity(s.first),
+                ),
+                SegmentedButton<TradeFilter>(
+                  showSelectedIcon: false,
+                  segments: [
+                    for (final f in TradeFilter.values)
+                      ButtonSegment(value: f, label: Text(f.label)),
+                  ],
+                  selected: {_filter},
+                  onSelectionChanged: (s) => _setFilter(s.first),
+                ),
+              ],
+            ),
           ),
-        ),
-        if (sections.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: Text('Nothing to buy yet.')),
-          )
-        else
-          ...sections,
-      ],
+          if (sections.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('Nothing to buy yet.')),
+            )
+          else
+            ...sections,
+        ],
+      ),
     );
   }
 }

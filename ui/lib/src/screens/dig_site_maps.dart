@@ -4,6 +4,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Upgrading and refining the maps of discovered dig sites.
@@ -47,25 +48,29 @@ class _DigSiteMapsTabState extends State<DigSiteMapsTab> {
       (s) => s.id.toJson() == _siteId,
       orElse: () => sites.first,
     );
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        DropdownButton<DigSite>(
-          value: site,
-          isExpanded: true,
-          items: [
-            for (final s in sites)
-              DropdownMenuItem(value: s, child: Text(s.name)),
-          ],
-          onChanged: (s) {
-            if (s == null) return;
-            uiPreferences.setString(_siteKey, s.id.toJson());
-            setState(() => _siteId = s.id.toJson());
-          },
-        ),
-        const SizedBox(height: 12),
-        _SiteMaps(site: site),
-      ],
+    return RememberedScroll(
+      preferenceKey: 'digSiteMapsScroll',
+      builder: (context, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.all(16),
+        children: [
+          DropdownButton<DigSite>(
+            value: site,
+            isExpanded: true,
+            items: [
+              for (final s in sites)
+                DropdownMenuItem(value: s, child: Text(s.name)),
+            ],
+            onChanged: (s) {
+              if (s == null) return;
+              uiPreferences.setString(_siteKey, s.id.toJson());
+              setState(() => _siteId = s.id.toJson());
+            },
+          ),
+          const SizedBox(height: 12),
+          _SiteMaps(site: site),
+        ],
+      ),
     );
   }
 }
