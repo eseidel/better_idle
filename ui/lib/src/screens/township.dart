@@ -48,6 +48,12 @@ class _TownshipPageState extends State<TownshipPage>
         _BuildingFilter.values,
       ) ??
       _BuildingFilter.all;
+  BuildQuantity _buildQuantity =
+      uiPreferences.getEnum(
+        BuildQuantity.preferenceKey,
+        BuildQuantity.values,
+      ) ??
+      BuildQuantity.one;
 
   @override
   void initState() {
@@ -113,6 +119,11 @@ class _TownshipPageState extends State<TownshipPage>
                   uiPreferences.setEnum(_BuildingFilter.preferenceKey, filter);
                   setState(() => _buildingFilter = filter);
                 },
+                buildQuantity: _buildQuantity,
+                onBuildQuantityChanged: (quantity) {
+                  uiPreferences.setEnum(BuildQuantity.preferenceKey, quantity);
+                  setState(() => _buildQuantity = quantity);
+                },
               ),
               _TasksView(viewModel: viewModel),
               TownshipTradeView(state: viewModel.state),
@@ -132,6 +143,8 @@ class _TownView extends StatelessWidget {
     required this.onToggleBiome,
     required this.buildingFilter,
     required this.onFilterChanged,
+    required this.buildQuantity,
+    required this.onBuildQuantityChanged,
   });
 
   final TownshipViewModel viewModel;
@@ -139,6 +152,8 @@ class _TownView extends StatelessWidget {
   final void Function(String biomeId) onToggleBiome;
   final _BuildingFilter buildingFilter;
   final void Function(_BuildingFilter) onFilterChanged;
+  final BuildQuantity buildQuantity;
+  final void Function(BuildQuantity) onBuildQuantityChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -158,21 +173,53 @@ class _TownView extends StatelessWidget {
         _BuildingFilterHeader(
           filter: buildingFilter,
           onFilterChanged: onFilterChanged,
+          buildQuantity: buildQuantity,
+          onBuildQuantityChanged: onBuildQuantityChanged,
         ),
         const Divider(),
         if (buildingFilter == _BuildingFilter.affordable)
-          _AffordableBuildingsGrid(viewModel: viewModel)
+          _AffordableBuildingsGrid(
+            viewModel: viewModel,
+            buildQuantity: buildQuantity,
+          )
         else
           ...viewModel.township.registry.biomes.map(
             (TownshipBiome biome) => _BiomeSection(
               viewModel: viewModel,
               biome: biome,
+              buildQuantity: buildQuantity,
               isCollapsed: collapsed.isCollapsed(biome.id.toJson()),
               onToggleCollapse: () => onToggleBiome(biome.id.toJson()),
             ),
           ),
       ],
     );
+  }
+}
+
+/// How many copies a tap on a building's Build button builds (Melvor:
+/// `buildQty`). Each is held to what the biome has room for and the player
+/// can pay for, so "Max" is one tap.
+enum BuildQuantity {
+  one('1', 1),
+  ten('10', 10),
+  hundred('100', 100),
+  max('Max', null);
+
+  const BuildQuantity(this.label, this._count);
+
+  final String label;
+  final int? _count;
+
+  /// [UiPreferences] key the chosen quantity is remembered under.
+  static const preferenceKey = 'townshipBuildQuantity';
+
+  /// Copies to build when [buildable] can be built and paid for: at least
+  /// one, so a card can say why it can't be built.
+  int countFor(int buildable) {
+    final count = _count;
+    final limit = buildable < 1 ? 1 : buildable;
+    return count == null || count > limit ? limit : count;
   }
 }
 
@@ -378,10 +425,14 @@ class _BuildingFilterHeader extends StatelessWidget {
   const _BuildingFilterHeader({
     required this.filter,
     required this.onFilterChanged,
+    required this.buildQuantity,
+    required this.onBuildQuantityChanged,
   });
 
   final _BuildingFilter filter;
   final void Function(_BuildingFilter) onFilterChanged;
+  final BuildQuantity buildQuantity;
+  final void Function(BuildQuantity) onBuildQuantityChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -389,6 +440,17 @@ class _BuildingFilterHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
+          SegmentedButton<BuildQuantity>(
+            segments: [
+              for (final quantity in BuildQuantity.values)
+                ButtonSegment(value: quantity, label: Text(quantity.label)),
+            ],
+            selected: {buildQuantity},
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            onSelectionChanged: (selected) =>
+                onBuildQuantityChanged(selected.single),
+          ),
           const Spacer(),
           PopupMenuButton<_BuildingFilter>(
             initialValue: filter,
@@ -726,9 +788,8 @@ class TownshipViewModel {
   List<TownshipBuilding> buildingsForBiome(MelvorId biomeId) =>
       township.activeBuildingsForBiome(biomeId);
 
-  String? canBuild(MelvorId biomeId, MelvorId buildingId) {
-    return _state.canBuildTownshipBuilding(biomeId, buildingId);
-  }
+  String? canBuild(MelvorId biomeId, MelvorId buildingId, {int count = 1}) =>
+      _state.canBuildTownshipBuilding(biomeId, buildingId, count: count);
 
   bool canAffordRepair(MelvorId biomeId, MelvorId buildingId) =>
       _state.canAffordTownshipRepair(biomeId, buildingId);
@@ -1107,7 +1168,13 @@ class _TownshipStatsCard extends StatelessWidget {
             ),
             if (township.hasAnyBuildingNeedingRepair) ...[
               const Divider(),
-              _RepairAllSection(viewModel: viewModel),
+              _RepairSection(
+                viewModel: viewModel,
+                label: 'Repair All',
+                costs: viewModel.state.totalTownshipRepairCosts,
+                onRepair: () =>
+                    context.dispatch(RepairAllTownshipBuildingsAction()),
+              ),
             ],
             if (viewModel.needsHealing) ...[
               const Divider(),
@@ -1180,81 +1247,56 @@ class _StatItem extends StatelessWidget {
   }
 }
 
-class _RepairAllSection extends StatelessWidget {
-  const _RepairAllSection({required this.viewModel});
+/// A repair button with what it costs: for the whole town, or one biome.
+class _RepairSection extends StatelessWidget {
+  const _RepairSection({
+    required this.viewModel,
+    required this.label,
+    required this.costs,
+    required this.onRepair,
+  });
 
   final TownshipViewModel viewModel;
+  final String label;
+  final Map<MelvorId, int> costs;
+  final VoidCallback onRepair;
 
   @override
   Widget build(BuildContext context) {
-    final canAfford = viewModel.canAffordAllRepairs;
-    final totalCosts = viewModel.state.totalTownshipRepairCosts;
+    final canAfford = viewModel.state.canAffordTownshipCosts(costs);
+    final registry = viewModel.township.registry;
 
     return Row(
       children: [
         ElevatedButton(
-          onPressed: canAfford ? () => _repairAll(context) : null,
+          onPressed: canAfford ? onRepair : null,
           style: ElevatedButton.styleFrom(
             backgroundColor: canAfford ? Colors.orange : Colors.grey,
           ),
-          child: const Text(
-            'Repair All',
-            style: TextStyle(color: Colors.white),
-          ),
+          child: Text(label, style: const TextStyle(color: Colors.white)),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Wrap(
             spacing: 8,
             runSpacing: 4,
-            children: _buildCostChips(totalCosts),
+            children: [
+              for (final MapEntry(key: resourceId, value: amount)
+                  in costs.entries)
+                _CostChip(
+                  assetPath: Currency.isGpId(resourceId)
+                      ? Currency.gp.assetPath
+                      : registry.resourceById(resourceId).media,
+                  value: approximateCreditString(amount),
+                  isAffordable: Currency.isGpId(resourceId)
+                      ? viewModel.canAffordGp(amount)
+                      : viewModel.canAffordResource(resourceId, amount),
+                ),
+            ],
           ),
         ),
       ],
     );
-  }
-
-  List<Widget> _buildCostChips(Map<MelvorId, int> costs) {
-    final chips = <Widget>[];
-
-    for (final entry in costs.entries) {
-      final resourceId = entry.key;
-      final amount = entry.value;
-
-      if (Currency.isGpId(resourceId)) {
-        final canAfford = viewModel.canAffordGp(amount);
-        chips.add(
-          _CostChip(
-            assetPath: Currency.gp.assetPath,
-            value: approximateCreditString(amount),
-            isAffordable: canAfford,
-          ),
-        );
-      } else {
-        final registry = viewModel.township.registry;
-        final resource = registry.resourceById(resourceId);
-        final canAfford = viewModel.canAffordResource(resourceId, amount);
-        chips.add(
-          _CostChip(
-            assetPath: resource.media,
-            value: approximateCreditString(amount),
-            isAffordable: canAfford,
-          ),
-        );
-      }
-    }
-
-    return chips;
-  }
-
-  void _repairAll(BuildContext context) {
-    try {
-      context.dispatch(RepairAllTownshipBuildingsAction());
-    } on Exception catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
-    }
   }
 }
 
@@ -1583,9 +1625,13 @@ class _ResourceChip extends StatelessWidget {
 }
 
 class _AffordableBuildingsGrid extends StatelessWidget {
-  const _AffordableBuildingsGrid({required this.viewModel});
+  const _AffordableBuildingsGrid({
+    required this.viewModel,
+    required this.buildQuantity,
+  });
 
   final TownshipViewModel viewModel;
+  final BuildQuantity buildQuantity;
 
   bool _isAffordable(MelvorId biomeId, TownshipBuilding building) {
     final township = viewModel.township;
@@ -1608,6 +1654,7 @@ class _AffordableBuildingsGrid extends StatelessWidget {
               viewModel: viewModel,
               biomeId: biome.id,
               building: building,
+              buildQuantity: buildQuantity,
             ),
           );
         }
@@ -1630,12 +1677,14 @@ class _BiomeSection extends StatelessWidget {
   const _BiomeSection({
     required this.viewModel,
     required this.biome,
+    required this.buildQuantity,
     required this.isCollapsed,
     required this.onToggleCollapse,
   });
 
   final TownshipViewModel viewModel;
   final TownshipBiome biome;
+  final BuildQuantity buildQuantity;
   final bool isCollapsed;
   final VoidCallback onToggleCollapse;
 
@@ -1696,6 +1745,20 @@ class _BiomeSection extends StatelessWidget {
             ),
           ),
         ),
+        if (isUnlocked &&
+            !isCollapsed &&
+            viewModel.township.biomeNeedsRepair(biome.id))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            child: _RepairSection(
+              viewModel: viewModel,
+              label: 'Repair ${biome.name}',
+              costs: viewModel.state.townshipBiomeRepairCosts(biome.id),
+              onRepair: () => context.dispatch(
+                RepairTownshipBiomeAction(biomeId: biome.id),
+              ),
+            ),
+          ),
         if (isUnlocked && !isCollapsed)
           Padding(
             padding: const EdgeInsets.all(8),
@@ -1708,6 +1771,7 @@ class _BiomeSection extends StatelessWidget {
                       viewModel: viewModel,
                       biomeId: biome.id,
                       building: building,
+                      buildQuantity: buildQuantity,
                     ),
                   )
                   .toList(),
@@ -1723,11 +1787,13 @@ class _BuildingCard extends StatelessWidget {
     required this.viewModel,
     required this.biomeId,
     required this.building,
+    required this.buildQuantity,
   });
 
   final TownshipViewModel viewModel;
   final MelvorId biomeId;
   final TownshipBuilding building;
+  final BuildQuantity buildQuantity;
 
   @override
   Widget build(BuildContext context) {
@@ -1742,15 +1808,23 @@ class _BuildingCard extends StatelessWidget {
     final displayName = registry.buildingDisplayName(building, deity);
     final displayMedia = registry.buildingDisplayMedia(building, deity);
 
+    final buildCount = buildQuantity.countFor(
+      viewModel.state.maxTownshipBuildQuantity(biomeId, building.id),
+    );
+
     // Determine if we can perform the action (build or repair)
     final canPerformAction = needsRepair
         ? viewModel.canAffordRepair(biomeId, building.id)
-        : viewModel.canBuild(biomeId, building.id) == null;
+        : viewModel.canBuild(biomeId, building.id, count: buildCount) == null;
 
     final biomeCount = buildingState.count;
     final maxUpgrades = building.maxUpgrades;
 
-    final actionLabel = needsRepair ? 'Repair' : 'Build';
+    final actionLabel = needsRepair
+        ? 'Repair'
+        : buildCount > 1
+        ? 'Build $buildCount'
+        : 'Build';
 
     return SizedBox(
       width: 140,
@@ -1818,7 +1892,7 @@ class _BuildingCard extends StatelessWidget {
               if (needsRepair)
                 _buildRepairCostsSection(context)
               else
-                _buildCostsSection(context),
+                _buildCostsSection(context, buildCount),
               const SizedBox(height: 4),
               // Benefits section (hide when repairing)
               if (!needsRepair) _buildBenefitsSection(context),
@@ -1841,6 +1915,7 @@ class _BuildingCard extends StatelessWidget {
                               BuildTownshipBuildingAction(
                                 biomeId: biomeId,
                                 buildingId: building.id,
+                                count: buildCount,
                               ),
                             );
                           }
@@ -1860,7 +1935,8 @@ class _BuildingCard extends StatelessWidget {
     );
   }
 
-  Widget _buildCostsSection(BuildContext context) {
+  /// The cost of [count] copies.
+  Widget _buildCostsSection(BuildContext context, int count) {
     final biomeData = building.dataForBiome(biomeId);
     if (biomeData == null || biomeData.costs.isEmpty) {
       return const SizedBox.shrink();
@@ -1876,7 +1952,7 @@ class _BuildingCard extends StatelessWidget {
     final costs = viewModel.state.townshipBuildingCosts(biomeData);
     for (final entry in costs.entries) {
       final resourceId = entry.key;
-      final amount = entry.value;
+      final amount = entry.value * count;
 
       if (Currency.isGpId(resourceId)) {
         final canAfford = viewModel.canAffordGp(amount);

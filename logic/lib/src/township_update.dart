@@ -214,7 +214,9 @@ const double _minimumEfficiency = 20;
 
 /// Each building type in each biome has one chance to lose 1% efficiency,
 /// unless it cannot degrade or its upgrade has taken over (Melvor:
-/// `reduceAllBuildingEfficiency`).
+/// `reduceAllBuildingEfficiency`). A maxed building's upgrade decays even
+/// before any is built, since Melvor adds it to the biome with no copies
+/// (`buildBuilding`) and its efficiency is what the chain provides at.
 Map<MelvorId, BiomeState> _decayBuildings(
   TownshipState state,
   Random random,
@@ -223,18 +225,37 @@ Map<MelvorId, BiomeState> _decayBuildings(
   final floor = _minimumEfficiency + modifiers.minimumEfficiency;
   return {
     for (final MapEntry(key: biomeId, value: biome) in state.biomes.entries)
-      biomeId: BiomeState(
-        buildings: {
-          for (final MapEntry(key: id, value: building)
-              in biome.buildings.entries)
-            id: _decays(state, biomeId, id, random)
-                ? building.copyWith(
-                    efficiency: max(floor, building.efficiency - 1),
-                  )
-                : building,
-        },
-      ),
+      biomeId: _decayCandidates(state, biomeId, biome)
+          .where((id) => _decays(state, biomeId, id, random))
+          .fold(biome, (decayed, id) {
+            final building = decayed.buildingState(id);
+            return decayed.withBuildingState(
+              id,
+              building.copyWith(
+                efficiency: max(floor, building.efficiency - 1),
+              ),
+            );
+          }),
   };
+}
+
+/// The buildings in [biome] that can decay: those it has, plus each maxed
+/// building's upgrade, built or not.
+Iterable<MelvorId> _decayCandidates(
+  TownshipState state,
+  MelvorId biomeId,
+  BiomeState biome,
+) sync* {
+  yield* biome.buildings.keys;
+  for (final MapEntry(key: id, value: building) in biome.buildings.entries) {
+    final upgradeId = state.registry.upgradesTo[id];
+    if (upgradeId == null || biome.buildings.containsKey(upgradeId)) continue;
+    final upgrade = state.registry.buildingById(upgradeId);
+    if (upgrade == null || !upgrade.canBuildInBiome(biomeId)) continue;
+    if (state.isBuildingMaxed(biomeId, id) && building.count > 0) {
+      yield upgradeId;
+    }
+  }
 }
 
 bool _decays(

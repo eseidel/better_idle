@@ -1646,6 +1646,31 @@ void main() {
         expect(state.buildingState(biomeId, houseId).efficiency, lessThan(100));
       });
 
+      test("a maxed building's upgrade decays before any is built", () {
+        // buildBuilding adds the upgrade to the biome with no copies, so
+        // reduceAllBuildingEfficiency reaches it, and the chain provides at
+        // its efficiency (getCurrentBuildingInUpgradeChain).
+        final state = decayed({
+          hutId: const BuildingState(count: 100),
+        }, updates: 40);
+        final house = state.buildingState(biomeId, houseId);
+        expect(house.count, 0);
+        expect(house.efficiency, lessThan(100));
+        expect(state.buildingState(biomeId, hutId).efficiency, 100);
+        expect(
+          state.providedEfficiency(biomeId, registry.buildingById(hutId)!),
+          house.efficiency,
+        );
+        expect(state.buildingNeedsRepair(biomeId, houseId), isTrue);
+
+        // The damage survives a save.
+        final loaded = TownshipState.fromJson(registry, state.toJson());
+        expect(
+          loaded.buildingState(biomeId, houseId).efficiency,
+          house.efficiency,
+        );
+      });
+
       test('stops at 20% plus minimumTownshipBuildingEfficiency', () {
         final state = decayed(
           {hutId: const BuildingState(count: 1, efficiency: 62)},

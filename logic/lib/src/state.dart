@@ -4049,9 +4049,13 @@ class GlobalState {
   // Township Methods
   // ---------------------------------------------------------------------------
 
-  /// Checks if a Township building can be built in a biome.
-  /// Returns null if valid, or an error message if not.
-  String? canBuildTownshipBuilding(MelvorId biomeId, MelvorId buildingId) {
+  /// Checks if [count] copies of a Township building can be built in a
+  /// biome. Returns null if valid, or an error message if not.
+  String? canBuildTownshipBuilding(
+    MelvorId biomeId,
+    MelvorId buildingId, {
+    int count = 1,
+  }) {
     if (!isSkillUnlocked(Skill.town)) return 'Township is locked';
     final building = registries.township.buildingById(buildingId);
     if (building == null) return 'Unknown building: $buildingId';
@@ -4080,13 +4084,16 @@ class GlobalState {
     if (township.isBuildingMaxed(biomeId, buildingId)) {
       return '${building.name} at max (${building.maxUpgrades})';
     }
+    if (count < 1) return 'Nothing to build';
+    final remaining = township.buildingsRemaining(biomeId, buildingId);
+    if (count > remaining) {
+      return 'Only $remaining more ${building.name} can be built';
+    }
 
     // Check resource costs (including GP) with deity modifier applied
     final costs = townshipBuildingCosts(biomeData);
-    for (final entry in costs.entries) {
-      final resourceId = entry.key;
-      final required = entry.value;
-
+    for (final MapEntry(key: resourceId, value: cost) in costs.entries) {
+      final required = cost * count;
       // GP is a special case - check against player currencies
       if (Currency.isGpId(resourceId)) {
         if (gp < required) {
@@ -4105,45 +4112,68 @@ class GlobalState {
     return null; // All checks passed
   }
 
-  /// Builds a Township building in a biome.
+  /// The most copies of [buildingId] that could be built in [biomeId] at
+  /// once: the copies the biome has room for, limited by what the player can
+  /// pay for (Melvor: `getMaxAffordableBuildingQty`).
+  int maxTownshipBuildQuantity(MelvorId biomeId, MelvorId buildingId) {
+    final biomeData = registries.township
+        .buildingById(buildingId)
+        ?.dataForBiome(biomeId);
+    if (biomeData == null) return 0;
+    var quantity = township.buildingsRemaining(biomeId, buildingId);
+    for (final MapEntry(key: resourceId, value: cost) in townshipBuildingCosts(
+      biomeData,
+    ).entries) {
+      if (cost <= 0) continue;
+      final available = Currency.isGpId(resourceId)
+          ? gp
+          : township.resourceAmount(resourceId);
+      quantity = min(quantity, available ~/ cost);
+    }
+    return quantity;
+  }
+
+  /// Builds [count] copies of a Township building in a biome, paying for
+  /// each (Melvor: `buildBuilding` with `buildQty`).
   /// Throws StateError if validation fails.
-  GlobalState buildTownshipBuilding(MelvorId biomeId, MelvorId buildingId) {
-    final error = canBuildTownshipBuilding(biomeId, buildingId);
+  GlobalState buildTownshipBuilding(
+    MelvorId biomeId,
+    MelvorId buildingId, {
+    int count = 1,
+  }) {
+    final error = canBuildTownshipBuilding(biomeId, buildingId, count: count);
     if (error != null) throw StateError(error);
 
-    final building = registries.township.buildingById(buildingId)!;
-    final biomeData = building.dataForBiome(biomeId)!;
+    final biomeData = registries.township
+        .buildingById(buildingId)!
+        .dataForBiome(biomeId)!;
+    final costs = {
+      for (final MapEntry(:key, :value) in townshipBuildingCosts(
+        biomeData,
+      ).entries)
+        key: value * count,
+    };
+    final paid = _payTownshipCosts(costs);
+    return paid.copyWith(
+      township: paid.township.withBuildingsAdded(biomeId, buildingId, count),
+    );
+  }
 
-    // Deduct costs (GP and township resources) with deity modifier applied
+  /// Takes [costs] from the player's GP and the town's resources.
+  /// Throws StateError if any can't be paid.
+  GlobalState _payTownshipCosts(Map<MelvorId, int> costs) {
+    if (!canAffordTownshipCosts(costs)) {
+      throw StateError('Cannot afford Township costs');
+    }
     var state = this;
     var newTownship = township;
-
-    final costs = townshipBuildingCosts(biomeData);
-    for (final entry in costs.entries) {
-      final resourceId = entry.key;
-      final cost = entry.value;
-
+    for (final MapEntry(key: resourceId, value: cost) in costs.entries) {
       if (Currency.isGpId(resourceId)) {
-        // Deduct GP from player currencies
         state = state.addCurrency(Currency.gp, -cost);
       } else {
-        // Deduct township resources
         newTownship = newTownship.removeResource(resourceId, cost);
       }
     }
-
-    // Increment building count
-    final biomeState = newTownship.biomeState(biomeId);
-    final buildingState = biomeState.buildingState(buildingId);
-    final newBuildingState = buildingState.copyWith(
-      count: buildingState.count + 1,
-    );
-    final newBiomeState = biomeState.withBuildingState(
-      buildingId,
-      newBuildingState,
-    );
-    newTownship = newTownship.withBiomeState(biomeId, newBiomeState);
-
     return state.copyWith(township: newTownship);
   }
 
@@ -4208,6 +4238,11 @@ class GlobalState {
     MelvorId biomeId,
     MelvorId buildingId,
   ) => township.repairCosts(biomeId, buildingId, modifiers: townshipModifiers);
+
+  /// What repairing every building in [biomeId] costs, with
+  /// `townshipRepairCost`.
+  Map<MelvorId, int> townshipBiomeRepairCosts(MelvorId biomeId) =>
+      township.biomeRepairCosts(biomeId, modifiers: townshipModifiers);
 
   /// What repairing every building costs, with `townshipRepairCost`.
   Map<MelvorId, int> get totalTownshipRepairCosts =>
@@ -4549,66 +4584,23 @@ class GlobalState {
   /// Clears worship selection.
   GlobalState clearWorship() => copyWith(township: township.clearWorship());
 
-  /// Repairs a Township building in a biome, restoring efficiency to 100%.
-  /// Cost formula: (Base Cost / 3) × Buildings Built × (1 - Efficiency%)
-  /// Throws StateError if building doesn't exist, doesn't need repair,
-  /// or player can't afford the repair costs.
+  /// Repairs a Township building in a biome, restoring efficiency to 100%,
+  /// for its [townshipRepairCosts]. An upgrade not yet built can be
+  /// repaired: its efficiency is that of the buildings under it.
+  /// Throws StateError if the building doesn't need repair or the player
+  /// can't afford it.
   GlobalState repairTownshipBuilding(MelvorId biomeId, MelvorId buildingId) {
     final building = registries.township.buildingById(buildingId);
     if (building == null) throw StateError('Unknown building: $buildingId');
-
-    final biomeState = township.biomeState(biomeId);
-    final buildingState = biomeState.buildingState(buildingId);
-
-    if (buildingState.count == 0) {
-      throw StateError('No ${building.name} to repair');
-    }
-
-    if (buildingState.efficiency >= 100) {
+    if (!township.buildingNeedsRepair(biomeId, buildingId)) {
       throw StateError('${building.name} is already at full efficiency');
     }
-
-    // Get repair costs and deduct them
-    final repairCosts = townshipRepairCosts(biomeId, buildingId);
-    var state = this;
-    var newTownship = township;
-
-    for (final entry in repairCosts.entries) {
-      final resourceId = entry.key;
-      final cost = entry.value;
-
-      if (resourceId.localId == 'GP') {
-        if (gp < cost) {
-          throw StateError('Not enough GP');
-        }
-      } else {
-        if (newTownship.resourceAmount(resourceId) < cost) {
-          throw StateError('Not enough resources');
-        }
-      }
-    }
-
-    // Deduct costs
-    for (final entry in repairCosts.entries) {
-      final resourceId = entry.key;
-      final cost = entry.value;
-
-      if (Currency.isGpId(resourceId)) {
-        state = state.addCurrency(Currency.gp, -cost);
-      } else {
-        newTownship = newTownship.removeResource(resourceId, cost);
-      }
-    }
-
-    // Restore efficiency to 100%
-    final newBuildingState = buildingState.copyWith(efficiency: 100);
-    final newBiomeState = biomeState.withBuildingState(
-      buildingId,
-      newBuildingState,
+    final costs = townshipRepairCosts(biomeId, buildingId);
+    if (costs.isEmpty) throw StateError('No ${building.name} to repair');
+    final paid = _payTownshipCosts(costs);
+    return paid.copyWith(
+      township: paid.township.withRepairs(biomeId, (id) => id == buildingId),
     );
-    newTownship = newTownship.withBiomeState(biomeId, newBiomeState);
-
-    return state.copyWith(township: newTownship);
   }
 
   /// Returns true if the player can afford the given costs
@@ -4645,51 +4637,31 @@ class GlobalState {
   bool canAffordAllTownshipRepairs() =>
       canAffordTownshipCosts(totalTownshipRepairCosts);
 
+  /// Repairs every building in [biomeId] for its
+  /// [townshipBiomeRepairCosts] (Melvor: `repairAllBuildingsInCurrentBiome`).
+  /// Throws if none need repair or the player can't afford it.
+  GlobalState repairTownshipBiome(MelvorId biomeId) {
+    if (!township.biomeNeedsRepair(biomeId)) {
+      throw StateError('No buildings need repair');
+    }
+    final paid = _payTownshipCosts(townshipBiomeRepairCosts(biomeId));
+    return paid.copyWith(
+      township: paid.township.withRepairs(biomeId, (_) => true),
+    );
+  }
+
   /// Repairs all Township buildings across all biomes, restoring efficiency
   /// to 100%. Throws if no buildings need repair or player can't afford costs.
   GlobalState repairAllTownshipBuildings() {
     if (!township.hasAnyBuildingNeedingRepair) {
       throw StateError('No buildings need repair');
     }
-    final totalCosts = totalTownshipRepairCosts;
-    if (!canAffordTownshipCosts(totalCosts)) {
-      throw StateError('Cannot afford repair costs');
+    final paid = _payTownshipCosts(totalTownshipRepairCosts);
+    var repaired = paid.township;
+    for (final biomeId in paid.township.biomes.keys) {
+      repaired = repaired.withRepairs(biomeId, (_) => true);
     }
-
-    // Deduct all costs
-    var state = this;
-    var newTownship = township;
-
-    for (final entry in totalCosts.entries) {
-      final resourceId = entry.key;
-      final cost = entry.value;
-
-      if (Currency.isGpId(resourceId)) {
-        state = state.addCurrency(Currency.gp, -cost);
-      } else {
-        newTownship = newTownship.removeResource(resourceId, cost);
-      }
-    }
-
-    // Restore all buildings to 100% efficiency
-    final newBiomes = <MelvorId, BiomeState>{};
-    for (final biomeEntry in newTownship.biomes.entries) {
-      final biomeId = biomeEntry.key;
-      final biomeState = biomeEntry.value;
-
-      final newBuildings = <MelvorId, BuildingState>{};
-      for (final buildingEntry in biomeState.buildings.entries) {
-        final buildingState = buildingEntry.value;
-        newBuildings[buildingEntry.key] = buildingState.copyWith(
-          efficiency: 100,
-        );
-      }
-
-      newBiomes[biomeId] = biomeState.copyWith(buildings: newBuildings);
-    }
-
-    newTownship = newTownship.copyWith(biomes: newBiomes);
-    return state.copyWith(township: newTownship);
+    return paid.copyWith(township: repaired);
   }
 
   /// Equips food from the inventory to an equipment slot.

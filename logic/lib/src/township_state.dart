@@ -104,10 +104,12 @@ class BiomeState {
     return BiomeState(buildings: buildings ?? this.buildings);
   }
 
-  /// Returns a copy with the building state updated.
+  /// Returns a copy with the building state updated. A building with no
+  /// copies keeps an entry only while it is damaged: an upgrade not yet built
+  /// decays in its predecessors' place.
   BiomeState withBuildingState(MelvorId buildingId, BuildingState state) {
     final newBuildings = Map<MelvorId, BuildingState>.from(buildings);
-    if (state.count > 0) {
+    if (state.count > 0 || state.efficiency < 100) {
       newBuildings[buildingId] = state;
     } else {
       newBuildings.remove(buildingId);
@@ -376,9 +378,57 @@ class TownshipState {
   }
 
   /// Returns true if a building in a biome needs repair (efficiency < 100).
+  /// An upgrade not yet built can: it decays for the buildings under it
+  /// (Melvor: `getRepairCostInBiomeForBuilding`).
   bool buildingNeedsRepair(MelvorId biomeId, MelvorId buildingId) {
     final state = buildingState(biomeId, buildingId);
-    return state.count > 0 && state.efficiency < 100;
+    if (state.efficiency >= 100) return false;
+    return state.count > 0 ||
+        registry.buildingById(buildingId)?.upgradesFrom != null;
+  }
+
+  /// Whether any building in [biomeId] needs repair.
+  bool biomeNeedsRepair(MelvorId biomeId) => biomeState(
+    biomeId,
+  ).buildings.keys.any((id) => buildingNeedsRepair(biomeId, id));
+
+  /// How many more copies of [buildingId] [biomeId] has room for: up to
+  /// its `maxUpgrades`, or without limit when it has none.
+  int buildingsRemaining(MelvorId biomeId, MelvorId buildingId) {
+    final maxUpgrades = registry.buildingById(buildingId)?.maxUpgrades ?? 0;
+    if (maxUpgrades <= 0) return 1 << 31;
+    return max(0, maxUpgrades - buildingState(biomeId, buildingId).count);
+  }
+
+  /// Adds [count] copies of [buildingId] to [biomeId]. Building restores
+  /// the building to full efficiency (Melvor: `TownshipBiome.addBuildings`).
+  TownshipState withBuildingsAdded(
+    MelvorId biomeId,
+    MelvorId buildingId,
+    int count,
+  ) {
+    final biome = biomeState(biomeId);
+    final current = biome.buildingState(buildingId);
+    return withBiomeState(
+      biomeId,
+      biome.withBuildingState(
+        buildingId,
+        BuildingState(count: current.count + count),
+      ),
+    );
+  }
+
+  /// Restores the buildings in [biomeId] that [repair] picks to full
+  /// efficiency.
+  TownshipState withRepairs(MelvorId biomeId, bool Function(MelvorId) repair) {
+    var biome = biomeState(biomeId);
+    for (final MapEntry(key: id, value: state) in biomeState(
+      biomeId,
+    ).buildings.entries) {
+      if (state.efficiency >= 100 || !repair(id)) continue;
+      biome = biome.withBuildingState(id, state.copyWith(efficiency: 100));
+    }
+    return withBiomeState(biomeId, biome);
   }
 
   /// Returns the active buildings for a biome, filtering upgrade chains so
@@ -885,43 +935,38 @@ class TownshipState {
     };
   }
 
-  /// Calculates the total repair costs for all buildings across all biomes.
-  /// Returns a map of resourceId -> total cost.
+  /// What repairing every building in [biomeId] costs, by resource
+  /// (Melvor: `getTotalRepairCostInBiome`).
+  Map<MelvorId, int> biomeRepairCosts(
+    MelvorId biomeId, {
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) {
+    final costs = <MelvorId, int>{};
+    for (final buildingId in biomeState(biomeId).buildings.keys) {
+      _addCosts(costs, repairCosts(biomeId, buildingId, modifiers: modifiers));
+    }
+    return costs;
+  }
+
+  /// What repairing every building in every biome costs, by resource.
   Map<MelvorId, int> totalRepairCosts({
     TownshipModifiers modifiers = TownshipModifiers.none,
   }) {
     final costs = <MelvorId, int>{};
-
-    for (final biomeEntry in biomes.entries) {
-      final biomeId = biomeEntry.key;
-      final biomeState = biomeEntry.value;
-
-      for (final buildingId in biomeState.buildings.keys) {
-        final buildingCosts = repairCosts(
-          biomeId,
-          buildingId,
-          modifiers: modifiers,
-        );
-        for (final costEntry in buildingCosts.entries) {
-          costs[costEntry.key] = (costs[costEntry.key] ?? 0) + costEntry.value;
-        }
-      }
+    for (final biomeId in biomes.keys) {
+      _addCosts(costs, biomeRepairCosts(biomeId, modifiers: modifiers));
     }
-
     return costs;
   }
 
-  /// Returns true if any building needs repair.
-  bool get hasAnyBuildingNeedingRepair {
-    for (final biomeEntry in biomes.entries) {
-      for (final buildingEntry in biomeEntry.value.buildings.entries) {
-        if (buildingEntry.value.efficiency < 100) {
-          return true;
-        }
-      }
+  static void _addCosts(Map<MelvorId, int> into, Map<MelvorId, int> costs) {
+    for (final MapEntry(:key, :value) in costs.entries) {
+      into[key] = (into[key] ?? 0) + value;
     }
-    return false;
   }
+
+  /// Returns true if any building needs repair.
+  bool get hasAnyBuildingNeedingRepair => biomes.keys.any(biomeNeedsRepair);
 
   // ---------------------------------------------------------------------------
   // State Updates
