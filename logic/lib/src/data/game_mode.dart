@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
@@ -46,6 +48,9 @@ class GameMode {
     required this.skillUnlockCosts,
     this.media,
     this.isSupported = true,
+    this.defaultInitialAbyssalLevelCap,
+    this.initialAbyssalLevelCaps = const {},
+    this.abyssalLevelCapCost,
   });
 
   factory GameMode.fromJson(
@@ -94,6 +99,22 @@ class GameMode {
       skillUnlockCosts: allowSkillUnlock
           ? (json['skillUnlockCost'] as List<dynamic>).cast<int>()
           : const [],
+      defaultInitialAbyssalLevelCap:
+          json['defaultInitialAbyssalLevelCap'] as int?,
+      initialAbyssalLevelCaps: {
+        for (final entry
+            in (json['initialAbyssalLevelCaps'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>())
+          ?Skill.maybeFromId(MelvorId(entry['skillID'] as String)):
+              entry['value'] as int,
+      },
+      abyssalLevelCapCost: switch (json['abyssalLevelCapCost']) {
+        final Map<String, dynamic> cost => LevelCapCost.fromJson(
+          cost,
+          namespace: namespace,
+        ),
+        _ => null,
+      },
     );
   }
 
@@ -180,6 +201,24 @@ class GameMode {
   /// False when the mode's rules need a system this game does not have yet.
   final bool isSupported;
 
+  /// The abyssal level cap every skill starts at, unless
+  /// [initialAbyssalLevelCaps] names it; null for no starting cap.
+  final int? defaultInitialAbyssalLevelCap;
+
+  /// Skills whose abyssal level cap starts somewhere other than
+  /// [defaultInitialAbyssalLevelCap] (Adventure's combat skills: 60).
+  final Map<Skill, int> initialAbyssalLevelCaps;
+
+  /// What buying a higher abyssal level cap costs, or null if this mode
+  /// doesn't sell them.
+  final LevelCapCost? abyssalLevelCapCost;
+
+  /// The abyssal level cap [skill] starts at, or null if the mode sets none
+  /// (Game.onLoad's `initialAbyssalLevelCaps` and
+  /// `defaultInitialAbyssalLevelCap`).
+  int? initialAbyssalLevelCap(Skill skill) =>
+      initialAbyssalLevelCaps[skill] ?? defaultInitialAbyssalLevelCap;
+
   /// Whether new saves may pick this mode: not a past event, and every rule
   /// it has is one this game enforces.
   bool get isSelectable => !isEvent && isSupported;
@@ -189,6 +228,81 @@ class GameMode {
 
   @override
   String toString() => 'GameMode($id)';
+}
+
+/// What a game mode charges to raise a skill's level cap
+/// (`LevelCapIncreaseCost` in gamemode.js). Each purchase raises the cap by
+/// [increase], up to the lowest level of the [skillLevelGates] plus
+/// [baseGateLevel], and costs more the more have been bought.
+@immutable
+class LevelCapCost {
+  const LevelCapCost({
+    required this.increase,
+    required this.baseCost,
+    required this.scalingFactor,
+    required this.maxCostScaling,
+    this.skillLevelGates = const [],
+    this.baseGateLevel = 0,
+  });
+
+  factory LevelCapCost.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) => LevelCapCost(
+    increase: json['increase'] as int,
+    baseCost: ItemCurrencyCosts.fromJson(
+      json['baseCost'] as Map<String, dynamic>,
+      namespace: namespace,
+    ),
+    scalingFactor: (json['scalingFactor'] as num).toDouble(),
+    maxCostScaling: (json['maxCostScaling'] as num).toDouble(),
+    skillLevelGates: [
+      for (final id in json['skillLevelGates'] as List<dynamic>? ?? const [])
+        ?Skill.maybeFromId(MelvorId(id as String)),
+    ],
+    baseGateLevel: json['baseGateLevel'] as int? ?? 0,
+  );
+
+  /// Levels each purchase adds to the cap.
+  final int increase;
+
+  /// The first purchase's cost.
+  final ItemCurrencyCosts baseCost;
+
+  /// Each purchase costs this much more than the last, as a multiplier...
+  final double scalingFactor;
+
+  /// ...up to this multiple of [baseCost].
+  final double maxCostScaling;
+
+  /// The skills whose levels gate purchases. Their own caps are not sold.
+  final List<Skill> skillLevelGates;
+
+  /// How far past the lowest gating level a cap may be bought.
+  final int baseGateLevel;
+
+  /// What [count] purchases cost after [bought] have been made, across all
+  /// skills (`getCosts`).
+  ItemCurrencyCosts costOf({required int bought, required int count}) {
+    var total = ItemCurrencyCosts.empty;
+    for (var i = bought; i < bought + count; i++) {
+      total += baseCost.scaled(min(pow(scalingFactor, i), maxCostScaling));
+    }
+    return total;
+  }
+
+  /// How many purchases a cap of [currentCap] can take when the lowest
+  /// gating skill is at [lowestGateLevel], never past [maxCap]
+  /// (`getMaxIncreases`).
+  int maxIncreases({
+    required int lowestGateLevel,
+    required int currentCap,
+    required int maxCap,
+  }) {
+    final gateLevel = lowestGateLevel + baseGateLevel;
+    final purchaseCap = min((gateLevel ~/ increase) * increase, maxCap);
+    return max(0, ((purchaseCap - currentCap) / increase).ceil());
+  }
 }
 
 /// All game modes in the data.
