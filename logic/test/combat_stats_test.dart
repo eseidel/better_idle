@@ -970,14 +970,6 @@ void main() {
       expect(AttackStyle.rapid.combatType, equals(CombatType.ranged));
       expect(AttackStyle.longRange.combatType, equals(CombatType.ranged));
     });
-
-    test('isMelee and isRanged return correct values', () {
-      expect(AttackStyle.stab.isMelee, isTrue);
-      expect(AttackStyle.stab.isRanged, isFalse);
-
-      expect(AttackStyle.accurate.isMelee, isFalse);
-      expect(AttackStyle.accurate.isRanged, isTrue);
-    });
   });
 
   group('Ranged Combat XP', () {
@@ -1287,15 +1279,6 @@ void main() {
     test('combatType returns magic for magic styles', () {
       expect(AttackStyle.standard.combatType, equals(CombatType.magic));
       expect(AttackStyle.defensive.combatType, equals(CombatType.magic));
-    });
-
-    test('isMagic returns true for magic styles', () {
-      expect(AttackStyle.standard.isMagic, isTrue);
-      expect(AttackStyle.defensive.isMagic, isTrue);
-
-      // And false for others
-      expect(AttackStyle.stab.isMagic, isFalse);
-      expect(AttackStyle.accurate.isMagic, isFalse);
     });
 
     test('magic styles can be serialized and deserialized', () {

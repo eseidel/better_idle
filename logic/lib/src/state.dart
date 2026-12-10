@@ -97,13 +97,6 @@ const rawMagicFishId = MelvorId('melvorD:Raw_Magic_Fish');
 /// (Melvor: `Bank.useEightOnClick`).
 const eightItemId = MelvorId('melvorD:Eight');
 
-/// Applies a percentage bonus to [base], where [percent] is in percentage
-/// points (e.g. 50 means +50%). Returns [base] unchanged when [percent] is 0.
-int applyPercentBonus(int base, int percent) {
-  if (percent == 0) return base;
-  return (base * (1.0 + percent / 100.0)).round();
-}
-
 /// The type of combat the player is using.
 ///
 /// Determines which skill levels affect combat calculations and which
@@ -214,15 +207,6 @@ enum AttackStyle {
       standard || defensive => CombatType.magic,
     };
   }
-
-  /// Returns true if this is a melee attack style.
-  bool get isMelee => combatType == CombatType.melee;
-
-  /// Returns true if this is a ranged attack style.
-  bool get isRanged => combatType == CombatType.ranged;
-
-  /// Returns true if this is a magic attack style.
-  bool get isMagic => combatType == CombatType.magic;
 
   /// Returns the primary skill trained by this attack style.
   ///
@@ -480,6 +464,7 @@ class ShopState {
   }
 
   /// Returns the cost for the next bank slot purchase.
+  @visibleForTesting
   int nextBankSlotCost() => calculateBankSlotCost(bankSlotsPurchased);
 }
 
@@ -4073,6 +4058,7 @@ class GlobalState {
 
   /// Whether [skill]'s abyssal level is shown and can be earned: the skill
   /// has abyssal levels and the Abyssal realm is open.
+  @visibleForTesting
   bool hasAbyssalProgress(Skill skill) =>
       registries.realms.hasAbyssalLevels(skill) &&
       isRealmUnlocked(Realm.abyssal);
@@ -7134,6 +7120,8 @@ class GlobalState {
       setItemsLocked(stacksInTab(tab).map((s) => s.item), locked: locked);
 
   /// Locks or unlocks everything in the bank (Melvor `setLockOfAllItems`).
+  /// No screen offers it yet.
+  @visibleForTesting
   GlobalState setAllItemsLocked({required bool locked}) =>
       setItemsLocked(inventory.items.map((s) => s.item), locked: locked);
 

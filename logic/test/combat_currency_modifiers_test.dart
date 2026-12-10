@@ -397,20 +397,6 @@ void main() {
     });
   });
 
-  group('applyPercentBonus', () {
-    test('returns base when percent is 0', () {
-      expect(applyPercentBonus(100, 0), 100);
-    });
-
-    test('applies positive percentage', () {
-      expect(applyPercentBonus(100, 50), 150);
-    });
-
-    test('applies negative percentage', () {
-      expect(applyPercentBonus(100, -25), 75);
-    });
-  });
-
   // Player.rewardCurrencyForDamage, rewardCurrencyForKill, onBeingHit and
   // regen (player.js). Each is scoped to a currency, read per currency.
   group('currency-scoped combat rewards', () {
