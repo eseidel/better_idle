@@ -11,6 +11,7 @@ An upgrade being "watched" (for affordability timing) does NOT mean we should bu
 ## Algorithm Overview
 
 ```
+0. Check feasibility; fail at once with a reason if the goal is out of reach
 1. Initialize open set with start node
 2. While open set not empty:
    a. Pop node with lowest f(n) = g(n) + h(n)
@@ -288,7 +289,28 @@ class SolverFailure {
 }
 ```
 
+- Infeasible goal, before any search (see below)
 - Node limit exceeded
 - Queue size limit exceeded
 - Empty queue (no path to goal exists)
-- Zero rate (can't make progress - stuck state)
+- Zero rate (can't make progress - stuck state), including any unfinished
+  skill of a multi-skill goal
+
+### Feasibility Pre-Pass
+
+`checkFeasibility` (`analysis/feasibility.dart`) walks the producer graph
+before the search: an action counts if some recipe's inputs all come from
+counted actions or the starting inventory. Two passes:
+
+1. Optimistic about levels (a skill that can be trained can reach any
+   level). A goal skill no counted action trains is unreachable, e.g.
+   "Crafting 10 is unreachable: Leather Gloves needs Leather, which comes
+   from the shop or combat drops, which the solver does not plan".
+2. At current levels. The solver does not train one skill to unlock an
+   input for another, so a goal skill that needs that fails, naming where
+   the input comes from: "Herblore 20 needs another skill trained first ...
+   Bird Nests Potion needs Garum Herb, which comes from Merchant (Thieving
+   31) ...".
+
+Shop purchases, combat drops and Farming are indexed as sources so reasons
+name them, but they do not make an action count until the solver plans them.
