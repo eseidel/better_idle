@@ -151,20 +151,27 @@ void main() {
     );
 
     /// Fights a monster of [damageType]'s own type holding a weapon of it,
-    /// and returns the state after.
-    GlobalState fight(DamageType damageType) {
+    /// with [prayer] on, and returns the state after.
+    GlobalState fight(DamageType damageType, {Prayer? prayer}) {
       final dummy = monster(damageType);
       final registries = Registries.test(
         actions: [dummy],
         combat: CombatRegistry.test([dummy]),
         damageTypes: abyss.damageTypes,
         realms: abyss.realms,
+        prayers: abyss.prayers,
       );
-      final state = GlobalState.test(
+      var state = GlobalState.test(
         registries,
-        skillStates: {for (final skill in combatSkills) skill: _skill(99, 1)},
+        skillStates: {
+          for (final skill in [...combatSkills, Skill.prayer])
+            skill: _skill(99, 1),
+        },
         equipment: _holding(_weapon(damageType)),
-      ).startAction(dummy, random: Random(0));
+        prayer: const PrayerState(points: 10000, soulPoints: 10000),
+      );
+      if (prayer != null) state = state.togglePrayer(prayer);
+      state = state.startAction(dummy, random: Random(0));
       final builder = StateUpdateBuilder(state);
       consumeTicks(builder, 600, random: Random(1));
       return builder.build();
@@ -185,6 +192,24 @@ void main() {
           greaterThan(_skill(99, 1).abyssalXp),
         );
       }
+    });
+
+    test('abyssal prayers train abyssal Prayer with Abyssal damage', () {
+      final savagery = abyss.prayers.byId(const MelvorId('melvorItA:Savagery'));
+      final state = fight(DamageType.abyssal, prayer: savagery);
+      final prayer = state.skillState(Skill.prayer);
+      expect(prayer.xp, _skill(99, 1).xp);
+      expect(prayer.abyssalXp, greaterThan(_skill(99, 1).abyssalXp));
+    });
+
+    test('standard prayers train Prayer with Normal damage', () {
+      final thickSkin = abyss.prayers.byId(
+        const MelvorId('melvorF:Thick_Skin'),
+      );
+      final state = fight(DamageType.normal, prayer: thickSkin);
+      final prayer = state.skillState(Skill.prayer);
+      expect(prayer.xp, greaterThan(_skill(99, 1).xp));
+      expect(prayer.abyssalXp, _skill(99, 1).abyssalXp);
     });
 
     test('Eternal damage trains neither', () {

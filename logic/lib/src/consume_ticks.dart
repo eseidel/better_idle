@@ -2262,8 +2262,9 @@ double monsterHitChanceAgainstPlayer(
 /// Grants the XP a player attack dealing [damage] earns
 /// (Player.rewardXPAndPetsForDamage): the attack style's skills and
 /// Hitpoints, and Prayer for active prayers. Abyssal damage trains abyssal
-/// XP instead, and Eternal damage trains neither; prayer XP comes from
-/// abyssal prayers alone with Abyssal damage, and none are modeled yet.
+/// XP instead, and Eternal damage trains neither. Prayer XP comes from
+/// the active standard prayers, or with Abyssal damage, abyssal Prayer XP
+/// from the active abyssal prayers.
 void _grantCombatXp(
   StateUpdateBuilder builder,
   int damage,
@@ -2282,12 +2283,20 @@ void _grantCombatXp(
         break;
     }
   }
-  if (damageType == DamageType.abyssal) return;
-  builder.addModifiedSkillXp(
-    Skill.prayer,
-    state.prayer.xpForDamage(damage, builder.registries.prayers),
-    modifiers,
-  );
+  final prayers = builder.registries.prayers;
+  if (damageType == DamageType.abyssal) {
+    builder.addModifiedSkillAbyssalXp(
+      Skill.prayer,
+      state.prayer.abyssalXpForDamage(damage, prayers),
+      modifiers,
+    );
+  } else {
+    builder.addModifiedSkillXp(
+      Skill.prayer,
+      state.prayer.xpForDamage(damage, prayers),
+      modifiers,
+    );
+  }
 }
 
 /// Rolls the summoning marks and pets of every skill a damaging player
