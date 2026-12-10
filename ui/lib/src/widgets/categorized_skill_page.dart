@@ -158,6 +158,18 @@ class _CategorizedSkillPageState<C, A extends SkillAction>
                         curve: Curves.easeOut,
                       );
                     },
+                    // Remembered as the selection, like a row tap, so the
+                    // page reopens on it.
+                    onStart: (action) {
+                      context
+                        ..dispatch(
+                          SetSelectedSkillAction(
+                            skill: skill,
+                            actionId: action.id.localId,
+                          ),
+                        )
+                        ..dispatch(ToggleActionAction(action: action));
+                    },
                     categoryId: widget.categoryId,
                     categoryName: widget.categoryName,
                     categoryMedia: widget.categoryMedia,
