@@ -94,10 +94,13 @@ jobs:
       # ("Connection closed before full header was received", #642).
       # test_with_coverage collects over a single connection as each suite's
       # isolate exits, and writes coverage/lcov.info for the package's lib.
+      # Its intermediate coverage.json (~10MB) is removed so codecov uploads
+      # only the lcov.
       - name: Run Tests
         run: |
           dart pub global activate coverage && \
-          dart pub global run coverage:test_with_coverage
+          dart pub global run coverage:test_with_coverage && \
+          rm coverage/coverage.json
       - uses: codecov/codecov-action@v6
         with:
           flags: ${{ matrix.name }}
