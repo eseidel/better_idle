@@ -85,18 +85,33 @@ void main() {
   });
 
   group('Into the Abyss', () {
-    GlobalState withAbyssalPrayer(UiTester t, {int soulPoints = 0}) =>
-        GlobalState.test(
-          t.registries,
-          skillStates: {
-            Skill.prayer: SkillState(
-              xp: startXpForLevel(99),
-              abyssalXp: startXpForAbyssalLevel(1),
-              masteryPoolXp: 0,
-            ),
-          },
-          prayer: PrayerState(points: 100, soulPoints: soulPoints),
-        );
+    /// Abyssal Prayer 1 and an Abyssal weapon in hand (abyssal prayers
+    /// need Abyssal, Eternal or Pure damage), or none with [unarmed].
+    GlobalState withAbyssalPrayer(
+      UiTester t, {
+      int soulPoints = 0,
+      bool unarmed = false,
+    }) => GlobalState.test(
+      t.registries,
+      equipment: unarmed
+          ? const Equipment.empty()
+          : const Equipment.empty()
+                .equipGear(
+                  t.registries.items.byId(
+                    const MelvorId('melvorItA:Abyssium_Sword'),
+                  ),
+                  EquipmentSlot.weapon,
+                )
+                .$1,
+      skillStates: {
+        Skill.prayer: SkillState(
+          xp: startXpForLevel(99),
+          abyssalXp: startXpForAbyssalLevel(1),
+          masteryPoolXp: 0,
+        ),
+      },
+      prayer: PrayerState(points: 100, soulPoints: soulPoints),
+    );
 
     testScreen('abyssal prayers show once unlocked and cost soul points', (
       t,
@@ -126,6 +141,21 @@ void main() {
       await t.tap(_prayerButton('Savagery'));
       expect(t.store.state.prayer.active, isEmpty);
       expect(find.textContaining('Not enough soul points'), findsOneWidget);
+    }, expansions: {Expansion.intoTheAbyss});
+
+    testScreen('an abyssal prayer says it needs another damage type', (
+      t,
+    ) async {
+      await t.pump(
+        const Scaffold(body: PrayerSelector()),
+        withAbyssalPrayer(t, soulPoints: 5, unarmed: true),
+      );
+      await t.tap(_prayerButton('Savagery'));
+      expect(t.store.state.prayer.active, isEmpty);
+      expect(
+        find.textContaining(PrayerBlocker.wrongDamageType.message),
+        findsOneWidget,
+      );
     }, expansions: {Expansion.intoTheAbyss});
 
     testScreen(

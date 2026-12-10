@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/types/modifier_names.dart';
@@ -9,6 +10,7 @@ import 'package:meta/meta.dart';
 enum PrayerBlocker {
   levelTooLow('Prayer level too low'),
   abyssalLevelTooLow('Abyssal Prayer level too low'),
+  wrongDamageType("Can't be used with the damage your weapon deals"),
   tooManyActive('Only two prayers can be active at once'),
   mixedBooks("Can't mix prayers from different books"),
   unsupportedBook('Unholy prayers are not supported yet'),
@@ -131,16 +133,17 @@ class PrayerState {
   /// null if it can (or is already on, in which case it can always be
   /// turned off).
   ///
-  /// Follows `Player.togglePrayer` and `Player.canEnablePrayer`: at most two
-  /// prayers, all from one book, and enough of the book's points for the
-  /// dearest cost. Melvor checks the levels in its menu; this checks them
-  /// here.
+  /// Follows `Player.togglePrayer` and `Player.canEnablePrayer`: usable
+  /// with the player's [damageType], at most two prayers, all from one
+  /// book, and enough of the book's points for the dearest cost. Melvor
+  /// checks the levels in its menu; this checks them here.
   PrayerBlocker? blockerFor(
     Prayer prayer, {
     required int level,
     required PrayerCosts costs,
     required PrayerRegistry prayers,
     int abyssalLevel = 0,
+    DamageType damageType = DamageType.normal,
   }) {
     if (isActive(prayer.id)) return null;
     if (prayer.book == PrayerBook.unholy) return PrayerBlocker.unsupportedBook;
@@ -148,6 +151,7 @@ class PrayerState {
     if (abyssalLevel < prayer.abyssalLevel) {
       return PrayerBlocker.abyssalLevelTooLow;
     }
+    if (!prayer.canUseWith(damageType)) return PrayerBlocker.wrongDamageType;
     if (_resolve(prayers).any((p) => p.book != prayer.book)) {
       return PrayerBlocker.mixedBooks;
     }
@@ -167,12 +171,14 @@ class PrayerState {
     required PrayerCosts costs,
     required PrayerRegistry prayers,
     int abyssalLevel = 0,
+    DamageType damageType = DamageType.normal,
   }) => activateOnly(
     lastActive,
     level: level,
     abyssalLevel: abyssalLevel,
     costs: costs,
     prayers: prayers,
+    damageType: damageType,
   );
 
   /// Turns off every prayer, then turns on those of [ids] the rules allow
@@ -184,6 +190,7 @@ class PrayerState {
     required PrayerCosts costs,
     required PrayerRegistry prayers,
     int abyssalLevel = 0,
+    DamageType damageType = DamageType.normal,
   }) {
     var state = deactivateAll();
     for (final id in ids) {
@@ -195,6 +202,7 @@ class PrayerState {
                 abyssalLevel: abyssalLevel,
                 costs: costs,
                 prayers: prayers,
+                damageType: damageType,
               ) !=
               null) {
         continue;

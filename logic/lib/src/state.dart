@@ -4868,6 +4868,7 @@ class GlobalState {
         abyssalLevel: skillState(Skill.prayer).abyssalLevel,
         costs: switched.prayerCosts,
         prayers: registries.prayers,
+        damageType: switched.playerDamageType,
       ),
     );
   }
@@ -6251,6 +6252,7 @@ class GlobalState {
     abyssalLevel: skillState(Skill.prayer).abyssalLevel,
     costs: prayerCosts,
     prayers: registries.prayers,
+    damageType: playerDamageType,
   );
 
   /// Turns [prayer] off if it's on, otherwise on. Throws if it can't be
@@ -6277,6 +6279,7 @@ class GlobalState {
       abyssalLevel: skillState(Skill.prayer).abyssalLevel,
       costs: prayerCosts,
       prayers: registries.prayers,
+      damageType: playerDamageType,
     ),
   );
 
