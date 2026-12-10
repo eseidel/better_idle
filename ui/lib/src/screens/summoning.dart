@@ -1,14 +1,17 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
+import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/shard_purchase_dialog.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -26,6 +29,7 @@ class SummoningPage extends StatefulWidget {
 class _SummoningPageState extends State<SummoningPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  Realm? _realm;
 
   @override
   void initState() {
@@ -60,38 +64,15 @@ class _SummoningPageState extends State<SummoningPage>
   Widget build(BuildContext context) {
     const skill = Skill.summoning;
     final state = context.state;
-    final actions = state.registries.summoning.actions.toList();
     final skillState = state.skillState(skill);
-    final skillLevel = skillState.skillLevel;
+    final realm = _realm ??= initialRealm(state, skill);
 
-    // Sort by level, then by tier
-    actions.sort((SummoningAction a, SummoningAction b) {
-      final tierCompare = a.tier.compareTo(b.tier);
-      if (tierCompare != 0) return tierCompare;
-      return a.unlockLevel.compareTo(b.unlockLevel);
-    });
-
-    // Default to first unlocked action if none selected
-    final unlockedActions = actions
-        .where((SummoningAction a) => skillLevel >= a.unlockLevel)
-        .toList();
-
-    // Try to restore the last selected action from persisted state,
-    // falling back to the currently active action if none saved.
-    final savedActionId =
-        state.selectedSkillAction(skill) ?? state.currentActionId?.localId;
-    SummoningAction? savedAction;
-    if (savedActionId != null) {
-      savedAction = actions.cast<SummoningAction?>().firstWhere(
-        (a) => a?.id.localId == savedActionId,
-        orElse: () => null,
-      );
-    }
-
-    // Use saved action if available, otherwise default to first unlocked action
-    final selectedAction =
-        savedAction ??
-        (unlockedActions.isNotEmpty ? unlockedActions.first : actions.first);
+    // The selected realm's familiars by tier, then by level.
+    final actions = [
+      for (final action in state.registries.summoning.actions)
+        if (action.placement.realm == realm) action,
+    ]..sort(_byTierThenLevel);
+    final selectedAction = resolveSelectedAction(state, skill, actions)!;
 
     return GameScaffold(
       title: const Text('Summoning'),
@@ -99,8 +80,14 @@ class _SummoningPageState extends State<SummoningPage>
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(skillState: skillState),
-          const MasteryPoolProgress(skill: skill),
+          RealmSelector(
+            skill: skill,
+            realms: state.realmsForSkill(skill),
+            selected: realm,
+            onChanged: (realm) => setState(() => _realm = realm),
+          ),
+          SkillProgress(skillState: skillState, realm: realm),
+          MasteryPoolProgress(skill: skill, realm: realm),
           TabBar(
             controller: _tabController,
             tabs: const [
@@ -126,14 +113,12 @@ class _SummoningPageState extends State<SummoningPage>
               children: [
                 _MarksTab(
                   actions: actions,
-                  skillLevel: skillLevel,
                   onCreateTablets: (action) =>
                       _navigateToTabletForAction(context, action),
                 ),
                 _TabletsTab(
                   actions: actions,
                   selectedAction: selectedAction,
-                  skillLevel: skillLevel,
                   onSelectAction: (action) {
                     context.dispatch(
                       SetSelectedSkillAction(
@@ -154,14 +139,9 @@ class _SummoningPageState extends State<SummoningPage>
 
 /// The Marks tab showing all summoning marks and their discovery progress.
 class _MarksTab extends StatelessWidget {
-  const _MarksTab({
-    required this.actions,
-    required this.skillLevel,
-    required this.onCreateTablets,
-  });
+  const _MarksTab({required this.actions, required this.onCreateTablets});
 
   final List<SummoningAction> actions;
-  final int skillLevel;
   final void Function(SummoningAction) onCreateTablets;
 
   @override
@@ -177,7 +157,6 @@ class _MarksTab extends StatelessWidget {
           children: actions.map((action) {
             return _MarkCard(
               action: action,
-              skillLevel: skillLevel,
               onCreateTablets: () => onCreateTablets(action),
             );
           }).toList(),
@@ -189,25 +168,18 @@ class _MarksTab extends StatelessWidget {
 
 /// A card displaying a summoning mark with its progress and discovery info.
 class _MarkCard extends StatelessWidget {
-  const _MarkCard({
-    required this.action,
-    required this.skillLevel,
-    required this.onCreateTablets,
-  });
+  const _MarkCard({required this.action, required this.onCreateTablets});
 
   final SummoningAction action;
-  final int skillLevel;
   final VoidCallback onCreateTablets;
 
   @override
   Widget build(BuildContext context) {
-    final isUnlocked = skillLevel >= action.unlockLevel;
-
-    if (!isUnlocked) {
+    final state = context.state;
+    if (!state.meetsLevelRequirements(action)) {
       return _LockedMarkCard(action: action);
     }
 
-    final state = context.state;
     final summoningState = state.summoning;
     final isDiscovered = summoningState.isDiscovered(action.productId);
 
@@ -543,7 +515,7 @@ class _LockedMarkCard extends StatelessWidget {
                   ),
                   const SkillImage(skill: Skill.summoning, size: 14),
                   Text(
-                    ' Level ${action.unlockLevel}',
+                    ' ${levelRequirementText(context.state, action)}',
                     style: const TextStyle(
                       fontSize: 11,
                       color: Style.textColorSecondary,
@@ -564,13 +536,11 @@ class _TabletsTab extends StatelessWidget {
   const _TabletsTab({
     required this.actions,
     required this.selectedAction,
-    required this.skillLevel,
     required this.onSelectAction,
   });
 
   final List<SummoningAction> actions;
   final SummoningAction selectedAction;
-  final int skillLevel;
   final void Function(SummoningAction) onSelectAction;
 
   @override
@@ -584,7 +554,6 @@ class _TabletsTab extends StatelessWidget {
           children: [
             _SummoningActionDisplay(
               action: selectedAction,
-              skillLevel: skillLevel,
               onStart: () {
                 context.dispatch(ToggleActionAction(action: selectedAction));
               },
@@ -593,7 +562,6 @@ class _TabletsTab extends StatelessWidget {
             _ActionList(
               actions: actions,
               selectedAction: selectedAction,
-              skillLevel: skillLevel,
               onSelect: onSelectAction,
             ),
           ],
@@ -607,14 +575,9 @@ class _TabletsTab extends StatelessWidget {
 /// Uses ProductionActionDisplay for the main layout, with special handling
 /// for undiscovered marks.
 class _SummoningActionDisplay extends StatelessWidget {
-  const _SummoningActionDisplay({
-    required this.action,
-    required this.skillLevel,
-    required this.onStart,
-  });
+  const _SummoningActionDisplay({required this.action, required this.onStart});
 
   final SummoningAction action;
-  final int skillLevel;
   final VoidCallback onStart;
 
   @override
@@ -779,7 +742,8 @@ class _MarkDiscoverySkillsRow extends StatelessWidget {
       spacing: 4,
       runSpacing: 4,
       children: [
-        for (final skill in skillIds.map(Skill.fromId))
+        // Corruption (the Imp's) is not a skill here yet (#627).
+        for (final skill in skillIds.map(Skill.maybeFromId).nonNulls)
           Tooltip(
             message: skill.name,
             child: SkillImage(skill: skill, size: 16),
@@ -793,13 +757,11 @@ class _ActionList extends StatelessWidget {
   const _ActionList({
     required this.actions,
     required this.selectedAction,
-    required this.skillLevel,
     required this.onSelect,
   });
 
   final List<SummoningAction> actions;
   final SkillAction selectedAction;
-  final int skillLevel;
   final void Function(SummoningAction) onSelect;
 
   @override
@@ -839,7 +801,7 @@ class _ActionList extends StatelessWidget {
 
     return tierActions.map((action) {
       final isSelected = action.name == selectedAction.name;
-      final isUnlocked = skillLevel >= action.unlockLevel;
+      final isUnlocked = state.meetsLevelRequirements(action);
       final canCraft = summoningState.canCraftTablet(action.productId);
 
       if (!isUnlocked) {
@@ -855,7 +817,7 @@ class _ActionList extends StatelessWidget {
                 ),
                 const SkillImage(skill: Skill.summoning, size: 14),
                 Text(
-                  ' Level ${action.unlockLevel}',
+                  ' ${levelRequirementText(state, action)}',
                   style: const TextStyle(color: Style.textColorSecondary),
                 ),
               ],
@@ -1094,4 +1056,15 @@ class _MarkProgressRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Orders familiars by tier, then by the level that unlocks them.
+int _byTierThenLevel(SummoningAction a, SummoningAction b) {
+  final byTier = a.tier.compareTo(b.tier);
+  if (byTier != 0) return byTier;
+  final byAbyssal = a.placement.abyssalLevel.compareTo(
+    b.placement.abyssalLevel,
+  );
+  if (byAbyssal != 0) return byAbyssal;
+  return a.unlockLevel.compareTo(b.unlockLevel);
 }
