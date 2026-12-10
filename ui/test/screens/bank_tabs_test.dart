@@ -83,4 +83,35 @@ void main() {
     expect(store.state.bankTabs.tabCount, 3);
     expect(store.state.bankTabs.selectedTab, 2);
   });
+
+  testScreen('sale values include the sale modifiers', (t) async {
+    final logs = logsOf(t);
+    // A ring worth +100% GP from log sales (Bank.getItemSalePrice).
+    const ring = Item(
+      id: MelvorId('test:Log_Sale_Ring'),
+      name: 'Log Sale Ring',
+      itemType: 'Equipment',
+      sellsFor: 0,
+      validSlots: [EquipmentSlot.ring],
+      modifiers: ModifierDataSet([
+        ModifierData(
+          name: 'currencyGainFromLogSales',
+          entries: [ModifierEntry(value: 100)],
+        ),
+      ]),
+    );
+    final equipment = const Equipment.empty()
+        .equipGear(ring, EquipmentSlot.ring)
+        .$1;
+    final state = t.state(
+      inventory: Inventory.fromItems(t.registries.items, [
+        ItemStack(logs, count: 7),
+      ]),
+      equipment: equipment,
+    );
+    await t.pump(const BankPage(), state);
+    final doubled = logs.sellsFor * 7 * 2;
+    expect(state.salePrice(ItemStack(logs, count: 7)), doubled);
+    expect(find.text(approximateCreditString(doubled)), findsOneWidget);
+  });
 }
