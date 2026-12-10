@@ -18,6 +18,8 @@ class BankTabs {
     this.itemTabs = const {},
     this.lockedItems = const {},
     this.customOrder = const [],
+    this.tabNames = const {},
+    this.tabIcons = const {},
   }) : assert(tabCount >= 1, 'A bank always has at least one tab');
 
   const BankTabs.empty() : this();
@@ -27,6 +29,8 @@ class BankTabs {
     final itemTabsJson = json['itemTabs'] as Map<String, dynamic>? ?? {};
     final lockedJson = json['lockedItems'] as List<dynamic>? ?? [];
     final customJson = json['customOrder'] as List<dynamic>? ?? [];
+    final namesJson = json['tabNames'] as Map<String, dynamic>? ?? {};
+    final iconsJson = json['tabIcons'] as Map<String, dynamic>? ?? {};
     return BankTabs(
       tabCount: tabCount,
       selectedTab: (json['selectedTab'] as int? ?? 0).clamp(0, tabCount - 1),
@@ -39,6 +43,13 @@ class BankTabs {
       customOrder: [
         for (final id in customJson) MelvorId.fromJson(id as String),
       ],
+      tabNames: namesJson.map(
+        (key, value) => MapEntry(int.parse(key), value as String),
+      ),
+      tabIcons: iconsJson.map(
+        (key, value) =>
+            MapEntry(int.parse(key), MelvorId.fromJson(value as String)),
+      ),
     );
   }
 
@@ -65,6 +76,18 @@ class BankTabs {
   /// Empty until the player first rearranges or picks Custom.
   final List<MelvorId> customOrder;
 
+  /// Names the player gave tabs; unnamed tabs show their number. Melvor's
+  /// tabs have no names, only icons.
+  final Map<int, String> tabNames;
+
+  /// The item each tab shows as its icon, when the player picked one
+  /// (Melvor `Bank.tabIcons`). Other tabs show their first item
+  /// (`Bank.getTabMedia`).
+  final Map<int, MelvorId> tabIcons;
+
+  /// Longest tab name, so a name fits on a tab chip.
+  static const int maxNameLength = 20;
+
   bool get canAddTab => tabCount < maxTabs;
 
   /// The tab [item] belongs in.
@@ -75,19 +98,66 @@ class BankTabs {
 
   bool isLocked(MelvorId item) => lockedItems.contains(item);
 
+  /// The name the player gave [tab], or null if it has none.
+  String? nameOf(int tab) => tabNames[tab];
+
+  /// The item the player picked as [tab]'s icon, or null if none.
+  MelvorId? iconOf(int tab) => tabIcons[tab];
+
   BankTabs _copy({
     int? tabCount,
     int? selectedTab,
     Map<MelvorId, int>? itemTabs,
     Set<MelvorId>? lockedItems,
     List<MelvorId>? customOrder,
+    Map<int, String>? tabNames,
+    Map<int, MelvorId>? tabIcons,
   }) => BankTabs(
     tabCount: tabCount ?? this.tabCount,
     selectedTab: selectedTab ?? this.selectedTab,
     itemTabs: itemTabs ?? this.itemTabs,
     lockedItems: lockedItems ?? this.lockedItems,
     customOrder: customOrder ?? this.customOrder,
+    tabNames: tabNames ?? this.tabNames,
+    tabIcons: tabIcons ?? this.tabIcons,
   );
+
+  /// Rekeys [byTab] with [remap]; entries it maps to null are dropped.
+  static Map<int, V> _remapKeys<V>(
+    Map<int, V> byTab,
+    int? Function(int) remap,
+  ) {
+    return {for (final entry in byTab.entries) ?remap(entry.key): entry.value};
+  }
+
+  /// Names [tab] [name], trimmed and cut to [maxNameLength]. A blank name
+  /// clears it, so the tab shows its number again.
+  BankTabs rename(int tab, String name) {
+    if (tab < 0 || tab >= tabCount) return this;
+    final trimmed = name.trim();
+    final names = Map<int, String>.from(tabNames);
+    if (trimmed.isEmpty) {
+      names.remove(tab);
+    } else {
+      names[tab] = trimmed.length > maxNameLength
+          ? trimmed.substring(0, maxNameLength)
+          : trimmed;
+    }
+    return _copy(tabNames: names);
+  }
+
+  /// Shows [item] as [tab]'s icon, or its first item again when [item] is
+  /// null (Melvor `setSelectedItemAsTabIcon`, `resetTabIcon`).
+  BankTabs setIcon(int tab, MelvorId? item) {
+    if (tab < 0 || tab >= tabCount) return this;
+    final icons = Map<int, MelvorId>.from(tabIcons);
+    if (item == null) {
+      icons.remove(tab);
+    } else {
+      icons[tab] = item;
+    }
+    return _copy(tabIcons: icons);
+  }
 
   /// Remembers [held], the bank's order now, as the custom order (Melvor
   /// `storeCustomSortOrder`). Items arranged before but no longer held keep
@@ -127,7 +197,14 @@ class BankTabs {
     } else if (selected > index) {
       selected--;
     }
-    return _copy(tabCount: tabCount - 1, selectedTab: selected, itemTabs: tabs);
+    int? remap(int tab) => tab == index ? null : (tab > index ? tab - 1 : tab);
+    return _copy(
+      tabCount: tabCount - 1,
+      selectedTab: selected,
+      itemTabs: tabs,
+      tabNames: _remapKeys(tabNames, remap),
+      tabIcons: _remapKeys(tabIcons, remap),
+    );
   }
 
   /// Moves tab [from] to position [to], carrying its items along. The first
@@ -146,6 +223,8 @@ class BankTabs {
     return _copy(
       selectedTab: remap(selectedTab),
       itemTabs: itemTabs.map((id, tab) => MapEntry(id, remap(tab))),
+      tabNames: _remapKeys(tabNames, remap),
+      tabIcons: _remapKeys(tabIcons, remap),
     );
   }
 
@@ -181,6 +260,10 @@ class BankTabs {
     'lockedItems': lockedItems.map((id) => id.toJson()).toList(),
     if (customOrder.isNotEmpty)
       'customOrder': [for (final id in customOrder) id.toJson()],
+    if (tabNames.isNotEmpty)
+      'tabNames': tabNames.map((tab, name) => MapEntry('$tab', name)),
+    if (tabIcons.isNotEmpty)
+      'tabIcons': tabIcons.map((tab, id) => MapEntry('$tab', id.toJson())),
   };
 }
 

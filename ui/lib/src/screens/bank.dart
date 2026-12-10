@@ -224,10 +224,7 @@ class _BankPageState extends State<BankPage> {
   Future<void> _moveSelectedToTab() async {
     final tab = await showModalBottomSheet<int>(
       context: context,
-      builder: (_) => _TabPickerSheet(
-        tabCount: context.state.bankTabs.tabCount,
-        currentTab: context.state.bankTabs.selectedTab,
-      ),
+      builder: (_) => _TabPickerSheet(tabs: context.state.bankTabs),
     );
     if (tab == null || !mounted) return;
     context.dispatch(
@@ -2220,7 +2217,9 @@ class _ItemModifiersDisplay extends StatelessWidget {
   }
 }
 
-String _tabLabel(int index) => '${index + 1}';
+/// What a tab is called: its name, else its number.
+String _tabTitle(BankTabs tabs, int index) =>
+    tabs.nameOf(index) ?? '${index + 1}';
 
 /// Horizontally scrolling tab chips. The selected tab is persisted in state, so
 /// the bank reopens where the player left it.
@@ -2243,7 +2242,13 @@ class _BankTabBar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: ChoiceChip(
-                label: Text('${_tabLabel(i)} (${state.stacksInTab(i).length})'),
+                avatar: switch (state.bankTabIcon(i)) {
+                  final item? => ItemImage(item: item, size: 20),
+                  null => null,
+                },
+                label: Text(
+                  '${_tabTitle(tabs, i)} (${state.stacksInTab(i).length})',
+                ),
                 selected: i == tabs.selectedTab,
                 onSelected: (_) => context.dispatch(SelectBankTabAction(i)),
               ),
@@ -2280,6 +2285,15 @@ class _TabActionsMenu extends StatelessWidget {
             child: const Text('Add tab'),
           ),
         PopupMenuItem(
+          value: () => _rename(context, tab),
+          child: const Text('Rename tab'),
+        ),
+        PopupMenuItem(
+          enabled: stacks.isNotEmpty || tabs.iconOf(tab) != null,
+          value: () => _pickIcon(context, tab),
+          child: const Text('Set tab icon'),
+        ),
+        PopupMenuItem(
           enabled: stacks.length > 1,
           value: onRearrange,
           child: const Text('Rearrange items'),
@@ -2315,6 +2329,30 @@ class _TabActionsMenu extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  Future<void> _rename(BuildContext context, int tab) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) =>
+          _RenameTabDialog(initialName: context.state.bankTabs.nameOf(tab)),
+    );
+    if (name == null || !context.mounted) return;
+    context.dispatch(RenameBankTabAction(tab: tab, name: name));
+  }
+
+  Future<void> _pickIcon(BuildContext context, int tab) async {
+    final state = context.state;
+    // The sheet pops a record so "first item" (null) differs from dismissal.
+    final picked = await showModalBottomSheet<({Item? item})>(
+      context: context,
+      builder: (_) => _TabIconSheet(
+        items: [for (final stack in state.stacksInTab(tab)) stack.item],
+        current: state.bankTabs.iconOf(tab),
+      ),
+    );
+    if (picked == null || !context.mounted) return;
+    context.dispatch(SetBankTabIconAction(tab: tab, item: picked.item));
   }
 
   Future<void> _confirmSellUnlocked(
@@ -2375,11 +2413,106 @@ class _SortMenuState extends State<_SortMenu> {
   }
 }
 
-class _TabPickerSheet extends StatelessWidget {
-  const _TabPickerSheet({required this.tabCount, required this.currentTab});
+/// Asks for a tab's name, starting from its current one. Pops the text
+/// entered; a blank name clears it.
+class _RenameTabDialog extends StatefulWidget {
+  const _RenameTabDialog({required this.initialName});
 
-  final int tabCount;
-  final int currentTab;
+  final String? initialName;
+
+  @override
+  State<_RenameTabDialog> createState() => _RenameTabDialogState();
+}
+
+class _RenameTabDialogState extends State<_RenameTabDialog> {
+  late final _controller = TextEditingController(text: widget.initialName);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.of(context).pop(_controller.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Rename tab'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: BankTabs.maxNameLength,
+        decoration: const InputDecoration(
+          hintText: 'Blank shows the tab number',
+        ),
+        onSubmitted: (_) => _save(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(onPressed: _save, child: const Text('Save')),
+      ],
+    );
+  }
+}
+
+/// Picks a tab's icon from the items in it, or goes back to showing its
+/// first item (Melvor's tab icon dropdown).
+class _TabIconSheet extends StatelessWidget {
+  const _TabIconSheet({required this.items, required this.current});
+
+  final List<Item> items;
+  final MelvorId? current;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Tab icon', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.restart_alt),
+              title: const Text('First item in the tab'),
+              selected: current == null,
+              onTap: () => Navigator.of(context).pop((item: null)),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final item in items)
+                  IconButton(
+                    tooltip: item.name,
+                    isSelected: item.id == current,
+                    style: IconButton.styleFrom(
+                      backgroundColor: item.id == current
+                          ? Style.selectedColor
+                          : null,
+                    ),
+                    icon: ItemImage(item: item),
+                    onPressed: () => Navigator.of(context).pop((item: item)),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TabPickerSheet extends StatelessWidget {
+  const _TabPickerSheet({required this.tabs});
+
+  final BankTabs tabs;
 
   @override
   Widget build(BuildContext context) {
@@ -2388,10 +2521,14 @@ class _TabPickerSheet extends StatelessWidget {
         shrinkWrap: true,
         children: [
           const ListTile(title: Text('Move to tab')),
-          for (var i = 0; i < tabCount; i++)
+          for (var i = 0; i < tabs.tabCount; i++)
             ListTile(
-              title: Text('Tab ${_tabLabel(i)}'),
-              enabled: i != currentTab,
+              leading: switch (context.state.bankTabIcon(i)) {
+                final item? => ItemImage(item: item, size: 24),
+                null => null,
+              },
+              title: Text(tabs.nameOf(i) ?? 'Tab ${i + 1}'),
+              enabled: i != tabs.selectedTab,
               onTap: () => Navigator.of(context).pop(i),
             ),
         ],

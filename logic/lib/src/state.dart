@@ -6746,6 +6746,26 @@ class GlobalState {
   GlobalState moveBankTab(int from, int to) =>
       copyWith(bankTabs: bankTabs.moveTab(from, to));
 
+  /// Names bank tab [tab]; a blank [name] clears it.
+  GlobalState renameBankTab(int tab, String name) =>
+      copyWith(bankTabs: bankTabs.rename(tab, name));
+
+  /// Shows [item] as bank tab [tab]'s icon, or its first item again when
+  /// [item] is null.
+  GlobalState setBankTabIcon(int tab, Item? item) =>
+      copyWith(bankTabs: bankTabs.setIcon(tab, item?.id));
+
+  /// The item bank tab [tab] shows as its icon: the one the player picked,
+  /// else the tab's first item, else none (Melvor `Bank.getTabMedia`).
+  Item? bankTabIcon(int tab) {
+    final picked = bankTabs.iconOf(tab);
+    if (picked != null) return registries.items.byId(picked);
+    for (final stack in inventory.items) {
+      if (bankTabs.tabOf(stack.item.id) == tab) return stack.item;
+    }
+    return null;
+  }
+
   /// Moves the banked [items] to bank tab [tab]. The tab is remembered, so
   /// restocked items land back there (Melvor `defaultItemTabs`).
   GlobalState moveItemsToBankTab(Iterable<Item> items, int tab) {
