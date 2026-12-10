@@ -2118,6 +2118,16 @@ int _adjustedCombatCurrency(
     if (combatModifiers.cantAttack <= 0) {
       monsterHp = round.beforeAttack(CombatSide.player, monsterHp);
 
+      // Curse the monster first, so the curse helps this attack.
+      final curse = builder.state.activeCurse;
+      if (curse != null && !round.monster.isImmuneToOpponent) {
+        monsterHp = round.castCurse(
+          monsterHp,
+          curse,
+          payRunes: () => builder.payCurseRunes(curse, combatModifiers, random),
+        );
+      }
+
       // Consume ammo from quiver for ranged attacks
       if (playerCombatType == CombatType.ranged) {
         builder.consumeAmmo(combatModifiers, random);
