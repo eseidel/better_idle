@@ -420,6 +420,82 @@ void main() {
       expect(purchase['cost'], {'items': <dynamic>[]});
     });
 
+    // CombatArea.applyDataModification: a gamemode's entry requirements
+    // start from its earlier ones or the area's own, drop the `remove`
+    // types and gain the `add` ones. Dungeon.applyDataModification records
+    // each gamemode's extra rewards.
+    test('records per-gamemode entry requirements and dungeon rewards', () {
+      const itemFound = {'type': 'ItemFound', 'itemID': 'melvorD:Key'};
+      const slayer = {
+        'type': 'SkillLevel',
+        'skillID': 'melvorD:Slayer',
+        'level': 50,
+      };
+      const cleared = {
+        'type': 'DungeonCompletion',
+        'dungeonID': 'melvorD:Earlier',
+        'count': 1,
+      };
+      final demo = _package(
+        'melvorD',
+        extraData: {
+          'dungeons': [
+            {
+              'id': 'Cave',
+              'entryRequirements': [itemFound, slayer],
+            },
+          ],
+        },
+      );
+      final relics = _package(
+        'melvorAoD',
+        modifications: {
+          'dungeons': [
+            {
+              'id': 'melvorD:Cave',
+              'gamemodeEntryRequirements': {
+                'gamemodeID': 'melvorAoD:AncientRelics',
+                'remove': ['ItemFound'],
+                'add': [cleared],
+              },
+              'gamemodeRewardItemIDs': {
+                'add': [
+                  {
+                    'gamemodeID': 'melvorAoD:AncientRelics',
+                    'rewardItemIDs': ['melvorF:Food_Box_I'],
+                  },
+                ],
+              },
+            },
+            {
+              'id': 'melvorD:Cave',
+              'gamemodeEntryRequirements': {
+                'gamemodeID': 'melvorAoD:AncientRelics',
+                'remove': ['SkillLevel'],
+              },
+            },
+          ],
+        },
+      );
+
+      final files = resolveDataPackages([demo, relics]);
+      final data = files.first['data'] as Map<String, dynamic>;
+      final cave = (data['dungeons'] as List).single as Map;
+      expect(cave[gameModeEntryRequirementsKey], [
+        {
+          'gamemodeID': 'melvorAoD:AncientRelics',
+          'requirements': [cleared],
+        },
+      ]);
+      expect(cave['entryRequirements'], [itemFound, slayer]);
+      expect(cave['gamemodeRewardItemIDs'], [
+        {
+          'gamemodeID': 'melvorAoD:AncientRelics',
+          'rewardItemIDs': ['melvorF:Food_Box_I'],
+        },
+      ]);
+    });
+
     test('inserts areas into a combat area category', () {
       final demo = _package(
         'melvorD',

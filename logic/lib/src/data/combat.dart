@@ -8,6 +8,8 @@ import 'package:logic/src/data/combat_effects/special_attack.dart';
 import 'package:logic/src/data/combat_rules.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/damage_type.dart';
+import 'package:logic/src/data/data_packages.dart'
+    show gameModeEntryRequirementsKey;
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ItemCost, ShopRequirement;
 import 'package:logic/src/state.dart' show CombatType;
@@ -500,9 +502,45 @@ abstract interface class CombatZone {
   /// `CombatManager.checkAreaEntryRequirements`.
   List<ShopRequirement> get entryRequirements;
 
+  /// Entry requirements that replace [entryRequirements] in a game mode,
+  /// by mode id: Ancient Relics chains its dungeons one after another
+  /// (`CombatArea.gamemodeEntryRequirements`). See [entryRequirementsIn].
+  Map<MelvorId, List<ShopRequirement>> get gameModeEntryRequirements;
+
   /// The realm, allowed damage types and combat triangle of fights here.
   ZoneCombatRules get rules;
 }
+
+/// A [CombatZone]'s rules in a given game mode.
+extension CombatZoneInGameMode on CombatZone {
+  /// What must be met before a fight here starts in the game mode
+  /// [gameModeId] (`CombatArea.entryRequirements`).
+  List<ShopRequirement> entryRequirementsIn(MelvorId gameModeId) =>
+      gameModeEntryRequirements[gameModeId] ?? entryRequirements;
+}
+
+/// Reads each game mode's entry requirements for an area, as
+/// `applyDataModifications` resolved them, each list led by
+/// [alwaysRequired] (a dungeon's `unlockRequirement`).
+Map<MelvorId, List<ShopRequirement>> parseGameModeEntryRequirements(
+  Map<String, dynamic> json, {
+  required String namespace,
+  List<ShopRequirement> alwaysRequired = const [],
+}) => {
+  for (final entry
+      in (json[gameModeEntryRequirementsKey] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>())
+    MelvorId.fromJsonWithNamespace(
+      entry['gamemodeID'] as String,
+      defaultNamespace: namespace,
+    ): {
+      ...alwaysRequired,
+      ...ShopRequirement.parseEntryRequirements(
+        entry['requirements'] as List<dynamic>,
+        namespace: namespace,
+      ),
+    }.toList(),
+};
 
 /// A combat area containing multiple monsters.
 @immutable
@@ -514,6 +552,7 @@ class CombatArea implements CombatZone {
     this.difficulty = const [],
     this.media,
     this.entryRequirements = const [],
+    this.gameModeEntryRequirements = const {},
     this.rules = ZoneCombatRules.none,
   });
 
@@ -546,6 +585,10 @@ class CombatArea implements CombatZone {
         json['entryRequirements'] as List<dynamic>?,
         namespace: namespace,
       ),
+      gameModeEntryRequirements: parseGameModeEntryRequirements(
+        json,
+        namespace: namespace,
+      ),
       rules: ZoneCombatRules.fromJson(json, namespace: namespace),
     );
   }
@@ -561,6 +604,8 @@ class CombatArea implements CombatZone {
   final String? media;
   @override
   final List<ShopRequirement> entryRequirements;
+  @override
+  final Map<MelvorId, List<ShopRequirement>> gameModeEntryRequirements;
   @override
   final ZoneCombatRules rules;
 }
@@ -687,6 +732,8 @@ class Dungeon implements CombatZone {
     this.fixedPetClears = false,
     this.pauseOnBosses = false,
     this.entryRequirements = const [],
+    this.gameModeEntryRequirements = const {},
+    this.gameModeRewardItemIds = const {},
     this.bossOnlyPassiveIds = const [],
     this.nonBossPassiveIds = const [],
     this.eventId,
@@ -721,6 +768,14 @@ class Dungeon implements CombatZone {
 
     final pet = DungeonPetDrop.maybeFromJson(json['pet'], namespace: namespace);
     final oneTimeRewardId = json['oneTimeRewardID'] as String?;
+    final unlockRequirements = ShopRequirement.parseEntryRequirements(
+      json['unlockRequirement'] as List<dynamic>?,
+      namespace: namespace,
+    );
+    MelvorId id(Object? raw) => MelvorId.fromJsonWithNamespace(
+      raw! as String,
+      defaultNamespace: namespace,
+    );
 
     return Dungeon(
       id: MelvorId.fromJsonWithNamespace(
@@ -746,12 +801,28 @@ class Dungeon implements CombatZone {
       // to start it behind its `entryRequirements`; either way it can't be
       // fought, so both gate entry here.
       entryRequirements: {
-        for (final key in ['unlockRequirement', 'entryRequirements'])
-          ...ShopRequirement.parseEntryRequirements(
-            json[key] as List<dynamic>?,
-            namespace: namespace,
-          ),
+        ...unlockRequirements,
+        ...ShopRequirement.parseEntryRequirements(
+          json['entryRequirements'] as List<dynamic>?,
+          namespace: namespace,
+        ),
       }.toList(),
+      gameModeEntryRequirements: parseGameModeEntryRequirements(
+        json,
+        namespace: namespace,
+        alwaysRequired: unlockRequirements,
+      ),
+      // Each mode's reward items, a later entry for a mode replacing an
+      // earlier one (Dungeon.applyDataModification).
+      gameModeRewardItemIds: {
+        for (final reward
+            in (json['gamemodeRewardItemIDs'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>())
+          id(reward['gamemodeID']): [
+            for (final item in reward['rewardItemIDs'] as List<dynamic>)
+              id(item),
+          ],
+      },
       bossOnlyPassiveIds: [
         for (final raw in json['bossOnlyPassives'] as List<dynamic>? ?? [])
           MelvorId.fromJsonWithNamespace(
@@ -789,10 +860,25 @@ class Dungeon implements CombatZone {
   final List<ShopRequirement> entryRequirements;
 
   @override
+  final Map<MelvorId, List<ShopRequirement>> gameModeEntryRequirements;
+
+  @override
   final ZoneCombatRules rules;
 
-  /// Items rewarded on dungeon completion (e.g. chests, scrolls).
+  /// Items rewarded on dungeon completion (e.g. chests, scrolls). See
+  /// [rewardItemIdsIn].
   final List<MelvorId> rewardItemIds;
+
+  /// Items a game mode adds to [rewardItemIds], by mode id: Ancient Relics
+  /// hands out food boxes and the like (`Dungeon.gamemodeRewards`).
+  final Map<MelvorId, List<MelvorId>> gameModeRewardItemIds;
+
+  /// The items a completion rewards in the game mode [gameModeId]
+  /// (`Dungeon.rewards`).
+  List<MelvorId> rewardItemIdsIn(MelvorId gameModeId) => [
+    ...rewardItemIds,
+    ...?gameModeRewardItemIds[gameModeId],
+  ];
 
   /// An item given on a completion while the player has never found it,
   /// e.g. Into the Mist's Beginning of the End.
@@ -1044,6 +1130,7 @@ class Stronghold implements CombatZone {
     this.difficulty = const [],
     this.media,
     this.entryRequirements = const [],
+    this.gameModeEntryRequirements = const {},
     this.tiers = const {StrongholdTier.standard: StrongholdTierInfo()},
     this.bossOnlyPassiveIds = const [],
     this.pet,
@@ -1078,6 +1165,10 @@ class Stronghold implements CombatZone {
         json['entryRequirements'] as List<dynamic>?,
         namespace: namespace,
       ),
+      gameModeEntryRequirements: parseGameModeEntryRequirements(
+        json,
+        namespace: namespace,
+      ),
       tiers: {
         for (final MapEntry(:key, :value) in tiersJson.entries)
           StrongholdTier.fromJson(key): StrongholdTierInfo.fromJson(
@@ -1110,6 +1201,8 @@ class Stronghold implements CombatZone {
   final String? media;
   @override
   final List<ShopRequirement> entryRequirements;
+  @override
+  final Map<MelvorId, List<ShopRequirement>> gameModeEntryRequirements;
   @override
   final ZoneCombatRules rules;
 

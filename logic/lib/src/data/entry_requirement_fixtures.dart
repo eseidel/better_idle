@@ -10,7 +10,7 @@ extension EntryRequirementFixtures on GlobalState {
   /// and shop purchase [zone] asks for, so a fight there can start.
   GlobalState meetingEntryRequirementsOf(CombatZone zone) {
     var state = this;
-    for (final req in zone.entryRequirements) {
+    for (final req in entryRequirementsOf(zone)) {
       switch (req) {
         case SkillLevelRequirement(:final skill, :final level):
           final current = state.skillState(skill);
