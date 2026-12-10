@@ -21,6 +21,7 @@ class FarmingCategory {
     required this.giveXPOnPlant,
     required this.description,
     required this.seedNotice,
+    this.realm = Realm.melvor,
   });
 
   /// Creates a test category with sensible defaults.
@@ -34,6 +35,7 @@ class FarmingCategory {
     this.giveXPOnPlant = false,
     this.description = '',
     this.seedNotice = '',
+    this.realm = Realm.melvor,
   });
 
   factory FarmingCategory.fromJson(
@@ -53,11 +55,16 @@ class FarmingCategory {
       giveXPOnPlant: json['giveXPOnPlant'] as bool? ?? false,
       description: json['description'] as String? ?? '',
       seedNotice: json['seedNotice'] as String? ?? '',
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
     );
   }
 
   final MelvorId id;
   final String name;
+
+  /// The realm whose page lists this category's plots: Into the Abyss's
+  /// Special plots are abyssal, the others are Melvor's.
+  final Realm realm;
 
   /// Whether this category returns seeds on harvest.
   final bool returnSeeds;
@@ -88,6 +95,7 @@ class FarmingPlot {
     required this.id,
     required this.categoryId,
     required this.level,
+    this.abyssalLevel = 0,
     this.currencyCosts = CurrencyCosts.empty,
   });
 
@@ -105,6 +113,7 @@ class FarmingPlot {
         defaultNamespace: namespace,
       ),
       level: json['level'] as int? ?? 1,
+      abyssalLevel: json['abyssalLevel'] as int? ?? 0,
       currencyCosts: CurrencyCosts.fromJson(
         json['currencyCosts'] as List<dynamic>?,
       ),
@@ -114,6 +123,10 @@ class FarmingPlot {
   final MelvorId id;
   final MelvorId categoryId;
   final int level;
+
+  /// The Farming abyssal level unlocking this plot needs (Special plots),
+  /// or 0.
+  final int abyssalLevel;
   final CurrencyCosts currencyCosts;
 
   @override
@@ -140,6 +153,7 @@ class FarmingCrop extends Action implements Masterable {
     required this.baseQuantity,
     required this.media,
     this.masteryXPDivider = 1,
+    this.placement = RealmPlacement.melvor,
   }) : growthDuration = Duration(milliseconds: baseInterval),
        super(skill: Skill.farming);
 
@@ -202,6 +216,7 @@ class FarmingCrop extends Action implements Masterable {
       baseQuantity: json['baseQuantity'] as int? ?? defaultBaseQuantity,
       media: json['media'] as String? ?? '',
       masteryXPDivider: masteryXPDividers[categoryId] ?? 1,
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
 
@@ -215,9 +230,8 @@ class FarmingCrop extends Action implements Masterable {
   @override
   final int xp;
 
-  // Abyssal crops are not loaded yet, so every crop is in the Melvor realm.
   @override
-  RealmPlacement get placement => RealmPlacement.melvor;
+  final RealmPlacement placement;
 
   /// How long the crop takes to grow once planted, before modifiers.
   final Duration growthDuration;
@@ -269,6 +283,9 @@ class FarmingRegistry {
   /// The herb crops' category.
   static const herbCategory = MelvorId('melvorD:Herb');
 
+  /// The tree crops' category.
+  static const treeCategory = MelvorId('melvorD:Tree');
+
   late final Map<MelvorId, MelvorId> _herbForSeed;
 
   /// The herb a herb seed grows into, or null for any other item
@@ -303,6 +320,18 @@ class FarmingRegistry {
   /// Returns all crops for a given category.
   List<FarmingCrop> cropsForCategory(MelvorId categoryId) =>
       _crops.where((crop) => crop.categoryId == categoryId).toList();
+
+  /// The categories shown in [realm]: those with crops there, and those
+  /// that belong to it (Into the Abyss's Special plots).
+  List<FarmingCategory> categoriesForRealm(Realm realm) => [
+    for (final category in _categories)
+      if (category.realm == realm ||
+          _crops.any(
+            (crop) =>
+                crop.categoryId == category.id && crop.placement.realm == realm,
+          ))
+        category,
+  ];
 
   /// Returns all plots for a given category.
   List<FarmingPlot> plotsForCategory(MelvorId categoryId) =>

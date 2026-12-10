@@ -5436,13 +5436,9 @@ class GlobalState {
       throw StateError('Plot $plotId is not empty');
     }
 
-    // Validate player has required level
-    final farmingLevel = skillState(Skill.farming).skillLevel;
-    if (farmingLevel < crop.unlockLevel) {
-      throw StateError(
-        'Farming level $farmingLevel is too low for ${crop.name} '
-        '(requires ${crop.unlockLevel})',
-      );
+    // Validate the player's level, abyssal level and realm.
+    if (unmetLevelRequirement(crop) case final reason?) {
+      throw StateError('Cannot plant ${crop.name}: $reason');
     }
 
     // Get seed item (throws if not found)
@@ -5641,6 +5637,18 @@ class GlobalState {
       }
     }
 
+    // Into the Abyss's trees can give their seed back
+    // (regainAbyssalTreeSeedChance, Farming.harvestPlot).
+    // TODO(eseidel): Compost with disableSeedRefund turns off both seed
+    // returns (#854).
+    if (crop.id.localId.namespace == 'melvorItA' &&
+        crop.categoryId == FarmingRegistry.treeCategory &&
+        random.nextDouble() * 100 < modifiers.regainAbyssalTreeSeedChance) {
+      final seed = ItemStack(registries.items.byId(crop.seedId), count: 1);
+      newInventory = newInventory.adding(seed);
+      changes = changes.adding(seed);
+    }
+
     // Award XP on harvest
     // - Allotments/Herbs: XP = baseXP * quantity (scaleXPWithQuantity=true)
     // - Trees: XP = baseXP (scaleXPWithQuantity=false)
@@ -5659,6 +5667,13 @@ class GlobalState {
     if (newLevel > oldLevel) {
       changes = changes.addingSkillLevel(Skill.farming, oldLevel, newLevel);
     }
+
+    // An abyssal crop's abyssal XP scales with the harvest the same way.
+    final abyssalXp = crop.placement.abyssalXp;
+    newState = newState.addSkillAbyssalXp(
+      Skill.farming,
+      category.scaleXPWithQuantity ? abyssalXp * quantity : abyssalXp,
+    );
 
     // Mastery XP counts the growth time once per harvested item, over the
     // category's divider (Farming.harvestPlot).
@@ -5998,17 +6013,47 @@ class GlobalState {
   /// - The plot ID is unknown
   /// - The player doesn't meet the level requirement
   /// - The player can't afford the currency costs
+  /// Why [plot] can't be unlocked yet for want of a level, or null when the
+  /// player's Farming level and abyssal level are enough
+  /// (Farming.canUnlockPlot).
+  String? unmetPlotRequirement(FarmingPlot plot) {
+    final farming = skillState(Skill.farming);
+    if (farming.skillLevel < plot.level) {
+      return 'Need Farming level ${plot.level}';
+    }
+    if (farming.abyssalLevel < plot.abyssalLevel) {
+      return 'Need Farming abyssal level ${plot.abyssalLevel}';
+    }
+    return null;
+  }
+
+  /// The crops of [categoryId] in [realm] the player could plant now: their
+  /// levels are met and the seeds are in the bank, lowest requirement first
+  /// (farmingMenus.js seed selection).
+  List<FarmingCrop> plantableCrops(
+    MelvorId categoryId, {
+    Realm realm = Realm.melvor,
+  }) =>
+      [
+        for (final crop in registries.farming.cropsForCategory(categoryId))
+          if (crop.placement.realm == realm &&
+              unmetLevelRequirement(crop) == null &&
+              inventory.countOfItem(registries.items.byId(crop.seedId)) >=
+                  cropSeedCost(crop))
+            crop,
+      ]..sort(
+        (a, b) => a.placement.abyssalLevel != b.placement.abyssalLevel
+            ? a.placement.abyssalLevel.compareTo(b.placement.abyssalLevel)
+            : a.unlockLevel.compareTo(b.unlockLevel),
+      );
+
   GlobalState? unlockPlot(MelvorId plotId) {
     final plot = registries.farming.plotById(plotId);
     if (plot == null) {
       return null;
     }
 
-    // Check level requirement
-    final farmingLevel = skillState(Skill.farming).skillLevel;
-    if (farmingLevel < plot.level) {
-      return null;
-    }
+    if (unmetPlotRequirement(plot) != null) return null;
 
     // Check currency costs
     for (final cost in plot.currencyCosts.costs) {
