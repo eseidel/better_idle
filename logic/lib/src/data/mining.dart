@@ -38,12 +38,15 @@ class MiningAction extends SkillAction {
     required this.hasPassiveRegen,
     required this.giveGems,
     required this.media,
+    this.superiorGemChancePercent,
+    this.gemReplacementId,
   }) : respawnTime = Duration(seconds: respawnSeconds),
        super(skill: Skill.mining, duration: _miningSwingDuration);
 
   factory MiningAction.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
+    MelvorId? gemReplacementId,
   }) {
     final productId = MelvorId.fromJsonWithNamespace(
       json['productId'] as String,
@@ -70,6 +73,8 @@ class MiningAction extends SkillAction {
       hasPassiveRegen: json['hasPassiveRegen'] as bool? ?? true,
       giveGems: json['giveGems'] as bool? ?? true,
       media: json['media'] as String,
+      superiorGemChancePercent: (json['superiorGemChance'] as num?)?.toDouble(),
+      gemReplacementId: gemReplacementId,
     );
   }
 
@@ -88,8 +93,21 @@ class MiningAction extends SkillAction {
   /// Whether the rock passively regenerates HP.
   final bool hasPassiveRegen;
 
-  /// Whether mining this rock can give gems.
+  /// Whether the miningGemChance modifier raises this rock's gem chance.
+  ///
+  /// Every rock rolls the base 1% gem chance (`Mining.getRockGemChance`);
+  /// this only gates the modifier.
   final bool giveGems;
+
+  /// Percent chance per swing of a superior gem (Onyx, Oricha, Cerulean,
+  /// Zephyte), or null when the rock never gives them. Throne of the
+  /// Herald's gem rocks have 10%; Meteorite has 0, reachable only through
+  /// the qualitySuperiorGemChance modifier.
+  final double? superiorGemChancePercent;
+
+  /// The item this rock gives in place of a random gem: Runestone for Pure
+  /// Essence (`Mining.addRandomGemReward`).
+  final MelvorId? gemReplacementId;
 
   /// The media path for the rock icon.
   final String media;

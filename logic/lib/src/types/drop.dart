@@ -159,10 +159,25 @@ class FishingSpecialDrop extends DropChance {
 /// (Melvor: `Mining.getRockGemChance`).
 @immutable
 class MiningGemDrop extends DropChance {
-  const MiningGemDrop(super.child, {super.rate = baseRate});
+  const MiningGemDrop(
+    super.child, {
+    super.rate = baseRate,
+    this.usesGemChanceModifier = true,
+  });
 
   /// Base chance of a gem per swing, before modifiers.
   static const double baseRate = 0.01;
+
+  /// Whether miningGemChance raises this rock's chance: only rocks marked
+  /// `giveGems`, and never Pure Essence. offItemChance applies regardless.
+  final bool usesGemChanceModifier;
+}
+
+/// The superior gem roll of a Throne of the Herald gem rock, tagged for the
+/// qualitySuperiorGemChance modifier (`Mining.getRockSuperiorGemChance`).
+@immutable
+class MiningSuperiorGemDrop extends DropChance {
+  const MiningSuperiorGemDrop(super.child, {required super.rate});
 }
 
 /// Calculates drop chance based on player progress.

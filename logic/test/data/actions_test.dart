@@ -118,46 +118,18 @@ void main() {
       );
     });
 
-    test('essence mining does not include gem drops (giveGems: false)', () {
+    test('essence mining rolls the base gem chance (giveGems: false)', () {
+      // Every rock rolls a 1% gem; giveGems only gates miningGemChance
+      // (rockTicking.js, Mining.getRockGemChance).
       final runeEssence = testRegistries.miningAction('Rune Essence');
+      expect(runeEssence.giveGems, isFalse);
 
-      // Verify the action has giveGems: false
-      expect(
-        runeEssence.giveGems,
-        isFalse,
-        reason: 'Rune Essence should have giveGems: false',
-      );
-
-      final drops = testDrops.allDropsForAction(
-        runeEssence,
-        const NoSelectedRecipe(),
-      );
-
-      // Check that no gem drop table is included
-      final hasGemTable = drops.any(
-        (d) => d is DropChance && d.child is DropTable,
-      );
-      expect(
-        hasGemTable,
-        isFalse,
-        reason: 'Essence mining should NOT include gem drop table',
-      );
-
-      // Verify no gems appear in expectedItems
-      final allExpectedItems = expectedItemsForDrops(drops);
-      final gemIds = [
-        const MelvorId('melvorD:Topaz'),
-        const MelvorId('melvorD:Sapphire'),
-        const MelvorId('melvorD:Ruby'),
-        const MelvorId('melvorD:Emerald'),
-        const MelvorId('melvorD:Diamond'),
-      ];
-      final hasAnyGem = gemIds.any(allExpectedItems.containsKey);
-      expect(
-        hasAnyGem,
-        isFalse,
-        reason: 'Essence mining drops should NOT include any gems',
-      );
+      final gems = testDrops
+          .allDropsForAction(runeEssence, const NoSelectedRecipe())
+          .whereType<MiningGemDrop>()
+          .single;
+      expect(gems.rate, MiningGemDrop.baseRate);
+      expect(gems.usesGemChanceModifier, isFalse);
     });
   });
 

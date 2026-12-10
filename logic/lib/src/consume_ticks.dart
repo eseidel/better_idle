@@ -898,9 +898,17 @@ bool rollAndCollectDrops(
       }
     } else if (drop is MiningGemDrop) {
       // miningGemChance adds percentage points to the 1% gem chance.
-      final gemRate =
-          (drop.rate + modifiers.miningGemChance / 100.0) * offItemMultiplier;
+      final bonus = drop.usesGemChanceModifier
+          ? modifiers.miningGemChance / 100.0
+          : 0;
+      final gemRate = (drop.rate + bonus) * offItemMultiplier;
       if (random.nextDouble() < gemRate) {
+        itemStack = drop.child.roll(registries.items, random);
+      }
+    } else if (drop is MiningSuperiorGemDrop) {
+      // qualitySuperiorGemChance adds percentage points.
+      final superiorRate = drop.rate + modifiers.qualitySuperiorGemChance / 100;
+      if (random.nextDouble() < superiorRate) {
         itemStack = drop.child.roll(registries.items, random);
       }
     } else {
