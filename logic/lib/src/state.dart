@@ -1692,6 +1692,23 @@ class GlobalState {
     );
   }
 
+  /// The player's stealth against [npc]: Thieving level plus the
+  /// `thievingStealth` modifier, which carries the mastery bonus
+  /// (Melvor: `Thieving.getStealthAgainstNPC`).
+  int thievingStealth(ThievingAction npc, {ModifierAccessors? modifiers}) {
+    final provider =
+        modifiers ??
+        createActionModifierProvider(
+          npc,
+          conditionContext: ConditionContext.empty,
+          consumesOnType: null,
+        );
+    return calculateStealth(
+      skillState(Skill.thieving).skillLevel,
+      thievingStealthBonus: provider.thievingStealth(actionId: npc.id.localId),
+    );
+  }
+
   /// Creates a ModifierProvider for combat.
   ///
   /// Builds a [ConditionContext] for combat using current game state.

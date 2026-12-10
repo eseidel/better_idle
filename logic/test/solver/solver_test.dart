@@ -865,7 +865,7 @@ void main() {
       // Account for stun time on failure (same calculation as estimateRates)
       final thievingLevel = state.skillState(Skill.thieving).skillLevel;
       final mastery = state.actionState(action.id).masteryLevel;
-      final stealth = calculateStealth(thievingLevel, mastery);
+      final stealth = estimateStealth(thievingLevel, mastery);
       final successChance = ((100 + stealth) / (100 + action.perception)).clamp(
         0.0,
         1.0,

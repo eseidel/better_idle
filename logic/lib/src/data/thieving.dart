@@ -295,46 +295,39 @@ class ThievingAction extends SkillAction {
     return floor + random.nextInt(maxGold - floor + 1);
   }
 
-  /// Determines if the thieving attempt succeeds.
-  /// Success chance = min(1, (100 + stealth) / (100 + perception))
-  /// where stealth = 40 + thievingLevel + actionMasteryLevel + thievingStealth
-  bool rollSuccess(
-    Random random,
-    int thievingLevel,
-    int actionMasteryLevel,
-    int thievingStealthBonus,
-  ) {
-    final stealth = calculateStealth(
-      thievingLevel,
-      actionMasteryLevel,
-      thievingStealthBonus: thievingStealthBonus,
-    );
-    final successChance = thievingSuccessChance(stealth, perception);
-    final roll = random.nextDouble();
-    return roll < successChance;
-  }
+  /// Rolls whether a pickpocket with [stealth] succeeds against this NPC.
+  bool rollSuccess(Random random, int stealth) =>
+      random.nextDouble() < thievingSuccessChance(stealth, perception);
+
+  /// The bonus doubling chance, in percent, that [stealth] gives against
+  /// this NPC (Melvor: `Thieving.getNPCSleightOfHand`).
+  double sleightOfHandPercent(int stealth) =>
+      perception <= 0 ? 0 : 100 * stealth / 4 / perception;
 }
 
-/// Base stealth value before skill/mastery bonuses.
-const int baseStealth = 40;
+/// The player's stealth against an NPC: the Thieving level plus the
+/// `thievingStealth` modifier (Melvor: `Thieving.getStealthAgainstNPC`).
+///
+/// Mastery adds stealth only through that modifier (+1 per mastery level and
+/// +75 at 99 from Thieving's mastery level bonuses, plus the pool bonuses), so
+/// it is not a separate term here.
+int calculateStealth(int thievingLevel, {int thievingStealthBonus = 0}) =>
+    thievingLevel + thievingStealthBonus;
 
-/// Calculates stealth value for thieving.
-/// Stealth = 40 + thieving level + action mastery level + thievingStealth bonus
-int calculateStealth(
-  int thievingLevel,
-  int actionMasteryLevel, {
-  int thievingStealthBonus = 0,
-}) {
-  return baseStealth +
-      thievingLevel +
-      actionMasteryLevel +
-      thievingStealthBonus;
-}
+/// Estimates stealth from levels alone, for the solver, which plans without
+/// a modifier provider.
+///
+/// Counts only Thieving's mastery level bonuses (+1 stealth per mastery level
+/// and +75 at mastery 99), not gear, pool or other modifiers.
+int estimateStealth(int thievingLevel, int masteryLevel) => calculateStealth(
+  thievingLevel,
+  thievingStealthBonus: masteryLevel + (masteryLevel >= 99 ? 75 : 0),
+);
 
 /// Calculates the success chance for a thieving attempt.
 ///
 /// Success chance = min(1, (100 + stealth) / (100 + perception))
-/// where stealth = 40 + thievingLevel + actionMasteryLevel
+/// (Melvor: `Thieving.getNPCSuccessRate`).
 ///
 /// Returns a value between 0.0 and 1.0.
 double thievingSuccessChance(int stealth, int perception) {
