@@ -33,8 +33,18 @@ else, when to train Firemaking, which shop, Astrology, pet, mastery-pool and
 Township upgrades pay back and in what order. Section 5 is that layer.
 
 **Milestones.** "99 Woodcutting" and "99 in every gathering skill" are the
-concrete targets on the way; both join the e2e table, and each step below
-is judged by them as well as by the short goals.
+concrete targets on the way; `bin/solver_e2e.dart --long` runs both, and
+each step below is judged by them as well as by the short goals. Baseline
+(A* solver, seed 42):
+
+| Goal | LP bound | Planned | Actual | Wall |
+|---|---|---|---|---|
+| WC 99 | 4,887,912 | 19,710,925 | 19,446,450 | 15s |
+| Gathering 99 (WC, Fishing, Mining, Thieving) | 24,004,161 | - | - | 174s, fails at the 20,000-node cap |
+
+WC 99 runs at 4x its bound. The bound assumes every axe is owned for free,
+so part of that gap is the bound, and part is the investment question
+section 5 is for.
 
 ## Why
 

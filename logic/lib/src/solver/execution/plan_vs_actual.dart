@@ -174,8 +174,44 @@ final List<PlanVsActualCase> standardPlanVsActualCases = [
   }),
 ];
 
-PlanVsActualCase _skill(String name, Skill skill, int level) =>
-    PlanVsActualCase(name: name, goal: ReachSkillLevelGoal(skill, level));
+/// Long-horizon milestones toward "fastest path to 100% completion"
+/// (doc/solver/redesign.md, section 5). Too slow for the unit tests; run
+/// with `dart run bin/solver_e2e.dart --long`.
+///
+/// "Gathering" is the gathering skills the solver can train today; Farming,
+/// Agility and Astrology join once it can plan them.
+final List<PlanVsActualCase> longPlanVsActualCases = [
+  _skill('WC 99', Skill.woodcutting, 99, long: true),
+  _multi('Gathering 99', {
+    Skill.woodcutting: 99,
+    Skill.fishing: 99,
+    Skill.mining: 99,
+    Skill.thieving: 99,
+  }, long: true),
+];
 
-PlanVsActualCase _multi(String name, Map<Skill, int> levels) =>
-    PlanVsActualCase(name: name, goal: MultiSkillGoal.fromMap(levels));
+/// Budgets for the long cases: enough ticks for months of game time.
+const _longTicks = 200000000;
+const _longReplans = 500;
+
+PlanVsActualCase _skill(
+  String name,
+  Skill skill,
+  int level, {
+  bool long = false,
+}) => _case(name, ReachSkillLevelGoal(skill, level), long: long);
+
+PlanVsActualCase _multi(
+  String name,
+  Map<Skill, int> levels, {
+  bool long = false,
+}) => _case(name, MultiSkillGoal.fromMap(levels), long: long);
+
+PlanVsActualCase _case(String name, Goal goal, {required bool long}) => long
+    ? PlanVsActualCase(
+        name: name,
+        goal: goal,
+        maxTotalTicks: _longTicks,
+        maxReplans: _longReplans,
+      )
+    : PlanVsActualCase(name: name, goal: goal);

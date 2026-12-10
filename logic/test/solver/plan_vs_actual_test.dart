@@ -107,6 +107,19 @@ void main() {
     );
   });
 
+  test('long milestones are separate, with long budgets', () {
+    // Run by `bin/solver_e2e.dart --long`, not here: they take minutes.
+    final standard = standardPlanVsActualCases.map((c) => c.name).toSet();
+    expect(longPlanVsActualCases.map((c) => c.name), ['WC 99', 'Gathering 99']);
+    for (final c in longPlanVsActualCases) {
+      expect(standard, isNot(contains(c.name)));
+      expect(
+        c.maxTotalTicks,
+        greaterThan(standardPlanVsActualCases.first.maxTotalTicks),
+      );
+    }
+  });
+
   for (final testCase in standardPlanVsActualCases) {
     final expectation = _expectations[testCase.name];
     if (expectation == null) continue;

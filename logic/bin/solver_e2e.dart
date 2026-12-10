@@ -1,9 +1,11 @@
 // Runs the solver's planned-vs-actual goals and prints a markdown table.
 //
-// Usage: dart run bin/solver_e2e.dart [--seed N]
+// Usage: dart run bin/solver_e2e.dart [--seed N] [--long]
 //
 // The same cases run in test/solver/plan_vs_actual_test.dart; this prints
-// the numbers for comparing before and after a solver change.
+// the numbers for comparing before and after a solver change. --long adds
+// the long-horizon milestones (99 Woodcutting, 99 in every gathering skill),
+// which take minutes.
 // ignore_for_file: avoid_print
 
 import 'package:args/args.dart';
@@ -13,7 +15,8 @@ import 'package:logic/src/solver/execution/plan_vs_actual.dart';
 
 Future<void> main(List<String> args) async {
   final parser = ArgParser()
-    ..addOption('seed', defaultsTo: '42', help: 'Random seed for execution');
+    ..addOption('seed', defaultsTo: '42', help: 'Random seed for execution')
+    ..addFlag('long', help: 'Also run the long-horizon milestones');
   final results = parser.parse(args);
   final seed = int.parse(results['seed'] as String);
 
@@ -25,7 +28,11 @@ Future<void> main(List<String> args) async {
     '| Wall |',
   );
   print('|---|---|---|---|---|---|---|---|');
-  for (final testCase in standardPlanVsActualCases) {
+  final cases = [
+    ...standardPlanVsActualCases,
+    if (results['long'] as bool) ...longPlanVsActualCases,
+  ];
+  for (final testCase in cases) {
     final r = runPlanVsActual(initial, testCase, seed: seed);
     final ratio = r.driftRatio;
     final drift = ratio == null
