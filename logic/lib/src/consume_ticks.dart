@@ -785,6 +785,60 @@ int _abyssalXpPerAction(SkillAction action, ModifierAccessors modifiers) {
   return max(0, (base * (1 + modifier / 100)).round());
 }
 
+/// The chance (0 to 1) each stack a completion of [action] drops is doubled:
+/// the action's doubling chance plus [bonusDoublingPercent], halved for
+/// Woodcutting by halveWoodcuttingDoubleChance.
+double itemDoublingChance(
+  SkillAction action,
+  ModifierAccessors modifiers, {
+  double bonusDoublingPercent = 0,
+}) {
+  var chance = action.doublingChance(modifiers) + bonusDoublingPercent / 100;
+  if (action.skill == Skill.woodcutting &&
+      modifiers.halveWoodcuttingDoubleChance > 0) {
+    chance /= 2.0;
+  }
+  return chance.clamp(0.0, 1.0);
+}
+
+/// offItemChance scales the chance of rare items, mastery tokens, mining
+/// gems, bird nests and firemaking products (Melvor: `rollForOffItem`).
+double offItemMultiplier(ModifierAccessors modifiers) =>
+    1.0 + modifiers.offItemChance / 100.0;
+
+/// The chance (0 to 1) a completion of [action] gives [drop], a plain drop
+/// that is not the action's primary product: its rate raised by
+/// randomProductChance, and by offItemChance for Woodcutting and Firemaking.
+double randomProductRate(
+  Drop drop,
+  SkillAction action,
+  ModifierAccessors modifiers,
+) {
+  final bonus = modifiers.randomProductChance(
+    itemId: drop.itemId,
+    skillId: action.skill.id,
+  );
+  var rate = drop.rate + bonus / 100.0;
+  if (action.skill == Skill.woodcutting || action.skill == Skill.firemaking) {
+    rate *= offItemMultiplier(modifiers);
+  }
+  return rate.clamp(0.0, 1.0);
+}
+
+/// The chance (0 to 1) a fishing completion of [action] gives a special
+/// item, raised by the fishing special chance modifiers.
+double fishingSpecialRate(
+  FishingSpecialDrop drop,
+  SkillAction action,
+  ModifierAccessors modifiers,
+) {
+  final bonus =
+      modifiers.fishingSpecialChance +
+      modifiers.fishingAdditionalSpecialItemChance +
+      modifiers.bonusFishingSpecialChance(actionId: action.id.localId);
+  return (drop.rate + bonus / 100.0).clamp(0.0, 1.0);
+}
+
 /// Rolls all drops for an action and adds them to inventory.
 /// Applies skillItemDoublingChance from modifiers to double items.
 /// For Drop items, applies randomProductChance modifier bonus based on
@@ -803,14 +857,11 @@ bool rollAndCollectDrops(
   final registries = builder.registries;
   var allItemsAdded = true;
 
-  var baseDoublingChance =
-      action.doublingChance(modifiers) + bonusDoublingPercent / 100;
-
-  // halveWoodcuttingDoubleChance: halves doubling for woodcutting.
-  if (action.skill == Skill.woodcutting &&
-      modifiers.halveWoodcuttingDoubleChance > 0) {
-    baseDoublingChance /= 2.0;
-  }
+  final doublingChance = itemDoublingChance(
+    action,
+    modifiers,
+    bonusDoublingPercent: bonusDoublingPercent,
+  );
 
   // Compute flat bonus to primary product quantity from mastery/modifiers.
   final flatProductBonus = modifiers
@@ -826,11 +877,7 @@ bool rollAndCollectDrops(
   final primaryQuantity = PrimaryQuantityModifiers(modifiers, action);
   var totalPrimary = 0;
 
-  // offItemChance scales the chance of rare items, mastery tokens, mining
-  // gems, bird nests and firemaking products (Melvor: `rollForOffItem`).
-  final offItemMultiplier = 1.0 + modifiers.offItemChance / 100.0;
-  final randomProductsAreOffItems =
-      action.skill == Skill.woodcutting || action.skill == Skill.firemaking;
+  final offItem = offItemMultiplier(modifiers);
 
   for (final drop in registries.drops.allDropsForAction(action, selection)) {
     ItemStack? itemStack;
@@ -865,15 +912,7 @@ bool rollAndCollectDrops(
         if (!result.allAdded) allItemsAdded = false;
       }
     } else if (drop is Drop) {
-      // For simple drops, apply randomProductChance modifier
-      // The modifier is scoped by itemId and skillId in Melvor data
-      final modifierBonus = modifiers.randomProductChance(
-        itemId: drop.itemId,
-        skillId: action.skill.id,
-      );
-      var baseRate = drop.rate + modifierBonus / 100.0;
-      if (randomProductsAreOffItems) baseRate *= offItemMultiplier;
-      final effectiveRate = baseRate.clamp(0.0, 1.0);
+      final effectiveRate = randomProductRate(drop, action, modifiers);
 
       // Only roll if rate < 1.0 to preserve random sequence for other drops
       if (effectiveRate >= 1.0 || random.nextDouble() < effectiveRate) {
@@ -918,7 +957,7 @@ bool rollAndCollectDrops(
         skillLevel: skillLevel,
         totalMastery: totalMastery,
         hasRequiredItem: hasRequiredItem,
-        chanceMultiplier: offItemMultiplier,
+        chanceMultiplier: offItem,
         useAltItem: modifiers.allowSignetDrops > 0,
       );
     } else if (drop is FishingJunkDrop) {
@@ -928,13 +967,7 @@ bool rollAndCollectDrops(
         itemStack = drop.roll(registries.items, random);
       }
     } else if (drop is FishingSpecialDrop) {
-      // Apply fishing special chance modifiers to the base rate.
-      final specialBonus =
-          modifiers.fishingSpecialChance +
-          modifiers.fishingAdditionalSpecialItemChance +
-          modifiers.bonusFishingSpecialChance(actionId: action.id.localId);
-      final effectiveRate = (drop.rate + specialBonus / 100.0).clamp(0.0, 1.0);
-      if (random.nextDouble() < effectiveRate) {
+      if (random.nextDouble() < fishingSpecialRate(drop, action, modifiers)) {
         itemStack = drop.child.roll(registries.items, random);
       }
     } else if (drop is MiningGemDrop) {
@@ -942,7 +975,7 @@ bool rollAndCollectDrops(
       final bonus = drop.usesGemChanceModifier
           ? modifiers.miningGemChance / 100.0
           : 0;
-      final gemRate = (drop.rate + bonus) * offItemMultiplier;
+      final gemRate = (drop.rate + bonus) * offItem;
       if (random.nextDouble() < gemRate) {
         itemStack = drop.child.roll(registries.items, random);
       }
@@ -980,7 +1013,6 @@ bool rollAndCollectDrops(
         }
       }
 
-      final doublingChance = baseDoublingChance.clamp(0.0, 1.0);
       if (doublingChance > 0 && random.nextDouble() < doublingChance) {
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
       }
@@ -1341,26 +1373,31 @@ void _rollMarksForSkill(
   }
 }
 
-/// Rolls the skill preservation chance to determine if inputs are preserved.
-/// Returns true if inputs should be preserved (not consumed).
-/// In Melvor, preservation chance is capped at 80% by default, modified by
+/// The chance (0 to 1) a completion of [action] keeps its inputs. In
+/// Melvor, preservation chance is capped at 80% by default, modified by
 /// skillPreservationCap.
-bool _rollPreservation(
-  SkillAction action,
-  ModifierAccessors modifiers,
-  Random random,
-) {
+double preservationChance(SkillAction action, ModifierAccessors modifiers) {
   // Alt. Magic never preserves its items (AltMagic.getPreservationChance).
-  if (action is AltMagicAction) return false;
+  if (action is AltMagicAction) return 0;
   final chance = modifiers.skillPreservationChance(
     skillId: action.skill.id,
     actionId: action.id.localId,
     categoryId: action.categoryId,
   );
-  if (chance <= 0) return false;
+  if (chance <= 0) return 0;
   final cap = 80 + modifiers.skillPreservationCap(skillId: action.skill.id);
-  final effective = chance.clamp(0, cap).toDouble() / 100.0;
-  return random.nextDouble() < effective;
+  return chance.clamp(0, cap).toDouble() / 100.0;
+}
+
+/// Rolls the skill preservation chance to determine if inputs are preserved.
+/// Returns true if inputs should be preserved (not consumed).
+bool _rollPreservation(
+  SkillAction action,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final chance = preservationChance(action, modifiers);
+  return chance > 0 && random.nextDouble() < chance;
 }
 
 /// Completes a skill action, consuming inputs, adding outputs, and awarding XP.

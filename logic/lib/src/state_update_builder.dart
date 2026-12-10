@@ -1504,6 +1504,24 @@ class StateUpdateBuilder {
       updateMin(_state.stunned.ticksRemaining);
     }
 
+    updateMin(ticksUntilNextBackgroundEvent());
+    return minTicks;
+  }
+
+  /// Ticks until the next timer outside the foreground action fires: HP
+  /// regen, mining rocks, farming plots, Township, passive cooking. Null if
+  /// none is running. A batch of completions ends here, since these can
+  /// change the action's rates (logic/doc/batching.md).
+  Tick? ticksUntilNextBackgroundEvent() {
+    Tick? minTicks;
+
+    void updateMin(Tick? ticks) {
+      if (ticks == null || ticks <= 0) return;
+      if (minTicks == null || ticks < minTicks!) {
+        minTicks = ticks;
+      }
+    }
+
     // 3. Player HP regen
     if (_state.isRegeneratingHp) {
       updateMin(_state.health.hpRegenTicksRemaining);
