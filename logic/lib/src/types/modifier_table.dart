@@ -201,11 +201,9 @@ class ModifierTable {
   }) {
     final nodes = [
       for (final unlocked in skillTrees.all)
-        if (registries.skillTrees
-                .tree(unlocked.skill, unlocked.treeId)
-                ?.node(unlocked.nodeId)
-            case final node?)
-          node,
+        ?registries.skillTrees
+            .tree(unlocked.skill, unlocked.treeId)
+            ?.node(unlocked.nodeId),
     ];
     return ModifierTable.fromSources(
       registries,
