@@ -2870,7 +2870,11 @@ class GlobalState {
   }
 
   /// Returns the mastery XP earned for one completed [action].
-  int masteryXpPerAction(Masterable action) {
+  ///
+  /// With [modifiers] (the action's own) the mastery XP bonuses apply
+  /// ([masteryXpBonusPercent]); without, this is the base amount, which is
+  /// all the solver's rate estimates need.
+  int masteryXpPerAction(Masterable action, {ModifierAccessors? modifiers}) {
     final realm = action.placement.realm;
     return calculateMasteryXpPerAction(
       registries: registries,
@@ -2881,8 +2885,42 @@ class GlobalState {
         realm: realm,
       ),
       itemMasteryLevel: actionState(action.id).masteryLevel,
-      bonus: 0,
+      bonus: modifiers == null
+          ? 0
+          : masteryXpBonusPercent(action, modifiers) / 100,
     );
+  }
+
+  /// The percentage [modifiers] add to the mastery XP of [action]: the
+  /// `masteryXP` modifier, plus each constellation's mastery modifier for the
+  /// skill, once per fully upgraded modifier of that constellation
+  /// (`Skill.getMasteryXPModifier`).
+  double masteryXpBonusPercent(Masterable action, ModifierAccessors modifiers) {
+    final skillId = action.skill.id;
+    var percent = modifiers
+        .actionModifier(
+          'masteryXP',
+          skillId: skillId,
+          actionId: action.id.localId,
+          categoryId: action.categoryId,
+        )
+        .toDouble();
+    for (final constellation in registries.astrology.actions) {
+      final modifier = constellation.masteryXpModifier;
+      if (modifier == null) continue;
+      final maxed = astrology
+          .stateFor(constellation.id.localId)
+          .maxedCount(constellation);
+      if (maxed == 0) continue;
+      final value = modifiers.actionModifier(
+        modifier,
+        skillId: skillId,
+        actionId: null,
+        categoryId: null,
+      );
+      if (value > 0) percent += value * maxed;
+    }
+    return percent;
   }
 
   /// Returns the sum of mastery levels over [realm]'s actions in a skill.
