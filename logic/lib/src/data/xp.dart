@@ -370,6 +370,8 @@ double calculateMasteryXpPerAction({
   double multiplier = 1, // e.g. 1.1 for +10%
   double? actionTime,
 }) {
+  // A noMastery recipe earns none (`Cooking.addMasteryXPReward`).
+  if (!action.hasMastery) return 0;
   // Every term is over the action's own realm (`Skill.
   // getBaseMasteryXPToAddForAction`).
   final masteryActions = registries.masteryActionsForSkill(

@@ -29,8 +29,8 @@
   {"id": "herblore_unholy_potion_stirrer", "skill": "Herblore", "action": "melvorAoD:Unholy_Potion", "masteryLevel": 99, "poolPercent": 95, "equipment": {"Weapon": "melvorTotH:Potion_Stirrer"}},
   {"id": "runecrafting_air_rune_gunter", "skill": "Runecrafting", "action": "melvorF:Air_Rune", "masteryLevel": 30, "pets": ["melvorF:Gunter"], "equipment": {"Cape": "melvorF:Runecrafting_Skillcape"}},
   {"id": "runecrafting_poison_rune_pool_95", "skill": "Runecrafting", "action": "melvorTotH:Poison_Rune", "masteryLevel": 99, "poolPercent": 95},
-  {"id": "cooking_shrimp_cape_cris", "skip": "#1088", "skill": "Cooking", "action": "melvorD:Shrimp", "masteryLevel": 50, "equipment": {"Cape": "melvorD:Cooking_Skillcape"}, "pets": ["melvorD:Cris"], "potion": "melvorF:Generous_Cook_Potion_II"},
-  {"id": "cooking_lava_fish_pool_95", "skip": "#1088", "skill": "Cooking", "action": "melvorTotH:Lava_Fish", "masteryLevel": 99, "poolPercent": 95},
+  {"id": "cooking_shrimp_cape_cris", "skill": "Cooking", "action": "melvorD:Shrimp", "masteryLevel": 50, "equipment": {"Cape": "melvorD:Cooking_Skillcape"}, "pets": ["melvorD:Cris"], "potion": "melvorF:Generous_Cook_Potion_II"},
+  {"id": "cooking_lava_fish_pool_95", "skill": "Cooking", "action": "melvorTotH:Lava_Fish", "masteryLevel": 99, "poolPercent": 95},
   {"id": "smithing_steel_bar_skills_ring_pets", "skill": "Smithing", "action": "melvorD:Steel_Bar", "masteryLevel": 55, "equipment": {"Ring": "melvorD:Ancient_Ring_Of_Skills"}, "pets": ["melvorD:Pyro", "melvorD:Ty"]},
   {"id": "thieving_chef_golden_wreath", "skill": "Thieving", "action": "melvorF:CHEF", "masteryLevel": 15, "equipment": {"Helmet": "melvorAoD:Golden_Wreath"}},
   {"id": "fletching_bronze_arrows_cape", "skill": "Fletching", "action": "melvorF:Bronze_Arrows", "masteryLevel": 20, "equipment": {"Cape": "melvorF:Fletching_Skillcape"}}
