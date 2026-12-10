@@ -9,6 +9,8 @@
 // `unholyMultiplier` (the Unholy Mark's stacks on the monster),
 // `onSlayerTask`, and summoning tablets in `Summon1`/`Summon2` (their
 // synergy unlocked); `skip` names the issue for a mismatch not fixed yet.
+// A setup with `rollHits` also runs our fight loop until that many hits
+// land and compares the hit rate and damage per hit with Melvor's rolls.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -48,6 +50,19 @@ List<Map<String, dynamic>> _readJson(String name) =>
 
 /// The fight [setup] describes, just after the monster spawned.
 CombatRound _round(Map<String, dynamic> setup) {
+  final state = _fightState(setup);
+  final progress = (state.activeActivity! as CombatActivity).progress;
+  return CombatRound(
+    StateUpdateBuilder(state),
+    _registries.combat.monsterById(MelvorId(setup['monster'] as String)),
+    progress.effects,
+    monsterHp: progress.monsterHp,
+    random: Random(0),
+  );
+}
+
+/// The player [setup] describes, fighting its monster as it spawns.
+GlobalState _fightState(Map<String, dynamic> setup) {
   final registries = _registries;
   final levels = (setup['levels'] as Map<String, dynamic>).cast<String, int>();
   var equipment = const Equipment.empty();
@@ -148,7 +163,7 @@ CombatRound _round(Map<String, dynamic> setup) {
     state = state.selectPotion(Skill.combat.id, MelvorId(potion));
   }
   final maxHp = state.enemyMaxHitpoints(monster);
-  state = state.copyWith(
+  return state.copyWith(
     activeActivity: CombatActivity(
       context: MonsterCombatContext(monsterId: monster.id.localId),
       progress: CombatProgressState(
@@ -161,13 +176,49 @@ CombatRound _round(Map<String, dynamic> setup) {
       totalTicks: 24,
     ),
   );
-  return CombatRound(
-    StateUpdateBuilder(state),
-    monster,
-    effects,
-    monsterHp: maxHp,
-    random: Random(0),
-  );
+}
+
+/// [state] with its combat skills capped at their levels, so a long fight
+/// keeps the stats it starts with.
+GlobalState _levelsCapped(GlobalState state) => state.copyWith(
+  skillStates: {
+    ...state.skillStates,
+    for (final skill in _skills.values)
+      skill: state
+          .skillState(skill)
+          .withCaps(
+            levelCap: state.skillState(skill).skillLevel,
+            abyssalLevelCap: state.skillState(skill).abyssalLevelCap,
+          ),
+  },
+);
+
+/// The player's attacks in the fight [setup] describes, run through our
+/// fight loop (consumeTicks) with seeded randoms until at least [hits] land:
+/// how many attacks there were, how many hit, the damage the hits did
+/// (capped by the monster's hit points, Character.clampDamageValue) and how
+/// many monsters died. A fight the player dies in is started again with the
+/// next seed.
+({int attacks, int hits, int damage, int kills}) _playerHits(
+  Map<String, dynamic> setup,
+  int hits,
+) {
+  var attacks = 0;
+  var landed = 0;
+  var damage = 0;
+  var kills = 0;
+  final monsterId = MelvorId(setup['monster'] as String);
+  for (var seed = 1; landed < hits; seed++) {
+    final builder = StateUpdateBuilder(_levelsCapped(_fightState(setup)));
+    consumeTicks(builder, 100000, random: Random(seed));
+    final stats = builder.build().statistics;
+    final hit = stats.generalStat(GeneralStat.attacksHit);
+    attacks += hit + stats.generalStat(GeneralStat.attacksMissed);
+    landed += hit;
+    damage += stats.generalStat(GeneralStat.damageDealt);
+    kills += stats.monsterKillCount(monsterId);
+  }
+  return (attacks: attacks, hits: landed, damage: damage, kills: kills);
 }
 
 /// Our stats for [round], in the shape of expected.json.
@@ -293,11 +344,49 @@ void main() {
     test(
       id,
       () {
-        final want = Map<String, dynamic>.of(expected[id]!)..remove('id');
+        final want = Map<String, dynamic>.of(expected[id]!)
+          ..remove('id')
+          ..remove('playerHits');
         expect(_mismatches(_actual(_round(setup)), want), isEmpty);
       },
       // A setup that finds a bug not fixed yet names its issue.
       skip: setup['skip'] as String?,
     );
+
+    // A setup with `rollHits` also fights until that many hits land, and
+    // its hit rate and mean damage per hit must be Melvor's within four
+    // standard errors: Melvor's hit chance, and the mean and spread of the
+    // damage Melvor's own rolls give the normal attack (sampled by
+    // tool/combat_crosscheck.mjs). A killing hit only counts the monster's
+    // remaining hit points, so our mean may fall short of Melvor's by up to
+    // a max hit per kill, spread over the hits.
+    final rollHits = setup['rollHits'] as int?;
+    if (rollHits == null) continue;
+    test('$id: hit rate and damage per hit', () {
+      final want = expected[id]!;
+      final hits = want['playerHits'] as Map<String, dynamic>;
+      final got = _playerHits(setup, rollHits);
+
+      final p =
+          ((want['player'] as Map<String, dynamic>)['hitChance'] as num) / 100;
+      final hitRate = got.hits / got.attacks;
+      expect(
+        (hitRate - p).abs(),
+        lessThanOrEqualTo(4 * sqrt(p * (1 - p) / got.attacks)),
+        reason: 'hit rate: ours $hitRate, Melvor $p',
+      );
+
+      final mean = hits['meanDamage'] as num;
+      final sd = hits['sdDamage'] as num;
+      final ourMean = got.damage / got.hits;
+      final error = 4 * sd / sqrt(got.hits);
+      final maxHit = (want['player'] as Map<String, dynamic>)['maxHit'] as num;
+      final overkill = got.kills * maxHit / got.hits;
+      expect(
+        ourMean,
+        inInclusiveRange(mean - error - overkill, mean + error),
+        reason: 'mean damage per hit: ours $ourMean, Melvor $mean',
+      );
+    }, skip: setup['skip'] as String?);
   }
 }

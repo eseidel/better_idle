@@ -59,6 +59,10 @@
       "maxHitpoints": 80,
       "hitChance": 15.535828,
       "resistance": 0
+    },
+    "playerHits": {
+      "meanDamage": 20.48521,
+      "sdDamage": 11.541621
     }
   },
   {
@@ -90,6 +94,10 @@
       "maxHitpoints": 100,
       "hitChance": 4.997211,
       "resistance": 0
+    },
+    "playerHits": {
+      "meanDamage": 45.1734,
+      "sdDamage": 26.027814
     }
   },
   {
@@ -152,6 +160,10 @@
       "maxHitpoints": 200,
       "hitChance": 10.333205,
       "resistance": 0
+    },
+    "playerHits": {
+      "meanDamage": 196.850425,
+      "sdDamage": 113.425676
     }
   },
   {
