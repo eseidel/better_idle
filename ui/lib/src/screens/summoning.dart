@@ -7,6 +7,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/shard_purchase_dialog.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -28,7 +29,11 @@ class _SummoningPageState extends State<SummoningPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = createRememberedTabController(
+      vsync: this,
+      length: 2,
+      preferenceKey: 'summoningTab',
+    );
   }
 
   @override

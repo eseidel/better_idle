@@ -35,8 +35,28 @@ class UiPreferences {
   }
 
   /// Saves [value] under [key].
-  void setEnum(String key, Enum value) {
-    _values[key] = value.name;
+  void setEnum(String key, Enum value) => _set(key, value.name);
+
+  /// Returns the flag saved under [key], or null if none is saved.
+  bool? getBool(String key) {
+    final value = _values[key];
+    return value is bool ? value : null;
+  }
+
+  /// Saves [value] under [key].
+  void setBool(String key, {required bool value}) => _set(key, value);
+
+  /// Returns the number saved under [key], or null if none is saved.
+  int? getInt(String key) {
+    final value = _values[key];
+    return value is int ? value : null;
+  }
+
+  /// Saves [value] under [key].
+  void setInt(String key, int value) => _set(key, value);
+
+  void _set(String key, Object value) {
+    _values[key] = value;
     unawaited(_save());
   }
 

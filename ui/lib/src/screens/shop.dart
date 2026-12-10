@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
@@ -19,7 +20,11 @@ class ShopPage extends StatefulWidget {
 
 class _ShopPageState extends State<ShopPage> {
   final Set<String> _collapsedCategories = {};
-  bool _showAffordableOnly = false;
+
+  /// [UiPreferences] key the affordable-only filter is remembered under.
+  static const _affordableOnlyKey = 'shopAffordableOnly';
+
+  bool _showAffordableOnly = uiPreferences.getBool(_affordableOnlyKey) ?? false;
 
   bool _canPurchase(ShopViewModel viewModel, ShopPurchase purchase) {
     return viewModel._state.resolveShopCost(purchase).canPurchase;
@@ -38,6 +43,10 @@ class _ShopPageState extends State<ShopPage> {
           onPressed: () {
             setState(() {
               _showAffordableOnly = !_showAffordableOnly;
+              uiPreferences.setBool(
+                _affordableOnlyKey,
+                value: _showAffordableOnly,
+              );
             });
           },
         ),

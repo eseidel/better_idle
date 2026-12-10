@@ -32,6 +32,24 @@ void main() {
     expect(restored.getEnum('sort', _Sort.values), _Sort.second);
   });
 
+  test('remembers flags and numbers', () async {
+    final persist = _FakePersist();
+    UiPreferences(persist: persist)
+      ..setBool('affordable', value: true)
+      ..setInt('tab', 2);
+    await pumpEventQueue();
+
+    final restored = UiPreferences(persist: persist);
+    expect(restored.getBool('affordable'), isNull);
+    expect(restored.getInt('tab'), isNull);
+    await restored.load();
+    expect(restored.getBool('affordable'), isTrue);
+    expect(restored.getInt('tab'), 2);
+    // A value of another type under the key reads as unset.
+    expect(restored.getInt('affordable'), isNull);
+    expect(restored.getBool('tab'), isNull);
+  });
+
   test('ignores saved names that are no longer enum values', () async {
     final persist = _FakePersist()..saved = {'sort': 'removed'};
     final preferences = UiPreferences(persist: persist);

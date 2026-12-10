@@ -52,6 +52,31 @@ Inspired by Melvor Idle, built with Flutter for mobile. Two packages:
 - **MelvorId** - strongly-typed IDs (e.g., `melvorD:Oak_Tree`), data cached in `.cache/assets/`
 - **Solver** (logic/lib/src/solver/) - A* path-finding for automated goal-seeking
 
+## Remembering UI state
+
+Players' choices must survive leaving a screen and restarting the app. Never
+keep one in a widget's `State` field. Pick the home by what the choice is:
+
+- **Tied to the save** (selected recipe or action, bank tab, equipped spell,
+  potion): `GlobalState`. Skill screens use `GlobalState.selectedSkillActions`
+  through `SetSelectedSkillAction` and `resolveSelectedAction`
+  (`ui/lib/src/widgets/selected_action.dart`).
+- **Presentation only** (filters, sort modes, quantities, open tab):
+  `UiPreferences` (`ui/lib/src/services/ui_preferences.dart`), a device-wide
+  store outside the save slots. Read the saved value when the `State` is
+  created (`uiPreferences.getEnum` / `getBool` / `getInt`, with a default) and
+  write it in the change handler. Give each key a `static const preferenceKey`
+  next to its enum. Tabs: `createRememberedTabController`
+  (`ui/lib/src/widgets/remembered_tab_controller.dart`); never
+  `DefaultTabController` for a screen's main tabs.
+- Do not add UI choices to `GlobalState` or invent another store; the solver
+  clones `GlobalState`, and a second mechanism is one more place to forget.
+
+Every remembered choice gets a harness test: change it, `t.goTo` another
+route and back, assert it is still set (see `remembered_view_test.dart`,
+`remembered_selection_test.dart`). Not yet remembered: scroll position and
+collapsed categories (#413).
+
 ## Testing
 
 - `GlobalState.test()` factory for test fixtures with custom registries
