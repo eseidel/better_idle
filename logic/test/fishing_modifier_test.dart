@@ -23,65 +23,248 @@ void main() {
     );
   });
 
-  group('cannotFishJunk modifier', () {
-    test('junk drops normally when cannotFishJunk is 0', () {
-      final state = GlobalState.test(testRegistries);
-      final builder = StateUpdateBuilder(state);
-      final modifiers = StubModifierProvider();
+  // Fishing.getAreaChances: bonusFishingSpecialChance takes from junk, then
+  // fish (FishingAreaChances.addBonusSpecialChance); fishingSpecialChance
+  // moves fish to special (shiftFishToSpecial); cannotFishJunk moves all
+  // junk to fish (shiftJunkToFish).
+  group('FishingCatchChances.withModifiers', () {
+    const trench = FishingCatchChances(fish: 0.7, junk: 0.28, special: 0.02);
 
-      // Run many iterations to ensure junk has a chance to drop.
-      var junkDropped = false;
-      for (var i = 0; i < 200; i++) {
-        final random = Random(i);
-        rollAndCollectDrops(
-          builder,
-          actionWithJunkAndSpecial,
-          modifiers,
-          random,
-          const NoSelectedRecipe(),
-        );
-      }
+    void expectChances(
+      FishingCatchChances actual, {
+      required double fish,
+      required double junk,
+      required double special,
+    }) {
+      expect(actual.fish, closeTo(fish, 1e-9), reason: 'fish');
+      expect(actual.junk, closeTo(junk, 1e-9), reason: 'junk');
+      expect(actual.special, closeTo(special, 1e-9), reason: 'special');
+    }
 
-      // Check if any junk item was added to inventory.
-      // Junk items are from the fishing junk table.
-      final junkTable = testDrops.fishingJunk!;
-      for (final entry in junkTable.entries) {
-        if (builder.state.inventory.countById(entry.itemID) > 0) {
-          junkDropped = true;
-          break;
-        }
-      }
-      expect(junkDropped, isTrue, reason: 'Junk should drop without modifier');
+    test('the area chances are the base', () {
+      final area = testRegistries.fishing.areas.firstWhere(
+        (a) => a.name == 'Trench of Despair',
+      );
+      expect(FishingCatchChances.ofArea(area), trench);
+      expect(
+        trench.withModifiers(bonusSpecial: 0, fishToSpecial: 0, noJunk: false),
+        trench,
+      );
     });
 
-    test('junk is suppressed when cannotFishJunk is active', () {
-      final state = GlobalState.test(testRegistries);
-      final builder = StateUpdateBuilder(state);
-      // cannotFishJunk > 0 means junk is suppressed.
-      final modifiers = StubModifierProvider({'cannotFishJunk': 1});
+    test('bonusFishingSpecialChance takes from junk first, then fish', () {
+      expectChances(
+        trench.withModifiers(bonusSpecial: 10, fishToSpecial: 0, noJunk: false),
+        fish: 0.7,
+        junk: 0.18,
+        special: 0.12,
+      );
+      expectChances(
+        trench.withModifiers(bonusSpecial: 40, fishToSpecial: 0, noJunk: false),
+        fish: 0.58,
+        junk: 0,
+        special: 0.42,
+      );
+      // Never past all of it.
+      expectChances(
+        trench.withModifiers(
+          bonusSpecial: 200,
+          fishToSpecial: 0,
+          noJunk: false,
+        ),
+        fish: 0,
+        junk: 0,
+        special: 1,
+      );
+    });
 
-      for (var i = 0; i < 200; i++) {
-        final random = Random(i);
+    test('fishingSpecialChance moves fish to special', () {
+      expectChances(
+        trench.withModifiers(bonusSpecial: 0, fishToSpecial: 5, noJunk: false),
+        fish: 0.65,
+        junk: 0.28,
+        special: 0.07,
+      );
+    });
+
+    test('cannotFishJunk turns all junk into fish', () {
+      expectChances(
+        trench.withModifiers(bonusSpecial: 0, fishToSpecial: 0, noJunk: true),
+        fish: 0.98,
+        junk: 0,
+        special: 0.02,
+      );
+    });
+
+    test('the chances always sum to 1', () {
+      final modified = trench.withModifiers(
+        bonusSpecial: 15,
+        fishToSpecial: 3,
+        noJunk: true,
+      );
+      expect(
+        modified.fish + modified.junk + modified.special,
+        closeTo(1, 1e-9),
+      );
+    });
+  });
+
+  // Fishing.actionRewards rolls the catch once (rollForRewardType): a catch
+  // is the fish, a junk item or a special item, never more than one.
+  group('one exclusive catch', () {
+    Set<MelvorId> idsOf(DropTable table) =>
+        table.entries.map((e) => e.itemID).toSet();
+
+    const runs = 2000;
+
+    /// Counts of fish, junk and special catches over [runs] completions.
+    ({int fish, int junk, int special}) catches(
+      FishingAction action,
+      Map<String, num> modifiers,
+    ) {
+      final junkIds = idsOf(testDrops.fishingJunk!);
+      final specialIds = idsOf(testDrops.fishingSpecial!);
+      var fish = 0;
+      var junk = 0;
+      var special = 0;
+      for (var i = 0; i < runs; i++) {
+        final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
         rollAndCollectDrops(
           builder,
-          actionWithJunkAndSpecial,
-          modifiers,
-          random,
+          action,
+          StubModifierProvider(modifiers),
+          Random(i),
           const NoSelectedRecipe(),
         );
+        final inventory = builder.state.inventory;
+        final gotFish = inventory.countById(action.productId) > 0;
+        final gotJunk = junkIds.any((id) => inventory.countById(id) > 0);
+        final gotSpecial = specialIds.any((id) => inventory.countById(id) > 0);
+        expect(
+          [gotFish, gotJunk, gotSpecial].where((got) => got),
+          hasLength(1),
+          reason: 'seed $i: exactly one catch',
+        );
+        if (gotFish) fish++;
+        if (gotJunk) junk++;
+        if (gotSpecial) special++;
+      }
+      return (fish: fish, junk: junk, special: special);
+    }
+
+    test('catches follow the area chances', () {
+      // Trench of Despair: 70% fish, 28% junk, 2% special.
+      final result = catches(actionWithJunkAndSpecial, const {});
+      expect(result.fish / runs, closeTo(0.70, 0.04));
+      expect(result.junk / runs, closeTo(0.28, 0.04));
+      expect(result.special / runs, closeTo(0.02, 0.01));
+    });
+
+    test('cannotFishJunk catches fish instead of junk', () {
+      final result = catches(actionWithJunkAndSpecial, const {
+        'cannotFishJunk': 1,
+      });
+      expect(result.junk, 0);
+      expect(result.fish / runs, closeTo(0.98, 0.02));
+    });
+
+    test('fishingSpecialChance turns fish into specials', () {
+      final result = catches(actionWithJunkAndSpecial, const {
+        'fishingSpecialChance': 20,
+      });
+      expect(result.fish / runs, closeTo(0.50, 0.04));
+      expect(result.junk / runs, closeTo(0.28, 0.04));
+      expect(result.special / runs, closeTo(0.22, 0.04));
+    });
+
+    test('bonusFishingSpecialChance turns junk into specials', () {
+      final result = catches(actionWithJunkAndSpecial, const {
+        'bonusFishingSpecialChance': 20,
+      });
+      expect(result.fish / runs, closeTo(0.70, 0.04));
+      expect(result.junk / runs, closeTo(0.08, 0.03));
+      expect(result.special / runs, closeTo(0.22, 0.04));
+    });
+  });
+
+  // Fishing.actionRewards: fishingAdditionalSpecialItemChance gives one
+  // more special item with a special catch; it does not raise the chance of
+  // a special catch.
+  group('fishingAdditionalSpecialItemChance', () {
+    int specialItems(Map<String, num> modifiers, int seed) {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      rollAndCollectDrops(
+        builder,
+        actionWithJunkAndSpecial,
+        StubModifierProvider(modifiers),
+        Random(seed),
+        const NoSelectedRecipe(),
+        fishingCatch: FishingCatch.special,
+      );
+      final specialIds = testDrops.fishingSpecial!.entries
+          .map((e) => e.itemID)
+          .toSet();
+      return builder.state.inventory.items
+          .where((stack) => specialIds.contains(stack.item.id))
+          .fold(0, (sum, stack) => sum + stack.count);
+    }
+
+    test('a special catch brings one more special item', () {
+      for (var seed = 0; seed < 20; seed++) {
+        final without = specialItems(const {}, seed);
+        final withExtra = specialItems(const {
+          'fishingAdditionalSpecialItemChance': 100,
+        }, seed);
+        expect(withExtra, without + 1, reason: 'seed $seed');
+      }
+    });
+
+    test('does not change what is caught', () {
+      expect(
+        fishingCatchChances(
+          actionWithJunkAndSpecial,
+          StubModifierProvider({'fishingAdditionalSpecialItemChance': 100}),
+        ),
+        FishingCatchChances.ofArea(actionWithJunkAndSpecial.area),
+      );
+    });
+  });
+
+  // Fishing.actionRewards: a junk catch gives 1 XP and no Strength XP
+  // (`rewards.addXP(this, 1, fish)`); fish and special catches give the
+  // fish's full XP.
+  group('catch XP', () {
+    test('a junk catch is worth 1 XP and full mastery XP', () {
+      const full = XpPerAction(xp: 40, masteryXp: 3.5, masteryPoolXp: 0.9);
+      final junk = junkCatchXp(full, StubModifierProvider());
+      expect(junk.xp, 1);
+      expect(junk.masteryXp, 3.5);
+      expect(junk.masteryPoolXp, 0.9);
+      expect(junk.abyssalXp, 0);
+    });
+
+    test('a junk catch gives no Strength XP; a fish gives both', () {
+      final barbarian = testRegistries.fishing.actions.firstWhere(
+        (a) => a.strengthXP > 0 && a.area.junkChance > 0,
+      );
+      // The state after the first seed's completion that catches [wanted].
+      GlobalState after({required bool fish}) {
+        for (var seed = 0; seed < 500; seed++) {
+          final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+          completeAction(builder, barbarian, random: Random(seed));
+          final gotFish =
+              builder.state.inventory.countById(barbarian.productId) > 0;
+          if (gotFish == fish) return builder.build();
+        }
+        throw StateError('no catch with fish: $fish');
       }
 
-      // No junk items should have been added.
-      final junkTable = testDrops.fishingJunk!;
-      for (final entry in junkTable.entries) {
-        expect(
-          builder.state.inventory.countById(entry.itemID),
-          equals(0),
-          reason:
-              'Junk item ${entry.itemID} should not drop with '
-              'cannotFishJunk active',
-        );
-      }
+      final junk = after(fish: false);
+      expect(junk.skillState(Skill.fishing).xp, 1);
+      expect(junk.skillState(Skill.strength).xp, 0);
+      final fish = after(fish: true);
+      expect(fish.skillState(Skill.fishing).xp, barbarian.xp);
+      expect(fish.skillState(Skill.strength).xp, barbarian.strengthXP);
     });
   });
 
@@ -113,149 +296,6 @@ void main() {
       final withSynergy = gemsPerCatch(const {'summoningSynergy_4_5': 100});
       expect(without.toSet(), {0, 1});
       expect(withSynergy.toSet(), {0, 2});
-    });
-  });
-
-  group('fishingSpecialChance modifier', () {
-    test('special items drop more often with fishingSpecialChance bonus', () {
-      // Run with and without modifier, compare special item counts.
-      var specialCountWithout = 0;
-      var specialCountWith = 0;
-      final specialTable = testDrops.fishingSpecial!;
-      final specialIds = specialTable.entries.map((e) => e.itemID).toSet();
-
-      for (var i = 0; i < 500; i++) {
-        // Without modifier
-        final state1 = GlobalState.test(testRegistries);
-        final builder1 = StateUpdateBuilder(state1);
-        final random1 = Random(i);
-        rollAndCollectDrops(
-          builder1,
-          actionWithJunkAndSpecial,
-          StubModifierProvider(),
-          random1,
-          const NoSelectedRecipe(),
-        );
-        for (final id in specialIds) {
-          specialCountWithout += builder1.state.inventory.countById(id);
-        }
-
-        // With 100% bonus to fishingSpecialChance
-        final state2 = GlobalState.test(testRegistries);
-        final builder2 = StateUpdateBuilder(state2);
-        final random2 = Random(i);
-        rollAndCollectDrops(
-          builder2,
-          actionWithJunkAndSpecial,
-          StubModifierProvider({'fishingSpecialChance': 100}),
-          random2,
-          const NoSelectedRecipe(),
-        );
-        for (final id in specialIds) {
-          specialCountWith += builder2.state.inventory.countById(id);
-        }
-      }
-
-      expect(
-        specialCountWith,
-        greaterThan(specialCountWithout),
-        reason: 'fishingSpecialChance should increase special drops',
-      );
-    });
-  });
-
-  group('bonusFishingSpecialChance modifier', () {
-    test('increases special item drop rate', () {
-      var specialCountWithout = 0;
-      var specialCountWith = 0;
-      final specialTable = testDrops.fishingSpecial!;
-      final specialIds = specialTable.entries.map((e) => e.itemID).toSet();
-
-      for (var i = 0; i < 500; i++) {
-        // Without modifier
-        final state1 = GlobalState.test(testRegistries);
-        final builder1 = StateUpdateBuilder(state1);
-        final random1 = Random(i);
-        rollAndCollectDrops(
-          builder1,
-          actionWithJunkAndSpecial,
-          StubModifierProvider(),
-          random1,
-          const NoSelectedRecipe(),
-        );
-        for (final id in specialIds) {
-          specialCountWithout += builder1.state.inventory.countById(id);
-        }
-
-        // With bonus (action-scoped)
-        final state2 = GlobalState.test(testRegistries);
-        final builder2 = StateUpdateBuilder(state2);
-        final random2 = Random(i);
-        rollAndCollectDrops(
-          builder2,
-          actionWithJunkAndSpecial,
-          StubModifierProvider({'bonusFishingSpecialChance': 100}),
-          random2,
-          const NoSelectedRecipe(),
-        );
-        for (final id in specialIds) {
-          specialCountWith += builder2.state.inventory.countById(id);
-        }
-      }
-
-      expect(
-        specialCountWith,
-        greaterThan(specialCountWithout),
-        reason: 'bonusFishingSpecialChance should increase special drops',
-      );
-    });
-  });
-
-  group('fishingAdditionalSpecialItemChance modifier', () {
-    test('increases special item drop rate', () {
-      var specialCountWithout = 0;
-      var specialCountWith = 0;
-      final specialTable = testDrops.fishingSpecial!;
-      final specialIds = specialTable.entries.map((e) => e.itemID).toSet();
-
-      for (var i = 0; i < 500; i++) {
-        // Without modifier
-        final state1 = GlobalState.test(testRegistries);
-        final builder1 = StateUpdateBuilder(state1);
-        final random1 = Random(i);
-        rollAndCollectDrops(
-          builder1,
-          actionWithJunkAndSpecial,
-          StubModifierProvider(),
-          random1,
-          const NoSelectedRecipe(),
-        );
-        for (final id in specialIds) {
-          specialCountWithout += builder1.state.inventory.countById(id);
-        }
-
-        // With modifier
-        final state2 = GlobalState.test(testRegistries);
-        final builder2 = StateUpdateBuilder(state2);
-        final random2 = Random(i);
-        rollAndCollectDrops(
-          builder2,
-          actionWithJunkAndSpecial,
-          StubModifierProvider({'fishingAdditionalSpecialItemChance': 100}),
-          random2,
-          const NoSelectedRecipe(),
-        );
-        for (final id in specialIds) {
-          specialCountWith += builder2.state.inventory.countById(id);
-        }
-      }
-
-      expect(
-        specialCountWith,
-        greaterThan(specialCountWithout),
-        reason:
-            'fishingAdditionalSpecialItemChance should increase special drops',
-      );
     });
   });
 
@@ -336,27 +376,35 @@ void main() {
     });
   });
 
-  group('FishingJunkDrop and FishingSpecialDrop types', () {
-    test('allDropsForAction returns tagged fishing drop types', () {
+  group('FishingCatchDrop', () {
+    test('allDropsForAction has one catch in place of the fish', () {
       final drops = testDrops.allDropsForAction(
         actionWithJunkAndSpecial,
         const NoSelectedRecipe(),
       );
-
-      final junkDrops = drops.whereType<FishingJunkDrop>().toList();
-      final specialDrops = drops.whereType<FishingSpecialDrop>().toList();
-
-      expect(junkDrops.length, equals(1));
-      expect(specialDrops.length, equals(1));
+      final catchDrop = drops.whereType<FishingCatchDrop>().single;
+      expect(catchDrop.fish.itemId, actionWithJunkAndSpecial.productId);
+      expect(catchDrop.junk, isNotNull);
+      expect(catchDrop.special, isNotNull);
+      expect(
+        drops.whereType<Drop>().where(
+          (d) => d.itemId == actionWithJunkAndSpecial.productId,
+        ),
+        isEmpty,
+      );
     });
 
-    test('area without junk has no FishingJunkDrop', () {
-      final drops = testDrops.allDropsForAction(
-        actionNoJunk,
-        const NoSelectedRecipe(),
+    test('expected items split one catch by the area chances', () {
+      final catchDrop = testDrops
+          .allDropsForAction(actionNoJunk, const NoSelectedRecipe())
+          .whereType<FishingCatchDrop>()
+          .single;
+      final expected = catchDrop.expectedItems;
+      expect(expected[actionNoJunk.productId], actionNoJunk.area.fishChance);
+      expect(
+        expected.values.fold<double>(0, (a, b) => a + b),
+        closeTo(1, 1e-9),
       );
-      final junkDrops = drops.whereType<FishingJunkDrop>().toList();
-      expect(junkDrops, isEmpty);
     });
   });
 

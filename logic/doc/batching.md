@@ -164,7 +164,7 @@ rock (`StateUpdateBuilder.rockRegenApplied`). The active rock's regen timer
 does not end the stretch.
 
 The odds come from the same functions stepping rolls with
-(`itemDoublingChance`, `randomProductRate`, `fishingSpecialRate`,
+(`itemDoublingChance`, `randomProductRate`, `fishingCatchChances`,
 `preservationChance`, `intervalWithModifiers`, `bonusRuneRolls`,
 `namedItemChances`, `flatNamedItems`, `meteoriteChance`, `miningGemRate`,
 `miningBarOdds`, `bonusCoal`, `gemVeinChance` and `gemVeinSizes`; #703).
@@ -191,8 +191,12 @@ What one stretch of n completions draws:
   fish split again into raw and cooked first.
 - Random products, rare drops (signet halves swapped in) and Herblore's
   mastery tier: a binomial each, then a binomial for doubling.
-- Fishing junk and specials: a binomial for the roll, a multinomial over the
-  table, sums of uniform quantities, doubled stacks summed twice.
+- Fishing catches: a multinomial splits n into fish, junk and special
+  catches (one exclusive roll each, `FishingCatchChances`). The fish are the
+  primary product; junk and specials draw a multinomial over their table,
+  sums of uniform quantities, doubled and mastery-doubled stacks summed
+  again, and a binomial for the extra special item. Junk catches get the
+  junk XP (`junkCatchXp`) and no Strength XP.
 - Inputs and currency costs: a binomial for the completions preservation
   does not save.
 - Mastery tokens, arrow shafts, bonus runes and Herblore's random-tier

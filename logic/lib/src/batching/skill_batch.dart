@@ -26,6 +26,7 @@ const zeroOnlyModifiers = {
   'additionalRandomFragmentChance',
   'additionalRandomFiremakingOilChance',
   'fletchingItemToCurrencyChance',
+  'summoningSynergy_4_5',
 };
 
 /// Modifiers a batched completion reads that the batch models.
@@ -174,6 +175,29 @@ class _TableOdds {
 
   /// The item of each entry.
   final List<Item> items;
+}
+
+/// What a fishing completion catches (`FishingCatchDrop`): the fish (the
+/// plan's primary), a junk item or a special item, on one roll.
+class _CatchOdds {
+  _CatchOdds({
+    required this.chances,
+    required this.junk,
+    required this.special,
+    required this.additionalSpecial,
+    required this.strengthXp,
+  });
+
+  final FishingCatchChances chances;
+  final _TableOdds? junk;
+  final _TableOdds? special;
+
+  /// fishingAdditionalSpecialItemChance: the chance a special catch brings
+  /// one more special item.
+  final double additionalSpecial;
+
+  /// The Strength XP of a fish or special catch (Barbarian Fishing).
+  final int strengthXp;
 }
 
 /// A primary product: always given, with the primary quantity modifiers.
@@ -353,6 +377,7 @@ class _BatchPlan {
     required this.primaryDoublingAgain,
     required this.drops,
     required this.tables,
+    required this.fishingCatch,
     required this.inputs,
     required this.currencyCosts,
     required this.preservation,
@@ -401,6 +426,9 @@ class _BatchPlan {
   /// independently.
   final List<_ItemOdds> drops;
   final List<_TableOdds> tables;
+
+  /// What each fishing completion catches, or null for any other skill.
+  final _CatchOdds? fishingCatch;
 
   /// Items and currencies one unpreserved completion spends.
   final Map<Item, int> inputs;
@@ -565,16 +593,19 @@ class _BatchPlan {
     final primaries = <_PrimaryOdds>[];
     final drops = <_ItemOdds>[];
     final tables = <_TableOdds>[];
+    _CatchOdds? fishingCatch;
     final selection = state.actionState(action.id).recipeSelection(action);
     // Rare drops waiting on an item the player has never had.
     final locked = <MelvorId>{};
 
+    _TableOdds tableOf(DropTable table, double chance) => _TableOdds(
+      chance,
+      table.entries,
+      [for (final entry in table.entries) registries.items.byId(entry.itemID)],
+    );
     _TableOdds? table(DropChance drop, double chance) {
       final child = drop.child;
-      if (child is! DropTable) return null;
-      return _TableOdds(chance, child.entries, [
-        for (final entry in child.entries) registries.items.byId(entry.itemID),
-      ]);
+      return child is DropTable ? tableOf(child, chance) : null;
     }
 
     for (final drop in registries.drops.allDropsForAction(action, selection)) {
@@ -642,17 +673,35 @@ class _BatchPlan {
           primaries.add(
             _PrimaryOdds(stack.item, stack.count + flatProductBonus),
           );
-        case FishingJunkDrop():
-          if (modifiers.cannotFishJunk(actionId: action.id.localId) > 0) {
-            continue;
-          }
-          final odds = table(drop, drop.rate);
-          if (odds == null) return _refuse('junk table');
-          tables.add(odds);
-        case FishingSpecialDrop():
-          final odds = table(drop, fishingSpecialRate(drop, action, modifiers));
-          if (odds == null) return _refuse('special table');
-          tables.add(odds);
+        case FishingCatchDrop(:final fish, :final junk, :final special):
+          // A missing special table gives the fish, which the batch does
+          // not model.
+          if (special == null) return _refuse('no special table');
+          final fishingAction = action as FishingAction;
+          final cookedId = registries.cooking.cookedForRaw(fish.itemId);
+          primaries.add(
+            _PrimaryOdds(
+              registries.items.byId(fish.itemId),
+              fish.count + flatProductBonus,
+              cooked: cookedId == null ? null : registries.items.byId(cookedId),
+            ),
+          );
+          final chances = fishingCatchChances(fishingAction, modifiers);
+          if (junk == null && chances.junk > 0) return _refuse('no junk');
+          final strength = fishingAction.strengthXP;
+          final strengthPercent = skillXpModifierPercent(
+            modifiers,
+            Skill.strength,
+          );
+          fishingCatch = _CatchOdds(
+            chances: chances,
+            junk: junk == null ? null : tableOf(junk, chances.junk),
+            special: tableOf(special, chances.special),
+            additionalSpecial: fishingAdditionalSpecialChance(modifiers),
+            strengthXp: strength > 0
+                ? (strength * (1 + strengthPercent / 100)).round()
+                : 0,
+          );
         case MiningGemDrop():
           final odds = table(drop, miningGemRate(drop, modifiers));
           if (odds == null) return _refuse('gem table');
@@ -764,15 +813,13 @@ class _BatchPlan {
         ? (meteoriteRock, (meteoriteOdds / 100).clamp(0.0, 1.0))
         : null;
 
-    // fishingCookedChance cooks any caught fish; the batch cooks only the
-    // primary catch.
-    if (action is FishingAction && modifiers.fishingCookedChance > 0) {
+    // fishingCookedChance cooks the catch; the batch cooks only the fish.
+    if (fishingCatch != null && modifiers.fishingCookedChance > 0) {
       final others = [
-        for (final d in drops) d.item,
-        for (final t in tables) ...t.items,
+        for (final t in [?fishingCatch.junk, ?fishingCatch.special]) ...t.items,
       ];
       if (others.any((i) => registries.cooking.cookedForRaw(i.id) != null)) {
-        return _refuse('a cookable fish drop besides the catch');
+        return _refuse('a cookable junk or special catch');
       }
     }
 
@@ -791,7 +838,7 @@ class _BatchPlan {
       for (final p in primaries) ...[p.item, ?p.cooked],
       for (final d in drops)
         if (d.chance > 0) d.item,
-      for (final t in tables)
+      for (final t in [...tables, ?fishingCatch?.junk, ?fishingCatch?.special])
         if (t.chance > 0) ...t.items,
       if (token != null && token.chance > 0) token.item,
       if (shafts != null) shafts.item,
@@ -869,6 +916,7 @@ class _BatchPlan {
           : 0,
       drops: drops,
       tables: tables,
+      fishingCatch: fishingCatch,
       inputs: inputs,
       currencyCosts: currencyCosts,
       preservation: preservationChance(action, modifiers),
@@ -1099,6 +1147,18 @@ class _BatchPlan {
       if (spent > 0) builder.addCurrency(cost.currency, -cost.amount * spent);
     }
 
+    // A fishing completion catches the fish, junk or a special item.
+    final catchOdds = fishingCatch;
+    final catches = catchOdds == null
+        ? null
+        : sampler.multinomial(n, [
+            for (final kind in FishingCatch.values)
+              catchOdds.chances.chanceOf(kind),
+          ]);
+    int caught(FishingCatch kind) => catches![kind.index];
+    // The completions that give the primary products.
+    final primaryTimes = catches == null ? n : caught(FishingCatch.fish);
+
     // Primary products, and one cooked fish on top of some catches.
     for (final primary in primaries) {
       _give(
@@ -1106,7 +1166,7 @@ class _BatchPlan {
         primary.item,
         primaryQuantity.draw(
           sampler,
-          n,
+          primaryTimes,
           primary.count,
           doubling,
           primaryDoublingAgain,
@@ -1114,7 +1174,7 @@ class _BatchPlan {
       );
       if (primary.cooked case final cookedItem?) {
         // Not counted as gained, as stepping does not.
-        final cooked = sampler.binomial(n, cookedChance);
+        final cooked = sampler.binomial(primaryTimes, cookedChance);
         if (cooked > 0) {
           builder.addInventory(ItemStack(cookedItem, count: cooked));
         }
@@ -1128,30 +1188,37 @@ class _BatchPlan {
       _give(builder, drop.item, drop.count * (times + twice));
     }
     for (final table in tables) {
-      final times = sampler.binomial(n, table.chance);
-      if (times == 0) continue;
-      final perEntry = sampler.multinomial(times, [
-        for (final entry in table.entries) entry.weight.toDouble(),
-      ]);
-      for (var i = 0; i < perEntry.length; i++) {
-        final m = perEntry[i];
-        if (m == 0) continue;
-        final entry = table.entries[i];
-        // Each stack's quantity is rolled, then the stack may be doubled.
-        final doubled = sampler.binomial(m, doubling);
-        final count =
-            2 *
-                sampler.sumOfUniformInts(
-                  doubled,
-                  entry.minQuantity,
-                  entry.maxQuantity,
-                ) +
-            sampler.sumOfUniformInts(
-              m - doubled,
-              entry.minQuantity,
-              entry.maxQuantity,
-            );
-        _give(builder, table.items[i], count);
+      _drawTable(builder, sampler, table, sampler.binomial(n, table.chance));
+    }
+    if (catchOdds != null) {
+      // Junk and special items are doubled, then doubled again by Fishing
+      // mastery, as the fish is.
+      for (final (kind, table) in [
+        (FishingCatch.junk, catchOdds.junk),
+        (FishingCatch.special, catchOdds.special),
+      ]) {
+        if (table == null) continue;
+        _drawTable(
+          builder,
+          sampler,
+          table,
+          caught(kind),
+          doublingAgain: primaryDoublingAgain,
+        );
+      }
+      // One more special item, never doubled.
+      final special = catchOdds.special;
+      final extra = sampler.binomial(
+        caught(FishingCatch.special),
+        catchOdds.additionalSpecial,
+      );
+      if (special != null && extra > 0) {
+        final perEntry = sampler.multinomial(extra, [
+          for (final entry in special.entries) entry.weight.toDouble(),
+        ]);
+        for (var i = 0; i < perEntry.length; i++) {
+          _give(builder, special.items[i], perEntry[i]);
+        }
       }
     }
     final shafts = arrowShafts;
@@ -1228,8 +1295,15 @@ class _BatchPlan {
       }
     }
 
+    final junk = catches == null ? 0 : caught(FishingCatch.junk);
+    builder.addActionXp(action, xp, times: n - junk);
+    if (junk > 0) {
+      builder.addActionXp(action, junkCatchXp(xp, modifiers), times: junk);
+    }
+    if (catchOdds != null && catchOdds.strengthXp > 0) {
+      builder.addSkillXp(Skill.strength, catchOdds.strengthXp * (n - junk));
+    }
     builder
-      ..addActionXp(action, xp, times: n)
       ..consumeSummonChargesForSkill(action, sampler.random, completions: n)
       ..addActionTicks(action.id, ticks);
     final potionEvent = consumesOnTypeForSkill(action.skill);
@@ -1261,6 +1335,39 @@ class _BatchPlan {
       builder.restartCurrentAction(action, random: sampler.random);
     }
     return ticks;
+  }
+
+  /// Gives [times] draws from [table]: each stack's quantity is rolled,
+  /// then the stack may be doubled, then doubled again on its own
+  /// [doublingAgain] roll.
+  void _drawTable(
+    StateUpdateBuilder builder,
+    Sampler sampler,
+    _TableOdds table,
+    int times, {
+    double doublingAgain = 0,
+  }) {
+    if (times == 0) return;
+    final perEntry = sampler.multinomial(times, [
+      for (final entry in table.entries) entry.weight.toDouble(),
+    ]);
+    for (var i = 0; i < perEntry.length; i++) {
+      final m = perEntry[i];
+      if (m == 0) continue;
+      final entry = table.entries[i];
+      int sum(int stacks) => sampler.sumOfUniformInts(
+        stacks,
+        entry.minQuantity,
+        entry.maxQuantity,
+      );
+      final doubled = sampler.binomial(m, doubling);
+      var count = 0;
+      for (final (stacks, size) in [(m - doubled, 1), (doubled, 2)]) {
+        final again = sampler.binomial(stacks, doublingAgain);
+        count += size * sum(stacks - again) + 2 * size * sum(again);
+      }
+      _give(builder, table.items[i], count);
+    }
   }
 
   void _give(StateUpdateBuilder builder, Item item, int count) {

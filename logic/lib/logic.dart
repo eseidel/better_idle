@@ -96,6 +96,7 @@ export 'src/types/equipment.dart';
 export 'src/types/enemy_modifiers.dart';
 export 'src/types/equipment_sets.dart';
 export 'src/types/equipment_slot.dart';
+export 'src/types/fishing_catch.dart';
 export 'src/types/gameplay_settings.dart';
 export 'src/types/gravestone.dart';
 export 'src/types/health.dart';

@@ -82,7 +82,14 @@ void main() {
           c,
           BenchSave.empty,
         ).copyWith(equipment: ringWithModifier(name, value));
-        expectSameResumes(state, actionFor(c), const Duration(hours: 2));
+        expectSameResumes(
+          state,
+          actionFor(c),
+          const Duration(hours: 2),
+          // A catch is one of a dozen junk items, each a small count: more
+          // runs keep their variance comparisons out of the tails.
+          runs: c == shrimp ? 60 : 30,
+        );
       });
     }
   });
