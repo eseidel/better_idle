@@ -122,7 +122,9 @@ class CombatRound extends EffectRound {
   /// The player's applicators (Player.computeEffectApplicators), merged:
   /// [state]'s gear, item synergies and found pets (from the modifier
   /// table), plus the summoning synergy, the attack spell when attacking
-  /// with magic, the active aura and the active prayers.
+  /// with magic, the active aura, the active prayers and the combat
+  /// potion while it is in effect (PotionManager's provided stats; only
+  /// combat potions carry effects).
   ///
   /// Reused while those sources are the same objects, so an attack costs
   /// a few lookups, not a merge. Food, attack styles and game modes also
@@ -136,6 +138,7 @@ class CombatRound extends EffectRound {
       state.activeAura,
       state.prayer.active,
       state.registries.prayers,
+      state.activePotionForSkill(Skill.combat.id),
     );
     final cached = _withLiveSources[table];
     if (cached != null && cached.sameSources(sources)) return cached.merged;
@@ -201,6 +204,7 @@ class _PlayerApplicators {
     this.aura,
     this.prayerIds,
     this._prayers,
+    this.potion,
   );
 
   final List<MergedApplicator> table;
@@ -209,6 +213,7 @@ class _PlayerApplicators {
   final AuraSpell? aura;
   final Set<MelvorId> prayerIds;
   final PrayerRegistry _prayers;
+  final Item? potion;
 
   late final List<MergedApplicator> merged = () {
     final extra = [
@@ -216,6 +221,7 @@ class _PlayerApplicators {
       ...?spell?.combatEffects,
       ...?aura?.combatEffects,
       for (final id in prayerIds) ...?_prayers.maybeById(id)?.combatEffects,
+      ...?potion?.combatEffects,
     ];
     return extra.isEmpty
         ? table
@@ -226,5 +232,6 @@ class _PlayerApplicators {
       identical(synergy, other.synergy) &&
       identical(spell, other.spell) &&
       identical(aura, other.aura) &&
-      identical(prayerIds, other.prayerIds);
+      identical(prayerIds, other.prayerIds) &&
+      identical(potion, other.potion);
 }

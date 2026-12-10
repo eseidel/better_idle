@@ -160,6 +160,25 @@ void main() {
       expect(_effectIds(mage(AttackStyle.stab)), isEmpty);
     });
 
+    // PotionManager provides its active potions' combat effects.
+    test('the combat potion adds its effect while in effect', () {
+      final hinder = _item('melvorF:Hinder_Potion_I');
+      GlobalState drinking({int bottles = 1, int chargesUsed = 0}) =>
+          GlobalState.test(
+            testRegistries,
+            selectedPotions: {Skill.combat.id: hinder.id},
+            potionChargesUsed: {Skill.combat.id: chargesUsed},
+            inventory: Inventory.fromItems(testItems, [
+              if (bottles > 0) ItemStack(hinder, count: bottles),
+            ]),
+          );
+      const slow = MelvorId('melvorF:ModifierSlow');
+      expect(_effectIds(drinking()), {slow});
+      // The last bottle's remaining charges still count.
+      expect(_effectIds(drinking(bottles: 0, chargesUsed: 2)), {slow});
+      expect(_effectIds(drinking(bottles: 0)), isEmpty);
+    });
+
     test('nothing lands without the ring', () {
       final monster = testRegistries.combatAction('Moss Giant');
       final state = _wearing(const {}).startAction(monster, random: Random(0));
