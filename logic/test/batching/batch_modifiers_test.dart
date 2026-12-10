@@ -95,6 +95,56 @@ void main() {
         );
       });
     }
+
+    // Woodcutting.actionRewards: Firemaking gains that percent of an
+    // abyssal tree's base abyssal XP.
+    group('woodcuttingAXPAddedAsFiremakingAXP', () {
+      final ring = ringWithModifier('woodcuttingAXPAddedAsFiremakingAXP', 10);
+
+      test('abyssal Firemaking XP batched matches stepped', () {
+        final abyssia = batchRegistries.woodcutting.byId(
+          const MelvorId('melvorItA:Abyssia'),
+        )!;
+        final state = GlobalState.test(
+          batchRegistries,
+          equipment: ring,
+          skillStates: {
+            Skill.woodcutting: SkillState(
+              xp: startXpForLevel(99),
+              masteryPoolXp: 0,
+            ),
+          },
+          dungeonCompletions: {const MelvorId('melvorItA:Into_The_Abyss'): 1},
+        ).startAction(abyssia, random: Random(1));
+        const away = Duration(hours: 2);
+        final stepped = resumes(state, away, batch: false, runs: 30);
+        final batched = resumes(state, away, batch: true, runs: 30);
+        int fmAbyssalXp(ResumeOutcome o) =>
+            o.after.skillState(Skill.firemaking).abyssalXp;
+        expect(
+          stepped.first.after.skillState(Skill.firemaking).abyssalXp,
+          greaterThan(0),
+        );
+        expectSameDistribution(
+          'Firemaking abyssal XP',
+          [for (final o in stepped) fmAbyssalXp(o)],
+          [for (final o in batched) fmAbyssalXp(o)],
+        );
+      });
+
+      test('does not stop other skills batching', () {
+        const bar = BenchCase('smithing', 'Bronze Bar');
+        final state = saveFor(bar, BenchSave.empty).copyWith(equipment: ring);
+        final refusals = <String>[];
+        debugOnBatchRefused = refusals.add;
+        addTearDown(() => debugOnBatchRefused = null);
+        resumes(state, const Duration(hours: 1), batch: true, runs: 1);
+        expect(
+          refusals,
+          isNot(contains(contains('woodcuttingAXPAddedAsFiremakingAXP'))),
+        );
+      });
+    });
   });
 
   group('firemaking', () {

@@ -38,6 +38,19 @@ num abyssalXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
   return percent;
 }
 
+/// [baseAbyssalXp] of [skill] after its abyssal XP modifiers
+/// ([abyssalXpModifierPercent]), rounded to whole XP (Melvor:
+/// `Skill.addAbyssalXP`, `Skill.modifyAbyssalXP`).
+int modifiedAbyssalXp(
+  Skill skill,
+  double baseAbyssalXp,
+  ModifierAccessors modifiers,
+) {
+  if (baseAbyssalXp <= 0) return 0;
+  final percent = abyssalXpModifierPercent(modifiers, skill);
+  return (baseAbyssalXp * (1 + percent / 100)).round();
+}
+
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state, {this.batchCompletions = false});
 
@@ -447,9 +460,7 @@ class StateUpdateBuilder {
     double baseAbyssalXp,
     ModifierAccessors modifiers,
   ) {
-    if (baseAbyssalXp <= 0) return;
-    final percent = abyssalXpModifierPercent(modifiers, skill);
-    final xp = (baseAbyssalXp * (1 + percent / 100)).round();
+    final xp = modifiedAbyssalXp(skill, baseAbyssalXp, modifiers);
     if (xp > 0) addSkillAbyssalXp(skill, xp);
   }
 
