@@ -668,6 +668,24 @@ class StateUpdateBuilder {
     return true;
   }
 
+  /// Burns [ticks] of the logs' oil coating. Whenever it runs out the logs
+  /// are oiled again with the chosen oil if the bank holds enough
+  /// (Firemaking.endOilingOfMyLog), and the rest of [ticks] burn the new
+  /// coating; otherwise the coating stops.
+  void burnFiremakingOil(Tick ticks) {
+    var remaining = ticks;
+    while (remaining > 0 && _state.firemakingOil.isOiling) {
+      final oil = _state.firemakingOil;
+      final burnt = min(remaining, oil.ticksRemaining);
+      remaining -= burnt;
+      _state = _state.copyWith(firemakingOil: oil.consumeTicks(burnt));
+      if (_state.firemakingOil.isOiling || !_state.canOilLogs) continue;
+      final item = _state.selectedFiremakingOil!;
+      _state = _state.oilLogs();
+      _changes.removing(ItemStack(item, count: FiremakingOilState.oilCost));
+    }
+  }
+
   void addPrayerPoints(int amount) {
     if (amount == 0) return;
     if (amount > 0) _stats.addGeneral(GeneralStat.prayerPointsEarned, amount);

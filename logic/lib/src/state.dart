@@ -11,6 +11,7 @@ import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/batching/sampler.dart';
 import 'package:logic/src/bonfire_state.dart';
+import 'package:logic/src/firemaking_oil_state.dart';
 import 'package:logic/src/cartography.dart';
 import 'package:logic/src/cartography_state.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
@@ -523,6 +524,7 @@ class GlobalState {
     this.summoning = const SummoningState.empty(),
     this.township = const TownshipState.empty(),
     this.bonfire = const BonfireState.empty(),
+    this.firemakingOil = const FiremakingOilState.empty(),
     this.harvesting = const HarvestingState.empty(),
     this.loot = const LootState.empty(),
     this.astrology = const AstrologyState.empty(),
@@ -621,6 +623,7 @@ class GlobalState {
     SummoningState summoning = const SummoningState.empty(),
     TownshipState? township,
     BonfireState bonfire = const BonfireState.empty(),
+    FiremakingOilState firemakingOil = const FiremakingOilState.empty(),
     HarvestingState harvesting = const HarvestingState.empty(),
     LootState loot = const LootState.empty(),
     AstrologyState astrology = const AstrologyState.empty(),
@@ -681,6 +684,7 @@ class GlobalState {
       summoning: summoning,
       township: township ?? TownshipState.initial(registries.township),
       bonfire: bonfire,
+      firemakingOil: firemakingOil,
       harvesting: harvesting,
       loot: loot,
       astrology: astrology,
@@ -814,6 +818,9 @@ class GlobalState {
       bonfire =
           BonfireState.maybeFromJson(json['bonfire']) ??
           const BonfireState.empty(),
+      firemakingOil =
+          FiremakingOilState.maybeFromJson(json['firemakingOil']) ??
+          const FiremakingOilState.empty(),
       loot =
           LootState.maybeFromJson(registries.items, json['loot']) ??
           const LootState.empty(),
@@ -1073,6 +1080,7 @@ class GlobalState {
       'summoning': summoning.toJson(),
       'township': township.toJson(),
       'bonfire': bonfire.toJson(),
+      if (!firemakingOil.isEmpty) 'firemakingOil': firemakingOil.toJson(),
       if (!harvesting.isEmpty) 'harvesting': harvesting.toJson(),
       'loot': loot.toJson(),
       'astrology': astrology.toJson(),
@@ -1301,6 +1309,9 @@ class GlobalState {
 
   /// The bonfire state (active bonfire for firemaking XP bonus).
   final BonfireState bonfire;
+
+  /// The chosen Firemaking oil and how long the logs stay coated in it.
+  final FiremakingOilState firemakingOil;
 
   /// Harvesting veins' intensities (Into the Abyss).
   final HarvestingState harvesting;
@@ -2144,9 +2155,14 @@ class GlobalState {
       conditionContext: _withStateContext(conditionContext),
       actionModifiers:
           actionModifiers ??
-          (action is DigSite
-              ? digSiteMapModifiers(action)
-              : const ModifierDataSet([])),
+          switch (action) {
+            DigSite() => digSiteMapModifiers(action),
+            // Firemaking.addProvidedStats: the coating oil's modifiers,
+            // which are all scoped to Firemaking.
+            FiremakingAction() =>
+              activeFiremakingOil?.modifiers ?? const ModifierDataSet([]),
+            _ => const ModifierDataSet([]),
+          },
     );
   }
 
@@ -7025,6 +7041,7 @@ class GlobalState {
     SummoningState? summoning,
     TownshipState? township,
     BonfireState? bonfire,
+    FiremakingOilState? firemakingOil,
     HarvestingState? harvesting,
     LootState? loot,
     AstrologyState? astrology,
@@ -7095,6 +7112,7 @@ class GlobalState {
       summoning: summoning ?? this.summoning,
       township: township ?? this.township,
       bonfire: bonfire ?? this.bonfire,
+      firemakingOil: firemakingOil ?? this.firemakingOil,
       harvesting: harvesting ?? this.harvesting,
       loot: loot ?? this.loot,
       astrology: astrology ?? this.astrology,
@@ -7542,6 +7560,64 @@ class GlobalState {
   GlobalState stopBonfire() {
     return copyWith(bonfire: const BonfireState.empty());
   }
+
+  // ---------------------------------------------------------------------------
+  // Firemaking oil
+  // ---------------------------------------------------------------------------
+
+  /// The oil the player chose for their logs, or null.
+  Item? get selectedFiremakingOil => switch (firemakingOil.selectedOilId) {
+    final id? => registries.items.byId(id),
+    null => null,
+  };
+
+  /// The oil coating the logs, whose modifiers apply to Firemaking, or null.
+  Item? get activeFiremakingOil =>
+      firemakingOil.isOiling ? selectedFiremakingOil : null;
+
+  /// Chooses [oil] for the logs, or none; choosing another oil stops the
+  /// coating (Firemaking.selectOil).
+  GlobalState selectFiremakingOil(Item? oil) {
+    assert(oil == null || oil.isFiremakingOil, 'not an oil: $oil');
+    return copyWith(firemakingOil: firemakingOil.selecting(oil?.id));
+  }
+
+  /// Whether the logs can be oiled: an oil is chosen and the bank holds
+  /// [FiremakingOilState.oilCost] of it.
+  bool get canOilLogs {
+    final oil = selectedFiremakingOil;
+    return oil != null &&
+        inventory.countOfItem(oil) >= FiremakingOilState.oilCost;
+  }
+
+  /// Coats the logs in the chosen oil, spending [FiremakingOilState.oilCost]
+  /// of it, for the oil's interval of burning (Firemaking.oilMyLog and
+  /// getOilingOfMyLogInterval, which keeps it at least 250ms). Oiling again
+  /// while coated restarts the timer, as Melvor's does.
+  GlobalState oilLogs() {
+    _requireSkillUnlocked(Skill.firemaking);
+    final oil = selectedFiremakingOil;
+    if (oil == null || !canOilLogs) {
+      throw StateError(
+        'Cannot oil logs: need ${FiremakingOilState.oilCost} of '
+        '${oil?.name ?? 'a chosen oil'}',
+      );
+    }
+    final ticks = max(ticksFromDuration(oil.oilInterval!), _minOilTicks);
+    return copyWith(
+      inventory: inventory.removing(
+        ItemStack(oil, count: FiremakingOilState.oilCost),
+      ),
+      firemakingOil: firemakingOil.started(ticks),
+    );
+  }
+
+  static final Tick _minOilTicks = msToTicks(250);
+
+  /// Stops the coating, keeping the chosen oil (Firemaking.stopOilingMyLog).
+  /// The oil spent on it is lost.
+  GlobalState stopOilingLogs() =>
+      copyWith(firemakingOil: firemakingOil.stopped());
 
   // =========================================================================
   // Potion Selection
