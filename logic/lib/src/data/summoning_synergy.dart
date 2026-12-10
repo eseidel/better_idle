@@ -1,4 +1,5 @@
 // cspell:words smithed succesful
+import 'package:logic/src/data/actions.dart' show Skill, SkillAction;
 import 'package:logic/src/data/items.dart' show ConsumesOnType;
 import 'package:logic/src/data/melvor_data.dart' show SkillDataEntry;
 import 'package:logic/src/data/melvor_id.dart';
@@ -6,6 +7,27 @@ import 'package:logic/src/json.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
+
+/// The synergy trigger raised when an action of [skill] completes, or null
+/// when the skill has none.
+ConsumesOnType? consumesOnTypeForSkill(Skill skill) => switch (skill) {
+  Skill.woodcutting => ConsumesOnType.woodcuttingAction,
+  Skill.fishing => ConsumesOnType.fishingAction,
+  Skill.firemaking => ConsumesOnType.firemakingAction,
+  Skill.cooking => ConsumesOnType.cookingAction,
+  Skill.mining => ConsumesOnType.miningAction,
+  Skill.smithing => ConsumesOnType.smithingAction,
+  Skill.thieving => ConsumesOnType.thievingAction,
+  Skill.fletching => ConsumesOnType.fletchingAction,
+  Skill.crafting => ConsumesOnType.craftingAction,
+  Skill.herblore => ConsumesOnType.herbloreAction,
+  Skill.runecrafting => ConsumesOnType.runecraftingAction,
+  Skill.agility => ConsumesOnType.agilityAction,
+  Skill.summoning => ConsumesOnType.summoningAction,
+  Skill.astrology => ConsumesOnType.astrologyAction,
+  Skill.farming => ConsumesOnType.farmingPlantAction,
+  _ => null,
+};
 
 /// A single entry in a synergy's consumesOn array.
 ///
@@ -84,6 +106,20 @@ class ConsumesOnEntry {
   final bool? smithedVersionExists;
   final bool? cookedVersionExists;
   final bool? actionGivesGems;
+
+  /// Whether this entry's static narrowing (actions, NPCs, categories)
+  /// admits [action]. Entries about a failed thieving attempt never admit the
+  /// success path the modifier provider describes.
+  bool admits(SkillAction action) {
+    if (successful == false) return false;
+    final localId = action.id.localId;
+    if (actionIds.isNotEmpty && !actionIds.contains(localId)) return false;
+    if (npcIds.isNotEmpty && !npcIds.contains(localId)) return false;
+    if (categoryIds.isNotEmpty && !categoryIds.contains(action.categoryId)) {
+      return false;
+    }
+    return true;
+  }
 }
 
 /// A synergy between two summoning familiars.
@@ -161,6 +197,14 @@ class SummoningSynergy {
 
   /// Whether this synergy applies to the given [type].
   bool appliesTo(ConsumesOnType type) => consumesOn.any((e) => e.type == type);
+
+  /// Whether this synergy's modifiers are active while [action] runs: one of
+  /// its triggers is the action's skill and admits the action.
+  bool appliesToAction(SkillAction action) {
+    final type = consumesOnTypeForSkill(action.skill);
+    if (type == null) return false;
+    return consumesOn.any((e) => e.type == type && e.admits(action));
+  }
 
   /// Returns true if the given pair of summon IDs matches this synergy.
   /// Order doesn't matter - (A, B) matches synergy [A, B] or [B, A].
