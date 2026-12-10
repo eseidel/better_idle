@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-// Behaviour from slayer.js: SlayerTask.extendTask, getExtensionCosts,
+// Behavior from slayer.js: SlayerTask.extendTask, getExtensionCosts,
 // getRollCosts and selectTask.
 
 void main() {
