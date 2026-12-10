@@ -1732,7 +1732,8 @@ ForegroundResult _restartOrStop(
 /// The chance (0 to 1) that an enemy attack of [attackType] hits the player.
 ///
 /// Follows Melvor's `Character.computeHitchance` and `rollToHit`: full
-/// protection always blocks; otherwise `cantEvade` always hits; otherwise a
+/// protection always blocks; then the player's `dodgeChance` avoids the
+/// attack; otherwise `cantEvade` always hits; otherwise a
 /// protection modifier (`meleeProtection` and the like, from the protection
 /// prayers) replaces the accuracy-against-evasion chance from
 /// [evasionHitChance] with a flat `100 - protection` percent.
@@ -1750,9 +1751,11 @@ double monsterHitChanceAgainstPlayer(
     AttackType.random => 0,
   };
   if (protection >= 100) return 0;
-  if (modifiers.cantEvade > 0) return 1;
-  if (protection > 0) return (100 - protection) / 100;
-  return evasionHitChance();
+  // A dodge is rolled before anything else can force a hit.
+  final notDodged = 1 - modifiers.dodgeChance.clamp(0, 100) / 100;
+  if (modifiers.cantEvade > 0) return notDodged;
+  if (protection > 0) return notDodged * (100 - protection) / 100;
+  return notDodged * evasionHitChance();
 }
 
 /// Calculates the adjusted currency amount from a monster kill, applying
@@ -1959,75 +1962,73 @@ int _adjustedCombatCurrency(
               monsterDefenceType,
             );
 
-      // attackRolls: number of additional attack rolls per turn.
-      // Each extra roll is an independent chance to hit.
-      final extraRolls = combatModifiers.attackRolls;
-      final totalRolls = 1 + extraRolls;
-
+      // attackRolls are extra chances for this one attack to hit.
+      final hit = CombatCalculator.rollHit(
+        random,
+        CombatCalculator.withAttackRolls(
+          hitChance,
+          combatModifiers.attackRolls,
+        ),
+      );
       var totalDamage = 0;
-      for (var roll = 0; roll < totalRolls; roll++) {
-        if (CombatCalculator.rollHit(random, hitChance)) {
-          // disableAttackDamage: attack hits but deals 0 damage.
-          // XP is still not granted since no damage is dealt.
-          if (combatModifiers.disableAttackDamage > 0) continue;
+      // disableAttackDamage: the attack hits but deals no damage, so no XP.
+      if (hit && combatModifiers.disableAttackDamage <= 0) {
+        final baseDamage = pStats.rollDamage(random);
+        // Apply combat triangle damage modifier, then the monster's
+        // damage reduction.
+        var damage = mStats.applyDamageReduction(
+          CombatTriangle.applyDamageModifier(baseDamage, triangleModifiers),
+        );
 
-          final baseDamage = pStats.rollDamage(random);
-          // Apply combat triangle damage modifier, then the monster's
-          // damage reduction.
-          var damage = mStats.applyDamageReduction(
-            CombatTriangle.applyDamageModifier(baseDamage, triangleModifiers),
-          );
-
-          // Apply damage dealt modifiers (damageDealt,
-          // damageDealtToAllMonsters, damageDealtToBosses,
-          // damageDealtToSlayerTasks).
-          // The monster's damageTaken (a stun's +30%) adds to them
-          // (Character.getDamageModifiers).
-          final damageDealtPct =
-              combatModifiers.totalDamageDealtModifier(
-                isBoss: action.isBoss,
-                isFightingSlayerTask: combatContext.isFightingSlayerTask,
-              ) +
-              round.monster.modifier('damageTaken');
-          if (damageDealtPct != 0) {
-            damage = (damage * (1 + damageDealtPct / 100).clamp(0, 10)).floor();
-          }
-          monsterHp -= damage;
-          totalDamage += damage;
-          builder.stats
-            ..addGeneral(GeneralStat.attacksHit, 1)
-            ..addGeneral(GeneralStat.damageDealt, damage);
-          monsterHp = round.onHit(
-            CombatSide.player,
-            monsterHp,
-            damage: damage,
-            first: roll == 0,
-          );
-
-          // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
-          final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit;
-          if (flatGpOnHit > 0) {
-            builder.addCurrency(Currency.gp, flatGpOnHit);
-          }
-
-          // Grant combat XP based on damage dealt and attack style
-          final xpGrant = CombatXpGrant.fromDamage(
-            damage,
-            builder.state.attackStyle,
-          );
-          for (final entry in xpGrant.xpGrants.entries) {
-            builder.addSkillXp(entry.key, entry.value);
-          }
-          final prayerXp = builder.state.prayer.xpForDamage(
-            damage,
-            builder.registries.prayers,
-          );
-          if (prayerXp > 0) builder.addSkillXp(Skill.prayer, prayerXp);
-        } else {
-          // Miss: no damage dealt, no XP granted
-          builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
-          monsterHp = round.onMiss(CombatSide.player, monsterHp);
+        // Apply damage dealt modifiers (damageDealt,
+        // damageDealtToAllMonsters, damageDealtToBosses,
+        // damageDealtToSlayerTasks).
+        // The monster's damageTaken (a stun's +30%) adds to them
+        // (Character.getDamageModifiers).
+        final damageDealtPct =
+            combatModifiers.totalDamageDealtModifier(
+              isBoss: action.isBoss,
+              isFightingSlayerTask: combatContext.isFightingSlayerTask,
+            ) +
+            round.monster.modifier('damageTaken');
+        if (damageDealtPct != 0) {
+          damage = (damage * (1 + damageDealtPct / 100).clamp(0, 10)).floor();
         }
+        monsterHp -= damage;
+        totalDamage += damage;
+        builder.stats
+          ..addGeneral(GeneralStat.attacksHit, 1)
+          ..addGeneral(GeneralStat.damageDealt, damage);
+        monsterHp = round.onHit(
+          CombatSide.player,
+          monsterHp,
+          damage: damage,
+          first: true,
+        );
+
+        // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
+        final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit;
+        if (flatGpOnHit > 0) {
+          builder.addCurrency(Currency.gp, flatGpOnHit);
+        }
+
+        // Grant combat XP based on damage dealt and attack style
+        final xpGrant = CombatXpGrant.fromDamage(
+          damage,
+          builder.state.attackStyle,
+        );
+        for (final entry in xpGrant.xpGrants.entries) {
+          builder.addSkillXp(entry.key, entry.value);
+        }
+        final prayerXp = builder.state.prayer.xpForDamage(
+          damage,
+          builder.registries.prayers,
+        );
+        if (prayerXp > 0) builder.addSkillXp(Skill.prayer, prayerXp);
+      } else if (!hit) {
+        // Miss: no damage dealt, no XP granted
+        builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
+        monsterHp = round.onMiss(CombatSide.player, monsterHp);
       }
       monsterHp = round.afterAttack(
         CombatSide.player,

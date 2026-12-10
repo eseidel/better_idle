@@ -142,6 +142,13 @@ void main() {
       // (Character.rollToHit).
       expect(chance({'meleeProtection': 80, 'cantEvade': 1}), 1);
       expect(chance({'meleeProtection': 100, 'cantEvade': 1}), 0);
+      // dodgeChance is rolled before cantEvade or the hit roll.
+      expect(chance({'dodgeChance': 20}), closeTo(0.4, 1e-9));
+      expect(chance({'dodgeChance': 20, 'cantEvade': 1}), closeTo(0.8, 1e-9));
+      expect(
+        chance({'dodgeChance': 20, 'meleeProtection': 80}),
+        closeTo(0.16, 1e-9),
+      );
     });
 
     test('the protection prayers provide 80% protection', () {

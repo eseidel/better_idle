@@ -112,57 +112,42 @@ void main() {
     });
   });
 
+  // Character.rollToHit: attackRolls are extra chances for one attack to hit,
+  // at most two rolls in all, and the attack deals damage once.
   group('attackRolls modifier', () {
-    test('extra attack rolls deal more damage than baseline', () {
-      // Baseline: no extra rolls
-      var baseState = GlobalState.test(
-        testRegistries,
-        skillStates: const {
-          Skill.attack: SkillState(xp: 13034431, masteryPoolXp: 0),
-          Skill.strength: SkillState(xp: 13034431, masteryPoolXp: 0),
-          Skill.defence: SkillState(xp: 13034431, masteryPoolXp: 0),
-          Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
-        },
-      );
-      baseState = _startCombat(baseState, plantMonster);
+    test('an extra roll raises the hit chance, capped at two rolls', () {
+      expect(CombatCalculator.withAttackRolls(0.5, 0), 0.5);
+      expect(CombatCalculator.withAttackRolls(0.5, 1), 0.75);
+      expect(CombatCalculator.withAttackRolls(0.5, 5), 0.75);
+      expect(CombatCalculator.withAttackRolls(0.5, -1), 0.5);
+    });
 
-      // With extra rolls
-      final extraRollsItem = _itemWithModifier(
-        'ExtraRollsRing',
-        'attackRolls',
-        2,
+    test('extra rolls do not add attacks', () {
+      GlobalState fighter({Item? ring}) => _startCombat(
+        GlobalState.test(
+          testRegistries,
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {EquipmentSlot.ring: ?ring},
+          ),
+          skillStates: const {
+            Skill.attack: SkillState(xp: 13034431, masteryPoolXp: 0),
+            Skill.strength: SkillState(xp: 13034431, masteryPoolXp: 0),
+            Skill.defence: SkillState(xp: 13034431, masteryPoolXp: 0),
+            Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+          },
+        ),
+        plantMonster,
       );
-      final equipment = Equipment(
-        foodSlots: const [null, null, null],
-        selectedFoodSlot: 0,
-        gearSlots: {EquipmentSlot.ring: extraRollsItem},
-      );
-      var bonusState = GlobalState.test(
-        testRegistries,
-        equipment: equipment,
-        skillStates: const {
-          Skill.attack: SkillState(xp: 13034431, masteryPoolXp: 0),
-          Skill.strength: SkillState(xp: 13034431, masteryPoolXp: 0),
-          Skill.defence: SkillState(xp: 13034431, masteryPoolXp: 0),
-          Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
-        },
-      );
-      bonusState = _startCombat(bonusState, plantMonster);
-
-      // Use the same seed for both, run enough ticks for one attack cycle
-      const seed = 99;
-      final baseAfter = _runCombatTicks(baseState, 500, seed: seed);
-      final bonusAfter = _runCombatTicks(bonusState, 500, seed: seed);
-
-      final baseHp = baseAfter.combatState?.monsterHp;
-      final bonusHp = bonusAfter.combatState?.monsterHp;
-
-      // With extra rolls, monster should have taken more damage (lower HP)
-      // or the monster died (HP == 0 or null due to respawn)
-      if (baseHp != null && bonusHp != null) {
-        expect(bonusHp, lessThanOrEqualTo(baseHp));
+      int attacks(GlobalState state) {
+        final stats = _runCombatTicks(state, 2000).statistics;
+        return stats.generalStat(GeneralStat.attacksHit) +
+            stats.generalStat(GeneralStat.attacksMissed);
       }
-      // If bonus killed the monster, that's also valid - more damage was dealt
+
+      final ring = _itemWithModifier('ExtraRollsRing', 'attackRolls', 1);
+      expect(attacks(fighter(ring: ring)), attacks(fighter()));
     });
   });
 
