@@ -210,19 +210,42 @@ class SpreadMasteryResult {
 /// Per-skill serialized state.
 @immutable
 class SkillState {
-  const SkillState({required this.xp, required this.masteryPoolXp});
+  const SkillState({
+    required this.xp,
+    required this.masteryPoolXp,
+    this.levelCap = baseSkillLevelCap,
+  });
 
-  const SkillState.empty() : this(xp: 0, masteryPoolXp: 0);
+  const SkillState.empty({this.levelCap = baseSkillLevelCap})
+    : xp = 0,
+      masteryPoolXp = 0;
 
-  SkillState.fromJson(Map<String, dynamic> json)
-    : xp = json['xp'] as int,
-      masteryPoolXp = json['masteryPoolXp'] as int;
+  SkillState.fromJson(
+    Map<String, dynamic> json, {
+    this.levelCap = baseSkillLevelCap,
+  }) : xp = json['xp'] as int,
+       masteryPoolXp = json['masteryPoolXp'] as int;
 
   // Skill xp accumulated for this Skill, determines skill level.
   final int xp;
 
-  /// The level for this skill, derived from XP.
-  int get skillLevel => levelForXp(xp);
+  /// The highest level this skill can reach (`Skill.currentLevelCap` in
+  /// skill.js): 99, or 120 with Throne of the Herald. Not saved; it follows
+  /// from the game data the save is loaded with.
+  final int levelCap;
+
+  /// The level for this skill, derived from XP and capped at [levelCap].
+  /// XP keeps accruing past the cap, so raising the cap (enabling Throne of
+  /// the Herald) lifts the level straight to what the XP has earned.
+  int get skillLevel => min(levelForXp(xp), levelCap);
+
+  /// Progress toward the next level, or full at [levelCap].
+  XpProgress get progress => skillProgressForXp(xp, levelCap: levelCap);
+
+  /// This state with [levelCap] as its cap.
+  SkillState withLevelCap(int levelCap) => levelCap == this.levelCap
+      ? this
+      : SkillState(xp: xp, masteryPoolXp: masteryPoolXp, levelCap: levelCap);
 
   /// Mastery pool xp, accumulated for this skill
   /// Can be spent to gain mastery levels for actions within this skill.
@@ -243,6 +266,7 @@ class SkillState {
     return SkillState(
       xp: xp ?? this.xp,
       masteryPoolXp: masteryPoolXp ?? this.masteryPoolXp,
+      levelCap: levelCap,
     );
   }
 
@@ -398,8 +422,12 @@ class GlobalState {
         inventory: inventory,
         activeActivity: null,
         // Start with level 10 Hitpoints (1154 XP) for 100 HP
-        skillStates: const {
-          Skill.hitpoints: SkillState(xp: 1154, masteryPoolXp: 0),
+        skillStates: {
+          Skill.hitpoints: SkillState(
+            xp: 1154,
+            masteryPoolXp: 0,
+            levelCap: registries.skillLevelCap,
+          ),
         },
         actionStates: {},
         updatedAt: DateTime.timestamp(),
@@ -469,7 +497,10 @@ class GlobalState {
       registries: registries,
       inventory: inventory ?? Inventory.empty(registries.items),
       activeActivity: activeActivity,
-      skillStates: skillStates,
+      skillStates: {
+        for (final MapEntry(:key, :value) in skillStates.entries)
+          key: value.withLevelCap(registries.skillLevelCap),
+      },
       actionStates: actionStates,
       miningState: miningState,
       plotStates: plotStates,
@@ -521,8 +552,10 @@ class GlobalState {
           maybeMap(
             json['skillStates'],
             toKey: Skill.fromName,
-            toValue: (value) =>
-                SkillState.fromJson(value as Map<String, dynamic>),
+            toValue: (value) => SkillState.fromJson(
+              value as Map<String, dynamic>,
+              levelCap: registries.skillLevelCap,
+            ),
           ) ??
           const {},
       actionStates =
@@ -2334,7 +2367,7 @@ class GlobalState {
   }
 
   SkillState skillState(Skill skill) =>
-      skillStates[skill] ?? const SkillState.empty();
+      skillStates[skill] ?? _emptySkillState(registries.skillLevelCap);
 
   /// Returns the number of actions unlocked for a skill based on skill level.
   int unlockedActionsCount(Skill skill) {
@@ -3079,10 +3112,10 @@ class GlobalState {
   /// Township level, capped at [maxCasualTaskSkipCost] (which is also the
   /// cost once there is no next level).
   int get casualTaskSkipCost {
-    final xp = skillState(Skill.town).xp;
-    final level = levelForXp(xp);
-    if (level >= maxLevel) return maxCasualTaskSkipCost;
-    return min(startXpForLevel(level + 1) - xp, maxCasualTaskSkipCost);
+    final town = skillState(Skill.town);
+    final level = town.skillLevel;
+    if (level >= town.levelCap) return maxCasualTaskSkipCost;
+    return min(startXpForLevel(level + 1) - town.xp, maxCasualTaskSkipCost);
   }
 
   /// Discards an assigned casual task for [casualTaskSkipCost] GP.
@@ -4938,3 +4971,12 @@ int applyMaxHpModifiers(int baseHp, ModifierAccessors modifiers) {
   hp += modifiers.flatMaxHitpoints;
   return hp.clamp(1, 999999);
 }
+
+/// An untrained skill's state for each level cap, shared so looking up an
+/// untrained skill doesn't allocate.
+final Map<int, SkillState> _emptySkillStates = {};
+
+SkillState _emptySkillState(int levelCap) => _emptySkillStates.putIfAbsent(
+  levelCap,
+  () => SkillState.empty(levelCap: levelCap),
+);

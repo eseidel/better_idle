@@ -130,6 +130,16 @@ final _xpTable = <int>[
 
 final int maxLevel = _xpTable.length;
 
+/// The highest level a skill reaches in the base game.
+const int baseSkillLevelCap = 99;
+
+/// The highest level a skill reaches with Throne of the Herald.
+const int throneOfTheHeraldSkillLevelCap = 120;
+
+/// The highest mastery level an action reaches, expansions or not
+/// (`Skill.masteryLevelCap` in skill.js).
+const int masteryLevelCap = 99;
+
 // Each action stops accumulating mastery xp at level 99.
 final int maxMasteryXp = _xpTable[99];
 
@@ -179,10 +189,13 @@ int startXpForLevel(int level) {
 }
 
 /// Mastery XP progress, capped at level 99.
-XpProgress masteryProgressForXp(int xp) => _progressForXp(xp, maxLevel: 99);
+XpProgress masteryProgressForXp(int xp) =>
+    _progressForXp(xp, maxLevel: masteryLevelCap);
 
-/// Skill XP progress, uncapped (levels 1 to [maxLevel]).
-XpProgress skillProgressForXp(int xp) => _progressForXp(xp);
+/// Skill XP progress toward [levelCap]; XP past the cap still counts, but
+/// the level stops there.
+XpProgress skillProgressForXp(int xp, {required int levelCap}) =>
+    _progressForXp(xp, maxLevel: levelCap);
 
 XpProgress _progressForXp(int xp, {int? maxLevel}) {
   final effectiveMaxLevel = maxLevel ?? _xpTable.length;

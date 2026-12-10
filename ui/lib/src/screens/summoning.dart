@@ -93,7 +93,7 @@ class _SummoningPageState extends State<SummoningPage>
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(xp: skillState.xp),
+          SkillProgress(skillState: skillState),
           const MasteryPoolProgress(skill: skill),
           TabBar(
             controller: _tabController,

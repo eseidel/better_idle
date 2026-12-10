@@ -14,6 +14,7 @@ import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
+import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/mastery.dart';
@@ -73,6 +74,7 @@ class Registries {
     required this.itemSynergies,
     required this.combatEffects,
     required Map<MelvorId, int> bankSortIndex,
+    this.expansions = const {},
   }) : _bankSortIndex = bankSortIndex,
        _testActions = null;
 
@@ -97,6 +99,7 @@ class Registries {
     PrayerRegistry? prayers,
     CombatEffectRegistry? combatEffects,
     Map<MelvorId, int>? bankSortIndex,
+    Set<Expansion> expansions = const {},
   }) {
     // For tests, we store actions in a separate list that overrides
     // the allActions getter. This allows tests to use generic SkillAction
@@ -143,6 +146,7 @@ class Registries {
       itemSynergies: itemSynergies,
       prayers: prayers,
       combatEffects: combatEffects,
+      expansions: expansions,
     );
   }
 
@@ -171,6 +175,7 @@ class Registries {
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
     CombatEffectRegistry? combatEffects,
+    this.expansions = const {},
   }) : pets = const PetRegistry.empty(),
        prayers = prayers ?? const PrayerRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
@@ -251,6 +256,15 @@ class Registries {
 
   /// Combat effects, effect groups and tables, and monster passives.
   final CombatEffectRegistry combatEffects;
+
+  /// The expansions whose data these registries include.
+  final Set<Expansion> expansions;
+
+  /// The highest level any skill can reach: 99, or 120 with Throne of the
+  /// Herald (`Skill.maxLevelCap` in skill.js).
+  int get skillLevelCap => expansions.contains(Expansion.throneOfTheHerald)
+      ? throneOfTheHeraldSkillLevelCap
+      : baseSkillLevelCap;
 
   // Convenience getters that delegate to specialized registries.
   List<FishingArea> get fishingAreas => fishing.areas;

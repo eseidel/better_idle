@@ -67,7 +67,7 @@ class _ThievingPageState extends State<ThievingPage> {
       body: Column(
         children: [
           PermadeathBanner(mode: state.gameMode),
-          SkillProgress(xp: skillState.xp),
+          SkillProgress(skillState: skillState),
           const MasteryPoolProgress(skill: skill),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

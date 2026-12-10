@@ -84,7 +84,7 @@ class _RunecraftingPageState extends State<RunecraftingPage>
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(xp: skillState.xp),
+          SkillProgress(skillState: skillState),
           const MasteryPoolProgress(skill: skill),
           if (_tabController != null)
             TabBar(

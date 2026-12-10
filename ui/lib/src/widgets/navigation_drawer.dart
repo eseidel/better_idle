@@ -202,7 +202,7 @@ class SkillTile extends StatelessWidget {
       visualDensity: VisualDensity.compact,
       leading: SkillImage(skill: skill, size: 24),
       title: titleWidget,
-      trailing: Text('$level / $maxLevel'),
+      trailing: Text('$level / ${skillState.levelCap}'),
       selected: isSelected,
       tileColor: isActiveSkill && !isSelected ? Style.activeColorLight : null,
       onTap: () => NavigationMode.navigateTo(context, routeName),

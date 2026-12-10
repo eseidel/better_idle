@@ -39,7 +39,7 @@ class FarmingPage extends StatelessWidget {
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(xp: skillState.xp),
+          SkillProgress(skillState: skillState),
           const MasteryPoolProgress(skill: skill),
           _CompostIndicators(registries: registries),
           Expanded(

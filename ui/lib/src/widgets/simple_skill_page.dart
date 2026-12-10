@@ -36,7 +36,7 @@ class SimpleSkillPage extends StatelessWidget {
       floatingActionButton: SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(xp: skillState.xp),
+          SkillProgress(skillState: skillState),
           MasteryPoolProgress(skill: skill),
           Expanded(
             child: ActionGrid(actions: actions, cellSize: cellSize),

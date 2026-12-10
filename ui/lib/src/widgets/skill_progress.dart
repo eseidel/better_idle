@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
 
 class SkillProgress extends StatelessWidget {
-  const SkillProgress({required this.xp, super.key});
-  final int xp;
+  const SkillProgress({required this.skillState, super.key});
+  final SkillState skillState;
   @override
   Widget build(BuildContext context) {
-    final xpProgress = skillProgressForXp(xp);
-    final currentXp = xp - xpProgress.lastLevelXp;
+    final xpProgress = skillState.progress;
+    final currentXp = skillState.xp - xpProgress.lastLevelXp;
     final nextLevelXpNeeded = xpProgress.nextLevelXp != null
         ? xpProgress.nextLevelXp! - xpProgress.lastLevelXp
         : null;
@@ -27,7 +27,10 @@ class SkillProgress extends StatelessWidget {
               children: [
                 Text('Skill Level', style: labelStyle),
                 const SizedBox(width: 8),
-                Text('${xpProgress.level} / $maxLevel', style: valueStyle),
+                Text(
+                  '${xpProgress.level} / ${skillState.levelCap}',
+                  style: valueStyle,
+                ),
                 const SizedBox(width: 8),
                 Text('Skill XP', style: labelStyle),
                 const SizedBox(width: 8),
