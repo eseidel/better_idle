@@ -435,12 +435,14 @@ class TownshipState {
   /// Returns the number of completed main tasks.
   int get completedMainTaskCount => completedMainTasks.length;
 
-  /// Returns the current township stats.
-  TownshipStats get stats => TownshipStats.calculate(this, registry);
+  /// Township stats from buildings and season alone, ignoring player
+  /// modifiers. Prefer `GlobalState.townshipStats` for anything displayed or
+  /// applied to the game.
+  TownshipStats get unmodifiedStats => TownshipStats.calculate(this, registry);
 
   /// Returns true if a biome is unlocked based on current population.
   bool isBiomeUnlocked(TownshipBiome biome) {
-    return stats.population >= biome.populationRequired;
+    return unmodifiedStats.population >= biome.populationRequired;
   }
 
   /// Returns the selected deity for worship, or null if none selected.
@@ -464,7 +466,7 @@ class TownshipState {
   /// Calculates hourly production rates for all resources.
   /// Returns a map of resourceId -> production per hour.
   Map<MelvorId, double> get productionRatesPerHour {
-    final currentStats = stats;
+    final currentStats = unmodifiedStats;
     final production = <MelvorId, double>{};
 
     for (final biomeEntry in biomes.entries) {

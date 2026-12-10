@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/township.dart';
 import 'package:logic/src/township_state.dart';
+import 'package:meta/meta.dart';
 
 /// Result of a township update containing the new state and produced GP.
 class TownshipUpdateResult {
@@ -21,6 +22,32 @@ class TownshipUpdateResult {
   final double xpGained;
 }
 
+/// Player-wide modifiers (equipment, potions, pets, shop) that adjust
+/// [TownshipStats], resolved by `GlobalState.townshipModifiers`.
+///
+/// See `computeTownHappiness`, `computeTownEducation` and `getMaxStorage` in
+/// Melvor's township.js.
+@immutable
+class TownshipModifiers {
+  const TownshipModifiers({
+    this.flatHappiness = 0,
+    this.flatEducation = 0,
+    this.maxStoragePercent = 0,
+  });
+
+  /// No modifiers.
+  static const none = TownshipModifiers();
+
+  /// Added to happiness before clamping.
+  final int flatHappiness;
+
+  /// Added to education before clamping.
+  final int flatEducation;
+
+  /// Percentage increase to maximum storage (10 = +10%).
+  final int maxStoragePercent;
+}
+
 /// Calculates computed township statistics from buildings and modifiers.
 class TownshipStats {
   TownshipStats({
@@ -35,8 +62,9 @@ class TownshipStats {
   /// Calculates stats from current state and registry.
   factory TownshipStats.calculate(
     TownshipState state,
-    TownshipRegistry registry,
-  ) {
+    TownshipRegistry registry, {
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) {
     var population = basePopulation;
     var happiness = 0.0;
     var education = 0.0;
@@ -75,8 +103,12 @@ class TownshipStats {
     }
 
     // Apply season modifiers
-    happiness += state.season.happinessModifier;
-    education += state.season.educationModifier;
+    happiness += state.season.happinessModifier + modifiers.flatHappiness;
+    education += state.season.educationModifier + modifiers.flatEducation;
+    storage = max(
+      1,
+      (storage * (1 + modifiers.maxStoragePercent / 100)).floor(),
+    );
 
     // Clamp values
     happiness = happiness.clamp(0, double.infinity);
@@ -219,9 +251,10 @@ TownshipUpdateResult processTownUpdate(
   TownshipRegistry registry,
   Random random, {
   required int townshipLevel,
+  TownshipModifiers modifiers = TownshipModifiers.none,
 }) {
   // 1. Calculate current stats before degradation
-  final stats = TownshipStats.calculate(state, registry);
+  final stats = TownshipStats.calculate(state, registry, modifiers: modifiers);
 
   // 2. Apply building degradation
   final newBiomes = <MelvorId, BiomeState>{};

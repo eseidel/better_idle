@@ -640,6 +640,9 @@ class TownshipViewModel {
   /// The township state - use this for direct access to township data.
   TownshipState get township => _state.township;
 
+  /// Township stats with player modifiers (equipment, potions, pets).
+  TownshipStats get stats => _state.townshipStats;
+
   /// Access to all game registries.
   Registries get registries => _state.registries;
 
@@ -861,7 +864,7 @@ class _TownshipStatsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final township = viewModel.township;
-    final stats = township.stats;
+    final stats = viewModel.stats;
     final happinessIndicator = _formatModifier(
       township.season.happinessModifier,
     );
@@ -1309,7 +1312,7 @@ class _TownshipResourcesCard extends StatelessWidget {
   Widget _buildStorageTitle(BuildContext context) {
     final township = viewModel.township;
     final used = approximateCreditString(township.totalResourcesStored);
-    final capacity = approximateCreditString(township.stats.storage);
+    final capacity = approximateCreditString(viewModel.stats.storage);
     return Row(
       children: [
         CachedImage(assetPath: TownshipStat.storage.assetPath, size: 20),

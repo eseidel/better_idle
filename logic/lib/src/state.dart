@@ -25,6 +25,7 @@ import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/summoning_state.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_state.dart';
+import 'package:logic/src/township_update.dart';
 import 'package:logic/src/types/drop.dart' show MasteryTokenDrop;
 import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -2552,6 +2553,29 @@ class GlobalState {
 
     return state.copyWith(township: newTownship);
   }
+
+  // ---------------------------------------------------------------------------
+  // Township Stats
+  // ---------------------------------------------------------------------------
+
+  /// Township modifiers from equipment, potions, pets and the shop.
+  TownshipModifiers get townshipModifiers {
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    return TownshipModifiers(
+      flatHappiness: modifiers.flatTownshipHappiness,
+      flatEducation: modifiers.flatTownshipEducation,
+      maxStoragePercent: modifiers.townshipMaxStorage,
+    );
+  }
+
+  /// Township stats with player modifiers applied.
+  TownshipStats get townshipStats => TownshipStats.calculate(
+    township,
+    township.registry,
+    modifiers: townshipModifiers,
+  );
 
   // ---------------------------------------------------------------------------
   // Township Trading Methods
