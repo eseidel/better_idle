@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
@@ -38,7 +39,7 @@ void main() {
       expect(
         projection.stages.skip(reached + 1).expand((s) => s.shares.keys),
         everyElement(
-          isA<SkillAction>().having(
+          isA<PlannedAction>().having(
             (a) => a.skill,
             'skill',
             isNot(Skill.fishing),
