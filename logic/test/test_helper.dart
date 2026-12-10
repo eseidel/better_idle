@@ -25,6 +25,30 @@ class StubModifierProvider with ModifierAccessors {
   }
 }
 
+/// Gear worn in the ring slot that grants the modifier [name] with [value],
+/// within [scope]. Use it to drive a modifier through the real modifier
+/// resolution of a [GlobalState] (`GlobalState.test(equipment: ...)`).
+Equipment ringWithModifier(
+  String name,
+  num value, {
+  ModifierScope scope = const ModifierScope(),
+}) {
+  final item = Item(
+    id: MelvorId('test:${name}_ring'),
+    name: '$name ring',
+    itemType: 'Equipment',
+    sellsFor: 1,
+    validSlots: const [EquipmentSlot.ring],
+    modifiers: ModifierDataSet([
+      ModifierData(
+        name: name,
+        entries: [ModifierEntry(value: value, scope: scope)],
+      ),
+    ]),
+  );
+  return const Equipment.empty().equipGear(item, EquipmentSlot.ring).$1;
+}
+
 /// Creates a test compost item with the given compost value and optional
 /// harvest bonus. Use this when tests need to create PlotState with compost.
 Item testCompost({required int compostValue, int harvestBonus = 0}) {

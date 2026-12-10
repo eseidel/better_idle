@@ -36,29 +36,11 @@ void main() {
     farmer = testRegistries.thievingAction('Bob the Farmer');
   });
 
-  /// Gear granting [modifierName], equipped in the ring slot.
-  Equipment equipModifier(String modifierName, num value) {
-    final item = Item(
-      id: MelvorId('test:${modifierName}_item'),
-      name: '$modifierName item',
-      itemType: 'Equipment',
-      sellsFor: 1,
-      validSlots: const [EquipmentSlot.ring],
-      modifiers: ModifierDataSet([
-        ModifierData(
-          name: modifierName,
-          entries: [ModifierEntry(value: value, scope: const ModifierScope())],
-        ),
-      ]),
-    );
-    return const Equipment.empty().equipGear(item, EquipmentSlot.ring).$1;
-  }
-
   GlobalState stateWith(Map<String, num> modifier) {
     final entry = modifier.entries.single;
     return GlobalState.test(
       testRegistries,
-      equipment: equipModifier(entry.key, entry.value),
+      equipment: ringWithModifier(entry.key, entry.value),
     );
   }
 
