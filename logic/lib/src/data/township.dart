@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -524,38 +526,44 @@ class TownshipDeity {
   }
 }
 
-/// A Township trade (resource to item conversion).
+/// A Township trade: spend one township resource to buy an item from the
+/// Trading Post (`itemConversions.fromTownship` in the data).
+///
+/// The price is per item, in [resourceId]. See
+/// `getBaseConvertFromTownshipRatio` in Melvor's township.js.
 @immutable
 class TownshipTrade {
   const TownshipTrade({
-    required this.id,
-    required this.resourceId,
     required this.itemId,
-    this.itemQuantity = 1,
-    this.costs = const {},
+    required this.resourceId,
+    this.baseCost = 0,
+    this.requirements = const [],
   });
 
-  final MelvorId id;
-
-  /// Resource that is traded (spent).
-  final MelvorId resourceId;
+  /// Trades are identified by the item they sell; there is one per item.
+  MelvorId get id => itemId;
 
   /// Item that is received.
   final MelvorId itemId;
 
-  /// Quantity of items received.
-  final int itemQuantity;
+  /// Resource that is spent.
+  final MelvorId resourceId;
 
-  /// Township resource costs (resourceId -> amount).
-  final Map<MelvorId, int> costs;
+  /// Explicit price per item, or 0 to price the item at its GP sell value.
+  final int baseCost;
 
-  /// Returns costs after Trading Post discount.
-  /// Each Trading Post provides 0.33% discount, max 49.5%.
-  Map<MelvorId, int> costsWithDiscount(int tradingPostCount) {
-    final discount = (tradingPostCount * 0.0033).clamp(0.0, 0.495);
-    return costs.map(
-      (key, value) => MapEntry(key, (value * (1 - discount)).ceil()),
-    );
+  /// What the player must have achieved before this trade is offered.
+  final List<ShopRequirement> requirements;
+
+  /// Smallest price per item, however large the discount.
+  static const int minimumCost = 2;
+
+  /// Resource cost of one item. [traderCostPercent] is the player's
+  /// `townshipTraderCost` modifier (negative is cheaper).
+  int costPerItem({required int itemValue, double traderCostPercent = 0}) {
+    final base = baseCost > 0 ? baseCost : itemValue;
+    final modified = (base * (1 + traderCostPercent / 100)).floor();
+    return max(minimumCost, modified);
   }
 }
 
