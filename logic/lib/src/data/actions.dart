@@ -197,6 +197,26 @@ abstract class Action {
   final Skill skill;
 }
 
+/// An action whose completions earn skill XP and mastery.
+///
+/// Mastery (the per-action level, the skill's pool, mastery tokens) is
+/// defined over these, not over [SkillAction]: a farming crop earns mastery
+/// without being an action the player performs.
+abstract interface class Masterable implements Action {
+  /// Skill XP granted per completion.
+  int get xp;
+
+  /// Skill level at which this action unlocks.
+  int get unlockLevel;
+
+  /// Seconds of "action time" the mastery XP formula charges for one
+  /// completion. See https://wiki.melvoridle.com/w/Mastery.
+  double get masteryActionTime;
+
+  /// The category this action belongs to, for category-scoped modifiers.
+  MelvorId? get categoryId;
+}
+
 /// Artisan skills charge a flat mastery action time regardless of how long
 /// the recipe actually takes.
 mixin ArtisanMasteryTime on SkillAction {
@@ -261,7 +281,7 @@ List<Droppable> defaultRewards(SkillAction action, RecipeSelection selection) {
 /// A skill-based action that completes after a duration, granting xp and drops.
 /// This covers woodcutting, firemaking, fishing, smithing, and mining actions.
 @immutable
-class SkillAction extends Action {
+class SkillAction extends Action implements Masterable {
   const SkillAction({
     required super.id,
     required super.skill,
@@ -290,7 +310,9 @@ class SkillAction extends Action {
     this.rewardsAtLevel = defaultRewards,
   });
 
+  @override
   final int xp;
+  @override
   final int unlockLevel;
   final Duration minDuration;
   final Duration maxDuration;
@@ -300,6 +322,7 @@ class SkillAction extends Action {
   /// The category ID for this action, if applicable.
   /// Used for category-scoped modifiers (e.g., cooking Fire/Furnace/Pot).
   /// Override in subclasses that have categories.
+  @override
   MelvorId? get categoryId => null;
 
   /// Seconds of "action time" the mastery XP formula charges for one
@@ -314,6 +337,7 @@ class SkillAction extends Action {
   /// Defaults to the action's own duration, which is what the gathering
   /// skills use. Artisan skills mix in [ArtisanMasteryTime]; firemaking and
   /// cooking scale their interval.
+  @override
   double get masteryActionTime => maxDuration.inSeconds.toDouble();
 
   /// Whether the player can select this action as their active action.

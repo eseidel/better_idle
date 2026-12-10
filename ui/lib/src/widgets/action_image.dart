@@ -7,7 +7,7 @@ import 'package:ui/src/widgets/style.dart';
 
 /// Returns the media path for an action, if available.
 /// Different action subclasses store media in different ways.
-String? mediaForAction(SkillAction action) {
+String? mediaForAction(Masterable action) {
   // Check for specific action types that have media fields.
   if (action is WoodcuttingTree) return action.media;
   if (action is FishingAction) {
@@ -25,7 +25,7 @@ String? mediaForAction(SkillAction action) {
 
 /// Returns the primary item ID for an action (output or input).
 /// Used for looking up item images when the action has no direct media.
-MelvorId? primaryItemIdForAction(SkillAction action) {
+MelvorId? primaryItemIdForAction(Masterable action) {
   // Check for actions with productId fields.
   if (action is FishingAction) return action.productId;
   if (action is CookingAction) return action.productId;
@@ -37,6 +37,7 @@ MelvorId? primaryItemIdForAction(SkillAction action) {
   if (action is HerbloreAction) return action.productId;
   if (action is RunecraftingAction) return action.productId;
   // Fall back to first output or input.
+  if (action is! SkillAction) return null;
   if (action.outputs.isNotEmpty) return action.outputs.keys.first;
   if (action.inputs.isNotEmpty) return action.inputs.keys.first;
   return null;
@@ -47,7 +48,7 @@ MelvorId? primaryItemIdForAction(SkillAction action) {
 class ActionImage extends StatelessWidget {
   const ActionImage({required this.action, this.size = 24, super.key});
 
-  final SkillAction action;
+  final Masterable action;
   final double size;
 
   @override
