@@ -1,11 +1,14 @@
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart' show compareByIndex;
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
+import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/time_away.dart';
@@ -860,6 +863,9 @@ class TownshipSeason {
     required this.seasonLength,
     required this.order,
     this.modifiers = const ModifierDataSet([]),
+    this.conditionalModifiers = const [],
+    this.enemyModifiers = const ModifierDataSet([]),
+    this.combatEffects = const [],
     this.disableWorshipChange = false,
   });
 
@@ -878,6 +884,20 @@ class TownshipSeason {
       order: json['order'] as int? ?? 0,
       modifiers: ModifierDataSet.fromJson(
         json['modifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
+      conditionalModifiers: [
+        for (final conditional
+            in (json['conditionalModifiers'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>())
+          ConditionalModifier.fromJson(conditional, namespace: namespace),
+      ],
+      enemyModifiers: ModifierDataSet.fromJson(
+        json['enemyModifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
         namespace: namespace,
       ),
       disableWorshipChange: json['disableWorshipChange'] as bool? ?? false,
@@ -899,6 +919,16 @@ class TownshipSeason {
 
   /// Global modifiers while this is the season.
   final ModifierDataSet modifiers;
+
+  /// Modifiers the player gets this season while their condition holds,
+  /// such as Solar Eclipse's faster respawns with Normal damage.
+  final List<ConditionalModifier> conditionalModifiers;
+
+  /// Modifiers enemies get this season (Eternal Darkness's corruptions).
+  final ModifierDataSet enemyModifiers;
+
+  /// Combat effects the player applies this season (Eternal Darkness's).
+  final List<EffectApplicator> combatEffects;
 
   /// Whether the deity can't be changed during this season.
   final bool disableWorshipChange;
