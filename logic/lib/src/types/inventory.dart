@@ -124,51 +124,14 @@ class Inventory {
   /// returns to the bank, such as on unequip, as Melvor's `Bank.addItem`
   /// does.
   Inventory adding(ItemStack stack, {bool found = true}) {
-    final counts = Map<Item, int>.from(_counts);
-    final orderedItems = List<Item>.from(_orderedItems);
-    final totalAcquired = Map<MelvorId, int>.from(_totalAcquired);
-
-    final existingCount = counts[stack.item];
-    if (existingCount == null) {
-      counts[stack.item] = stack.count;
-      orderedItems.add(stack.item);
-    } else {
-      counts[stack.item] = existingCount + stack.count;
-    }
-
-    if (found) {
-      final itemId = stack.item.id;
-      totalAcquired[itemId] = (totalAcquired[itemId] ?? 0) + stack.count;
-    }
-
-    return Inventory._(
-      items: _items,
-      counts: counts,
-      orderedItems: orderedItems,
-      totalAcquired: totalAcquired,
-    );
+    final copy = InventoryEditor(this)..add(stack, found: found);
+    return copy.inventory;
   }
 
   Inventory removing(ItemStack stack) {
-    final counts = Map<Item, int>.from(_counts);
-    final orderedItems = List<Item>.from(_orderedItems);
-    final existingCount = counts[stack.item];
-    if (existingCount == null) {
-      return this; // Item not in inventory, return unchanged
-    }
-    final newCount = existingCount - stack.count;
-    if (newCount <= 0) {
-      counts.remove(stack.item);
-      orderedItems.remove(stack.item);
-    } else {
-      counts[stack.item] = newCount;
-    }
-    return Inventory._(
-      items: _items,
-      counts: counts,
-      orderedItems: orderedItems,
-      totalAcquired: _totalAcquired, // Keep unchanged - don't decrement
-    );
+    if (!_counts.containsKey(stack.item)) return this;
+    final copy = InventoryEditor(this)..remove(stack);
+    return copy.inventory;
   }
 
   int _itemRegistryOrder(Item a, Item b) {
@@ -187,5 +150,57 @@ class Inventory {
       orderedItems: orderedItems,
       totalAcquired: _totalAcquired, // Keep unchanged
     );
+  }
+}
+
+/// Updates a copy of an [Inventory] in place.
+///
+/// [inventory] shares its collections with the editor, so it reflects every
+/// change; whoever holds the editor must not let [inventory] be seen as a
+/// finished value until it stops editing. The tick loop uses this to add
+/// each completion's items without copying the whole bank.
+class InventoryEditor {
+  InventoryEditor(Inventory source)
+    : inventory = Inventory._(
+        items: source._items,
+        counts: Map.of(source._counts),
+        orderedItems: List.of(source._orderedItems),
+        totalAcquired: Map.of(source._totalAcquired),
+      );
+
+  /// The inventory being edited.
+  final Inventory inventory;
+
+  /// Adds [stack]; when [found], it also counts towards the items ever
+  /// acquired.
+  void add(ItemStack stack, {bool found = true}) {
+    final counts = inventory._counts;
+    final existingCount = counts[stack.item];
+    if (existingCount == null) {
+      counts[stack.item] = stack.count;
+      inventory._orderedItems.add(stack.item);
+    } else {
+      counts[stack.item] = existingCount + stack.count;
+    }
+    if (found) {
+      final totalAcquired = inventory._totalAcquired;
+      final itemId = stack.item.id;
+      totalAcquired[itemId] = (totalAcquired[itemId] ?? 0) + stack.count;
+    }
+  }
+
+  /// Removes [stack], dropping the item's slot when none are left. Items ever
+  /// acquired are not reduced.
+  void remove(ItemStack stack) {
+    final counts = inventory._counts;
+    final existingCount = counts[stack.item];
+    if (existingCount == null) return;
+    final newCount = existingCount - stack.count;
+    if (newCount <= 0) {
+      counts.remove(stack.item);
+      inventory._orderedItems.remove(stack.item);
+    } else {
+      counts[stack.item] = newCount;
+    }
   }
 }

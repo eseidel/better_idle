@@ -34,6 +34,7 @@ class StateUpdateBuilder {
   Map<ActionId, ActionState>? _ownedActionStates;
   Map<Skill, SkillState>? _ownedSkillStates;
   Map<Currency, int>? _ownedCurrencies;
+  InventoryEditor? _inventoryEditor;
 
   Map<ActionId, ActionState> get _actionStates {
     final current = _state.actionStates;
@@ -48,6 +49,16 @@ class StateUpdateBuilder {
     if (identical(current, _ownedSkillStates)) return current;
     final owned = _ownedSkillStates = Map.of(current);
     _state = _state.copyWith(skillStates: owned);
+    return owned;
+  }
+
+  InventoryEditor get _inventory {
+    final editor = _inventoryEditor;
+    if (editor != null && identical(_state.inventory, editor.inventory)) {
+      return editor;
+    }
+    final owned = _inventoryEditor = InventoryEditor(_state.inventory);
+    _state = _state.copyWith(inventory: owned.inventory);
     return owned;
   }
 
@@ -247,13 +258,13 @@ class StateUpdateBuilder {
     }
 
     // Add the item to inventory (either new slot available or stacking)
-    _state = _state.copyWith(inventory: _state.inventory.adding(stack));
+    _inventory.add(stack);
     _changes = _changes.adding(stack);
     return true;
   }
 
   void removeInventory(ItemStack stack) {
-    _state = _state.copyWith(inventory: _state.inventory.removing(stack));
+    _inventory.remove(stack);
     _changes = _changes.removing(stack);
   }
 
@@ -266,7 +277,7 @@ class StateUpdateBuilder {
       capacity: _state.inventoryCapacity,
     );
     if (!canAdd) return false;
-    _state = _state.copyWith(inventory: _state.inventory.adding(stack));
+    _inventory.add(stack);
     _changes = _changes.adding(stack);
     return true;
   }
@@ -297,7 +308,7 @@ class StateUpdateBuilder {
 
       if (canAdd) {
         // Add to inventory
-        _state = _state.copyWith(inventory: _state.inventory.adding(stack));
+        _inventory.add(stack);
         _changes = _changes.adding(stack);
       } else {
         // Can't fit - keep in loot
@@ -1269,6 +1280,7 @@ class StateUpdateBuilder {
     _ownedActionStates = null;
     _ownedSkillStates = null;
     _ownedCurrencies = null;
+    _inventoryEditor = null;
     return _state;
   }
 

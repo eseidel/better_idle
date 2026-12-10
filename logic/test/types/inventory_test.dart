@@ -106,6 +106,56 @@ void main() {
     });
   });
 
+  group('InventoryEditor', () {
+    test('edits a copy, leaving the source alone', () {
+      final source = Inventory.fromItems(testItems, [
+        ItemStack(normalLogs, count: 2),
+      ]);
+      final editor = InventoryEditor(source)
+        ..add(ItemStack(oakLogs, count: 3))
+        ..remove(ItemStack(normalLogs, count: 2));
+      expect(source.countOfItem(normalLogs), 2);
+      expect(source.countOfItem(oakLogs), 0);
+      expect(editor.inventory.countOfItem(normalLogs), 0);
+      expect(editor.inventory.items.map((s) => s.item), [oakLogs]);
+    });
+
+    test('matches adding and removing', () {
+      final source = Inventory.fromItems(testItems, [
+        ItemStack(normalLogs, count: 2),
+      ]);
+      final edits = [
+        (ItemStack(oakLogs, count: 3), true),
+        (ItemStack(normalLogs, count: 1), true),
+        (ItemStack(birdNest, count: 1), false),
+        (ItemStack(oakLogs, count: 3), null),
+        (ItemStack(lobster, count: 1), null),
+      ];
+      final editor = InventoryEditor(source);
+      var expected = source;
+      for (final (stack, found) in edits) {
+        if (found == null) {
+          editor.remove(stack);
+          expected = expected.removing(stack);
+        } else {
+          editor.add(stack, found: found);
+          expected = expected.adding(stack, found: found);
+        }
+      }
+      List<(Item, int)> pairs(Inventory i) => [
+        for (final stack in i.items) (stack.item, stack.count),
+      ];
+      expect(pairs(editor.inventory), pairs(expected));
+      for (final item in [normalLogs, oakLogs, birdNest, lobster]) {
+        expect(
+          editor.inventory.totalAcquiredCount(item.id),
+          expected.totalAcquiredCount(item.id),
+        );
+      }
+      expect(editor.inventory.totalAcquiredCount(birdNest.id), 0);
+    });
+  });
+
   group('Inventory.totalAcquired', () {
     test('hasEverAcquired returns false for never-acquired items', () {
       final inventory = Inventory.empty(testItems);
