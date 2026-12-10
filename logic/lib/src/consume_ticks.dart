@@ -1135,6 +1135,20 @@ void _rollSkillPets(
   );
 }
 
+/// Everything that happens once a skill action completes whatever its
+/// outcome: item charges are spent and pets are rolled for.
+void _onActionCompleted(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  Random random,
+) {
+  builder.consumeItemChargesForAction(
+    action,
+    successful: !builder.state.isStunned,
+  );
+  _rollSkillPets(builder, action, random);
+}
+
 /// Rolls for summoning mark discovery after completing a skill action.
 ///
 /// Mark discovery follows this formula:
@@ -1308,7 +1322,7 @@ bool completeAction(
 
   // Roll for summoning mark discovery
   _rollMarkDiscovery(builder, action, random);
-  _rollSkillPets(builder, action, random);
+  _onActionCompleted(builder, action, random);
 
   // Mark tablet as crafted when completing a summoning action
   // This unblocks further mark discovery for that familiar.
@@ -1388,7 +1402,7 @@ ForegroundResult _completeThievingForeground(
 
   // Roll for summoning mark discovery (regardless of success/failure/stun).
   _rollMarkDiscovery(builder, action, random);
-  _rollSkillPets(builder, action, random);
+  _onActionCompleted(builder, action, random);
 
   if (builder.state.isStunned) {
     // Failed - leave at remainingTicks=0. The foreground will handle
@@ -1408,7 +1422,7 @@ ForegroundResult _completeCookingForeground(
 
   // Roll for summoning mark discovery.
   _rollMarkDiscovery(builder, action, random);
-  _rollSkillPets(builder, action, random);
+  _onActionCompleted(builder, action, random);
 
   return _restartOrStop(builder, action, true, random);
 }
@@ -1543,7 +1557,7 @@ void _completeSecondaryWoodcutting(
 
   // Roll for summoning mark discovery on secondary tree
   _rollMarkDiscovery(builder, secondaryAction, random);
-  _rollSkillPets(builder, secondaryAction, random);
+  _onActionCompleted(builder, secondaryAction, random);
 }
 
 /// Restarts the action if it can repeat, otherwise stops with the
@@ -2281,7 +2295,7 @@ int _adjustedCombatCurrency(
 
     // Roll for summoning mark discovery
     _rollMarkDiscovery(builder, obstacle, random);
-    _rollSkillPets(builder, obstacle, random);
+    _onActionCompleted(builder, obstacle, random);
 
     // Advance to next obstacle
     final nextIndex =

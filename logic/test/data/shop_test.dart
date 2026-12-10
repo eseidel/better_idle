@@ -855,8 +855,9 @@ void main() {
       // Sell the gloves
       state = state.sellItem(ItemStack(glovesItem, count: 1));
       expect(state.inventory.countOfItem(glovesItem), 0);
-      // Charges remain even after selling
-      expect(state.itemChargeCount(itemCharges.itemId), itemCharges.quantity);
+      // Selling the last copy scraps its charges (bank2.js sellItemOnClick
+      // removes the item with removeItemCharges set).
+      expect(state.itemChargeCount(itemCharges.itemId), 0);
 
       // Buy again
       var newState = state.addCurrency(Currency.gp, -gpCost);
@@ -874,11 +875,11 @@ void main() {
           (newCharges[itemCharges.itemId] ?? 0) + itemCharges.quantity;
       newState = newState.copyWith(itemCharges: newCharges);
 
-      // Verify: should have gloves again with additional charges
+      // Verify: should have gloves again with a fresh set of charges
       expect(newState.inventory.countOfItem(glovesItem), 1);
       expect(
         newState.itemChargeCount(itemCharges.itemId),
-        itemCharges.quantity * 2,
+        itemCharges.quantity,
       );
     });
   });

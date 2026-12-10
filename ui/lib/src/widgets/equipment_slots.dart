@@ -7,6 +7,11 @@ import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/item_synergies.dart';
 import 'package:ui/src/widgets/style.dart';
 
+/// "485 charges left", or "No charges left" once depleted.
+String chargesLabel(int charges) => charges <= 0
+    ? 'No charges left'
+    : '$charges ${charges == 1 ? 'charge' : 'charges'} left';
+
 /// Displays the player's equipped gear in a simple list format.
 class EquipmentSlotsList extends StatelessWidget {
   const EquipmentSlotsList({super.key});
@@ -100,7 +105,11 @@ class _EquipmentSlotTile extends StatelessWidget {
       ),
       subtitle: isLocked
           ? const Text('Complete "Into the Mist"')
-          : (item != null ? null : Text(slotName)),
+          : item != null
+          ? (item!.usesCharges
+                ? Text(chargesLabel(state.itemChargeCount(item!.id)))
+                : null)
+          : Text(slotName),
       trailing: item != null && !isLocked
           ? IconButton(
               icon: const Icon(Icons.remove_circle_outline),
@@ -286,13 +295,18 @@ class _GridSlotCell extends StatelessWidget {
     final state = context.state;
     final isLocked = !state.isSlotUnlocked(slotDef.slot);
     final canUnequip = item != null && !isLocked;
+    final charges = item == null ? 0 : state.itemChargeCount(item!.id);
 
     return GestureDetector(
       onTap: canUnequip ? () => _showUnequipDialog(context) : null,
       child: Tooltip(
         message: isLocked
             ? '${slotDef.emptyName} (Locked)'
-            : (item?.name ?? '${slotDef.emptyName} (Empty)'),
+            : item == null
+            ? '${slotDef.emptyName} (Empty)'
+            : item!.usesCharges
+            ? '${item!.name}\n${chargesLabel(charges)}'
+            : item!.name,
         child: Container(
           width: size,
           height: size,
@@ -312,9 +326,28 @@ class _GridSlotCell extends StatelessWidget {
                   color: Style.textColorSecondary,
                 )
               : item != null
-              ? Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: ItemImage(item: item!, size: size - 8),
+              ? Stack(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: ItemImage(item: item!, size: size - 8),
+                    ),
+                    if (item!.usesCharges)
+                      Positioned(
+                        right: 2,
+                        bottom: 0,
+                        child: Text(
+                          '$charges',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: charges > 0
+                                ? Style.textColorPrimary
+                                : Style.errorColor,
+                          ),
+                        ),
+                      ),
+                  ],
                 )
               : CachedImage(assetPath: slotDef.emptyMedia, size: size - 8),
         ),

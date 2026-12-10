@@ -117,6 +117,23 @@ class ConditionContext {
   /// Whether the player is currently fighting their slayer task monster.
   final bool isFightingSlayerTask;
 
+  /// A copy with the given fields replaced.
+  ConditionContext copyWith({
+    Map<MelvorId, int>? itemCharges,
+    Set<MelvorId>? activePotionRecipes,
+  }) => ConditionContext(
+    playerAttackType: playerAttackType,
+    enemyAttackType: enemyAttackType,
+    playerDamageType: playerDamageType,
+    playerHpPercent: playerHpPercent,
+    enemyHpPercent: enemyHpPercent,
+    itemCharges: itemCharges ?? this.itemCharges,
+    bankItemCounts: bankItemCounts,
+    activePotionRecipes: activePotionRecipes ?? this.activePotionRecipes,
+    activeEffectGroups: activeEffectGroups,
+    isFightingSlayerTask: isFightingSlayerTask,
+  );
+
   /// Evaluates whether a condition is met given this context.
   bool evaluate(ModifierCondition condition) {
     return switch (condition) {

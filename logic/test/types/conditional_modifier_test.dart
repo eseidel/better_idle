@@ -291,6 +291,23 @@ void main() {
       expect(ConditionContext.empty.evaluate(condition), isFalse);
     });
 
+    test('copyWith keeps the combat fields it was not asked to change', () {
+      const context = ConditionContext(
+        playerAttackType: CombatType.melee,
+        enemyAttackType: CombatType.ranged,
+        playerHpPercent: 40,
+        isFightingSlayerTask: true,
+      );
+      final copy = context.copyWith(
+        itemCharges: {const MelvorId('test:ChargedItem'): 3},
+      );
+      expect(copy.playerAttackType, CombatType.melee);
+      expect(copy.enemyAttackType, CombatType.ranged);
+      expect(copy.playerHpPercent, 40);
+      expect(copy.isFightingSlayerTask, isTrue);
+      expect(copy.itemCharges, {const MelvorId('test:ChargedItem'): 3});
+    });
+
     test('BankItem condition evaluates bank item counts', () {
       const itemId = MelvorId('test:BankItem');
       const condition = BankItemCondition(

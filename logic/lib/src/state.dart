@@ -1404,7 +1404,7 @@ class GlobalState {
       astrology: astrology,
       unlockedPetIds: unlockedPets,
       currentActionId: action.id,
-      conditionContext: _withActivePotions(conditionContext),
+      conditionContext: _withStateContext(conditionContext),
     );
   }
 
@@ -1472,7 +1472,7 @@ class GlobalState {
       astrology: astrology,
       unlockedPetIds: unlockedPets,
       combatTypeSkills: attackStyle.combatType.skills,
-      conditionContext: _withActivePotions(conditionContext),
+      conditionContext: _withStateContext(conditionContext),
       slayerAreaEffect: areaEffect,
       activePrayers: activePrayers,
     );
@@ -1503,7 +1503,7 @@ class GlobalState {
       agility: agility,
       astrology: astrology,
       unlockedPetIds: unlockedPets,
-      conditionContext: _withActivePotions(conditionContext),
+      conditionContext: _withStateContext(conditionContext),
       activePrayers: activePrayers,
     );
   }
@@ -1522,20 +1522,13 @@ class GlobalState {
     return result;
   }
 
-  /// Merges active potion recipes into a condition context.
-  ConditionContext _withActivePotions(ConditionContext context) {
-    final recipes = _activePotionRecipeIds();
-    if (recipes.isEmpty) return context;
-    return ConditionContext(
-      playerHpPercent: context.playerHpPercent,
-      enemyHpPercent: context.enemyHpPercent,
-      itemCharges: context.itemCharges,
-      bankItemCounts: context.bankItemCounts,
-      activePotionRecipes: recipes,
-      activeEffectGroups: context.activeEffectGroups,
-      isFightingSlayerTask: context.isFightingSlayerTask,
-    );
-  }
+  /// Fills in the parts of a condition context that come from the saved
+  /// state: active potions and item charges.
+  ConditionContext _withStateContext(ConditionContext context) =>
+      context.copyWith(
+        activePotionRecipes: _activePotionRecipeIds(),
+        itemCharges: itemCharges,
+      );
 
   /// Item synergies completed by the gear the player has equipped.
   List<ItemSynergy> get activeItemSynergies =>
@@ -2607,10 +2600,19 @@ class GlobalState {
       ..addGeneral(GeneralStat.itemsSold, stack.count)
       ..addGeneral(GeneralStat.gpFromSales, gp)
       ..addGeneral(GeneralStat.gpEarned, gp);
-    return addCurrency(
-      Currency.gp,
-      gp,
-    ).copyWith(inventory: newInventory, statistics: statistics.adding(tally));
+    // Selling the last copy of a charged item scraps its charges
+    // (bank2.js removeItemQuantity with removeItemCharges).
+    final scrapsCharges =
+        itemCharges.containsKey(stack.item.id) &&
+        newInventory.countOfItem(stack.item) == 0 &&
+        !equipment.gearSlots.values.contains(stack.item);
+    return addCurrency(Currency.gp, gp).copyWith(
+      inventory: newInventory,
+      statistics: statistics.adding(tally),
+      itemCharges: scrapsCharges
+          ? (Map.of(itemCharges)..remove(stack.item.id))
+          : null,
+    );
   }
 
   /// Returns the XP added per mastery token claim for [skill] (0.1% of max).
