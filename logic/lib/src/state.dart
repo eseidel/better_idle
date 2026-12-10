@@ -6747,23 +6747,25 @@ class GlobalState {
   /// Resolves a [ShopPurchase] cost into per-part affordability data for
   /// display. Also provides an overall [ResolvedShopCost.canAfford] check.
   ResolvedShopCost resolveShopCost(ShopPurchase purchase) {
-    final currencyCosts = purchase.cost.currencyCosts(
-      bankSlotsPurchased: shop.bankSlotsPurchased,
-      hasMerchantsPermit: hasMerchantsPermit,
-      purchased: shop.purchaseCount(purchase.id),
-    );
+    final currencyCosts = purchase
+        .costIn(gameMode)
+        .currencyCosts(
+          bankSlotsPurchased: shop.bankSlotsPurchased,
+          hasMerchantsPermit: hasMerchantsPermit,
+          purchased: shop.purchaseCount(purchase.id),
+        );
     final canAffordCurrencyMap = <Currency, bool>{
       for (final (curr, amount) in currencyCosts)
         curr: currency(curr) >= amount,
     };
-    final itemCosts = purchase.cost.items.map((cost) {
+    final itemCosts = purchase.costIn(gameMode).items.map((cost) {
       final item = registries.items.byId(cost.itemId);
       final canAfford = inventory.countOfItem(item) >= cost.quantity;
       return (item, cost.quantity, canAfford);
     }).toList();
     final unmetRequirements = [
       ...purchase.unlockRequirements,
-      ...purchase.purchaseRequirements,
+      ...purchase.purchaseRequirementsIn(gameMode),
     ].where((req) => !req.isMet(this)).toList();
     return ResolvedShopCost(
       canAfford:
@@ -6809,7 +6811,7 @@ class GlobalState {
     }
 
     // Check purchase requirements
-    for (final req in purchase.purchaseRequirements) {
+    for (final req in purchase.purchaseRequirementsIn(gameMode)) {
       if (!req.isMet(this)) {
         throw StateError('Purchase requirement not met for ${purchase.name}');
       }
@@ -6830,11 +6832,13 @@ class GlobalState {
     // Calculate and apply currency costs
     var newState = this;
     final tally = StatisticsTally()..addGeneral(GeneralStat.shopPurchases, 1);
-    final currencyCosts = purchase.cost.currencyCosts(
-      bankSlotsPurchased: shop.bankSlotsPurchased,
-      hasMerchantsPermit: hasMerchantsPermit,
-      purchased: shop.purchaseCount(purchase.id),
-    );
+    final currencyCosts = purchase
+        .costIn(gameMode)
+        .currencyCosts(
+          bankSlotsPurchased: shop.bankSlotsPurchased,
+          hasMerchantsPermit: hasMerchantsPermit,
+          purchased: shop.purchaseCount(purchase.id),
+        );
     for (final (currency, amount) in currencyCosts) {
       final balance = newState.currency(currency);
       if (balance < amount) {
@@ -6850,7 +6854,7 @@ class GlobalState {
     }
 
     // Check and apply item costs
-    final itemCosts = purchase.cost.items;
+    final itemCosts = purchase.costIn(gameMode).items;
     var newInventory = newState.inventory;
     for (final itemCost in itemCosts) {
       final item = registries.items.byId(itemCost.itemId);

@@ -473,15 +473,17 @@ class ShopViewModel {
 
   /// Calculate how many times the player can afford this purchase.
   int maxAffordable(ShopPurchase purchase) {
-    if (purchase.cost.hasDynamicPricing) {
+    if (purchase.costIn(_state.gameMode).hasDynamicPricing) {
       return _maxAffordableDynamic(purchase);
     }
 
-    final currencyCosts = purchase.cost.currencyCosts(
-      bankSlotsPurchased: bankSlotsPurchased,
-      hasMerchantsPermit: _state.hasMerchantsPermit,
-    );
-    final itemCosts = purchase.cost.items;
+    final currencyCosts = purchase
+        .costIn(_state.gameMode)
+        .currencyCosts(
+          bankSlotsPurchased: bankSlotsPurchased,
+          hasMerchantsPermit: _state.hasMerchantsPermit,
+        );
+    final itemCosts = purchase.costIn(_state.gameMode).items;
 
     var max = 99999;
 
@@ -632,7 +634,7 @@ class _BulkPurchaseDialogState extends State<_BulkPurchaseDialog> {
     final state = context.state;
     final purchase = widget.purchase;
 
-    if (purchase.cost.hasDynamicPricing) {
+    if (purchase.costIn(state.gameMode).hasDynamicPricing) {
       // For dynamic pricing, sum individual costs.
       final slots = state.shop.bankSlotsPurchased;
       final total = List.generate(
@@ -642,16 +644,18 @@ class _BulkPurchaseDialogState extends State<_BulkPurchaseDialog> {
       return [(Currency.gp, total)];
     }
 
-    final baseCosts = purchase.cost.currencyCosts(
-      bankSlotsPurchased: state.shop.bankSlotsPurchased,
-      hasMerchantsPermit: state.hasMerchantsPermit,
-    );
+    final baseCosts = purchase
+        .costIn(state.gameMode)
+        .currencyCosts(
+          bankSlotsPurchased: state.shop.bankSlotsPurchased,
+          hasMerchantsPermit: state.hasMerchantsPermit,
+        );
     return baseCosts.map((c) => (c.$1, c.$2 * _selectedQuantity)).toList();
   }
 
   List<(Item, int, bool)> _totalItemCosts() {
     final state = context.state;
-    return widget.purchase.cost.items.map((cost) {
+    return widget.purchase.costIn(state.gameMode).items.map((cost) {
       final item = state.registries.items.byId(cost.itemId);
       final totalQty = cost.quantity * _selectedQuantity;
       final canAfford = state.inventory.countOfItem(item) >= totalQty;
