@@ -925,29 +925,8 @@ class StateUpdateBuilder {
 
   /// Maps an action to its corresponding [ConsumesOnType].
   ConsumesOnType? _consumesOnTypeForAction(Action action) {
-    if (action is SkillAction) {
-      return switch (action.skill) {
-        Skill.woodcutting => ConsumesOnType.woodcuttingAction,
-        Skill.fishing => ConsumesOnType.fishingAction,
-        Skill.firemaking => ConsumesOnType.firemakingAction,
-        Skill.cooking => ConsumesOnType.cookingAction,
-        Skill.mining => ConsumesOnType.miningAction,
-        Skill.smithing => ConsumesOnType.smithingAction,
-        Skill.thieving => ConsumesOnType.thievingAction,
-        Skill.fletching => ConsumesOnType.fletchingAction,
-        Skill.crafting => ConsumesOnType.craftingAction,
-        Skill.herblore => ConsumesOnType.herbloreAction,
-        Skill.runecrafting => ConsumesOnType.runecraftingAction,
-        Skill.agility => ConsumesOnType.agilityAction,
-        Skill.summoning => ConsumesOnType.summoningAction,
-        Skill.astrology => ConsumesOnType.astrologyAction,
-        Skill.farming => ConsumesOnType.farmingPlantAction,
-        _ => null,
-      };
-    }
-    if (action is CombatAction) {
-      return ConsumesOnType.playerSummonAttack;
-    }
+    if (action is SkillAction) return consumesOnTypeForSkill(action.skill);
+    if (action is CombatAction) return ConsumesOnType.playerSummonAttack;
     return null;
   }
 

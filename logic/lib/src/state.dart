@@ -1377,6 +1377,10 @@ class GlobalState {
   /// [conditionContext] is required - pass [ConditionContext.empty] if no
   /// conditional modifiers need to be evaluated, or a populated context
   /// for combat/HP-based conditions.
+  ///
+  /// An active summoning synergy contributes its modifiers when it triggers
+  /// on [consumesOnType]; with null it is judged against [action] itself
+  /// (its skill, category and recipe), which is what skill callers want.
   ModifierProvider createActionModifierProvider(
     SkillAction action, {
     required ConditionContext conditionContext,
@@ -1385,8 +1389,9 @@ class GlobalState {
     final synergy = _getActiveSynergy();
     final applicableSynergy =
         synergy != null &&
-            consumesOnType != null &&
-            synergy.appliesTo(consumesOnType)
+            (consumesOnType == null
+                ? synergy.appliesToAction(action)
+                : synergy.appliesTo(consumesOnType))
         ? synergy
         : null;
     return ModifierProvider(
