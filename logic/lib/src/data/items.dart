@@ -247,7 +247,7 @@ class ConsumesOn extends Equatable {
   /// Whether an event of [trigger] type fires this entry.
   ///
   /// [attackType] is the combat type of a PlayerAttack/EnemyAttack event;
-  /// [wasSuccessful] is whether a skill action succeeded (e.g. was not stunned).
+  /// [wasSuccessful] is whether a skill action succeeded (e.g. not stunned).
   bool matches(
     ConsumesOnType trigger, {
     CombatType? attackType,
