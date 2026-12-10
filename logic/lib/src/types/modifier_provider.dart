@@ -43,6 +43,7 @@ class ConditionContext {
     this.activeEffectGroups = const {},
     this.isFightingSlayerTask = false,
     this.isFightingBoss = false,
+    this.playerEquipment,
     this.enemyEquipment,
   });
 
@@ -97,8 +98,13 @@ class ConditionContext {
   /// Whether the monster being fought is a boss.
   final bool isFightingBoss;
 
+  /// The player's gear stats during a fight (`Player.equipmentStats`),
+  /// else null; EquipStatCompare conditions compare them.
+  final EquipmentStats? playerEquipment;
+
   /// The gear stats of the monster being fought, or null out of a fight
-  /// (`maxHitBasedOnTargetResistance` reads its resistances).
+  /// (`maxHitBasedOnTargetResistance` reads its resistances;
+  /// EquipStatCompare conditions compare them).
   final EquipmentStats? enemyEquipment;
 
   /// A copy with the given fields replaced.
@@ -120,6 +126,7 @@ class ConditionContext {
     activeEffectGroups: activeEffectGroups,
     isFightingSlayerTask: isFightingSlayerTask,
     isFightingBoss: isFightingBoss,
+    playerEquipment: playerEquipment,
     enemyEquipment: enemyEquipment,
   );
 
@@ -136,6 +143,8 @@ class ConditionContext {
     enemyDamageType: playerDamageType,
     playerHpPercent: enemyHpPercent,
     enemyHpPercent: playerHpPercent,
+    playerEquipment: enemyEquipment,
+    enemyEquipment: playerEquipment,
     activeEffectGroups: {
       for (final key in activeEffectGroups)
         if (key.startsWith(_playerPrefix))
@@ -160,6 +169,7 @@ class ConditionContext {
       final CombatEffectGroupCondition c => _evaluateEffectGroup(c),
       FightingSlayerTaskCondition() => isFightingSlayerTask,
       final PotionUsedCondition c => activePotionRecipes.contains(c.recipeId),
+      final EquipStatCompareCondition c => _evaluateEquipStatCompare(c),
       final EveryCondition c => c.conditions.every(evaluate),
       final SomeCondition c => c.conditions.any(evaluate),
       UnsupportedCondition() => false,
@@ -218,6 +228,13 @@ class ConditionContext {
         : null;
     if (barrier == null) return false;
     return c.operator.evaluate(barrier, c.value);
+  }
+
+  bool _evaluateEquipStatCompare(EquipStatCompareCondition c) {
+    final player = playerEquipment;
+    final enemy = enemyEquipment;
+    if (player == null || enemy == null) return false;
+    return c.operator.evaluate(c.statIn(player), c.statIn(enemy));
   }
 
   bool _evaluateEffectGroup(CombatEffectGroupCondition c) {

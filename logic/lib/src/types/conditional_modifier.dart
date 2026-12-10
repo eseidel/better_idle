@@ -34,6 +34,8 @@
 // ]
 // ```
 
+import 'package:logic/src/data/damage_type.dart';
+import 'package:logic/src/data/items.dart' show EquipmentStats;
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart' show CombatType;
 import 'package:logic/src/types/modifier.dart';
@@ -114,12 +116,14 @@ sealed class ModifierCondition {
       'PotionUsed' => PotionUsedCondition.fromJson(json, namespace: namespace),
       'Every' => EveryCondition.fromJson(json, namespace: namespace),
       'Some' => SomeCondition.fromJson(json, namespace: namespace),
+      'EquipStatCompare' => EquipStatCompareCondition.fromJson(
+        json,
+        namespace: namespace,
+      ),
       // Expansion-only conditions, see UnsupportedCondition. Effect
       // applicators read their own damage and value conditions
       // (ApplicatorCondition).
-      'EquipStatCompare' ||
-      'CharacterValue' ||
-      'CombatEffect' => UnsupportedCondition(type),
+      'CharacterValue' || 'CombatEffect' => UnsupportedCondition(type),
       _ => throw FormatException('Unknown condition type: $type'),
     };
   }
@@ -372,9 +376,54 @@ class FightingSlayerTaskCondition extends ModifierCondition {
   const FightingSlayerTaskCondition();
 }
 
+/// Condition that compares one of the player's equipment stats with the
+/// enemy's, met only during a fight (`EquipStatCompareCondition` and
+/// `DamageTypeEquipStatCompareCondition` in conditionalModifiers.js).
+///
+/// Example: the Yak + Spectre synergy gives +2% resistance while the
+/// player's gear has less Normal resistance than the enemy's.
+@immutable
+class EquipStatCompareCondition extends ModifierCondition {
+  const EquipStatCompareCondition({
+    required this.statKey,
+    required this.operator,
+    this.damageType,
+  });
+
+  factory EquipStatCompareCondition.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    final rawDamageType = json['damageType'];
+    return EquipStatCompareCondition(
+      statKey: json['statKey'] as String,
+      operator: ComparisonOperator.fromJson(json['operator'] as String),
+      damageType: rawDamageType == null
+          ? null
+          : DamageType.fromJsonField(rawDamageType, namespace: namespace),
+    );
+  }
+
+  /// The equipment stat's Melvor JSON key, e.g. `resistance`.
+  final String statKey;
+
+  /// The damage type a per-damage-type stat (resistance, a familiar's max
+  /// hit) is read for, or null for a plain stat.
+  final DamageType? damageType;
+
+  /// How the player's stat compares with the enemy's.
+  final ComparisonOperator operator;
+
+  /// The compared stat's value in [stats] (`getEquipStat`).
+  int statIn(EquipmentStats stats) => switch (damageType) {
+    final DamageType type => stats.valueOfKeyFor(statKey, type),
+    null => stats.valueOfKey(statKey),
+  };
+}
+
 /// A condition only expansions use, on state this game does not track yet
-/// (equipment stat comparisons, individual combat effects). It is
-/// never met, so the modifiers it guards stay off.
+/// (individual combat effects). It is never met, so the modifiers it
+/// guards stay off.
 // TODO(eseidel): Evaluate expansion conditions with their systems
 // (#294, #295, #296).
 @immutable
