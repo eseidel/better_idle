@@ -1417,7 +1417,7 @@ SummoningRegistry parseSummoning(
           (json) => SummoningAction.fromJson(
             json as Map<String, dynamic>,
             namespace: entry.namespace,
-            sellsFor: (id) => items.byId(id).sellsFor,
+            itemById: items.byId,
           ),
         ),
       );

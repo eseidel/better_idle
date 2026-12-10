@@ -3646,11 +3646,13 @@ class GlobalState {
     return copyWith(actionStates: newActionStates);
   }
 
-  /// Sells [stack]. Locked items are never sold (Melvor hides the sell
-  /// controls for locked items and skips them in bulk sales).
+  /// Sells [stack] for its item's sale currency (GP, or Abyssal Pieces for
+  /// most Into the Abyss items). Locked items are never sold (Melvor hides
+  /// the sell controls for locked items and skips them in bulk sales).
   GlobalState sellItem(ItemStack stack) {
     if (bankTabs.isLocked(stack.item.id)) return this;
     final newInventory = inventory.removing(stack);
+    final currency = stack.item.sellsForCurrency;
     var gp = stack.sellsFor;
 
     // currencyGainFromLogSales: percentage bonus when selling logs.
@@ -3665,16 +3667,19 @@ class GlobalState {
     }
 
     final tally = StatisticsTally()
-      ..addGeneral(GeneralStat.itemsSold, stack.count)
-      ..addGeneral(GeneralStat.gpFromSales, gp)
-      ..addGeneral(GeneralStat.gpEarned, gp);
+      ..addGeneral(GeneralStat.itemsSold, stack.count);
+    if (currency == Currency.gp) {
+      tally
+        ..addGeneral(GeneralStat.gpFromSales, gp)
+        ..addGeneral(GeneralStat.gpEarned, gp);
+    }
     // Selling the last copy of a charged item scraps its charges
     // (bank2.js removeItemQuantity with removeItemCharges).
     final scrapsCharges =
         itemCharges.containsKey(stack.item.id) &&
         newInventory.countOfItem(stack.item) == 0 &&
         !equipment.gearSlots.values.contains(stack.item);
-    return addCurrency(Currency.gp, gp).copyWith(
+    return addCurrency(currency, gp).copyWith(
       inventory: newInventory,
       statistics: statistics.adding(tally),
       itemCharges: scrapsCharges

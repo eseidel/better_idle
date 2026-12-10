@@ -25,8 +25,19 @@ class BankPage extends StatefulWidget {
   State<BankPage> createState() => _BankPageState();
 }
 
-int totalSellValue(Inventory inventory) {
-  return inventory.items.fold(0, (sum, stack) => sum + stack.sellsFor);
+/// Shows [values], one amount per currency, side by side.
+class _SaleValueDisplay extends StatelessWidget {
+  const _SaleValueDisplay(this.values);
+
+  final List<CurrencyStack> values;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      children: [for (final v in values) CurrencyDisplay.fromStack(v)],
+    );
+  }
 }
 
 class _BankPageState extends State<BankPage> {
@@ -194,7 +205,7 @@ class _BankPageState extends State<BankPage> {
 
   @override
   Widget build(BuildContext context) {
-    final sellValue = totalSellValue(context.state.inventory);
+    final sellValue = saleValue(context.state.inventory.items);
     final state = context.state;
     final inventoryUsed = state.inventoryUsed;
     final inventoryCapacity = state.inventoryCapacity;
@@ -223,7 +234,7 @@ class _BankPageState extends State<BankPage> {
                           : null,
                     ),
                     const SizedBox(width: 16),
-                    CurrencyDisplay(currency: Currency.gp, amount: sellValue),
+                    _SaleValueDisplay(sellValue),
                     const Spacer(),
                     if (state.canUpgradeAllPotions)
                       IconButton(
@@ -637,7 +648,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
     final itemData = widget.stack.item;
     final isLocked = context.state.bankTabs.isLocked(itemData.id);
     final sellCountInt = _sellCount.round();
-    final totalGpValue = itemData.sellsFor * sellCountInt;
+    final totalSaleValue = itemData.sellsFor * sellCountInt;
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -688,9 +699,12 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               ),
             ],
             const SizedBox(height: 24),
-            Text('Gold Value:', style: Theme.of(context).textTheme.titleMedium),
+            Text('Sale Value:', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
-            CurrencyDisplay(currency: Currency.gp, amount: itemData.sellsFor),
+            CurrencyDisplay(
+              currency: itemData.sellsForCurrency,
+              amount: itemData.sellsFor,
+            ),
             // Show Claim button for mastery tokens
             if (itemData.masteryTokenSkillId != null) ...[
               const SizedBox(height: 32),
@@ -850,7 +864,10 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
                     context,
                   ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
-                CurrencyDisplay(currency: Currency.gp, amount: totalGpValue),
+                CurrencyDisplay(
+                  currency: itemData.sellsForCurrency,
+                  amount: totalSaleValue,
+                ),
               ],
             ),
           ],
@@ -1518,7 +1535,7 @@ class _SellConfirmationDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final grandTotal = stacks.fold(0, (sum, stack) => sum + stack.sellsFor);
+    final grandTotal = saleValue(stacks);
 
     return AlertDialog(
       title: const Text('Confirm Sale'),
@@ -1568,7 +1585,7 @@ class _SellConfirmationDialog extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         CurrencyDisplay(
-                          currency: Currency.gp,
+                          currency: stack.item.sellsForCurrency,
                           amount: lineTotal,
                         ),
                       ],
@@ -1583,7 +1600,7 @@ class _SellConfirmationDialog extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 Text('Total: ', style: Theme.of(context).textTheme.titleMedium),
-                CurrencyDisplay(currency: Currency.gp, amount: grandTotal),
+                _SaleValueDisplay(grandTotal),
               ],
             ),
           ],

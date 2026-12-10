@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:logic/src/data/combat.dart' show AttackType;
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
@@ -406,6 +407,7 @@ class Item {
     required this.name,
     required this.itemType,
     required this.sellsFor,
+    this.sellsForCurrency = Currency.gp,
     this.category,
     this.type,
     this.description,
@@ -445,6 +447,7 @@ class Item {
   Item.test(
     this.name, {
     required int gp,
+    this.sellsForCurrency = Currency.gp,
     this.healsFor,
     this.compostValue,
     this.harvestBonus,
@@ -587,6 +590,10 @@ class Item {
       name: json['name'] as String,
       itemType: json['itemType'] as String,
       sellsFor: json['sellsFor'] as int,
+      sellsForCurrency: switch (json['sellsForCurrency']) {
+        final String id => Currency.fromIdString(id),
+        _ => Currency.gp,
+      },
       category: json['category'] as String?,
       type: json['type'] as String?,
       healsFor: healsFor,
@@ -687,8 +694,12 @@ class Item {
   /// The type of item (e.g., "Item", "Food", "Weapon", "Equipment").
   final String itemType;
 
-  /// The amount of GP this item sells for.
+  /// How much of [sellsForCurrency] this item sells for.
   final int sellsFor;
+
+  /// The currency this item sells for: GP, or Abyssal Pieces for most
+  /// Into the Abyss items.
+  final Currency sellsForCurrency;
 
   /// The category of this item (e.g., "Woodcutting", "Fishing").
   final String? category;
