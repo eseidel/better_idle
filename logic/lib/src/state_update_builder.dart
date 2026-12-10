@@ -1161,8 +1161,6 @@ class StateUpdateBuilder {
     consumeItemCharges(trigger, successful: successful);
   }
 
-  /// Consumes one ammo from the quiver slot during a ranged attack.
-  /// Rolls ammoPreservationChance first; if preserved, no ammo is consumed.
   /// Pays the runes for one player attack (Player.attack): the attack spell
   /// when attacking with magic, then the active aura.
   ///
@@ -1200,6 +1198,8 @@ class StateUpdateBuilder {
     }
   }
 
+  /// Consumes one ammo from the quiver slot during a ranged attack.
+  /// Rolls ammoPreservationChance first; if preserved, no ammo is consumed.
   void consumeAmmo(ModifierAccessors modifiers, Random random) {
     final ammo = _state.equipment.gearInSlot(EquipmentSlot.quiver);
     if (ammo == null) return;

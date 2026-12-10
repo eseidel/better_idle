@@ -29,7 +29,10 @@ void main() {
       expect(EquipmentStatModifier.equipmentAttackSpeed.isOffensive, isTrue);
       expect(EquipmentStatModifier.flatStabAttackBonus.isOffensive, isTrue);
       expect(EquipmentStatModifier.flatMeleeStrengthBonus.isOffensive, isTrue);
-      expect(EquipmentStatModifier.magicDamageBonus.isOffensive, isTrue);
+      expect(
+        EquipmentStatModifier.equipmentMagicDamageBonus.isOffensive,
+        isTrue,
+      );
     });
 
     test('expected defensive stats', () {

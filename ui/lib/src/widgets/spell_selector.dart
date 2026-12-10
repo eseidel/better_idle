@@ -21,6 +21,7 @@ class SpellSelector extends StatelessWidget {
     final modifiers = state.createCombatModifierProvider(
       conditionContext: ConditionContext.empty,
     );
+    final castsAttackSpells = state.attackStyle.combatType == CombatType.magic;
     final attackSpell = state.attackSpell;
     final aura = state.activeAura;
     final casts = state.castsRemaining(modifiers);
@@ -44,13 +45,15 @@ class SpellSelector extends StatelessWidget {
                 if (casts != null) _CastsRemaining(casts: casts),
               ],
             ),
-            const SizedBox(height: 8),
-            _SpellSlot(
-              label: 'Attack',
-              spell: attackSpell,
-              modifiers: modifiers,
-              onTap: () => _pickAttackSpell(context),
-            ),
+            if (castsAttackSpells) ...[
+              const SizedBox(height: 8),
+              _SpellSlot(
+                label: 'Attack',
+                spell: attackSpell,
+                modifiers: modifiers,
+                onTap: () => _pickAttackSpell(context),
+              ),
+            ],
             const SizedBox(height: 8),
             _SpellSlot(
               label: 'Aura',
@@ -81,8 +84,10 @@ class SpellSelector extends StatelessWidget {
     if (id == null) return 'None';
     final picked = state.registries.spells.aura(id);
     if (picked == null) return 'None';
-    if (!(state.attackSpellbook?.allowAuras ?? false)) {
-      return '${picked.name} (not with this spellbook)';
+    if (!state.canAura) {
+      return state.attackStyle.combatType == CombatType.magic
+          ? '${picked.name} (not with this spellbook)'
+          : '${picked.name} (needs a magic attack)';
     }
     return '${picked.name} (unavailable)';
   }

@@ -132,6 +132,7 @@ void main() async {
     for (final expansion in const [
       Expansion.throneOfTheHerald,
       Expansion.atlasOfDiscovery,
+      Expansion.intoTheAbyss,
     ]) {
       final expansionScopes = <String, ModifierScopeInfo>{};
       collectModifierScopes(

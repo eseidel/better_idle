@@ -117,6 +117,32 @@ void main() {
       expect(stats(state).maxHit, 401);
     });
 
+    // Player.computeMagicMaxHit: damageBonus =
+    // applyModifier(equipmentStats.magicDamageBonus, magicDamageBonus
+    //   + magicDamageBonusWith2HWeapon when the weapon is two-handed).
+    test('the magicDamageBonus modifier scales the gear bonus', () {
+      final modifiers = StubModifierProvider({
+        'equipmentMagicDamageBonus': 10,
+        'magicDamageBonus': 50,
+        'magicDamageBonusWith2HWeapon': 100,
+      });
+      // One-handed (or nothing): floor(10 * 1.5) = 15.
+      expect(playerMagicDamageBonus(mage(), modifiers), 15);
+      // A two-handed weapon adds its bonus: floor(10 * 2.5) = 25.
+      final twoHanded = mage(
+        gear: {EquipmentSlot.weapon: item('melvorD:Bronze_2H_Sword')},
+      );
+      expect(playerMagicDamageBonus(twoHanded, modifiers), 25);
+      // Without gear bonus the modifier has nothing to scale.
+      expect(
+        playerMagicDamageBonus(
+          mage(),
+          StubModifierProvider({'magicDamageBonus': 50}),
+        ),
+        0,
+      );
+    });
+
     test('ancient spells ignore magic damage bonuses', () {
       final state = mage(
         gear: {EquipmentSlot.weapon: item('melvorF:Staff_of_Air')},
@@ -143,6 +169,29 @@ void main() {
       ).toggleAura(aura('melvorF:SurgeI'));
       expect(state.activeAura, isNull);
       expect(stats(state).attackSpeed, 4.0);
+    });
+
+    // Player.checkMagicUsage: allowAttackAugmentingMagic lets melee and
+    // ranged attacks use curses and auras.
+    test('allowAttackAugmentingMagic allows auras and curses with melee', () {
+      final melee = mage(attackStyle: AttackStyle.stab)
+          .toggleAura(aura('melvorF:SurgeI'))
+          .toggleCurse(curse('melvorF:BlindingI'));
+      expect(melee.canAura, isFalse);
+      expect(melee.canCurse, isFalse);
+      expect(melee.activeCurse, isNull);
+
+      final sceptre = melee.copyWith(
+        equipment: wearing({
+          EquipmentSlot.weapon: item('melvorF:Miolite_Sceptre'),
+        }),
+      );
+      expect(sceptre.canAura, isTrue);
+      expect(sceptre.canCurse, isTrue);
+      expect(sceptre.activeAura?.id, const MelvorId('melvorF:SurgeI'));
+      expect(sceptre.activeCurse?.id, const MelvorId('melvorF:BlindingI'));
+      // The aura is paid on melee attacks too.
+      expect(sceptre.castsRemaining(noModifiers()), 0);
     });
 
     test('selecting no aura clears it', () {
@@ -221,6 +270,39 @@ void main() {
           StubModifierProvider({'doubleRuneProvision': 1}),
         ),
         {rune('Air'): 4, rune('Blood'): 1},
+      );
+    });
+
+    // Player.getRuneCosts: cost - provided + flatAttackSpellRuneCost (attack
+    // spells only) + flatSpellRuneCost (per rune), never below 1.
+    test('flat rune cost modifiers', () {
+      final state = mage();
+      final windWave = attackSpell('melvorD:WindWave'); // 10 air, 1 blood
+      expect(
+        state.runeCost(
+          windWave,
+          StubModifierProvider({'flatAttackSpellRuneCost': -4}),
+        ),
+        {rune('Air'): 6, rune('Blood'): 1},
+      );
+      expect(
+        state.runeCost(
+          windWave,
+          StubModifierProvider({'flatSpellRuneCost': 2}),
+        ),
+        {rune('Air'): 12, rune('Blood'): 3},
+      );
+      // Curses aren't attack spells: only flatSpellRuneCost applies.
+      final blinding = curse('melvorF:BlindingI'); // 2 mind, 1 body
+      expect(
+        state.runeCost(
+          blinding,
+          StubModifierProvider({
+            'flatAttackSpellRuneCost': 5,
+            'flatSpellRuneCost': -1,
+          }),
+        ),
+        {rune('Mind'): 1, rune('Body'): 1},
       );
     });
 
