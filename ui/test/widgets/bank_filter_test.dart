@@ -54,15 +54,15 @@ void main() {
       'it', (t) async {
     final items = t.registries.items;
     final logs = items.byName('Normal Logs');
-    final toth = items.all.firstWhere(
+    final herald = items.all.firstWhere(
       (i) => i.id.namespace == Expansion.throneOfTheHerald.namespace,
     );
-    expect(BankSource.of(toth), BankSource.throneOfTheHerald);
+    expect(BankSource.of(herald), BankSource.throneOfTheHerald);
     expect(BankSource.of(logs), BankSource.baseGame);
     final state = t.state(
       inventory: Inventory.fromItems(items, [
         ItemStack(logs, count: 10),
-        ItemStack(toth, count: 1),
+        ItemStack(herald, count: 1),
       ]),
     );
     await t.pumpRoute('/bank', state);
@@ -70,7 +70,7 @@ void main() {
     expect(find.text('Into the Abyss'), findsNothing);
 
     await t.tap(find.text('Throne of the Herald'));
-    expect(find.byTooltip(toth.name), findsOneWidget);
+    expect(find.byTooltip(herald.name), findsOneWidget);
     expect(find.byTooltip(logs.name), findsNothing);
 
     await t.goTo('/woodcutting');
@@ -79,7 +79,7 @@ void main() {
 
     await t.tap(find.text('Throne of the Herald'));
     expect(find.byTooltip(logs.name), findsOneWidget);
-    expect(find.byTooltip(toth.name), findsOneWidget);
+    expect(find.byTooltip(herald.name), findsOneWidget);
   }, expansions: {Expansion.throneOfTheHerald});
 
   testScreen('no expansion chips for a base-game bank', (t) async {
