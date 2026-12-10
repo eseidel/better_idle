@@ -4,6 +4,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/types/modifier_names.dart';
 import 'package:meta/meta.dart';
 
 const _summoningDuration = Duration(seconds: 5);
@@ -287,3 +288,30 @@ class SummoningRegistry {
 /// `Summoning.modifyNonShardItemCost` and `modifyCurrencyCost`).
 int reducedSummoningCost(num base, int reductionPercent) =>
     math.max(1, (base * (1 - reductionPercent / 100)).ceil());
+
+/// The Summoning XP one tablet charge grants for covering [intervalSeconds]
+/// of an action, for a tablet made at Summoning level [tabletLevel]
+/// (Melvor: `Summoning.getTabletConsumptionXP`).
+double summoningTabletXp(int tabletLevel, double intervalSeconds) =>
+    intervalSeconds * tabletLevel * 10 / (tabletLevel + 10);
+
+/// The Abyssal Octopus tablet, which useNoSummoningChargesAbyssalOctopus
+/// makes free.
+const abyssalOctopusTabletId = MelvorId(
+  'melvorItA:Summoning_Familiar_Abyssal_Octopus',
+);
+
+/// The percent chance (0-80, or 100) that spending a charge of [tabletId]
+/// keeps it (Melvor: `Player.getSummoningTabletPreservationChance`).
+num summoningTabletPreservationChance(
+  MelvorId tabletId,
+  ModifierAccessors modifiers,
+) {
+  if (tabletId == abyssalOctopusTabletId &&
+      modifiers.useNoSummoningChargesAbyssalOctopus > 0) {
+    return 100;
+  }
+  return (modifiers.summoningChargePreservationChance +
+          modifiers.summoningChargePreservationChanceBypass)
+      .clamp(0, 80);
+}

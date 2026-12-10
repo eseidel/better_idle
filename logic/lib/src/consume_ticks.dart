@@ -1269,7 +1269,9 @@ void _onActionCompleted(
   bool rewarded = true,
 }) {
   final successful = !builder.state.isStunned;
-  builder.consumeItemChargesForAction(action, successful: successful);
+  builder
+    ..consumeItemChargesForAction(action, successful: successful)
+    ..consumeSummonChargesForSkill(action, random, successful: successful);
   final event = consumesOnTypeForSkill(action.skill);
   if (event != null) {
     builder.consumePotionCharge(
@@ -1432,9 +1434,7 @@ bool completeAction(
         : null,
   );
 
-  builder
-    ..addActionXp(action, perAction)
-    ..consumeSummonChargesForSkill(action, random);
+  builder.addActionXp(action, perAction);
 
   // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
   if (action.skill == Skill.woodcutting) {
@@ -3351,7 +3351,6 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
   }
 
   builder.consumeSummonChargesForFamiliarAttack(
-    action,
     intervalSeconds: nextTicks * msPerTick / 1000,
     random: random,
   );
