@@ -77,6 +77,24 @@ void main() {
       expect(reduced(percent: 50)[coal], 30);
     });
 
+    test('removeSmithingCoalCosts drops the coal and nothing else', () {
+      final inputs = applySmithingCoalCost(
+        baseCoal,
+        percentModifier: 0,
+        flatModifier: 0,
+        removeCoalCost: true,
+      );
+      expect(inputs, {const MelvorId('melvorD:Iron_Ore'): 5});
+    });
+
+    test('removeSmithingCoalCosts frees the recipe of coal', () {
+      final state = GlobalState.test(
+        testRegistries,
+        equipment: ringWithModifier('removeSmithingCoalCosts', 1),
+      );
+      expect(state.effectiveInputs(steelBar), isNot(contains(coal)));
+    });
+
     test('recipes without coal are unchanged', () {
       final inputs = {const MelvorId('melvorD:Copper_Ore'): 1};
       expect(

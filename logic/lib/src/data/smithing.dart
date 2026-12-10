@@ -15,16 +15,19 @@ const smithingCoalId = MelvorId('melvorD:Coal_Ore');
 /// smithingCoalCost [percentModifier], capped at an 80% reduction, rounding up,
 /// then by the (negative) flatSmithingCoalCost [flatModifier], never below 1
 /// (Melvor: `Smithing.getUncappedCostReduction`, `getFlatCostReduction` and
-/// `Skill.modifyItemCost`). Other inputs are returned unchanged.
+/// `Skill.modifyItemCost`). With [removeCoalCost]
+/// (removeSmithingCoalCosts) the recipe needs no Coal Ore at all. Other inputs
+/// are returned unchanged.
 Map<MelvorId, int> applySmithingCoalCost(
   Map<MelvorId, int> inputs, {
   required int percentModifier,
   required int flatModifier,
+  bool removeCoalCost = false,
 }) {
   final coal = inputs[smithingCoalId];
-  if (coal == null || (percentModifier == 0 && flatModifier == 0)) {
-    return inputs;
-  }
+  if (coal == null) return inputs;
+  if (removeCoalCost) return {...inputs}..remove(smithingCoalId);
+  if (percentModifier == 0 && flatModifier == 0) return inputs;
   final reduction = math.min(80, -percentModifier);
   final scaled = (coal * (1 - reduction / 100)).ceil();
   return {...inputs, smithingCoalId: math.max(1, scaled + flatModifier)};
