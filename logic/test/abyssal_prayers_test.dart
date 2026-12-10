@@ -18,14 +18,30 @@ void main() {
   Prayer prayer(String id) => abyss.prayers.byId(MelvorId(id));
   Item item(String id) => abyss.items.byId(MelvorId(id));
 
+  /// A weapon dealing [damageType].
+  Item weapon(DamageType damageType) => Item(
+    id: MelvorId('melvorD:Weapon_${damageType.name}'),
+    name: 'Weapon',
+    itemType: 'Weapon',
+    sellsFor: 0,
+    validSlots: const [EquipmentSlot.weapon],
+    damageType: damageType,
+  );
+
+  /// A player at 99 Prayer and [abyssalLevel] abyssal Prayer, dealing
+  /// [damageType] (Abyssal, as abyssal prayers need).
   GlobalState stateWith({
     int abyssalLevel = 1,
     int points = 0,
     int soulPoints = 0,
     Set<MelvorId> active = const {},
     Inventory? inventory,
+    DamageType damageType = DamageType.abyssal,
   }) => GlobalState.test(
     abyss,
+    equipment: const Equipment.empty()
+        .equipGear(weapon(damageType), EquipmentSlot.weapon)
+        .$1,
     skillStates: {
       Skill.prayer: SkillState(
         xp: startXpForLevel(99),
@@ -102,10 +118,12 @@ void main() {
   });
 
   test('standard and abyssal prayers do not mix', () {
-    // Player.togglePrayer rejects a prayer from another book.
+    // Player.togglePrayer rejects a prayer from another book. Pure damage
+    // is the one both books allow.
     final state = stateWith(
       points: 100,
       soulPoints: 100,
+      damageType: DamageType.pure,
     ).togglePrayer(prayer('melvorF:Thick_Skin'));
     expect(state.prayerBlocker(savagery()), PrayerBlocker.mixedBooks);
   });
@@ -134,6 +152,50 @@ void main() {
       () => state.releaseSouls(item('melvorD:Bones'), 1),
       throwsArgumentError,
     );
+  });
+
+  group('damage types (BasePrayer.canUseWithDamageType)', () {
+    test('a prayer allows the damage types its data lists', () {
+      expect(savagery().allowedDamageTypes, {
+        DamageType.abyssal,
+        DamageType.eternal,
+        DamageType.pure,
+      });
+      final thickSkin = prayer('melvorF:Thick_Skin');
+      expect(thickSkin.canUseWith(DamageType.normal), isTrue);
+      expect(thickSkin.canUseWith(DamageType.abyssal), isFalse);
+    });
+
+    test('a prayer the weapon damage type does not allow stays off '
+        '(Player.canEnablePrayer)', () {
+      final normal = stateWith(
+        points: 100,
+        soulPoints: 100,
+        damageType: DamageType.normal,
+      );
+      expect(normal.prayerBlocker(savagery()), PrayerBlocker.wrongDamageType);
+      expect(() => normal.togglePrayer(savagery()), throwsStateError);
+      expect(normal.prayerBlocker(prayer('melvorF:Thick_Skin')), isNull);
+
+      final abyssal = stateWith(points: 100, soulPoints: 100);
+      expect(
+        abyssal.prayerBlocker(prayer('melvorF:Thick_Skin')),
+        PrayerBlocker.wrongDamageType,
+      );
+      expect(abyssal.prayerBlocker(savagery()), isNull);
+    });
+
+    test('restoring prayers skips those the damage type forbids', () {
+      final thickSkin = prayer('melvorF:Thick_Skin');
+      final state = stateWith(points: 100, soulPoints: 100).copyWith(
+        prayer: PrayerState(
+          points: 100,
+          soulPoints: 100,
+          lastActive: {thickSkin.id},
+        ),
+      );
+      expect(state.restorePrayers().prayer.active, isEmpty);
+    });
   });
 
   test('soul points round-trip through JSON', () {

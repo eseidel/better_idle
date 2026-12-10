@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
@@ -55,6 +56,7 @@ class Prayer {
     this.enemyModifiers = const ModifierDataSet([]),
     this.book = PrayerBook.standard,
     this.combatEffects = const [],
+    this.allowedDamageTypes,
   });
 
   factory Prayer.fromJson(
@@ -68,6 +70,7 @@ class Prayer {
           : ModifierDataSet.fromJson(modifiers, namespace: namespace);
     }
 
+    final allowed = json['allowedDamageTypeIDs'] as List<dynamic>?;
     final book = json['isAbyssal'] == true
         ? PrayerBook.abyssal
         : json['isUnholy'] == true
@@ -92,6 +95,12 @@ class Prayer {
         json['combatEffects'],
         namespace: namespace,
       ),
+      allowedDamageTypes: allowed == null
+          ? null
+          : {
+              for (final id in allowed)
+                DamageType.fromJsonField(id, namespace: namespace),
+            },
     );
   }
 
@@ -128,6 +137,16 @@ class Prayer {
   final List<EffectApplicator> combatEffects;
 
   final PrayerBook book;
+
+  /// The damage types the player may deal while this prayer is on, or null
+  /// for any. Base-game prayers allow Normal and Pure; abyssal ones
+  /// Abyssal, Eternal and Pure.
+  final Set<DamageType>? allowedDamageTypes;
+
+  /// Whether the player can turn this prayer on dealing [damageType]
+  /// (`BasePrayer.canUseWithDamageType`).
+  bool canUseWith(DamageType damageType) =>
+      allowedDamageTypes?.contains(damageType) ?? true;
 
   /// Points spent on one [trigger] event, before modifiers.
   int costFor(PrayerTrigger trigger) => switch (trigger) {
