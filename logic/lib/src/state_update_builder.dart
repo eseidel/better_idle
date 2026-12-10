@@ -194,7 +194,8 @@ class StateUpdateBuilder {
   void stopAction(ActionStopReason reason) {
     _stopReason = reason;
     _stoppedAtTick = _ticksElapsed;
-    _state = _state.clearAction();
+    // Dying is not running away (CombatManager.stop(false)).
+    _state = _state.clearAction(fled: reason != ActionStopReason.playerDied);
   }
 
   void setActionProgress(Action action, {required int remainingTicks}) {

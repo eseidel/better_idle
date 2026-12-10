@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/statistics.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
@@ -241,6 +242,16 @@ class _CompletionLogPageState extends State<CompletionLogPage>
                 done: state.hasKilledMonster(monster.id.localId),
                 detail: _killText(
                   state.statistics.monsterKillCount(monster.id.localId),
+                ),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _MonsterStatsDialog(
+                    name: monster.name,
+                    lines: monsterStatLines(
+                      state.statistics,
+                      monster.id.localId,
+                    ),
+                  ),
                 ),
               ),
         ],
@@ -491,6 +502,39 @@ class _LogCell extends StatelessWidget {
                 ),
         ),
       ),
+    );
+  }
+}
+
+/// A monster's lifetime statistics, opened from its completion-log cell.
+class _MonsterStatsDialog extends StatelessWidget {
+  const _MonsterStatsDialog({required this.name, required this.lines});
+
+  final String name;
+  final List<StatLine> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(name),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final line in lines)
+            Row(
+              children: [
+                Expanded(child: Text(line.label)),
+                Text(line.value),
+              ],
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
     );
   }
 }

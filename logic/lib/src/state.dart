@@ -2594,15 +2594,20 @@ class GlobalState {
   /// With [CookingActivity], cooking progress is stored in the activity itself,
   /// so it's automatically cleared when the activity is replaced.
   /// Recipe assignments remain in [CookingState] and are preserved.
-  GlobalState _prepareForActivitySwitch({required bool stayingInCooking}) {
-    // Currently a no-op. With CookingActivity, progress is stored in the
-    // activity itself. When we switch away, the CookingActivity is replaced
-    // and progress is automatically lost. No explicit cleanup needed.
-    //
-    // This method exists as the central point for future activity-specific
-    // cleanup if needed.
-    // ignore: avoid_returning_this
-    return this;
+  ///
+  /// Leaving a fight while the monster is alive counts as running away from
+  /// it unless [fled] is false (CombatManager.stop: the player died).
+  GlobalState _prepareForActivitySwitch({
+    required bool stayingInCooking,
+    bool fled = true,
+  }) {
+    final activity = activeActivity;
+    if (!fled || activity is! CombatActivity) return this;
+    final fight = activity.progress;
+    if (fight.isSpawning || fight.monsterHp <= 0) return this;
+    final ran = StatisticsTally()
+      ..addMonster(activity.context.currentMonsterId, MonsterStat.ranAway);
+    return copyWith(statistics: statistics.adding(ran));
   }
 
   GlobalState startAction(Action action, {required Random random}) {
@@ -3518,13 +3523,17 @@ class GlobalState {
     return result.round().clamp(1, double.maxFinite.toInt());
   }
 
-  GlobalState clearAction() {
+  /// Stops the active action. Leaving a live fight counts as running away
+  /// unless [fled] is false.
+  GlobalState clearAction({bool fled = true}) {
     if (isStunned) {
       throw const StunnedException('Cannot stop action while stunned');
     }
 
-    // Prepare state for activity switch (handles cooking cleanup, etc.)
-    final prepared = _prepareForActivitySwitch(stayingInCooking: false);
+    final prepared = _prepareForActivitySwitch(
+      stayingInCooking: false,
+      fled: fled,
+    );
 
     return prepared.copyWith(clearActiveActivity: true);
   }
