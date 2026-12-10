@@ -494,9 +494,11 @@ class Dungeon implements CombatZone {
     required this.monsterIds,
     this.difficulty = const [],
     this.rewardItemIds = const [],
+    this.oneTimeRewardId,
     this.dropBones = true,
     this.media,
     this.pet,
+    this.fixedPetClears = false,
     this.entryRequirements = const [],
     this.bossOnlyPassiveIds = const [],
     this.nonBossPassiveIds = const [],
@@ -538,6 +540,7 @@ class Dungeon implements CombatZone {
             weight: petJson['weight'] as int,
           )
         : null;
+    final oneTimeRewardId = json['oneTimeRewardID'] as String?;
 
     return Dungeon(
       id: MelvorId.fromJsonWithNamespace(
@@ -548,9 +551,16 @@ class Dungeon implements CombatZone {
       monsterIds: monsterIds,
       difficulty: difficulty,
       rewardItemIds: rewardItemIds,
+      oneTimeRewardId: oneTimeRewardId == null
+          ? null
+          : MelvorId.fromJsonWithNamespace(
+              oneTimeRewardId,
+              defaultNamespace: namespace,
+            ),
       dropBones: json['dropBones'] as bool? ?? true,
       media: json['media'] as String?,
       pet: pet,
+      fixedPetClears: json['fixedPetClears'] as bool? ?? false,
       // Melvor hides a dungeon behind its `unlockRequirement` and refuses
       // to start it behind its `entryRequirements`; either way it can't be
       // fought, so both gate entry here.
@@ -592,6 +602,10 @@ class Dungeon implements CombatZone {
   /// Items rewarded on dungeon completion (e.g. chests, scrolls).
   final List<MelvorId> rewardItemIds;
 
+  /// An item given on a completion while the player has never found it,
+  /// e.g. Into the Mist's Beginning of the End.
+  final MelvorId? oneTimeRewardId;
+
   /// Combat passives the dungeon's bosses get.
   final List<MelvorId> bossOnlyPassiveIds;
 
@@ -605,6 +619,10 @@ class Dungeon implements CombatZone {
   @override
   final String? media;
   final DungeonPetDrop? pet;
+
+  /// Whether [pet] comes after a fixed number of completions (its weight)
+  /// instead of a 1-in-weight roll per completion.
+  final bool fixedPetClears;
 }
 
 /// Registry for dungeons.
