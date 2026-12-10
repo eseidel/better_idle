@@ -301,10 +301,14 @@ class ModifierProvider with ModifierAccessors {
     }
 
     // --- Mastery modifiers ---
-    // Uses currentActionId (the action being performed) for mastery lookup,
-    // not the actionId scope parameter (which is for filtering).
-    if (skillId != null && currentActionId != null) {
-      final masteryLevel = actionStateGetter(currentActionId!).masteryLevel;
+    // A query scoped to a specific action of a skill uses that action's own
+    // mastery (a built agility obstacle keeps its mastery bonuses while some
+    // other action runs). Otherwise fall back to the action being performed.
+    final masteryActionId = skillId != null && actionId != null
+        ? ActionId(skillId, actionId)
+        : currentActionId;
+    if (skillId != null && masteryActionId != null) {
+      final masteryLevel = actionStateGetter(masteryActionId).masteryLevel;
       final skillBonuses = registries.masteryBonuses.forSkill(skillId);
       if (skillBonuses != null) {
         for (final bonus in skillBonuses.bonuses) {
@@ -567,6 +571,7 @@ class ModifierProvider with ModifierAccessors {
   num _halveIfNegated(num value, MelvorId obstacleLocalId) {
     final halve = getModifier(
       'halveAgilityObstacleNegatives',
+      skillId: Skill.agility.id,
       actionId: obstacleLocalId,
     );
     if (halve > 0) return value / 2;
