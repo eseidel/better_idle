@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/modifier_rewards.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -247,6 +248,25 @@ void main() {
 
       final gp = state.currencies[Currency.gp] ?? 0;
       expect(gp, 0, reason: 'No GP without firemakingLogCurrencyGain');
+    });
+
+    // Firemaking.actionRewards: the log's sale price times the gain, then
+    // Skill.modifyCurrencyReward (currencyGain, floor, flatCurrencyGain).
+    test('log currency takes the skill currency modifiers', () {
+      final teak =
+          testRegistries.firemakingAction('Burn Teak Logs') as FiremakingAction;
+      final log = testItems.byId(teak.logId);
+      final earned = firemakingLogCurrency(
+        StubModifierProvider({
+          'firemakingLogCurrencyGain': 50,
+          'currencyGain': 10,
+          'flatCurrencyGain': 3,
+        }),
+        teak,
+        log,
+      );
+      expect(earned.currency, Currency.gp);
+      expect(earned.amount, (log.sellsFor * 0.5 * 1.1).floor() + 3);
     });
   });
 }

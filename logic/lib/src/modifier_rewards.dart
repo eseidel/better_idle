@@ -165,16 +165,47 @@ int? fletchingSaleGold(
     return null;
   }
   final base = product.item.sellsFor * product.count * 1.5;
+  return skillCurrencyReward(modifiers, action, base, currency: currency);
+}
+
+/// [amount] of [currency] earned by [action] after the skill's currency
+/// modifiers: raised by `currencyGain`, rounded down, then `flatCurrencyGain`
+/// added, never below 0 (Melvor: `Skill.modifyCurrencyReward`).
+int skillCurrencyReward(
+  ModifierAccessors modifiers,
+  SkillAction action,
+  num amount, {
+  required Currency currency,
+}) {
   final gain = modifiers.currencyGain(
     skillId: action.skill.id,
     actionId: action.id.localId,
     currency: currency,
   );
-  // Skill.modifyCurrencyReward: percentage, rounded down, then the flat gain.
-  final gold =
-      (base * (1 + gain / 100)).floor() +
+  final reward =
+      (amount * (1 + gain / 100)).floor() +
       modifiers.flatCurrencyGain(currency: currency);
-  return max(gold, 0);
+  return max(reward, 0);
+}
+
+/// The currency burning [action]'s log earns (Melvor:
+/// `Firemaking.actionRewards`): `firemakingLogCurrencyGain` percent of the
+/// log's sale price, in its sale currency, then the skill's currency
+/// modifiers.
+CurrencyStack firemakingLogCurrency(
+  ModifierAccessors modifiers,
+  FiremakingAction action,
+  Item log,
+) {
+  final currency = log.sellsForCurrency;
+  final base =
+      log.sellsFor *
+      modifiers.firemakingLogCurrencyGain(currency: currency) /
+      100;
+  return CurrencyStack(
+    currency,
+    skillCurrencyReward(modifiers, action, base, currency: currency),
+  );
 }
 
 /// woodcuttingArrowShaftChance: a chance for the Arrow Shafts a fletcher
