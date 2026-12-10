@@ -1143,14 +1143,17 @@ class _BatchPlan {
       nextLevelXp(summoning.skillLevel, summoning.levelCap),
     );
 
-    // The potion: each completion spends at most one charge.
-    final potionId = state.selectedPotions[action.skill.id];
-    if (potionId != null) {
-      final potion = registries.items.byId(potionId);
+    // The potion: each completion spends at most one charge, and the batch
+    // stops before the potion runs out.
+    final skillId = action.skill.id;
+    final potion = state.selectedPotionForSkill(skillId);
+    if (potion != null) {
+      final bottles = state.potionAutoReuses(skillId)
+          ? state.inventory.countOfItem(potion)
+          : 0;
       final charges =
-          state.inventory.countOfItem(potion) *
-              state.potionMaxCharges(potion, modifiers) -
-          state.potionChargesUsedForSkill(action.skill.id);
+          state.potionChargesLeftForSkill(skillId) +
+          bottles * state.potionMaxCharges(potion, modifiers);
       limit = min(limit, max(0, charges - 1));
     }
 

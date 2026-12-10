@@ -25,8 +25,13 @@ void main() {
     return builder.build();
   }
 
-  int chargesUsed(GlobalState state, Skill skill) =>
-      state.potionChargesUsedForSkill(skill.id);
+  // Charges spent from the bottle in use, which starts full.
+  int chargesUsed(GlobalState state, Skill skill) {
+    final potion = state.selectedPotionForSkill(skill.id);
+    if (potion == null) return 0;
+    return state.potionDisplayCharges(potion) -
+        state.potionChargesLeftForSkill(skill.id);
+  }
 
   test('cooking spends a Generous Cook charge per cook', () {
     final shrimp = testRegistries.cookingAction('Shrimp');

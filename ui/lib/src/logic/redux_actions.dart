@@ -1589,7 +1589,7 @@ class HealTownshipAction extends ReduxAction<GlobalState> {
 // Potion Actions
 // ============================================================================
 
-/// Selects a potion to use for a specific skill.
+/// Drinks a potion from the bank for a specific skill.
 class SelectPotionAction extends ReduxAction<GlobalState> {
   SelectPotionAction(this.skillId, this.potionId);
   final MelvorId skillId;
@@ -1601,7 +1601,7 @@ class SelectPotionAction extends ReduxAction<GlobalState> {
   }
 }
 
-/// Clears the selected potion for a specific skill.
+/// Stops using the potion for a specific skill.
 class ClearPotionSelectionAction extends ReduxAction<GlobalState> {
   ClearPotionSelectionAction(this.skillId);
   final MelvorId skillId;
@@ -1610,6 +1610,16 @@ class ClearPotionSelectionAction extends ReduxAction<GlobalState> {
   GlobalState reduce() {
     return state.clearSelectedPotion(skillId);
   }
+}
+
+/// Turns drinking a skill's potion again when it runs out on or off.
+class SetPotionAutoReuseAction extends ReduxAction<GlobalState> {
+  SetPotionAutoReuseAction(this.skillId, {required this.reuse});
+  final MelvorId skillId;
+  final bool reuse;
+
+  @override
+  GlobalState reduce() => state.setPotionAutoReuse(skillId, reuse: reuse);
 }
 
 /// Starts a bonfire from a firemaking action.

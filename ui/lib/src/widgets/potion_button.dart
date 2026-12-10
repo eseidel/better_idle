@@ -81,11 +81,13 @@ class PotionSelectionDialog extends StatelessWidget {
     final skillId = skill.id;
     final selectedPotionId = state.selectedPotions[skillId];
 
-    // Gather potions in inventory for this skill.
-    final potions = <Item>[];
+    // The potion in use and the skill's potions in the bank.
+    final potions = <Item>[?state.selectedPotionForSkill(skillId)];
     for (final stack in state.inventory.items) {
       final item = stack.item;
-      if (item.isPotion && item.potionAction == skillId) {
+      if (item.isPotion &&
+          item.potionAction == skillId &&
+          item.id != selectedPotionId) {
         potions.add(item);
       }
     }
@@ -131,6 +133,16 @@ class PotionSelectionDialog extends StatelessWidget {
                   ),
                 ),
               ),
+            const Divider(),
+            // Melvor's auto-reuse checkbox (PotionManager.autoReuseActions).
+            SwitchListTile(
+              dense: true,
+              title: const Text('Drink another when it runs out'),
+              value: state.potionAutoReuses(skillId),
+              onChanged: (reuse) => context.dispatch(
+                SetPotionAutoReuseAction(skillId, reuse: reuse),
+              ),
+            ),
           ],
         ),
       ),
@@ -161,13 +173,21 @@ class _PotionTile extends StatelessWidget {
     final state = context.state;
     final count = state.inventory.countOfItem(potion);
     final charges = state.potionDisplayCharges(potion);
+    final inBank = '$count in bank ($charges charges each)';
 
+    // Tapping drinks a bottle, so a potion with none in the bank can't be.
     return ListTile(
       dense: true,
       leading: ItemImage(item: potion, size: 24),
       title: Text(potion.name),
-      subtitle: Text('$count in inventory ($charges charges ea)'),
+      subtitle: Text(
+        isSelected
+            ? '${state.currentPotionChargesRemaining(skillId)} charges left, '
+                  '$inBank'
+            : inBank,
+      ),
       selected: isSelected,
+      enabled: count > 0,
       trailing: isSelected ? const Icon(Icons.check, size: 20) : null,
       onTap: () {
         context.dispatch(SelectPotionAction(skillId, potion.id));
