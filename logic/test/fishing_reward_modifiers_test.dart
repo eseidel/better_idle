@@ -53,23 +53,42 @@ void main() {
   Item product(FishingAction action) => testItems.byId(action.productId);
 
   group('fishingCurrencyGainChance', () {
+    int paid(Map<String, num> modifiers, {double roll = 0}) =>
+        rollProductCurrency(
+          StubModifierProvider(modifiers),
+          shrimp,
+          product(shrimp),
+          _FixedRandom(roll),
+        )?.amount ??
+        0;
+
     test('pays the fish sale price on a successful roll', () {
-      final paid = fish({'fishingCurrencyGainChance': 100});
-      expect(paid.state.gp, product(shrimp).sellsFor);
+      expect(
+        paid({'fishingCurrencyGainChance': 100}),
+        product(shrimp).sellsFor,
+      );
     });
 
     test('pays nothing on a failed roll or without the modifier', () {
-      expect(fish({'fishingCurrencyGainChance': 50}, roll: 0.6).state.gp, 0);
-      expect(fish({}).state.gp, 0);
+      expect(paid({'fishingCurrencyGainChance': 50}, roll: 0.6), 0);
+      expect(paid({}), 0);
     });
 
     test('the skill currency modifiers apply', () {
-      final paid = fish({
-        'fishingCurrencyGainChance': 100,
-        'currencyGain': 100,
-        'flatCurrencyGain': 3,
-      });
-      expect(paid.state.gp, product(shrimp).sellsFor * 2 + 3);
+      expect(
+        paid({
+          'fishingCurrencyGainChance': 100,
+          'currencyGain': 100,
+          'flatCurrencyGain': 3,
+        }),
+        product(shrimp).sellsFor * 2 + 3,
+      );
+    });
+
+    test('a completion pays it once', () {
+      // rollModifierRewards pays no currency: the engine pays it once per
+      // primary product (rollProductCurrency), not again here.
+      expect(fish({'fishingCurrencyGainChance': 100}).state.gp, 0);
     });
   });
 
