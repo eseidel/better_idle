@@ -481,6 +481,7 @@ class GlobalState {
     this.earnedAchievements = const {},
     this.dungeonCompletions = const {},
     this.strongholdCompletions = const {},
+    this.claimedTokens = const {},
     this.slayerTaskCompletions = const {},
     this.slayerTask,
     this.itemCharges = const {},
@@ -575,6 +576,7 @@ class GlobalState {
     Set<MelvorId> earnedAchievements = const {},
     Map<MelvorId, int> dungeonCompletions = const {},
     Map<MelvorId, int> strongholdCompletions = const {},
+    Map<MelvorId, int> claimedTokens = const {},
     Map<MelvorId, int> slayerTaskCompletions = const {},
     SlayerTask? slayerTask,
     Map<MelvorId, int> itemCharges = const {},
@@ -630,6 +632,7 @@ class GlobalState {
       earnedAchievements: earnedAchievements,
       dungeonCompletions: dungeonCompletions,
       strongholdCompletions: strongholdCompletions,
+      claimedTokens: claimedTokens,
       slayerTaskCompletions: slayerTaskCompletions,
       slayerTask: slayerTask,
       itemCharges: itemCharges,
@@ -729,6 +732,11 @@ class GlobalState {
           const {},
       dungeonCompletions = _dungeonCompletionsFromJson(json),
       strongholdCompletions = _strongholdCompletionsFromJson(json),
+      claimedTokens = {
+        for (final MapEntry(:key, :value)
+            in (json['claimedTokens'] as Map<String, dynamic>? ?? {}).entries)
+          MelvorId(key): value as int,
+      },
       slayerTaskCompletions = _slayerTaskCompletionsFromJson(json),
       slayerTask = _slayerTaskFromJson(json),
       itemCharges = _itemChargesFromJson(json),
@@ -983,6 +991,10 @@ class GlobalState {
       'strongholdCompletions': strongholdCompletions.map(
         (key, value) => MapEntry(key.toJson(), value),
       ),
+      if (claimedTokens.isNotEmpty)
+        'claimedTokens': claimedTokens.map(
+          (key, value) => MapEntry(key.toJson(), value),
+        ),
       'slayerTaskCompletions': slayerTaskCompletions.map(
         (key, value) => MapEntry(key.toJson(), value),
       ),
@@ -1119,6 +1131,11 @@ class GlobalState {
 
   /// Map of stronghold ID to number of completions.
   final Map<MelvorId, int> strongholdCompletions;
+
+  /// How many of each token item (such as the Bank Slot Token) have been
+  /// claimed. Each claim adds the token's modifiers again (Melvor: game.js
+  /// `computeTokenItemStats`).
+  final Map<MelvorId, int> claimedTokens;
 
   /// Map of slayer task category ID to number of completions.
   final Map<MelvorId, int> slayerTaskCompletions;
@@ -1445,7 +1462,12 @@ class GlobalState {
     return false;
   }
 
-  int get inventoryCapacity => shop.bankSlotsPurchased + initialBankSlots;
+  /// Bank slots: the base 20 plus every bankSpace modifier, which comes from
+  /// bank slot purchases, claimed Bank Slot Tokens and pillars (Melvor:
+  /// bank2.js `maximumSlots`). Every source of it is in [modifierTable].
+  int get inventoryCapacity =>
+      initialBankSlots +
+      modifierTable.sum('bankSpace', const ModifierQuery()).toInt();
 
   bool get isActive => activeActivity != null;
 
@@ -1854,6 +1876,7 @@ class GlobalState {
   /// name; rebuilt only when one of those changes.
   ModifierTable get modifierTable => registries.modifierTables.tableFor(
     agility: agility,
+    claimedTokens: claimedTokens,
     shop: shop,
     unlockedPets: unlockedPets,
     astrology: astrology,
@@ -5702,6 +5725,23 @@ class GlobalState {
     return newState;
   }
 
+  /// Claims [count] of the token item [token] from the bank, adding its
+  /// modifiers once per token (Melvor: bank2.js `claimItemOnClick`).
+  GlobalState claimTokens(Item token, int count) {
+    if (!token.isToken) throw StateError('${token.name} is not a token');
+    final held = inventory.countById(token.id);
+    if (count <= 0 || count > held) {
+      throw StateError('Cannot claim $count ${token.name}; have $held');
+    }
+    return copyWith(
+      inventory: inventory.removing(ItemStack(token, count: count)),
+      claimedTokens: {
+        ...claimedTokens,
+        token.id: (claimedTokens[token.id] ?? 0) + count,
+      },
+    );
+  }
+
   /// Builds an obstacle in the specified agility course slot.
   ///
   /// Charges [agilityObstacleBuildCosts], counts the build towards the
@@ -5754,6 +5794,7 @@ class GlobalState {
     Set<MelvorId>? earnedAchievements,
     Map<MelvorId, int>? dungeonCompletions,
     Map<MelvorId, int>? strongholdCompletions,
+    Map<MelvorId, int>? claimedTokens,
     Map<MelvorId, int>? slayerTaskCompletions,
     SlayerTask? slayerTask,
     bool clearSlayerTask = false,
@@ -5814,6 +5855,7 @@ class GlobalState {
       dungeonCompletions: dungeonCompletions ?? this.dungeonCompletions,
       strongholdCompletions:
           strongholdCompletions ?? this.strongholdCompletions,
+      claimedTokens: claimedTokens ?? this.claimedTokens,
       slayerTaskCompletions:
           slayerTaskCompletions ?? this.slayerTaskCompletions,
       slayerTask: clearSlayerTask ? null : (slayerTask ?? this.slayerTask),

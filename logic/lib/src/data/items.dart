@@ -814,6 +814,10 @@ class Item {
   /// Reading certain items unlocks game content.
   bool get isReadable => itemType == 'Readable';
 
+  /// Whether this item is claimed for its modifiers, like the Bank Slot
+  /// Token (Melvor: `TokenItem`).
+  bool get isToken => itemType == 'Token';
+
   /// Returns true if this item can be equipped in the given slot.
   bool canEquipInSlot(EquipmentSlot slot) => validSlots.contains(slot);
 

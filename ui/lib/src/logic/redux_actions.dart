@@ -541,6 +541,16 @@ class ReadItemAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Claims token items, such as Bank Slot Tokens, for their bonus.
+class ClaimTokensAction extends ReduxAction<GlobalState> {
+  ClaimTokensAction({required this.item, required this.count});
+  final Item item;
+  final int count;
+
+  @override
+  GlobalState reduce() => state.claimTokens(item, count);
+}
+
 /// Opens openable items and receives the drops.
 class OpenItemAction extends ReduxAction<GlobalState> {
   OpenItemAction({
