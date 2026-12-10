@@ -1802,6 +1802,9 @@ class GlobalState {
   String? cannotStartReason(Action action) {
     // Only SkillActions have inputs to check; CombatActions can always start.
     if (action is SkillAction) {
+      final locked = unmetLevelRequirement(action);
+      if (locked != null) return locked;
+
       final inputs = effectiveInputs(action);
 
       for (final requirement in inputs.entries) {
@@ -2413,6 +2416,8 @@ class GlobalState {
     required Random random,
   }) {
     _checkCanStartAction(Skill.woodcutting);
+    _requireLevelRequirements(tree1);
+    _requireLevelRequirements(tree2);
 
     final prepared = _prepareForActivitySwitch(stayingInCooking: false);
 
@@ -2471,11 +2476,20 @@ class GlobalState {
     }
   }
 
+  /// Throws if [action]'s levels or realm lock it.
+  void _requireLevelRequirements(Masterable action) {
+    final reason = unmetLevelRequirement(action);
+    if (reason != null) {
+      throw StateError('Cannot start ${action.name}: $reason');
+    }
+  }
+
   GlobalState _startActionImpl(
     Action action, {
     required int Function(SkillAction) skillDuration,
   }) {
     _checkCanStartAction(action.skill);
+    if (action is SkillAction) _requireLevelRequirements(action);
     if (action is CombatAction) {
       // A monster is fought in its area (Melvor: `CombatManager.selectMonster`
       // with `Game.getMonsterArea`), so that area's requirements apply.
@@ -3215,17 +3229,35 @@ class GlobalState {
   /// a rock like Dragonite its total Mining mastery
   /// (`Mining.isMasteryActionUnlocked`). Whether its realm is open is
   /// [isRealmUnlocked]'s question.
-  bool meetsLevelRequirements(Masterable action) {
-    final state = skillState(action.skill);
-    return state.skillLevel >= action.unlockLevel &&
-        state.abyssalLevel >= action.placement.abyssalLevel &&
-        _meetsTotalMastery(action);
-  }
+  bool meetsLevelRequirements(Masterable action) =>
+      unmetLevelRequirement(action) == null;
 
-  bool _meetsTotalMastery(Masterable action) =>
-      action is! MiningAction ||
-      action.totalMasteryRequired <= 0 ||
-      totalMasteryLevelForSkill(Skill.mining) >= action.totalMasteryRequired;
+  /// What locks [action], or null if nothing does: its skill level, abyssal
+  /// level or (for Dragonite) total Mining mastery is too low, or its realm
+  /// is closed. Every way of starting an action checks this
+  /// ([cannotStartReason], [startAction]), so a caller that skips the
+  /// screens cannot start a locked action.
+  String? unmetLevelRequirement(Masterable action) {
+    final state = skillState(action.skill);
+    if (state.skillLevel < action.unlockLevel) {
+      return 'Need ${action.skill.name} level ${action.unlockLevel}';
+    }
+    final placement = action.placement;
+    if (state.abyssalLevel < placement.abyssalLevel) {
+      return 'Need ${action.skill.name} abyssal level '
+          '${placement.abyssalLevel}';
+    }
+    if (action is MiningAction && action.totalMasteryRequired > 0) {
+      final required = action.totalMasteryRequired;
+      if (totalMasteryLevelForSkill(Skill.mining) < required) {
+        return 'Need $required total Mining mastery';
+      }
+    }
+    if (placement.realm != Realm.melvor && !isRealmUnlocked(placement.realm)) {
+      return 'The ${placement.realm.name} realm is locked';
+    }
+    return null;
+  }
 
   /// Returns the number of [realm]'s mastery actions in [skill] the
   /// player's levels unlock.

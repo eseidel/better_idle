@@ -2746,5 +2746,66 @@ void main() {
       final state = GlobalState.test(testRegistries);
       expect(state.cannotStartReason(cow), isNull);
     });
+
+    // Melvor checks `isMasteryActionUnlocked` in the skill before starting,
+    // so no caller (a redux action, the solver) can start a locked action.
+    group('level requirements', () {
+      late WoodcuttingTree teak;
+
+      setUpAll(() {
+        teak = testRegistries.woodcuttingAction('Teak Tree') as WoodcuttingTree;
+      });
+
+      test('a locked action reports the level it needs', () {
+        final state = GlobalState.test(testRegistries);
+        expect(state.meetsLevelRequirements(teak), isFalse);
+        expect(
+          state.cannotStartReason(teak),
+          'Need Woodcutting level ${teak.unlockLevel}',
+        );
+        expect(state.canStartAction(teak), isFalse);
+      });
+
+      test('startAction refuses a locked action', () {
+        final state = GlobalState.test(testRegistries);
+        expect(
+          () => state.startAction(teak, random: Random(0)),
+          throwsA(isA<StateError>()),
+        );
+        expect(
+          () => state.startActionDeterministic(teak),
+          throwsA(isA<StateError>()),
+        );
+      });
+
+      test('multi-tree woodcutting refuses a locked tree', () {
+        final state = GlobalState.test(testRegistries);
+        expect(
+          () => state.startMultiTreeWoodcutting(
+            testRegistries.woodcuttingAction('Normal Tree') as WoodcuttingTree,
+            teak,
+            random: Random(0),
+          ),
+          throwsA(isA<StateError>()),
+        );
+      });
+
+      test('an unlocked action starts', () {
+        final state = GlobalState.test(
+          testRegistries,
+          skillStates: {
+            Skill.woodcutting: SkillState(
+              xp: startXpForLevel(teak.unlockLevel),
+              masteryPoolXp: 0,
+            ),
+          },
+        );
+        expect(state.cannotStartReason(teak), isNull);
+        expect(
+          state.startAction(teak, random: Random(0)).currentActionId,
+          teak.id,
+        );
+      });
+    });
   });
 }
