@@ -182,23 +182,23 @@ class ModifierTable {
     this.applicators,
   );
 
-  /// Builds the table from the given sources.
-  factory ModifierTable.build(
-    Registries registries, {
-    required ShopState shop,
-    required Set<MelvorId> unlockedPets,
-    required AstrologyState astrology,
-    required Map<EquipmentSlot, Item> gearSlots,
-    AgilityState agility = const AgilityState.empty(),
-    Map<MelvorId, int> claimedTokens = const {},
-    Set<MelvorId> museumDonations = const {},
-    TownshipSeason? townshipSeason,
-    TownshipDeity? townshipDeity,
-    int townshipDeityCheckpoints = 0,
-    CartographyBonuses cartographyBonuses = CartographyBonuses.none,
-    PointOfInterest? standingOnPoi,
-    SkillTreeState skillTrees = const SkillTreeState.empty(),
-  }) {
+  /// Builds the table from the main player's [sources].
+  factory ModifierTable.build(Registries registries, ModifierSources sources) {
+    final ModifierSources(
+      :shop,
+      :unlockedPets,
+      :astrology,
+      :gearSlots,
+      :agility,
+      :claimedTokens,
+      :museumDonations,
+      :townshipSeason,
+      :townshipDeity,
+      :townshipDeityCheckpoints,
+      :cartographyBonuses,
+      :standingOnPoi,
+      :skillTrees,
+    ) = sources;
     final nodes = [
       for (final unlocked in skillTrees.all)
         ?registries.skillTrees
@@ -352,13 +352,93 @@ class ModifierTable {
   num sum(String name, ModifierQuery query) => _buckets[name]?.sum(query) ?? 0;
 }
 
-/// Reuses [ModifierTable]s across states whose sources are the same objects.
+/// What the main player's [ModifierTable] is built from: the parts of the
+/// game state that give global modifiers.
 ///
-/// State is immutable and copies share unchanged fields, so object identity
-/// is an exact and cheap invalidation test: buying from the shop, finding a
-/// pet, upgrading a constellation or changing gear
-/// replaces that object, and the next lookup builds a new table. Using
-/// charges of a tablet or ammo keeps the gear map, so it does not.
+/// Two sources are equal when they hold the same objects. State is
+/// immutable and copies share unchanged fields, so identity is an exact and
+/// cheap invalidation test: buying from the shop, finding a pet, upgrading a
+/// constellation or changing gear replaces that object. Using charges of a
+/// tablet or ammo keeps the gear map, so it does not.
+///
+/// Adding a modifier source means adding its field here, to [==] and
+/// [hashCode], and reading it in [ModifierTable.build].
+@immutable
+class ModifierSources {
+  const ModifierSources({
+    required this.shop,
+    required this.unlockedPets,
+    required this.astrology,
+    required this.gearSlots,
+    this.agility = const AgilityState.empty(),
+    this.claimedTokens = const {},
+    this.museumDonations = const {},
+    this.townshipSeason,
+    this.townshipDeity,
+    this.townshipDeityCheckpoints = 0,
+    this.cartographyBonuses = CartographyBonuses.none,
+    this.standingOnPoi,
+    this.skillTrees = const SkillTreeState.empty(),
+  });
+
+  final ShopState shop;
+  final Set<MelvorId> unlockedPets;
+  final AstrologyState astrology;
+  final Map<EquipmentSlot, Item> gearSlots;
+  final AgilityState agility;
+
+  /// Mastery tokens claimed into modifiers, by item id.
+  final Map<MelvorId, int> claimedTokens;
+  final Set<MelvorId> museumDonations;
+
+  /// The town's season, which applies once a deity is chosen.
+  final TownshipSeason? townshipSeason;
+  final TownshipDeity? townshipDeity;
+
+  /// The worship checkpoints [townshipDeity] has reached.
+  final int townshipDeityCheckpoints;
+  final CartographyBonuses cartographyBonuses;
+  final PointOfInterest? standingOnPoi;
+
+  /// The skill tree nodes unlocked.
+  final SkillTreeState skillTrees;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ModifierSources &&
+      identical(other.shop, shop) &&
+      identical(other.unlockedPets, unlockedPets) &&
+      identical(other.astrology, astrology) &&
+      identical(other.gearSlots, gearSlots) &&
+      identical(other.agility, agility) &&
+      identical(other.claimedTokens, claimedTokens) &&
+      identical(other.museumDonations, museumDonations) &&
+      identical(other.townshipSeason, townshipSeason) &&
+      identical(other.townshipDeity, townshipDeity) &&
+      other.townshipDeityCheckpoints == townshipDeityCheckpoints &&
+      identical(other.cartographyBonuses, cartographyBonuses) &&
+      identical(other.standingOnPoi, standingOnPoi) &&
+      identical(other.skillTrees, skillTrees);
+
+  @override
+  int get hashCode => Object.hash(
+    identityHashCode(shop),
+    identityHashCode(unlockedPets),
+    identityHashCode(astrology),
+    identityHashCode(gearSlots),
+    identityHashCode(agility),
+    identityHashCode(claimedTokens),
+    identityHashCode(museumDonations),
+    identityHashCode(townshipSeason),
+    identityHashCode(townshipDeity),
+    townshipDeityCheckpoints,
+    identityHashCode(cartographyBonuses),
+    identityHashCode(standingOnPoi),
+    identityHashCode(skillTrees),
+  );
+}
+
+/// Reuses [ModifierTable]s across states whose [ModifierSources] are equal.
 ///
 /// It remembers a few tables, not one, so that the solver, which alternates
 /// between sibling states, does not rebuild on every switch.
@@ -368,113 +448,20 @@ class ModifierTableCache {
   static const _capacity = 8;
 
   final Registries _registries;
-  final List<_CacheEntry> _entries = [];
+  final List<(ModifierSources, ModifierTable)> _entries = [];
 
-  /// The table for these sources, built if no cached one matches.
-  ModifierTable tableFor({
-    required ShopState shop,
-    required Set<MelvorId> unlockedPets,
-    required AstrologyState astrology,
-    required Map<EquipmentSlot, Item> gearSlots,
-    AgilityState agility = const AgilityState.empty(),
-    Map<MelvorId, int> claimedTokens = const {},
-    Set<MelvorId> museumDonations = const {},
-    TownshipSeason? townshipSeason,
-    TownshipDeity? townshipDeity,
-    int townshipDeityCheckpoints = 0,
-    CartographyBonuses cartographyBonuses = CartographyBonuses.none,
-    PointOfInterest? standingOnPoi,
-    SkillTreeState skillTrees = const SkillTreeState.empty(),
-  }) {
+  /// The table for [sources], built if no cached one matches.
+  ModifierTable tableFor(ModifierSources sources) {
     for (var i = 0; i < _entries.length; i++) {
-      final e = _entries[i];
-      if (identical(e.shop, shop) &&
-          identical(e.agility, agility) &&
-          identical(e.claimedTokens, claimedTokens) &&
-          identical(e.unlockedPets, unlockedPets) &&
-          identical(e.astrology, astrology) &&
-          identical(e.gearSlots, gearSlots) &&
-          identical(e.museumDonations, museumDonations) &&
-          identical(e.townshipSeason, townshipSeason) &&
-          identical(e.townshipDeity, townshipDeity) &&
-          e.townshipDeityCheckpoints == townshipDeityCheckpoints &&
-          identical(e.cartographyBonuses, cartographyBonuses) &&
-          identical(e.standingOnPoi, standingOnPoi) &&
-          identical(e.skillTrees, skillTrees)) {
+      final (cachedSources, table) = _entries[i];
+      if (cachedSources == sources) {
         if (i != 0) _entries.insert(0, _entries.removeAt(i));
-        return e.table;
+        return table;
       }
     }
-    final table = ModifierTable.build(
-      _registries,
-      shop: shop,
-      agility: agility,
-      claimedTokens: claimedTokens,
-      unlockedPets: unlockedPets,
-      astrology: astrology,
-      gearSlots: gearSlots,
-      museumDonations: museumDonations,
-      townshipSeason: townshipSeason,
-      townshipDeity: townshipDeity,
-      townshipDeityCheckpoints: townshipDeityCheckpoints,
-      cartographyBonuses: cartographyBonuses,
-      standingOnPoi: standingOnPoi,
-      skillTrees: skillTrees,
-    );
-    _entries.insert(
-      0,
-      _CacheEntry(
-        shop,
-        agility,
-        claimedTokens,
-        unlockedPets,
-        astrology,
-        gearSlots,
-        museumDonations,
-        townshipSeason,
-        townshipDeity,
-        townshipDeityCheckpoints,
-        cartographyBonuses,
-        standingOnPoi,
-        skillTrees,
-        table,
-      ),
-    );
+    final table = ModifierTable.build(_registries, sources);
+    _entries.insert(0, (sources, table));
     if (_entries.length > _capacity) _entries.removeLast();
     return table;
   }
-}
-
-class _CacheEntry {
-  _CacheEntry(
-    this.shop,
-    this.agility,
-    this.claimedTokens,
-    this.unlockedPets,
-    this.astrology,
-    this.gearSlots,
-    this.museumDonations,
-    this.townshipSeason,
-    this.townshipDeity,
-    this.townshipDeityCheckpoints,
-    this.cartographyBonuses,
-    this.standingOnPoi,
-    this.skillTrees,
-    this.table,
-  );
-
-  final ShopState shop;
-  final AgilityState agility;
-  final Map<MelvorId, int> claimedTokens;
-  final Set<MelvorId> unlockedPets;
-  final AstrologyState astrology;
-  final Map<EquipmentSlot, Item> gearSlots;
-  final Set<MelvorId> museumDonations;
-  final TownshipSeason? townshipSeason;
-  final TownshipDeity? townshipDeity;
-  final int townshipDeityCheckpoints;
-  final CartographyBonuses cartographyBonuses;
-  final PointOfInterest? standingOnPoi;
-  final SkillTreeState skillTrees;
-  final ModifierTable table;
 }
