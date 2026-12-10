@@ -56,6 +56,7 @@ export 'src/township_update.dart';
 export 'src/types/bank_tabs.dart';
 export 'src/types/drop.dart';
 export 'src/types/equipment.dart';
+export 'src/types/equipment_sets.dart';
 export 'src/types/equipment_slot.dart';
 export 'src/types/gravestone.dart';
 export 'src/types/health.dart';

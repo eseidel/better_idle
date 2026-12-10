@@ -676,6 +676,32 @@ class UnequipGearAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Wears equipment set [index], or toasts why the player can't.
+class SwitchEquipmentSetAction extends ReduxAction<GlobalState> {
+  SwitchEquipmentSetAction(this.index);
+  final int index;
+
+  @override
+  GlobalState? reduce() {
+    final error = state.equipmentSetSwitchError(index);
+    if (error != null) {
+      toastService.showError(error);
+      return null;
+    }
+    return state.switchEquipmentSet(index);
+  }
+}
+
+/// Names equipment set [index]; a blank name restores the default.
+class RenameEquipmentSetAction extends ReduxAction<GlobalState> {
+  RenameEquipmentSetAction(this.index, this.name);
+  final int index;
+  final String name;
+
+  @override
+  GlobalState reduce() => state.renameEquipmentSet(index, name);
+}
+
 /// Builds an agility obstacle in a course slot.
 class BuildAgilityObstacleAction extends ReduxAction<GlobalState> {
   BuildAgilityObstacleAction({required this.slot, required this.obstacleId});
