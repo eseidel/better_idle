@@ -157,6 +157,60 @@ void main() {
       expect(names, ['Normal Logs', 'Oak Logs']);
     });
 
+    // Melvor: Bank.sortButtonOnClick with each BankSortOrderSetting.
+    group('sort orders', () {
+      // Sale prices: Normal Logs 1, Oak Logs 5, Lobster 108.
+      // Stack values: Normal Logs 1000, Oak Logs 50, Lobster 108.
+      GlobalState banked() => stateWith([
+        ItemStack(oakLogs, count: 10),
+        ItemStack(lobster, count: 1),
+        ItemStack(normalLogs, count: 1000),
+      ]);
+      List<String> sortedNames(BankSortOrder order) => banked()
+          .sortInventory(order)
+          .inventory
+          .items
+          .map((s) => s.item.name)
+          .toList();
+
+      test('item value', () {
+        expect(sortedNames(BankSortOrder.itemValueDescending), [
+          'Lobster',
+          'Oak Logs',
+          'Normal Logs',
+        ]);
+        expect(sortedNames(BankSortOrder.itemValueAscending), [
+          'Normal Logs',
+          'Oak Logs',
+          'Lobster',
+        ]);
+      });
+
+      test('stack value', () {
+        expect(sortedNames(BankSortOrder.stackValueDescending), [
+          'Normal Logs',
+          'Lobster',
+          'Oak Logs',
+        ]);
+        expect(sortedNames(BankSortOrder.stackValueAscending), [
+          'Oak Logs',
+          'Lobster',
+          'Normal Logs',
+        ]);
+      });
+
+      test('equal values keep the default order', () {
+        final state = stateWith([
+          ItemStack(oakLogs, count: 1),
+          ItemStack(normalLogs, count: 5),
+        ]).sortInventory(BankSortOrder.stackValueDescending);
+        expect(state.inventory.items.map((s) => s.item.name), [
+          'Normal Logs',
+          'Oak Logs',
+        ]);
+      });
+    });
+
     test('moving an item that is not banked does nothing', () {
       final state = stateWith([]).addBankTab().moveItemsToBankTab([lobster], 1);
       expect(state.bankTabs.itemTabs, isEmpty);

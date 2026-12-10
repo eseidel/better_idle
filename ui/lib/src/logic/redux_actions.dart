@@ -694,12 +694,13 @@ class OpenItemAction extends ReduxAction<GlobalState> {
   }
 }
 
-/// Sorts the inventory by bank sort order.
+/// Sorts the bank in [order].
 class SortInventoryAction extends ReduxAction<GlobalState> {
+  SortInventoryAction([this.order = BankSortOrder.standard]);
+  final BankSortOrder order;
+
   @override
-  GlobalState reduce() {
-    return state.sortInventory();
-  }
+  GlobalState reduce() => state.sortInventory(order);
 }
 
 /// Remembers which bank tab is being viewed.

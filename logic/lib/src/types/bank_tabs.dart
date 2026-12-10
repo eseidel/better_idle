@@ -155,3 +155,30 @@ class BankTabs {
     'lockedItems': lockedItems.map((id) => id.toJson()).toList(),
   };
 }
+
+/// The orders the bank's sort button can put items in (Melvor's
+/// `BankSortOrderSetting`, less its hand-arranged Custom order, #311).
+///
+/// Value orders compare sale prices in the item's own currency; items that
+/// sell for different currencies group by currency first, as Melvor's
+/// `sortByCurrencyValue` does. Equal values keep the default order.
+enum BankSortOrder {
+  /// The game's item order (Melvor's `Bank.defaultSortOrder`).
+  standard('Default'),
+  itemValueDescending('Item value: high to low'),
+  itemValueAscending('Item value: low to high'),
+  stackValueDescending('Stack value: high to low'),
+  stackValueAscending('Stack value: low to high');
+
+  const BankSortOrder(this.label);
+
+  final String label;
+
+  /// Whether this order compares the whole stack's value, not one item's.
+  bool get byStack =>
+      this == stackValueDescending || this == stackValueAscending;
+
+  /// Whether lower values come first.
+  bool get ascending =>
+      this == itemValueAscending || this == stackValueAscending;
+}
