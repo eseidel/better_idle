@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -83,6 +84,28 @@ void main() {
   });
 
   group('allDropsForAction', () {
+    test('Lesser Relics drop only in Ancient Relics mode', () async {
+      // Skill.rollForRareDrops skips rare drops whose gamemodes leave out
+      // the current mode.
+      final aod = await loadCachedRegistries(
+        expansions: {Expansion.atlasOfDiscovery},
+      );
+      const relic = MelvorId('melvorAoD:Woodcutting_Lesser_Relic');
+      final tree = aod.woodcuttingAction('Normal Tree');
+      bool dropsRelic(MelvorId mode) => aod.drops
+          .allDropsForAction(tree, const NoSelectedRecipe(), gameModeId: mode)
+          .any((drop) => drop is RareDrop && drop.itemId == relic);
+      expect(dropsRelic(GameModeRegistry.standardId), isFalse);
+      expect(dropsRelic(const MelvorId('melvorAoD:AncientRelics')), isTrue);
+      // Rare drops for every mode stay.
+      expect(
+        aod.drops
+            .allDropsForAction(tree, const NoSelectedRecipe())
+            .whereType<RareDrop>(),
+        isNotEmpty,
+      );
+    });
+
     test('ore mining actions include gem drops (giveGems: true)', () {
       final drops = testDrops.allDropsForAction(
         copperMining,
