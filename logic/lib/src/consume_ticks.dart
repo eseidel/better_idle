@@ -728,6 +728,13 @@ void _applyTownshipTicks(
 /// IMPORTANT: Passive cooking ONLY runs when the player is actively cooking
 /// in one of the three cooking areas. If the player switches to any other
 /// skill, passive cooking stops completely.
+///
+/// Melvor (`Cooking.passiveCookingAction`) puts passive food in a per-area
+/// stockpile the player collects with a tap (`onCollectStockpileClick`).
+/// Here it goes straight to the bank, saving that tap. The stockpile also
+/// held food when the bank was full; instead, an area whose food the bank
+/// has no room for waits, keeping its ingredients, rather than cooking food
+/// that would be dropped.
 void _applyPassiveCookingTicks(
   StateUpdateBuilder builder,
   Tick ticks,
@@ -751,8 +758,16 @@ void _applyPassiveCookingTicks(
     final action = registries.actionById(progress.recipeId);
     if (action is! CookingAction) continue;
 
-    // Check if we have inputs to cook
-    if (!builder.state.canStartAction(action)) continue;
+    // The area cooks while it has the inputs and the bank has room for the
+    // food.
+    final product = registries.items.byId(action.productId);
+    bool canCook() {
+      final state = builder.state;
+      return state.canStartAction(action) &&
+          state.inventory.canAdd(product, capacity: state.inventoryCapacity);
+    }
+
+    if (!canCook()) continue;
 
     final recipeDuration = builder.state.passiveCookingTicks(action);
     builder.stats.addSkill(Skill.cooking, SkillStat.passiveTicks, ticks);
