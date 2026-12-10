@@ -71,7 +71,16 @@ void main() {
     });
 
     test('grows crops to sell beside the actions when it needs GP', () {
-      final lp = solveStageLp(farmer, gpNeeded: 1000000)!;
+      // Banked seeds, so the crops don't hang on which thief earns GP
+      // fastest: Bob the Farmer drops seeds, the Merchant doesn't, and the
+      // two are close enough that a change in measured rates flips them.
+      final seeds = testRegistries.items.byId(
+        const MelvorId('melvorD:Potato_Seed'),
+      );
+      final seeded = farmer.copyWith(
+        inventory: farmer.inventory.adding(ItemStack(seeds, count: 1000)),
+      );
+      final lp = solveStageLp(seeded, gpNeeded: 1000000)!;
       expect(lp.plotTicks, isNotEmpty);
       final products = {for (final c in lp.plotTicks.keys) c.crop.productId};
       expect(lp.sold.keys.toSet().intersection(products), isNotEmpty);
