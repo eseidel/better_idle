@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/passive_cooking.dart';
 
 class StateUpdateBuilder {
@@ -678,11 +679,14 @@ class StateUpdateBuilder {
   void depleteResourceNode(
     ActionId actionId,
     MiningAction action,
-    int totalHpLost,
-  ) {
+    int totalHpLost, {
+    int respawnIntervalPercent = 0,
+  }) {
     final newMining = MiningState(
       totalHpLost: totalHpLost,
-      respawnTicksRemaining: action.respawnTicks,
+      respawnTicksRemaining: action.respawnTicksWith(
+        intervalPercent: respawnIntervalPercent,
+      ),
     );
     updateMiningState(actionId, newMining);
   }
@@ -848,6 +852,13 @@ class StateUpdateBuilder {
           addInventory(ItemStack(registries.items.byId(rewardId), count: 1));
         }
         _rollAreaPet(dungeon.pet, random);
+        rollDungeonCoal(
+          this,
+          _state.createCombatModifierProvider(
+            conditionContext: ConditionContext.empty,
+          ),
+          random,
+        );
       case SequenceType.stronghold:
         _grantStrongholdRewards(run, random);
     }
