@@ -253,7 +253,7 @@ Rates estimateRatesForAction(GlobalState state, ActionId actionId) {
   if (action is ThievingAction) {
     final thievingLevel = state.skillState(Skill.thieving).skillLevel;
     final mastery = state.actionState(action.id).masteryLevel;
-    final stealth = calculateStealth(thievingLevel, mastery);
+    final stealth = estimateStealth(thievingLevel, mastery);
     final successChance = thievingSuccessChance(stealth, action.perception);
     final failureChance = 1.0 - successChance;
 
@@ -452,7 +452,7 @@ Rates _activityRates(GlobalState state) {
   if (action is ThievingAction) {
     final thievingLevel = state.skillState(Skill.thieving).skillLevel;
     final mastery = state.actionState(action.id).masteryLevel;
-    final stealth = calculateStealth(thievingLevel, mastery);
+    final stealth = estimateStealth(thievingLevel, mastery);
     final successChance = thievingSuccessChance(stealth, action.perception);
     final failureChance = 1.0 - successChance;
 

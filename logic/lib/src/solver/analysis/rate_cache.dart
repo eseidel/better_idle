@@ -231,7 +231,7 @@ class RateCache {
         if (action is ThievingAction) {
           final thievingLevel = state.skillState(Skill.thieving).skillLevel;
           final mastery = state.actionState(action.id).masteryLevel;
-          final stealth = calculateStealth(thievingLevel, mastery);
+          final stealth = estimateStealth(thievingLevel, mastery);
           final successChance = thievingSuccessChance(
             stealth,
             action.perception,

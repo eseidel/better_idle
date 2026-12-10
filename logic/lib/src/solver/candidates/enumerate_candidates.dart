@@ -281,7 +281,7 @@ List<ActionRateSummary> _computeRateSummaries(GlobalState state) {
       if (action is ThievingAction) {
         final thievingLevel = state.skillState(Skill.thieving).skillLevel;
         final mastery = state.actionState(action.id).masteryLevel;
-        final stealth = calculateStealth(thievingLevel, mastery);
+        final stealth = estimateStealth(thievingLevel, mastery);
         final successChance = thievingSuccessChance(stealth, action.perception);
         final failureChance = 1.0 - successChance;
 
@@ -543,10 +543,10 @@ List<ActionSummary> buildActionSummaries(GlobalState state) {
       // For thieving, account for success rate and stun time on failure
       if (action is ThievingAction) {
         // Success rate depends on stealth vs perception
-        // stealth = 40 + thievingLevel + masteryLevel
+        // stealth = thievingLevel + mastery stealth bonus
         final thievingLevel = state.skillState(Skill.thieving).skillLevel;
         final mastery = state.actionState(action.id).masteryLevel;
-        final stealth = calculateStealth(thievingLevel, mastery);
+        final stealth = estimateStealth(thievingLevel, mastery);
         final successChance = thievingSuccessChance(stealth, action.perception);
         final failureChance = 1.0 - successChance;
 

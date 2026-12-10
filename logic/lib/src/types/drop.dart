@@ -339,7 +339,8 @@ class RareDrop extends Droppable {
 /// A thieving NPC unique drop with dynamic chance based on player stealth.
 ///
 /// The drop rate formula is: (100 + stealth) / (10000 * perception)
-/// where stealth = 40 + thievingLevel + actionMasteryLevel + stealthBonus.
+/// (Melvor: `Thieving.getNPCPickpocket`), where stealth is the player's
+/// stealth against the NPC (see `calculateStealth`).
 @immutable
 class ThievingUniqueDrop extends Droppable {
   const ThievingUniqueDrop({
@@ -364,8 +365,8 @@ class ThievingUniqueDrop extends Droppable {
 
   @override
   Map<MelvorId, double> get expectedItems {
-    // Mid-game estimate: level 50, mastery 50, no bonus => stealth = 140
-    const estimatedStealth = 140;
+    // Mid-game estimate: level 50 plus mastery 50's stealth bonus.
+    const estimatedStealth = 100;
     return {itemId: count * dropChance(estimatedStealth)};
   }
 

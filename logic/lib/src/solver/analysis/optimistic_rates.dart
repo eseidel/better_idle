@@ -88,7 +88,7 @@ class OptimisticRates {
     if (action is! ThievingAction) return 1;
     final level = min(cap(Skill.thieving) - 1, 99);
     final success = thievingSuccessChance(
-      calculateStealth(level, 99),
+      estimateStealth(level, 99),
       action.perception,
     );
     if (success <= 0) return 0;

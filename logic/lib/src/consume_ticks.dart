@@ -785,18 +785,22 @@ int _abyssalXpPerAction(SkillAction action, ModifierAccessors modifiers) {
 /// Applies skillItemDoublingChance from modifiers to double items.
 /// For Drop items, applies randomProductChance modifier bonus based on
 /// the item's ID and skill (e.g., bird nest potion boosts bird nest drops).
+/// [bonusDoublingPercent] adds a skill-specific doubling chance, in percent,
+/// such as Thieving's sleight of hand.
 /// Returns false if any item was dropped due to full inventory.
 bool rollAndCollectDrops(
   StateUpdateBuilder builder,
   SkillAction action,
   ModifierAccessors modifiers,
   Random random,
-  RecipeSelection selection,
-) {
+  RecipeSelection selection, {
+  double bonusDoublingPercent = 0,
+}) {
   final registries = builder.registries;
   var allItemsAdded = true;
 
-  var baseDoublingChance = action.doublingChance(modifiers);
+  var baseDoublingChance =
+      action.doublingChance(modifiers) + bonusDoublingPercent / 100;
 
   // halveWoodcuttingDoubleChance: halves doubling for woodcutting.
   if (action.skill == Skill.woodcutting &&
@@ -876,22 +880,14 @@ bool rollAndCollectDrops(
         }
       }
     } else if (drop is ThievingUniqueDrop) {
-      // Compute actual player stealth for accurate NPC unique drop rate.
-      final thievingAction = action as ThievingAction;
-      final thievingLevel = builder.state.skillState(Skill.thieving).skillLevel;
-      final actionMasteryLevel = builder.currentMasteryLevel(thievingAction);
-      final stealthBonus = modifiers.thievingStealth(
-        actionId: thievingAction.id.localId,
-      );
-      final stealth = calculateStealth(
-        thievingLevel,
-        actionMasteryLevel,
-        thievingStealthBonus: stealthBonus,
-      );
+      // The NPC unique drop's rate depends on the player's stealth.
       itemStack = drop.rollWithContext(
         registries.items,
         random,
-        stealth: stealth,
+        stealth: builder.state.thievingStealth(
+          action as ThievingAction,
+          modifiers: modifiers,
+        ),
       );
     } else if (drop is RareDrop) {
       // Use rollWithContext for RareDrops to check requiredItemId
@@ -1027,22 +1023,16 @@ bool completeThievingAction(
   ThievingAction action,
   Random random,
 ) {
-  final thievingLevel = builder.state.skillState(Skill.thieving).skillLevel;
-  final actionMasteryLevel = builder.currentMasteryLevel(action);
   final modifierProvider = builder.state.createActionModifierProvider(
     action,
     conditionContext: ConditionContext.empty, // Skill action, no combat.
     consumesOnType: null,
   );
-  final thievingStealth = modifierProvider.thievingStealth(
-    actionId: action.id.localId,
+  final stealth = builder.state.thievingStealth(
+    action,
+    modifiers: modifierProvider,
   );
-  final success = action.rollSuccess(
-    random,
-    thievingLevel,
-    actionMasteryLevel,
-    thievingStealth,
-  );
+  final success = action.rollSuccess(random, stealth);
 
   if (success) {
     // Grant XP on success
@@ -1067,7 +1057,16 @@ bool completeThievingAction(
     // Roll drops with doubling applied
     final actionState = builder.state.actionState(action.id);
     final selection = actionState.recipeSelection(action);
-    rollAndCollectDrops(builder, action, modifierProvider, random, selection);
+    // Sleight of hand: stealth adds to the doubling chance (Melvor:
+    // `Thieving.getUncappedDoublingChance`).
+    rollAndCollectDrops(
+      builder,
+      action,
+      modifierProvider,
+      random,
+      selection,
+      bonusDoublingPercent: action.sleightOfHandPercent(stealth),
+    );
 
     return true;
   } else {
