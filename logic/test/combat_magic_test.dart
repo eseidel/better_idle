@@ -216,6 +216,7 @@ void main() {
         attackStyle: AttackStyle.standard,
         bonuses: bonuses,
         attackSpell: spell,
+        numberMultiplier: 10,
       ).maxHit;
       final uncategorized = AttackSpell(
         id: water.id,

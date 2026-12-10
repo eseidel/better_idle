@@ -131,8 +131,11 @@ void main() {
   test('abyssal prayers give abyssal Prayer XP, not Prayer XP', () {
     // Player.rewardXPAndPetsForDamage splits prayerRatio by isAbyssal.
     final state = PrayerState(active: {savagery().id});
-    expect(state.xpForDamage(300, abyss.prayers), 0);
-    expect(state.abyssalXpForDamage(300, abyss.prayers), 10);
+    expect(state.xpForDamage(300, abyss.prayers, numberMultiplier: 10), 0);
+    expect(
+      state.abyssalXpForDamage(300, abyss.prayers, numberMultiplier: 10),
+      10,
+    );
   });
 
   test('releasing souls gives their soul points', () {

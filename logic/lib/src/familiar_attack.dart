@@ -23,7 +23,10 @@ extension FamiliarAttack on GlobalState {
       if (!(registries.equipmentSlots[slot]?.providesEquipStats ?? true)) {
         continue;
       }
-      total += tablet.equipmentStats.summoningMaxHitFor(playerDamageType);
+      total += tablet.equipmentStats.summoningMaxHitFor(
+        playerDamageType,
+        numberMultiplier: numberMultiplier,
+      );
     }
     return total;
   }

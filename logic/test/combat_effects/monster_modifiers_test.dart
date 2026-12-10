@@ -120,7 +120,10 @@ void main() {
   group('max hitpoints (Character.modifyMaxHP)', () {
     test('passives scale and add to max HP', () {
       MonsterCombatStats stats(List<CombatPassive> passives) =>
-          MonsterCombatStats.fromAction(_monster(passives: passives));
+          MonsterCombatStats.fromAction(
+            _monster(passives: passives),
+            numberMultiplier: 10,
+          );
       expect(stats(const []).maxHitpoints, 1000);
       expect(stats([_passive('melvorD:BigBoi')]).maxHitpoints, 1500);
       expect(stats([_passive('melvorF:EventPassive2')]).maxHitpoints, 3000);
@@ -140,6 +143,7 @@ void main() {
     test('minHitBasedOnMaxHit raises min hit', () {
       final stats = MonsterCombatStats.fromAction(
         _monster(passives: [_passive('melvorF:EventPassive4')]),
+        numberMultiplier: 10,
       );
       expect(stats.minHit, 1 + (stats.maxHit * 40 / 100).floor());
     });
@@ -151,6 +155,7 @@ void main() {
           monster,
           MonsterModifiers(monster.passives),
           opponentType: player,
+          numberMultiplier: 10,
         );
 
     test('a proficiency is immune to the other two styles', () {
@@ -223,6 +228,7 @@ void main() {
     test('a hurt monster with FleetingDefence is easier to hit', () {
       final monster = MonsterCombatStats.fromAction(
         _monster(passives: [_passive('melvorF:FleetingDefence')]),
+        numberMultiplier: 10,
       );
       final player = computePlayerStats(
         GlobalState.test(testRegistries),

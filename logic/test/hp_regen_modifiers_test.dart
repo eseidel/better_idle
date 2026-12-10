@@ -26,6 +26,7 @@ void main() {
       maxHit: maxHit,
       enemyHasMoreEvasion: enemyHasMoreEvasion,
       isFightingSlayerTask: isFightingSlayerTask,
+      numberMultiplier: 10,
     );
 
     test('base regen is 1% of max HP, floored', () {
@@ -175,6 +176,7 @@ void main() {
         const TestModifiers({'hitpointRegeneration': 50}),
         attackType: CombatType.melee,
         maxHit: 0,
+        numberMultiplier: 10,
       );
       final result = applyHpRegenTicks(health, 1000, 200, params: params);
       // First: floor((10 + 40) * 1.5) = 75; second: floor(10 * 1.5) = 15.
@@ -230,11 +232,29 @@ void main() {
       // Shrimp heals 30: +20% is 36, and 50% efficiency halves it to 18.
       const modifiers = TestModifiers({'foodHealingValue': 20});
       final cooking = testRegistries.cooking;
-      expect(foodHealAmount(shrimp, modifiers, cooking), 36);
-      expect(foodHealAmount(shrimp, modifiers, cooking, efficiency: 50), 18);
+      expect(
+        foodHealAmount(shrimp, modifiers, cooking, numberMultiplier: 10),
+        36,
+      );
+      expect(
+        foodHealAmount(
+          shrimp,
+          modifiers,
+          cooking,
+          efficiency: 50,
+          numberMultiplier: 10,
+        ),
+        18,
+      );
       // Never below 1 HP.
       expect(
-        foodHealAmount(shrimp, TestModifiers.empty, cooking, efficiency: 1),
+        foodHealAmount(
+          shrimp,
+          TestModifiers.empty,
+          cooking,
+          efficiency: 1,
+          numberMultiplier: 10,
+        ),
         1,
       );
     });

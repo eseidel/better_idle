@@ -197,7 +197,7 @@ class ThievingAction extends SkillAction {
     required super.unlockLevel,
     required super.xp,
     required this.perception,
-    required this.maxHit,
+    required this.baseMaxHit,
     required this.currencyDrops,
     required this.area,
     this.allowedDamageTypes = const {},
@@ -237,12 +237,6 @@ class ThievingAction extends SkillAction {
       );
     }
 
-    // maxHit in JSON is in units of 10 HP (e.g., 2.2 = 22 damage).
-    final maxHitRaw = json['maxHit'];
-    final maxHit = maxHitRaw is int
-        ? maxHitRaw * 10
-        : ((maxHitRaw as double) * 10).round();
-
     final perception = json['perception'] as int;
 
     // Parse NPC-specific unique drop (e.g., Lumberjack's Top).
@@ -271,7 +265,7 @@ class ThievingAction extends SkillAction {
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
       perception: perception,
-      maxHit: maxHit,
+      baseMaxHit: json['maxHit'] as num,
       currencyDrops: parseCurrencyStacks(
         json['currencyDrops'] as List<dynamic>?,
       ),
@@ -291,8 +285,14 @@ class ThievingAction extends SkillAction {
   /// NPC perception - used to calculate success rate.
   final int perception;
 
-  /// Maximum damage dealt on failure (1-maxHit).
-  final int maxHit;
+  /// The most damage a failure deals, in displayed hit points before the
+  /// game mode's number multiplier (Melvor's `maxHit`, 2.2 for the Man).
+  final num baseMaxHit;
+
+  /// The most damage a failure deals with [numberMultiplier]
+  /// (`GlobalState.numberMultiplier`) internal hit points per displayed one:
+  /// floor(maxHit * numberMultiplier) (Thieving.failNPCPickpocket).
+  int maxHit(int numberMultiplier) => (baseMaxHit * numberMultiplier).floor();
 
   /// The most of each currency a success grants; each rolls from its
   /// floor up to this (`ThievingNPC.currencyDrops`).
@@ -331,10 +331,11 @@ class ThievingAction extends SkillAction {
   /// Thieving Shorts only from Throne of the Herald's NPCs).
   final List<Drop> generalRareDrops;
 
-  /// Rolls damage dealt on failure (1 to maxHit inclusive).
-  int rollDamage(Random random) {
-    if (maxHit <= 1) return 1;
-    return 1 + random.nextInt(maxHit);
+  /// Rolls damage dealt on failure, 1 to [maxHit] inclusive.
+  int rollDamage(Random random, {required int numberMultiplier}) {
+    final most = maxHit(numberMultiplier);
+    if (most <= 1) return 1;
+    return 1 + random.nextInt(most);
   }
 
   /// Rolls how much of [drop]'s currency a success grants, between the

@@ -14,7 +14,7 @@ GlobalState _fighting(
   activeActivity: CombatActivity(
     context: MonsterCombatContext(monsterId: monster.id.localId),
     progress: CombatProgressState(
-      monsterHp: monster.maxHp,
+      monsterHp: monster.maxHp(10),
       playerAttackTicksRemaining: 24,
       monsterAttackTicksRemaining: 24,
       effects: CombatEffectsState(

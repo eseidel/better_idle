@@ -15,6 +15,7 @@ class _MapScope implements EffectScope {
       ApplicatorParameterRef(:final name) => 'applicatorParam.$name',
       DamageGroupRef(:final name) => 'd.$name',
       IgnoreChanceRef() => 'ignoreChance',
+      NumberMultiplierRef() => 'hpMultiplier',
       CharacterRef(:final character, :final property, :final key) =>
         '${character.name}.${property.name}${key == null ? '' : '.$key'}',
     };
@@ -63,7 +64,7 @@ void main() {
       expect(_eval('rand()'), 0.5);
       expect(_eval('roll(60)'), 1);
       expect(_eval('roll(40)'), 0);
-      expect(_eval('hpMultiplier'), 10);
+      expect(_eval('hpMultiplier', {'hpMultiplier': 100}), 100);
     });
 
     test('resolves the references effect data uses', () {

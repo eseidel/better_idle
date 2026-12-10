@@ -2747,7 +2747,7 @@ void main() {
           name: 'Shrimp',
           itemType: 'Food',
           sellsFor: 1,
-          healsFor: 30,
+          baseHealing: 3,
         );
         final registries = Registries.test(items: const [food]);
         var state = GlobalState.empty(registries);
@@ -2809,28 +2809,28 @@ void main() {
           name: 'Shrimp',
           itemType: 'Food',
           sellsFor: 1,
-          healsFor: 30,
+          baseHealing: 3,
         );
         const food2 = Item(
           id: MelvorId('melvorD:Trout'),
           name: 'Trout',
           itemType: 'Food',
           sellsFor: 2,
-          healsFor: 50,
+          baseHealing: 5,
         );
         const food3 = Item(
           id: MelvorId('melvorD:Lobster'),
           name: 'Lobster',
           itemType: 'Food',
           sellsFor: 5,
-          healsFor: 100,
+          baseHealing: 10,
         );
         const food4 = Item(
           id: MelvorId('melvorD:Swordfish'),
           name: 'Swordfish',
           itemType: 'Food',
           sellsFor: 10,
-          healsFor: 150,
+          baseHealing: 15,
         );
         final registries = Registries.test(
           items: const [food1, food2, food3, food4],
@@ -3338,7 +3338,7 @@ void main() {
         name: 'Shrimp',
         itemType: 'Food',
         sellsFor: 1,
-        healsFor: 30,
+        baseHealing: 3,
       );
       final registries = Registries.test(items: const [food]);
       var state = GlobalState.empty(registries);
@@ -3361,7 +3361,7 @@ void main() {
         name: 'Shrimp',
         itemType: 'Food',
         sellsFor: 1,
-        healsFor: 30,
+        baseHealing: 3,
       );
       final registries = Registries.test(items: const [food]);
       var state = GlobalState.empty(registries);
@@ -3398,7 +3398,7 @@ void main() {
           name: 'Shrimp',
           itemType: 'Food',
           sellsFor: 1,
-          healsFor: 30,
+          baseHealing: 3,
         );
         final registries = Registries.test(items: const [food]);
         var state = GlobalState.empty(registries);

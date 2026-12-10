@@ -977,6 +977,7 @@ class StateUpdateBuilder {
         food.item,
         modifiers,
         _state.registries.cooking,
+        numberMultiplier: _state.numberMultiplier,
         efficiency: efficiency,
       );
       if (heal <= 0) break;
@@ -1039,6 +1040,7 @@ class StateUpdateBuilder {
           food.item,
           modifiers,
           _state.registries.cooking,
+          numberMultiplier: _state.numberMultiplier,
           efficiency: efficiency,
         );
     if (heal <= 0) return false;

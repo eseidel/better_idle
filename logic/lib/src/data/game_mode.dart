@@ -42,7 +42,7 @@ class GameMode {
     required this.isPermadeath,
     required this.isEvent,
     required this.combatTriangle,
-    required this.hitpointMultiplier,
+    required this.numberMultiplier,
     required this.hasRegen,
     required this.capNonCombatSkillLevels,
     required this.startingItems,
@@ -89,7 +89,7 @@ class GameMode {
       combatTriangle: CombatTriangleType.fromJson(
         json['combatTriangle'] as String,
       ),
-      hitpointMultiplier: json['hitpointMultiplier'] as int,
+      numberMultiplier: json['hitpointMultiplier'] as int,
       hasRegen: json['hasRegen'] as bool? ?? true,
       capNonCombatSkillLevels:
           json['capNonCombatSkillLevels'] as bool? ?? false,
@@ -186,7 +186,7 @@ class GameMode {
     isPermadeath: false,
     isEvent: false,
     combatTriangle: CombatTriangleType.standard,
-    hitpointMultiplier: 10,
+    numberMultiplier: 10,
     hasRegen: true,
     capNonCombatSkillLevels: false,
     startingItems: [],
@@ -216,9 +216,13 @@ class GameMode {
   /// Which combat triangle table applies.
   final CombatTriangleType combatTriangle;
 
-  /// Melvor's number multiplier: hit points per Hitpoints level, and the
-  /// scale of damage and healing. Standard and Hardcore use 10.
-  final int hitpointMultiplier;
+  /// Melvor's `numberMultiplier` (the data's `hitpointMultiplier`): hit
+  /// points per Hitpoints level, and the scale of every damage, healing
+  /// and regeneration amount. Standard and Hardcore use 10, Adventure 100.
+  ///
+  /// This is the one place the engine reads the scale from; read it through
+  /// `GlobalState.numberMultiplier`.
+  final int numberMultiplier;
 
   /// Whether hit points regenerate passively over time.
   final bool hasRegen;

@@ -399,7 +399,8 @@ class _SpellTile extends StatelessWidget {
     final spell = this.spell;
     final lockReason = spellLockReason(state, spell);
     final detail = switch (spell) {
-      AttackSpell(:final maxHit) => 'Max hit ${(maxHit * 10).round()}',
+      AttackSpell(:final maxHit) =>
+        'Max hit ${(maxHit * state.numberMultiplier).round()}',
       AuraSpell() => _describeAura(spell),
       CurseSpell() => '',
     };

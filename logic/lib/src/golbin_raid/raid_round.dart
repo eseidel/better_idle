@@ -48,6 +48,7 @@ class RaidRound extends EffectRound {
       monster: monster,
       playerHp: player.hp,
       monsterHp: golbinHp,
+      numberMultiplier: state.numberMultiplier,
       conditionHolds: (holder, condition) => switch (holder) {
         CombatSide.player => context.evaluate(condition),
         CombatSide.monster => context.mirrored.evaluate(condition),
@@ -96,6 +97,7 @@ class RaidRound extends EffectRound {
     final points = CombatCalculator.prayerPointsForDamageTaken(
       damage.amount,
       player.modifier('damageTakenAddedAsPrayerPoints'),
+      numberMultiplier: battle.numberMultiplier,
     );
     if (points <= 0) return;
     raid = raid.copyWith(

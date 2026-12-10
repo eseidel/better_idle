@@ -457,7 +457,7 @@ class _AreaStatusCard extends StatelessWidget {
   Widget _buildRecipeCard(BuildContext context, GlobalState state) {
     final recipe = assignedRecipe!;
     final productItem = state.registries.items.byId(recipe.productId);
-    final healsFor = productItem.healsFor;
+    final healsFor = productItem.healsFor(state.numberMultiplier);
     final actionState = state.actionState(recipe.id);
 
     // Get inventory count of the product
@@ -806,7 +806,7 @@ class _RecipeCard extends StatelessWidget {
 
     final state = context.state;
     final productItem = state.registries.items.byId(recipe.productId);
-    final healsFor = productItem.healsFor;
+    final healsFor = productItem.healsFor(state.numberMultiplier);
     final actionState = state.actionState(recipe.id);
     final masteryProgress = masteryProgressForXp(actionState.masteryXp);
     final perAction = xpPerAction(

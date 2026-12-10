@@ -9,7 +9,7 @@ GlobalState _fighting(UiTester t, CombatAction monster, {int barrier = 0}) =>
       activeActivity: CombatActivity(
         context: MonsterCombatContext(monsterId: monster.id.localId),
         progress: CombatProgressState(
-          monsterHp: monster.maxHp,
+          monsterHp: monster.maxHp(10),
           playerAttackTicksRemaining: 24,
           monsterAttackTicksRemaining: 24,
           monsterBarrier: barrier,

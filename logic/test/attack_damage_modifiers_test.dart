@@ -19,6 +19,7 @@ void main() {
           targetHp: targetHp,
           targetMaxHp: 8000,
           selfMaxHp: 990,
+          numberMultiplier: 10,
         );
 
     test('none without the modifiers', () => expect(bonus(const {}), 0));

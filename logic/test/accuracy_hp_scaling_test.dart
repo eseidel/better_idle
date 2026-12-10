@@ -24,6 +24,7 @@ void main() {
         attackStyle: AttackStyle.stab,
         bonuses: StubModifierProvider(modifiers),
         hitpointsPercent: hitpointsPercent,
+        numberMultiplier: 10,
       ).accuracy;
 
   test('accuracyRatingHPScaling scales accuracy by current HP', () {

@@ -109,6 +109,7 @@ void main() {
     test('melee without equipment uses the base formulas', () {
       final stats = MonsterCombatStats.fromAction(
         monster(attackType: AttackType.melee),
+        numberMultiplier: 10,
       );
       // Character.calculateStandardMaxHit(20, 0):
       // floor(10 * (1.3 + 29/10)) = 42
@@ -140,6 +141,7 @@ void main() {
             'damageReduction': 5,
           },
         ),
+        numberMultiplier: 10,
       );
       // floor(10 * (1.3 + 2.9 + 30/80 + 29*30/640)) = floor(59.34) = 59
       expect(stats.maxHit, 59);
@@ -157,6 +159,7 @@ void main() {
           attackType: AttackType.ranged,
           equipment: const {'rangedAttackBonus': 15, 'rangedStrengthBonus': 10},
         ),
+        numberMultiplier: 10,
       );
       // floor(10 * (1.3 + 39/10 + 10/80 + 39*10/640)) = floor(59.34) = 59
       expect(stats.maxHit, 59);
@@ -170,6 +173,7 @@ void main() {
           equipment: const {'magicAttackBonus': 30, 'magicDamageBonus': -9},
           attackSpellMaxHit: 9.5,
         ),
+        numberMultiplier: 10,
       );
       // Character.computeMagicMaxHit:
       // floor(10 * 9.5 * (1 - 9/100) * (1 + 11/200)) = floor(91.20) = 91
@@ -180,6 +184,7 @@ void main() {
     test('magic without a known spell still hits for at least 1', () {
       final stats = MonsterCombatStats.fromAction(
         monster(attackType: AttackType.magic),
+        numberMultiplier: 10,
       );
       expect(stats.maxHit, 1);
     });
@@ -187,9 +192,11 @@ void main() {
     test('random attack type is treated as melee', () {
       final random = MonsterCombatStats.fromAction(
         monster(attackType: AttackType.random),
+        numberMultiplier: 10,
       );
       final melee = MonsterCombatStats.fromAction(
         monster(attackType: AttackType.melee),
+        numberMultiplier: 10,
       );
       expect(random.maxHit, melee.maxHit);
       expect(random.accuracy, melee.accuracy);
@@ -201,6 +208,7 @@ void main() {
           attackType: AttackType.melee,
           equipment: const {'damageReduction': 120},
         ),
+        numberMultiplier: 10,
       );
       expect(stats.damageReduction, 0.95);
     });
@@ -211,6 +219,7 @@ void main() {
           attackType: AttackType.melee,
           equipment: const {'damageReduction': 5},
         ),
+        numberMultiplier: 10,
       );
       // Character.modifyAttackDamage: floor(damage * (1 - 5/100))
       expect(stats.applyDamageReduction(100), 95);

@@ -177,8 +177,20 @@ void main() {
       final imp = abyss.items.byId(
         const MelvorId('melvorItA:Summoning_Familiar_Imp'),
       );
-      expect(imp.equipmentStats.summoningMaxHitFor(DamageType.abyssal), 100);
-      expect(imp.equipmentStats.summoningMaxHit, 0);
+      expect(
+        imp.equipmentStats.summoningMaxHitFor(
+          DamageType.abyssal,
+          numberMultiplier: 10,
+        ),
+        100,
+      );
+      expect(
+        imp.equipmentStats.summoningMaxHitFor(
+          DamageType.normal,
+          numberMultiplier: 10,
+        ),
+        0,
+      );
     });
   });
 
@@ -279,11 +291,18 @@ void main() {
           {'key': 'resistance', 'value': 50, 'damageType': 'melvorItA:Abyssal'},
         ]),
       );
-      expect(MonsterCombatStats.fromAction(monster).damageReduction, 0.20);
+      expect(
+        MonsterCombatStats.fromAction(
+          monster,
+          numberMultiplier: 10,
+        ).damageReduction,
+        0.20,
+      );
       expect(
         MonsterCombatStats.fromAction(
           monster,
           against: abyss.damageTypes[DamageType.abyssal],
+          numberMultiplier: 10,
         ).damageReduction,
         0.50,
       );
@@ -305,6 +324,7 @@ void main() {
         MonsterCombatStats.fromAction(
           monster,
           against: abyss.damageTypes[DamageType.eternal],
+          numberMultiplier: 10,
         ).damageReduction,
         0.99,
       );
@@ -397,6 +417,7 @@ void main() {
           defender: monster.damageType,
           attacker: state.playerDamageType,
         ),
+        numberMultiplier: 10,
       );
       expect(view.isImmuneToOpponent, isTrue);
     });

@@ -235,7 +235,7 @@ class RateCache {
 
           // Apply cycle adjustment for death risk
           final expectedDamagePerAttempt =
-              failureChance * (1 + action.maxHit) / 2;
+              failureChance * (1 + action.maxHit(state.numberMultiplier)) / 2;
           final hpLossPerTick = expectedDamagePerAttempt / effectiveTicks;
           if (hpLossPerTick > 0) {
             final playerHp = state.playerHp;

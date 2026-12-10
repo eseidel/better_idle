@@ -19,6 +19,7 @@ class CompactFoodSelector extends StatelessWidget {
     final selectedFood = equipment.selectedFood;
     // With Auto Swap Food an empty selected slot still eats the next food.
     final canEat = context.state.canEatFood;
+    final numberMultiplier = context.state.numberMultiplier;
 
     // Find previous/next slots with food for navigation
     int? findPrevSlot() {
@@ -151,7 +152,7 @@ class CompactFoodSelector extends StatelessWidget {
             ),
             child: Text(
               selectedFood != null
-                  ? 'Eat +${selectedFood.item.healsFor}'
+                  ? 'Eat +${selectedFood.item.healsFor(numberMultiplier)}'
                   : 'Eat',
             ),
           ),
@@ -170,8 +171,10 @@ class FoodPickerDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.state;
     final food =
-        state.inventory.items.where((s) => s.item.isConsumable).toList()
-          ..sort((a, b) => (b.item.healsFor ?? 0) - (a.item.healsFor ?? 0));
+        state.inventory.items.where((s) => s.item.isConsumable).toList()..sort(
+          (a, b) =>
+              (b.item.baseHealing ?? 0).compareTo(a.item.baseHealing ?? 0),
+        );
     return AlertDialog(
       title: const Text('Equip Food'),
       content: SizedBox(
@@ -213,7 +216,8 @@ class _FoodTile extends StatelessWidget {
       title: Text(item.name),
       subtitle: Text(
         canEquip
-            ? 'Heals ${item.healsFor} - x${formatCount(stack.count)}'
+            ? 'Heals ${item.healsFor(context.state.numberMultiplier)} - '
+                  'x${formatCount(stack.count)}'
             : 'Food slots full',
       ),
       enabled: canEquip,

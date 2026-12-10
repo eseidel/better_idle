@@ -50,7 +50,7 @@ void main() {
           monsterIds: intoTheAbyss.monsterIds,
         ),
         progress: CombatProgressState(
-          monsterHp: abyss.combat.monsterById(monsterId).maxHp,
+          monsterHp: abyss.combat.monsterById(monsterId).maxHp(10),
           playerAttackTicksRemaining: 24,
           monsterAttackTicksRemaining: 24,
         ),
@@ -187,7 +187,7 @@ void main() {
       activeActivity: CombatActivity(
         context: MonsterCombatContext(monsterId: abyssalChicken.id.localId),
         progress: CombatProgressState(
-          monsterHp: abyssalChicken.maxHp,
+          monsterHp: abyssalChicken.maxHp(10),
           playerAttackTicksRemaining: 24,
           monsterAttackTicksRemaining: 24,
         ),

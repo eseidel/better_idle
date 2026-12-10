@@ -37,6 +37,7 @@ void main() {
     bonuses: StubModifierProvider(modifiers),
     attackSpell: spell,
     enemyAttackType: enemyAttackType,
+    numberMultiplier: 10,
   );
 
   group('max hit against a combat style', () {

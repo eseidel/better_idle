@@ -19,9 +19,6 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 
-/// Melvor stores hitpoints and damage at 10x the displayed level values.
-const int _numberMultiplier = 10;
-
 /// What the engine needs to read about a combatant. Built by the combat
 /// loop from player or monster stats; values are fixed for one battle.
 abstract interface class CombatantView {
@@ -98,6 +95,7 @@ class EffectBattle {
     required CombatantView monster,
     required int playerHp,
     required int monsterHp,
+    required this.numberMultiplier,
     int monsterBarrier = 0,
     bool Function(CombatSide holder, ModifierCondition condition)?
     conditionHolds,
@@ -117,6 +115,10 @@ class EffectBattle {
 
   final CombatEffectRegistry registry;
   final Random random;
+
+  /// The game mode's number multiplier (`GlobalState.numberMultiplier`):
+  /// internal hit points per displayed one, which scales effect damage.
+  final int numberMultiplier;
 
   /// Called with each instance of effect damage, after it is taken
   /// (Character.damage's per-hit work, such as the player's
@@ -669,7 +671,7 @@ class EffectBattle {
     final dotType = group.dotType;
     if (dotType == 'Bleed' || dotType == 'BarrierBleed') {
       damage +=
-          _numberMultiplier * view(source).modifier('flatTotalBleedDamage');
+          numberMultiplier * view(source).modifier('flatTotalBleedDamage');
     }
     if (group.applyDamageModifiers) {
       damage = view(source).applyDamageModifiers(damage);
@@ -678,7 +680,7 @@ class EffectBattle {
       damage *= 1 + _dotDamageTaken(holder, dotType) / 100;
     }
     final cap = group.damageCap;
-    if (cap != null) damage = min(_numberMultiplier * cap, damage);
+    if (cap != null) damage = min(numberMultiplier * cap, damage);
     if (group.applyResistance) {
       damage *= 1 - view(holder).resistance / 100;
     }
@@ -714,34 +716,34 @@ class EffectBattle {
     num hpPercent() => 100 * hp / character.maxHitpoints;
     bool targetHas(MelvorId group) => hasGroup(side.opponent, group);
     num doubledIf(bool condition) =>
-        _numberMultiplier * percent * (condition ? 2 : 1);
+        numberMultiplier * percent * (condition ? 2 : 1);
     final maxHit = character.stat('maxHit');
     // Most types floor value * percent / 100; some are fixed amounts.
     int scaled(num value, num scale) => (value * scale / 100).floor();
     return switch (type) {
-      DamageRollType.fixed => percent * _numberMultiplier,
+      DamageRollType.fixed => percent * numberMultiplier,
       DamageRollType.one => 1,
       DamageRollType.poisoned =>
-        hasGroup(side, _poisonGroup) ? _numberMultiplier * percent : 0,
+        hasGroup(side, _poisonGroup) ? numberMultiplier * percent : 0,
       DamageRollType.bleeding =>
-        hasGroup(side, _bleedGroup) ? _numberMultiplier * percent : 0,
+        hasGroup(side, _bleedGroup) ? numberMultiplier * percent : 0,
       DamageRollType.poisonFixed100 => doubledIf(targetHas(_poisonGroup)),
       DamageRollType.burnFixed100 => doubledIf(targetHas(_burnGroup)),
       DamageRollType.cursedFixed100 => doubledIf(
         targetHas(EffectGroupIds.curse),
       ),
       DamageRollType.fixedPlusMaxHit50 =>
-        _numberMultiplier * percent + maxHit / 2,
+        numberMultiplier * percent + maxHit / 2,
       DamageRollType.hpUnder90 =>
-        hpPercent() <= 90 ? _numberMultiplier * percent : 0,
+        hpPercent() <= 90 ? numberMultiplier * percent : 0,
       DamageRollType.currentHP => scaled(hp, percent),
       DamageRollType.currentHPCapped200 => scaled(
-        min(hp, 200 * _numberMultiplier),
+        min(hp, 200 * numberMultiplier),
         percent,
       ),
       DamageRollType.maxHP => scaled(character.maxHitpoints, percent),
       DamageRollType.baseMaxHP => scaled(
-        character.level('Hitpoints') * _numberMultiplier,
+        character.level('Hitpoints') * numberMultiplier,
         percent,
       ),
       DamageRollType.damageDealt => scaled(damageDealt, percent),
@@ -749,7 +751,7 @@ class EffectBattle {
       DamageRollType.maxHit => scaled(maxHit, percent),
       DamageRollType.minHit => scaled(character.stat('minHit'), percent),
       DamageRollType.magicScaling => scaled(
-        (character.level('Magic') + 1) * _numberMultiplier,
+        (character.level('Magic') + 1) * numberMultiplier,
         percent,
       ),
       DamageRollType.rend => scaled(
@@ -787,11 +789,11 @@ class EffectBattle {
         (character.level('Attack') +
                 character.level('Ranged') +
                 character.level('Magic')) *
-            _numberMultiplier,
+            numberMultiplier,
         percent,
       ),
       DamageRollType.defenceLevel => scaled(
-        character.level('Defence') * _numberMultiplier,
+        character.level('Defence') * numberMultiplier,
         percent,
       ),
       DamageRollType.crystallize => scaled(
@@ -892,6 +894,7 @@ class _Scope implements EffectScope {
             : battle._groupDamage(effect, effect.def.damageGroups[name]!),
       IgnoreChanceRef() =>
         effect == null ? 0 : battle._ignoreChance(self, effect.def),
+      NumberMultiplierRef() => battle.numberMultiplier,
       CharacterRef(:final character, :final property, :final key) => _character(
         character,
         property,

@@ -29,6 +29,7 @@ void main() {
     attackStyle: style,
     bonuses: StubModifierProvider(modifiers),
     attackIntervalScale: attackIntervalScale,
+    numberMultiplier: 10,
   ).attackSpeed;
 
   test('floors to the 50 ms tick', () {

@@ -124,6 +124,7 @@ void main() {
           100,
           StubModifierProvider(),
           combatType: CombatType.melee,
+          numberMultiplier: 10,
         ),
         100,
       );
@@ -137,6 +138,7 @@ void main() {
             'flatBarrierSummonDamageRanged': 100,
           }),
           combatType: CombatType.melee,
+          numberMultiplier: 10,
         ),
         // 100 * 1.5 + (2 + 1) * 10.
         180,
@@ -154,6 +156,7 @@ void main() {
       playerHp: 1000,
       monsterHp: 1000,
       monsterBarrier: barrier,
+      numberMultiplier: 10,
     );
 
     EffectApplicator applicator(String id, {bool bypass = false}) =>

@@ -168,7 +168,7 @@ void main() {
       isPermadeath: false,
       isEvent: false,
       combatTriangle: CombatTriangleType.standard,
-      hitpointMultiplier: 10,
+      numberMultiplier: 10,
       hasRegen: true,
       capNonCombatSkillLevels: false,
       startingItems: [],

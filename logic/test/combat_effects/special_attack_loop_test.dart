@@ -214,6 +214,7 @@ void main() {
         monster: _NullView(),
         playerHp: 1000,
         monsterHp: 1000,
+        numberMultiplier: 10,
       );
       final markEffect = _base.effect(mark);
       for (var i = 0; i < 2; i++) {
@@ -393,6 +394,7 @@ void main() {
         monster: _NullView(),
         playerHp: 1000,
         monsterHp: 1000,
+        numberMultiplier: 10,
       )..applyEffect(curse, to: side, by: side.opponent);
       if (side == CombatSide.monster) {
         battle.applyEffect(
@@ -482,6 +484,7 @@ void main() {
         monster: _NullView(),
         playerHp: 1000,
         monsterHp: 1000,
+        numberMultiplier: 10,
       )..applyEffect(stunOnly, to: CombatSide.monster, by: CombatSide.player);
       expect(healed(stunned.state), 0);
       expect(healed(cursed(CombatSide.monster)), greaterThan(0));

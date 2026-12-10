@@ -251,14 +251,14 @@ void main() {
   group('thievingStunDamage', () {
     test('damage reduction lowers the stun damage', () {
       final plain = GlobalState.test(testRegistries);
-      expect(thievingStunDamage(plain, king, _MaxRandom()), king.maxHit);
+      expect(thievingStunDamage(plain, king, _MaxRandom()), king.maxHit(10));
       final armoured = GlobalState.test(
         testRegistries,
         equipment: ringWithModifier('flatResistance', 50),
       );
       expect(
         thievingStunDamage(armoured, king, _MaxRandom()),
-        king.maxHit ~/ 2,
+        king.maxHit(10) ~/ 2,
       );
     });
 
@@ -276,7 +276,7 @@ void main() {
         state.startAction(king, random: Random(0)),
       );
       completeThievingAction(builder, king, _MaxRandom());
-      expect(state.playerHp - builder.state.playerHp, king.maxHit ~/ 2);
+      expect(state.playerHp - builder.state.playerHp, king.maxHit(10) ~/ 2);
     });
   });
 

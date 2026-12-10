@@ -132,9 +132,6 @@ class CombatTriangle {
   }) => (baseDamageReduction * mods.damageReductionModifier).clamp(0.0, cap);
 }
 
-/// Melvor's scale between displayed and internal hit points.
-const int _numberMultiplier = 10;
-
 /// Meteor Shower, which `flatMinMeteorShowerSpellDamage` strengthens.
 const _meteorShower = MelvorId('melvorTotH:MeteorShower');
 
@@ -192,10 +189,15 @@ class EnemyStatScale {
 /// Computes base melee/ranged max hit using Melvor's formula.
 ///
 /// Character.calculateStandardMaxHit, with effectiveLevel = level + 9,
-/// floor(10 * (1.3 + eff/10 + bonus/80 + eff*bonus/640)), which simplifies to
-/// floor: floor(10 * (2.2 + effectiveLevel/10 + (effectiveLevel+17)*bonus/640))
-int _computeBaseMaxHit({required int effectiveLevel, required int bonus}) {
-  return (10 *
+/// floor(M * (1.3 + eff/10 + bonus/80 + eff*bonus/640)), which simplifies to
+/// floor(M * (2.2 + effectiveLevel/10 + (effectiveLevel+17)*bonus/640)),
+/// M being the [numberMultiplier].
+int _computeBaseMaxHit({
+  required int effectiveLevel,
+  required int bonus,
+  required int numberMultiplier,
+}) {
+  return (numberMultiplier *
           (2.2 + effectiveLevel / 10 + (effectiveLevel + 17) * bonus / 640))
       .floor();
 }
@@ -203,13 +205,15 @@ int _computeBaseMaxHit({required int effectiveLevel, required int bonus}) {
 /// Computes max hit for a magic attack with an attack spell.
 ///
 /// Character.computeMagicMaxHit:
-/// floor(10 * spellMaxHit * (1 + magicDamageBonus/100) * (1 + (magic+1)/200))
+/// floor(M * spellMaxHit * (1 + magicDamageBonus/100) * (1 + (magic+1)/200)),
+/// M being the [numberMultiplier].
 int _computeMagicSpellMaxHit({
   required double spellMaxHit,
   required int magicLevel,
   required int magicDamageBonus,
+  required int numberMultiplier,
 }) {
-  return (10 *
+  return (numberMultiplier *
           spellMaxHit *
           (1 + magicDamageBonus / 100) *
           (1 + (magicLevel + 1) / 200))
@@ -488,6 +492,7 @@ class PlayerCombatStats extends CombatantStats {
     required MonsterLevels levels,
     required AttackStyle attackStyle,
     required ModifierAccessors bonuses,
+    required int numberMultiplier,
     MonsterLevels? abyssalLevels,
     int defenceAbyssalLevel = 0,
     bool spellAddsAbyssalMagic = true,
@@ -614,7 +619,8 @@ class PlayerCombatStats extends CombatantStats {
     // --- Max Hit Calculation ---
     // Melee and ranged use Character.calculateStandardMaxHit:
     // floor(M * (2.2 + EffectiveLevel/10 + (EffectiveLevel+17)*StrBonus/640))
-    // with M = 10. Magic uses the attack spell (Player.computeMagicMaxHit).
+    // with M the numberMultiplier. Magic uses the attack spell
+    // (Player.computeMagicMaxHit).
     final int baseMaxHit;
     final num maxHitPercent;
     final num flatMaxHit;
@@ -631,6 +637,7 @@ class PlayerCombatStats extends CombatantStats {
             isTwoHanded: isTwoHanded,
             enemyEquipment: enemyAttackType == null ? null : enemyEquipment,
           ),
+          numberMultiplier: numberMultiplier,
         );
         maxHitPercent =
             bonuses.maxHit +
@@ -666,6 +673,7 @@ class PlayerCombatStats extends CombatantStats {
                 stormsnapStrength,
             strengthPercent,
           ),
+          numberMultiplier: numberMultiplier,
         );
         maxHitPercent =
             bonuses.maxHit +
@@ -684,17 +692,17 @@ class PlayerCombatStats extends CombatantStats {
                     ? magicLevel
                     : plainMagicLevel,
                 magicDamageBonus: magicDamageBonus,
+                numberMultiplier: numberMultiplier,
               )
             // A book without damage modifiers always hits for its base.
-            : (10 * spell.maxHit).round();
+            : (numberMultiplier * spell.maxHit).round();
         maxHitPercent =
             bonuses.maxHit +
             spellModifier('magicMaxHit') +
             againstStyle(bonuses.magicMaxHitAgainstMelee, CombatType.melee);
-        // Character.getFlatMaxHitModifier: Meteor Shower's own bonus, in
-        // tens like every flat max hit.
+        // Character.getFlatMaxHitModifier: Meteor Shower's own bonus.
         final meteorShower = spell?.id == _meteorShower
-            ? bonuses.flatMinMeteorShowerSpellDamage * _numberMultiplier
+            ? bonuses.flatMinMeteorShowerSpellDamage
             : 0;
         flatMaxHit =
             bonuses.flatMaxHit +
@@ -702,8 +710,8 @@ class PlayerCombatStats extends CombatantStats {
             meteorShower;
     }
 
-    // Character.modifyMaxHit: percentage modifiers, then flat ones (already
-    // scaled by _numberMultiplier when parsed).
+    // Character.modifyMaxHit: percentage modifiers, then flat ones in
+    // displayed hit points, so times the numberMultiplier.
     var maxHit = baseMaxHit;
     if (allowDamageModifiers) {
       final percent =
@@ -724,25 +732,22 @@ class PlayerCombatStats extends CombatantStats {
             ),
           );
       maxHit = (maxHit * (1 + percent / 100)).floor();
-      maxHit += flatMaxHit.toInt();
+      maxHit += (numberMultiplier * flatMaxHit).toInt();
     }
 
     // Clamp to reasonable bounds
     maxHit = maxHit.clamp(1, 99999);
 
     // --- Min Hit Calculation ---
-    // Start at 1, apply flat modifiers.
-    var minHit = 1 + bonuses.flatMinHit;
-
-    // Add style-specific flat min hit modifiers
-    switch (attackStyle.combatType) {
-      case CombatType.magic:
-        minHit += spellModifier('flatMagicMinHit').toInt();
-      case CombatType.melee:
-      case CombatType.ranged:
-        // No style-specific flat min hit modifiers for melee/ranged
-        break;
-    }
+    // Character.modifyMinHit: 1, plus the flat modifiers in displayed hit
+    // points, so times the numberMultiplier; magic adds its own.
+    final flatMinHit =
+        bonuses.flatMinHit +
+        switch (attackStyle.combatType) {
+          CombatType.magic => spellModifier('flatMagicMinHit'),
+          CombatType.melee || CombatType.ranged => 0,
+        };
+    var minHit = 1 + (numberMultiplier * flatMinHit).toInt();
 
     // A percentage of max hit added to min hit: minHitBasedOnMaxHit plus
     // the attack type's, and its slayer-task variant on a slayer task
@@ -1073,6 +1078,7 @@ class _PlayerStatsInputs {
     required this.activePrayers,
     required this.enemyDamageType,
     required this.immuneToEnemy,
+    required this.numberMultiplier,
   });
 
   /// The inputs for [state] in [context] with [bonuses]. With [exactHp],
@@ -1096,6 +1102,7 @@ class _PlayerStatsInputs {
         exactHp || bonuses.maxHitBasedOnTargetCurrentHitpoints != 0;
     return _PlayerStatsInputs(
       live: bonuses.liveInputs,
+      numberMultiplier: state.numberMultiplier,
       levels: MonsterLevels(
         hitpoints: level(Skill.hitpoints),
         attack: level(Skill.attack),
@@ -1162,6 +1169,7 @@ class _PlayerStatsInputs {
   final List<Prayer> activePrayers;
   final DamageTypeDefinition? enemyDamageType;
   final bool immuneToEnemy;
+  final int numberMultiplier;
 
   /// The stats these inputs give with [bonuses].
   PlayerCombatStats compute(ModifierProvider bonuses) {
@@ -1175,6 +1183,7 @@ class _PlayerStatsInputs {
       spellAddsAbyssalMagic: damageType != DamageType.eternal,
       attackStyle: attackStyle,
       bonuses: bonuses,
+      numberMultiplier: numberMultiplier,
       attackSpell: attackSpell,
       spellAllowsDamageModifiers: spellAllowsDamageModifiers,
       magicDamageBonus: isMagic ? playerMagicDamageBonus(weapon, bonuses) : 0,
@@ -1209,6 +1218,7 @@ class _PlayerStatsInputs {
   bool operator ==(Object other) =>
       other is _PlayerStatsInputs &&
       other.live == live &&
+      other.numberMultiplier == numberMultiplier &&
       _sameLevels(other.levels, levels) &&
       _sameLevels(other.abyssalLevels, abyssalLevels) &&
       other.defenceAbyssalLevel == defenceAbyssalLevel &&
@@ -1274,6 +1284,7 @@ class _PlayerStatsInputs {
 @immutable
 class MonsterCombatStats extends CombatantStats {
   const MonsterCombatStats._({
+    required this.numberMultiplier,
     required this.maxHitpoints,
     required super.minHit,
     required super.maxHit,
@@ -1311,6 +1322,7 @@ class MonsterCombatStats extends CombatantStats {
   /// `evasionAgainstDamageType`; null outside a fight.
   factory MonsterCombatStats.fromAction(
     CombatAction action, {
+    required int numberMultiplier,
     List<CombatPassive> areaPassives = const [],
     DamageTypeDefinition? against,
     AttackType? rolled,
@@ -1323,10 +1335,15 @@ class MonsterCombatStats extends CombatantStats {
         attackType == action.attackTypeFor(null)) {
       final cache = _cache[opponent?.index ?? CombatType.values.length];
       final cached = cache[action];
-      if (cached != null && identical(cached.$1, damageType)) return cached.$2;
+      if (cached != null &&
+          identical(cached.$1, damageType) &&
+          cached.$2.numberMultiplier == numberMultiplier) {
+        return cached.$2;
+      }
       final stats = MonsterCombatStats._compute(
         action,
         MonsterModifiers(action.passives, damageType: action.damageType).call,
+        numberMultiplier: numberMultiplier,
         against: damageType,
         attackType: attackType,
         opponent: opponent,
@@ -1340,12 +1357,14 @@ class MonsterCombatStats extends CombatantStats {
       attackType,
       damageType,
       opponent,
+      numberMultiplier,
     )] ??= MonsterCombatStats._compute(
       action,
       MonsterModifiers([
         ...action.passives,
         ...areaPassives,
       ], damageType: action.damageType).call,
+      numberMultiplier: numberMultiplier,
       against: damageType,
       attackType: attackType,
       opponent: opponent,
@@ -1362,6 +1381,7 @@ class MonsterCombatStats extends CombatantStats {
   factory MonsterCombatStats.withEffects(
     CombatAction action,
     EffectContributions effects, {
+    required int numberMultiplier,
     List<CombatPassive> areaPassives = const [],
     DamageTypeDefinition? against,
     EnemyModifiers? fromPlayer,
@@ -1378,6 +1398,7 @@ class MonsterCombatStats extends CombatantStats {
       if (effects.modifiers.isEmpty) {
         return MonsterCombatStats.fromAction(
           action,
+          numberMultiplier: numberMultiplier,
           areaPassives: areaPassives,
           against: against,
           rolled: rolled,
@@ -1398,6 +1419,7 @@ class MonsterCombatStats extends CombatantStats {
       attackType,
       damageType,
       opponent,
+      numberMultiplier,
     )] ??= MonsterCombatStats._compute(
       action,
       MonsterModifiers(
@@ -1406,6 +1428,7 @@ class MonsterCombatStats extends CombatantStats {
         fromPlayer: fromPlayer,
         damageType: action.damageType,
       ).call,
+      numberMultiplier: numberMultiplier,
       against: damageType,
       attackType: attackType,
       opponent: opponent,
@@ -1423,11 +1446,13 @@ class MonsterCombatStats extends CombatantStats {
   factory MonsterCombatStats.withModifiers(
     CombatAction action,
     num Function(String name) modifier, {
+    required int numberMultiplier,
     EnemyStatScale scale = EnemyStatScale.none,
     bool standardMagicMaxHit = false,
   }) => MonsterCombatStats._compute(
     action,
     (name, {damageType}) => modifier(name),
+    numberMultiplier: numberMultiplier,
     scale: scale,
     standardMagicMaxHit: standardMagicMaxHit,
   );
@@ -1437,6 +1462,7 @@ class MonsterCombatStats extends CombatantStats {
   factory MonsterCombatStats._compute(
     CombatAction action,
     num Function(String name, {DamageType? damageType}) modifier, {
+    required int numberMultiplier,
     DamageTypeDefinition? against,
     EnemyStatScale scale = EnemyStatScale.none,
     bool standardMagicMaxHit = false,
@@ -1479,19 +1505,23 @@ class MonsterCombatStats extends CombatantStats {
       AttackType.ranged => _computeBaseMaxHit(
         effectiveLevel: levels.ranged,
         bonus: stat(EquipmentStatModifier.flatRangedStrengthBonus),
+        numberMultiplier: numberMultiplier,
       ),
       AttackType.magic when standardMagicMaxHit => _computeBaseMaxHit(
         effectiveLevel: levels.magic,
         bonus: stat(EquipmentStatModifier.equipmentMagicDamageBonus),
+        numberMultiplier: numberMultiplier,
       ),
       AttackType.magic => _computeMagicSpellMaxHit(
         spellMaxHit: action.attackSpellMaxHit ?? 0,
         magicLevel: levels.magic,
         magicDamageBonus: stat(EquipmentStatModifier.equipmentMagicDamageBonus),
+        numberMultiplier: numberMultiplier,
       ),
       AttackType.melee || AttackType.random => _computeBaseMaxHit(
         effectiveLevel: levels.strength,
         bonus: stat(EquipmentStatModifier.flatMeleeStrengthBonus),
+        numberMultiplier: numberMultiplier,
       ),
     };
     // Character.modifyMaxHit.
@@ -1500,7 +1530,7 @@ class MonsterCombatStats extends CombatantStats {
         modifier('flatMaxHit') + modifier('flat${styleCap}MaxHit');
     final maxHit =
         (baseMaxHit * scale.maxHit * (1 + maxHitPercent / 100)).floor() +
-        (10 * flatMaxHit).floor();
+        (numberMultiplier * flatMaxHit).floor();
 
     final attackInterval = computeAttackIntervalMs(
       baseMs: action.attackSpeed * 1000,
@@ -1577,21 +1607,22 @@ class MonsterCombatStats extends CombatantStats {
     final minHit =
         (1 +
                 (cappedMaxHit * minHitPercent / 100).floor() +
-                10 * modifier('flatMinHit'))
+                numberMultiplier * modifier('flatMinHit'))
             .floor()
             .clamp(1, cappedMaxHit);
 
     // Character.modifyMaxHP: the scaled base, plus flat, then percent, at
-    // least 10.
+    // least one displayed hit point.
     final maxHitpoints = max(
-      ((10 * levels.hitpoints * scale.maxHitpoints +
-                  10 * modifier('flatMaxHitpoints')) *
+      ((action.maxHp(numberMultiplier) * scale.maxHitpoints +
+                  numberMultiplier * modifier('flatMaxHitpoints')) *
               (1 + modifier('maxHitpoints') / 100))
           .floor(),
-      10,
+      numberMultiplier,
     );
 
     return MonsterCombatStats._(
+      numberMultiplier: numberMultiplier,
       minHit: minHit,
       maxHit: cappedMaxHit,
       maxHitpoints: maxHitpoints,
@@ -1628,6 +1659,10 @@ class MonsterCombatStats extends CombatantStats {
   /// Monster's max hitpoints, with its passives' and effects' `maxHitpoints`
   /// and `flatMaxHitpoints`.
   final int maxHitpoints;
+
+  /// The game mode's number multiplier these stats were computed with
+  /// (`GameMode.numberMultiplier`).
+  final int numberMultiplier;
 }
 
 /// A monster, the passives its area adds, the attack type it fights with
@@ -1642,6 +1677,7 @@ class _MonsterKey {
     this.attackType,
     this.against,
     this.opponent,
+    this.numberMultiplier,
   );
 
   final CombatAction action;
@@ -1649,11 +1685,13 @@ class _MonsterKey {
   final AttackType attackType;
   final DamageTypeDefinition against;
   final CombatType? opponent;
+  final int numberMultiplier;
 
   @override
   bool operator ==(Object other) {
     if (other is! _MonsterKey ||
         !identical(action, other.action) ||
+        numberMultiplier != other.numberMultiplier ||
         attackType != other.attackType ||
         opponent != other.opponent ||
         !identical(against, other.against)) {
@@ -1674,6 +1712,7 @@ class _MonsterKey {
     Object.hashAll(areaPassives.map(identityHashCode)),
     attackType,
     opponent,
+    numberMultiplier,
   );
 }
 
@@ -1839,8 +1878,9 @@ class CombatCalculator {
     required int targetHp,
     required int targetMaxHp,
     required int selfMaxHp,
+    required int numberMultiplier,
   }) {
-    const cap = 1000 * _numberMultiplier;
+    final cap = 1000 * numberMultiplier;
     num bonus = 0;
     final lifesteal = modifier('lifestealDamageBasedOnCurrentHitpoints');
     if (lifesteal > 0) bonus += targetHp * lifesteal / 100;
@@ -1871,10 +1911,14 @@ class CombatCalculator {
 
   /// Prayer points for one instance of [damage] the player takes
   /// (Player.addPrayerPointsBasedOnDamage): `damageTakenAddedAsPrayerPoints`
-  /// ([modifier], in tenths of a percent) of the damage, rounded down.
-  static int prayerPointsForDamageTaken(int damage, num modifier) {
+  /// ([modifier], a percent of displayed damage) of the damage, rounded down.
+  static int prayerPointsForDamageTaken(
+    int damage,
+    num modifier, {
+    required int numberMultiplier,
+  }) {
     if (modifier <= 0 || damage <= 0) return 0;
-    return (damage * modifier / _numberMultiplier / 100).floor();
+    return (damage * modifier / numberMultiplier / 100).floor();
   }
 
   /// [damage] scaled by an attacker's damage modifiers, one factor after
@@ -1972,11 +2016,12 @@ class CombatCalculator {
     required double resistance,
     required int enemyHp,
     required Random random,
+    required int numberMultiplier,
   }) {
     var reflect = damageTaken * max(0, defender.reflectDamage) / 100.0;
-    reflect += _numberMultiplier * max(0, defender.flatReflectDamage);
+    reflect += numberMultiplier * max(0, defender.flatReflectDamage);
     final rolled = defender.rolledReflectDamage;
-    if (rolled > 0) reflect += random.nextInt(_numberMultiplier * rolled + 1);
+    if (rolled > 0) reflect += random.nextInt(numberMultiplier * rolled + 1);
     if (reflect <= 0) return 0;
     reflect *= triangle.damageModifier;
     reflect = applyDamageModifiers(
@@ -1994,7 +2039,8 @@ class CombatCalculator {
   ///
   /// - on the [firstLanded] hit of an attack, `currentHPDamageTakenOnAttack`
   ///   percent of current and `maxHPDamageTakenOnAttack` percent of max hit
-  ///   points, each capped at 10000, then reduced by the attacker's own
+  ///   points, each capped at 1000 displayed hit points, then reduced by
+  ///   the attacker's own
   ///   [resistance] (a fraction);
   /// - on every [landed] hit, `selfDamageOnHitBasedOnCurrentHitpoints`
   ///   percent of current hit points, reduced by [resistance];
@@ -2012,13 +2058,14 @@ class CombatCalculator {
     required bool firstLanded,
     required bool firstMissed,
     required bool startsAttack,
+    required int numberMultiplier,
   }) {
     var hp = hitpoints;
     void take(num damage) => hp -= min(max(0, damage.floor()), hp);
     num percentOf(int of, String name) => (of * modifier(name) / 100).floor();
     if (landed) {
       if (firstLanded) {
-        const cap = 1000 * _numberMultiplier;
+        final cap = 1000 * numberMultiplier;
         final percentDamage =
             min(cap, percentOf(hp, 'currentHPDamageTakenOnAttack')) +
             min(cap, percentOf(maxHitpoints, 'maxHPDamageTakenOnAttack'));
@@ -2061,17 +2108,22 @@ PlayerCombatStats computePlayerStats(
 class CombatXpGrant {
   const CombatXpGrant(this.xpGrants);
 
-  /// XP for [damage] (internal HP, 10 per displayed point) dealt with
-  /// [style]: 1.33 Hitpoints XP per displayed damage, plus 4 XP per displayed
-  /// damage for the style's skill, or 2 each for a hybrid style's two.
+  /// XP for [damage] (internal HP, [numberMultiplier] per displayed point)
+  /// dealt with [style]: 1.33 Hitpoints XP per displayed damage, plus 4 XP
+  /// per displayed damage for the style's skill, or 2 each for a hybrid
+  /// style's two.
   ///
   /// Amounts are fractional, as in Melvor; the XP modifiers apply before
   /// they are rounded.
-  factory CombatXpGrant.fromDamage(int damage, AttackStyle style) {
+  factory CombatXpGrant.fromDamage(
+    int damage,
+    AttackStyle style, {
+    required int numberMultiplier,
+  }) {
     if (damage <= 0) {
       return const CombatXpGrant({});
     }
-    final displayed = damage / _numberMultiplier;
+    final displayed = damage / numberMultiplier;
     final hitpointsXp = displayed * 1.33;
     final singleSkillXp = displayed * 4;
     final hybridXp = displayed * 2;

@@ -523,7 +523,8 @@ class _ActionList extends StatelessWidget {
                       subtitle: Text(
                         'Perception ${action.perception} • '
                         '${percentToString(successChance)} Success • '
-                        'Max Hit ${action.maxHit}',
+                        'Max Hit '
+                        '${action.maxHit(context.state.numberMultiplier)}',
                       ),
                       trailing: isSelected
                           ? const Icon(
