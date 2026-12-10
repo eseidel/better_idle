@@ -119,6 +119,7 @@ class RaidPlayerModifiers with ModifierAccessors {
     MelvorId? itemId,
     MelvorId? categoryId,
     MelvorId? currencyId,
+    Set<MelvorId>? subcategoryIds,
   }) => _table.sum(
     name,
     ModifierQuery(
@@ -127,6 +128,7 @@ class RaidPlayerModifiers with ModifierAccessors {
       itemId: itemId,
       categoryId: categoryId,
       currencyId: currencyId,
+      subcategoryIds: subcategoryIds ?? const {},
     ),
   );
 }

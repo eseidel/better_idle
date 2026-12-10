@@ -33,6 +33,7 @@ class TestModifiers with ModifierAccessors {
     MelvorId? itemId,
     MelvorId? categoryId,
     MelvorId? currencyId,
+    Set<MelvorId>? subcategoryIds,
   }) {
     return _values[name] ?? 0;
   }

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart' show ListView, Offset;
 import 'package:ui/src/widgets/spell_selector.dart';
 
 import '../helpers/ui_harness.dart';
@@ -67,6 +68,22 @@ void main() {
       const MelvorId('melvorD:FireStrike'),
     );
     expect(find.text('Fire Strike'), findsOneWidget);
+  });
+
+  testScreen('each spellbook says what it rules out', (t) async {
+    await t.pumpRoute('/combat', mage(t));
+    await t.tap(find.text('Wind Strike'));
+    // Ancient Magicks (AttackSpellbook's allowCurses, allowDamageModifiers
+    // and allowSpecialAttacks are all false).
+    final note = find.text(
+      'No curses, no damage bonuses, no weapon special attacks.',
+    );
+    await t.tester.dragUntilVisible(
+      note,
+      find.byType(ListView).last,
+      const Offset(0, -300),
+    );
+    expect(note, findsOneWidget);
   });
 
   testScreen('spells above the Magic level cannot be picked', (t) async {

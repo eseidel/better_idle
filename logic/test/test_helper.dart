@@ -23,6 +23,7 @@ class StubModifierProvider with ModifierAccessors {
     MelvorId? itemId,
     MelvorId? categoryId,
     MelvorId? currencyId,
+    Set<MelvorId>? subcategoryIds,
   }) {
     return values[name] ?? 0;
   }

@@ -97,6 +97,19 @@ class SpellSelector extends StatelessWidget {
     );
   }
 
+  /// What [book] rules out, as Melvor's spellbook menu says, or null.
+  static String? _spellbookNote(Spellbook book) {
+    final notes = [
+      if (!book.allowCurses) 'no curses',
+      if (!book.allowAuras) 'no auras',
+      if (!book.allowDamageModifiers) 'no damage bonuses',
+      if (!book.allowSpecialAttacks) 'no weapon special attacks',
+    ];
+    if (notes.isEmpty) return null;
+    final text = notes.join(', ');
+    return '${text[0].toUpperCase()}${text.substring(1)}.';
+  }
+
   /// Why an optional slot is empty: none picked ([id] is null), or the
   /// pick can't be used now; [allowed] says whether the attack and
   /// spellbook permit the slot at all.
@@ -129,7 +142,11 @@ class SpellSelector extends StatelessWidget {
         sections: [
           for (final book in spells.spellbooks)
             if (spells.attackSpellsIn(book).isNotEmpty)
-              (book.name, spells.attackSpellsIn(book)),
+              (
+                name: book.name,
+                note: _spellbookNote(book),
+                spells: spells.attackSpellsIn(book),
+              ),
         ],
         selected: state.attackSpell,
       ),
@@ -147,7 +164,9 @@ class SpellSelector extends StatelessWidget {
       builder: (_) => _SpellPickerSheet<AuraSpell>(
         title: 'Aura',
         state: state,
-        sections: [('Auras', state.registries.spells.auras)],
+        sections: [
+          (name: 'Auras', note: null, spells: state.registries.spells.auras),
+        ],
         selected: state.activeAura,
         allowNone: true,
       ),
@@ -164,7 +183,9 @@ class SpellSelector extends StatelessWidget {
       builder: (_) => _SpellPickerSheet<CurseSpell>(
         title: 'Curse',
         state: state,
-        sections: [('Curses', state.registries.spells.curses)],
+        sections: [
+          (name: 'Curses', note: null, spells: state.registries.spells.curses),
+        ],
         selected: state.activeCurse,
         allowNone: true,
       ),
@@ -296,7 +317,9 @@ class _SpellPickerSheet<T extends CombatSpell> extends StatelessWidget {
 
   final String title;
   final GlobalState state;
-  final List<(String, List<T>)> sections;
+
+  /// Each section's heading, a note on its rules, and its spells.
+  final List<({String name, String? note, List<T> spells})> sections;
   final T? selected;
   final bool allowNone;
 
@@ -324,12 +347,20 @@ class _SpellPickerSheet<T extends CombatSpell> extends StatelessWidget {
               trailing: selected == null ? const Icon(Icons.check) : null,
               onTap: () => Navigator.of(context).pop(_Pick<T>(null)),
             ),
-          for (final (name, spells) in sections) ...[
+          for (final (:name, :note, :spells) in sections) ...[
             if (sections.length > 1)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: Text(
                   name,
+                  style: const TextStyle(color: Style.textColorSecondary),
+                ),
+              ),
+            if (note != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Text(
+                  note,
                   style: const TextStyle(color: Style.textColorSecondary),
                 ),
               ),

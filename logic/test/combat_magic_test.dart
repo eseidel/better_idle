@@ -164,6 +164,60 @@ void main() {
       // A book without damage modifiers hits for round(10 * 17.5).
       expect(stats(state).maxHit, 175);
     });
+
+    // AttackSpell.modQuery: the spell, its spellbook and its categories,
+    // which Character asks magic's max hit, min hit and accuracy for.
+    test("gear scoped to a spell's category applies to it alone", () {
+      // Glacia's helmet: +2.5 flat magic min hit for Elemental spells.
+      final helmet = {EquipmentSlot.helmet: item('melvorF:Glacia_God_Helmet')};
+      int minHit(String spell, Map<EquipmentSlot, Item> gear) =>
+          stats(mage(gear: gear).selectAttackSpell(attackSpell(spell))).minHit;
+      expect(
+        minHit('melvorD:FireSurge', helmet) - minHit('melvorD:FireSurge', {}),
+        25,
+      );
+
+      // Cloudburst Staff: +40 flat magic max hit (400 scaled) for Water
+      // spells; the same spell without its categories misses it.
+      final state = mage(
+        gear: {EquipmentSlot.weapon: item('melvorF:Cloudburst_Staff')},
+      );
+      final bonuses = state.createCombatModifierProvider(
+        conditionContext: ConditionContext.empty,
+      );
+      final water = attackSpell('melvorD:WaterSurge');
+      int maxHit(AttackSpell spell) => PlayerCombatStats.compute(
+        levels: const MonsterLevels(
+          hitpoints: 10,
+          attack: 1,
+          strength: 1,
+          defense: 1,
+          ranged: 1,
+          magic: 99,
+        ),
+        attackStyle: AttackStyle.standard,
+        bonuses: bonuses,
+        attackSpell: spell,
+      ).maxHit;
+      final uncategorized = AttackSpell(
+        id: water.id,
+        name: water.name,
+        level: water.level,
+        runes: water.runes,
+        maxHit: water.maxHit,
+        spellbookId: water.spellbookId,
+      );
+      expect(maxHit(water) - maxHit(uncategorized), 400);
+    });
+
+    test('attack spells load their categories', () {
+      expect(attackSpell('melvorD:WindBolt').categories, {
+        const MelvorId('melvorD:Air'),
+        const MelvorId('melvorD:Elemental'),
+        const MelvorId('melvorD:Bolt'),
+      });
+      expect(attackSpell('melvorF:SlicingWinds').categories, isEmpty);
+    });
   });
 
   group('curses and auras', () {
