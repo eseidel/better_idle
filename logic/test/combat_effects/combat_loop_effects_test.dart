@@ -2,11 +2,8 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/combat_effects/combatants.dart';
-import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effect_engine.dart';
-import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
-import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
