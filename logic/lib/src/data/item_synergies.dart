@@ -1,3 +1,5 @@
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/json.dart';
@@ -81,6 +83,7 @@ class ItemSynergy {
     this.enemyModifiers = const ModifierDataSet([]),
     this.conditionalModifiers = const [],
     this.equipmentStats = EquipmentStats.empty,
+    this.combatEffects = const [],
   });
 
   factory ItemSynergy.fromJson(
@@ -109,6 +112,10 @@ class ItemSynergy {
       equipmentStats: EquipmentStats.fromJson(
         json['equipmentStats'] as List<dynamic>?,
       ),
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
+        namespace: namespace,
+      ),
     );
   }
 
@@ -126,6 +133,9 @@ class ItemSynergy {
 
   /// Combat stats added while the synergy is active.
   final EquipmentStats equipmentStats;
+
+  /// Effects the synergy may apply in combat while active.
+  final List<EffectApplicator> combatEffects;
 
   /// Whether the items in [gear] satisfy every requirement.
   bool isMetBy(Iterable<Item> gear) =>

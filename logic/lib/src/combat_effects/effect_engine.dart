@@ -11,6 +11,7 @@ library;
 import 'dart:math';
 
 import 'package:logic/src/combat_effects/effects_state.dart';
+import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_effects/expression.dart';
@@ -242,6 +243,26 @@ class EffectBattle {
         ? applicator.chance * chanceMultiplier
         : 0;
     if (chance < 100 && !_rollPercent(chance)) return;
+    _land(by, applicator, source);
+  }
+
+  /// Tries [merged] as [by]: one roll at the sum of its chances whose
+  /// conditions hold (CombatEffectApplicator.getChance).
+  void processMerged(
+    CombatSide by,
+    MergedApplicator merged, {
+    EffectSource source = otherSource,
+  }) {
+    num chance = 0;
+    for (final (chance: part, :condition) in merged.chances) {
+      if (condition == null || _conditionHolds(by, condition)) chance += part;
+    }
+    if (chance < 100 && !_rollPercent(chance)) return;
+    _land(by, merged.applicator, source);
+  }
+
+  /// Applies what [applicator] selects, after its chance has rolled.
+  void _land(CombatSide by, EffectApplicator applicator, EffectSource source) {
     final selection = switch (applicator.selection) {
       final SingleEffect single => single,
       EffectTableRoll(:final tableId) => _rollTable(registry.table(tableId)),

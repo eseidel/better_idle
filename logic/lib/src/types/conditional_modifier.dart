@@ -113,10 +113,13 @@ sealed class ModifierCondition {
       'PotionUsed' => PotionUsedCondition.fromJson(json, namespace: namespace),
       'Every' => EveryCondition.fromJson(json, namespace: namespace),
       'Some' => SomeCondition.fromJson(json, namespace: namespace),
-      // Expansion-only conditions, see UnsupportedCondition.
+      // Expansion-only conditions, and the applicator-only damage
+      // conditions (#518), see UnsupportedCondition.
       'EquipStatCompare' ||
       'Barrier' ||
       'CharacterValue' ||
+      'DamageDealt' ||
+      'DamageTaken' ||
       'CombatEffect' => UnsupportedCondition(type),
       _ => throw FormatException('Unknown condition type: $type'),
     };
