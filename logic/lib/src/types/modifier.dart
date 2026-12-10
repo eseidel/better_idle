@@ -358,14 +358,21 @@ class ModifierDataSet extends Equatable {
 
   final List<ModifierData> modifiers;
 
-  /// Every entry's value times [multiplier], scopes kept.
-  ModifierDataSet scaled(num multiplier) => ModifierDataSet([
+  /// Every entry's value times [multiplier], scopes kept. Negative entries
+  /// use [negative] instead when given, as Melvor's `addModifiers` takes a
+  /// separate multiplier for each sign.
+  ModifierDataSet scaled(num multiplier, {num? negative}) => ModifierDataSet([
     for (final modifier in modifiers)
       ModifierData(
         name: modifier.name,
         entries: [
           for (final entry in modifier.entries)
-            ModifierEntry(value: entry.value * multiplier, scope: entry.scope),
+            ModifierEntry(
+              value:
+                  entry.value *
+                  (entry.value < 0 ? negative ?? multiplier : multiplier),
+              scope: entry.scope,
+            ),
         ],
       ),
   ]);

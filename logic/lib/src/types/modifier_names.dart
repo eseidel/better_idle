@@ -152,7 +152,7 @@ mixin ModifierAccessors {
     skillId: skillId,
     actionId: actionId,
   ).toInt();
-  int additionalRandomSkillItemChance({
+  double additionalRandomSkillItemChance({
     required MelvorId? skillId,
     required MelvorId? actionId,
     required MelvorId? itemId,
@@ -161,7 +161,7 @@ mixin ModifierAccessors {
     skillId: skillId,
     actionId: actionId,
     itemId: itemId,
-  ).toInt();
+  ).toDouble();
   double additionalRandomSkillItemChancePerInterval({
     required MelvorId? skillId,
     required MelvorId? itemId,
@@ -200,7 +200,7 @@ mixin ModifierAccessors {
   int artefactValue({required MelvorId? actionId}) =>
       getModifier('artefactValue', actionId: actionId).toInt();
   int get astrologyModifierCost => getModifier('astrologyModifierCost').toInt();
-  int get attackInterval => getModifier('attackInterval').toInt();
+  double get attackInterval => getModifier('attackInterval').toDouble();
   int get attackRolls => getModifier('attackRolls').toInt();
   int get autoBurying => getModifier('autoBurying').toInt();
   int get autoEatEfficiency => getModifier('autoEatEfficiency').toInt();
@@ -344,11 +344,11 @@ mixin ModifierAccessors {
     'currencyGainFromRawFishSales',
     currencyId: currency.id,
   ).toInt();
-  int currencyGainFromSlayerTaskMonsterDrops({required Currency currency}) =>
+  double currencyGainFromSlayerTaskMonsterDrops({required Currency currency}) =>
       getModifier(
         'currencyGainFromSlayerTaskMonsterDrops',
         currencyId: currency.id,
-      ).toInt();
+      ).toDouble();
   int currencyGainFromSlayerTasks({required Currency currency}) => getModifier(
     'currencyGainFromSlayerTasks',
     currencyId: currency.id,
@@ -411,8 +411,8 @@ mixin ModifierAccessors {
       getModifier('damageBasedOnMaxHitpointsSelf').toInt();
   int get damageDealt => getModifier('damageDealt').toInt();
   int get damageDealtPerEffect => getModifier('damageDealtPerEffect').toInt();
-  int get damageDealtToAllMonsters =>
-      getModifier('damageDealtToAllMonsters').toInt();
+  double get damageDealtToAllMonsters =>
+      getModifier('damageDealtToAllMonsters').toDouble();
   int get damageDealtToBosses => getModifier('damageDealtToBosses').toInt();
   int get damageDealtToDamageTypeSlayerTasks =>
       getModifier('damageDealtToDamageTypeSlayerTasks').toInt();
@@ -895,7 +895,7 @@ mixin ModifierAccessors {
       getModifier('maxHitBasedOnTargetResistance').toDouble();
   int get maxHitWith2AbyssalPrayers =>
       getModifier('maxHitWith2AbyssalPrayers').toInt();
-  int get maxHitpoints => getModifier('maxHitpoints').toInt();
+  double get maxHitpoints => getModifier('maxHitpoints').toDouble();
   int get maxHitpointsAgainstDamageType =>
       getModifier('maxHitpointsAgainstDamageType').toInt();
   int get meleeAccuracyMaxHitPer8Strength =>
@@ -921,8 +921,8 @@ mixin ModifierAccessors {
       getModifier('meleeStrengthBonusPer10EnemyResistance').toInt();
   int get meleeStrengthBonusWith2HWeapon =>
       getModifier('meleeStrengthBonusWith2HWeapon').toInt();
-  int get meteoriteLocationChance =>
-      getModifier('meteoriteLocationChance').toInt();
+  double get meteoriteLocationChance =>
+      getModifier('meteoriteLocationChance').toDouble();
   int minCurrencyMultiplierPerDamage({required Currency currency}) =>
       getModifier(
         'minCurrencyMultiplierPerDamage',

@@ -128,6 +128,7 @@ class TownshipBuilding {
     this.upgradesFrom,
     this.canDegrade = true,
     this.modifiers = const ModifierDataSet([]),
+    this.conditionalModifiers = const [],
     this.realm = Realm.melvor,
     this.abyssalTier = 0,
     this.requirements = const [],
@@ -203,6 +204,12 @@ class TownshipBuilding {
         json['modifiers'] as Map<String, dynamic>? ?? const {},
         namespace: namespace,
       ),
+      conditionalModifiers: [
+        for (final conditional
+            in (json['conditionalModifiers'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>())
+          ConditionalModifier.fromJson(conditional, namespace: namespace),
+      ],
       realm: Realm.fromJsonField(json['realm'], namespace: namespace),
       abyssalTier: json['abyssalTier'] as int? ?? 0,
       requirements: ShopRequirement.parseEntryRequirements(
@@ -240,6 +247,12 @@ class TownshipBuilding {
   /// Modifiers the town gets from having this building, such as the Town
   /// Hall's `townshipTaxPerCitizen`. See [TownshipBuilding.modifierScale].
   final ModifierDataSet modifiers;
+
+  /// Modifiers the player gets from having this building while their
+  /// condition holds, such as the Abyssal Combat Lab's damage bonus with
+  /// abyssal attacks. Unlike [modifiers] these reach beyond Township, so
+  /// they join the player's modifier table, scaled like [modifiers].
+  final List<ConditionalModifier> conditionalModifiers;
 
   /// The realm the building belongs to; Into the Abyss's are abyssal.
   final Realm realm;

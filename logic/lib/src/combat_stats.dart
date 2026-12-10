@@ -1882,13 +1882,13 @@ extension CombatModifierHelpers on ModifierAccessors {
   ///   category of the area being fought in (null outside one)
   ///
   /// Player.getDamageModifiers in player.js.
-  int targetDamageModifier({
+  num targetDamageModifier({
     required bool isBoss,
     required bool isFightingSlayerTask,
     required MelvorId? areaCategoryId,
     DamageType targetDamageType = DamageType.normal,
   }) {
-    var modifier = damageDealtToAllMonsters;
+    num modifier = damageDealtToAllMonsters;
     if (areaCategoryId != null) {
       modifier += damageDealtToMonstersInArea(categoryId: areaCategoryId);
     }

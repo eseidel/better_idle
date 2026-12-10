@@ -65,7 +65,7 @@ void main() {
       ),
     );
 
-    int damageDealtPercent(GlobalState state) => state
+    num damageDealtPercent(GlobalState state) => state
         .createCombatModifierProvider(conditionContext: ConditionContext.empty)
         .targetDamageModifier(
           isBoss: false,

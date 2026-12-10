@@ -2030,7 +2030,7 @@ void main() {
     // Player.getDamageModifiers: what the player adds against a monster on
     // top of damageDealt, which is its own factor.
     group('targetDamageModifier', () {
-      int modifier(
+      num modifier(
         Map<String, num> modifiers, {
         bool isBoss = false,
         bool isFightingSlayerTask = false,

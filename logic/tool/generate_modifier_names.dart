@@ -104,6 +104,12 @@ class ModifierScopeInfo {
     if (!hasRealmId) alwaysHasRealmId = false;
   }
 
+  /// Records that [other] saw a fractional value, if it did, keeping this
+  /// one's scopes.
+  void recordValuesOf(ModifierScopeInfo other) {
+    if (other._hasSeenValue && !other._alwaysInteger) _alwaysInteger = false;
+  }
+
   /// Record a value to track its type.
   void recordValue(num value) {
     _hasSeenValue = true;
@@ -145,6 +151,10 @@ void main() async {
       for (final MapEntry(:key, :value) in expansionScopes.entries) {
         if (!baseMethods.contains(lowercaseCamelFromSnake(key))) {
           modifierScopes[key] = value;
+        } else {
+          // A fractional expansion value (the abyssal labs' 0.25%
+          // damageDealtToAllMonsters) still makes the accessor a double.
+          modifierScopes[key]?.recordValuesOf(value);
         }
       }
     }
