@@ -105,6 +105,37 @@ enum GeneralStat {
   /// Dig site map refinements bought
   /// (Melvor `CartographyStats.RefinementsPurchased`).
   mapRefinementsPurchased,
+
+  /// Seeds planted (Melvor `FarmingStats.SeedsPlanted`).
+  seedsPlanted,
+
+  /// Compost applied to plots (Melvor `FarmingStats.CompostUsed`).
+  compostUsed,
+
+  /// Weird Gloop applied to plots (Melvor `FarmingStats.GloopUsed`).
+  gloopUsed,
+
+  /// Crops that died (Melvor `FarmingStats.CropsDied`).
+  cropsDied,
+
+  /// Allotment harvests (Melvor `FarmingStats.AllotmentsHarvested`).
+  allotmentsHarvested,
+
+  /// Herb harvests (Melvor `FarmingStats.HerbsHarvested`).
+  herbsHarvested,
+
+  /// Tree harvests (Melvor `FarmingStats.TreesHarvested`).
+  treesHarvested,
+
+  /// Food harvested, from allotments and fruit trees
+  /// (Melvor `FarmingStats.FoodGained`).
+  farmingFoodGained,
+
+  /// Herbs harvested (Melvor `FarmingStats.HerbsGained`).
+  herbsGained,
+
+  /// Logs harvested from trees (Melvor `FarmingStats.LogsGained`).
+  logsGained,
 }
 
 /// A lifetime Golbin Raid counter (Melvor `RaidStats`, statistics.js).

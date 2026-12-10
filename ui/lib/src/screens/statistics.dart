@@ -168,6 +168,18 @@ List<(String, GeneralStat)> _skillGeneralStats(Skill skill) => switch (skill) {
   Skill.cartography => const [
     ('Map refinements bought', GeneralStat.mapRefinementsPurchased),
   ],
+  Skill.farming => const [
+    ('Seeds planted', GeneralStat.seedsPlanted),
+    ('Compost used', GeneralStat.compostUsed),
+    ('Weird Gloop used', GeneralStat.gloopUsed),
+    ('Crops died', GeneralStat.cropsDied),
+    ('Allotments harvested', GeneralStat.allotmentsHarvested),
+    ('Herbs harvested', GeneralStat.herbsHarvested),
+    ('Trees harvested', GeneralStat.treesHarvested),
+    ('Food gained', GeneralStat.farmingFoodGained),
+    ('Herbs gained', GeneralStat.herbsGained),
+    ('Logs gained', GeneralStat.logsGained),
+  ],
   _ => const [],
 };
 

@@ -5511,7 +5511,14 @@ class GlobalState {
 
     // Award XP if category says to give XP on plant
     final category = registries.farming.categoryById(crop.categoryId);
-    var newState = copyWith(inventory: newInventory, plotStates: newPlotStates);
+    var newState = copyWith(
+      inventory: newInventory,
+      plotStates: newPlotStates,
+      statistics: statistics.addingGeneral(
+        GeneralStat.seedsPlanted,
+        effectiveSeedCost,
+      ),
+    );
 
     if (category?.giveXPOnPlant ?? false) {
       newState = newState.addSkillXp(Skill.farming, crop.xp);
@@ -5564,7 +5571,17 @@ class GlobalState {
     final newPlotStates = Map<MelvorId, PlotState>.from(plotStates);
     newPlotStates[plotId] = newPlotState;
 
-    return copyWith(inventory: newInventory, plotStates: newPlotStates);
+    // Farming.recordCompostStat: only Compost and Weird Gloop count.
+    final stat = switch (compost.id) {
+      _compostId => GeneralStat.compostUsed,
+      _weirdGloopId => GeneralStat.gloopUsed,
+      _ => null,
+    };
+    return copyWith(
+      inventory: newInventory,
+      plotStates: newPlotStates,
+      statistics: stat == null ? statistics : statistics.addingGeneral(stat, 1),
+    );
   }
 
   /// The seeds planting [crop] costs: its seed cost scaled by
@@ -5579,6 +5596,42 @@ class GlobalState {
       scaled + modifiers.flatFarmingSeedCost(categoryId: crop.categoryId),
     );
   }
+
+  /// The statistics a harvest of [quantity] [product] from a [categoryId]
+  /// plot records (Farming.harvestPlot).
+  static StatisticsTally _harvestTally(
+    MelvorId categoryId,
+    Item product,
+    int quantity,
+  ) {
+    final tally = StatisticsTally();
+    switch (categoryId) {
+      case _allotmentCategoryId:
+        tally
+          ..addGeneral(GeneralStat.allotmentsHarvested, 1)
+          ..addGeneral(GeneralStat.farmingFoodGained, quantity);
+      case _treeCategoryId:
+        tally
+          ..addGeneral(GeneralStat.treesHarvested, 1)
+          ..addGeneral(
+            product.itemType == 'Food'
+                ? GeneralStat.farmingFoodGained
+                : GeneralStat.logsGained,
+            quantity,
+          );
+      case _herbCategoryId:
+        tally
+          ..addGeneral(GeneralStat.herbsHarvested, 1)
+          ..addGeneral(GeneralStat.herbsGained, quantity);
+    }
+    return tally;
+  }
+
+  static const _allotmentCategoryId = MelvorId('melvorD:Allotment');
+  static const _treeCategoryId = MelvorId('melvorD:Tree');
+  static const _herbCategoryId = MelvorId('melvorD:Herb');
+  static const _compostId = MelvorId('melvorD:Compost');
+  static const _weirdGloopId = MelvorId('melvorD:Weird_Gloop');
 
   /// Harvests a ready crop from a plot, returning both new state and changes.
   (GlobalState, Changes) harvestCrop(MelvorId plotId, Random random) {
@@ -5640,7 +5693,9 @@ class GlobalState {
     // If failed and crops can die, just clear the plot (no harvest, no XP)
     if (!succeeded && !cropsCannotDie) {
       return spendingPotionCharge(
-        _plotAfterHarvest(plotId, plotState, modifiers, random),
+        copyWith(
+          statistics: statistics.addingGeneral(GeneralStat.cropsDied, 1),
+        )._plotAfterHarvest(plotId, plotState, modifiers, random),
         const Changes.empty(),
         successful: false,
       );
@@ -5680,7 +5735,12 @@ class GlobalState {
     // - Trees: XP = baseXP (scaleXPWithQuantity=false)
     // giveXPOnPlant grants the same XP again at plant time. Melvor's
     // harvestPlot awards baseExperience unconditionally, so this is correct.
-    var newState = copyWith(inventory: newInventory);
+    var newState = copyWith(
+      inventory: newInventory,
+      statistics: statistics.adding(
+        _harvestTally(category.id, product, quantity),
+      ),
+    );
 
     final xpAmount = category.scaleXPWithQuantity
         ? crop.xp * quantity
