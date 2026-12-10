@@ -3980,17 +3980,30 @@ class GlobalState {
         if (modifiers.enableLemonSeason > 0) 6,
         if (modifiers.enableEternalDarknessSeason > 0) 7,
       ],
-      repairCostPercent: modifiers.townshipRepairCost,
+      repairCostPercent:
+          modifiers.townshipRepairCost +
+          township.buildingModifier('townshipRepairCost'),
       buildingCostPercent: modifiers.townshipBuildingCost,
       resourceProductionPercent: {
         for (final resource in registries.township.resources)
-          if (modifiers.townshipResourceProduction(actionId: resource.id) != 0)
-            resource.id: modifiers.townshipResourceProduction(
-              actionId: resource.id,
-            ),
+          if (_townshipResourceProduction(modifiers, resource.id)
+              case final percent when percent != 0)
+            resource.id: percent,
       },
     );
   }
+
+  /// `townshipResourceProduction` for [resourceId]: the player's plus the
+  /// town's buildings' (the Cemetery's for Potions).
+  double _townshipResourceProduction(
+    ModifierProvider modifiers,
+    MelvorId resourceId,
+  ) =>
+      modifiers.townshipResourceProduction(actionId: resourceId) +
+      township.buildingModifier(
+        'townshipResourceProduction',
+        actionId: resourceId,
+      );
 
   /// What building with [biomeData] costs: its costs with the deity's and
   /// the player's `townshipBuildingCost`.
@@ -4054,9 +4067,12 @@ class GlobalState {
   /// The township resource cost of one item from [trade].
   int townshipTradeCost(TownshipTrade trade) => trade.costPerItem(
     itemValue: registries.items.byId(trade.itemId).sellsFor,
-    traderCostPercent: createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    ).townshipTraderCost,
+    // The player's plus the Trading Post's.
+    traderCostPercent:
+        createGlobalModifierProvider(
+          conditionContext: ConditionContext.empty,
+        ).townshipTraderCost +
+        township.buildingModifier('townshipTraderCost'),
   );
 
   /// The most items of [trade] the player can buy right now, limited by the

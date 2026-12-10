@@ -679,11 +679,15 @@ class TownshipState {
   }
 
   /// The total of modifier [name] that the town's buildings provide, such
-  /// as the Town Hall's `townshipTaxPerCitizen`. Only unscoped entries count.
+  /// as the Town Hall's `townshipTaxPerCitizen` or the Farmers Market's
+  /// `townshipRepairCost`. Unscoped entries count, plus those scoped to
+  /// [actionId] (the Cemetery's `townshipResourceProduction` for Potions).
   ///
+  /// Melvor adds these to the player's modifiers (township.js
+  /// `addProvidedStats`); only Township reads them, so they are read here.
   /// See [TownshipBuilding.modifierScale] for how copies and efficiency
   /// scale each building's modifiers.
-  double buildingModifier(String name) {
+  double buildingModifier(String name, {MelvorId? actionId}) {
     var total = 0.0;
     for (final building in registry.buildings) {
       final modifier = building.modifiers.byName(name);
@@ -695,7 +699,10 @@ class TownshipState {
         }),
       );
       for (final entry in modifier.entries) {
-        if (entry.scope != null) continue;
+        final scope = entry.scope;
+        if (scope != null && (actionId == null || scope.actionId != actionId)) {
+          continue;
+        }
         final value = entry.value;
         total += value * (value >= 0 ? scale.positive : scale.negative);
       }
