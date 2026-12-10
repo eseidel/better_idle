@@ -80,6 +80,22 @@ bool rollModifierRewards(
     if (count > 0) give(ItemStack(items.byId(itemId), count: count));
   }
 
+  // randomHerblorePotionChance: a chance for one more potion of a random
+  // tier of the recipe (Melvor: `Herblore.actionRewards`).
+  if (action is HerbloreAction &&
+      _rollPercent(
+        random,
+        modifiers.actionModifier(
+          'randomHerblorePotionChance',
+          skillId: skillId,
+          actionId: action.id.localId,
+          categoryId: action.categoryId,
+        ),
+      )) {
+    final potion = action.potionIds[random.nextInt(action.potionIds.length)];
+    give(ItemStack(items.byId(potion), count: 1));
+  }
+
   if (action is RunecraftingAction) {
     _bonusRunes(builder, action, modifiers, random).forEach(give);
   }

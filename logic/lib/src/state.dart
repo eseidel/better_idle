@@ -1583,6 +1583,15 @@ class GlobalState {
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
+    inputs = applySkillCostReduction(
+      inputs,
+      modifiers.actionModifier(
+        'skillCostReduction',
+        skillId: action.skill.id,
+        actionId: action.id.localId,
+        categoryId: action.categoryId,
+      ),
+    );
     if (action is RunecraftingAction) {
       final reduction = modifiers.runecraftingRuneCostReduction(
         skillId: action.skill.id,

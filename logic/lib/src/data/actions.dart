@@ -526,3 +526,20 @@ Set<MelvorId> parseSubcategoryIds(
       MelvorId.fromJsonWithNamespace(id, defaultNamespace: namespace),
   };
 }
+
+/// The most [applySkillCostReduction] takes off an input, in percent.
+const int maxSkillCostReduction = 80;
+
+/// [inputs] with skillCostReduction taken off every item: [percent] (at most
+/// 80), rounded up, never below 1 (Melvor: `Skill.modifyItemCost`).
+Map<MelvorId, int> applySkillCostReduction(
+  Map<MelvorId, int> inputs,
+  num percent,
+) {
+  if (percent <= 0 || inputs.isEmpty) return inputs;
+  final factor = 1 - min(percent, maxSkillCostReduction) / 100;
+  return {
+    for (final entry in inputs.entries)
+      entry.key: max(1, (entry.value * factor).ceil()),
+  };
+}
