@@ -465,8 +465,18 @@ class TownshipState {
 
   /// Calculates hourly production rates for all resources.
   /// Returns a map of resourceId -> production per hour.
-  Map<MelvorId, double> get productionRatesPerHour {
-    final currentStats = unmodifiedStats;
+  ///
+  /// Pass the player's [modifiers] (`GlobalState.townshipModifiers`) to get
+  /// the rates the hourly update really produces: education, which scales
+  /// production, includes flat bonuses from equipment, potions and pets.
+  Map<MelvorId, double> productionRatesPerHour({
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) {
+    final currentStats = TownshipStats.calculate(
+      this,
+      registry,
+      modifiers: modifiers,
+    );
     final production = <MelvorId, double>{};
 
     for (final biomeEntry in biomes.entries) {
@@ -786,22 +796,34 @@ class TownshipState {
       resourceAmount(resource.id);
 
   /// Returns the hourly production rate for a healing resource.
-  double healingResourceProductionPerHour(HealingResource resource) =>
-      productionRatesPerHour[resource.id] ?? 0;
+  double healingResourceProductionPerHour(
+    HealingResource resource, {
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) => productionRatesPerHour(modifiers: modifiers)[resource.id] ?? 0;
 
   /// Returns the cost in resource to heal 1% health.
   /// Cost = 10% of hourly production rate (minimum 1).
-  int costPerHealthPercent(HealingResource resource) {
-    final cost = (healingResourceProductionPerHour(resource) * 0.1).ceil();
+  int costPerHealthPercent(
+    HealingResource resource, {
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) {
+    final rate = healingResourceProductionPerHour(
+      resource,
+      modifiers: modifiers,
+    );
+    final cost = (rate * 0.1).ceil();
     return cost < 1 ? 1 : cost;
   }
 
   /// Returns the maximum health percent that can be gained with the resource.
   /// Returns 0 if no resource available or no production.
-  int maxHealableWith(HealingResource resource) {
+  int maxHealableWith(
+    HealingResource resource, {
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) {
     final amount = healingResourceAmount(resource);
     if (amount == 0) return 0;
-    final costPer = costPerHealthPercent(resource);
+    final costPer = costPerHealthPercent(resource, modifiers: modifiers);
     if (costPer == 0) return 0;
     final maxFromResources = amount ~/ costPer;
     final healthNeeded = (maxHealth - health).ceil();
@@ -811,9 +833,13 @@ class TownshipState {
   /// Heals the town using the specified healing resource.
   /// [amount] is the number of health percent to restore.
   /// Throws if insufficient resources.
-  TownshipState healWith(HealingResource resource, int amount) {
+  TownshipState healWith(
+    HealingResource resource,
+    int amount, {
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) {
     if (amount <= 0) return this;
-    final cost = costPerHealthPercent(resource) * amount;
+    final cost = costPerHealthPercent(resource, modifiers: modifiers) * amount;
     final available = healingResourceAmount(resource);
     if (available < cost) {
       throw StateError(

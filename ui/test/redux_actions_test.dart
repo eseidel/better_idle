@@ -705,6 +705,70 @@ void main() {
       expect(store.state.township.resourceAmount(herbsId), lessThan(100));
     });
 
+    test('charges the cost modified by equipment education', () {
+      const herbsId = MelvorId('melvorF:Herbs');
+      const biomeId = MelvorId('melvorD:Grasslands');
+      const buildingId = MelvorId('melvorD:Test_Building');
+      final ring = Item(
+        id: const MelvorId('test:educationRing'),
+        name: 'Education Ring',
+        itemType: 'Equipment',
+        sellsFor: 0,
+        validSlots: const [EquipmentSlot.ring],
+        modifiers: ModifierDataSet([
+          ModifierData(
+            name: 'flatTownshipEducation',
+            entries: [ModifierEntry(value: 10)],
+          ),
+        ]),
+      );
+      final registries = Registries.test(
+        township: TownshipRegistry(
+          buildings: [
+            _testBuilding(
+              id: buildingId,
+              name: 'Test Building',
+              validBiomes: {biomeId},
+              production: {herbsId: 100},
+            ),
+          ],
+          biomes: const [
+            TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1),
+          ],
+          resources: const [
+            TownshipResource(id: herbsId, name: 'Herbs', type: 'Raw'),
+          ],
+        ),
+      );
+      var initial = GlobalState.empty(registries);
+      initial = initial.copyWith(
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {EquipmentSlot.ring: ring},
+        ),
+        township: initial.township
+            .addResource(herbsId, 1000)
+            .copyWith(health: 80)
+            .withBiomeState(
+              biomeId,
+              BiomeState(
+                buildings: {buildingId: const BuildingState(count: 1)},
+              ),
+            ),
+      );
+      final store = Store<GlobalState>(initialState: initial);
+
+      store.dispatch(
+        HealTownshipAction(resource: HealingResource.herbs, amount: 5),
+      );
+
+      // Base education makes 150/hr (15 per percent); +10 education makes
+      // it 160/hr (16 per percent).
+      final perPercent = 1000 - store.state.township.resourceAmount(herbsId);
+      expect(perPercent, 5 * 16);
+    });
+
     test('heals township using potions', () {
       const potionsId = MelvorId('melvorF:Potions');
       const biomeId = MelvorId('melvorD:Grasslands');
