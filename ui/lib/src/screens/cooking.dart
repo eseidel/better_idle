@@ -809,15 +809,7 @@ class _RecipeCard extends StatelessWidget {
     final healsFor = productItem.healsFor(state.numberMultiplier);
     final actionState = state.actionState(recipe.id);
     final masteryProgress = masteryProgressForXp(actionState.masteryXp);
-    final perAction = xpPerAction(
-      state,
-      recipe,
-      state.createActionModifierProvider(
-        recipe,
-        conditionContext: ConditionContext.empty, // UI display only.
-        consumesOnType: null,
-      ),
-    );
+    final perAction = xpPerAction(state, recipe, state.skillModifiers(recipe));
     final durationSeconds = recipe.minDuration.inSeconds;
 
     return SizedBox(

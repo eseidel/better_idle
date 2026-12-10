@@ -182,11 +182,8 @@ extension CartographyActions on GlobalState {
   WorldMapProgress worldMapProgress(WorldMap map) =>
       WorldMapProgress(map, cartography.map(map.id));
 
-  ModifierProvider get _surveyModifiers => createActionModifierProvider(
-    registries.cartography.survey!,
-    conditionContext: ConditionContext.empty,
-    consumesOnType: null,
-  );
+  ModifierProvider get _surveyModifiers =>
+      skillModifiers(registries.cartography.survey!);
 
   /// How far the player sees on the map (`WorldMap.sightRange`).
   int get sightRange =>

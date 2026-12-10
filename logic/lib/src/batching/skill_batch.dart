@@ -613,11 +613,7 @@ class _BatchPlan {
       }
     }
 
-    final modifiers = state.createActionModifierProvider(
-      action,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
+    final modifiers = state.skillModifiers(action);
 
     // The intervals: fixed, or each base roll's modified duration.
     final durations = [

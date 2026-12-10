@@ -44,11 +44,7 @@ double uniqueProductChance(num uniqueProductChanceModifier) =>
 /// Harvesting's questions about veins.
 extension HarvestingQueries on GlobalState {
   ModifierProvider harvestingModifiers(HarvestingVein vein) =>
-      createActionModifierProvider(
-        vein,
-        conditionContext: ConditionContext.empty,
-        consumesOnType: null,
-      );
+      skillModifiers(vein);
 
   /// [vein]'s maximum intensity under the current modifiers.
   int veinMaxIntensity(HarvestingVein vein) => maxVeinIntensity(

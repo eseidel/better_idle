@@ -389,15 +389,7 @@ class _LogCard extends StatelessWidget {
     final logItem = state.registries.items.byId(action.logId);
     final actionState = state.actionState(action.id);
     final masteryProgress = masteryProgressForXp(actionState.masteryXp);
-    final perAction = xpPerAction(
-      state,
-      action,
-      state.createActionModifierProvider(
-        action,
-        conditionContext: ConditionContext.empty, // UI display only.
-        consumesOnType: null,
-      ),
-    );
+    final perAction = xpPerAction(state, action, state.skillModifiers(action));
     final durationSeconds = action.minDuration.inSeconds;
 
     return SizedBox(

@@ -1615,12 +1615,7 @@ class StateUpdateBuilder {
       return;
     }
     _spendConsumable(
-      modifiers ??
-          _state.createActionModifierProvider(
-            action,
-            conditionContext: ConditionContext.empty,
-            consumesOnType: null,
-          ),
+      modifiers ?? _state.skillModifiers(action),
       random,
       events: completions,
     );
