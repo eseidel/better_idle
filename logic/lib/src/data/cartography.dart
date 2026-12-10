@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_metadata.dart';
@@ -39,14 +40,10 @@ class PaperRecipe extends SkillAction {
     required String namespace,
     required String Function(MelvorId itemId) itemName,
   }) {
-    final inputs = <MelvorId, int>{
-      for (final cost
-          in (json['costs'] as Map<String, dynamic>)['items'] as List<dynamic>)
-        MelvorId.fromJsonWithNamespace(
-          (cost as Map<String, dynamic>)['id'] as String,
-          defaultNamespace: namespace,
-        ): cost['quantity'] as int,
-    };
+    final inputs = parseItemQuantities(
+      (json['costs'] as Map<String, dynamic>)['items'] as List<dynamic>,
+      namespace: namespace,
+    );
     final localId = MelvorId.fromJsonWithNamespace(
       json['id'] as String,
       defaultNamespace: namespace,

@@ -1,5 +1,6 @@
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
@@ -107,17 +108,10 @@ List<AlternativeRecipe>? parseAlternativeCosts(
 
   return alternatives.map((alt) {
     final altMap = alt as Map<String, dynamic>;
-    final itemCosts = altMap['itemCosts'] as List<dynamic>? ?? [];
-    final inputs = <MelvorId, int>{};
-    for (final cost in itemCosts) {
-      final costMap = cost as Map<String, dynamic>;
-      final itemId = MelvorId.fromJsonWithNamespace(
-        costMap['id'] as String,
-        defaultNamespace: namespace,
-      );
-      final quantity = costMap['quantity'] as int;
-      inputs[itemId] = quantity;
-    }
+    final inputs = parseItemQuantities(
+      altMap['itemCosts'] as List<dynamic>?,
+      namespace: namespace,
+    );
     return AlternativeRecipe(
       inputs: inputs,
       quantityMultiplier: altMap['quantityMultiplier'] as int? ?? 1,

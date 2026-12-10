@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/types/modifier_names.dart';
@@ -64,17 +65,10 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
     final baseQuantity = json['baseQuantity'] as int? ?? 25;
 
     // Parse shard costs from itemCosts.
-    final itemCosts = json['itemCosts'] as List<dynamic>? ?? [];
-    final shardInputs = <MelvorId, int>{};
-    for (final cost in itemCosts) {
-      final costMap = cost as Map<String, dynamic>;
-      final itemId = MelvorId.fromJsonWithNamespace(
-        costMap['id'] as String,
-        defaultNamespace: namespace,
-      );
-      final quantity = costMap['quantity'] as int;
-      shardInputs[itemId] = quantity;
-    }
+    final shardInputs = parseItemQuantities(
+      json['itemCosts'] as List<dynamic>?,
+      namespace: namespace,
+    );
 
     // Parse tier for non-shard item cost calculation.
     final tier = json['tier'] as int? ?? 1;

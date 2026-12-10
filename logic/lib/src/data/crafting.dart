@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
@@ -67,17 +68,10 @@ class CraftingAction extends SkillAction with ArtisanMasteryTime {
     final baseQuantity = json['baseQuantity'] as int? ?? 1;
 
     // Parse item costs into inputs map.
-    final itemCosts = json['itemCosts'] as List<dynamic>? ?? [];
-    final inputs = <MelvorId, int>{};
-    for (final cost in itemCosts) {
-      final costMap = cost as Map<String, dynamic>;
-      final itemId = MelvorId.fromJsonWithNamespace(
-        costMap['id'] as String,
-        defaultNamespace: namespace,
-      );
-      final quantity = costMap['quantity'] as int;
-      inputs[itemId] = quantity;
-    }
+    final inputs = parseItemQuantities(
+      json['itemCosts'] as List<dynamic>?,
+      namespace: namespace,
+    );
 
     final localId = MelvorId.fromJsonWithNamespace(
       json['id'] as String,

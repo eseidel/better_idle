@@ -1,5 +1,6 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
@@ -71,19 +72,12 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
     );
 
     // Parse item costs into inputs map (only if no alternativeCosts).
-    final inputs = <MelvorId, int>{};
-    if (alternativeRecipes == null) {
-      final itemCosts = json['itemCosts'] as List<dynamic>? ?? [];
-      for (final cost in itemCosts) {
-        final costMap = cost as Map<String, dynamic>;
-        final itemId = MelvorId.fromJsonWithNamespace(
-          costMap['id'] as String,
-          defaultNamespace: namespace,
-        );
-        final quantity = costMap['quantity'] as int;
-        inputs[itemId] = quantity;
-      }
-    }
+    final inputs = alternativeRecipes == null
+        ? parseItemQuantities(
+            json['itemCosts'] as List<dynamic>?,
+            namespace: namespace,
+          )
+        : const <MelvorId, int>{};
 
     // Assert that we don't have both itemCosts and alternativeCosts populated.
     assert(

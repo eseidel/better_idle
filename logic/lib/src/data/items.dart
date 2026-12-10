@@ -7,6 +7,7 @@ import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/damage_type.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
@@ -833,15 +834,10 @@ class Item {
       soulPoints: json['itemType'] == 'Soul'
           ? json['soulPoints'] as int?
           : null,
-      providedRunes: {
-        for (final rune
-            in (json['providedRunes'] as List<dynamic>? ?? const [])
-                .cast<Map<String, dynamic>>())
-          MelvorId.fromJsonWithNamespace(
-            rune['id'] as String,
-            defaultNamespace: namespace,
-          ): rune['quantity'] as int,
-      },
+      providedRunes: parseItemQuantities(
+        json['providedRunes'] as List<dynamic>?,
+        namespace: namespace,
+      ),
       ammoType: json['ammoType'] as String?,
       golbinRaidExclusive: json['golbinRaidExclusive'] as bool? ?? false,
       specialAttacks: _specialAttacks(json, namespace: namespace),
