@@ -91,6 +91,47 @@ void main() {
     expect(golbinAttackDamage(fight()), greaterThan(0));
   });
 
+  // Golbin.modifyMaxHP scales the base by the difficulty, then
+  // Character.modifyMaxHP adds flatMaxHitpoints and applies the summed
+  // maxHitpoints percent.
+  group('golbin max hit points', () {
+    int maxHp(GlobalState state) {
+      final run = runOf(state);
+      return state.golbinMaxHp(run, (run.phase as RaidFighting).golbin);
+    }
+
+    test('flatMaxHitpoints adds 10 hit points a point', () {
+      int withFlat(int flat) =>
+          maxHp(fight(golbin: [RaidModifier('flatMaxHitpoints', flat)]));
+      expect(withFlat(10) - withFlat(5), 50);
+    });
+
+    test('maxHitpoints picks add up rather than compound', () {
+      const flat = RaidModifier('flatMaxHitpoints', 10);
+      const double = RaidModifier('maxHitpoints', 100);
+      final base = maxHp(fight(golbin: const [flat]));
+      expect(
+        maxHp(fight(golbin: const [flat, double, double])),
+        closeTo(3 * base, 3),
+      );
+    });
+
+    // Character.modifyMaxHP: at least 10 hit points.
+    test('has at least 10 hit points', () {
+      expect(
+        maxHp(fight(golbin: const [RaidModifier('maxHitpoints', -99)])),
+        10,
+      );
+    });
+
+    test('the fight reads the same max hit points', () {
+      final state = fight(golbin: const [RaidModifier('flatMaxHitpoints', 5)]);
+      final run = runOf(state);
+      final golbin = (run.phase as RaidFighting).golbin;
+      expect(state.golbinStats(run, golbin).maxHitpoints, maxHp(state));
+    });
+  });
+
   // Character.computeHitchance via monsterHitChanceAgainstPlayer.
   test('dodgeChance dodges golbin attacks', () {
     final state = fight(player: const [RaidModifier('dodgeChance', 100)]);

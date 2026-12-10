@@ -188,7 +188,7 @@ class GolbinView with CombatantStatsView {
   late final MonsterCombatStats stats = _state.golbinStats(_run, golbin);
 
   @override
-  late final int maxHitpoints = _state.golbinMaxHp(_run, golbin);
+  int get maxHitpoints => stats.maxHitpoints;
 
   @override
   bool get isBoss => golbin.isBoss;
