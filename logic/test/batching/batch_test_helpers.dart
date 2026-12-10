@@ -136,6 +136,8 @@ void expectSameResumes(
 const batchedCases = [
   BenchCase('woodcutting', 'Normal Tree'),
   BenchCase('woodcutting', 'Yew Tree'),
+  BenchCase('firemaking', 'Burn Normal Logs'),
+  BenchCase('firemaking', 'Burn Magic Logs'),
   BenchCase('fishing', 'Raw Shrimp'),
   BenchCase('fishing', 'Raw Lobster'),
   BenchCase('mining', 'Copper'),

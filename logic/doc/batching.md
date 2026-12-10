@@ -1,6 +1,6 @@
 # Batching completions in fast-forward
 
-Status: Woodcutting, Fishing, Mining, Smithing, Fletching, Crafting,
+Status: Woodcutting, Firemaking, Fishing, Mining, Smithing, Fletching, Crafting,
 Herblore, Runecrafting, Summoning and Astrology are batched
 (`lib/src/batching/`); the rest step. Builds on the cached modifier table (#383) and the tick loop
 updating its maps in place (#396).
@@ -94,9 +94,9 @@ hit) at a time:
 - **Mining** (batched since, see below): rocks deplete after a number of
   swings and respawn; rock HP couples completions.
 - **Agility**: obstacles of a course differ and run in sequence.
-- **Cooking** with passive areas running, and **Firemaking** while a bonfire
-  burns: background timers already end stretches; batch the active action
-  only between them.
+- **Cooking** with passive areas running: background timers already end
+  stretches; batch the active action only between them. **Firemaking**
+  batches up to the moment a burning bonfire or an oil coating runs out.
 - **Alt Magic** and any action with item-charge or rune preservation that
   changes what is consumed per completion: batch only once preservation is
   modelled as a per-completion probability like the rest.
@@ -149,10 +149,13 @@ modifier table, combat stats caching and in-place state instead.
 `_processSkillForeground` when the builder allows batching
 (`consumeManyTicks(batch: true)`, the default for resumes; every other caller
 steps). It covers the skills `completeAction` completes with nothing of their
-own between completions: Woodcutting (one tree), Fishing, Mining (rocks,
-not veins), Smithing, Fletching, Crafting, Herblore, Runecrafting,
-Summoning and Astrology. Thieving, Agility, Cooking (passive areas),
-Firemaking (the bonfire), Alt. Magic and Archaeology step.
+own between completions: Woodcutting (one tree), Firemaking, Fishing,
+Mining (rocks, not veins), Smithing, Fletching, Crafting, Herblore, Runecrafting,
+Summoning and Astrology. Thieving, Agility, Cooking (passive areas), Alt.
+Magic and Archaeology step. A Firemaking batch ends when a burning bonfire
+burns out or an oil coating runs out, so their modifiers hold for the whole
+batch and the relight or re-oiling (which spend logs or oil) is stepped; the share of the log's price
+(`firemakingLogCurrencyGain`) is the same every completion.
 
 Mining walks its swings one by one as integer steps, drawing each swing's
 damage (`noMiningNodeDamageChance`), and stops before a swing that could
