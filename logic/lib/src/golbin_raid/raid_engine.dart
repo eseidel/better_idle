@@ -947,19 +947,26 @@ extension GolbinRaid on GlobalState {
   }
 
   /// [run]'s player after [ticks] of hit point regeneration, paying its
-  /// prayers' regeneration costs for each heal.
-  RaidPlayer _regen(RaidRun run, int ticks, Random random) {
+  /// prayers' regeneration costs for each heal. While [fighting] a golbin
+  /// with more average evasion, `hpRegenWhenEnemyHasMoreEvasion` adds to
+  /// the regeneration (Player.regen).
+  RaidPlayer _regen(RaidRun run, int ticks, Random random, {Golbin? fighting}) {
     final player = run.player;
     if (player.health.isFullHealth) return player;
+    final modifiers = raidModifiersFor(run);
     final stats = raidPlayerStats(run);
     final result = applyHpRegenTicks(
       player.health,
       raidPlayerMaxHp(run),
       ticks,
       params: HpRegenParams.fromModifiers(
-        raidModifiersFor(run),
+        modifiers,
         attackType: player.combatType,
         maxHit: stats.maxHit,
+        enemyHasMoreEvasion:
+            fighting != null &&
+            modifiers.hpRegenWhenEnemyHasMoreEvasion > 0 &&
+            stats.averageEvasion < golbinStats(run, fighting).averageEvasion,
       ),
     );
     var healed = player.withHealth(result.state);
@@ -985,7 +992,7 @@ extension GolbinRaid on GlobalState {
       return (
         _withRun(
           run.copyWith(
-            player: _regen(run, ticks, random),
+            player: _regen(run, ticks, random, fighting: fight.golbin),
             ticks: run.ticks + ticks,
             effects: run.effects.elapse(ticks),
             phase: fight.copyWith(
@@ -1004,7 +1011,7 @@ extension GolbinRaid on GlobalState {
     final round = RaidRound(
       this,
       run.copyWith(
-        player: _regen(run, next, random),
+        player: _regen(run, next, random, fighting: fight.golbin),
         ticks: run.ticks + next,
         effects: timersDue ? run.effects : run.effects.elapse(next),
       ),
@@ -1368,15 +1375,23 @@ extension GolbinRaid on GlobalState {
     if (!CombatCalculator.rollHit(random, hitChance)) {
       return (hit: false, damage: 0);
     }
+    // Character.getFlatAttackDamageBonus, before the crit roll. The raid
+    // casts only standard spells, which allow damage modifiers.
     final rolled = rollCrit(
-      attack.isNormal
-          ? stats.rollDamage(random)
-          : round.rollAttackDamage(
-              CombatSide.player,
-              attack,
-              hitIndex,
-              golbinHp,
-            ),
+      (attack.isNormal
+              ? stats.rollDamage(random)
+              : round.rollAttackDamage(
+                  CombatSide.player,
+                  attack,
+                  hitIndex,
+                  golbinHp,
+                )) +
+          CombatCalculator.flatAttackDamageBonus(
+            modifiers.getModifier,
+            targetHp: max(0, golbinHp),
+            targetMaxHp: golbin.maxHitpoints,
+            selfMaxHp: round.player.maxHitpoints,
+          ).floor(),
       modifier: modifiers.getModifier,
       combatType: player.combatType,
       random: random,
@@ -1428,14 +1443,8 @@ extension GolbinRaid on GlobalState {
         random: random,
       );
       if (reflected > 0) {
-        final health = round.raid.player.health;
         round.raid = round.raid.copyWith(
-          player: round.raid.player.withHealth(
-            health.takeDamage(
-              reflected,
-              regenPerDamageTaken: modifiers.regenPerDamageTaken,
-            ),
-          ),
+          player: _damagePlayer(round.raid.player, reflected, modifiers),
         );
       }
     }
@@ -1470,7 +1479,13 @@ extension GolbinRaid on GlobalState {
     final playerHp = round.playerHp;
     final damage = CombatCalculator.enemyHitDamage(
       rollCrit(
-        stats.rollDamage(random),
+        stats.rollDamage(random) +
+            CombatCalculator.flatAttackDamageBonus(
+              golbin.modifier,
+              targetHp: playerHp,
+              targetMaxHp: round.player.maxHitpoints,
+              selfMaxHp: golbin.maxHitpoints,
+            ).floor(),
         modifier: golbin.modifier,
         combatType: attackType.combatType,
         random: random,
@@ -1491,12 +1506,18 @@ extension GolbinRaid on GlobalState {
         EffectGroupIds.curse,
       ),
     );
+    final hurt = _damagePlayer(
+      run.player,
+      damage,
+      modifiers,
+      regenPerDamageTaken: modifiers.regenPerDamageTaken,
+    );
+    // Player.onBeingHit: points for every hit taken.
     round.raid = run.copyWith(
-      player: run.player.withHealth(
-        run.player.health.takeDamage(
-          damage,
-          regenPerDamageTaken: modifiers.regenPerDamageTaken,
-        ),
+      player: hurt.withPrayer(
+        hurt.prayer
+            .addPoints(max(0, modifiers.flatPrayerPointsWhenHit))
+            .addSoulPoints(max(0, modifiers.flatSoulPointsWhenHit)),
       ),
     );
     final reflected = CombatCalculator.reflectDamage(
@@ -1518,6 +1539,30 @@ extension GolbinRaid on GlobalState {
     );
     return (hit: true, damage: damage, reflected: reflected, healed: healed);
   }
+
+  /// Player.damage on the raid player: [damage] off its hitpoints, then
+  /// `damageTakenAddedAsPrayerPoints`. Only an attack's hit buffers
+  /// [regenPerDamageTaken] (Character.attack).
+  RaidPlayer _damagePlayer(
+    RaidPlayer player,
+    int damage,
+    ModifierAccessors modifiers, {
+    num regenPerDamageTaken = 0,
+  }) => player
+      .withHealth(
+        player.health.takeDamage(
+          damage,
+          regenPerDamageTaken: regenPerDamageTaken,
+        ),
+      )
+      .withPrayer(
+        player.prayer.addPoints(
+          CombatCalculator.prayerPointsForDamageTaken(
+            damage,
+            modifiers.damageTakenAddedAsPrayerPoints,
+          ),
+        ),
+      );
 
   /// Eats food below the auto-eat threshold up to its limit (Player.
   /// autoEat); the raid player always has auto-eat. It eats every bite it

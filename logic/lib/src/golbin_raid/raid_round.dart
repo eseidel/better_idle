@@ -39,6 +39,7 @@ class RaidRound extends EffectRound {
       golbinHp: golbinHp,
       golbinMaxHp: monster.maxHitpoints,
     );
+    late final RaidRound round;
     final battle = EffectBattle(
       registry: state.registries.combatEffects,
       random: random,
@@ -51,8 +52,9 @@ class RaidRound extends EffectRound {
         CombatSide.player => context.evaluate(condition),
         CombatSide.monster => context.mirrored.evaluate(condition),
       },
+      onDamage: (damage) => round._onEffectDamage(damage),
     );
-    return RaidRound._(raid, player, monster, battle);
+    return round = RaidRound._(raid, player, monster, battle);
   }
 
   RaidRound._(this.raid, this.player, this.golbin, this.battle)
@@ -84,6 +86,20 @@ class RaidRound extends EffectRound {
       player: raid.player.withHealth(
         change < 0 ? health.takeDamage(-change) : health.heal(change),
       ),
+    );
+  }
+
+  /// Player.damage for effect damage the raid player takes:
+  /// `damageTakenAddedAsPrayerPoints`.
+  void _onEffectDamage(EffectDamage damage) {
+    if (damage.holder != CombatSide.player) return;
+    final points = CombatCalculator.prayerPointsForDamageTaken(
+      damage.amount,
+      player.modifier('damageTakenAddedAsPrayerPoints'),
+    );
+    if (points <= 0) return;
+    raid = raid.copyWith(
+      player: raid.player.withPrayer(raid.player.prayer.addPoints(points)),
     );
   }
 
