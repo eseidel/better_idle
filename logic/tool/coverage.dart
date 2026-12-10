@@ -36,6 +36,8 @@ void main(List<String> args) {
     '--in=coverage',
     '--out=coverage/lcov.info',
     '--report-on=lib/',
+    // Honour coverage:ignore comments, as CI does.
+    '--check-ignore',
   ], workingDirectory: logicDir);
   if (formatResult.exitCode != 0) {
     stderr
