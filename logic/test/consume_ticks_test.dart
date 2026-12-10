@@ -1591,6 +1591,34 @@ void main() {
       expect(builder.build().updatedAt, t0.add(durationFromTicks(10000)));
     });
 
+    test('consumeTicksUntil ends time with the completion it stops on', () {
+      // One log burns once and the action stops. The burn's ticks count,
+      // and no more pass: a caller running until a condition moves on at
+      // once, so the rest of maxTicks (and the HP it would regenerate)
+      // must not be handed out for free.
+      final state = GlobalState.test(
+        testRegistries,
+        updatedAt: t0,
+        health: const HealthState(lostHp: 50),
+        inventory: Inventory.fromItems(testItems, [
+          ItemStack(normalLogs, count: 1),
+        ]),
+      ).startAction(burnNormalLogs, random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      final reason = consumeTicksUntil(
+        builder,
+        random: Random(0),
+        stopCondition: (_) => false,
+        maxTicks: 100000,
+      );
+      expect(reason, ConsumeTicksStopReason.actionStopped);
+      final burn = state.activeActivity!.totalTicks;
+      expect(builder.ticksElapsed, burn);
+      final after = builder.build();
+      expect(after.updatedAt, t0.add(durationFromTicks(burn)));
+      expect(after.playerHp, lessThan(after.maxPlayerHp));
+    });
+
     test('consumeTicksUntil advances by the ticks it ran', () {
       final state = GlobalState.test(
         testRegistries,

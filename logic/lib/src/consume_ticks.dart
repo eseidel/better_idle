@@ -4042,6 +4042,24 @@ ConsumeTicksStopReason _consumeTicksCore(
       // Handle foreground result
       if (foregroundResult == ForegroundResult.stopped) {
         if (builder.state.isGameOver) return ConsumeTicksStopReason.gameOver;
+        if (stopCondition != null) {
+          // Running until a condition: the caller acts as soon as the
+          // action stops, so time ends with the completion it stopped on
+          // (the last log burnt, the steal that left HP too low). Counting
+          // the rest of maxTicks would hand the caller free HP regen and
+          // respawns.
+          _applyBackgroundTicks(
+            builder,
+            backgroundActions,
+            ticksUsed,
+            random,
+            activeActionId: activeActionId,
+          );
+          builder
+            ..addElapsedTicks(ticksUsed)
+            ..advanceClock(maxTicks - ticksRemaining + ticksUsed);
+          return ConsumeTicksStopReason.actionStopped;
+        }
         // Apply remaining ticks to background before exiting
         // Note: activeAction is now null after stopped, so pass null
         _applyBackgroundTicks(
