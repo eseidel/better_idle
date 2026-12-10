@@ -17,7 +17,7 @@ class PotionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final activeSkill = state.activeSkill();
+    final activeSkill = state.potionSkill();
 
     // Find the selected potion for the active skill.
     Item? activePotion;
