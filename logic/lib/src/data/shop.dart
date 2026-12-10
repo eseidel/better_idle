@@ -975,10 +975,13 @@ class ShopPurchase extends Equatable {
   /// 5. Contained item's modifier descriptions
   ///
   /// Returns null if no description can be generated.
+  ///
+  /// [numberMultiplier] is the save's (`GlobalState.numberMultiplier`).
   String? shopDescription(
     ItemRegistry items,
-    ModifierMetadataRegistry modifierMetadata,
-  ) {
+    ModifierMetadataRegistry modifierMetadata, {
+    required int numberMultiplier,
+  }) {
     // Prefer custom description if available
     if (description != null) {
       return _substituteTemplateVars(description!);
@@ -1013,8 +1016,9 @@ class ShopPurchase extends Equatable {
       final item = items.byId(contains.items.first.itemId);
       if (item.description != null) return item.description;
       if (item.modifiers.modifiers.isNotEmpty) {
-        final modifierTexts = modifierMetadata.formatModifierDescriptions(
+        final modifierTexts = modifierMetadata.describeModifiers(
           item.modifiers,
+          numberMultiplier: numberMultiplier,
         );
         if (modifierTexts.isNotEmpty) return modifierTexts.join(', ');
       }

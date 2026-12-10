@@ -317,6 +317,7 @@ class _ShopPageState extends State<ShopPage> {
     final text = purchase.shopDescription(
       viewModel._state.registries.items,
       viewModel._state.registries.modifierMetadata,
+      numberMultiplier: viewModel._state.numberMultiplier,
     );
     if (text == null) return null;
 

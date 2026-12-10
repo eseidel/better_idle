@@ -2300,8 +2300,11 @@ class _ItemModifiersDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final registry = context.state.registries.modifierMetadata;
-    final descriptions = registry.formatModifierDescriptions(item.modifiers);
+    final state = context.state;
+    final descriptions = state.registries.modifierMetadata.describeModifiers(
+      item.modifiers,
+      numberMultiplier: state.numberMultiplier,
+    );
 
     if (descriptions.isEmpty) return const SizedBox.shrink();
 

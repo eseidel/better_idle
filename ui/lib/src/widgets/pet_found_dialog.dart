@@ -8,15 +8,22 @@ class PetFoundDialog extends StatelessWidget {
   const PetFoundDialog({
     required this.pet,
     required this.modifierMetadata,
+    required this.numberMultiplier,
     super.key,
   });
 
   final Pet pet;
   final ModifierMetadataRegistry modifierMetadata;
 
+  /// The save's `GlobalState.numberMultiplier`, for hit point values.
+  final int numberMultiplier;
+
   @override
   Widget build(BuildContext context) {
-    final descriptions = _formatModifiers(pet, modifierMetadata);
+    final descriptions = modifierMetadata.describeModifiers(
+      pet.modifiers,
+      numberMultiplier: numberMultiplier,
+    );
 
     return AlertDialog(
       title: Column(
@@ -59,31 +66,5 @@ class PetFoundDialog extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  List<String> _formatModifiers(Pet pet, ModifierMetadataRegistry registry) {
-    final descriptions = <String>[];
-    for (final mod in pet.modifiers.modifiers) {
-      for (final entry in mod.entries) {
-        String? skillName;
-        String? currencyName;
-        final scope = entry.scope;
-        if (scope != null) {
-          skillName = scope.skillName;
-          if (scope.currencyId != null) {
-            currencyName = Currency.fromId(scope.currencyId!).name;
-          }
-        }
-        descriptions.add(
-          registry.formatDescription(
-            name: mod.name,
-            value: entry.value,
-            skillName: skillName,
-            currencyName: currencyName,
-          ),
-        );
-      }
-    }
-    return descriptions;
   }
 }

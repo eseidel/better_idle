@@ -640,10 +640,12 @@ class _ModifierChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final metadata = context.state.registries.modifierMetadata;
+    final state = context.state;
+    final metadata = state.registries.modifierMetadata;
     String describe(RaidModifierOffer offer) => metadata.formatDescription(
       name: offer.modifier.name,
       value: offer.modifier.value,
+      numberMultiplier: state.numberMultiplier,
     );
     final positive = phase.isPositive;
     return _ChoiceCard(

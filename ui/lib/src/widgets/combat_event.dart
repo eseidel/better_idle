@@ -10,11 +10,12 @@ import 'package:ui/src/widgets/style.dart';
 const _eventIconPath = 'assets/media/skills/combat/impending_darkness.png';
 
 /// What the event passive [id] does, one line each.
-List<String> _describePassive(MelvorId id, Registries registries) =>
+List<String> _describePassive(MelvorId id, GlobalState state) =>
     describePassive(
-      registries.combatEffects.passive(id),
-      modifierMetadata: registries.modifierMetadata,
-      effects: registries.combatEffects,
+      state.registries.combatEffects.passive(id),
+      modifierMetadata: state.registries.modifierMetadata,
+      effects: state.registries.combatEffects,
+      numberMultiplier: state.numberMultiplier,
     );
 
 /// Asks before starting [dungeon]'s combat event: dying or stopping ends
@@ -188,7 +189,7 @@ class CombatEventCard extends StatelessWidget {
               const Divider(),
               Text('Event Enemy Passives', style: heading),
               for (final id in eventState.passiveIds)
-                for (final line in _describePassive(id, registries))
+                for (final line in _describePassive(id, state))
                   Text(line, style: const TextStyle(color: Style.errorColor)),
             ],
             const SizedBox(height: 8),
@@ -281,7 +282,7 @@ class _PassiveOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lines = _describePassive(passiveId, context.state.registries);
+    final lines = _describePassive(passiveId, context.state);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: SizedBox(

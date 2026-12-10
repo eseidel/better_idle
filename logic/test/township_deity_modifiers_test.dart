@@ -41,7 +41,8 @@ void main() {
     final bane = registry.deityById(_bane)!;
     final lines = bane.describeModifiers(
       (id) => id.localId,
-      describeOthers: testRegistries.modifierMetadata.describeModifiers,
+      describeOthers: (modifiers) => testRegistries.modifierMetadata
+          .describeModifiers(modifiers, numberMultiplier: 10),
     );
     expect(lines, contains(contains('Nightfall')));
     // Without a describer, only the town effects are listed.

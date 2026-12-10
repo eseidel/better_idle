@@ -51,6 +51,7 @@ void main() {
       testRegistries.combatEffects.passive(MelvorId(id)),
       modifierMetadata: testRegistries.modifierMetadata,
       effects: testRegistries.combatEffects,
+      numberMultiplier: 10,
     );
 
     test("uses the passive's own description when it has one", () {

@@ -190,9 +190,9 @@ class _SynergyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.state;
     final es = equippableSynergy;
-    final descriptions = _formatModifiers(
+    final descriptions = state.registries.modifierMetadata.describeModifiers(
       es.synergy.modifiers,
-      state.registries.modifierMetadata,
+      numberMultiplier: state.numberMultiplier,
     );
 
     // Check if this synergy is already active.
@@ -353,34 +353,4 @@ class _IndividualTabletTile extends StatelessWidget {
           : null,
     );
   }
-}
-
-/// Formats a [ModifierDataSet] into a list of human-readable descriptions.
-List<String> _formatModifiers(
-  ModifierDataSet modifierSet,
-  ModifierMetadataRegistry registry,
-) {
-  final descriptions = <String>[];
-  for (final mod in modifierSet.modifiers) {
-    for (final entry in mod.entries) {
-      String? skillName;
-      String? currencyName;
-      final scope = entry.scope;
-      if (scope != null) {
-        skillName = scope.skillName;
-        if (scope.currencyId != null) {
-          currencyName = Currency.fromId(scope.currencyId!).name;
-        }
-      }
-      descriptions.add(
-        registry.formatDescription(
-          name: mod.name,
-          value: entry.value,
-          skillName: skillName,
-          currencyName: currencyName,
-        ),
-      );
-    }
-  }
-  return descriptions;
 }

@@ -91,8 +91,10 @@ class _RelicTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effects = context.state.registries.modifierMetadata.describeModifiers(
+    final state = context.state;
+    final effects = state.registries.modifierMetadata.describeModifiers(
       relic.modifiers,
+      numberMultiplier: state.numberMultiplier,
     );
     return ListTile(
       dense: true,

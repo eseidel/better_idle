@@ -255,6 +255,7 @@ class _CompletionLogPageState extends State<CompletionLogPage>
                   builder: (_) => PetFoundDialog(
                     pet: pet,
                     modifierMetadata: registries.modifierMetadata,
+                    numberMultiplier: state.numberMultiplier,
                   ),
                 ),
               ),

@@ -216,4 +216,23 @@ void main() {
       10 * standard.raidPlayerMaxHp(standard.golbinRaid.run!),
     );
   });
+
+  test("modifier descriptions show hit points in the mode's units", () {
+    final modifiers = ModifierDataSet.fromJson(const {
+      'flatMaxHitpoints': 2,
+      'flatHPRegen': 1,
+    }, namespace: 'melvorD');
+    List<String> describe(GlobalState state) => state
+        .registries
+        .modifierMetadata
+        .describeModifiers(modifiers, numberMultiplier: state.numberMultiplier);
+    expect(describe(standardState()), [
+      '+20 Maximum Hitpoints',
+      '+10 Flat HP Regen',
+    ]);
+    expect(describe(adventureState()), [
+      '+200 Maximum Hitpoints',
+      '+100 Flat HP Regen',
+    ]);
+  });
 }

@@ -41,10 +41,14 @@ List<String> describePassive(
   CombatPassive passive, {
   required ModifierMetadataRegistry modifierMetadata,
   required CombatEffectRegistry effects,
+  required int numberMultiplier,
 }) {
   if (passive.description case final description?) return [description];
   return [
-    ...modifierMetadata.describeModifiers(passive.modifiers),
+    ...modifierMetadata.describeModifiers(
+      passive.modifiers,
+      numberMultiplier: numberMultiplier,
+    ),
     for (final applicator in passive.applicators)
       _describeApplicator(applicator, effects),
   ];

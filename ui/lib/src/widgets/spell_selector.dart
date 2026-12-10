@@ -430,7 +430,10 @@ class _SpellTile extends StatelessWidget {
   }
 
   String _describeAura(AuraSpell aura) => state.registries.modifierMetadata
-      .describeModifiers(aura.modifiers)
+      .describeModifiers(
+        aura.modifiers,
+        numberMultiplier: state.numberMultiplier,
+      )
       .join(', ');
 }
 

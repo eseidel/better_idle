@@ -236,8 +236,14 @@ class _SynergyDetails extends StatelessWidget {
         hasTablet(state, tablet2);
 
     final effects = [
-      ...metadata.describeModifiers(synergy.modifiers),
-      for (final line in metadata.describeModifiers(synergy.enemyModifiers))
+      ...metadata.describeModifiers(
+        synergy.modifiers,
+        numberMultiplier: state.numberMultiplier,
+      ),
+      for (final line in metadata.describeModifiers(
+        synergy.enemyModifiers,
+        numberMultiplier: state.numberMultiplier,
+      ))
         'Enemy: $line',
       if (synergy.conditionalModifiers.isNotEmpty)
         _count(synergy.conditionalModifiers.length, 'conditional effect'),

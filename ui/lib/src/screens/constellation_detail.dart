@@ -386,6 +386,7 @@ class _ModifierRow extends StatelessWidget {
                       .formatDescriptionLines(
                         state.registries.modifierMetadata,
                         currentLevel: currentLevel,
+                        numberMultiplier: state.numberMultiplier,
                       )
                       .map(Text.new),
                 const SizedBox(height: 4),
@@ -433,6 +434,7 @@ class _ModifierRow extends StatelessWidget {
                 Text(
                   modifier.formatIncrementDescription(
                     state.registries.modifierMetadata,
+                    numberMultiplier: state.numberMultiplier,
                   ),
                   style: TextStyle(color: Style.textColorMuted, fontSize: 12),
                 ),

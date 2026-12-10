@@ -139,19 +139,31 @@ class AstrologyModifier {
       conditionalModifiers.map((conditional) => conditional.scaled(level));
 
   /// One display line per stat and scope for the total effect at
-  /// [currentLevel] (e.g. "+3% Woodcutting Skill XP").
+  /// [currentLevel] (e.g. "+3% Woodcutting Skill XP"), with the save's
+  /// [numberMultiplier].
   List<String> formatDescriptionLines(
     ModifierMetadataRegistry registry, {
     required int currentLevel,
-  }) => registry.describeModifiers(modifiersAt(currentLevel));
+    required int numberMultiplier,
+  }) => registry.describeModifiers(
+    modifiersAt(currentLevel),
+    numberMultiplier: numberMultiplier,
+  );
 
   /// The values each purchase adds, e.g. "(+1% per level)" or, for a
   /// modifier with several stats, "(-1%, +5 per level)".
-  String formatIncrementDescription(ModifierMetadataRegistry registry) {
+  String formatIncrementDescription(
+    ModifierMetadataRegistry registry, {
+    required int numberMultiplier,
+  }) {
     final values = {
       for (final modifier in modifiers.modifiers)
         for (final entry in modifier.entries)
-          registry.formatValue(name: modifier.name, value: entry.value),
+          registry.formatValue(
+            name: modifier.name,
+            value: entry.value,
+            numberMultiplier: numberMultiplier,
+          ),
     };
     return '(${values.join(', ')} per level)';
   }

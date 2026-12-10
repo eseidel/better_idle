@@ -599,10 +599,12 @@ class _SummoningActionDisplay extends StatelessWidget {
 
     // Get product item and format its modifiers for effect text
     final productItem = state.registries.items.byId(action.productId);
-    final effectText = _formatItemModifiers(
-      productItem,
-      state.registries.modifierMetadata,
-    );
+    final effectText = state.registries.modifierMetadata
+        .describeModifiers(
+          productItem.modifiers,
+          numberMultiplier: state.numberMultiplier,
+        )
+        .join(', ');
 
     return ProductionActionDisplay(
       action: action,
@@ -616,37 +618,6 @@ class _SummoningActionDisplay extends StatelessWidget {
       onStart: onStart,
       onInputItemTap: (item) => _onShardTap(context, item),
     );
-  }
-
-  /// Formats an item's modifiers into a readable description string.
-  String? _formatItemModifiers(Item item, ModifierMetadataRegistry registry) {
-    if (item.modifiers.modifiers.isEmpty) return null;
-
-    final descriptions = <String>[];
-    for (final mod in item.modifiers.modifiers) {
-      for (final entry in mod.entries) {
-        // Extract scope information for formatting
-        String? skillName;
-        String? currencyName;
-        final scope = entry.scope;
-        if (scope != null) {
-          skillName = scope.skillName;
-          if (scope.currencyId != null) {
-            currencyName = Currency.fromId(scope.currencyId!).name;
-          }
-        }
-
-        descriptions.add(
-          registry.formatDescription(
-            name: mod.name,
-            value: entry.value,
-            skillName: skillName,
-            currencyName: currencyName,
-          ),
-        );
-      }
-    }
-    return descriptions.isNotEmpty ? descriptions.join(', ') : null;
   }
 
   void _onShardTap(BuildContext context, Item item) {

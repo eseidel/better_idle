@@ -30,6 +30,7 @@ class ActiveItemSynergies extends StatelessWidget {
               effects: [
                 ...registries.modifierMetadata.describeModifiers(
                   synergy.modifiers,
+                  numberMultiplier: state.numberMultiplier,
                 ),
                 ..._statLines(synergy.equipmentStats),
               ],
