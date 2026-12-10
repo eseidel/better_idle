@@ -7,15 +7,18 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// Sale prices for the fromJson tests: logs sell under the 20 GP floor.
-int _sellsFor(MelvorId itemId) =>
-    const {
-      'melvorD:Normal_Logs': 1,
-      'melvorD:Oak_Logs': 1,
-      'melvorD:Mithril_Bar': 30,
-      'melvorD:Dragon_Bar': 2000,
-    }[itemId.fullId] ??
-    20;
+/// Items for the fromJson tests: logs sell under the 20 GP floor.
+Item _itemById(MelvorId itemId) => Item.test(
+  itemId.name,
+  gp:
+      const {
+        'melvorD:Normal_Logs': 1,
+        'melvorD:Oak_Logs': 1,
+        'melvorD:Mithril_Bar': 30,
+        'melvorD:Dragon_Bar': 2000,
+      }[itemId.fullId] ??
+      20,
+);
 
 void main() {
   group('SummoningAction.fromJson', () {
@@ -39,7 +42,7 @@ void main() {
       final action = SummoningAction.fromJson(
         json,
         namespace: 'melvorF',
-        sellsFor: _sellsFor,
+        itemById: _itemById,
       );
 
       expect(action.recipe.alternatives, isNotNull);
@@ -69,7 +72,7 @@ void main() {
       final action = SummoningAction.fromJson(
         json,
         namespace: 'melvorF',
-        sellsFor: _sellsFor,
+        itemById: _itemById,
       );
 
       expect(action.recipe.alternatives, isNotNull);
@@ -96,7 +99,7 @@ void main() {
       final action = SummoningAction.fromJson(
         json,
         namespace: 'melvorF',
-        sellsFor: _sellsFor,
+        itemById: _itemById,
       );
 
       expect(action.recipe.alternatives, isNotNull);
@@ -123,7 +126,7 @@ void main() {
       final action = SummoningAction.fromJson(
         json,
         namespace: 'melvorF',
-        sellsFor: _sellsFor,
+        itemById: _itemById,
       );
 
       expect(action.tier, 1);
@@ -150,7 +153,7 @@ void main() {
       final action = SummoningAction.fromJson(
         json,
         namespace: 'melvorF',
-        sellsFor: _sellsFor,
+        itemById: _itemById,
       );
 
       expect(action.recipe.currencyCosts.gpCost, 1000);
@@ -176,7 +179,7 @@ void main() {
       final action = SummoningAction.fromJson(
         json,
         namespace: 'melvorF',
-        sellsFor: _sellsFor,
+        itemById: _itemById,
       );
 
       expect(action.recipe.currencyCosts.isEmpty, isTrue);
@@ -1937,7 +1940,7 @@ void main() {
           'skillIDs': ['melvorD:Woodcutting'],
         },
         namespace: 'melvorF',
-        sellsFor: _sellsFor,
+        itemById: _itemById,
       );
     });
 
@@ -1993,7 +1996,7 @@ void main() {
           'skillIDs': ['melvorD:Woodcutting'],
         },
         namespace: 'melvorF',
-        sellsFor: _sellsFor,
+        itemById: _itemById,
       );
       expect(action.shardItemIds, {
         const MelvorId('melvorF:Summoning_Shard_Green'),

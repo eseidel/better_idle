@@ -12,11 +12,19 @@ const _summoningDuration = Duration(seconds: 5);
 /// `Summoning.recipeGPCost`).
 const int summoningNonShardGpCost = 1000;
 
-/// How many of a non-shard item worth [sellsFor] GP a tablet costs before
-/// reductions (Melvor: `Summoning.addNonShardCosts`): 1000 GP worth, valuing
-/// the item at no less than 20 GP.
-double nonShardBaseQuantity(int sellsFor) =>
-    summoningNonShardGpCost / math.max(20, sellsFor);
+/// Abyssal Pieces worth of a non-shard item that sells for AP a tablet
+/// costs (Melvor: `Summoning.recipeAPCost`).
+const int summoningNonShardApCost = 5000;
+
+/// How many of non-shard [item] a tablet costs before reductions (Melvor:
+/// `Summoning.addNonShardCosts`): 1000 GP worth, or 5000 AP worth for an
+/// item that sells for Abyssal Pieces, valuing the item at no less than 20.
+double nonShardBaseQuantity(Item item) {
+  final cost = item.sellsForCurrency == Currency.abyssalPieces
+      ? summoningNonShardApCost
+      : summoningNonShardGpCost;
+  return cost / math.max(20, item.sellsFor);
+}
 
 /// A summoning action parsed from Melvor data.
 ///
@@ -39,12 +47,12 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
     this.nonShardBaseQuantities = const {},
   }) : super(skill: Skill.summoning, duration: _summoningDuration);
 
-  /// [sellsFor] gives an item's sale price, which sets how many of each
-  /// non-shard item a tablet costs.
+  /// [itemById] looks up each non-shard item, whose sale price sets how
+  /// many of it a tablet costs.
   factory SummoningAction.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
-    required int Function(MelvorId itemId) sellsFor,
+    required Item Function(MelvorId itemId) itemById,
   }) {
     final productId = MelvorId.fromJsonWithNamespace(
       json['productID'] as String,
@@ -79,7 +87,7 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
         ): 0,
     };
     for (final itemId in nonShardBaseQuantities.keys) {
-      nonShardBaseQuantities[itemId] = nonShardBaseQuantity(sellsFor(itemId));
+      nonShardBaseQuantities[itemId] = nonShardBaseQuantity(itemById(itemId));
     }
     final alternativeRecipes = nonShardBaseQuantities.isEmpty
         ? null
