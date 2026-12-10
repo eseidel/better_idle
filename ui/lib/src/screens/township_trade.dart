@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/item_image.dart';
@@ -176,7 +177,7 @@ class _ResourceHeader extends StatelessWidget {
             CachedImage(assetPath: resource.media, size: 20),
           const SizedBox(width: 8),
           Expanded(child: Text(resource.name)),
-          Text(approximateCountString(amount)),
+          Text(formatCount(amount)),
         ],
       ),
     );
@@ -203,7 +204,7 @@ class _TradeRow extends StatelessWidget {
     return ListTile(
       leading: ItemImage(item: item),
       title: Text(item.name),
-      subtitle: Text('$cost each - you have ${approximateCountString(owned)}'),
+      subtitle: Text('$cost each - you have ${formatCount(owned)}'),
       trailing: FilledButton(
         onPressed: count < 1
             ? null

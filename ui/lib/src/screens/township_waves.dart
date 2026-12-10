@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -37,21 +38,17 @@ class AbyssalWaveCard extends StatelessWidget {
               children: [
                 _Reward(
                   assetPath: Skill.town.assetPath,
-                  label: '${approximateCountString(state.abyssalWaveXp)} AXP',
+                  label: '${formatCount(state.abyssalWaveXp)} AXP',
                 ),
                 if (state.abyssalWaveAbyssalPieces > 0)
                   _Reward(
                     assetPath: Currency.abyssalPieces.assetPath,
-                    label: approximateCountString(
-                      state.abyssalWaveAbyssalPieces,
-                    ),
+                    label: formatCount(state.abyssalWaveAbyssalPieces),
                   ),
                 if (state.abyssalWaveAbyssalSlayerCoins > 0)
                   _Reward(
                     assetPath: Currency.abyssalSlayerCoins.assetPath,
-                    label: approximateCountString(
-                      state.abyssalWaveAbyssalSlayerCoins,
-                    ),
+                    label: formatCount(state.abyssalWaveAbyssalSlayerCoins),
                   ),
               ],
             ),

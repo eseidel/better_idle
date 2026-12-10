@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/disabled_button_tooltip.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
@@ -38,14 +39,14 @@ class SkillUnlockPanel extends StatelessWidget {
           )
         else ...[
           Text(
-            'Unlock it for ${approximateCreditString(cost)} GP. '
+            'Unlock it for ${formatCredits(cost)} GP. '
             'Each skill you unlock costs more than the last.',
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
           DisabledButtonTooltip(
             message: gp < cost
-                ? 'You need ${approximateCreditString(cost - gp)} more GP'
+                ? 'You need ${formatCredits(cost - gp)} more GP'
                 : null,
             child: FilledButton.icon(
               icon: const Icon(Icons.lock_open),

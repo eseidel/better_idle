@@ -2,6 +2,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/screens/summoning_synergies.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
@@ -966,7 +967,7 @@ class _RecipesDisplay extends StatelessWidget {
         CachedImage(assetPath: cost.currency.assetPath, size: 16),
         const SizedBox(width: 2),
         Text(
-          approximateCreditString(cost.amount),
+          formatCredits(cost.amount),
           style: TextStyle(
             fontSize: 12,
             color: canAfford ? null : Style.errorColor,

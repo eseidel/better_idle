@@ -44,4 +44,30 @@ void main() {
     await t.goTo('/woodcutting');
     expect(find.text('Level 99 (Max)'), findsOneWidget);
   });
+
+  testScreen('the number format reaches the bank and is remembered (#986)', (
+    t,
+  ) async {
+    final logs = t.registries.items.byName('Normal Logs');
+    final state = t.state(
+      inventory: Inventory.fromItems(t.registries.items, [
+        ItemStack(logs, count: 1234567),
+      ]),
+    );
+    await t.pumpRoute('/bank', state);
+    // The stack's count and its sale value both read in the chosen style.
+    expect(find.text('1M'), findsWidgets);
+
+    await t.goTo('/settings');
+    await t.tap(find.text(CountStyle.thousands.label));
+    expect(countStyle, CountStyle.thousands);
+    await t.goTo('/bank');
+    expect(find.text('1,234K'), findsWidgets);
+    expect(find.text('1M'), findsNothing);
+
+    await t.goTo('/settings');
+    await t.tap(find.text(CountStyle.full.label));
+    await t.goTo('/bank');
+    expect(find.text('1,234,567'), findsWidgets);
+  });
 }

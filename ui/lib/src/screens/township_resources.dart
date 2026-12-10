@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/item_image.dart';
@@ -167,7 +168,7 @@ class _DiscardButtons extends StatelessWidget {
             for (final count in discardAmounts)
               OutlinedButton(
                 onPressed: amount > 0 ? () => _discard(context, count) : null,
-                child: Text(approximateCountString(count)),
+                child: Text(formatCount(count)),
               ),
             OutlinedButton(
               onPressed: amount > 0 ? () => _discard(context, amount) : null,
@@ -272,7 +273,7 @@ class _ConvertRow extends StatelessWidget {
       leading: ItemImage(item: item),
       title: Text(item.name),
       subtitle: Text(
-        '${approximateCountString(held)} held, $rate each',
+        '${formatCount(held)} held, $rate each',
         style: const TextStyle(fontSize: 12),
       ),
       trailing: OutlinedButton(
@@ -285,7 +286,7 @@ class _ConvertRow extends StatelessWidget {
                 ),
               )
             : null,
-        child: Text('+${approximateCountString(count * rate)}'),
+        child: Text('+${formatCount(count * rate)}'),
       ),
     );
   }

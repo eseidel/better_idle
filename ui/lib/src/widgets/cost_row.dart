@@ -1,5 +1,6 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -104,7 +105,7 @@ class CostRow extends StatelessWidget {
             CachedImage(assetPath: currency.assetPath, size: iconSize),
             const SizedBox(width: 4),
             Text(
-              approximateCreditString(amount),
+              formatCredits(amount),
               style: TextStyle(color: color, fontWeight: FontWeight.bold),
             ),
           ],

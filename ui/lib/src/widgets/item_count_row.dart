@@ -1,5 +1,6 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/item_image.dart';
 
 /// A widget that displays an item count with icon and name.
@@ -30,7 +31,7 @@ class ItemCountRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            approximateCountString(count),
+            formatCount(count),
             style: countColor != null ? TextStyle(color: countColor) : null,
           ),
           const SizedBox(width: 4),

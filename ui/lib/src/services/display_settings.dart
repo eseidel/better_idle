@@ -80,3 +80,24 @@ String skillLevelLabel(SkillState skillState, {bool abyssal = false}) {
   final cap = abyssal ? skillState.abyssalLevelCap : skillState.levelCap;
   return '$level / $cap';
 }
+
+const _countStyleKey = 'display.countStyle';
+
+/// How large numbers read across the app (Melvor `formatNumberSetting`),
+/// remembered across restarts and shared by every save.
+CountStyle get countStyle =>
+    uiPreferences.getEnum(_countStyleKey, CountStyle.values) ??
+    CountStyle.compact;
+
+set countStyle(CountStyle style) =>
+    uiPreferences.setEnum(_countStyleKey, style);
+
+/// [value] as a count in the player's [countStyle]. Every count the UI
+/// shows goes through here, so the setting reaches all of them.
+String formatCount(int value) =>
+    approximateCountString(value, style: countStyle);
+
+/// [value] as a currency amount in the player's [countStyle], without the
+/// currency's suffix.
+String formatCredits(int value) =>
+    approximateCreditString(value, style: countStyle);

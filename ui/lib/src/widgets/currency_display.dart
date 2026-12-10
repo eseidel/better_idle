@@ -1,5 +1,6 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -52,7 +53,7 @@ class CurrencyDisplay extends StatelessWidget {
       children: [
         CachedImage(assetPath: currency.assetPath, size: size),
         const SizedBox(width: 4),
-        Text(approximateCreditString(amount), style: textStyle),
+        Text(formatCredits(amount), style: textStyle),
       ],
     );
   }

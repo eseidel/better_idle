@@ -5,6 +5,7 @@ import 'package:ui/src/screens/township_resources.dart';
 import 'package:ui/src/screens/township_summary.dart';
 import 'package:ui/src/screens/township_trade.dart';
 import 'package:ui/src/screens/township_waves.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/currency_display.dart';
@@ -695,8 +696,8 @@ class _GoalChip extends StatelessWidget {
   }
 
   String _formatProgress(int current, int total) {
-    return '${approximateCountString(current)} / '
-        '${approximateCountString(total)}';
+    return '${formatCount(current)} / '
+        '${formatCount(total)}';
   }
 }
 
@@ -717,7 +718,7 @@ class _RewardChip extends StatelessWidget {
     );
     final rewardAsset = reward.asset(registries.items, registries.township);
 
-    final qty = approximateCountString(reward.quantity);
+    final qty = formatCount(reward.quantity);
     final isCurrency = reward.type == TaskRewardType.currency;
 
     return Container(
@@ -1044,7 +1045,7 @@ class _ChangeDeityDialog extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
           child: Text(
-            'Costs ${approximateCreditString(GlobalState.worshipChangeCost)} '
+            'Costs ${formatCredits(GlobalState.worshipChangeCost)} '
             'GP. Changing tears down your Statues and Chapels and drops '
             'every other building to 50% efficiency.',
             style: theme.textTheme.bodySmall,
@@ -1345,7 +1346,7 @@ class _RepairSection extends StatelessWidget {
                   assetPath: Currency.isGpId(resourceId)
                       ? Currency.gp.assetPath
                       : registry.resourceById(resourceId).media,
-                  value: approximateCreditString(amount),
+                  value: formatCredits(amount),
                   isAffordable: Currency.isGpId(resourceId)
                       ? viewModel.canAffordGp(amount)
                       : viewModel.canAffordResource(resourceId, amount),
@@ -1586,8 +1587,8 @@ class _TownshipResourcesCard extends StatelessWidget {
     final township = viewModel.township;
     final stats = viewModel.stats;
     Widget fill(TownshipStat stat, TownshipStorage kind) {
-      final used = approximateCreditString(township.resourcesStoredIn(kind));
-      final capacity = approximateCreditString(stats.capacity(kind));
+      final used = formatCredits(township.resourcesStoredIn(kind));
+      final capacity = formatCredits(stats.capacity(kind));
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1669,7 +1670,7 @@ class _ResourceChip extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                approximateCountString(amount),
+                formatCount(amount),
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -1678,7 +1679,7 @@ class _ResourceChip extends StatelessWidget {
               ),
               if (ratePerHour > 0)
                 Text(
-                  '+${approximateCountString(ratePerHour.round())}/hr',
+                  '+${formatCount(ratePerHour.round())}/hr',
                   style: TextStyle(
                     fontSize: 9,
                     color: Style.successColor.withValues(alpha: 0.8),
@@ -2039,7 +2040,7 @@ class _BuildingCard extends StatelessWidget {
         costWidgets.add(
           _CostChip(
             assetPath: Currency.gp.assetPath,
-            value: approximateCreditString(amount),
+            value: formatCredits(amount),
             isAffordable: canAfford,
           ),
         );
@@ -2049,7 +2050,7 @@ class _BuildingCard extends StatelessWidget {
         costWidgets.add(
           _CostChip(
             assetPath: resource.media,
-            value: approximateCountString(amount),
+            value: formatCount(amount),
             isAffordable: canAfford,
           ),
         );
@@ -2092,7 +2093,7 @@ class _BuildingCard extends StatelessWidget {
       benefitWidgets.add(
         _BenefitChip(
           assetPath: TownshipStat.storage.assetPath,
-          value: '+${approximateCreditString(biomeData.storage)}',
+          value: '+${formatCredits(biomeData.storage)}',
         ),
       );
     }
@@ -2101,7 +2102,7 @@ class _BuildingCard extends StatelessWidget {
       benefitWidgets.add(
         _BenefitChip(
           assetPath: TownshipStat.soulStorage.assetPath,
-          value: '+${approximateCreditString(biomeData.soulStorage)}',
+          value: '+${formatCredits(biomeData.soulStorage)}',
         ),
       );
     }
@@ -2184,7 +2185,7 @@ class _BuildingCard extends StatelessWidget {
         costWidgets.add(
           _CostChip(
             assetPath: Currency.gp.assetPath,
-            value: approximateCreditString(amount),
+            value: formatCredits(amount),
             isAffordable: canAfford,
           ),
         );
@@ -2194,7 +2195,7 @@ class _BuildingCard extends StatelessWidget {
         costWidgets.add(
           _CostChip(
             assetPath: resource.media,
-            value: approximateCreditString(amount),
+            value: formatCredits(amount),
             isAffordable: canAfford,
           ),
         );

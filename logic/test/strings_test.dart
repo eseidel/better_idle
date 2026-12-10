@@ -104,6 +104,29 @@ void main() {
       expect(approximateCountString(15000), '15K');
       expect(approximateCountString(2000000), '2M');
     });
+
+    // Melvor formatNumber, NumberFormatSetting.ShowThousands; values are
+    // truncated (roundingMode: 'trunc').
+    test('thousands style matches Melvor', () {
+      String fmt(int v) =>
+          approximateCountString(v, style: CountStyle.thousands);
+      expect(fmt(99999), '99,999');
+      expect(fmt(100000), '100K');
+      expect(fmt(9999999), '9,999K');
+      expect(fmt(10000000), '10M');
+      expect(fmt(9999999999), '9,999M');
+      expect(fmt(10000000000), '10B');
+      expect(fmt(12345678901234), '12T');
+      expect(fmt(1000000000000000), '>999T');
+    });
+
+    test('full style never shortens', () {
+      expect(approximateCountString(0, style: CountStyle.full), '0');
+      expect(
+        approximateCreditString(12345678, style: CountStyle.full),
+        '12,345,678',
+      );
+    });
   });
 
   group('preciseNumberString', () {

@@ -88,23 +88,63 @@ String compactDurationFromTicks(int ticks) {
   return compactDuration(Duration(milliseconds: ticks * 100));
 }
 
-/// The correct string for a credit value.  Does not include the "GP" suffix.
-String approximateCreditString(int value) {
-  // For now these are identical, but they may diverge in the future.
-  return approximateCountString(value);
+/// How [approximateCountString] shortens large numbers (Melvor's
+/// `formatNumberSetting`, `formatNumber` in utils.js).
+enum CountStyle {
+  /// K from 10,000 and M from 1,000,000: short enough for a bank cell.
+  compact('Compact', '12K, 3M'),
+
+  /// Melvor's default (`ShowThousands`): K from 100,000, M from 10 million,
+  /// B from 10 billion, T from 10 trillion.
+  thousands('Melvor', '12,345, 123K, 12M'),
+
+  /// Every digit, never shortened.
+  full('Full', '12,345,678');
+
+  const CountStyle(this.label, this.example);
+
+  /// A short name to show the player.
+  final String label;
+
+  /// What numbers look like in this style.
+  final String example;
 }
 
-/// The correct string for a count value.
-String approximateCountString(int value) {
-  final formatter = NumberFormat('#,###');
-  if (value >= 1000000) {
-    final millions = value ~/ 1000000;
-    return '${formatter.format(millions)}M';
-  } else if (value >= 10000) {
-    final thousands = value ~/ 1000;
-    return '${formatter.format(thousands)}K';
+/// The correct string for a credit value.  Does not include the "GP" suffix.
+String approximateCreditString(
+  int value, {
+  CountStyle style = CountStyle.compact,
+}) {
+  // For now these are identical, but they may diverge in the future.
+  return approximateCountString(value, style: style);
+}
+
+final _grouped = NumberFormat('#,###');
+
+/// The correct string for a count value, shortened per [style]. Values
+/// are truncated, never rounded up, so "999K" is never really a million.
+String approximateCountString(
+  int value, {
+  CountStyle style = CountStyle.compact,
+}) {
+  String unit(int divisor, String suffix) =>
+      '${_grouped.format(value ~/ divisor)}$suffix';
+  switch (style) {
+    case CountStyle.compact:
+      if (value >= 1000000) return unit(1000000, 'M');
+      if (value >= 10000) return unit(1000, 'K');
+    case CountStyle.thousands:
+      // Melvor caps at ">999T"; its T band divides by a billion, a bug we
+      // don't copy.
+      if (value >= 1000000000000000) return '>999T';
+      if (value >= 10000000000000) return unit(1000000000000, 'T');
+      if (value >= 10000000000) return unit(1000000000, 'B');
+      if (value >= 10000000) return unit(1000000, 'M');
+      if (value >= 100000) return unit(1000, 'K');
+    case CountStyle.full:
+      break;
   }
-  return formatter.format(value);
+  return _grouped.format(value);
 }
 
 /// The correct string for a precise number value.
