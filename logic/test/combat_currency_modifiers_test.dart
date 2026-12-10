@@ -609,4 +609,142 @@ void main() {
       expect(slayerTasks, base * 2);
     });
   });
+
+  // CombatManager.dropEnemyCurrency: the drop's percent gains
+  // currencyGainFromMonsterDropsBasedOnDebuffs times enemy.debuffCount.
+  group('currencyGainFromMonsterDropsBasedOnDebuffs', () {
+    ModifierAccessors modifiers(num value) => GlobalState.test(
+      testRegistries,
+      equipment: Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {
+          EquipmentSlot.ring: _testRing([
+            ModifierData(
+              name: 'currencyGainFromMonsterDropsBasedOnDebuffs',
+              entries: [ModifierEntry(value: value)],
+            ),
+          ]),
+        },
+      ),
+    ).createCombatModifierProvider(conditionContext: ConditionContext.empty);
+
+    test('adds its percent per debuff on the monster', () {
+      final mods = modifiers(10);
+      int drop(int debuffs) => monsterCurrencyDrop(
+        mods,
+        Currency.gp,
+        100,
+        isOnSlayerTask: false,
+        monsterDebuffs: debuffs,
+      );
+      expect(drop(0), 100);
+      expect(drop(1), 110);
+      expect(drop(3), 130);
+    });
+
+    test('a cursed monster drops more', () {
+      // Fight with Blinding I selected so every monster dies cursed.
+      final ring = _testRing(const [
+        ModifierData(
+          name: 'currencyGainFromMonsterDropsBasedOnDebuffs',
+          entries: [ModifierEntry(value: 100)],
+        ),
+      ]);
+      GlobalState cursedFight(Item ring) {
+        const magic = SkillState(xp: 1000000, masteryPoolXp: 0);
+        MelvorId rune(String name) => MelvorId('melvorD:${name}_Rune');
+        return GlobalState.test(
+              testRegistries,
+              skillStates: const {Skill.magic: magic, Skill.hitpoints: magic},
+              attackStyle: AttackStyle.standard,
+              inventory: Inventory.fromItems(testItems, [
+                for (final name in ['Air', 'Mind', 'Body'])
+                  ItemStack(testItems.byId(rune(name)), count: 10000),
+              ]),
+              equipment: Equipment(
+                foodSlots: const [null, null, null],
+                selectedFoodSlot: 0,
+                gearSlots: {EquipmentSlot.ring: ring},
+              ),
+            )
+            .toggleCurse(
+              testRegistries.spells.curse(const MelvorId('melvorF:BlindingI'))!,
+            )
+            .startAction(plant, random: Random(42));
+      }
+
+      final base = _runCombatForGp(
+        cursedFight(_testRing(const [])),
+        Random(42),
+        ticks: 5000,
+      );
+      final cursed = _runCombatForGp(
+        cursedFight(ring),
+        Random(42),
+        ticks: 5000,
+      );
+      expect(cursed, greaterThan(base));
+    });
+  });
+
+  // CombatManager.onEnemyDeath: with doubleSlayerTaskKillChance a task kill
+  // is counted and paid for again.
+  group('doubleSlayerTaskKillChance', () {
+    SlayerTask task(int killsRequired) => SlayerTask(
+      categoryId: const MelvorId('melvorF:Easy'),
+      monsterId: plant.id.localId,
+      killsRequired: killsRequired,
+      killsCompleted: 0,
+    );
+    final doubler = _testRing(const [
+      ModifierData(
+        name: 'doubleSlayerTaskKillChance',
+        entries: [ModifierEntry(value: 100)],
+      ),
+    ]);
+
+    GlobalState fight(Item ring, int killsRequired) {
+      final builder = StateUpdateBuilder(
+        _startCombatWithRing(
+          ring,
+          plant,
+          Random(1),
+          slayerTask: task(killsRequired),
+        ),
+      );
+      consumeTicks(builder, 3000, random: Random(1));
+      return builder.build();
+    }
+
+    test('counts each kill twice and pays twice', () {
+      final single = fight(_testRing(const []), 99999);
+      final doubled = fight(doubler, 99999);
+      final kills = doubled.statistics.monsterKillCount(plant.id.localId);
+      expect(kills, greaterThan(0));
+      expect(doubled.slayerTask!.killsCompleted, 2 * kills);
+      expect(
+        single.slayerTask!.killsCompleted,
+        single.statistics.monsterKillCount(plant.id.localId),
+      );
+      final scPerKill =
+          single.currency(Currency.slayerCoins) /
+          single.statistics.monsterKillCount(plant.id.localId);
+      expect(
+        doubled.currency(Currency.slayerCoins),
+        closeTo(2 * kills * scPerKill, 2 * kills),
+      );
+    });
+
+    test('not past a task the first kill completed', () {
+      final doubled = fight(doubler, 3);
+      // Two kills finish a 3-kill task (2 + 2 would be 4): the task ends
+      // after the second kill without a fourth count.
+      expect(doubled.slayerTask, isNull);
+      expect(
+        doubled.statistics.monsterKillCount(plant.id.localId),
+        greaterThan(1),
+      );
+    });
+  });
 }
