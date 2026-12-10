@@ -2276,6 +2276,12 @@ void main() {
   });
 
   group('GlobalState.upgradeItem', () {
+    /// Every Herblore recipe at mastery [level].
+    Map<ActionId, ActionState> herbloreMastery(int level) => {
+      for (final action in testRegistries.herblore.actions)
+        action.id: ActionState(masteryXp: startXpForLevel(level)),
+    };
+
     test('upgrades potion from tier I to tier II', () {
       // Find a potion upgrade (3x tier I -> 1x tier II)
       final potionI = testItems.byName('Melee Accuracy Potion I');
@@ -2286,9 +2292,11 @@ void main() {
       final upgrade = upgrades.first;
       expect(upgrade.upgradedItemId, potionII.id);
 
-      // Create state with enough potions to upgrade
+      // Create state with enough potions to upgrade, and the mastery tier
+      // II needs.
       final state = GlobalState.test(
         testRegistries,
+        actionStates: herbloreMastery(20),
         inventory: Inventory.fromItems(testItems, [
           ItemStack(potionI, count: 9), // Enough for 3 upgrades
         ]),
@@ -2387,6 +2395,7 @@ void main() {
       // With 10 potions and 3 required per upgrade, max is 3
       final state = GlobalState.test(
         testRegistries,
+        actionStates: herbloreMastery(20),
         inventory: Inventory.fromItems(testItems, [
           ItemStack(potionI, count: 10),
         ]),

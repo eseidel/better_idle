@@ -130,6 +130,10 @@ class HerbloreAction extends SkillAction with ArtisanMasteryTime {
   /// - Tier II (1): mastery level 20+
   /// - Tier III (2): mastery level 50+
   /// - Tier IV (3): mastery level 90+
+  /// The mastery level a potion of tier [tier] (0 to 3) needs
+  /// (`Herblore.tierMasteryLevels`).
+  static int masteryLevelForTier(int tier) => const [1, 20, 50, 90][tier];
+
   static int tierIndexForMasteryLevel(int masteryLevel) {
     if (masteryLevel >= 90) return 3;
     if (masteryLevel >= 50) return 2;

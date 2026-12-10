@@ -6351,9 +6351,27 @@ class GlobalState {
     return newState;
   }
 
+  /// The Herblore mastery level [upgrade] needs and the player lacks, or
+  /// null when nothing blocks it: an upgrade to a potion needs its recipe's
+  /// mastery at the potion tier's level
+  /// (`Bank.checkUpgradePotionRequirement`).
+  int? unmetUpgradeMasteryLevel(ItemUpgrade upgrade) {
+    final outputItem = registries.items.byId(upgrade.upgradedItemId);
+    final tier = outputItem.potionTier;
+    if (tier == null) return null;
+    final recipeId = registries.herblore.recipeIdForPotionItem(outputItem.id);
+    if (recipeId == null) return null; // Not a herblore potion, allow.
+    final action = registries.herblore.byId(recipeId);
+    if (action == null) return null;
+    final needed = HerbloreAction.masteryLevelForTier(tier);
+    return actionState(action.id).masteryLevel >= needed ? null : needed;
+  }
+
   /// Upgrades items using an upgrade recipe.
-  /// Returns null if requirements not met (insufficient items/currency).
+  /// Returns null if requirements not met (insufficient items/currency, or
+  /// the potion tier's mastery level, [unmetUpgradeMasteryLevel]).
   GlobalState? upgradeItem(ItemUpgrade upgrade, int count) {
+    if (unmetUpgradeMasteryLevel(upgrade) != null) return null;
     // Check we have all required items
     for (final cost in upgrade.itemCosts) {
       final required = cost.quantity * count;
@@ -6386,8 +6404,10 @@ class GlobalState {
     );
   }
 
-  /// Calculates max upgrades affordable for a given upgrade.
+  /// Calculates max upgrades affordable for a given upgrade: none while
+  /// [unmetUpgradeMasteryLevel] blocks it.
   int maxAffordableUpgrades(ItemUpgrade upgrade) {
+    if (unmetUpgradeMasteryLevel(upgrade) != null) return 0;
     var maxCount = 999999;
 
     // Check item costs
@@ -6411,18 +6431,7 @@ class GlobalState {
     return registries.itemUpgrades.all.where((upgrade) {
       if (upgrade.itemCosts.isEmpty) return false;
       final inputItem = registries.items.byId(upgrade.itemCosts.first.itemId);
-      if (!inputItem.isPotion) return false;
-
-      // Check mastery allows the output tier.
-      final outputItem = registries.items.byId(upgrade.upgradedItemId);
-      final outputTier = outputItem.potionTier ?? 0;
-      final recipeId = registries.herblore.recipeIdForPotionItem(outputItem.id);
-      if (recipeId == null) return true; // Not a herblore potion, allow.
-      final action = registries.herblore.byId(recipeId);
-      if (action == null) return true;
-      final masteryLevel = actionState(action.id).masteryLevel;
-      return outputTier <=
-          HerbloreAction.tierIndexForMasteryLevel(masteryLevel);
+      return inputItem.isPotion && unmetUpgradeMasteryLevel(upgrade) == null;
     }).toList()..sort((a, b) {
       final tierA =
           registries.items.byId(a.itemCosts.first.itemId).potionTier ?? 0;
