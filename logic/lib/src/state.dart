@@ -1516,7 +1516,7 @@ class GlobalState {
     if (skill == Skill.corruption) return isCorruptionUnlocked;
     final starting = gameMode.startingSkills;
     if (starting == null || skill == Skill.combat) return true;
-    final leveled = skill == Skill.altMagic ? Skill.magic : skill;
+    final leveled = skill.leveledSkill;
     if (starting.contains(leveled) || purchasedSkills.contains(leveled)) {
       return true;
     }
@@ -4122,9 +4122,13 @@ class GlobalState {
     return copyWith(clearSlayerTask: true);
   }
 
-  SkillState skillState(Skill skill) =>
-      skillStates[skill] ??
-      _emptySkillState(levelCapFor(skill), abyssalLevelCapFor(skill));
+  /// [skill]'s XP, levels and mastery pool. Alt. Magic reads Magic's
+  /// ([Skill.leveledSkill]).
+  SkillState skillState(Skill skill) {
+    final leveled = skill.leveledSkill;
+    return skillStates[leveled] ??
+        _emptySkillState(levelCapFor(leveled), abyssalLevelCapFor(leveled));
+  }
 
   /// Whether the player can enter [realm]: it is loaded and its unlock
   /// requirements are met (`Realm.isUnlocked` in realms.js). The Melvor
@@ -4177,13 +4181,14 @@ class GlobalState {
   /// ([cannotStartReason], [startAction]), so a caller that skips the
   /// screens cannot start a locked action.
   ActionLock? actionLock(Masterable action) {
-    final state = skillState(action.skill);
+    final skill = action.skill.leveledSkill;
+    final state = skillState(skill);
     if (state.skillLevel < action.unlockLevel) {
-      return SkillLevelLock(action.skill, action.unlockLevel);
+      return SkillLevelLock(skill, action.unlockLevel);
     }
     final placement = action.placement;
     if (state.abyssalLevel < placement.abyssalLevel) {
-      return AbyssalLevelLock(action.skill, placement.abyssalLevel);
+      return AbyssalLevelLock(skill, placement.abyssalLevel);
     }
     if (action is MiningAction && action.totalMasteryRequired > 0) {
       final required = action.totalMasteryRequired;
@@ -4367,10 +4372,11 @@ class GlobalState {
 
   /// The state of [skill] after [addSkillXp], or null when it earns nothing.
   SkillState? skillStateAddingXp(Skill skill, num amount) {
-    if (!isSkillUnlocked(skill)) return null;
-    final oldState = skillState(skill);
+    final leveled = skill.leveledSkill;
+    if (!isSkillUnlocked(leveled)) return null;
+    final oldState = skillState(leveled);
     var newXp = oldState.xp + amount;
-    final cap = xpCapFor(skill);
+    final cap = xpCapFor(leveled);
     if (cap != null) newXp = max(oldState.xp, min(newXp, cap.toDouble()));
     if (newXp == oldState.xp) return null;
     return oldState.copyWith(xp: newXp);
@@ -4394,11 +4400,14 @@ class GlobalState {
   /// The state of [skill] after [addSkillAbyssalXp], or null when it earns
   /// nothing.
   SkillState? skillStateAddingAbyssalXp(Skill skill, num amount) {
-    if (amount == 0 || !registries.realms.hasAbyssalLevels(skill)) return null;
-    if (!isSkillUnlocked(skill)) return null;
-    final oldState = skillState(skill);
+    final leveled = skill.leveledSkill;
+    if (amount == 0 || !registries.realms.hasAbyssalLevels(leveled)) {
+      return null;
+    }
+    if (!isSkillUnlocked(leveled)) return null;
+    final oldState = skillState(leveled);
     var newXp = oldState.abyssalXp + amount;
-    final cap = abyssalLevelCapXpLimit(skill);
+    final cap = abyssalLevelCapXpLimit(leveled);
     if (cap != null) {
       newXp = max(oldState.abyssalXp, min(newXp, cap.toDouble()));
     }
@@ -4451,7 +4460,7 @@ class GlobalState {
 
   GlobalState _updateSkillState(Skill skill, SkillState state) {
     final newSkillStates = Map<Skill, SkillState>.from(skillStates);
-    newSkillStates[skill] = state;
+    newSkillStates[skill.leveledSkill] = state;
     return copyWith(skillStates: newSkillStates);
   }
 

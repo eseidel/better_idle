@@ -20,10 +20,12 @@ num combatLootDoublingPercent(
     );
 
 /// The percentage XP modifier for [skill]: `skillXP` scoped to it, plus
-/// `nonCombatSkillXP` outside combat skills and `altMagicSkillXP` for Alt.
-/// Magic (Melvor: `Skill.getXPModifier`).
+/// `nonCombatSkillXP` outside combat skills (Melvor: `Skill.getXPModifier`).
+/// A spell is scoped to Magic and adds `altMagicSkillXP` and
+/// `nonCombatSkillXP`, since it is never cast in combat
+/// (`AltMagic.getXPModifier`).
 num skillXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
-  var percent = modifiers.skillXP(skillId: skill.id);
+  var percent = modifiers.skillXP(skillId: skill.leveledSkill.id);
   if (!skill.isCombatSkill) percent += modifiers.nonCombatSkillXP;
   if (skill == Skill.altMagic) percent += modifiers.altMagicSkillXP;
   return percent;
@@ -38,11 +40,14 @@ double modifiedSkillXp(
 ) => baseXp * (1 + skillXpModifierPercent(modifiers, skill) / 100);
 
 /// The percentage abyssal XP modifier for [skill]: `abyssalSkillXP` scoped
-/// to it, plus `abyssalCombatSkillXP` for combat skills (Melvor:
-/// `Skill.getAbyssalXPModifier`).
+/// to it, plus `abyssalCombatSkillXP` for combat skills, Magic's spells
+/// included (Melvor: `Skill.getAbyssalXPModifier`; `AltMagic.isCombat` is
+/// true).
 num abyssalXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
-  var percent = modifiers.abyssalSkillXP(skillId: skill.id);
-  if (skill.isCombatSkill) percent += modifiers.abyssalCombatSkillXP;
+  var percent = modifiers.abyssalSkillXP(skillId: skill.leveledSkill.id);
+  if (skill.leveledSkill.isCombatSkill) {
+    percent += modifiers.abyssalCombatSkillXP;
+  }
   return percent;
 }
 
@@ -427,7 +432,7 @@ class StateUpdateBuilder {
     final old = _state.skillState(skill);
     final updated = _state.skillStateAddingXp(skill, amount);
     if (updated == null) return;
-    _skillStates[skill] = updated;
+    _skillStates[skill.leveledSkill] = updated;
     // Record what was actually earned: locked or capped skills earn less.
     // XP is fractional; the change log and task progress count whole XP, as
     // the floors' difference so the fractions carry into the next grant.
@@ -561,7 +566,10 @@ class StateUpdateBuilder {
   }
 
   void _forgetUnlockedActions(Skill skill) {
-    _unlockedActionsCache.removeWhere((key, _) => key.$1 == skill);
+    // Alt. Magic's spells unlock with Magic's level.
+    _unlockedActionsCache.removeWhere(
+      (key, _) => key.$1.leveledSkill == skill.leveledSkill,
+    );
   }
 
   /// Unlocks the locked corruptions among [effects], those of a monster
@@ -584,7 +592,7 @@ class StateUpdateBuilder {
     final old = _state.skillState(skill);
     final updated = _state.skillStateAddingAbyssalXp(skill, amount);
     if (updated == null) return;
-    _skillStates[skill] = updated;
+    _skillStates[skill.leveledSkill] = updated;
     if (updated.abyssalLevel == old.abyssalLevel) return;
     // A new abyssal level may unlock abyssal actions.
     _forgetUnlockedActions(skill);
@@ -603,7 +611,7 @@ class StateUpdateBuilder {
     num amount, {
     Realm realm = Realm.melvor,
   }) {
-    _skillStates[skill] = _state.skillStateAddingMasteryPoolXp(
+    _skillStates[skill.leveledSkill] = _state.skillStateAddingMasteryPoolXp(
       skill,
       amount,
       realm: realm,
@@ -611,11 +619,15 @@ class StateUpdateBuilder {
     // Skill Mastery XP is not tracked in the changes object.
   }
 
-  /// Grants one completion of [action] (or [times] completions): skill XP,
-  /// abyssal XP, the action's mastery XP and its realm's mastery pool XP.
+  /// Grants one completion of [action] (or [times] completions): skill XP
+  /// and abyssal XP to the skill it levels ([Skill.leveledSkill]: a spell
+  /// trains Magic), the action's mastery XP and its realm's mastery pool
+  /// XP. Skills without mastery (Alt. Magic) earn none.
   void addActionXp(Masterable action, XpPerAction perAction, {int times = 1}) {
-    addSkillXp(action.skill, perAction.xp * times);
-    addSkillAbyssalXp(action.skill, perAction.abyssalXp * times);
+    final leveled = action.skill.leveledSkill;
+    addSkillXp(leveled, perAction.xp * times);
+    addSkillAbyssalXp(leveled, perAction.abyssalXp * times);
+    if (!action.skill.hasMastery) return;
     addActionMasteryXp(action.id, perAction.masteryXp * times);
     addSkillMasteryXp(
       action.skill,

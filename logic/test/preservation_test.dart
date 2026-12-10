@@ -253,7 +253,7 @@ void main() {
         testRegistries,
         inventory: Inventory.fromItems(testRegistries.items, runeStacks),
         skillStates: const {
-          Skill.altMagic: SkillState(xp: 1000000, masteryPoolXp: 0),
+          Skill.magic: SkillState(xp: 1000000, masteryPoolXp: 0),
         },
       );
 

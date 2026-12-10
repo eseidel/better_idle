@@ -1726,7 +1726,7 @@ void _rollSkillPets(
   Random random,
 ) {
   // Alt magic is part of Magic as far as pets are concerned.
-  final skill = action.skill == Skill.altMagic ? Skill.magic : action.skill;
+  final skill = action.skill.leveledSkill;
   if (builder.state.lockedSkillPets(skill).isEmpty) return;
   builder.rollSkillPets(
     skill,
@@ -1787,7 +1787,7 @@ void _rollAncientRelic(
   final state = builder.state;
   if (!state.findsAncientRelics) return;
   // Alt. Magic trains Magic, which holds the relics.
-  final skill = action.skill == Skill.altMagic ? Skill.magic : action.skill;
+  final skill = action.skill.leveledSkill;
   builder.rollAncientRelic(
     skill,
     action.placement.realm,

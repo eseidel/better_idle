@@ -258,7 +258,7 @@ class SummoningRegistry {
   /// Alt Magic uses the Magic skill's familiars, since Melvor treats alt magic
   /// as part of the Magic skill for mark discovery.
   List<SummoningAction> familiarsForSkill(Skill skill) {
-    final id = skill == Skill.altMagic ? Skill.magic.id : skill.id;
+    final id = skill.leveledSkill.id;
     return _familiarsByMarkSkill[id] ?? const [];
   }
 
