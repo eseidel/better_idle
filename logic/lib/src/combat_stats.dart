@@ -214,6 +214,55 @@ const _stormsnap = MelvorId('melvorF:Stormsnap');
 int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
     (defenceLevel * 0.3 + magicLevel * 0.7).floor();
 
+/// Melvor's `applyModifier`: [base] scaled by [percent], floored.
+int _applyModifier(num base, num percent) =>
+    percent == 0 ? base.floor() : (base * (1 + percent / 100)).floor();
+
+/// The player's melee strength bonus (Player.computeMeleeMaxHit): gear and
+/// `flatMeleeStrengthBonus`, a skill's level for each skill
+/// `flatMeleeStrengthBonusBasedOnSkillLevel` names (the data names
+/// Hitpoints and Magic), and the per-attack-interval bonus; scaled by
+/// `meleeStrengthBonusWith2HWeapon` with a two-handed weapon and, in a
+/// fight, `meleeStrengthBonusPer10EnemyResistance` per 10 points of the
+/// enemy's resistance. [enemyEquipment] is null out of a fight; the
+/// enemy's resistance is its gear's, before its passives and effects.
+int _meleeStrengthBonus(
+  ModifierAccessors bonuses, {
+  required MonsterLevels levels,
+  required int intervalSteps,
+  required bool isTwoHanded,
+  required EquipmentStats? enemyEquipment,
+}) {
+  num bonus =
+      bonuses.flatMeleeStrengthBonus +
+      bonuses.flatMeleeStrengthBonusPerAttackInterval * intervalSteps;
+  for (final (skill, level) in [
+    (Skill.hitpoints, levels.hitpoints),
+    (Skill.attack, levels.attack),
+    (Skill.strength, levels.strength),
+    (Skill.defence, levels.defense),
+    (Skill.ranged, levels.ranged),
+    (Skill.magic, levels.magic),
+  ]) {
+    if (bonuses.flatMeleeStrengthBonusBasedOnSkillLevel(skillId: skill.id) >
+        0) {
+      bonus += level;
+    }
+  }
+  num percent = isTwoHanded ? bonuses.meleeStrengthBonusWith2HWeapon : 0;
+  if (enemyEquipment != null) {
+    for (final type in DamageType.values) {
+      percent +=
+          bonuses.damageTypeModifier(
+            'meleeStrengthBonusPer10EnemyResistance',
+            type,
+          ) *
+          (enemyEquipment.resistance(type) ~/ 10);
+    }
+  }
+  return _applyModifier(bonus, percent);
+}
+
 /// The player's max hit percent modifiers beyond `maxHit`, the attack
 /// type's and the combat triangle's (Player.getMaxHitModifier and
 /// Character.getMaxHitModifier).
@@ -331,6 +380,7 @@ class PlayerCombatStats extends Stats {
         magic: level(Skill.magic),
       ),
       abyssalLevels: state.playerAbyssalCombatLevels,
+      defenceAbyssalLevel: state.skillState(Skill.defence).abyssalLevel,
       // Player.computeMagicMaxHit adds abyssal Magic for Abyssal damage
       // only, though Eternal adds it to accuracy and evasion.
       spellAddsAbyssalMagic: state.playerDamageType != DamageType.eternal,
@@ -401,11 +451,14 @@ class PlayerCombatStats extends Stats {
   /// [abyssalLevels], when the player deals Abyssal or Eternal damage, add
   /// to [levels] after hidden levels (`Player.computeAbyssalLevels`); spell
   /// max hits count abyssal Magic only with [spellAddsAbyssalMagic].
+  /// [defenceAbyssalLevel] is the abyssal Defence level whatever the damage
+  /// type, which the per-abyssal-level defence bonuses read.
   factory PlayerCombatStats.compute({
     required MonsterLevels levels,
     required AttackStyle attackStyle,
     required ModifierAccessors bonuses,
     MonsterLevels? abyssalLevels,
+    int defenceAbyssalLevel = 0,
     bool spellAddsAbyssalMagic = true,
     AttackSpell? attackSpell,
     bool spellAllowsDamageModifiers = true,
@@ -533,9 +586,13 @@ class PlayerCombatStats extends Stats {
       case CombatType.melee:
         baseMaxHit = _computeBaseMaxHit(
           effectiveLevel: strengthLevel,
-          bonus:
-              bonuses.flatMeleeStrengthBonus +
-              bonuses.flatMeleeStrengthBonusPerAttackInterval * intervalSteps,
+          bonus: _meleeStrengthBonus(
+            bonuses,
+            levels: levels,
+            intervalSteps: intervalSteps,
+            isTwoHanded: isTwoHanded,
+            enemyEquipment: enemyAttackType == null ? null : enemyEquipment,
+          ),
         );
         maxHitPercent =
             bonuses.maxHit +
@@ -543,11 +600,20 @@ class PlayerCombatStats extends Stats {
             againstStyle(bonuses.meleeMaxHitAgainstRanged, CombatType.ranged);
         flatMaxHit = bonuses.flatMaxHit;
       case CombatType.ranged:
+        // Player.computeRangedMaxHit: rangedStrengthBonusPer8Ranged counts
+        // Ranged levels without the abyssal ones.
+        final strengthPercent =
+            bonuses.rangedStrengthBonusPer8Ranged *
+                (effective(Skill.ranged, levels.ranged) ~/ 8) +
+            (isTwoHanded ? bonuses.rangedStrengthBonusWith2HWeapon : 0);
         baseMaxHit = _computeBaseMaxHit(
           effectiveLevel: rangedLevel,
-          bonus:
-              bonuses.flatRangedStrengthBonus +
-              bonuses.flatRangedStrengthBonusPerAttackInterval * intervalSteps,
+          bonus: _applyModifier(
+            bonuses.flatRangedStrengthBonus +
+                bonuses.flatRangedStrengthBonusPerAttackInterval *
+                    intervalSteps,
+            strengthPercent,
+          ),
         );
         maxHitPercent =
             bonuses.maxHit +
@@ -751,7 +817,8 @@ class PlayerCombatStats extends Stats {
       effectiveLevel: effectiveDefence,
       bonus:
           bonuses.flatMeleeDefenceBonus +
-          bonuses.flatMeleeDefenceBonusBasedOnResistance * resistancePoints,
+          bonuses.flatMeleeDefenceBonusBasedOnResistance * resistancePoints +
+          bonuses.flatMeleeDefenceBonusPerAbyssalLevel * defenceAbyssalLevel,
       modifier: evasion + bonuses.meleeEvasion,
     );
 
@@ -759,7 +826,8 @@ class PlayerCombatStats extends Stats {
       effectiveLevel: effectiveDefence,
       bonus:
           bonuses.flatRangedDefenceBonus +
-          bonuses.flatRangedDefenceBonusBasedOnResistance * resistancePoints,
+          bonuses.flatRangedDefenceBonusBasedOnResistance * resistancePoints +
+          bonuses.flatRangedDefenceBonusPerAbyssalLevel * defenceAbyssalLevel,
       modifier: evasion + bonuses.rangedEvasion,
     );
 
@@ -770,7 +838,9 @@ class PlayerCombatStats extends Stats {
     );
     final magicEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: effectiveMagicDefence,
-      bonus: bonuses.flatMagicDefenceBonus,
+      bonus:
+          bonuses.flatMagicDefenceBonus +
+          bonuses.flatMagicDefenceBonusPerAbyssalLevel * defenceAbyssalLevel,
       modifier: evasion + bonuses.magicEvasion,
     );
 
