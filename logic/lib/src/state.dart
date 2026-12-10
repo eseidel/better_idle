@@ -1868,6 +1868,7 @@ class GlobalState {
     if (action is SkillAction) {
       final locked = unmetLevelRequirement(action);
       if (locked != null) return locked;
+      if (unmetDamageType(action) case final reason?) return reason;
 
       final inputs = effectiveInputs(action);
 
@@ -2638,7 +2639,12 @@ class GlobalState {
     required int Function(SkillAction) skillDuration,
   }) {
     _checkCanStartAction(action.skill);
-    if (action is SkillAction) _requireLevelRequirements(action);
+    if (action is SkillAction) {
+      _requireLevelRequirements(action);
+      if (unmetDamageType(action) case final reason?) {
+        throw ActionLockedException('Cannot start ${action.name}: $reason');
+      }
+    }
     if (action is CombatAction) {
       // A monster is fought in its area (Melvor: `CombatManager.selectMonster`
       // with `Game.getMonsterArea`), so that area's requirements apply.
@@ -3525,6 +3531,19 @@ class GlobalState {
   /// is closed. Every way of starting an action checks this
   /// ([cannotStartReason], [startAction]), so a caller that skips the
   /// screens cannot start a locked action.
+  /// Why the player's damage type keeps them from [action], or null when
+  /// it doesn't: Into the Abyss's NPCs can only be robbed with the
+  /// damage types they allow (Melvor: `Thieving.startThieving`).
+  String? unmetDamageType(SkillAction action) {
+    if (action is! ThievingAction) return null;
+    if (action.allowsDamageType(playerDamageType)) return null;
+    final names = [
+      for (final type in action.allowedDamageTypes)
+        registries.damageTypes[type].name,
+    ];
+    return 'Needs ${names.join(' or ')}';
+  }
+
   String? unmetLevelRequirement(Masterable action) {
     final state = skillState(action.skill);
     if (state.skillLevel < action.unlockLevel) {

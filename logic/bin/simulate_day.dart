@@ -120,6 +120,7 @@ void printTimeAway(TimeAway timeAway) {
       ActionStopReason.outOfRunes => 'Ran out of runes',
       ActionStopReason.stunned => 'Stunned while thieving',
       ActionStopReason.sequenceComplete => 'Dungeon complete',
+      ActionStopReason.wrongDamageType => 'Wrong damage type for the NPC',
     };
     final stoppedAfter = timeAway.stoppedAfter;
     final whenText = stoppedAfter != null

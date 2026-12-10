@@ -4,6 +4,7 @@
 library;
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/core/solver_profile.dart';
 import 'package:logic/src/state.dart';
@@ -250,7 +251,8 @@ class RateCache {
             final item = registries.items.byId(output.key);
             expectedGoldPerAction += item.sellsFor * output.value;
           }
-          final expectedThievingGold = successChance * (1 + action.maxGold) / 2;
+          final expectedThievingGold =
+              successChance * (1 + action.maxCurrency(Currency.gp)) / 2;
           expectedGoldPerAction += expectedThievingGold;
           goldRate = expectedGoldPerAction / effectiveTicks;
 

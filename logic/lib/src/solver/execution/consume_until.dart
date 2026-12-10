@@ -307,6 +307,9 @@ ReplanBoundary boundaryFromStopReason(
     ActionStopReason.outOfRunes => const NoProgressPossible(
       reason: 'Out of runes',
     ),
+    ActionStopReason.wrongDamageType => const NoProgressPossible(
+      reason: 'Wrong damage type',
+    ),
     ActionStopReason.stunned ||
     ActionStopReason.sequenceComplete => const WaitConditionSatisfied(),
   };

@@ -1226,7 +1226,7 @@ ItemStack _rollEnchantedUrn(
 }
 
 /// Completes a thieving action with success/fail mechanics.
-/// On success: grants XP, 1-maxGold GP, and rolls for drops.
+/// On success: grants XP, each of the NPC's currencies, and rolls for drops.
 /// On failure: deals 1-maxHit damage and stuns the player.
 /// Returns true if the player is still alive (action can continue).
 bool completeThievingAction(
@@ -1250,8 +1250,6 @@ bool completeThievingAction(
     final perAction = _xpPerActionCached(builder, action, modifierProvider);
     builder.addActionXp(action, perAction);
 
-    // Gold: rolled between the minThievingCurrencyGain floor and the NPC's
-    // maximum, then raised by flatThievingCurrencyGain and currencyGain.
     // The Leprechaun synergies change the gold and items (see
     // PickpocketRewards).
     final pickpocket = PickpocketRewards.roll(modifierProvider, action, random);
@@ -1268,25 +1266,33 @@ bool completeThievingAction(
         );
       }
     }
-    if (pickpocket.givesGold) {
-      const currency = Currency.gp;
-      final baseGold = action.rollGold(
-        random,
-        minPercent: modifierProvider.minThievingCurrencyGain(
-          currency: currency,
-        ),
-      );
-      final adjustedGold =
+    // Each currency: rolled between its minThievingCurrencyGain floor and
+    // the NPC's maximum, then raised by flatThievingCurrencyGain and
+    // currencyGain (Melvor: `Thieving.actionRewards` over currencyDrops).
+    // TODO(eseidel): The Abyssal Leprechaun + Devil synergy changes Abyssal
+    // Pieces the same way.
+    for (final drop in action.currencyDrops) {
+      final currency = drop.currency;
+      final isGold = currency == Currency.gp;
+      if (isGold && !pickpocket.givesGold) continue;
+      final amount =
           thievingCurrencyReward(
             modifierProvider,
             action,
-            baseGold,
+            ThievingAction.rollCurrency(
+              drop,
+              random,
+              minPercent: modifierProvider.minThievingCurrencyGain(
+                currency: currency,
+              ),
+            ),
             currency: currency,
           ) *
-          pickpocket.goldMultiplier;
-      builder
-        ..addCurrency(Currency.gp, adjustedGold)
-        ..stats.addSkill(action.skill, SkillStat.gpEarned, adjustedGold);
+          (isGold ? pickpocket.goldMultiplier : 1);
+      builder.addCurrency(currency, amount);
+      if (isGold) {
+        builder.stats.addSkill(action.skill, SkillStat.gpEarned, amount);
+      }
     }
 
     // Roll drops with doubling applied
@@ -1748,6 +1754,12 @@ ForegroundResult _completeThievingForeground(
   ThievingAction action,
   Random random,
 ) {
+  // A weapon swap mid-action can leave the NPC out of reach (Melvor:
+  // `Thieving.preAction` stops on the wrong damage type).
+  if (!action.allowsDamageType(builder.state.playerDamageType)) {
+    builder.stopAction(ActionStopReason.wrongDamageType);
+    return ForegroundResult.stopped;
+  }
   final playerAlive = completeThievingAction(builder, action, random);
   if (!playerAlive) {
     builder.stopAction(ActionStopReason.playerDied);

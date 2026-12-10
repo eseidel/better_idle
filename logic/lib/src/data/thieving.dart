@@ -2,7 +2,10 @@ import 'dart:math';
 
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
 
@@ -47,6 +50,7 @@ class ThievingArea {
     required this.name,
     required this.npcIds,
     this.uniqueDrops = const [],
+    this.realm = Realm.melvor,
   });
 
   factory ThievingArea.fromJson(
@@ -84,11 +88,16 @@ class ThievingArea {
       name: json['name'] as String,
       npcIds: npcIds,
       uniqueDrops: uniqueDrops,
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
     );
   }
 
   final MelvorId id;
   final String name;
+
+  /// The realm whose NPCs this area holds; the page lists the selected
+  /// realm's areas.
+  final Realm realm;
   final List<MelvorId> npcIds;
 
   /// Drops that apply to all NPCs in this area.
@@ -102,7 +111,7 @@ class ThievingGeneralRare {
   const ThievingGeneralRare({
     required this.drop,
     this.npcIds,
-    this.inMelvorRealm = true,
+    this.realms = const {},
   });
 
   factory ThievingGeneralRare.fromJson(
@@ -114,7 +123,6 @@ class ThievingGeneralRare {
       defaultNamespace: namespace,
     );
     final npcs = json['npcs'] as List<dynamic>?;
-    final realms = json['realms'] as List<dynamic>?;
     return ThievingGeneralRare(
       // Chance is a percentage.
       drop: Drop(
@@ -122,7 +130,10 @@ class ThievingGeneralRare {
         rate: (json['chance'] as num).toDouble() / 100,
       ),
       npcIds: npcs?.map(id).toSet(),
-      inMelvorRealm: realms == null || realms.contains('melvorD:Melvor'),
+      realms: {
+        for (final realm in json['realms'] as List<dynamic>? ?? const [])
+          Realm.fromJsonField(realm, namespace: namespace),
+      },
     );
   }
 
@@ -131,13 +142,15 @@ class ThievingGeneralRare {
   /// The only NPCs that drop it, or null for every NPC.
   final Set<MelvorId>? npcIds;
 
-  /// Whether it drops in the Melvor realm. Into the Abyss's general rares
-  /// drop only from abyssal NPCs, which are not loaded.
-  final bool inMelvorRealm;
+  /// The realms whose NPCs drop it, or empty for every realm. Into the
+  /// Abyss's general rares drop only from abyssal NPCs.
+  final Set<Realm> realms;
 
-  /// Whether pickpocketing [npcId] can give this rare.
-  bool appliesTo(MelvorId npcId) =>
-      inMelvorRealm && (npcIds?.contains(npcId) ?? true);
+  /// Whether pickpocketing [npcId], in [realm], can give this rare
+  /// (Melvor: `isCorrectRealmForGeneralRareDrop` and `npcs`).
+  bool appliesTo(MelvorId npcId, Realm realm) =>
+      (realms.isEmpty || realms.contains(realm)) &&
+      (npcIds?.contains(npcId) ?? true);
 }
 
 // TODO(eseidel): roll this into defaultRewards?
@@ -161,8 +174,10 @@ List<Droppable> _thievingRewards(
 }
 
 /// Thieving action with success/fail mechanics.
-/// On success: grants 1-maxGold GP and rolls for drops.
-/// On failure: deals 1-maxHit damage and stuns the player.
+/// On success: grants each of its [ThievingAction.currencyDrops] and rolls
+/// for drops. On failure: deals 1-maxHit damage and stuns the player.
+/// Into the Abyss's NPCs can only be robbed with the damage types
+/// they allow.
 @immutable
 class ThievingAction extends SkillAction {
   const ThievingAction({
@@ -172,8 +187,10 @@ class ThievingAction extends SkillAction {
     required super.xp,
     required this.perception,
     required this.maxHit,
-    required this.maxGold,
+    required this.currencyDrops,
     required this.area,
+    this.allowedDamageTypes = const {},
+    super.placement,
     super.recipe,
     this.dropTable,
     this.uniqueDrop,
@@ -191,18 +208,6 @@ class ThievingAction extends SkillAction {
     required ThievingArea area,
     List<Drop> generalRareDrops = const [],
   }) {
-    // Parse currency drops to get max gold.
-    final currencyDrops = json['currencyDrops'] as List<dynamic>? ?? [];
-    var maxGold = 0;
-    for (final drop in currencyDrops) {
-      final dropMap = drop as Map<String, dynamic>;
-      final currencyId = dropMap['id'] as String;
-      if (currencyId == 'melvorD:GP') {
-        maxGold = dropMap['quantity'] as int;
-        break;
-      }
-    }
-
     // Parse loot table using DropTableEntry.
     final lootTableJson = json['lootTable'] as List<dynamic>? ?? [];
     Droppable? dropTable;
@@ -256,7 +261,14 @@ class ThievingAction extends SkillAction {
       xp: json['baseExperience'] as int,
       perception: perception,
       maxHit: maxHit,
-      maxGold: maxGold,
+      currencyDrops: parseCurrencyStacks(
+        json['currencyDrops'] as List<dynamic>?,
+      ),
+      allowedDamageTypes: {
+        for (final id in json['allowedDamageTypeIDs'] as List<dynamic>? ?? [])
+          DamageType.fromJsonField(id, namespace: namespace),
+      },
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
       area: area,
       dropTable: dropTable,
       uniqueDrop: uniqueDrop,
@@ -271,8 +283,26 @@ class ThievingAction extends SkillAction {
   /// Maximum damage dealt on failure (1-maxHit).
   final int maxHit;
 
-  /// Maximum gold granted on success (1-maxGold).
-  final int maxGold;
+  /// The most of each currency a success grants; each rolls from its
+  /// floor up to this (`ThievingNPC.currencyDrops`).
+  final List<CurrencyStack> currencyDrops;
+
+  /// The damage types the player must deal to pickpocket this NPC, or
+  /// empty for any (Melvor: `ThievingNPC.allowedDamageTypes`).
+  final Set<DamageType> allowedDamageTypes;
+
+  /// Whether a player dealing [type] damage can pickpocket this NPC
+  /// (Melvor: `ThievingNPC.canUseWithDamageType`).
+  bool allowsDamageType(DamageType type) =>
+      allowedDamageTypes.isEmpty || allowedDamageTypes.contains(type);
+
+  /// The most of [currency] a success grants, 0 if it grants none.
+  int maxCurrency(Currency currency) {
+    for (final drop in currencyDrops) {
+      if (drop.currency == currency) return drop.amount;
+    }
+    return 0;
+  }
 
   /// The area this NPC belongs to.
   final ThievingArea area;
@@ -296,14 +326,21 @@ class ThievingAction extends SkillAction {
     return 1 + random.nextInt(maxHit);
   }
 
-  /// Rolls gold granted on success, between the floor and maxGold inclusive.
+  /// Rolls how much of [drop]'s currency a success grants, between the
+  /// floor and [CurrencyStack.amount] inclusive.
   ///
-  /// [minPercent] is the `minThievingCurrencyGain` modifier: the floor is that
-  /// percentage of maxGold, and at least 1 (Melvor: `getMinCurrencyRoll`).
-  int rollGold(Random random, {int minPercent = 0}) {
-    final floor = max(1, maxGold * minPercent ~/ 100);
-    if (maxGold <= floor) return floor;
-    return floor + random.nextInt(maxGold - floor + 1);
+  /// [minPercent] is the `minThievingCurrencyGain` modifier for that
+  /// currency: the floor is that percentage of the maximum, and at least 1
+  /// (Melvor: `getMinCurrencyRoll`).
+  static int rollCurrency(
+    CurrencyStack drop,
+    Random random, {
+    int minPercent = 0,
+  }) {
+    final most = drop.amount;
+    final floor = max(1, most * minPercent ~/ 100);
+    if (most <= floor) return floor;
+    return floor + random.nextInt(most - floor + 1);
   }
 
   /// Rolls whether a pickpocket with [stealth] succeeds against this NPC.

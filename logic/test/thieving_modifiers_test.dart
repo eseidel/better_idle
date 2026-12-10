@@ -64,18 +64,27 @@ void main() {
   }
 
   // Melvor (thieving2.js, getMinCurrencyRoll): the gold roll is at least
-  // max(1, floor(maxGold * minThievingCurrencyGain / 100)).
+  // max(1, floor(max * minThievingCurrencyGain / 100)).
   group('minThievingCurrencyGain', () {
     test('raises the floor of the gold roll', () {
-      expect(man.rollGold(_FixedRandom(0)), 1);
-      expect(man.rollGold(_FixedRandom(0), minPercent: 50), 50);
-      expect(man.rollGold(_FixedRandom(0), minPercent: 100), man.maxGold);
+      final gp = man.currencyDrops.single;
+      int roll({int minPercent = 0}) => ThievingAction.rollCurrency(
+        gp,
+        _FixedRandom(0),
+        minPercent: minPercent,
+      );
+      expect(roll(), 1);
+      expect(roll(minPercent: 50), 50);
+      expect(roll(minPercent: 100), gp.amount);
     });
 
     test('a successful pickpocket pays at least the floor', () {
       final state = stateWith({'minThievingCurrencyGain': 100});
       final builder = pickpocket(man, state, 0);
-      expect(builder.state.gp, greaterThanOrEqualTo(man.maxGold));
+      expect(
+        builder.state.gp,
+        greaterThanOrEqualTo(man.maxCurrency(Currency.gp)),
+      );
     });
   });
 

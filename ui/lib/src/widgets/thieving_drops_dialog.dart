@@ -33,11 +33,20 @@ class ThievingDropsDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             LabeledSection(
-              label: 'GP',
-              child: DropRow(
-                prefix: '1 - ${action.maxGold}',
-                icon: CachedImage(assetPath: Currency.gp.assetPath, size: 20),
-                name: Currency.gp.abbreviation,
+              label: 'Currency',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final drop in action.currencyDrops)
+                    DropRow(
+                      prefix: '1 - ${drop.amount}',
+                      icon: CachedImage(
+                        assetPath: drop.currency.assetPath,
+                        size: 20,
+                      ),
+                      name: drop.currency.abbreviation,
+                    ),
+                ],
               ),
             ),
             const SizedBox(height: 16),
