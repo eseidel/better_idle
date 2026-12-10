@@ -1107,9 +1107,9 @@ void main() {
       );
 
       var initialState = GlobalState.empty(registries);
-      initialState = initialState.copyWith(
-        township: initialState.township.selectWorship(deity1),
-      );
+      initialState = initialState
+          .copyWith(township: initialState.township.selectWorship(deity1))
+          .addCurrency(Currency.gp, GlobalState.worshipChangeCost);
       final store = Store<GlobalState>(initialState: initialState);
 
       expect(store.state.township.worshipId, deity1);
@@ -1117,6 +1117,7 @@ void main() {
       store.dispatch(SelectTownshipDeityAction(deityId: deity2));
 
       expect(store.state.township.worshipId, deity2);
+      expect(store.state.gp, 0);
     });
 
     test('changing deity tears down the worship buildings', () {
@@ -1155,14 +1156,18 @@ void main() {
       );
 
       var initialState = GlobalState.empty(registries);
-      initialState = initialState.copyWith(
-        township: initialState.township
-            .selectWorship(deity1)
-            .withBiomeState(
-              grasslands,
-              BiomeState(buildings: {statueId: const BuildingState(count: 25)}),
-            ),
-      );
+      initialState = initialState
+          .copyWith(
+            township: initialState.township
+                .selectWorship(deity1)
+                .withBiomeState(
+                  grasslands,
+                  BiomeState(
+                    buildings: {statueId: const BuildingState(count: 25)},
+                  ),
+                ),
+          )
+          .addCurrency(Currency.gp, GlobalState.worshipChangeCost);
       final store = Store<GlobalState>(initialState: initialState);
 
       expect(store.state.township.worship, 500);

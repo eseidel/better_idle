@@ -684,6 +684,16 @@ class TownshipViewModel {
 
   bool get hasSelectedDeity => township.worshipId != null;
 
+  /// The worshipped deity's name, or null before one is chosen.
+  String? get deityName {
+    final id = township.worshipId;
+    return id == null ? null : township.registry.deityById(id)?.name;
+  }
+
+  /// Why the town can't worship [deityId] now, or null if it can.
+  String? cannotSelectWorshipReason(MelvorId deityId) =>
+      _state.cannotSelectWorshipReason(deityId);
+
   String? get seasonMedia => township.season?.media;
 
   /// Happiness and education the player's modifiers add, the season's
@@ -891,6 +901,55 @@ class _DeityCard extends StatelessWidget {
   }
 }
 
+/// Lists the other deities; one tap changes to one the town can afford.
+/// The cost and what a change tears down are stated up front, so there is
+/// no second confirmation.
+class _ChangeDeityDialog extends StatelessWidget {
+  const _ChangeDeityDialog({required this.viewModel});
+
+  final TownshipViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    final township = viewModel.township;
+    final theme = Theme.of(context);
+    final others = township.registry.visibleDeities
+        .where((deity) => deity.id != township.worshipId)
+        .toList();
+    return SimpleDialog(
+      title: const Text('Change deity'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+          child: Text(
+            'Costs ${approximateCreditString(GlobalState.worshipChangeCost)} '
+            'GP. Changing tears down your Statues and Chapels and drops '
+            'every other building to 50% efficiency.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        for (final deity in others)
+          Builder(
+            builder: (context) {
+              final reason = viewModel.cannotSelectWorshipReason(deity.id);
+              return ListTile(
+                title: Text(deity.name),
+                subtitle: reason == null ? null : Text(reason),
+                enabled: reason == null,
+                onTap: () {
+                  context.dispatch(
+                    SelectTownshipDeityAction(deityId: deity.id),
+                  );
+                  Navigator.of(context).pop();
+                },
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
+
 class _TownshipStatsCard extends StatelessWidget {
   const _TownshipStatsCard({required this.viewModel});
 
@@ -903,6 +962,7 @@ class _TownshipStatsCard extends StatelessWidget {
     final modifiers = viewModel.townshipModifiers;
     final happinessIndicator = _formatModifier(modifiers.flatHappiness);
     final educationIndicator = _formatModifier(modifiers.flatEducation);
+    final deityName = viewModel.deityName;
 
     return Card(
       margin: const EdgeInsets.all(8),
@@ -956,9 +1016,24 @@ class _TownshipStatsCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 4),
-            _StatItem(
-              stat: TownshipStat.worship,
-              value: '${stats.worship} / 2000',
+            Row(
+              children: [
+                Expanded(
+                  child: _StatItem(
+                    stat: TownshipStat.worship,
+                    value:
+                        '${stats.worship} / 2000'
+                        '${deityName == null ? '' : ' ($deityName)'}',
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _ChangeDeityDialog(viewModel: viewModel),
+                  ),
+                  child: const Text('Change deity'),
+                ),
+              ],
             ),
             const SizedBox(height: 4),
             Row(

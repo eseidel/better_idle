@@ -41,6 +41,7 @@ import 'package:logic/src/json.dart';
 import 'package:logic/src/passive_cooking.dart';
 import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
+import 'package:logic/src/strings.dart' show approximateCreditString;
 import 'package:logic/src/summoning_state.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_state.dart';
@@ -4148,18 +4149,43 @@ class GlobalState {
   // Township Worship Methods
   // ---------------------------------------------------------------------------
 
-  /// Selects a deity for worship.
-  /// Resets worship points if changing to a different deity.
-  GlobalState selectWorship(MelvorId deityId) {
+  /// GP it costs to change from one deity to another; the first choice is
+  /// free (Melvor: `Township.WORSHIP_CHANGE_COST`).
+  static const int worshipChangeCost = 50000000;
+
+  /// Whether worshipping [deityId] would change from another deity.
+  bool isWorshipChange(MelvorId deityId) {
     final current = township.worshipId;
-    if (current != null &&
-        current != deityId &&
-        (township.season?.disableWorshipChange ?? false)) {
-      throw StateError(
-        'The deity cannot change during ${township.season!.name}',
-      );
+    return current != null && current != deityId;
+  }
+
+  /// Why the town can't worship [deityId] now, or null if it can: a change
+  /// of deity is refused during a season that disables it (Nightfall, Solar
+  /// Eclipse) and costs [worshipChangeCost] GP (Melvor:
+  /// `confirmChangeOfWorship`, `canAffordWorshipChange`).
+  String? cannotSelectWorshipReason(MelvorId deityId) {
+    if (!isWorshipChange(deityId)) return null;
+    final season = township.season;
+    if (season != null && season.disableWorshipChange) {
+      return 'The deity cannot change during ${season.name}';
     }
-    return copyWith(township: township.selectWorship(deityId));
+    if (gp < worshipChangeCost) {
+      return 'Need ${approximateCreditString(worshipChangeCost)} GP to '
+          'change deity';
+    }
+    return null;
+  }
+
+  /// Selects a deity for worship, charging [worshipChangeCost] GP when it
+  /// replaces another. Throws [StateError] with
+  /// [cannotSelectWorshipReason] if the town can't.
+  GlobalState selectWorship(MelvorId deityId) {
+    final reason = cannotSelectWorshipReason(deityId);
+    if (reason != null) throw StateError(reason);
+    final paid = isWorshipChange(deityId)
+        ? addCurrency(Currency.gp, -worshipChangeCost)
+        : this;
+    return paid.copyWith(township: township.selectWorship(deityId));
   }
 
   /// Clears worship selection.
