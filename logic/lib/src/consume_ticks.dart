@@ -2005,17 +2005,22 @@ int _adjustedCombatCurrency(
   var effects = currentCombat.effects;
   final effectTicks = effects.ticksUntilNextTimer;
   final attackTicks = min(playerTicks, monsterTicks);
-  final nextEventTicks = effectTicks == null
-      ? attackTicks
-      : min(attackTicks, effectTicks);
+  final summonTicks = _familiarTicks(builder.state, currentCombat);
+  var nextEventTicks = attackTicks;
+  if (effectTicks != null) nextEventTicks = min(nextEventTicks, effectTicks);
+  if (summonTicks != null) nextEventTicks = min(nextEventTicks, summonTicks);
 
   if (remainingTicks < nextEventTicks) {
     // Not enough ticks for any event, just update timers
-    currentCombat = currentCombat.copyWith(
-      playerAttackTicksRemaining: playerTicks - remainingTicks,
-      monsterAttackTicksRemaining: monsterTicks - remainingTicks,
-      effects: effects.elapse(remainingTicks),
-    );
+    currentCombat = currentCombat
+        .copyWith(
+          playerAttackTicksRemaining: playerTicks - remainingTicks,
+          monsterAttackTicksRemaining: monsterTicks - remainingTicks,
+          effects: effects.elapse(remainingTicks),
+        )
+        .withSummonAttackTicks(
+          summonTicks == null ? null : summonTicks - remainingTicks,
+        );
     builder.updateCombatState(activeActionId, currentCombat);
     return (ForegroundResult.continued, remainingTicks);
   }
@@ -2045,6 +2050,17 @@ int _adjustedCombatCurrency(
     health = builder.state.health;
   }
 
+  // The familiar attacks on its own timer.
+  var resetSummonTicks = summonTicks == null
+      ? null
+      : summonTicks - nextEventTicks;
+  if (resetSummonTicks != null && resetSummonTicks <= 0 && monsterHp > 0) {
+    final attack = _familiarAttack(builder, action, round, monsterHp, random);
+    monsterHp = attack.monsterHp;
+    resetSummonTicks = attack.nextTicks;
+    health = builder.state.health;
+  }
+
   // Process player attack if ready
   var resetPlayerTicks = newPlayerTicks;
   if (newPlayerTicks <= 0 && monsterHp > 0) {
@@ -2067,13 +2083,6 @@ int _adjustedCombatCurrency(
       builder.stopAction(ActionStopReason.outOfRunes);
       return (ForegroundResult.stopped, ticksConsumed);
     }
-
-    // Consume summoning tablet charges (1 per attack, for relevant familiars)
-    builder.consumeSummonChargesForCombat(
-      action,
-      attackSpeedSeconds: pStats.attackSpeed,
-      random: random,
-    );
 
     // Consume consumable if equipped with PlayerAttack trigger
     final playerCombatType = builder.state.attackStyle.combatType;
@@ -2098,20 +2107,7 @@ int _adjustedCombatCurrency(
         type: builder.state.gameMode.combatTriangle,
       );
 
-      // Calculate hit chance and roll to see if attack hits
-      // Player attacks monster using the player's combat type for evasion
-      final monsterDefenceType = playerCombatType == CombatType.melee
-          ? AttackType.melee
-          : playerCombatType == CombatType.ranged
-          ? AttackType.ranged
-          : AttackType.magic;
-      final hitChance = round.monster.modifier('cantEvade') > 0
-          ? 1.0
-          : CombatCalculator.playerHitChance(
-              pStats,
-              mStats,
-              monsterDefenceType,
-            );
+      final hitChance = _playerHitChance(round, pStats, playerCombatType);
 
       // attackRolls are extra chances for this one attack to hit.
       final hit = CombatCalculator.rollHit(
@@ -2582,14 +2578,112 @@ int _adjustedCombatCurrency(
   }
 
   // Update combat state
-  currentCombat = currentCombat.copyWith(
-    monsterHp: monsterHp,
-    playerAttackTicksRemaining: resetPlayerTicks,
-    monsterAttackTicksRemaining: resetMonsterTicks,
-    effects: round.battle.state,
-  );
+  currentCombat = currentCombat
+      .copyWith(
+        monsterHp: monsterHp,
+        playerAttackTicksRemaining: resetPlayerTicks,
+        monsterAttackTicksRemaining: resetMonsterTicks,
+        effects: round.battle.state,
+      )
+      .withSummonAttackTicks(resetSummonTicks);
   builder.updateCombatState(activeActionId, currentCombat);
   return (ForegroundResult.continued, ticksConsumed);
+}
+
+/// The chance the player's attacks (and familiar's, which use the same
+/// hit chance) land on the monster, by the player's combat type.
+double _playerHitChance(
+  CombatRound round,
+  PlayerCombatStats pStats,
+  CombatType playerCombatType,
+) {
+  if (round.monster.modifier('cantEvade') > 0) return 1;
+  final monsterDefenceType = switch (playerCombatType) {
+    CombatType.melee => AttackType.melee,
+    CombatType.ranged => AttackType.ranged,
+    CombatType.magic => AttackType.magic,
+  };
+  return CombatCalculator.playerHitChance(
+    pStats,
+    round.monster.stats,
+    monsterDefenceType,
+  );
+}
+
+/// Ticks until the familiar attacks, or null when no familiar attacks.
+///
+/// Starts the timer at a full interval when a familiar is equipped and the
+/// timer isn't running (a new monster, or a familiar equipped mid-fight).
+Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
+  if (!state.hasAttackingFamiliar) return null;
+  return combat.summonAttackTicksRemaining ??
+      state.familiarAttackTicks(
+        state.createCombatModifierProvider(
+          conditionContext: ConditionContext.empty,
+        ),
+      );
+}
+
+/// One familiar attack on the monster (Player.summonAttack).
+///
+/// Rolls the player's hit chance; a hit deals 1 to the familiars' max hit,
+/// through the combat triangle and the monster's resistance, capped at the
+/// monster's HP, and heals the player by summoningAttackLifesteal. Hit or
+/// miss, the tablets that attack spend a charge. Returns the monster's HP
+/// and the ticks until the next familiar attack.
+({int monsterHp, Tick nextTicks}) _familiarAttack(
+  StateUpdateBuilder builder,
+  CombatAction action,
+  CombatRound round,
+  int monsterHp,
+  Random random,
+) {
+  final state = builder.state;
+  final context = state.buildCombatConditionContext(
+    enemyAction: action,
+    enemyCurrentHp: monsterHp,
+  );
+  final modifiers = state.createCombatModifierProvider(
+    conditionContext: context,
+  );
+  final pStats = computePlayerStats(state, conditionContext: context);
+  final combatType = state.attackStyle.combatType;
+  final maxHit = state.familiarMaxHit(modifiers);
+  final nextTicks = state.familiarAttackTicks(modifiers);
+
+  var hpLeft = monsterHp;
+  if (maxHit > 0 &&
+      CombatCalculator.rollHit(
+        random,
+        _playerHitChance(round, pStats, combatType),
+      )) {
+    final triangle = CombatTriangle.getModifiers(
+      combatType,
+      action.attackType,
+      type: state.gameMode.combatTriangle,
+    );
+    final rolled = 1 + random.nextInt(maxHit);
+    final damage = min(
+      round.monster.stats.applyDamageReduction(
+        CombatTriangle.applyDamageModifier(rolled, triangle),
+      ),
+      monsterHp,
+    );
+    hpLeft -= damage;
+    builder.stats.addGeneral(GeneralStat.damageDealt, damage);
+    final lifesteal = (modifiers.summoningAttackLifesteal / 100 * damage)
+        .floor();
+    if (lifesteal > 0) {
+      builder.setHealth(builder.state.health.heal(lifesteal));
+    }
+  }
+
+  builder.consumeSummonChargesForFamiliarAttack(
+    action,
+    intervalSeconds: nextTicks * msPerTick / 1000,
+    random: random,
+  );
+  return (monsterHp: hpLeft, nextTicks: nextTicks);
 }
 
 /// Processes one iteration of an AgilityActivity foreground.

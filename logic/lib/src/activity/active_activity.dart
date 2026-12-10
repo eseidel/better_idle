@@ -427,6 +427,7 @@ class CombatProgressState {
     required this.monsterAttackTicksRemaining,
     this.spawnTicksRemaining,
     this.effects = CombatEffectsState.none,
+    this.summonAttackTicksRemaining,
   });
 
   factory CombatProgressState.fromJson(Map<String, dynamic> json) {
@@ -436,6 +437,7 @@ class CombatProgressState {
       monsterAttackTicksRemaining: json['monsterAttackTicksRemaining'] as int,
       spawnTicksRemaining: json['spawnTicksRemaining'] as int?,
       effects: CombatEffectsState.maybeFromJson(json['effects']),
+      summonAttackTicksRemaining: json['summonAttackTicksRemaining'] as int?,
     );
   }
 
@@ -453,6 +455,9 @@ class CombatProgressState {
 
   /// Combat effects active on the player and the monster.
   final CombatEffectsState effects;
+
+  /// Ticks until the player's familiar attacks (null if none attacks).
+  final int? summonAttackTicksRemaining;
 
   /// Returns true if the monster is currently spawning.
   bool get isSpawning => spawnTicksRemaining != null;
@@ -472,6 +477,7 @@ class CombatProgressState {
           monsterAttackTicksRemaining ?? this.monsterAttackTicksRemaining,
       spawnTicksRemaining: spawnTicksRemaining ?? this.spawnTicksRemaining,
       effects: effects ?? this.effects,
+      summonAttackTicksRemaining: summonAttackTicksRemaining,
     );
   }
 
@@ -484,6 +490,7 @@ class CombatProgressState {
       if (spawnTicksRemaining != null)
         'spawnTicksRemaining': spawnTicksRemaining,
       'effects': ?effectsJson,
+      'summonAttackTicksRemaining': ?summonAttackTicksRemaining,
     };
   }
 }
