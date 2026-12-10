@@ -1545,7 +1545,10 @@ class GlobalState {
     }
     if (action is AltMagicAction) {
       // Paid like a combat spell: staves, combination runes, flat costs.
-      inputs = runeCost(action, modifiers);
+      inputs = {...runeCost(action, modifiers)};
+      for (final cost in altMagicItemCosts(action).entries) {
+        inputs[cost.key] = (inputs[cost.key] ?? 0) + cost.value;
+      }
     }
     if (action is SmithingAction) {
       inputs = applySmithingCoalCost(
@@ -1617,6 +1620,108 @@ class GlobalState {
   /// Returns true if all required inputs for the action are available.
   bool canStartAction(Action action) => cannotStartReason(action) == null;
 
+  /// The item [spell] works on (see [ActionState.selectedItemId]), or null
+  /// if the spell needs none or none is picked yet.
+  MelvorId? altMagicSelection(AltMagicAction spell) =>
+      spell.cost.needsSelection ? actionState(spell.id).selectedItemId : null;
+
+  /// The items [spell] consumes per cast besides runes: the picked item or
+  /// the picked bar's ingredients, and its fixed costs (Melvor:
+  /// `AltMagic.getCurrentRecipeCosts`). Empty of the picked part until the
+  /// player picks something.
+  Map<MelvorId, int> altMagicItemCosts(AltMagicAction spell) {
+    final costs = {...spell.fixedItemCosts};
+    void add(MelvorId itemId, int count) =>
+        costs[itemId] = (costs[itemId] ?? 0) + count;
+
+    final selection = altMagicSelection(spell);
+    if (selection != null) {
+      if (spell.cost.picksItem) {
+        add(selection, spell.costQuantity);
+      } else if (registries.smithing.barRecipe(selection) case final recipe?) {
+        // Melvor: AltMagic.getSuperheatBarCosts.
+        final useCoal = spell.cost == AltMagicCost.barIngredientsWithCoal;
+        for (final input in recipe.recipe.inputs.entries) {
+          if (input.key == smithingCoalId && !useCoal) continue;
+          add(input.key, input.value * spell.costQuantity);
+        }
+      }
+    }
+    return costs;
+  }
+
+  CookingAction? _cookingRecipeFor(MelvorId foodId) {
+    for (final recipe in registries.cooking.actions) {
+      if (recipe.productId == foodId) return recipe;
+    }
+    return null;
+  }
+
+  /// The perfect version of the cooked [foodId], which Embellish makes, or
+  /// null if no recipe cooks it perfectly.
+  MelvorId? perfectFoodFor(MelvorId foodId) =>
+      _cookingRecipeFor(foodId)?.perfectCookId;
+
+  /// The base XP one cast of [spell] grants: its own, plus 3% of the picked
+  /// item's value for Transmutation (Melvor: `AltMagic.
+  /// selectSpellTotalBaseXP`).
+  int altMagicBaseXp(AltMagicAction spell) {
+    final selection = altMagicSelection(spell);
+    if (spell.productKind != AltMagicProductKind.magicXp || selection == null) {
+      return spell.xp;
+    }
+    return (spell.xp + registries.items.byId(selection).sellsFor * 0.03)
+        .round();
+  }
+
+  /// Why [spell] cannot be cast with what the player picked, or null.
+  String? _cannotCastReason(AltMagicAction spell) {
+    if (!spell.cost.needsSelection) return null;
+    final selection = altMagicSelection(spell);
+    if (selection == null) {
+      return spell.cost.picksBar ? 'Select a bar' : 'Select an item';
+    }
+    return altMagicPickProblem(spell, selection);
+  }
+
+  /// Why the player cannot pick [selection] for [spell], or null if they
+  /// can.
+  String? altMagicPickProblem(AltMagicAction spell, MelvorId selection) {
+    switch (spell.cost) {
+      // Melvor offers only items of the spell's kind
+      // (AltMagic.getSpellItemSelection).
+      case AltMagicCost.junkItem:
+        final junk = registries.drops.fishingJunk?.entries ?? const [];
+        if (!junk.any((entry) => entry.itemID == selection)) {
+          return '${registries.items.byId(selection).name} is not junk';
+        }
+      case AltMagicCost.anySuperiorGem:
+        final item = registries.items.byId(selection);
+        if (item.type != 'Superior Gem') {
+          return '${item.name} is not a superior gem';
+        }
+      case AltMagicCost.anyNormalFood:
+        if (_cookingRecipeFor(selection) == null) {
+          return '${registries.items.byId(selection).name} is not cooked food';
+        }
+      case AltMagicCost.barIngredientsWithCoal ||
+          AltMagicCost.barIngredientsWithoutCoal:
+        // Melvor's bar menu offers only bars the player can smelt
+        // (AltMagicItemMenuElement.setBarSelection).
+        final recipe = registries.smithing.barRecipe(selection);
+        if (recipe == null) {
+          return '${registries.items.byId(selection).name} is not a bar';
+        }
+        final level = skillState(Skill.smithing).skillLevel;
+        if (level < recipe.unlockLevel) {
+          return 'Need Smithing level ${recipe.unlockLevel}';
+        }
+      case AltMagicCost.none || AltMagicCost.anyItem:
+        break;
+    }
+    return null;
+  }
+
   /// Returns a human-readable reason why the action cannot be started,
   /// or null if the action can be started.
   String? cannotStartReason(Action action) {
@@ -1641,6 +1746,11 @@ class GlobalState {
         if (currency(cost.currency) < cost.amount) {
           return 'Need ${cost.amount} ${cost.currency.name}';
         }
+      }
+
+      if (action is AltMagicAction) {
+        final reason = _cannotCastReason(action);
+        if (reason != null) return reason;
       }
 
       // Summoning requires a mark to craft tablets.
@@ -3277,6 +3387,17 @@ class GlobalState {
     final newState = oldState.copyWith(masteryXp: oldState.masteryXp + amount);
     final newActionStates = Map<ActionId, ActionState>.from(actionStates);
     newActionStates[actionId] = newState;
+    return copyWith(actionStates: newActionStates);
+  }
+
+  /// Picks [itemId] for [spell] to work on: the item it consumes, or the bar
+  /// it superheats (Melvor: `AltMagic.selectItemOnClick` and
+  /// `selectBarOnClick`).
+  GlobalState selectAltMagicItem(AltMagicAction spell, MelvorId itemId) {
+    final newActionStates = Map<ActionId, ActionState>.from(actionStates);
+    newActionStates[spell.id] = actionState(
+      spell.id,
+    ).copyWith(selectedItemId: itemId);
     return copyWith(actionStates: newActionStates);
   }
 

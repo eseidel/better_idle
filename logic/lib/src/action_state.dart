@@ -202,6 +202,7 @@ class ActionState {
     required this.masteryXp,
     this.cumulativeTicks = 0,
     this.selectedRecipeIndex,
+    this.selectedItemId,
   }) : masteryLevel = levelForXp(masteryXp).clamp(1, 99);
 
   // Not const: matches primary constructor which pre-computes masteryLevel.
@@ -210,6 +211,7 @@ class ActionState {
     : masteryXp = 0,
       cumulativeTicks = 0,
       selectedRecipeIndex = null,
+      selectedItemId = null,
       masteryLevel = 1;
 
   /// Shared empty instance (immutable, safe to reuse).
@@ -220,6 +222,7 @@ class ActionState {
       masteryXp: json['masteryXp'] as int,
       cumulativeTicks: json['cumulativeTicks'] as int? ?? 0,
       selectedRecipeIndex: json['selectedRecipeIndex'] as int?,
+      selectedItemId: MelvorId.maybeFromJson(json['selectedItemId'] as String?),
     );
   }
 
@@ -235,6 +238,10 @@ class ActionState {
   /// the action has no alternative recipes.
   /// Either way, the correct way to read this value is through recipeSelection.
   final int? selectedRecipeIndex;
+
+  /// The item an Alt. Magic spell works on: the item it consumes, or the bar
+  /// it superheats. Null until the player picks one.
+  final MelvorId? selectedItemId;
 
   RecipeSelection recipeSelection(Action action) {
     if (action is SkillAction && action.recipe.hasAlternatives) {
@@ -260,11 +267,13 @@ class ActionState {
     int? masteryXp,
     int? cumulativeTicks,
     int? selectedRecipeIndex,
+    MelvorId? selectedItemId,
   }) {
     return ActionState(
       masteryXp: masteryXp ?? this.masteryXp,
       cumulativeTicks: cumulativeTicks ?? this.cumulativeTicks,
       selectedRecipeIndex: selectedRecipeIndex ?? this.selectedRecipeIndex,
+      selectedItemId: selectedItemId ?? this.selectedItemId,
     );
   }
 
@@ -274,6 +283,7 @@ class ActionState {
       'cumulativeTicks': cumulativeTicks,
       if (selectedRecipeIndex != null)
         'selectedRecipeIndex': selectedRecipeIndex,
+      if (selectedItemId != null) 'selectedItemId': selectedItemId!.toJson(),
     };
   }
 }

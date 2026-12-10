@@ -126,6 +126,16 @@ class SetRecipeAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Picks the item an Alt. Magic spell works on.
+class SelectAltMagicItemAction extends ReduxAction<GlobalState> {
+  SelectAltMagicItemAction(this.spell, this.itemId);
+  final AltMagicAction spell;
+  final MelvorId itemId;
+
+  @override
+  GlobalState reduce() => state.selectAltMagicItem(spell, itemId);
+}
+
 /// Sets the last selected action for a skill screen.
 class SetSelectedSkillAction extends ReduxAction<GlobalState> {
   SetSelectedSkillAction({required this.skill, required this.actionId});

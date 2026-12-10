@@ -2,10 +2,88 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
 
 /// The base interval for casting alt magic spells (2 seconds).
 const _altMagicCastDuration = Duration(seconds: 2);
+
+/// What an Alt. Magic spell consumes besides runes and its fixed item costs
+/// (Melvor: `AltMagicConsumptionID`).
+enum AltMagicCost {
+  /// Nothing more.
+  none('None'),
+
+  /// One item the player picks.
+  anyItem('AnyItem'),
+
+  /// One fishing junk item the player picks.
+  junkItem('JunkItem'),
+
+  /// Superior gems the player picks.
+  anySuperiorGem('AnySuperiorGem'),
+
+  /// A cooked food the player picks.
+  anyNormalFood('AnyNormalFood'),
+
+  /// A bar's smelting ingredients, coal included; the player picks the bar.
+  barIngredientsWithCoal('BarIngredientsWithCoal'),
+
+  /// A bar's smelting ingredients without its coal.
+  barIngredientsWithoutCoal('BarIngredientsWithoutCoal');
+
+  const AltMagicCost(this.jsonName);
+
+  factory AltMagicCost.fromJson(String json) => values.firstWhere(
+    (cost) => cost.jsonName == json,
+    orElse: () => throw FormatException('Unknown Alt. Magic cost: $json'),
+  );
+
+  /// The name Melvor's data uses.
+  final String jsonName;
+
+  /// Whether the player picks an item for the spell to consume.
+  bool get picksItem => switch (this) {
+    anyItem || junkItem || anySuperiorGem || anyNormalFood => true,
+    none || barIngredientsWithCoal || barIngredientsWithoutCoal => false,
+  };
+
+  /// Whether the player picks a bar for the spell to superheat.
+  bool get picksBar =>
+      this == barIngredientsWithCoal || this == barIngredientsWithoutCoal;
+
+  /// Whether the spell needs the player to pick something before casting.
+  bool get needsSelection => picksItem || picksBar;
+}
+
+/// What kind of thing an Alt. Magic spell makes (Melvor:
+/// `AltMagicProductionID`, or an item).
+enum AltMagicProductKind {
+  /// A fixed item, [AltMagicAction.productId].
+  item,
+
+  /// GP for the picked item (Item Alchemy).
+  gp,
+
+  /// The picked bar (Superheat).
+  bar,
+
+  /// A gem from the random gem table.
+  randomGem,
+
+  /// A superior gem from the random superior gem table.
+  randomSuperiorGem,
+
+  /// Summoning shards worth about four times the picked item
+  /// (Fragmentation).
+  randomShards,
+
+  /// The perfect version of the picked food (Embellish).
+  perfectFood,
+
+  /// Extra Alt. Magic XP for the picked item's value (Transmutation).
+  magicXp,
+}
 
 /// An alt magic spell action parsed from Melvor data.
 ///
@@ -22,9 +100,12 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime, RuneSpell {
     required super.xp,
     required this.media,
     required this.runes,
-    required this.produces,
+    required this.productKind,
     required this.productionRatio,
-    required this.specialCostType,
+    required this.cost,
+    this.productId,
+    this.costQuantity = 1,
+    this.fixedItemCosts = const {},
     this.combinationRunes,
   }) : super(
          skill: Skill.altMagic,
@@ -43,12 +124,19 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime, RuneSpell {
 
     final combinationJson = json['runesRequiredAlt'] as List<dynamic>?;
 
-    // Parse what it produces (can be an item ID, "GP", or "Bar")
-    final produces = json['produces'] as String?;
+    final produces = json['produces'] as String;
+    final productKind = switch (produces) {
+      'GP' => AltMagicProductKind.gp,
+      'Bar' => AltMagicProductKind.bar,
+      'RandomGem' => AltMagicProductKind.randomGem,
+      'RandomSuperiorGem' => AltMagicProductKind.randomSuperiorGem,
+      'RandomShards' => AltMagicProductKind.randomShards,
+      'PerfectFood' => AltMagicProductKind.perfectFood,
+      'MagicXP' => AltMagicProductKind.magicXp,
+      _ => AltMagicProductKind.item,
+    };
 
-    // Parse special cost type
-    final specialCost = json['specialCost'] as Map<String, dynamic>?;
-    final specialCostType = specialCost?['type'] as String?;
+    final specialCost = json['specialCost'] as Map<String, dynamic>;
 
     return AltMagicAction(
       id: ActionId(Skill.altMagic.id, localId),
@@ -63,9 +151,20 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime, RuneSpell {
       combinationRunes: combinationJson == null
           ? null
           : runeCostFromJson(combinationJson, namespace: namespace),
-      produces: produces,
+      productKind: productKind,
+      productId: productKind == AltMagicProductKind.item
+          ? MelvorId.fromJsonWithNamespace(
+              produces,
+              defaultNamespace: namespace,
+            )
+          : null,
       productionRatio: (json['productionRatio'] as num?)?.toDouble() ?? 1.0,
-      specialCostType: specialCostType,
+      cost: AltMagicCost.fromJson(specialCost['type'] as String),
+      costQuantity: specialCost['quantity'] as int? ?? 1,
+      fixedItemCosts: runeCostFromJson(
+        json['fixedItemCosts'] as List<dynamic>? ?? const [],
+        namespace: namespace,
+      ),
     );
   }
 
@@ -78,25 +177,43 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime, RuneSpell {
   @override
   final RuneCost? combinationRunes;
 
-  /// What this spell produces (item ID, "GP", or "Bar").
-  final String? produces;
+  /// What kind of thing this spell makes.
+  final AltMagicProductKind productKind;
 
-  /// The production ratio (e.g., 0.4 for alchemy means 40% of item value).
+  /// The item made, for [AltMagicProductKind.item] spells.
+  final MelvorId? productId;
+
+  /// How many of the product a cast makes, or for Item Alchemy the share of
+  /// the item's value paid in GP (0.4 is 40%).
   final double productionRatio;
 
-  /// The type of special cost (e.g., "AnyItem", "BarIngredientsWithCoal").
-  final String? specialCostType;
+  /// What the spell consumes besides runes and [fixedItemCosts].
+  final AltMagicCost cost;
+
+  /// How many of the picked item, or sets of bar ingredients, [cost] takes.
+  final int costQuantity;
+
+  /// Items every cast consumes (Holy Invocation's urn).
+  final Map<MelvorId, int> fixedItemCosts;
 }
 
 /// Registry for alt magic skill data.
 @immutable
 class AltMagicRegistry {
-  const AltMagicRegistry(this.actions) : _byId = null;
+  const AltMagicRegistry(this.actions, {this.randomShards}) : _byId = null;
 
-  const AltMagicRegistry._withCache(this.actions, this._byId);
+  const AltMagicRegistry._withCache(
+    this.actions,
+    this._byId, {
+    this.randomShards,
+  });
 
   /// All alt magic spell actions.
   final List<AltMagicAction> actions;
+
+  /// The shards Fragmentation picks from (Melvor: `AltMagic.
+  /// randomShardTable`), or null if no loaded data has one.
+  final DropTable? randomShards;
 
   final Map<MelvorId, AltMagicAction>? _byId;
 
@@ -111,6 +228,10 @@ class AltMagicRegistry {
   /// Create a cached version for faster lookups.
   AltMagicRegistry withCache() {
     if (_byId != null) return this;
-    return AltMagicRegistry._withCache(actions, _actionMap);
+    return AltMagicRegistry._withCache(
+      actions,
+      _actionMap,
+      randomShards: randomShards,
+    );
   }
 }
