@@ -1,0 +1,214 @@
+<!-- cspell:words Frostburn Proccing applicator applicators DoTs Intervaled prehit onhit procs triggersOn -->
+
+# Combat Effects and Monster Passives
+
+How burn, poison, bleed, stun, sleep, slow, curses, stacking buffs and
+monster passives work, and how they fit the tick loop. Roadmap step A2
+([#289](https://github.com/eseidel/better_idle/issues/289)).
+
+| PR | what | status |
+|---|---|---|
+| 1 | this doc | proposed |
+| 2 | expressions; effect, table and passive definitions loaded | proposed |
+| 3 | active-effect state and the effect engine, tested in isolation | proposed |
+| 4 | engine in the combat loop: DoTs, crowd control, modifier effects, passives | proposed |
+| 5 | active effects on the combat screen | proposed |
+
+## What the data says
+
+The base game (`melvorDemo` + `melvorFull`) has 98 combat effects, 53
+templates, 26 effect groups, 4 effect tables and 80 passives. Expansions add
+about 290 effects and 4 templates.
+
+An effect is not a kind (burn, stun) with fixed rules. It is a bag of
+**behaviors**, each fired by **triggers**, reading and writing named
+**parameters** and **stat groups**, with numbers given as small
+**expressions**:
+
+```json
+{"type": "ModifyParameter", "paramName": "turns",
+ "newValue": "param.turns - 1",
+ "triggersOn": [{"type": "EndOfTurn", "target": "Self"}]}
+```
+
+Templates compose these: `Stun` = `StunLike` + `SelfTurnCounting`; `BurnDOT` =
+`DOT` + `Proccing` + `Intervaled`. 50 of the ~390 effects add their own
+behaviors on top of a template (`Frostburn` deals damage at end of turn,
+`Absorbing_Shield` goes away when unequipped). Hand-coding one Dart class per
+kind would mean re-deriving each template's rules and special-casing every
+effect that departs from them, and every expansion adds more. So the engine
+interprets the behaviors, and the Dart model is a typed version of that
+vocabulary, not of Melvor's classes.
+
+The vocabulary is small and closed:
+
+- **Behaviors (13):** `ModifyParameter`, `ModifyStats`, `RemoveEffect`,
+  `InterruptTurn`, `ProcessApplicator`, `DamageCharacter`, `DamageBarrier`,
+  `HealCharacter`, `HealBarrier`, `StartTimer`, `StopTimer`, plus
+  `UpdatePrayerModifiers` and `ApplyCorruption` (expansions only).
+- **Triggers (16):** `EffectApplied`, `EffectReapplied`, `EffectRemoved`,
+  `EndOfTurn` (self or target), `HitWithAttack`, `MissedWithAttack`,
+  `HitByAttack`, `EvadedAttack`, `PostAttack`, `WasAttacked`, `EndOfFight`,
+  `TimerFired`, `ParameterChange`, `StatsChange`, `EquipmentChanged`,
+  `PrayerPointUse`. Any trigger can carry a comparison condition.
+- **Expressions:** numbers, `+ - * / %`, comparisons, `? :`, `&& ||`,
+  `min max floor ceil rand`, and references: `p.x`/`param.x` (parameter),
+  `statGroup.x`, `applicatorParam.x` (parameters of the applicator that
+  (re)applied the effect), `d.x` (a damage group), and `s.`/`t.`/`sc.` (the
+  effect's holder, the holder's target, the character that applied it)
+  followed by `modifier.x`, `stats.maxHitpoints`, `hitpoints`, `levels.X` or
+  `isBoss`.
+
+Effects reach a character through **applicators**: an effect (or a weighted
+table of effects), a chance, an optional condition, initial parameters and an
+`appliesWhen` trigger (`PreAttack`, `HitWithAttack`, `PostAttack`,
+`PostFirstAttack`, `StartOfFight`, ...). Passives, items, prayers, spells and
+special attacks all carry applicators; an effect's stat group can too (Dragon
+Enhancement adds a 2% burn-on-attack chance per stack).
+
+Rules from `character.js` and `combatEffects.js` that the engine keeps:
+
+- Applying an effect already present fires `EffectReapplied` instead.
+- An effect is not applied if the holder has any of its `exclusiveGroups`
+  active (a stun cannot land during stun immunity).
+- `effectImmunity` (any value > 0) or an `effectIgnoreChance` roll, both
+  scoped by effect group, blocks the effect (#244). Effects aimed at the other
+  character are also blocked by attack-type immunity and by barrier unless
+  `bypassBarrier`.
+- A stat group's value multiplies its modifiers and its applicators' chances.
+  Stun is just `cantAttack`, `cantEvade` and `damageTaken +30` at value 1.
+- A **turn** ends each time a character's attack timer fires, attacking or
+  not, so stunned characters count down. `InterruptTurn` restarts the
+  holder's attack timer.
+- DoT damage goes through damage modifiers, `*DOTDamageTaken` and resistance,
+  caps at 1000 x 10 HP, and heals the source by its `*Lifesteal` for that DoT
+  type (#242).
+- Monster death removes all its effects (`EffectRemoved` fires). Leaving a
+  fight fires `EndOfFight`; player death removes all player effects.
+
+## Design
+
+### Definitions (data, `lib/src/data/combat_effects/`)
+
+- `EffectExpression`: parsed once at load into a small sealed AST
+  (`Literal`, `Ref`, `Unary`, `Binary`, `Ternary`, `Call`) and evaluated
+  against an `EffectScope` interface. Unknown references or functions fail at
+  load, so data drift is caught by the loading test, not mid-fight.
+- `CombatEffect`: id, name, media, `target` (self or target), initial
+  parameters, stat groups (`ModifierSet` + applicators), damage groups
+  (`DamageRoll` lists + flags), timer names, behaviors sorted by priority,
+  effect groups, exclusive groups, `turnText` expression. Templates are merged
+  at load and do not exist at runtime.
+- `EffectBehavior` and `EffectTrigger`: sealed classes, one subclass per
+  type above. Unsupported expansion behaviors parse to a no-op subclass.
+- `EffectApplicator`: single effect or table, chance, condition,
+  `appliesWhen`, target override, `bypassBarrier`, initial parameters.
+- `DamageRoll`: `{character, minRoll, maxRoll, percents, roll}`, shared with
+  special attacks (A3).
+- `CombatPassive`: name, description, `ModifierSet` for the monster, and
+  applicators. `CombatAction` gets its passive ids and resolves them through
+  the registry.
+- `CombatEffectRegistry` on `Registries`: effects, groups, tables, passives.
+
+### State (immutable, JSON)
+
+```dart
+class ActiveEffect {
+  final MelvorId effectId;
+  final CombatSide source;          // player or monster
+  final EffectSourceKind sourceKind; // attack, effect, other
+  final int damageDealt, damageTaken; // snapshot for DamageDealt rolls
+  final Map<String, int> parameters;
+  final Map<String, int> statGroups;
+  final Map<String, EffectTimer> timers; // ticksLeft, running
+}
+
+class CombatantEffects {          // one per side, in application order
+  final List<ActiveEffect> effects;
+  Set<MelvorId> get activeGroups; // derived, memoized
+}
+
+class CombatEffectsState { final CombatantEffects player, monster; }
+```
+
+`CombatEffectsState` is one field on `CombatActionState`, so it saves with a
+fight and resumes mid-DoT. It is kept self-contained so it moves with the rest
+of the combat state when that moves onto `CombatActivity` (action-capabilities
+stage 5). Player effects carry over between monsters (after `EndOfFight`) and
+are dropped when combat stops; Melvor keeps a few permanent buffs past that
+point, which is not worth a second home in `GlobalState` yet.
+
+Timers count our 100 ms ticks: `max(1, round(ms / 100))`. Melvor ticks every
+50 ms, so a 250 ms burn proc lands at 300 ms; the number of procs and the total
+damage are unchanged.
+
+### Engine
+
+`CombatEffectEngine` runs one combat event (an attack, a turn end, a timer
+firing, a spawn) on a short-lived mutable `EffectBattle`: the two
+combatants' HP, max HP, effects being edited, modifier lookups and target.
+Behaviors run synchronously and can raise nested events (`ParameterChange`,
+`StatsChange`, `EffectApplied` on another effect), as in Melvor. The battle
+then freezes back into `CombatEffectsState` and reports what the loop must
+act on: HP deltas, interrupted turns, and whether either side's effect
+modifiers changed.
+
+The loop builds an `EffectBattle` only when either side has an active effect
+or the event could apply one (a merged applicator for that trigger). Fights
+with no effects keep today's path and allocate nothing extra.
+
+### Modifiers and caching
+
+- Each `CombatantEffects` memoizes its `ModifierSet`: the sum of every stat
+  group's modifiers times its value. It is rebuilt only when that side's
+  effect list or a stat group value changes, which is exactly when a new
+  `CombatantEffects` is created, so identity is the cache key.
+- Player: the modifier provider takes the player's effect modifiers as one
+  more source (and, until the cached modifier table lands, one more loop).
+  Effect-group scopes (`effectGroupID`) are added to scope matching.
+- Monster: `MonsterCombatStats` is cached per `(monster, attack type)` with
+  passive modifiers folded in, since both are fixed for the spawn. Effect
+  modifiers are applied on top through a second small cache keyed by the
+  effect `ModifierSet` identity, so a fight with a stable effect set computes
+  stats once, not per attack. This is also where #334's enemy modifiers will
+  plug in.
+- Applicators: the merged applicator list per side and `appliesWhen` is
+  derived from passives, equipment and stat groups and memoized the same way.
+
+### Event-jumping
+
+The loop already jumps from attack to attack. Effect timers join the event
+set: the next event is the minimum of both attack timers, the spawn timer and
+every running effect timer on either side. A fight with a 10-proc burn has 10
+extra events; a fight with none has the same events as today.
+
+### Order within one event
+
+Matching `Character.attack` and `act`: pre-attack applicators, hit roll,
+damage, on-hit applicators, `HitWithAttack`/`HitByAttack` (or
+`MissedWithAttack`/`EvadedAttack`), `PostAttack`/`WasAttacked`, then
+`EndOfTurn`. Effect timers firing in the same tick as an attack run first
+(Melvor's passive tick precedes the active tick). Deaths are checked after
+each event.
+
+## API for special attacks (A3)
+
+A3 needs: `DamageRoll` evaluation against an `EffectBattle`, processing a list
+of applicators with a source (`prehitEffects`, `onhitEffects`), and reading a
+parameter of an active effect on the target (`consumesEffect`). All three are
+public engine methods, so a special attack is an `Attack` definition plus
+calls into the engine.
+
+## Also in scope
+
+- **#307:** a monster with `attackType: random` rolls melee, ranged or magic
+  at spawn; the roll is stored on `CombatActionState` and keys its stats.
+- **#244, #245, #242** come for free: their modifiers are read by the data's
+  own expressions (`sc.modifier.stunDurationIncreaseChance`,
+  `sc.modifier.onHitSlowMagnitude`) or by the engine rules above.
+
+## Out of scope
+
+Barrier (Into the Abyss), corruption, prayer-point triggers and unholy
+prayers parse but do nothing until their systems exist. Effect tooltips show
+name, icon and the `turnText` count, not Melvor's full templated text.
