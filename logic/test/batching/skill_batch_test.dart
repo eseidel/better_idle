@@ -49,8 +49,21 @@ void main() {
         try {
           final builder = StateUpdateBuilder(saveFor(c, which));
           final action = actionFor(c);
+          final state = builder.state;
+          // A pickpocket that can fail steps (its failure reads the
+          // player's combat stats); only a sure one batches.
+          if (action is ThievingAction &&
+              thievingSuccessChance(
+                    state.thievingStealth(action),
+                    action.perception,
+                  ) <
+                  1) {
+            continue;
+          }
           if (action is CookingAction) {
             completeCookingAction(builder, action, Random(1), isPassive: false);
+          } else if (action is ThievingAction) {
+            completeThievingAction(builder, action, Random(1));
           } else {
             completeAction(builder, action, random: Random(1));
           }
@@ -198,5 +211,24 @@ void main() {
       );
       expect(batched.equipment.gearInSlot(EquipmentSlot.consumable), isNull);
     });
+  });
+
+  test("a batch rolls the rare drops of the save's game mode", () {
+    // Lesser Relics drop only in Ancient Relics mode (#739).
+    const relic = MelvorId('melvorAoD:Woodcutting_Lesser_Relic');
+    const c = BenchCase('woodcutting', 'Normal Tree');
+    final state = GlobalState.fromJson(batchRegistries, {
+      ...saveFor(c, BenchSave.lateGame).toJson(),
+      'gameMode': 'melvorAoD:AncientRelics',
+    });
+    const away = Duration(hours: 6);
+    final stepped = resumes(state, away, batch: false, runs: 20);
+    final batched = resumes(state, away, batch: true, runs: 20);
+    expect(stepped.any((o) => o.gained(relic) > 0), isTrue);
+    expectSameDistribution(
+      'Lesser Relics',
+      [for (final o in stepped) o.gained(relic)],
+      [for (final o in batched) o.gained(relic)],
+    );
   });
 }
