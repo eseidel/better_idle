@@ -19,7 +19,7 @@ class MasteryPoolProgress extends StatelessWidget {
     final state = context.state;
     final skillState = state.skillState(skill);
     final currentXp = skillState.masteryPoolXp;
-    final maxXp = maxMasteryPoolXpForSkill(state.registries, skill);
+    final maxXp = state.masteryPoolCap(skill);
     final buttons = [
       TextButton(
         onPressed: () => showDialog<void>(

@@ -1552,7 +1552,7 @@ class _ClaimMasteryTokenSectionState extends State<_ClaimMasteryTokenSection> {
     final skill = Skill.fromId(widget.item.masteryTokenSkillId!);
 
     final state = context.state;
-    final maxPoolXp = maxMasteryPoolXpForSkill(state.registries, skill);
+    final maxPoolXp = state.masteryPoolCap(skill);
     final currentPoolXp = state.skillState(skill).masteryPoolXp;
     final xpPerToken = state.masteryTokenXpPerClaim(skill);
     final claimable = state.claimableMasteryTokenCount(skill);
