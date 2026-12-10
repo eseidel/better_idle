@@ -36,6 +36,25 @@ void main() {
     expect(find.byType(SpellSelector), findsNothing);
   });
 
+  testScreen('a melee weapon that allows magic shows auras, not attacks', (
+    t,
+  ) async {
+    final sceptre = t.registries.items.byId(
+      const MelvorId('melvorF:Miolite_Sceptre'),
+    );
+    final state = mage(t, attackStyle: AttackStyle.stab).copyWith(
+      equipment: Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {EquipmentSlot.weapon: sceptre},
+      ),
+    );
+    await t.pumpRoute('/combat', state);
+    expect(find.byType(SpellSelector), findsOneWidget);
+    expect(find.text('Aura'), findsOneWidget);
+    expect(find.text('Attack'), findsNothing);
+  });
+
   testScreen('picking an attack spell takes two taps and is remembered', (
     t,
   ) async {

@@ -1475,6 +1475,10 @@ class GlobalState {
         reduction,
       );
     }
+    if (action is AltMagicAction) {
+      // Paid like a combat spell: staves, combination runes, flat costs.
+      inputs = runeCost(action, modifiers);
+    }
     if (action is CraftingAction && action.categoryId == dragonhideCategory) {
       inputs = applyDragonhideCostModifier(
         inputs,

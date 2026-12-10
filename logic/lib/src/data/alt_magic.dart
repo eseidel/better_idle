@@ -1,5 +1,6 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
@@ -10,21 +11,25 @@ const _altMagicCastDuration = Duration(seconds: 2);
 ///
 /// Alt Magic spells convert items or resources into other items/GP.
 @immutable
-class AltMagicAction extends SkillAction with ArtisanMasteryTime {
+///
+/// Its runes are paid like a combat spell's (CombatMagic.runeCost): staves
+/// supply runes and combination runes can stand in.
+class AltMagicAction extends SkillAction with ArtisanMasteryTime, RuneSpell {
   AltMagicAction({
     required super.id,
     required super.name,
     required super.unlockLevel,
     required super.xp,
     required this.media,
-    required this.runesRequired,
+    required this.runes,
     required this.produces,
     required this.productionRatio,
     required this.specialCostType,
+    this.combinationRunes,
   }) : super(
          skill: Skill.altMagic,
          duration: _altMagicCastDuration,
-         recipe: Recipe(inputs: runesRequired),
+         recipe: Recipe(inputs: runes),
        );
 
   factory AltMagicAction.fromJson(
@@ -36,17 +41,7 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime {
       defaultNamespace: namespace,
     );
 
-    // Parse runes required
-    final runesJson = json['runesRequired'] as List<dynamic>? ?? [];
-    final runesRequired = <MelvorId, int>{};
-    for (final rune in runesJson) {
-      final runeMap = rune as Map<String, dynamic>;
-      final runeId = MelvorId.fromJsonWithNamespace(
-        runeMap['id'] as String,
-        defaultNamespace: namespace,
-      );
-      runesRequired[runeId] = runeMap['quantity'] as int;
-    }
+    final combinationJson = json['runesRequiredAlt'] as List<dynamic>?;
 
     // Parse what it produces (can be an item ID, "GP", or "Bar")
     final produces = json['produces'] as String?;
@@ -61,7 +56,13 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime {
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
       media: json['media'] as String,
-      runesRequired: runesRequired,
+      runes: runeCostFromJson(
+        json['runesRequired'] as List<dynamic>? ?? const [],
+        namespace: namespace,
+      ),
+      combinationRunes: combinationJson == null
+          ? null
+          : runeCostFromJson(combinationJson, namespace: namespace),
       produces: produces,
       productionRatio: (json['productionRatio'] as num?)?.toDouble() ?? 1.0,
       specialCostType: specialCostType,
@@ -71,8 +72,11 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime {
   /// The media path for the spell icon.
   final String media;
 
-  /// The runes required to cast this spell.
-  final Map<MelvorId, int> runesRequired;
+  @override
+  final RuneCost runes;
+
+  @override
+  final RuneCost? combinationRunes;
 
   /// What this spell produces (item ID, "GP", or "Bar").
   final String? produces;

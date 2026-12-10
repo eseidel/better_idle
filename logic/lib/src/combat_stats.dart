@@ -7,6 +7,7 @@ import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 import 'package:meta/meta.dart';
@@ -165,6 +166,19 @@ int _computeMagicSpellMaxHit({
       .floor();
 }
 
+/// The player's magic damage bonus (Player.computeMagicMaxHit): the gear's
+/// bonus, scaled by the magicDamageBonus modifier, plus
+/// magicDamageBonusWith2HWeapon while a two-handed weapon is equipped.
+@visibleForTesting
+int playerMagicDamageBonus(GlobalState state, ModifierAccessors modifiers) {
+  var modifier = modifiers.magicDamageBonus;
+  final weapon = state.equipment.gearInSlot(EquipmentSlot.weapon);
+  if (weapon != null && weapon.occupiesSlots.contains(EquipmentSlot.shield)) {
+    modifier += modifiers.magicDamageBonusWith2HWeapon;
+  }
+  return (modifiers.equipmentMagicDamageBonus * (1 + modifier / 100)).floor();
+}
+
 /// The effective level for magic evasion: 30% Defence plus 70% Magic
 /// (Character.computeEvasion).
 int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
@@ -255,7 +269,7 @@ class PlayerCombatStats extends Stats {
             ? _computeMagicSpellMaxHit(
                 spellMaxHit: spell.maxHit,
                 magicLevel: magicLevel,
-                magicDamageBonus: bonuses.magicDamageBonus,
+                magicDamageBonus: playerMagicDamageBonus(state, bonuses),
               )
             // A book without damage modifiers always hits for its base.
             : (10 * spell.maxHit).round();
@@ -568,7 +582,7 @@ class MonsterCombatStats extends Stats {
       AttackType.magic => _computeMagicSpellMaxHit(
         spellMaxHit: action.attackSpellMaxHit ?? 0,
         magicLevel: levels.magic,
-        magicDamageBonus: stat(EquipmentStatModifier.magicDamageBonus),
+        magicDamageBonus: stat(EquipmentStatModifier.equipmentMagicDamageBonus),
       ),
       AttackType.melee || AttackType.random => _computeBaseMaxHit(
         effectiveLevel: levels.strength,

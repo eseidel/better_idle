@@ -27,7 +27,22 @@ mixin ModifierAccessors {
     MelvorId? categoryId,
   });
 
+  int get ablazeDOTDamageTaken => getModifier('ablazeDOTDamageTaken').toInt();
+  int get ablazeDOTDamageTakenIfCorrupted =>
+      getModifier('ablazeDOTDamageTakenIfCorrupted').toInt();
+  int get ablazeLifesteal => getModifier('ablazeLifesteal').toInt();
+  int get abyssalCombatSkillXP => getModifier('abyssalCombatSkillXP').toInt();
+  double get abyssalGemChance => getModifier('abyssalGemChance').toDouble();
+  int get abyssalGemVeinChanceIncrease =>
+      getModifier('abyssalGemVeinChanceIncrease').toInt();
+  int get abyssalPrayerCost => getModifier('abyssalPrayerCost').toInt();
+  double abyssalSkillXP({required MelvorId? skillId}) =>
+      getModifier('abyssalSkillXP', skillId: skillId).toDouble();
+  int get abyssalWaveAPGain => getModifier('abyssalWaveAPGain').toInt();
+  int get abyssalWaveASCGain => getModifier('abyssalWaveASCGain').toInt();
   int get accuracyRating => getModifier('accuracyRating').toInt();
+  int get accuracyRatingAgainstDamageType =>
+      getModifier('accuracyRatingAgainstDamageType').toInt();
   double get accuracyRatingHPScaling =>
       getModifier('accuracyRatingHPScaling').toDouble();
   int additional2PrimaryProductChance({required MelvorId? skillId}) =>
@@ -48,6 +63,16 @@ mixin ModifierAccessors {
     skillId: skillId,
     categoryId: categoryId,
   ).toInt();
+  int additional8PrimaryProductChance({
+    required MelvorId? skillId,
+    required MelvorId? categoryId,
+  }) => getModifier(
+    'additional8PrimaryProductChance',
+    skillId: skillId,
+    categoryId: categoryId,
+  ).toInt();
+  int get additionalAbyssalGemChance =>
+      getModifier('additionalAbyssalGemChance').toInt();
   int additionalItemBasedOnPrimaryQuantityChance({
     required MelvorId? skillId,
     required MelvorId? actionId,
@@ -62,6 +87,29 @@ mixin ModifierAccessors {
       getModifier('additionalPerfectItemChance').toInt();
   int additionalPrimaryProductChance({required MelvorId? skillId}) =>
       getModifier('additionalPrimaryProductChance', skillId: skillId).toInt();
+  int additionalRandomAbyssalGemChance({
+    required MelvorId? skillId,
+    required MelvorId? actionId,
+    required MelvorId? categoryId,
+  }) => getModifier(
+    'additionalRandomAbyssalGemChance',
+    skillId: skillId,
+    actionId: actionId,
+    categoryId: categoryId,
+  ).toInt();
+  int additionalRandomAbyssalGemChancePerInterval({
+    required MelvorId? skillId,
+  }) => getModifier(
+    'additionalRandomAbyssalGemChancePerInterval',
+    skillId: skillId,
+  ).toInt();
+  int additionalRandomFiremakingOilChance({required MelvorId? skillId}) =>
+      getModifier(
+        'additionalRandomFiremakingOilChance',
+        skillId: skillId,
+      ).toInt();
+  int additionalRandomFragmentChance({required MelvorId? skillId}) =>
+      getModifier('additionalRandomFragmentChance', skillId: skillId).toInt();
   int additionalRandomGemChance({
     required MelvorId? skillId,
     required MelvorId? actionId,
@@ -80,12 +128,22 @@ mixin ModifierAccessors {
     actionId: actionId,
     itemId: itemId,
   ).toInt();
+  double additionalRandomSkillItemChancePerInterval({
+    required MelvorId? skillId,
+    required MelvorId? itemId,
+  }) => getModifier(
+    'additionalRandomSkillItemChancePerInterval',
+    skillId: skillId,
+    itemId: itemId,
+  ).toDouble();
   int get additionalSameAreaFishChance =>
       getModifier('additionalSameAreaFishChance').toInt();
   int get agilityItemCostReductionCanReach100 =>
       getModifier('agilityItemCostReductionCanReach100').toInt();
   int agilityObstacleCost({required MelvorId? actionId}) =>
       getModifier('agilityObstacleCost', actionId: actionId).toInt();
+  int get agilityObstacleCurrencyCost =>
+      getModifier('agilityObstacleCurrencyCost').toInt();
   int get agilityObstacleItemCost =>
       getModifier('agilityObstacleItemCost').toInt();
   int get agilityPillarCost => getModifier('agilityPillarCost').toInt();
@@ -105,6 +163,7 @@ mixin ModifierAccessors {
       getModifier('ancientRelicLocationChance').toInt();
   int artefactValue({required MelvorId? actionId}) =>
       getModifier('artefactValue', actionId: actionId).toInt();
+  int get astrologyModifierCost => getModifier('astrologyModifierCost').toInt();
   int get attackInterval => getModifier('attackInterval').toInt();
   int get attackRolls => getModifier('attackRolls').toInt();
   int get autoBurying => getModifier('autoBurying').toInt();
@@ -130,6 +189,7 @@ mixin ModifierAccessors {
   int get bonusCoalMining => getModifier('bonusCoalMining').toInt();
   int get bonusCoalOnDungeonCompletion =>
       getModifier('bonusCoalOnDungeonCompletion').toInt();
+  int get bonusCorruptionChance => getModifier('bonusCorruptionChance').toInt();
   int bonusFishingSpecialChance({required MelvorId? actionId}) =>
       getModifier('bonusFishingSpecialChance', actionId: actionId).toInt();
   int get brushToolLevel => getModifier('brushToolLevel').toInt();
@@ -140,6 +200,8 @@ mixin ModifierAccessors {
       getModifier('bypassAmmoPreservationChance').toInt();
   int get bypassCompostPreservationChance =>
       getModifier('bypassCompostPreservationChance').toInt();
+  int bypassDoubleItemsSkill({required MelvorId? skillId}) =>
+      getModifier('bypassDoubleItemsSkill', skillId: skillId).toInt();
   int get bypassGlobalPreservationChance =>
       getModifier('bypassGlobalPreservationChance').toInt();
   int get bypassRunePreservationChance =>
@@ -149,7 +211,9 @@ mixin ModifierAccessors {
       getModifier('cannotFishJunk', actionId: actionId).toInt();
   int get cantAttack => getModifier('cantAttack').toInt();
   int get cantEvade => getModifier('cantEvade').toInt();
+  int get cantMiss => getModifier('cantMiss').toInt();
   int get cantRegenBarrier => getModifier('cantRegenBarrier').toInt();
+  int get cantSpecialAttack => getModifier('cantSpecialAttack').toInt();
   int get cartographyMapUpgradeInterval =>
       getModifier('cartographyMapUpgradeInterval').toInt();
   int get cartographyPaperMakingInterval =>
@@ -168,15 +232,29 @@ mixin ModifierAccessors {
       getModifier('consumablePreservationChance').toInt();
   int get convertBoneDropsIntoCake =>
       getModifier('convertBoneDropsIntoCake').toInt();
+  int get convertMissIntoHit => getModifier('convertMissIntoHit').toInt();
   int get cookingSuccessCap => getModifier('cookingSuccessCap').toInt();
+  int get corruptionCounterRate => getModifier('corruptionCounterRate').toInt();
   int get crafting30CurrencyGainChance =>
       getModifier('crafting30CurrencyGainChance').toInt();
   int get craftingEnchantedUrnChance =>
       getModifier('craftingEnchantedUrnChance').toInt();
+  double get critChance => getModifier('critChance').toDouble();
+  int get critMultiplier => getModifier('critMultiplier').toInt();
+  int get currencyFromHarvestingChanceBasedOnLevel =>
+      getModifier('currencyFromHarvestingChanceBasedOnLevel').toInt();
   int currencyGain({required MelvorId? skillId, required MelvorId? actionId}) =>
       getModifier('currencyGain', skillId: skillId, actionId: actionId).toInt();
   int get currencyGainBasedOnBarrierDamage =>
       getModifier('currencyGainBasedOnBarrierDamage').toInt();
+  int currencyGainBasedOnProduct({
+    required MelvorId? skillId,
+    required MelvorId? categoryId,
+  }) => getModifier(
+    'currencyGainBasedOnProduct',
+    skillId: skillId,
+    categoryId: categoryId,
+  ).toInt();
   int get currencyGainBasedOnSummonDamage =>
       getModifier('currencyGainBasedOnSummonDamage').toInt();
   int get currencyGainFromAgilityPerActiveObstacle =>
@@ -189,12 +267,16 @@ mixin ModifierAccessors {
       getModifier('currencyGainFromLogSales').toInt();
   int get currencyGainFromMonsterDrops =>
       getModifier('currencyGainFromMonsterDrops').toInt();
+  int get currencyGainFromMonsterDropsBasedOnDebuffs =>
+      getModifier('currencyGainFromMonsterDropsBasedOnDebuffs').toInt();
   int get currencyGainFromNegativeObstacles =>
       getModifier('currencyGainFromNegativeObstacles').toInt();
   int get currencyGainFromRawFishSales =>
       getModifier('currencyGainFromRawFishSales').toInt();
   int get currencyGainFromSlayerTaskMonsterDrops =>
       getModifier('currencyGainFromSlayerTaskMonsterDrops').toInt();
+  int get currencyGainFromSlayerTasks =>
+      getModifier('currencyGainFromSlayerTasks').toInt();
   int get currencyGainOnMonsterKillBasedOnEvasion =>
       getModifier('currencyGainOnMonsterKillBasedOnEvasion').toInt();
   int get currencyGainOnRegenBasedOnHPGained =>
@@ -222,11 +304,15 @@ mixin ModifierAccessors {
       getModifier('damageBasedOnCurrentHitpoints').toInt();
   double get damageBasedOnMaxHitpoints =>
       getModifier('damageBasedOnMaxHitpoints').toDouble();
+  int get damageBasedOnMaxHitpointsSelf =>
+      getModifier('damageBasedOnMaxHitpointsSelf').toInt();
   int get damageDealt => getModifier('damageDealt').toInt();
   int get damageDealtPerEffect => getModifier('damageDealtPerEffect').toInt();
   int get damageDealtToAllMonsters =>
       getModifier('damageDealtToAllMonsters').toInt();
   int get damageDealtToBosses => getModifier('damageDealtToBosses').toInt();
+  int get damageDealtToDamageTypeSlayerTasks =>
+      getModifier('damageDealtToDamageTypeSlayerTasks').toInt();
   int damageDealtToMonstersInArea({required MelvorId? categoryId}) =>
       getModifier(
         'damageDealtToMonstersInArea',
@@ -240,6 +326,8 @@ mixin ModifierAccessors {
   double get damageTakenBasedOnHP =>
       getModifier('damageTakenBasedOnHP').toDouble();
   int get damageTakenPerAttack => getModifier('damageTakenPerAttack').toInt();
+  int get damageTakenPerMissedAttack =>
+      getModifier('damageTakenPerMissedAttack').toInt();
   int get deadlyPoisonDOTDamageTaken =>
       getModifier('deadlyPoisonDOTDamageTaken').toInt();
   int get decreaseEnemyEvasionOnSleep =>
@@ -260,11 +348,16 @@ mixin ModifierAccessors {
   int get disabledSpecialAttacks =>
       getModifier('disabledSpecialAttacks').toInt();
   int get dodgeChance => getModifier('dodgeChance').toInt();
+  int get dotDamageTaken => getModifier('dotDamageTaken').toInt();
   int get doubleActiveModifiersCartography =>
       getModifier('doubleActiveModifiersCartography').toInt();
   int get doubleBoneDrops => getModifier('doubleBoneDrops').toInt();
   int get doubleConsumablesArchaeology =>
       getModifier('doubleConsumablesArchaeology').toInt();
+  int get doubleHarvestingIntensityChance =>
+      getModifier('doubleHarvestingIntensityChance').toInt();
+  int get doubleItemsChanceAgainstDamageType =>
+      getModifier('doubleItemsChanceAgainstDamageType').toInt();
   int doubleItemsSkill({
     required MelvorId? skillId,
     required MelvorId? actionId,
@@ -281,6 +374,8 @@ mixin ModifierAccessors {
   int get doubleRuneProvision => getModifier('doubleRuneProvision').toInt();
   int get doubleSlayerTaskKillChance =>
       getModifier('doubleSlayerTaskKillChance').toInt();
+  int get doubleSoulDropChance => getModifier('doubleSoulDropChance').toInt();
+  int get doubleSoulDrops => getModifier('doubleSoulDrops').toInt();
   int get dragonBreathDamage => getModifier('dragonBreathDamage').toInt();
   int get dungeonEquipmentSwapping =>
       getModifier('dungeonEquipmentSwapping').toInt();
@@ -288,20 +383,33 @@ mixin ModifierAccessors {
   int get effectImmunity => getModifier('effectImmunity').toInt();
   int get elementalRuneChance => getModifier('elementalRuneChance').toInt();
   int get elementalRuneQuantity => getModifier('elementalRuneQuantity').toInt();
+  int get enableEternalDarknessSeason =>
+      getModifier('enableEternalDarknessSeason').toInt();
   int get enableLemonSeason => getModifier('enableLemonSeason').toInt();
   int get enableNightfallSeason => getModifier('enableNightfallSeason').toInt();
   int get enableSolarEclipseSeason =>
       getModifier('enableSolarEclipseSeason').toInt();
   int get endOfTurnEvasion2 => getModifier('endOfTurnEvasion2').toInt();
   int get equipmentAttackSpeed => getModifier('equipmentAttackSpeed').toInt();
+  int get equipmentMagicDamageBonus =>
+      getModifier('equipmentMagicDamageBonus').toInt();
   int get equipmentSets => getModifier('equipmentSets').toInt();
   int get evasion => getModifier('evasion').toInt();
+  int get evasionAgainstDamageType =>
+      getModifier('evasionAgainstDamageType').toInt();
   int get evasionAgainstMagic => getModifier('evasionAgainstMagic').toInt();
   int get evasionAgainstRanged => getModifier('evasionAgainstRanged').toInt();
+  double get evasionBasedOnCorruptionLevel =>
+      getModifier('evasionBasedOnCorruptionLevel').toDouble();
   int get evasionBasedOnResistance =>
       getModifier('evasionBasedOnResistance').toInt();
+  int get evasionWith2HWeapon => getModifier('evasionWith2HWeapon').toInt();
+  int get extraCorruptions => getModifier('extraCorruptions').toInt();
+  int get extraLacerationStackChance =>
+      getModifier('extraLacerationStackChance').toInt();
   int farmingCropsCannotDie({required MelvorId? actionId}) =>
       getModifier('farmingCropsCannotDie', actionId: actionId).toInt();
+  int get farmingSeedCost => getModifier('farmingSeedCost').toInt();
   double farmingSeedReturn({required MelvorId? actionId}) =>
       getModifier('farmingSeedReturn', actionId: actionId).toDouble();
   int get firemakingBonfireInterval =>
@@ -319,6 +427,8 @@ mixin ModifierAccessors {
         actionId: actionId,
       ).toDouble();
   int get fishingSpecialChance => getModifier('fishingSpecialChance').toInt();
+  int get flatAbyssalSlayerAreaEffectNegation =>
+      getModifier('flatAbyssalSlayerAreaEffectNegation').toInt();
   int get flatAdditionalHolyDustFromBlessedOffering =>
       getModifier('flatAdditionalHolyDustFromBlessedOffering').toInt();
   int flatAdditionalPrimaryProductQuantity({required MelvorId? skillId}) =>
@@ -336,7 +446,11 @@ mixin ModifierAccessors {
     actionId: actionId,
     itemId: itemId,
   ).toInt();
+  int get flatAdditionalThievingCommonDropQuantity =>
+      getModifier('flatAdditionalThievingCommonDropQuantity').toInt();
   int get flatAttackInterval => getModifier('flatAttackInterval').toInt();
+  int flatAttackSpellRuneCost({required MelvorId? categoryId}) =>
+      getModifier('flatAttackSpellRuneCost', categoryId: categoryId).toInt();
   double get flatBarrierDamage => getModifier('flatBarrierDamage').toDouble();
   double get flatBarrierSummonDamage =>
       getModifier('flatBarrierSummonDamage').toDouble();
@@ -393,10 +507,14 @@ mixin ModifierAccessors {
       getModifier('flatCurrencyGainOnEnemyHitBasedOnCombatLevel').toInt();
   int get flatCurrencyGainOnHitOnSlayerTask =>
       getModifier('flatCurrencyGainOnHitOnSlayerTask').toInt();
+  int get flatCurrencyGainOnMonsterKillBasedOnCombatLevel =>
+      getModifier('flatCurrencyGainOnMonsterKillBasedOnCombatLevel').toInt();
   int get flatCurrencyGainPerArchaeologyLevelNoArtefact =>
       getModifier('flatCurrencyGainPerArchaeologyLevelNoArtefact').toInt();
   int get flatCurrencyGainWhenHitBasedOnResistance =>
       getModifier('flatCurrencyGainWhenHitBasedOnResistance').toInt();
+  int get flatDrakeNestsFromThievingTreant =>
+      getModifier('flatDrakeNestsFromThievingTreant').toInt();
   int flatFarmingSeedCost({required MelvorId? categoryId}) =>
       getModifier('flatFarmingSeedCost', categoryId: categoryId).toInt();
   double get flatHPRegen => getModifier('flatHPRegen').toDouble();
@@ -406,12 +524,16 @@ mixin ModifierAccessors {
       getModifier('flatHPRegenBasedOnMeleeMaxHit').toInt();
   int get flatHPRegenBasedOnRangedMaxHit =>
       getModifier('flatHPRegenBasedOnRangedMaxHit').toInt();
+  int get flatHarvestingIntensity =>
+      getModifier('flatHarvestingIntensity').toInt();
   int flatHiddenSkillLevel({required MelvorId? skillId}) =>
       getModifier('flatHiddenSkillLevel', skillId: skillId).toInt();
   int flatHiddenSkillLevelPer3Levels({required MelvorId? skillId}) =>
       getModifier('flatHiddenSkillLevelPer3Levels', skillId: skillId).toInt();
   int get flatMagicAttackBonus => getModifier('flatMagicAttackBonus').toInt();
   int get flatMagicDefenceBonus => getModifier('flatMagicDefenceBonus').toInt();
+  int get flatMagicDefenceBonusPerAbyssalLevel =>
+      getModifier('flatMagicDefenceBonusPerAbyssalLevel').toInt();
   int get flatMagicMaxHit => getModifier('flatMagicMaxHit').toInt();
   double get flatMagicMinHit => getModifier('flatMagicMinHit').toDouble();
   int get flatMasteryTokens => getModifier('flatMasteryTokens').toInt();
@@ -422,6 +544,8 @@ mixin ModifierAccessors {
   int get flatMeleeDefenceBonus => getModifier('flatMeleeDefenceBonus').toInt();
   int get flatMeleeDefenceBonusBasedOnResistance =>
       getModifier('flatMeleeDefenceBonusBasedOnResistance').toInt();
+  int get flatMeleeDefenceBonusPerAbyssalLevel =>
+      getModifier('flatMeleeDefenceBonusPerAbyssalLevel').toInt();
   int get flatMeleeStrengthBonus =>
       getModifier('flatMeleeStrengthBonus').toInt();
   int flatMeleeStrengthBonusBasedOnSkillLevel({required MelvorId? skillId}) =>
@@ -453,6 +577,8 @@ mixin ModifierAccessors {
       getModifier('flatRangedDefenceBonus').toInt();
   int get flatRangedDefenceBonusBasedOnResistance =>
       getModifier('flatRangedDefenceBonusBasedOnResistance').toInt();
+  int get flatRangedDefenceBonusPerAbyssalLevel =>
+      getModifier('flatRangedDefenceBonusPerAbyssalLevel').toInt();
   int get flatRangedStrengthBonus =>
       getModifier('flatRangedStrengthBonus').toInt();
   int get flatRangedStrengthBonusPerAttackInterval =>
@@ -489,7 +615,17 @@ mixin ModifierAccessors {
   int get flatSlayerAreaEffectNegation =>
       getModifier('flatSlayerAreaEffectNegation').toInt();
   int get flatSmithingCoalCost => getModifier('flatSmithingCoalCost').toInt();
+  int get flatSoulPointCost => getModifier('flatSoulPointCost').toInt();
+  int get flatSoulPointsFromReleasing =>
+      getModifier('flatSoulPointsFromReleasing').toInt();
+  int get flatSoulPointsPerMonsterKill =>
+      getModifier('flatSoulPointsPerMonsterKill').toInt();
+  int get flatSoulPointsWhenHit => getModifier('flatSoulPointsWhenHit').toInt();
+  int flatSpellRuneCost({required MelvorId? itemId}) =>
+      getModifier('flatSpellRuneCost', itemId: itemId).toInt();
   int get flatStabAttackBonus => getModifier('flatStabAttackBonus').toInt();
+  int get flatSummoningAttackInterval =>
+      getModifier('flatSummoningAttackInterval').toInt();
   int flatSummoningShardCost({required MelvorId? actionId}) =>
       getModifier('flatSummoningShardCost', actionId: actionId).toInt();
   int get flatThievingCurrencyGain =>
@@ -537,11 +673,15 @@ mixin ModifierAccessors {
   int get golbinRaidWaveSkipCost =>
       getModifier('golbinRaidWaveSkipCost').toInt();
   double get gpFromItemAlchemy => getModifier('gpFromItemAlchemy').toDouble();
+  double get hPRegenBasedOnMaxHP =>
+      getModifier('hPRegenBasedOnMaxHP').toDouble();
   int halveAgilityObstacleNegatives({required MelvorId? actionId}) =>
       getModifier('halveAgilityObstacleNegatives', actionId: actionId).toInt();
   int get halveResistance => getModifier('halveResistance').toInt();
   int get halveWoodcuttingDoubleChance =>
       getModifier('halveWoodcuttingDoubleChance').toInt();
+  int get harvestingUniqueProductChance =>
+      getModifier('harvestingUniqueProductChance').toInt();
   int get healWhenSlept => getModifier('healWhenSlept').toInt();
   int get healWhenStunned => getModifier('healWhenStunned').toInt();
   int get healingOnAttackBasedOnResistance =>
@@ -556,7 +696,14 @@ mixin ModifierAccessors {
       getModifier('hpRegenWhenEnemyHasMoreEvasion').toInt();
   int ignoreThievingDamage({required MelvorId? actionId}) =>
       getModifier('ignoreThievingDamage', actionId: actionId).toInt();
+  int get ignoreThievingDamageChance =>
+      getModifier('ignoreThievingDamageChance').toInt();
+  int get instantCorruptionChance =>
+      getModifier('instantCorruptionChance').toInt();
   int get itemProtection => getModifier('itemProtection').toInt();
+  int get lacerationDOTDamageTaken =>
+      getModifier('lacerationDOTDamageTaken').toInt();
+  int get lacerationLifesteal => getModifier('lacerationLifesteal').toInt();
   int get lifesteal => getModifier('lifesteal').toInt();
   int get lifestealBasedOnHPRegenEffectiveness =>
       getModifier('lifestealBasedOnHPRegenEffectiveness').toInt();
@@ -565,6 +712,8 @@ mixin ModifierAccessors {
   int get magicAccuracyRating => getModifier('magicAccuracyRating').toInt();
   int get magicCritChance => getModifier('magicCritChance').toInt();
   int get magicDamageBonus => getModifier('magicDamageBonus').toInt();
+  int get magicDamageBonusWith2HWeapon =>
+      getModifier('magicDamageBonusWith2HWeapon').toInt();
   int get magicEvasion => getModifier('magicEvasion').toInt();
   int get magicImmunity => getModifier('magicImmunity').toInt();
   int get magicLifesteal => getModifier('magicLifesteal').toInt();
@@ -589,7 +738,11 @@ mixin ModifierAccessors {
       getModifier('masteryXPFromNegativeObstacles').toInt();
   int get maxCurrencyMultiplierPerDamage =>
       getModifier('maxCurrencyMultiplierPerDamage').toInt();
+  double maxHarvestingIntensity({required MelvorId? actionId}) =>
+      getModifier('maxHarvestingIntensity', actionId: actionId).toDouble();
   int get maxHit => getModifier('maxHit').toInt();
+  int get maxHitAgainstDamageType =>
+      getModifier('maxHitAgainstDamageType').toInt();
   double get maxHitBasedOnPrayerCost =>
       getModifier('maxHitBasedOnPrayerCost').toDouble();
   int get maxHitBasedOnResistance =>
@@ -598,10 +751,16 @@ mixin ModifierAccessors {
       getModifier('maxHitBasedOnTargetCurrentHitpoints').toDouble();
   double get maxHitBasedOnTargetResistance =>
       getModifier('maxHitBasedOnTargetResistance').toDouble();
+  int get maxHitWith2AbyssalPrayers =>
+      getModifier('maxHitWith2AbyssalPrayers').toInt();
   int get maxHitpoints => getModifier('maxHitpoints').toInt();
+  int get maxHitpointsAgainstDamageType =>
+      getModifier('maxHitpointsAgainstDamageType').toInt();
   int get meleeAccuracyMaxHitPer8Strength =>
       getModifier('meleeAccuracyMaxHitPer8Strength').toInt();
   int get meleeAccuracyRating => getModifier('meleeAccuracyRating').toInt();
+  int get meleeAccuracyRatingWith2H =>
+      getModifier('meleeAccuracyRatingWith2H').toInt();
   int get meleeAttackInterval => getModifier('meleeAttackInterval').toInt();
   int get meleeCritChance => getModifier('meleeCritChance').toInt();
   int get meleeEvasion => getModifier('meleeEvasion').toInt();
@@ -610,12 +769,16 @@ mixin ModifierAccessors {
   int get meleeMaxHit => getModifier('meleeMaxHit').toInt();
   int get meleeMaxHitAgainstRanged =>
       getModifier('meleeMaxHitAgainstRanged').toInt();
+  int get meleeMinHitBasedOnMaxHit =>
+      getModifier('meleeMinHitBasedOnMaxHit').toInt();
   int get meleeMinHitBasedOnMaxHitSlayerTask =>
       getModifier('meleeMinHitBasedOnMaxHitSlayerTask').toInt();
   int get meleeProtection => getModifier('meleeProtection').toInt();
   int get meleeStrengthBonus => getModifier('meleeStrengthBonus').toInt();
   int get meleeStrengthBonusPer10EnemyResistance =>
       getModifier('meleeStrengthBonusPer10EnemyResistance').toInt();
+  int get meleeStrengthBonusWith2HWeapon =>
+      getModifier('meleeStrengthBonusWith2HWeapon').toInt();
   int get meteoriteLocationChance =>
       getModifier('meteoriteLocationChance').toInt();
   int get minCurrencyMultiplierPerDamage =>
@@ -623,6 +786,8 @@ mixin ModifierAccessors {
   int get minHitBasedOnMaxHit => getModifier('minHitBasedOnMaxHit').toInt();
   int get minThievingCurrencyGain =>
       getModifier('minThievingCurrencyGain').toInt();
+  int get minimumHarvestingIntensity =>
+      getModifier('minimumHarvestingIntensity').toInt();
   int get minimumTownshipBuildingEfficiency =>
       getModifier('minimumTownshipBuildingEfficiency').toInt();
   int get miningBarChance => getModifier('miningBarChance').toInt();
@@ -630,6 +795,8 @@ mixin ModifierAccessors {
   int get miningNodeRespawnInterval =>
       getModifier('miningNodeRespawnInterval').toInt();
   int get noCombatDropChance => getModifier('noCombatDropChance').toInt();
+  int noHarvestingIntensityDecay({required MelvorId? actionId}) =>
+      getModifier('noHarvestingIntensityDecay', actionId: actionId).toInt();
   int noMiningNodeDamageChance({required MelvorId? categoryId}) =>
       getModifier('noMiningNodeDamageChance', categoryId: categoryId).toInt();
   int get nonCombatSkillXP => getModifier('nonCombatSkillXP').toInt();
@@ -648,6 +815,8 @@ mixin ModifierAccessors {
     actionId: actionId,
     categoryId: categoryId,
   ).toInt();
+  int get permanentCorruptionCost =>
+      getModifier('permanentCorruptionCost').toInt();
   int get poisonDOTDamageTaken => getModifier('poisonDOTDamageTaken').toInt();
   int get poisonLifesteal => getModifier('poisonLifesteal').toInt();
   int get potionChargePreservationChance =>
@@ -663,6 +832,8 @@ mixin ModifierAccessors {
       getModifier('prayerPointsFromBurying').toInt();
   int get qualitySuperiorGemChance =>
       getModifier('qualitySuperiorGemChance').toInt();
+  int get randomBarThievingWitheringRuinsChance =>
+      getModifier('randomBarThievingWitheringRuinsChance').toInt();
   int get randomHerblorePotionChance =>
       getModifier('randomHerblorePotionChance').toInt();
   double randomProductChance({
@@ -674,6 +845,7 @@ mixin ModifierAccessors {
     itemId: itemId,
   ).toDouble();
   int get rangedAccuracyRating => getModifier('rangedAccuracyRating').toInt();
+  int get rangedAttackInterval => getModifier('rangedAttackInterval').toInt();
   int get rangedCritChance => getModifier('rangedCritChance').toInt();
   int get rangedEvasion => getModifier('rangedEvasion').toInt();
   int get rangedImmunity => getModifier('rangedImmunity').toInt();
@@ -681,14 +853,20 @@ mixin ModifierAccessors {
   int get rangedMaxHit => getModifier('rangedMaxHit').toInt();
   int get rangedMaxHitAgainstMagic =>
       getModifier('rangedMaxHitAgainstMagic').toInt();
+  int get rangedMinHitBasedOnMaxHit =>
+      getModifier('rangedMinHitBasedOnMaxHit').toInt();
   int get rangedMinHitBasedOnMaxHitSlayerTask =>
       getModifier('rangedMinHitBasedOnMaxHitSlayerTask').toInt();
   int get rangedProtection => getModifier('rangedProtection').toInt();
   int get rangedStrengthBonus => getModifier('rangedStrengthBonus').toInt();
   int get rangedStrengthBonusPer8Ranged =>
       getModifier('rangedStrengthBonusPer8Ranged').toInt();
+  int get rangedStrengthBonusWith2HWeapon =>
+      getModifier('rangedStrengthBonusWith2HWeapon').toInt();
   int get rebirthChance => getModifier('rebirthChance').toInt();
   int get reflectDamage => getModifier('reflectDamage').toInt();
+  int get regainAbyssalTreeSeedChance =>
+      getModifier('regainAbyssalTreeSeedChance').toInt();
   int get regenPerDamageTaken => getModifier('regenPerDamageTaken').toInt();
   int get removeDebuffsFromAgility =>
       getModifier('removeDebuffsFromAgility').toInt();
@@ -698,6 +876,8 @@ mixin ModifierAccessors {
   int get rolledReflectDamage => getModifier('rolledReflectDamage').toInt();
   int get runePreservationChance =>
       getModifier('runePreservationChance').toInt();
+  int get runecraftingBaseAXPForRunes =>
+      getModifier('runecraftingBaseAXPForRunes').toInt();
   int get runecraftingBaseXPForRunes =>
       getModifier('runecraftingBaseXPForRunes').toInt();
   int runecraftingRuneCostReduction({
@@ -776,10 +956,20 @@ mixin ModifierAccessors {
   ).toDouble();
   int skillXP({required MelvorId? skillId}) =>
       getModifier('skillXP', skillId: skillId).toInt();
+  int get slashAttackBonus => getModifier('slashAttackBonus').toInt();
+  int get slayerTaskCost => getModifier('slayerTaskCost').toInt();
+  int get slayerTaskExtensionCost =>
+      getModifier('slayerTaskExtensionCost').toInt();
   int get slayerTaskLength => getModifier('slayerTaskLength').toInt();
   int get sleepDurationIncreaseChance =>
       getModifier('sleepDurationIncreaseChance').toInt();
   int get smithingCoalCost => getModifier('smithingCoalCost').toInt();
+  int get soulPointCost => getModifier('soulPointCost').toInt();
+  int get soulPointPreservationChance =>
+      getModifier('soulPointPreservationChance').toInt();
+  int get soulPointPreservationChanceBypass =>
+      getModifier('soulPointPreservationChanceBypass').toInt();
+  double get starFallChance => getModifier('starFallChance').toDouble();
   int get strongholdEquipmentSwapping =>
       getModifier('strongholdEquipmentSwapping').toInt();
   int get stunAvoidChance => getModifier('stunAvoidChance').toInt();
@@ -793,10 +983,16 @@ mixin ModifierAccessors {
       getModifier('summoningAttackLifesteal').toInt();
   int get summoningChargePreservationChance =>
       getModifier('summoningChargePreservationChance').toInt();
+  int get summoningChargePreservationChanceBypass =>
+      getModifier('summoningChargePreservationChanceBypass').toInt();
   int get summoningMaxHit => getModifier('summoningMaxHit').toInt();
   int get summoningSynergy45 => getModifier('summoningSynergy_4_5').toInt();
+  int get summoningSynergyAbyssalLeprechaunDevil =>
+      getModifier('summoningSynergy_Abyssal_Leprechaun_Devil').toInt();
   int get summoningSynergyEntLeprechaun =>
       getModifier('summoningSynergy_Ent_Leprechaun').toInt();
+  int get summoningSynergyImpDevil =>
+      getModifier('summoningSynergy_Imp_Devil').toInt();
   int get summoningSynergyLeprechaunDevil =>
       getModifier('summoningSynergy_Leprechaun_Devil').toInt();
   int get summoningSynergyOctopusLeprechaun =>
@@ -819,12 +1015,17 @@ mixin ModifierAccessors {
   int townshipBuildingProduction({required MelvorId? categoryId}) =>
       getModifier('townshipBuildingProduction', categoryId: categoryId).toInt();
   int get townshipGPProduction => getModifier('townshipGPProduction').toInt();
+  int get townshipHealth => getModifier('townshipHealth').toInt();
+  int get townshipMaxSoulStorage =>
+      getModifier('townshipMaxSoulStorage').toInt();
   int get townshipMaxStorage => getModifier('townshipMaxStorage').toInt();
   double get townshipRepairCost => getModifier('townshipRepairCost').toDouble();
   int townshipResourceProduction({required MelvorId? actionId}) =>
       getModifier('townshipResourceProduction', actionId: actionId).toInt();
   int get townshipTaxPerCitizen => getModifier('townshipTaxPerCitizen').toInt();
   double get townshipTraderCost => getModifier('townshipTraderCost').toDouble();
+  int get toxinDOTDamageTaken => getModifier('toxinDOTDamageTaken').toInt();
+  int get toxinLifesteal => getModifier('toxinLifesteal').toInt();
   int get travelEventChance => getModifier('travelEventChance').toInt();
   int get treeCutLimit => getModifier('treeCutLimit').toInt();
   int get trowelToolLevel => getModifier('trowelToolLevel').toInt();
@@ -833,8 +1034,16 @@ mixin ModifierAccessors {
       getModifier('unholyPrayerPointPreservationChance').toInt();
   int get unlockAllSummoningSynergies =>
       getModifier('unlockAllSummoningSynergies').toInt();
+  int get useNoSummoningChargesAbyssalOctopus =>
+      getModifier('useNoSummoningChargesAbyssalOctopus').toInt();
+  int get voidburstDOTDamageTaken =>
+      getModifier('voidburstDOTDamageTaken').toInt();
+  int get woodcuttingAXPAddedAsFiremakingAXP =>
+      getModifier('woodcuttingAXPAddedAsFiremakingAXP').toInt();
   int get woodcuttingArrowShaftChance =>
       getModifier('woodcuttingArrowShaftChance').toInt();
+  int get woodcuttingDrakeNestJewelryChance =>
+      getModifier('woodcuttingDrakeNestJewelryChance').toInt();
   int get woodcuttingJewelryChance =>
       getModifier('woodcuttingJewelryChance').toInt();
   int get woodcuttingXPAddedAsFiremakingXP =>

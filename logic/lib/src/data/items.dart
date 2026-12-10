@@ -25,7 +25,7 @@ enum EquipmentStatModifier {
   flatRangedStrengthBonus('rangedStrengthBonus', 'Ranged Strength'),
   flatRangedAttackBonus('rangedAttackBonus', 'Ranged Bonus'),
   flatMagicAttackBonus('magicAttackBonus', 'Magic Bonus'),
-  magicDamageBonus('magicDamageBonus', 'Magic Damage'),
+  equipmentMagicDamageBonus('magicDamageBonus', 'Magic Damage'),
   flatMeleeDefenceBonus('meleeDefenceBonus', 'Melee Defence'),
   flatRangedDefenceBonus('rangedDefenceBonus', 'Ranged Defence'),
   flatMagicDefenceBonus('magicDefenceBonus', 'Magic Defence'),

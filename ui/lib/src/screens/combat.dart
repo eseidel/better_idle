@@ -148,8 +148,11 @@ class CombatPage extends StatelessWidget {
             // Attack style selector
             const SizedBox(width: _cardMaxWidth, child: AttackStyleSelector()),
 
-            // Spells, while attacking with magic
-            if (state.attackStyle.combatType == CombatType.magic)
+            // Spells: attacking with magic, or gear that lets other styles
+            // use auras and curses.
+            if (state.attackStyle.combatType == CombatType.magic ||
+                state.canAura ||
+                state.canCurse)
               const SizedBox(width: _cardMaxWidth, child: SpellSelector()),
             // Prayer toggles
             const SizedBox(width: _cardMaxWidth, child: PrayerSelector()),

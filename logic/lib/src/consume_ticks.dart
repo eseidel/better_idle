@@ -1342,19 +1342,16 @@ bool completeAction(
       builder.stats.addSkill(action.skill, SkillStat.itemsPreserved, count);
     }
   } else {
-    // For alt magic, roll rune preservation separately for rune inputs.
+    // An Alt. Magic spell's inputs are exactly its rune cost
+    // (effectiveInputs), which rune preservation keeps as a whole.
     final runePreserved =
         action is AltMagicAction &&
         rollRunePreservation(modifierProvider, random, altMagic: true);
 
-    final runeKeys = action is AltMagicAction ? action.runesRequired : null;
-
-    final inputs = builder.state.effectiveInputs(action);
+    final inputs = runePreserved
+        ? const <MelvorId, int>{}
+        : builder.state.effectiveInputs(action);
     for (final requirement in inputs.entries) {
-      // Skip rune inputs if rune preservation triggered.
-      if (runePreserved && (runeKeys?.containsKey(requirement.key) ?? false)) {
-        continue;
-      }
       final item = registries.items.byId(requirement.key);
       builder
         ..removeInventory(ItemStack(item, count: requirement.value))

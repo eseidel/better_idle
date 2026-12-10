@@ -153,7 +153,9 @@ class _SpellList extends StatelessWidget {
             child: ListTile(
               leading: CachedImage(assetPath: action.media, size: 40),
               title: Text(action.name),
-              subtitle: InputItemsRow(items: action.recipe.inputs),
+              subtitle: InputItemsRow(
+                items: context.state.effectiveInputs(action),
+              ),
               trailing: isSelected
                   ? const Icon(Icons.check_circle, color: Style.selectedColor)
                   : null,

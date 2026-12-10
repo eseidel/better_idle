@@ -64,7 +64,8 @@ class Spellbook extends Equatable {
 /// Runes needed to cast a spell once, by rune item id.
 typedef RuneCost = Map<MelvorId, int>;
 
-RuneCost _runeCostFromJson(List<dynamic> json, {required String namespace}) {
+/// Parses a `runesRequired`-shaped list of `{id, quantity}` entries.
+RuneCost runeCostFromJson(List<dynamic> json, {required String namespace}) {
   return {
     for (final rune in json.cast<Map<String, dynamic>>())
       MelvorId.fromJsonWithNamespace(
@@ -74,9 +75,27 @@ RuneCost _runeCostFromJson(List<dynamic> json, {required String namespace}) {
   };
 }
 
+/// Anything cast with runes: combat spells and Alt. Magic spells.
+///
+/// Both pay through the same rules (Player.getRuneCosts), so the cost is
+/// computed in one place, CombatMagic.runeCost, from these base costs.
+mixin RuneSpell {
+  /// Runes consumed per cast using only standard runes.
+  RuneCost get runes;
+
+  /// Runes consumed per cast when the player prefers combination runes, or
+  /// null if the spell has no combination-rune recipe.
+  RuneCost? get combinationRunes;
+
+  /// The base runes for one cast, honouring the combination-rune preference
+  /// when the spell has a combination recipe.
+  RuneCost baseRuneCost({required bool useCombinationRunes}) =>
+      useCombinationRunes ? combinationRunes ?? runes : runes;
+}
+
 /// Fields every combat spell (attack, curse or aura) shares.
 @immutable
-sealed class CombatSpell extends Equatable {
+sealed class CombatSpell extends Equatable with RuneSpell {
   const CombatSpell({
     required this.id,
     required this.name,
@@ -95,11 +114,10 @@ sealed class CombatSpell extends Equatable {
   /// Magic level needed to cast the spell.
   final int level;
 
-  /// Runes consumed per cast using only standard runes.
+  @override
   final RuneCost runes;
 
-  /// Runes consumed per cast when the player prefers combination runes, or
-  /// null if the spell has no combination-rune recipe.
+  @override
   final RuneCost? combinationRunes;
 
   /// An item that must be equipped to cast the spell (a staff or a book).
@@ -107,11 +125,6 @@ sealed class CombatSpell extends Equatable {
 
   /// Other requirements to cast the spell, such as dungeon completions.
   final List<ShopRequirement> requirements;
-
-  /// The base runes for one cast, honouring the combination-rune preference
-  /// when the spell has a combination recipe.
-  RuneCost baseRuneCost({required bool useCombinationRunes}) =>
-      useCombinationRunes ? combinationRunes ?? runes : runes;
 
   @override
   List<Object?> get props => [
@@ -154,13 +167,13 @@ _commonFromJson(Map<String, dynamic> json, {required String namespace}) {
     name: json['name'] as String,
     media: json['media'] as String?,
     level: json['level'] as int,
-    runes: _runeCostFromJson(
+    runes: runeCostFromJson(
       json['runesRequired'] as List<dynamic>,
       namespace: namespace,
     ),
     combinationRunes: altJson == null
         ? null
-        : _runeCostFromJson(altJson, namespace: namespace),
+        : runeCostFromJson(altJson, namespace: namespace),
     requiredItemId: requiredItem == null
         ? null
         : MelvorId.fromJsonWithNamespace(

@@ -6,22 +6,35 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
+import 'package:logic/src/types/modifier_table.dart';
 
-/// Rolls the chance that a cast's runes are kept (Player.consumeRunes,
-/// ModifierTable.getRunePreservationChance), capped at 80%.
+/// The chance, in percent, that a cast's runes are kept.
 ///
-/// Alt magic adds altMagicRunePreservationChance on top (AltMagic.
+/// ModifierTable.getRunePreservationChance: bypassRunePreservationChance plus
+/// runePreservationChance, capped at 80%. Alt magic then adds
+/// altMagicRunePreservationChance and caps again (AltMagic.
 /// runePreservationChance), so pass [altMagic] for those casts.
+int runePreservationChance(
+  ModifierAccessors modifiers, {
+  bool altMagic = false,
+}) {
+  final chance =
+      (modifiers.bypassRunePreservationChance +
+              modifiers.runePreservationChance)
+          .clamp(0, 80);
+  if (!altMagic) return chance;
+  return min(chance + modifiers.altMagicRunePreservationChance, 80);
+}
+
+/// Rolls [runePreservationChance] (Player.consumeRunes).
 bool rollRunePreservation(
   ModifierAccessors modifiers,
   Random random, {
   bool altMagic = false,
 }) {
-  final chance =
-      modifiers.runePreservationChance +
-      (altMagic ? modifiers.altMagicRunePreservationChance : 0);
+  final chance = runePreservationChance(modifiers, altMagic: altMagic);
   if (chance <= 0) return false;
-  return random.nextDouble() < chance.clamp(0, 80) / 100;
+  return random.nextDouble() < chance / 100;
 }
 
 /// Combat magic rules: which spells can be cast, which are in effect, and
@@ -68,24 +81,44 @@ extension CombatMagic on GlobalState {
 
   bool get _castsAttackSpells => attackStyle.combatType == CombatType.magic;
 
-  /// The selected curse, if it is in effect: the player attacks with magic,
-  /// the spellbook allows curses and the curse is castable
-  /// (Player.checkMagicUsage).
+  /// Whether gear lets curses and auras be used without attacking with
+  /// magic (allowAttackAugmentingMagic).
+  bool get _augmentsNonMagicAttacks =>
+      modifierTable.sum('allowAttackAugmentingMagic', const ModifierQuery()) >
+      0;
+
+  /// Whether a curse may be cast with the current attack (Player.
+  /// checkMagicUsage): magic attacks need a spellbook that allows curses;
+  /// melee and ranged need allowAttackAugmentingMagic or
+  /// allowNonMagicCurses.
+  bool get canCurse {
+    if (_castsAttackSpells) return attackSpellbook?.allowCurses ?? false;
+    return _augmentsNonMagicAttacks ||
+        modifierTable.sum('allowNonMagicCurses', const ModifierQuery()) > 0;
+  }
+
+  /// Whether an aura may be active with the current attack (Player.
+  /// checkMagicUsage): magic attacks need a spellbook that allows auras;
+  /// melee and ranged need allowAttackAugmentingMagic.
+  bool get canAura {
+    if (_castsAttackSpells) return attackSpellbook?.allowAuras ?? false;
+    return _augmentsNonMagicAttacks;
+  }
+
+  /// The selected curse, if it is in effect: [canCurse] and the curse is
+  /// castable.
   CurseSpell? get activeCurse {
     final id = spellSelection.curseId;
-    if (id == null || !_castsAttackSpells) return null;
-    if (!(attackSpellbook?.allowCurses ?? false)) return null;
+    if (id == null || !canCurse) return null;
     final curse = registries.spells.curse(id);
     return curse != null && canCastSpell(curse) ? curse : null;
   }
 
-  /// The selected aura, if it is in effect: the player attacks with magic,
-  /// the spellbook allows auras and the aura is castable
-  /// (Player.checkMagicUsage).
+  /// The selected aura, if it is in effect: [canAura] and the aura is
+  /// castable.
   AuraSpell? get activeAura {
     final id = spellSelection.auraId;
-    if (id == null || !_castsAttackSpells) return null;
-    if (!(attackSpellbook?.allowAuras ?? false)) return null;
+    if (id == null || !canAura) return null;
     final aura = registries.spells.aura(id);
     return aura != null && canCastSpell(aura) ? aura : null;
   }
@@ -113,19 +146,31 @@ extension CombatMagic on GlobalState {
     return provided;
   }
 
-  /// Runes one cast of [spell] consumes (Player.getRuneCosts).
+  /// Runes one cast of [spell] consumes (Player.getRuneCosts), for combat
+  /// spells and Alt. Magic alike.
   ///
   /// Uses combination runes when the player prefers them and the spell has
-  /// a recipe for them. Supplied runes reduce each cost, but a spell always
-  /// takes at least one of every rune it lists.
-  RuneCost runeCost(CombatSpell spell, ModifierAccessors modifiers) {
+  /// a recipe for them. Supplied runes reduce each cost, as do
+  /// flatSpellRuneCost (per rune) and, for attack spells,
+  /// flatAttackSpellRuneCost (per spellbook); a spell always takes at least
+  /// one of every rune it lists.
+  RuneCost runeCost(RuneSpell spell, ModifierAccessors modifiers) {
     final provided = runesProvided(modifiers);
     final base = spell.baseRuneCost(
       useCombinationRunes: spellSelection.useCombinationRunes,
     );
+    final perRune = spell is AttackSpell
+        ? modifiers.flatAttackSpellRuneCost(categoryId: spell.spellbookId)
+        : 0;
     return {
       for (final MapEntry(key: rune, value: count) in base.entries)
-        rune: max(1, count - (provided[rune] ?? 0)),
+        rune: max(
+          1,
+          count -
+              (provided[rune] ?? 0) +
+              perRune +
+              modifiers.flatSpellRuneCost(itemId: rune),
+        ),
     };
   }
 

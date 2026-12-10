@@ -193,14 +193,14 @@ void main() {
       }
 
       final action = altMagicActions.first;
-      if (action.runesRequired.isEmpty) {
+      if (action.runes.isEmpty) {
         // Skip if no rune requirements
         return;
       }
 
       // Set up inventory with plenty of runes (and special cost items)
       final runeStacks = <ItemStack>[];
-      for (final entry in action.runesRequired.entries) {
+      for (final entry in action.runes.entries) {
         final item = testRegistries.items.byId(entry.key);
         runeStacks.add(ItemStack(item, count: 1000));
       }
@@ -230,7 +230,7 @@ void main() {
       // Without preservation, all runes consumed at the full rate
       // This is the baseline - no preservation modifier active through
       // equipment, so all inputs consumed normally.
-      final runeId = action.runesRequired.keys.first;
+      final runeId = action.runes.keys.first;
       final runeItem = testRegistries.items.byId(runeId);
       final runeCount = currentState.inventory.countOfItem(runeItem);
       final runesUsed = 1000 - runeCount;
