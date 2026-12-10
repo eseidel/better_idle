@@ -1306,10 +1306,10 @@ void main() {
         10,
       );
 
-      // Only mark level 2 for each (need level 3)
+      // Tier 1 familiars need mark level 2 (6 marks); 5 is level 1.
       final summoningState = const SummoningState.empty()
-          .withMarks(golbinThiefAction.productId, 15) // Mark level 2
-          .withMarks(occultistAction.productId, 15); // Mark level 2
+          .withMarks(golbinThiefAction.productId, 5)
+          .withMarks(occultistAction.productId, 6);
 
       final state = GlobalState.test(
         testRegistries,
@@ -1320,7 +1320,7 @@ void main() {
       expect(state.getActiveSynergy(), isNull);
     });
 
-    test('synergy activates with mark level 3 for both familiars', () {
+    test('tier 1 pair activates at mark level 2 for both familiars', () {
       const equipment = Equipment.empty();
       final (equipped1, _) = equipment.equipSummonTablet(
         golbinThiefTablet,
@@ -1333,10 +1333,10 @@ void main() {
         10,
       );
 
-      // Mark level 3 for both (16 marks = level 3)
+      // Mark level 2 for both (6 marks = level 2).
       final summoningState = const SummoningState.empty()
-          .withMarks(golbinThiefAction.productId, 16)
-          .withMarks(occultistAction.productId, 16);
+          .withMarks(golbinThiefAction.productId, 6)
+          .withMarks(occultistAction.productId, 6);
 
       final state = GlobalState.test(
         testRegistries,
@@ -1348,6 +1348,42 @@ void main() {
       expect(synergy, isNotNull);
       // Golbin Thief + Occultist has currencyGainOnMonsterKillBasedOnEvasion
       expect(synergy!.modifiers.modifiers, isNotEmpty);
+    });
+
+    // Melvor summoning.js isSynergyUnlocked: mark1.tier < markLevel(mark2)
+    // && mark2.tier < markLevel(mark1).
+    group('isSynergyUnlocked', () {
+      SummoningAction familiar(String id) =>
+          testRegistries.summoning.byId(MelvorId('melvorF:$id'))!;
+
+      GlobalState withMarks(Map<SummoningAction, int> marks) {
+        var summoning = const SummoningState.empty();
+        for (final entry in marks.entries) {
+          summoning = summoning.withMarks(entry.key.productId, entry.value);
+        }
+        return GlobalState.test(testRegistries, summoning: summoning);
+      }
+
+      test('a tier 3 partner needs mark level 4 on the other familiar', () {
+        final ent = familiar('Ent'); // tier 1
+        final bear = familiar('Bear'); // tier 3
+        expect(ent.tier, 1);
+        expect(bear.tier, 3);
+        // Ent level 3 (16 marks) is not above Bear's tier 3.
+        expect(
+          withMarks({ent: 16, bear: 6}).isSynergyUnlocked(ent, bear),
+          isFalse,
+        );
+        // Ent level 4 (31 marks), Bear level 2 (above Ent's tier 1).
+        final state = withMarks({ent: 31, bear: 6});
+        expect(state.isSynergyUnlocked(ent, bear), isTrue);
+        expect(state.isSynergyUnlocked(bear, ent), isTrue);
+        // Bear level 1 is not above Ent's tier 1.
+        expect(
+          withMarks({ent: 31, bear: 5}).isSynergyUnlocked(ent, bear),
+          isFalse,
+        );
+      });
     });
 
     test('synergy modifiers are included in resolved modifiers', () {
@@ -1568,7 +1604,7 @@ void main() {
       );
 
       final summoningState = const SummoningState.empty()
-          .withMarks(entAction.productId, 16)
+          .withMarks(entAction.productId, 31)
           .withMarks(golbinThiefAction.productId, 16);
 
       final state = GlobalState.test(
@@ -1631,7 +1667,7 @@ void main() {
       );
 
       final summoningState = const SummoningState.empty()
-          .withMarks(entAction.productId, 16)
+          .withMarks(entAction.productId, 31)
           .withMarks(partnerAction.productId, 16);
 
       final state = GlobalState.test(
@@ -1695,8 +1731,8 @@ void main() {
 
       // Activate synergy: mark level >= 3 for both.
       final summoningState = const SummoningState.empty()
-          .withMarks(entAction.productId, 16)
-          .withMarks(bearAction.productId, 16);
+          .withMarks(entAction.productId, 31)
+          .withMarks(bearAction.productId, 31);
 
       var inventory = Inventory.empty(testItems);
       for (final input in woodcuttingAction.recipe.inputs.entries) {
