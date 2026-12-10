@@ -82,6 +82,57 @@ void main() {
       expect(end.actionState(man.id).masteryXp, greaterThan(0));
     });
 
+    test('fills the mastery pool and re-solves at its checkpoints (#1085)', () {
+      // The engine adds a quarter of each mastery XP to the pool, whose
+      // checkpoints change rates. Leaving the pool empty made Fishing 99 +
+      // Cooking 99 project 19% slow.
+      const goal = ReachSkillLevelGoal(Skill.woodcutting, 30);
+      final start = fresh.addSkillMasteryXp(
+        Skill.woodcutting,
+        maxMasteryPoolXpForSkill(testRegistries, Skill.woodcutting) * 0.0999,
+      );
+      final projection = projectGoal(start, goal)!;
+      final pool = projection.end.skillState(Skill.woodcutting);
+      expect(
+        pool.masteryPoolXp,
+        greaterThan(start.skillState(Skill.woodcutting).masteryPoolXp),
+      );
+      expect(
+        projection.stages.map((s) => s.end),
+        contains(
+          isA<PoolCheckpointReached>()
+              .having((e) => e.skill, 'skill', Skill.woodcutting)
+              .having((e) => e.percent, 'percent', 10),
+        ),
+      );
+    });
+
+    test("re-solves at every level of a level-dependent skill's", () {
+      // Stealth grows with the Thieving level, so every level is a stage.
+      const goal = ReachSkillLevelGoal(Skill.thieving, 20);
+      final projection = projectGoal(fresh, goal)!;
+      final levels = [
+        for (final stage in projection.stages)
+          if (stage.end case LevelReached(skill: Skill.thieving, :final level))
+            level,
+      ];
+      expect(levels, [for (var l = 2; l < 20; l++) l]);
+    });
+
+    test('ticksByAction splits the total by action', () {
+      const goal = ReachSkillLevelGoal(Skill.firemaking, 15);
+      final projection = projectGoal(fresh, goal)!;
+      final byAction = projection.ticksByAction;
+      expect(byAction.keys.map((a) => a.skill).toSet(), {
+        Skill.woodcutting,
+        Skill.firemaking,
+      });
+      expect(
+        byAction.values.fold<double>(0, (a, b) => a + b),
+        closeTo(projection.ticks, 1),
+      );
+    });
+
     test('is null when the goal needs something nothing plans', () {
       // Summoning tablets need the familiar's mark, which the stage LP does
       // not model yet.
@@ -173,6 +224,11 @@ void main() {
         run.ticks,
         closeTo(run.plan!.projection.ticks, run.plan!.projection.ticks * 0.1),
       );
+      // Every tick of a woodcutting run is spent on some tree.
+      expect(run.ticksByAction.values.fold<int>(0, (a, b) => a + b), run.ticks);
+      expect(run.ticksByAction.keys.map((a) => a.skill).toSet(), {
+        Skill.woodcutting,
+      });
     });
 
     test('feeds a consuming skill from its producer', () {

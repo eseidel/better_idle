@@ -11,6 +11,7 @@
 // (with --order) runs the joint plan and the K best orders on the engine
 // and keeps the fastest there.
 // --plan-only skips the run. --stages prints the projection's stages.
+// --by-action prints planned vs actual ticks on each action (#1085).
 // ignore_for_file: avoid_print
 
 import 'dart:math';
@@ -46,6 +47,7 @@ Future<void> main(List<String> args) async {
     ..addOption('all', help: 'Train every skill in allSkills to this level')
     ..addFlag('plan-only', help: 'Plan without running the plan')
     ..addFlag('stages', help: "Print the projection's stages")
+    ..addFlag('by-action', help: 'Print planned vs actual ticks on each action')
     ..addFlag('order', help: 'Search for a milestone order first')
     ..addOption(
       'rescore',
@@ -150,12 +152,29 @@ Future<void> main(List<String> args) async {
   if (plan.rejected.isNotEmpty) {
     print('rejected: ${plan.rejected.take(5).join(', ')}');
   }
+  if (run != null && (results['by-action'] as bool)) {
+    final planned = plan.projection.ticksByAction;
+    final actions = {...planned.keys, ...run.ticksByAction.keys}.toList()
+      ..sort(
+        (a, b) =>
+            (run!.ticksByAction[b] ?? 0).compareTo(run.ticksByAction[a] ?? 0),
+      );
+    print('action: planned actual (diff)');
+    for (final action in actions) {
+      final p = planned[action] ?? 0;
+      final a = run.ticksByAction[action] ?? 0;
+      print('  ${action.name}: ${p.round()} $a (${(a - p).round()})');
+    }
+  }
   if (results['stages'] as bool) {
     for (final stage in plan.projection.stages) {
       final shares = stage.shares.map(
         (action, share) => MapEntry(action.name, (share * 100).round()),
       );
-      print('  @${stage.startTick.round()} +${stage.ticks.round()} $shares');
+      print(
+        '  @${stage.startTick.round()} +${stage.ticks.round()} $shares '
+        '(${stage.end})',
+      );
     }
   }
 }
