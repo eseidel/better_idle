@@ -17,6 +17,8 @@ import 'package:logic/src/completion.dart';
 import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show CombatPassive;
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/game_mode.dart';
@@ -1895,11 +1897,71 @@ class GlobalState {
     );
   }
 
-  /// Returns the effective slayer area effect for the current combat, or null.
-  ///
-  /// Only returns player-targeting effects. The magnitude is reduced by
-  /// the player's flatSlayerAreaEffectNegation modifier (clamped to 0).
+  /// The player-targeting slayer area effect of the current fight, at its
+  /// magnitude after negation, or null.
   SlayerAreaEffect? _getActiveSlayerAreaEffect() {
+    final active = _activeSlayerAreaEffect();
+    if (active == null) return null;
+    final (:effect, :magnitude, area: _) = active;
+    if (effect.target != AreaEffectTarget.player) return null;
+    return SlayerAreaEffect(
+      target: effect.target,
+      magnitude: magnitude,
+      modifiers: effect.modifiers,
+    );
+  }
+
+  /// Combat passives the current fight's area gives [monster], on top of
+  /// its own (`CombatManager.getPassivesForMonster` and
+  /// `computeUnsavedPassives`, combatManager.js):
+  /// - a dungeon's `bossOnlyPassives` for its bosses and `nonBossPassives`
+  ///   for the rest;
+  /// - a stronghold's tier passives for every monster, and its
+  ///   `bossOnlyPassives` for its boss;
+  /// - an enemy-targeting slayer area effect, as one passive at its
+  ///   magnitude after the player's negation (`BaseManager.addAreaEffect`).
+  List<CombatPassive> enemyAreaPassives(CombatAction monster) {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return const [];
+    List<CombatPassive> resolve(Iterable<MelvorId> ids) => [
+      for (final id in ids) registries.combatEffects.passive(id),
+    ];
+    switch (activity.context) {
+      case MonsterCombatContext():
+        return const [];
+      case SlayerAreaCombatContext():
+        final active = _activeSlayerAreaEffect();
+        if (active == null) return const [];
+        final (:area, :effect, :magnitude) = active;
+        if (effect.target != AreaEffectTarget.enemy) return const [];
+        return [effect.enemyPassive(area, magnitude)];
+      case SequenceCombatContext(
+        sequenceType: SequenceType.dungeon,
+        :final sequenceId,
+      ):
+        final dungeon = registries.combat.dungeons.byId(sequenceId);
+        return resolve(
+          monster.isBoss
+              ? dungeon.bossOnlyPassiveIds
+              : dungeon.nonBossPassiveIds,
+        );
+      case SequenceCombatContext(
+        sequenceType: SequenceType.stronghold,
+        :final sequenceId,
+        :final strongholdTier,
+      ):
+        final stronghold = registries.combat.strongholds.byId(sequenceId);
+        return resolve([
+          if (monster.isBoss) ...stronghold.bossOnlyPassiveIds,
+          ...stronghold.tier(strongholdTier).passiveIds,
+        ]);
+    }
+  }
+
+  /// The current fight's slayer area effect, if it does anything at the
+  /// magnitude left after the player's flatSlayerAreaEffectNegation.
+  ({SlayerArea area, SlayerAreaEffect effect, int magnitude})?
+  _activeSlayerAreaEffect() {
     final activity = activeActivity;
     if (activity is! CombatActivity) return null;
     final context = activity.context;
@@ -1909,8 +1971,7 @@ class GlobalState {
     if (area == null) return null;
 
     final effect = area.areaEffect;
-    if (effect == null || effect.target != 'Player') return null;
-    if (effect.modifiers.isEmpty) return null;
+    if (effect == null || effect.isEmpty) return null;
 
     // Compute negation from equipment/shop/etc (without area effect itself).
     final baseProvider = ModifierProvider(
@@ -1925,15 +1986,11 @@ class GlobalState {
       agility: agility,
       activeSynergy: null,
     );
-    final negation = baseProvider.flatSlayerAreaEffectNegation;
-    final effectiveMagnitude = (effect.magnitude - negation).clamp(0, 999);
-    if (effectiveMagnitude == 0) return null;
-
-    return SlayerAreaEffect(
-      target: effect.target,
-      modifiers: effect.modifiers,
-      magnitude: effectiveMagnitude,
+    final magnitude = effect.magnitudeAfter(
+      baseProvider.flatSlayerAreaEffectNegation,
     );
+    if (magnitude == 0) return null;
+    return (area: area, effect: effect, magnitude: magnitude);
   }
 
   /// Pets of [skill] the player has not found yet.

@@ -8,7 +8,8 @@ import 'test_helper.dart';
 /// Finds a slayer area that has a player-targeting area effect.
 SlayerArea _areaWithPlayerEffect(Registries registries) {
   return registries.slayer.areas.all.firstWhere(
-    (a) => a.areaEffect != null && a.areaEffect!.target == 'Player',
+    (a) =>
+        a.areaEffect != null && a.areaEffect!.target == AreaEffectTarget.player,
   );
 }
 
@@ -927,8 +928,8 @@ void main() {
       );
 
       // The area effect should apply its modifier.
-      final modifierName = effect.modifiers.keys.first;
-      final sign = effect.modifiers[modifierName]!;
+      final modifierName = effect.modifiers.modifiers.first.name;
+      final sign = effect.modifiers.modifiers.first.totalValue;
       final expected = sign * effect.magnitude;
 
       // Get the modifier value - it includes area effect contribution.
@@ -978,8 +979,8 @@ void main() {
 
       // Penumbra's effect modifier - should not be present.
       final area = _areaWithPlayerEffect(testRegistries);
-      final modifierName = area.areaEffect!.modifiers.keys.first;
-      final sign = area.areaEffect!.modifiers[modifierName]!;
+      final modifierName = area.areaEffect!.modifiers.modifiers.first.name;
+      final sign = area.areaEffect!.modifiers.modifiers.first.totalValue;
 
       // Without area, modifier should not include area effect.
       // (value should be 0 from area contribution - same as base)
@@ -1043,7 +1044,7 @@ void main() {
         final provider = state.createCombatModifierProvider(
           conditionContext: ConditionContext.empty,
         );
-        final modName = effect.modifiers.keys.first;
+        final modName = effect.modifiers.modifiers.first.name;
         // Provider should include the full area effect.
         expect(provider.getModifier(modName), isNonZero);
         return;
@@ -1081,8 +1082,8 @@ void main() {
       final provider = state.createCombatModifierProvider(
         conditionContext: ConditionContext.empty,
       );
-      final modName = effect.modifiers.keys.first;
-      final sign = effect.modifiers[modName]!;
+      final modName = effect.modifiers.modifiers.first.name;
+      final sign = effect.modifiers.modifiers.first.totalValue;
 
       // Without the shop purchase, effect would be sign * magnitude.
       // With negation, it should be sign * max(magnitude - negation, 0).
@@ -1121,7 +1122,9 @@ void main() {
     test('area effect with enemy target is not applied to player', () {
       // Find an area with enemy-targeting effect.
       final enemyAreas = testRegistries.slayer.areas.all.where(
-        (a) => a.areaEffect != null && a.areaEffect!.target == 'Enemy',
+        (a) =>
+            a.areaEffect != null &&
+            a.areaEffect!.target == AreaEffectTarget.enemy,
       );
       if (enemyAreas.isEmpty) return; // Skip if no enemy-target areas exist.
 
