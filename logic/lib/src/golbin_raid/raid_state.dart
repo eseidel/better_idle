@@ -489,12 +489,12 @@ class RaidPlayer {
     return _copyWith(gear: newGear, quiverCount: 0);
   }
 
-  /// This player with one food eaten.
-  RaidPlayer eatingOne() {
+  /// This player with [count] food eaten.
+  RaidPlayer eating(int count) {
     final current = food;
     if (current == null) return this;
-    if (current.count <= 1) return _copyWithoutFood();
-    return _copyWith(food: current.copyWith(count: current.count - 1));
+    if (current.count <= count) return _copyWithoutFood();
+    return _copyWith(food: current.copyWith(count: current.count - count));
   }
 
   RaidPlayer withHealth(HealthState health) => _copyWith(health: health);

@@ -122,6 +122,15 @@ bool rollAmmoPreservation(ModifierAccessors modifiers, Random random) {
   return chance > 0 && random.nextDouble() < chance / 100;
 }
 
+/// How many bites one auto-eat takes (Player.autoEat): enough at [heal]
+/// each to bring [hp] up to [targetHp], at most the [available] food.
+int autoEatBites({
+  required int hp,
+  required int targetHp,
+  required int heal,
+  required int available,
+}) => min(((targetHp - hp) / heal).ceil(), available);
+
 /// Whether eating keeps the food (Player.eatFood rolls
 /// `foodPreservationChance`, capped at 80%). Rolls [random] only when the
 /// chance is positive.
