@@ -66,6 +66,20 @@ const Map<String, int> _loreParagraphIndex = {
 
 final RegExp _clueScroll = RegExp(r'^Clue_Scroll_(\d+)$');
 
+final RegExp _melantisClue = RegExp(r'^Melantis_Clue_(\d+)$');
+
+/// The paragraphs of a language string written as HTML: one per `<p>`,
+/// `<br>` as a line break, other tags dropped.
+List<String> _htmlParagraphs(String html) => [
+  for (final paragraph in html.split('</p>'))
+    if (paragraph
+            .replaceAll(RegExp('<br ?/?>'), '\n')
+            .replaceAll(RegExp('<[^>]*>'), '')
+            .trim()
+        case final text when text.isNotEmpty)
+      text,
+];
+
 /// Builds the readable text for every readable item in [items] from the
 /// language file strings [strings].
 ReadableRegistry parseReadables(
@@ -117,6 +131,20 @@ ReadableRegistry parseReadables(
       final text = lookup('BIRTHDAY_EVENT_2023_CLUE_SCROLL_${clue.group(1)}');
       if (text == null) return null;
       return ReadableContent(title: item.name, paragraphs: [text]);
+    }
+    // Atlas of Discovery's clues show the `Melantis_Clue_N_Swal_Content`
+    // template: a letter or poem, or a sketch with its caption and alt
+    // text, which stands in for the picture here.
+    final melantis = _melantisClue.firstMatch(localId);
+    if (melantis != null) {
+      final key = 'MELANTIS_CLUE_${melantis.group(1)}';
+      final text = lookup('${key}_TEXT');
+      if (text == null) return null;
+      final sketch = lookup('${key}_ALT_TEXT');
+      return ReadableContent(
+        title: item.name,
+        paragraphs: [..._htmlParagraphs(text), ?sketch],
+      );
     }
     return null;
   }
