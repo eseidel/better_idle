@@ -265,10 +265,14 @@ class StateUpdateBuilder {
   }
 
   void addSkillXp(Skill skill, int amount) {
+    final oldXp = _state.skillState(skill).xp;
     final oldLevel = _state.skillState(skill).skillLevel;
 
     _state = _state.addSkillXp(skill, amount);
-    _changes = _changes.addingSkillXp(skill, amount);
+    // Record what was actually earned: locked or capped skills earn less.
+    final earned = _state.skillState(skill).xp - oldXp;
+    if (earned == 0) return;
+    _changes = _changes.addingSkillXp(skill, earned);
 
     final newLevel = _state.skillState(skill).skillLevel;
 
@@ -280,7 +284,7 @@ class StateUpdateBuilder {
     }
 
     // Track task progress for skillXP goals
-    _updateTaskProgressForSkillXP(skill, amount);
+    _updateTaskProgressForSkillXP(skill, earned);
   }
 
   /// Updates task progress for all uncompleted tasks with skillXP goals.
