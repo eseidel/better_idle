@@ -495,6 +495,90 @@ void main() {
     expect(rolled, inInclusiveRange(10, 100));
   });
 
+  group('damage roll types (attacks.js getDamageRoll)', () {
+    num value(
+      EffectBattle battle,
+      DamageRollType type,
+      num percent, {
+      num damageDealt = 0,
+    }) => battle.rollDamage(
+      [
+        DamageRoll(
+          character: DamageRollCharacter.attacker,
+          maxRoll: type,
+          maxPercent: percent,
+          roll: false,
+        ),
+      ],
+      attacker: player,
+      damageDealt: damageDealt,
+    );
+
+    test('scaled values are floored', () {
+      final battle = _battle(playerHp: 333);
+      // floor(333 * 10 / 100).
+      expect(value(battle, DamageRollType.currentHP, 10), 33);
+      // _View: maxHit 100, minHit 10, every level 50.
+      expect(value(battle, DamageRollType.maxHit, 15), 15);
+      expect(value(battle, DamageRollType.baseMaxHP, 100), 500);
+      expect(value(battle, DamageRollType.magicScaling, 100), 510);
+      expect(value(battle, DamageRollType.reflection, 100), 1500);
+      expect(value(battle, DamageRollType.defenceLevel, 100), 500);
+    });
+
+    test('fixed amounts are ten times the percent', () {
+      final battle = _battle();
+      expect(value(battle, DamageRollType.fixed, 6), 60);
+      expect(value(battle, DamageRollType.one, 50), 1);
+      // 10 * 20 + maxHit / 2.
+      expect(value(battle, DamageRollType.fixedPlusMaxHit50, 20), 250);
+    });
+
+    test("conditional types read the target's effects", () {
+      final battle = _battle();
+      expect(value(battle, DamageRollType.poisonFixed100, 10), 100);
+      expect(value(battle, DamageRollType.poisonMax35, 100), 100);
+      expect(value(battle, DamageRollType.poisonedMaxHit, 100), 0);
+      expect(value(battle, DamageRollType.burnMaxHit100, 100), 100);
+      battle
+        ..applyEffect(_effect('melvorD:Poison'), to: monster, by: player)
+        ..applyEffect(_effect('melvorD:Burn'), to: monster, by: player);
+      expect(value(battle, DamageRollType.poisonFixed100, 10), 200);
+      expect(value(battle, DamageRollType.poisonMax35, 100), 135);
+      expect(value(battle, DamageRollType.poisonMin35, 100), 13);
+      expect(value(battle, DamageRollType.poisonedMaxHit, 100), 100);
+      expect(value(battle, DamageRollType.burnFixed100, 10), 200);
+      expect(value(battle, DamageRollType.burnMaxHit100, 100), 200);
+    });
+
+    test("HP-scaled types read the attacker's hitpoints", () {
+      final battle = _battle(playerHp: 500);
+      // maxHit 100 at 50% HP.
+      expect(value(battle, DamageRollType.maxHitScaledByHP, 100), 50);
+      expect(value(battle, DamageRollType.maxHitScaledByHP2x, 100), 100);
+      expect(value(battle, DamageRollType.hpUnder90, 5), 50);
+      expect(value(_battle(), DamageRollType.hpUnder90, 5), 0);
+    });
+
+    test('Rend deals 250% of damage dealt once the target is hurt', () {
+      expect(value(_battle(), DamageRollType.rend, 100, damageDealt: 40), 40);
+      expect(
+        value(
+          _battle(monsterHp: 900),
+          DamageRollType.rend,
+          100,
+          damageDealt: 40,
+        ),
+        100,
+      );
+    });
+
+    test("MaxHitDR adds the attacker's resistance to the percent", () {
+      final battle = _battle(player: _View(resistance: 20));
+      expect(value(battle, DamageRollType.maxHitDR, 100), 120);
+    });
+  });
+
   group('CombatEffectsState', () {
     test('elapse moves timers without firing them', () {
       final battle = _battle()

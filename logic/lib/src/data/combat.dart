@@ -4,6 +4,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
+import 'package:logic/src/data/combat_effects/special_attack.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ItemCost, ShopRequirement;
@@ -167,12 +168,14 @@ class CombatAction extends Action {
     this.equipmentStats = EquipmentStats.empty,
     this.attackSpellMaxHit,
     this.passives = const [],
-  }) : super(skill: Skill.attack);
+    AttackSelection? attacks,
+  }) : _attacks = attacks,
+       super(skill: Skill.attack);
 
   /// Parses a monster from Melvor JSON.
   ///
   /// [spells] resolves the monster's `selectedSpell` for magic attacks and
-  /// [combatEffects] its passives.
+  /// [combatEffects] its passives and special attacks.
   factory CombatAction.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
@@ -278,8 +281,38 @@ class CombatAction extends Action {
               ),
             ),
       ],
+      attacks: combatEffects == null
+          ? null
+          : _attackSelection(json, combatEffects, namespace: namespace),
     );
   }
+
+  /// The monster's special attacks with their chances: its
+  /// `overrideSpecialChances` where given, else each attack's default.
+  static AttackSelection _attackSelection(
+    Map<String, dynamic> json,
+    CombatEffectRegistry combatEffects, {
+    required String namespace,
+  }) {
+    final ids = json['specialAttacks'] as List<dynamic>? ?? const [];
+    if (ids.isEmpty) return AttackSelection.none;
+    final overrides = json['overrideSpecialChances'] as List<dynamic>?;
+    return AttackSelection([
+      for (final (index, id) in ids.indexed)
+        _chance(
+          combatEffects.attack(
+            MelvorId.fromJsonWithNamespace(
+              id as String,
+              defaultNamespace: namespace,
+            ),
+          ),
+          overrides?[index] as num?,
+        ),
+    ]);
+  }
+
+  static AttackChance _chance(SpecialAttack attack, num? chance) =>
+      (attack: attack, chance: chance ?? attack.defaultChance);
 
   /// The monster's levels
   final MonsterLevels levels;
@@ -327,6 +360,11 @@ class CombatAction extends Action {
 
   /// The monster's passives: permanent modifiers and effect applicators.
   final List<CombatPassive> passives;
+
+  final AttackSelection? _attacks;
+
+  /// The attacks the monster chooses between each turn.
+  AttackSelection get attacks => _attacks ?? AttackSelection.none;
 
   /// The monster's max HP (hitpoints level * 10 in Melvor).
   int get maxHp => levels.hitpoints * 10;

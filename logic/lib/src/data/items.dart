@@ -271,6 +271,10 @@ class ConsumesOn extends Equatable {
 }
 
 /// An item loaded from the Melvor game data.
+/// A special attack an item grants: the attack, and its chance when the
+/// item overrides the attack's default (`overrideSpecialChances`).
+typedef ItemSpecialAttack = ({MelvorId attackId, num? chance});
+
 @immutable
 class Item {
   const Item({
@@ -306,6 +310,7 @@ class Item {
     this.ammoType,
     this.golbinRaidExclusive = false,
     this.isGenericArtefact = false,
+    this.specialAttacks = const [],
   });
 
   /// Creates a simple test item with minimal required fields.
@@ -333,6 +338,7 @@ class Item {
     this.ammoType,
     this.golbinRaidExclusive = false,
     this.isGenericArtefact = false,
+    this.specialAttacks = const [],
   }) : id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
        itemType = potionCharges != null ? 'Potion' : 'Item',
        sellsFor = gp,
@@ -496,7 +502,26 @@ class Item {
       },
       ammoType: json['ammoType'] as String?,
       golbinRaidExclusive: json['golbinRaidExclusive'] as bool? ?? false,
+      specialAttacks: _specialAttacks(json, namespace: namespace),
     );
+  }
+
+  static List<ItemSpecialAttack> _specialAttacks(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    final ids = json['specialAttacks'] as List<dynamic>? ?? const [];
+    final overrides = json['overrideSpecialChances'] as List<dynamic>?;
+    return [
+      for (final (index, id) in ids.indexed)
+        (
+          attackId: MelvorId.fromJsonWithNamespace(
+            id as String,
+            defaultNamespace: namespace,
+          ),
+          chance: overrides?[index] as num?,
+        ),
+    ];
   }
 
   /// The unique identifier for this item (e.g., "melvorD:Normal_Logs").
@@ -612,6 +637,10 @@ class Item {
   /// Prayer points gained from burying one of these, before modifiers.
   /// Null for items that can't be buried.
   final int? prayerPoints;
+
+  /// Special attacks this item gives when equipped, each with its chance
+  /// if the item overrides the attack's default.
+  final List<ItemSpecialAttack> specialAttacks;
 
   /// Whether this item is a bone, which can be buried for prayer points.
   bool get isBone => prayerPoints != null;

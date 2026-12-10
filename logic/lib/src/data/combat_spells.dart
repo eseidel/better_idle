@@ -200,6 +200,7 @@ class AttackSpell extends CombatSpell {
     required super.runes,
     required this.maxHit,
     required this.spellbookId,
+    this.specialAttackId,
     super.media,
     super.combinationRunes,
     super.requiredItemId,
@@ -225,6 +226,13 @@ class AttackSpell extends CombatSpell {
         json['spellbook'] as String,
         defaultNamespace: namespace,
       ),
+      specialAttackId: switch (json['specialAttackID']) {
+        final String id => MelvorId.fromJsonWithNamespace(
+          id,
+          defaultNamespace: namespace,
+        ),
+        _ => null,
+      },
     );
   }
 
@@ -233,6 +241,9 @@ class AttackSpell extends CombatSpell {
 
   /// The spellbook this spell belongs to.
   final MelvorId spellbookId;
+
+  /// The special attack every cast makes (Ancient Magicks), if any.
+  final MelvorId? specialAttackId;
 
   @override
   List<Object?> get props => [...super.props, maxHit, spellbookId];
