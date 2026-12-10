@@ -129,6 +129,22 @@ class ItemCurrencyCosts {
   final CurrencyCosts currencies;
 
   bool get isEmpty => items.isEmpty && currencies.isEmpty;
+
+  /// These costs times [multiplier], rounded down, items to at least one
+  /// (`Costs.addItemsAndCurrency`).
+  ItemCurrencyCosts scaled(num multiplier) {
+    if (multiplier == 1) return this;
+    return ItemCurrencyCosts(
+      items: {
+        for (final MapEntry(:key, :value) in items.entries)
+          key: max((value * multiplier).floor(), 1),
+      },
+      currencies: CurrencyCosts([
+        for (final cost in currencies.costs)
+          CurrencyStack(cost.currency, (cost.amount * multiplier).floor()),
+      ]),
+    );
+  }
 }
 
 /// Parses Melvor's `[{id, quantity}]` item list.

@@ -7,10 +7,13 @@ import 'package:logic/src/combat_effects/combatants.dart';
 import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effect_engine.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
+import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/summoning_synergy.dart';
+import 'package:logic/src/state.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/tick.dart';
 
@@ -35,8 +38,10 @@ class CombatRound {
     _passives = areaPassives.isEmpty
         ? action.passives
         : [...action.passives, ...areaPassives];
+    _playerApplicators = playerApplicators(state);
     _quiet =
         effects.isEmpty &&
+        _playerApplicators.isEmpty &&
         _passives.every((passive) => passive.applicators.isEmpty);
     final registry = builder.registries.combatEffects;
     _playerEffects = EffectContributions.of(effects.player, registry);
@@ -83,6 +88,27 @@ class CombatRound {
   /// The monster's own passives and those its area adds.
   late final List<CombatPassive> _passives;
 
+  /// The applicators the player holds from gear, item synergies and the
+  /// summoning synergy, merged.
+  late final List<MergedApplicator> _playerApplicators;
+
+  static final _withSummoningSynergy =
+      Expando<(SummoningSynergy, List<MergedApplicator>)>();
+
+  /// The player's applicators from [state]'s gear, item synergies and
+  /// summoning synergy (Player.computeEffectApplicators), merged and
+  /// reused while those sources are unchanged.
+  static List<MergedApplicator> playerApplicators(GlobalState state) {
+    final gear = state.modifierTable.gearApplicators;
+    final synergy = state.getActiveSynergy();
+    if (synergy == null || synergy.combatEffects.isEmpty) return gear;
+    final cached = _withSummoningSynergy[gear];
+    if (cached != null && identical(cached.$1, synergy)) return cached.$2;
+    final merged = MergedApplicator.mergeAll(synergy.combatEffects, into: gear);
+    _withSummoningSynergy[gear] = (synergy, merged);
+    return merged;
+  }
+
   /// No effects are active and nothing can apply one this round.
   late final bool _quiet;
 
@@ -125,20 +151,27 @@ class CombatRound {
     return battle.hp(CombatSide.monster);
   }
 
-  /// Tries every applicator [side] holds for [trigger]: the monster's
-  /// passives' and both sides' effect stat groups'.
+  /// Tries every applicator [side] holds for [trigger]: the player's
+  /// gear and synergies', the monster's passives', and both sides' effect
+  /// stat groups'.
   void applicators(
     CombatSide side,
     ApplicatorTrigger trigger, {
     EffectSource source = otherSource,
   }) {
-    if (side == CombatSide.monster) {
-      for (final passive in _passives) {
-        for (final applicator in passive.applicators) {
-          if (applicator.appliesWhen != trigger) continue;
-          battle.processApplicator(side, applicator, source: source);
+    switch (side) {
+      case CombatSide.player:
+        for (final merged in _playerApplicators) {
+          if (merged.applicator.appliesWhen != trigger) continue;
+          battle.processMerged(side, merged, source: source);
         }
-      }
+      case CombatSide.monster:
+        for (final passive in _passives) {
+          for (final applicator in passive.applicators) {
+            if (applicator.appliesWhen != trigger) continue;
+            battle.processApplicator(side, applicator, source: source);
+          }
+        }
     }
     final effects = switch (side) {
       CombatSide.player => _playerEffects,

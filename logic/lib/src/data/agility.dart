@@ -208,6 +208,8 @@ class AgilityPillar {
     required this.slot,
     required this.itemCosts,
     this.currencyCosts = CurrencyCosts.empty,
+    this.modifiers = const ModifierDataSet([]),
+    this.realm = melvorRealm,
   });
 
   factory AgilityPillar.fromJson(
@@ -241,8 +243,21 @@ class AgilityPillar {
       slot: json['slot'] as int,
       itemCosts: itemCosts,
       currencyCosts: currencyCosts,
+      modifiers: ModifierDataSet.fromJson(
+        json['modifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
+      realm: json['realm'] == null
+          ? melvorRealm
+          : MelvorId.fromJsonWithNamespace(
+              json['realm'] as String,
+              defaultNamespace: namespace,
+            ),
     );
   }
+
+  /// The base game's realm, where every course without a `realm` lives.
+  static const melvorRealm = MelvorId('melvorD:Melvor');
 
   /// The unique ID for this pillar.
   final MelvorId id;
@@ -258,6 +273,12 @@ class AgilityPillar {
 
   /// Currency costs to build this pillar.
   final CurrencyCosts currencyCosts;
+
+  /// Passive modifiers while this pillar is active.
+  final ModifierDataSet modifiers;
+
+  /// The realm whose course this pillar is built in.
+  final MelvorId realm;
 }
 
 /// Unified registry for all agility-related data.
@@ -300,8 +321,24 @@ class AgilityRegistry {
     return null;
   }
 
-  /// Returns pillars for a given slot.
+  /// Returns the base game's pillars for a given slot.
   List<AgilityPillar> pillarsForSlot(int slot) {
-    return _pillars.where((p) => p.slot == slot).toList();
+    return _pillars
+        .where((p) => p.slot == slot && p.realm == AgilityPillar.melvorRealm)
+        .toList();
+  }
+
+  /// Pillar slot [slot] of the base game's course, or null if it has none.
+  AgilityPillarSlot? pillarSlot(int slot) {
+    final slots = courseForRealm(AgilityPillar.melvorRealm)?.pillarSlots;
+    return slots != null && slot < slots.length ? slots[slot] : null;
+  }
+
+  /// Looks up a pillar by its ID.
+  AgilityPillar? pillarById(MelvorId id) {
+    for (final pillar in _pillars) {
+      if (pillar.id == id) return pillar;
+    }
+    return null;
   }
 }

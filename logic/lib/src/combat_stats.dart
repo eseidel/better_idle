@@ -130,6 +130,9 @@ class CombatTriangle {
   }
 }
 
+/// Melvor's scale between displayed and internal hit points.
+const int _numberMultiplier = 10;
+
 /// Computes accuracy or evasion rating using Melvor formula.
 ///
 /// Formula: floor((effectiveLevel + 9) * (bonus + 64) * (1 + modifier/100))
@@ -361,7 +364,7 @@ class PlayerCombatStats extends Stats {
     }
 
     // Character.modifyMaxHit: percentage modifiers, then flat ones (already
-    // scaled by numberMultiplier when parsed).
+    // scaled by _numberMultiplier when parsed).
     var maxHit = baseMaxHit;
     if (allowDamageModifiers) {
       maxHit = (maxHit * (1 + maxHitPercent / 100)).floor();
@@ -1056,26 +1059,36 @@ class CombatCalculator {
     );
   }
 
-  /// Damage the player reflects on being hit for [damageTaken]:
-  /// reflectDamage (a percentage of the hit), rolledReflectDamage (1 to
-  /// that percentage of [playerMaxHit]) and flatReflectDamage.
+  /// Damage the player reflects when an enemy's first hit of an attack lands
+  /// for [damageTaken] (Melvor: the reflect step of `Character.attack`):
+  ///
+  /// - `reflectDamage` percent of [damageTaken],
+  /// - plus 10 x `flatReflectDamage`,
+  /// - plus a roll of 0 to 10 x `rolledReflectDamage`,
+  /// - scaled by the combat [triangle]'s damage modifier and by
+  ///   [damageDealtPercent] (the player's damage modifiers),
+  /// - reduced by [resistance], the player's resistance against the enemy,
+  /// - floored, and capped at [enemyHp] - 1, so reflect never kills.
+  ///
+  /// The roll uses [random] only when `rolledReflectDamage` is positive.
   static int reflectDamage(
     ModifierAccessors defender, {
     required int damageTaken,
-    required int playerMaxHit,
+    required CombatTriangleModifiers triangle,
+    required num damageDealtPercent,
+    required double resistance,
+    required int enemyHp,
     required Random random,
   }) {
-    var total = defender.flatReflectDamage;
-    final reflectPercent = defender.reflectDamage;
-    if (reflectPercent > 0) {
-      total += (damageTaken * reflectPercent / 100).floor();
-    }
-    final rolledPercent = defender.rolledReflectDamage;
-    if (rolledPercent > 0) {
-      final maxReflect = (playerMaxHit * rolledPercent / 100).floor();
-      if (maxReflect > 0) total += random.nextInt(maxReflect) + 1;
-    }
-    return total;
+    var reflect = damageTaken * max(0, defender.reflectDamage) / 100.0;
+    reflect += _numberMultiplier * max(0, defender.flatReflectDamage);
+    final rolled = defender.rolledReflectDamage;
+    if (rolled > 0) reflect += random.nextInt(_numberMultiplier * rolled + 1);
+    if (reflect <= 0) return 0;
+    reflect *= triangle.damageModifier;
+    reflect *= 1 + damageDealtPercent / 100;
+    reflect *= 1 - resistance;
+    return min(reflect.floor(), enemyHp - 1).clamp(0, enemyHp);
   }
 }
 
@@ -1106,7 +1119,7 @@ class CombatXpGrant {
     if (damage <= 0) {
       return const CombatXpGrant({});
     }
-    final displayed = damage / 10;
+    final displayed = damage / _numberMultiplier;
     final hitpointsXp = displayed * 1.33;
     final singleSkillXp = displayed * 4;
     final hybridXp = displayed * 2;

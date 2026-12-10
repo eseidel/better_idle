@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:equatable/equatable.dart';
 import 'package:logic/src/data/combat.dart' show AttackType;
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
@@ -201,7 +203,8 @@ enum ConsumesOnType {
   fletchingAction('FletchingAction'),
   agilityAction('AgilityAction'),
   summoningAction('SummoningAction'),
-  astrologyAction('AstrologyAction');
+  astrologyAction('AstrologyAction'),
+  bonfireLit('BonfireLit');
 
   const ConsumesOnType(this.jsonName);
 
@@ -419,6 +422,7 @@ class Item {
     this.golbinRaidExclusive = false,
     this.isGenericArtefact = false,
     this.specialAttacks = const [],
+    this.combatEffects = const [],
   });
 
   /// Creates a simple test item with minimal required fields.
@@ -448,6 +452,7 @@ class Item {
     this.golbinRaidExclusive = false,
     this.isGenericArtefact = false,
     this.specialAttacks = const [],
+    this.combatEffects = const [],
   }) : id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
        itemType = potionCharges != null ? 'Potion' : 'Item',
        sellsFor = gp,
@@ -622,6 +627,10 @@ class Item {
       ammoType: json['ammoType'] as String?,
       golbinRaidExclusive: json['golbinRaidExclusive'] as bool? ?? false,
       specialAttacks: _specialAttacks(json, namespace: namespace),
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
+        namespace: namespace,
+      ),
     );
   }
 
@@ -764,6 +773,10 @@ class Item {
   /// Special attacks this item gives when equipped, each with its chance
   /// if the item overrides the attack's default.
   final List<ItemSpecialAttack> specialAttacks;
+
+  /// Effects this item may apply in combat while equipped (the item's
+  /// `combatEffects`), such as the Poison Virulence Ring's poison.
+  final List<EffectApplicator> combatEffects;
 
   /// Whether this item is a bone, which can be buried for prayer points.
   bool get isBone => prayerPoints != null;

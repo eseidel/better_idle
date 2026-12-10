@@ -111,6 +111,10 @@ class AgilityPage extends StatelessWidget {
                       obstacle: builtObstacles[slot],
                     );
                   }),
+                  if (course != null)
+                    for (final (slot, pillarSlot) in course.pillarSlots.indexed)
+                      if (skillState.skillLevel >= pillarSlot.level)
+                        _PillarSlotCard(slot: slot, pillarSlot: pillarSlot),
                 ],
               ),
             ),
@@ -621,27 +625,8 @@ class _FilledSlotContent extends StatelessWidget {
         ),
         const SizedBox(height: 8),
 
-        // Global passives section
-        if (obstacle.modifiers.modifiers.isNotEmpty) ...[
-          const Text(
-            'Global Active Passives:',
-            style: TextStyle(fontSize: 12, color: Style.textColorSecondary),
-          ),
-          const SizedBox(height: 4),
-          ...obstacle.modifiers.modifiers.expand((mod) {
-            return mod.entries.map((entry) {
-              final isPositive = entry.value >= 0;
-              final registry = state.registries.modifierMetadata;
-              return Text(
-                _formatModifierEntry(registry, mod, entry),
-                style: TextStyle(
-                  color: isPositive ? Style.successColor : Style.errorColor,
-                ),
-              );
-            });
-          }),
-          const SizedBox(height: 8),
-        ],
+        _PassiveLines(modifiers: obstacle.modifiers),
+        const SizedBox(height: 8),
 
         // Mastery progress
         MasteryProgressCell(masteryXp: actionState.masteryXp),
@@ -794,15 +779,6 @@ class _ObstacleSelectionTile extends StatelessWidget {
     final durationSec = obstacle.minDuration.inMilliseconds / 1000;
 
     final costs = state.agilityObstacleBuildCosts(obstacle);
-    final currencyCosts = [
-      for (final MapEntry(key: currency, value: amount)
-          in costs.currencies.entries)
-        (currency, amount, state.currency(currency) >= amount),
-    ];
-    final itemCosts = [
-      for (final MapEntry(key: itemId, value: quantity) in costs.items.entries)
-        (itemId, quantity, state.inventory.countById(itemId) >= quantity),
-    ];
     final unmet = state.unmetAgilityRequirements(obstacle);
     final canBuild = unmet.isEmpty && state.canAffordAgilityBuild(costs);
     final buildCount = state.agility.buildCount(obstacle.id);
@@ -811,10 +787,6 @@ class _ObstacleSelectionTile extends StatelessWidget {
     final masteryPercent = actionState.masteryXp > 0
         ? (actionState.masteryLevel / 99 * 100).clamp(0, 100)
         : 0.0;
-
-    // Get modifiers for display
-    final modifiers = obstacle.modifiers.modifiers;
-    final hasCosts = currencyCosts.isNotEmpty || itemCosts.isNotEmpty;
 
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
@@ -867,36 +839,7 @@ class _ObstacleSelectionTile extends StatelessWidget {
               ),
             const SizedBox(height: 8),
 
-            // Cost section
-            if (hasCosts) ...[
-              const Text(
-                'Cost:',
-                style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-              ),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 12,
-                runSpacing: 4,
-                children: [
-                  ...currencyCosts.map(
-                    (c) => _CostChip(
-                      assetPath: c.$1.assetPath,
-                      value: '${_formatNumber(c.$2)} ${c.$1.abbreviation}',
-                      canAfford: c.$3,
-                    ),
-                  ),
-                  ...itemCosts.map((cost) {
-                    final item = state.registries.items.byId(cost.$1);
-                    return _CostChip(
-                      assetPath: item.media,
-                      value: '${cost.$2} ${item.name}',
-                      canAfford: cost.$3,
-                    );
-                  }),
-                ],
-              ),
-              const SizedBox(height: 8),
-            ],
+            _BuildCosts(costs: costs),
 
             // Grants section
             const Text(
@@ -921,33 +864,8 @@ class _ObstacleSelectionTile extends StatelessWidget {
               ],
             ),
 
-            // Global Active Passives section
-            if (modifiers.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Global Active Passives:',
-                style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-              ),
-              const SizedBox(height: 4),
-              ...modifiers.expand((mod) {
-                return mod.entries.map((entry) {
-                  final isPositive = entry.value >= 0;
-                  final registry = state.registries.modifierMetadata;
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: Text(
-                      _formatModifierEntry(registry, mod, entry),
-                      style: TextStyle(
-                        color: isPositive
-                            ? Style.successColor
-                            : Style.errorColor,
-                        fontSize: 12,
-                      ),
-                    ),
-                  );
-                });
-              }),
-            ],
+            const SizedBox(height: 8),
+            _PassiveLines(modifiers: obstacle.modifiers),
 
             const SizedBox(height: 12),
 
@@ -972,6 +890,245 @@ class _ObstacleSelectionTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What a build costs, each part colored by whether the player has it.
+class _BuildCosts extends StatelessWidget {
+  const _BuildCosts({required this.costs});
+
+  final AgilityBuildCosts costs;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    if (costs.currencies.isEmpty && costs.items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Cost:',
+            style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (final MapEntry(key: currency, value: amount)
+                  in costs.currencies.entries)
+                _CostChip(
+                  assetPath: currency.assetPath,
+                  value: '${_formatNumber(amount)} ${currency.abbreviation}',
+                  canAfford: state.currency(currency) >= amount,
+                ),
+              for (final MapEntry(key: itemId, value: quantity)
+                  in costs.items.entries)
+                _CostChip(
+                  assetPath: state.registries.items.byId(itemId).media,
+                  value:
+                      '${_formatNumber(quantity)} '
+                      '${state.registries.items.byId(itemId).name}',
+                  canAfford: state.inventory.countById(itemId) >= quantity,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The passive modifiers an obstacle or pillar gives while active.
+class _PassiveLines extends StatelessWidget {
+  const _PassiveLines({required this.modifiers});
+
+  final ModifierDataSet modifiers;
+
+  @override
+  Widget build(BuildContext context) {
+    if (modifiers.modifiers.isEmpty) return const SizedBox.shrink();
+    final registry = context.state.registries.modifierMetadata;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Global Active Passives:',
+          style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+        ),
+        const SizedBox(height: 4),
+        for (final mod in modifiers.modifiers)
+          for (final entry in mod.entries)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text(
+                _formatModifierEntry(registry, mod, entry),
+                style: TextStyle(
+                  color: entry.value >= 0
+                      ? Style.successColor
+                      : Style.errorColor,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// A passive pillar slot: the pillar built there and whether the course is
+/// long enough for it to be active.
+class _PillarSlotCard extends StatelessWidget {
+  const _PillarSlotCard({required this.slot, required this.pillarSlot});
+
+  final int slot;
+  final AgilityPillarSlot pillarSlot;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final pillarId = state.agility.pillars[slot];
+    final pillar = pillarId == null
+        ? null
+        : state.registries.agility.pillarById(pillarId);
+    final active = state.isAgilityPillarActive(slot);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${pillarSlot.name}: ${pillar?.name ?? 'Empty'}',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
+            if (pillar != null) ...[
+              Text(
+                active
+                    ? 'Active'
+                    : 'Inactive: needs ${pillarSlot.obstacleCount} '
+                          'obstacles built in a row',
+                style: TextStyle(
+                  color: active ? Style.successColor : Style.errorColor,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _PassiveLines(modifiers: pillar.modifiers),
+            ],
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _PillarSelectionDialog(
+                      slot: slot,
+                      pillarSlot: pillarSlot,
+                    ),
+                  ),
+                  child: Text(pillar == null ? 'Build Pillar' : 'Change'),
+                ),
+                if (pillar != null)
+                  TextButton(
+                    onPressed: () => context.dispatch(
+                      DestroyAgilityPillarAction(slot: slot),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Style.errorColor,
+                    ),
+                    child: const Text('Destroy'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Picks the pillar to build in a pillar slot.
+class _PillarSelectionDialog extends StatelessWidget {
+  const _PillarSelectionDialog({required this.slot, required this.pillarSlot});
+
+  final int slot;
+  final AgilityPillarSlot pillarSlot;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final built = state.agility.pillars[slot];
+    return AlertDialog(
+      title: Text('Select ${pillarSlot.name}'),
+      content: SizedBox(
+        width: 400,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final pillar in state.registries.agility.pillarsForSlot(
+                slot,
+              ))
+                Card(
+                  margin: const EdgeInsets.symmetric(vertical: 6),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pillar.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _BuildCosts(
+                          costs: state.agilityPillarBuildCosts(pillar),
+                        ),
+                        _PassiveLines(modifiers: pillar.modifiers),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: ElevatedButton(
+                            onPressed:
+                                pillar.id != built &&
+                                    state.canAffordAgilityBuild(
+                                      state.agilityPillarBuildCosts(pillar),
+                                    )
+                                ? () {
+                                    context.dispatch(
+                                      BuildAgilityPillarAction(
+                                        pillarId: pillar.id,
+                                      ),
+                                    );
+                                    Navigator.of(context).pop();
+                                  }
+                                : null,
+                            child: Text(pillar.id == built ? 'Built' : 'Build'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+      ],
     );
   }
 }

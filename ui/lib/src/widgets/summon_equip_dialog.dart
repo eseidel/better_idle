@@ -87,9 +87,7 @@ class SummonEquipDialog extends StatelessWidget {
           a2.markSkillIds.contains(skill.id);
       if (!relevant) continue;
 
-      // Both must have mark level >= 3.
-      if (state.summoning.markLevel(a1.productId) < 3) continue;
-      if (state.summoning.markLevel(a2.productId) < 3) continue;
+      if (!state.isSynergyUnlocked(a1, a2)) continue;
 
       // Player must have both tablets (in inventory or equipped).
       final t1 = state.registries.items.byId(a1.productId);

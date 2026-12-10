@@ -552,7 +552,7 @@ void _applyBackgroundTicks(
         final bonfireAction = builder.registries.firemaking.byId(
           bonfire.actionId!.localId,
         )!;
-        builder.restartBonfire(bonfireAction);
+        builder.restartBonfire(bonfireAction, random);
       }
     }
   }
@@ -959,6 +959,10 @@ bool rollAndCollectDrops(
       itemStack = applyNestJewelry(builder, itemStack, modifiers, random);
     }
 
+    if (itemStack != null && action is FishingAction) {
+      itemStack = _rollFishingEasterEgg(builder, action, itemStack, random);
+    }
+
     if (itemStack != null) {
       // fishingCookedChance: chance to receive cooked fish instead of raw.
       // Only applies to the primary fishing product (the raw fish).
@@ -1021,31 +1025,15 @@ bool rollAndCollectDrops(
 
   // Roll mastery token drop (separate from other drops, not affected by
   // doubling chance). Mastery tokens drop from non-combat skills only.
-  final masteryTokenDrop = registries.drops.masteryTokenForSkill(action.skill);
-  if (masteryTokenDrop != null) {
-    final unlockedActions = builder.unlockedActionsCount(action.skill);
-    var tokenStack = masteryTokenDrop.rollWithContext(
-      registries.items,
-      random,
-      unlockedActions: unlockedActions,
-      chanceMultiplier: offItemMultiplier,
-    );
-
-    // flatMasteryTokens: flat bonus tokens added when a token drops.
-    final flatBonus = modifiers.flatMasteryTokens;
-    if (tokenStack != null && flatBonus > 0) {
-      tokenStack = ItemStack(
-        tokenStack.item,
-        count: tokenStack.count + flatBonus,
-      );
-    }
-
-    if (tokenStack != null) {
-      final success = builder.addInventory(tokenStack);
-      if (!success) {
-        allItemsAdded = false;
-      }
-    }
+  final tokenStack = rollMasteryToken(
+    registries,
+    action.skill,
+    unlockedActions: builder.unlockedActionsCount(action.skill),
+    modifiers: modifiers,
+    random: random,
+  );
+  if (tokenStack != null && !builder.addInventory(tokenStack)) {
+    allItemsAdded = false;
   }
 
   return allItemsAdded;
@@ -1281,16 +1269,25 @@ void _rollSkillPets(
 }
 
 /// Everything that happens once a skill action completes whatever its
-/// outcome: item charges are spent and pets are rolled for.
+/// outcome: item and potion charges are spent and pets are rolled for.
 void _onActionCompleted(
   StateUpdateBuilder builder,
   SkillAction action,
-  Random random,
-) {
-  builder.consumeItemChargesForAction(
-    action,
-    successful: !builder.state.isStunned,
-  );
+  Random random, {
+  ModifierProvider? modifiers,
+}) {
+  final successful = !builder.state.isStunned;
+  builder.consumeItemChargesForAction(action, successful: successful);
+  final event = consumesOnTypeForSkill(action.skill);
+  if (event != null) {
+    builder.consumePotionCharge(
+      event,
+      action,
+      random,
+      successful: successful,
+      modifiers: modifiers,
+    );
+  }
   _rollSkillPets(builder, action, random);
 }
 
@@ -1445,8 +1442,7 @@ bool completeAction(
 
   builder
     ..addActionXp(action, perAction)
-    ..consumeSummonChargesForSkill(action, random)
-    ..consumePotionCharge(action, random, modifiers: modifierProvider);
+    ..consumeSummonChargesForSkill(action, random);
 
   // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
   if (action.skill == Skill.woodcutting) {
@@ -1473,7 +1469,7 @@ bool completeAction(
 
   // Roll for summoning mark discovery
   _rollMarkDiscovery(builder, action, random);
-  _onActionCompleted(builder, action, random);
+  _onActionCompleted(builder, action, random, modifiers: modifierProvider);
 
   // Mark tablet as crafted when completing a summoning action
   // This unblocks further mark discovery for that familiar.
@@ -2723,15 +2719,20 @@ int _adjustedCombatCurrency(
         ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage);
 
       // Reflect damage back to the monster when hit.
-      final totalReflect = CombatCalculator.reflectDamage(
+      monsterHp -= CombatCalculator.reflectDamage(
         defenceModifiers,
         damageTaken: reducedDamage,
-        playerMaxHit: pStats.maxHit,
+        triangle: triangleModifiers,
+        damageDealtPercent:
+            defenceModifiers.totalDamageDealtModifier(
+              isBoss: action.isBoss,
+              isFightingSlayerTask: combatCtx.isFightingSlayerTask,
+            ) +
+            round.monster.modifier('damageTaken'),
+        resistance: pStats.damageReductionAgainst(action.attackType),
+        enemyHp: monsterHp,
         random: random,
       );
-      if (totalReflect > 0) {
-        monsterHp -= totalReflect;
-      }
       monsterDamage = reducedDamage;
       monsterHp = round.onHit(
         CombatSide.monster,
@@ -3343,3 +3344,32 @@ const _intoTheMist = MelvorId('melvorF:Into_the_Mist');
 /// (CombatManager.onEnemyDeath).
 bool sequenceRestarts(GameplaySettings settings, MelvorId sequenceId) =>
     settings[GameplaySetting.autoRestartDungeon] && sequenceId != _intoTheMist;
+
+/// Swaps [catch_] for the easter egg's reward 0.01% of the time when it is
+/// the egg's fish, its item is equipped, the Fishing mastery pool is full
+/// and the fish is at mastery 99 (Melvor: fishing.js `easterEgg`). Rolls
+/// only when the rest holds, so other rolls keep their sequence.
+ItemStack _rollFishingEasterEgg(
+  StateUpdateBuilder builder,
+  FishingAction action,
+  ItemStack catch_,
+  Random random,
+) {
+  final state = builder.state;
+  final egg = state.registries.fishing.easterEgg;
+  if (egg == null ||
+      catch_.item.id != egg.originalId ||
+      !state.equipment.hasItemEquipped(egg.equippedId) ||
+      state.actionState(action.id).masteryLevel < 99 ||
+      state
+              .skillState(Skill.fishing)
+              .masteryPoolPercent(state.registries, Skill.fishing) <
+          100 ||
+      random.nextDouble() >= FishingEasterEgg.chance) {
+    return catch_;
+  }
+  return ItemStack(
+    state.registries.items.byId(egg.rewardId),
+    count: catch_.count,
+  );
+}

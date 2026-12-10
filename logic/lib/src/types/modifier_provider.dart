@@ -223,6 +223,7 @@ class ModifierProvider with ModifierAccessors {
     this.activePrayers = const [],
     this.aura,
     this.combatEffects = EffectContributions.none,
+    this.actionModifiers = const ModifierDataSet([]),
   });
 
   final Registries registries;
@@ -266,6 +267,10 @@ class ModifierProvider with ModifierAccessors {
 
   /// What the player's active combat effects add.
   final EffectContributions combatEffects;
+
+  /// What the current action itself gives while it runs, such as the
+  /// refinements of the dig site map being excavated.
+  final ModifierDataSet actionModifiers;
 
   /// The current action being performed, used for mastery bonus lookups.
   /// This is separate from the actionId scope parameter because mastery
@@ -412,12 +417,13 @@ class ModifierProvider with ModifierAccessors {
     }
 
     // --- Agility obstacle modifiers ---
-    // Built obstacles provide passive modifiers while in the course. They stay
-    // out of the table because a negative one is halved by
-    // halveAgilityObstacleNegatives, which comes from the obstacle's mastery.
-    for (final slotState in agility.slots.values) {
-      final obstacleId = slotState.obstacleId;
-      if (obstacleId == null) continue;
+    // Obstacles built from the first slot on without a gap are active
+    // (Melvor: agility.js forEachActiveObstacle). They stay out of the table
+    // because a negative one is halved by halveAgilityObstacleNegatives,
+    // which comes from the obstacle's mastery. Pillars are in the table.
+    final activeObstacles = agility.activeObstacleCount;
+    for (var slot = 0; slot < activeObstacles; slot++) {
+      final obstacleId = agility.obstacleInSlot(slot)!;
       final obstacle = registries.agility.byId(obstacleId.localId);
       if (obstacle == null) continue;
       for (final mod in obstacle.modifiers.modifiers) {
@@ -450,6 +456,9 @@ class ModifierProvider with ModifierAccessors {
         if (scope.matches(entry.scope)) total += entry.value;
       }
     }
+
+    // --- Modifiers the action gives (dig site map refinements) ---
+    total += sumOf(actionModifiers);
 
     // --- Slayer area effect modifiers ---
     // Applied when fighting in a slayer area with a player-targeting effect.

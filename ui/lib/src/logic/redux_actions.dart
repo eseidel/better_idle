@@ -763,6 +763,28 @@ class DestroyAgilityObstacleAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Builds an agility pillar in its pillar slot.
+class BuildAgilityPillarAction extends ReduxAction<GlobalState> {
+  BuildAgilityPillarAction({required this.pillarId});
+  final MelvorId pillarId;
+
+  @override
+  GlobalState reduce() {
+    final pillar = state.registries.agility.pillarById(pillarId);
+    if (pillar == null) throw StateError('Unknown pillar: $pillarId');
+    return state.buildAgilityPillar(pillar);
+  }
+}
+
+/// Destroys the agility pillar in a pillar slot.
+class DestroyAgilityPillarAction extends ReduxAction<GlobalState> {
+  DestroyAgilityPillarAction({required this.slot});
+  final int slot;
+
+  @override
+  GlobalState reduce() => state.destroyAgilityPillar(slot);
+}
+
 /// Starts running the agility course.
 /// Completes obstacles in sequence, looping when the course ends.
 class StartAgilityCourseAction extends ReduxAction<GlobalState> {
@@ -1259,18 +1281,15 @@ class ClearPotionSelectionAction extends ReduxAction<GlobalState> {
 
 /// Starts a bonfire from a firemaking action.
 class StartBonfireAction extends ReduxAction<GlobalState> {
-  StartBonfireAction(this.action);
+  StartBonfireAction(this.action, {Random? random})
+    : random = random ?? Random();
   final FiremakingAction action;
+  final Random random;
 
   @override
   GlobalState? reduce() {
-    // Check that we have enough logs
-    final logItem = state.registries.items.byId(action.logId);
-    final logCount = state.inventory.countOfItem(logItem);
-    if (logCount < GlobalState.bonfireLogCost) {
-      return null; // Can't start without enough logs
-    }
-    return state.startBonfire(action);
+    if (!state.canLightBonfire(action)) return null;
+    return state.startBonfire(action, random);
   }
 }
 

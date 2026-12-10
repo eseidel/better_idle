@@ -153,12 +153,52 @@ class FishingAction extends SkillAction {
   final FishingArea area;
 }
 
+/// A rare swap of one catch for another while an item is worn: Raw Herring
+/// becomes a Red Herring with Clue Chaser's Insignia equipped (Melvor:
+/// fishing.js `easterEgg`).
+@immutable
+class FishingEasterEgg {
+  const FishingEasterEgg({
+    required this.originalId,
+    required this.equippedId,
+    required this.rewardId,
+  });
+
+  factory FishingEasterEgg.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    MelvorId id(String key) => MelvorId.fromJsonWithNamespace(
+      json[key] as String,
+      defaultNamespace: namespace,
+    );
+    return FishingEasterEgg(
+      originalId: id('originalID'),
+      equippedId: id('equippedID'),
+      rewardId: id('rewardID'),
+    );
+  }
+
+  /// Chance per catch once every condition holds: 0.01%.
+  static const double chance = 0.0001;
+
+  /// The catch that can be swapped.
+  final MelvorId originalId;
+
+  /// The item that must be equipped.
+  final MelvorId equippedId;
+
+  /// The item given instead.
+  final MelvorId rewardId;
+}
+
 /// Unified registry for all fishing-related data.
 @immutable
 class FishingRegistry {
   FishingRegistry({
     required List<FishingAction> actions,
     required List<FishingArea> areas,
+    this.easterEgg,
   }) : _actions = actions,
        _areas = areas {
     _byId = {for (final a in _actions) a.id.localId: a};
@@ -172,6 +212,9 @@ class FishingRegistry {
 
   /// All fishing actions.
   List<FishingAction> get actions => _actions;
+
+  /// The Red Herring swap, when the data has one.
+  final FishingEasterEgg? easterEgg;
 
   /// All fishing areas.
   List<FishingArea> get areas => _areas;

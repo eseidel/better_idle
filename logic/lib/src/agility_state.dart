@@ -1,6 +1,8 @@
 import 'package:logic/logic.dart' show AgilityActivity;
 import 'package:logic/src/activity/active_activity.dart' show AgilityActivity;
 import 'package:logic/src/data/action_id.dart';
+import 'package:logic/src/data/agility.dart';
+import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
 /// State for a single obstacle slot in an agility course.
@@ -40,7 +42,11 @@ class AgilitySlotState {
 /// not here. This class only stores persistent configuration (built obstacles).
 @immutable
 class AgilityState {
-  const AgilityState({this.slots = const {}, this.buildCounts = const {}});
+  const AgilityState({
+    this.slots = const {},
+    this.buildCounts = const {},
+    this.pillars = const {},
+  });
 
   const AgilityState.empty() : this();
 
@@ -54,11 +60,16 @@ class AgilityState {
       );
     }
     final countsJson = json['buildCounts'] as Map<String, dynamic>? ?? {};
+    final pillarsJson = json['pillars'] as Map<String, dynamic>? ?? {};
     return AgilityState(
       slots: slots,
       buildCounts: {
         for (final entry in countsJson.entries)
           ActionId.fromJson(entry.key): entry.value as int,
+      },
+      pillars: {
+        for (final entry in pillarsJson.entries)
+          int.parse(entry.key): MelvorId(entry.value as String),
       },
     );
   }
@@ -79,6 +90,20 @@ class AgilityState {
 
   /// How many times [obstacleId] has ever been built.
   int buildCount(ActionId obstacleId) => buildCounts[obstacleId] ?? 0;
+
+  /// The pillar built in each pillar slot, keyed by slot index.
+  final Map<int, MelvorId> pillars;
+
+  /// How many obstacles are built from the first slot on without a gap.
+  /// Only these are active, and a pillar slot needs enough of them
+  /// (Melvor: agility.js `forEachActiveObstacle`).
+  int get activeObstacleCount {
+    var count = 0;
+    while (hasObstacle(count)) {
+      count++;
+    }
+    return count;
+  }
 
   /// Returns the state for a specific slot.
   AgilitySlotState slotState(int slotIndex) {
@@ -123,12 +148,39 @@ class AgilityState {
   AgilityState copyWith({
     Map<int, AgilitySlotState>? slots,
     Map<ActionId, int>? buildCounts,
+    Map<int, MelvorId>? pillars,
   }) {
     return AgilityState(
       slots: slots ?? this.slots,
       buildCounts: buildCounts ?? this.buildCounts,
+      pillars: pillars ?? this.pillars,
     );
   }
+
+  /// Whether the pillar in [slot] gives its modifiers: one is built and the
+  /// course has enough obstacles in a row (Melvor: agility.js
+  /// `forEachActiveObstacle`).
+  bool isPillarActive(int slot, AgilityRegistry registry) {
+    final pillarSlot = registry.pillarSlot(slot);
+    return pillarSlot != null &&
+        pillars.containsKey(slot) &&
+        activeObstacleCount >= pillarSlot.obstacleCount;
+  }
+
+  /// The built pillars that are active.
+  Iterable<AgilityPillar> activePillars(AgilityRegistry registry) => [
+    for (final MapEntry(key: slot, value: id) in pillars.entries)
+      if (isPillarActive(slot, registry)) ?registry.pillarById(id),
+  ];
+
+  /// Returns a copy with [pillarId] built in pillar slot [slot], replacing
+  /// any pillar there.
+  AgilityState withPillar(int slot, MelvorId pillarId) =>
+      copyWith(pillars: {...pillars, slot: pillarId});
+
+  /// Returns a copy with pillar slot [slot] emptied.
+  AgilityState withPillarDestroyed(int slot) =>
+      copyWith(pillars: {...pillars}..remove(slot));
 
   /// Returns a copy with an obstacle built in the specified slot.
   /// Counts the build towards [obstacleId]'s discount.
@@ -162,6 +214,11 @@ class AgilityState {
         'buildCounts': {
           for (final entry in buildCounts.entries)
             entry.key.toJson(): entry.value,
+        },
+      if (pillars.isNotEmpty)
+        'pillars': {
+          for (final entry in pillars.entries)
+            entry.key.toString(): entry.value.toJson(),
         },
     };
   }
