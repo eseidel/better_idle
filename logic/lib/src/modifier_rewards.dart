@@ -100,6 +100,9 @@ bool rollModifierRewards(
     _bonusRunes(builder, action, modifiers, random).forEach(give);
   }
 
+  if (action is CraftingAction)
+    _craftingSaleCurrency(builder, action, modifiers, random);
+
   if (action is WoodcuttingTree) {
     give(_arrowShafts(builder, action, modifiers, random));
   }
@@ -115,6 +118,32 @@ bool rollModifierRewards(
   }
 
   return allAdded;
+}
+
+/// crafting30CurrencyGainChance: a chance to also earn 30% of one crafted
+/// item's sale price, in its sale currency, after the skill's currency
+/// modifiers (Melvor: `Crafting.recipeRewards`).
+void _craftingSaleCurrency(
+  StateUpdateBuilder builder,
+  CraftingAction action,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final product = builder.registries.items.byId(action.productId);
+  final currency = product.sellsForCurrency;
+  if (!_rollPercent(
+    random,
+    modifiers.crafting30CurrencyGainChance(currency: currency),
+  )) {
+    return;
+  }
+  final amount = skillCurrencyReward(
+    modifiers,
+    action,
+    product.sellsFor * 0.3,
+    currency: currency,
+  );
+  if (amount > 0) builder.addCurrency(currency, amount);
 }
 
 const _standardRunes = MelvorId('melvorF:StandardRunes');
