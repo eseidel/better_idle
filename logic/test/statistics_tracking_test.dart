@@ -302,4 +302,101 @@ void main() {
       expect(state.statistics.itemStat(shrimp.id, ItemStat.timesEaten), 1);
     });
   });
+
+  group('farming statistics', () {
+    MelvorId plotId() => testRegistries.farming.initialPlots().first;
+
+    FarmingCrop cropIn(String category) => testRegistries.farmingCrops
+        .where((crop) => crop.categoryId.localId == category)
+        .reduce((a, b) => a.unlockLevel <= b.unlockLevel ? a : b);
+
+    GlobalState ready(FarmingCrop crop, {List<Item> compost = const []}) =>
+        GlobalState.empty(testRegistries).copyWith(
+          plotStates: {
+            plotId(): PlotState(
+              cropId: crop.id,
+              growthTicksRemaining: 0,
+              compostItems: compost,
+            ),
+          },
+        );
+
+    // Farming.plantPlot: SeedsPlanted counts the seeds spent.
+    test('planting counts seeds', () {
+      final crop = cropIn('Allotment');
+      final seed = testItems.byId(crop.seedId);
+      final state = GlobalState.empty(testRegistries)
+          .copyWith(
+            inventory: Inventory.fromItems(testItems, [
+              ItemStack(seed, count: crop.seedCost),
+            ]),
+          )
+          .plantCrop(plotId(), crop);
+      expect(
+        state.statistics.generalStat(GeneralStat.seedsPlanted),
+        crop.seedCost,
+      );
+    });
+
+    // Farming.recordCompostStat: Compost and Weird Gloop each count.
+    test('compost and gloop count separately', () {
+      final compost = testItems.byName('Compost');
+      final gloop = testItems.byName('Weird Gloop');
+      Statistics applying(Item item) => GlobalState.empty(testRegistries)
+          .copyWith(
+            inventory: Inventory.fromItems(testItems, [
+              ItemStack(item, count: 1),
+            ]),
+          )
+          .applyCompost(plotId(), item)
+          .statistics;
+      final fromCompost = applying(compost);
+      expect(fromCompost.generalStat(GeneralStat.compostUsed), 1);
+      expect(fromCompost.generalStat(GeneralStat.gloopUsed), 0);
+      final fromGloop = applying(gloop);
+      expect(fromGloop.generalStat(GeneralStat.gloopUsed), 1);
+      expect(fromGloop.generalStat(GeneralStat.compostUsed), 0);
+    });
+
+    // Farming.harvestPlot: each category counts its harvests and yield.
+    test('harvests count by category', () {
+      // Full compost makes the harvest certain.
+      final gloop = testItems.byName('Weird Gloop');
+      for (final (category, harvested, gained) in [
+        (
+          'Allotment',
+          GeneralStat.allotmentsHarvested,
+          GeneralStat.farmingFoodGained,
+        ),
+        ('Herb', GeneralStat.herbsHarvested, GeneralStat.herbsGained),
+        ('Tree', GeneralStat.treesHarvested, GeneralStat.logsGained),
+      ]) {
+        final crop = cropIn(category);
+        final product = testItems.byId(crop.productId);
+        final (state, _) = ready(
+          crop,
+          compost: [gloop],
+        ).harvestCrop(plotId(), Random(0));
+        final stats = state.statistics;
+        expect(stats.generalStat(harvested), 1, reason: category);
+        expect(
+          stats.generalStat(gained),
+          state.inventory.countOfItem(product),
+          reason: category,
+        );
+        expect(stats.generalStat(gained), greaterThan(0), reason: category);
+      }
+    });
+
+    // Farming.growPlots: a crop that fails counts as died.
+    test('a failed harvest counts a dead crop', () {
+      final crop = cropIn('Allotment');
+      for (var seed = 0; seed < 50; seed++) {
+        final (state, _) = ready(crop).harvestCrop(plotId(), Random(seed));
+        if (state.plotStates[plotId()] != null) continue;
+        if (state.statistics.generalStat(GeneralStat.cropsDied) == 1) return;
+      }
+      fail('no seed killed the crop');
+    });
+  });
 }

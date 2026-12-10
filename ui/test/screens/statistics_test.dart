@@ -100,8 +100,13 @@ void main() {
         StatisticsTally()
           ..addGeneral(GeneralStat.slayerCoinsEarned, 321)
           ..addGeneral(GeneralStat.agilityCoursesCompleted, 4)
-          ..addGeneral(GeneralStat.mapRefinementsPurchased, 2),
+          ..addGeneral(GeneralStat.mapRefinementsPurchased, 2)
+          ..addGeneral(GeneralStat.herbsHarvested, 7),
       ),
+    );
+    expect(
+      statLinesFor(state, Skill.farming),
+      contains(const StatLine('Herbs harvested', '7')),
     );
     expect(
       statLinesFor(state, Skill.slayer),
