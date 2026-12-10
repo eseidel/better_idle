@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/registries.dart';
+import 'package:meta/meta.dart';
 
 // Generated with tool/xp_table.dart
 // From https://wiki.melvoridle.com/w/Experience_Table
@@ -219,6 +220,77 @@ XpProgress _progressForXp(int xp, {int? maxLevel}) {
     progress: progress.clamp(0.0, 1.0),
     lastLevelXp: startXp,
     nextLevelXp: nextLevelXp,
+  );
+}
+
+/// The highest abyssal level a skill reaches with Into the Abyss
+/// (`Skill.maxAbyssalLevelCap` in skill.js). Without it the cap is 1.
+const int intoTheAbyssAbyssalLevelCap = 60;
+
+/// Melvor's XP curve continued past the static table, from the formula
+/// `ExperienceCalculator` (utils.js) uses: each level adds
+/// `floor(level + 300 * 2^(level / 7))`, and the table is a quarter of the
+/// running sum. Index `i` is the XP that starts level `i + 1`.
+final List<int> _extendedXpTable = () {
+  const levels = 98 + intoTheAbyssAbyssalLevelCap + 1;
+  final table = <int>[0];
+  var sum = 0;
+  for (var level = 1; level < levels; level++) {
+    sum += (level + 300 * pow(2, level / 7)).floor();
+    table.add(sum ~/ 4);
+  }
+  return table;
+}();
+
+/// The XP that starts [level] on Melvor's curve, for levels past the static
+/// table. Exposed so tests can check the formula against that table.
+@visibleForTesting
+int formulaXpForLevel(int level) => _extendedXpTable[level - 1];
+
+/// Abyssal levels continue the normal curve from level 99: abyssal level
+/// `n` starts at the XP between normal levels 99 and `n + 98`
+/// (`AbyssalExperienceCalculator` in utils.js).
+const int _abyssalLevelOffset = 98;
+
+/// The abyssal XP that starts abyssal [level], from 1 to
+/// [intoTheAbyssAbyssalLevelCap].
+int startXpForAbyssalLevel(int level) {
+  if (level < 1 || level > intoTheAbyssAbyssalLevelCap) {
+    throw StateError('Invalid abyssal level: $level');
+  }
+  return _extendedXpTable[level + _abyssalLevelOffset - 1] -
+      _extendedXpTable[_abyssalLevelOffset];
+}
+
+/// The abyssal level [abyssalXp] has earned, up to
+/// [intoTheAbyssAbyssalLevelCap].
+int abyssalLevelForXp(int abyssalXp) {
+  var level = 1;
+  while (level < intoTheAbyssAbyssalLevelCap &&
+      startXpForAbyssalLevel(level + 1) <= abyssalXp) {
+    level++;
+  }
+  return level;
+}
+
+/// Abyssal XP progress toward [levelCap].
+XpProgress abyssalProgressForXp(int abyssalXp, {required int levelCap}) {
+  final level = min(abyssalLevelForXp(abyssalXp), levelCap);
+  final start = startXpForAbyssalLevel(level);
+  if (level >= levelCap) {
+    return XpProgress(
+      level: level,
+      progress: 1,
+      lastLevelXp: start,
+      nextLevelXp: null,
+    );
+  }
+  final next = startXpForAbyssalLevel(level + 1);
+  return XpProgress(
+    level: level,
+    progress: ((abyssalXp - start) / (next - start)).clamp(0.0, 1.0),
+    lastLevelXp: start,
+    nextLevelXp: next,
   );
 }
 
