@@ -1015,19 +1015,33 @@ class CombatCalculator {
   }
 
   /// Calculates player hit chance against a monster.
+  ///
+  /// [evasionScale] multiplies the monster's evasion first, flooring
+  /// (`globalEvasionHPScaling`, Character.modifyEvasion).
   static double playerHitChance(
     PlayerCombatStats player,
     MonsterCombatStats monster,
-    AttackType monsterDefenceType,
-  ) {
+    AttackType monsterDefenceType, {
+    double evasionScale = 1,
+  }) {
     final evasion = switch (monsterDefenceType) {
       AttackType.melee => monster.meleeEvasion,
       AttackType.ranged => monster.rangedEvasion,
       AttackType.magic => monster.magicEvasion,
       AttackType.random => monster.meleeEvasion, // Default to melee
     };
-    return calculateHitChance(player.accuracy, evasion);
+    return calculateHitChance(
+      player.accuracy,
+      evasionScale == 1 ? evasion : (evasion * evasionScale).floor(),
+    );
   }
+
+  /// The evasion multiplier `globalEvasionHPScaling` gives at
+  /// [hitpointsPercent] (Character.modifyEvasion): the modifier times the
+  /// share of hitpoints left, so the holder dodges less as it is hurt; 1
+  /// without the modifier.
+  static double evasionHpScale(num scaling, double hitpointsPercent) =>
+      scaling > 0 ? scaling * hitpointsPercent / 100 : 1;
 
   /// Calculates monster hit chance against the player.
   static double monsterHitChance(

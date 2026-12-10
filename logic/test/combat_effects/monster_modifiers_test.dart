@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:logic/logic.dart';
 import 'package:logic/src/combat_effects/combatants.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
-import 'package:logic/src/data/combat_effects/special_attack.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -212,5 +211,33 @@ void main() {
     final maxHp = builder.state.maxPlayerHp;
     consumeTicks(builder, 1, random: Random(0));
     expect(builder.state.playerHp, maxHp - 15);
+  });
+
+  group('globalEvasionHPScaling (Character.modifyEvasion)', () {
+    test('scales evasion by the share of hitpoints left', () {
+      expect(CombatCalculator.evasionHpScale(0, 50), 1);
+      expect(CombatCalculator.evasionHpScale(1.3, 100), closeTo(1.3, 1e-9));
+      expect(CombatCalculator.evasionHpScale(1.3, 50), closeTo(0.65, 1e-9));
+    });
+
+    test('a hurt monster with FleetingDefence is easier to hit', () {
+      final monster = MonsterCombatStats.fromAction(
+        _monster(passives: [_passive('melvorF:FleetingDefence')]),
+      );
+      final player = computePlayerStats(
+        GlobalState.test(testRegistries),
+        conditionContext: ConditionContext.empty,
+      );
+      double chance(double scale) => CombatCalculator.playerHitChance(
+        player,
+        monster,
+        AttackType.melee,
+        evasionScale: scale,
+      );
+      final full = chance(CombatCalculator.evasionHpScale(1.3, 100));
+      final hurt = chance(CombatCalculator.evasionHpScale(1.3, 10));
+      expect(full, lessThan(chance(1)));
+      expect(hurt, greaterThan(chance(1)));
+    });
   });
 }

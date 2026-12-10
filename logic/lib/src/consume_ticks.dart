@@ -2503,7 +2503,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
       final hitChance = attack.cantMissWith(pStats.accuracy)
           ? 1.0
-          : _playerHitChance(round, pStats, playerCombatType);
+          : _playerHitChance(round, pStats, playerCombatType, monsterHp);
 
       // attackRolls are extra chances for this one attack to hit. Every
       // attack misses while the area's requirements are unmet, and a
@@ -3263,12 +3263,17 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
 /// The chance the player's attacks (and familiar's, which use the same
 /// hit chance) land on the monster, by the player's combat type.
+///
+/// A monster with `globalEvasionHPScaling` evades by its share of
+/// [monsterHp] left.
 double _playerHitChance(
   CombatRound round,
   PlayerCombatStats pStats,
   CombatType playerCombatType,
+  int monsterHp,
 ) {
-  if (round.monster.modifier('cantEvade') > 0) return 1;
+  final monster = round.monster;
+  if (monster.modifier('cantEvade') > 0) return 1;
   final monsterDefenceType = switch (playerCombatType) {
     CombatType.melee => AttackType.melee,
     CombatType.ranged => AttackType.ranged,
@@ -3276,8 +3281,12 @@ double _playerHitChance(
   };
   return CombatCalculator.playerHitChance(
     pStats,
-    round.monster.stats,
+    monster.stats,
     monsterDefenceType,
+    evasionScale: CombatCalculator.evasionHpScale(
+      monster.modifier('globalEvasionHPScaling'),
+      100 * monsterHp / monster.maxHitpoints,
+    ),
   );
 }
 
@@ -3327,7 +3336,7 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
       state.fightAreaRequirementsMet &&
       CombatCalculator.rollHit(
         random,
-        _playerHitChance(round, pStats, combatType),
+        _playerHitChance(round, pStats, combatType, monsterHp),
       )) {
     final triangle = CombatTriangle.getModifiers(
       combatType,
