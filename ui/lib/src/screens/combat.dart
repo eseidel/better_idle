@@ -42,6 +42,9 @@ class CombatPage extends StatelessWidget {
       }
     }
 
+    // A combat event locks every fight outside its own areas.
+    final combatLocked = state.isCombatLockedByEvent;
+
     return GameScaffold(
       title: const Text('Combat'),
       body: SingleChildScrollView(
@@ -58,10 +61,12 @@ class CombatPage extends StatelessWidget {
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => const CombatAreaSelectionDialog(),
-                      ),
+                      onPressed: combatLocked
+                          ? null
+                          : () => showDialog<void>(
+                              context: context,
+                              builder: (_) => const CombatAreaSelectionDialog(),
+                            ),
                       icon: const CachedImage(
                         assetPath: 'assets/media/skills/combat/combat.png',
                         size: 20,
@@ -72,10 +77,12 @@ class CombatPage extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => const DungeonSelectionDialog(),
-                      ),
+                      onPressed: combatLocked
+                          ? null
+                          : () => showDialog<void>(
+                              context: context,
+                              builder: (_) => const DungeonSelectionDialog(),
+                            ),
                       icon: const CachedImage(
                         assetPath: 'assets/media/skills/combat/dungeon.png',
                         size: 20,
@@ -92,10 +99,12 @@ class CombatPage extends StatelessWidget {
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => const StrongholdSelectionDialog(),
-                      ),
+                      onPressed: combatLocked
+                          ? null
+                          : () => showDialog<void>(
+                              context: context,
+                              builder: (_) => const StrongholdSelectionDialog(),
+                            ),
                       icon: const CachedImage(
                         assetPath: 'assets/media/skills/combat/strongholds.png',
                         size: 20,
@@ -106,10 +115,12 @@ class CombatPage extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => const SlayerAreaSelectionDialog(),
-                      ),
+                      onPressed: combatLocked
+                          ? null
+                          : () => showDialog<void>(
+                              context: context,
+                              builder: (_) => const SlayerAreaSelectionDialog(),
+                            ),
                       icon: const CachedImage(
                         assetPath: 'assets/media/skills/slayer/slayer.png',
                         size: 20,
@@ -381,7 +392,7 @@ class _FightAgainButton extends StatelessWidget {
     final area = state.registries.monsterArea(monster.id.localId);
     final canEnter = area == null || state.unmetEntryRequirements(area).isEmpty;
     return ElevatedButton.icon(
-      onPressed: state.isStunned || !canEnter
+      onPressed: state.isStunned || state.isCombatLockedByEvent || !canEnter
           ? null
           : () => context.dispatch(StartCombatAction(combatAction: monster)),
       icon: CachedImage(assetPath: monster.media, size: 24),
@@ -463,6 +474,13 @@ class DungeonSelectionDialog extends StatelessWidget {
             isActive: activeDungeonId == dungeon.id,
             completionCount: state.dungeonCompletions[dungeon.id] ?? 0,
             unmet: state.unmetEntryRequirements(dungeon),
+            contents: switch (dungeon.eventId) {
+              final eventId? =>
+                'An event of '
+                    '${state.registries.combat.eventById(eventId).stageCount} '
+                    'stages',
+              null => null,
+            },
             onEnter: () =>
                 context.dispatch(StartDungeonAction(dungeon: dungeon)),
             confirm: dungeon.eventId == null
@@ -674,6 +692,7 @@ class _SequenceEntry {
     this.unmet = const [],
     this.media,
     this.confirm,
+    this.contents,
   });
 
   final MelvorId id;
@@ -689,6 +708,10 @@ class _SequenceEntry {
 
   /// Entry requirements still to meet; Enter stays disabled until empty.
   final List<ShopRequirement> unmet;
+
+  /// What a run holds, in place of its monster count (an event dungeon
+  /// lists no monsters: it starts the event).
+  final String? contents;
 }
 
 class _SequenceSelectionDialog extends StatelessWidget {
@@ -736,11 +759,7 @@ class _SequenceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final combat = context.state.registries.combat;
-    final monsterCount = entry.monsterIds
-        .map(combat.monsterById)
-        .toList()
-        .length;
+    final contents = entry.contents ?? '${entry.monsterIds.length} monsters';
 
     return Card(
       color: entry.isActive ? Style.activeColorLight : null,
@@ -750,9 +769,7 @@ class _SequenceTile extends StatelessWidget {
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '$monsterCount monsters • Completed: ${entry.completionCount}',
-            ),
+            Text('$contents • Completed: ${entry.completionCount}'),
             if (entry.unmet.isNotEmpty)
               UnmetRequirements(
                 requirements: entry.unmet,

@@ -2767,6 +2767,7 @@ class GlobalState {
       }
     }
     if (action is CombatAction) {
+      _requireCombatUnlocked();
       // A monster is fought in its area (Melvor: `CombatManager.selectMonster`
       // with `Game.getMonsterArea`), so that area's requirements apply.
       final area = registries.monsterArea(action.id.localId);
@@ -2874,6 +2875,7 @@ class GlobalState {
   ///
   /// Throws [StateError] if [dungeon]'s entry requirements aren't met.
   GlobalState startDungeon(Dungeon dungeon, {required Random random}) {
+    _requireCombatUnlocked();
     _requireCanEnter(dungeon);
     if (dungeon.eventId case final eventId?) {
       return startCombatEvent(
@@ -2909,6 +2911,7 @@ class GlobalState {
     required Random random,
     StrongholdTier tier = StrongholdTier.standard,
   }) {
+    _requireCombatUnlocked();
     _requireCanEnter(stronghold);
     final missing = missingStrongholdTierItems(stronghold, tier);
     if (missing.isNotEmpty) {
@@ -3231,6 +3234,19 @@ class GlobalState {
     }
   }
 
+  /// Whether a running combat event locks every fight outside its own
+  /// areas, until it is finished, the player dies or it is stopped (Melvor:
+  /// `BANE_EVENT_START_TEXT`, "This event will lock all Combat content").
+  bool get isCombatLockedByEvent => combatEvent != null;
+
+  /// Throws [StateError] while a combat event locks other fights
+  /// ([isCombatLockedByEvent]).
+  void _requireCombatUnlocked() {
+    if (isCombatLockedByEvent) {
+      throw StateError('Only the running combat event can be fought');
+    }
+  }
+
   /// Returns the active slayer area ID if the player is in one, or null.
   /// A combat event area is a slayer area.
   MelvorId? get activeSlayerAreaId => switch (activeActivity) {
@@ -3321,6 +3337,7 @@ class GlobalState {
         'Cannot start slayer area combat while stunned',
       );
     }
+    _requireCombatUnlocked();
     _requireCanEnter(area);
     if (!area.monsterIds.contains(monster.id.localId)) {
       throw ArgumentError('${monster.name} is not in slayer area ${area.name}');

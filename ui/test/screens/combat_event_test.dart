@@ -100,6 +100,57 @@ void main() {
     expect(find.text('Bane has fled!'), findsNothing);
   });
 
+  // BANE_EVENT_START_TEXT: the event locks all other Combat content.
+  testScreen('a running event locks the other combat buttons', (t) async {
+    await t.pumpRoute(
+      '/combat',
+      withEvent(
+        t,
+        CombatEventState(
+          eventId: _eventId,
+          stage: 0,
+          passiveIds: const [_passive1],
+          areaLengths: {_wastelandId: 5},
+        ),
+      ),
+    );
+
+    for (final label in [
+      'Combat Area',
+      'Dungeon',
+      'Stronghold',
+      'Slayer Area',
+    ]) {
+      final button = t.tester.widget<ButtonStyleButton>(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.bySubtype<ButtonStyleButton>(),
+        ),
+      );
+      expect(button.onPressed, isNull, reason: label);
+    }
+    // The event's own areas stay open.
+    expect(find.text('Fight'), findsOneWidget);
+  });
+
+  testScreen('the event dungeon says it starts an event, not 0 monsters', (
+    t,
+  ) async {
+    await t.pumpRoute('/combat', t.state());
+    await t.tap(find.text('Dungeon'));
+    await t.tester.scrollUntilVisible(
+      find.byKey(const ValueKey('enter-Impending_Darkness')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+
+    expect(
+      find.textContaining('An event of 5 stages • Completed: 0'),
+      findsOneWidget,
+    );
+    expect(find.textContaining(RegExp('^0 monsters')), findsNothing);
+  });
+
   testScreen('the passive picker must be answered before fighting', (t) async {
     await t.pumpRoute(
       '/combat',

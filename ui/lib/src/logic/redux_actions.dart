@@ -360,6 +360,7 @@ class StartCombatAction extends ReduxAction<GlobalState> {
     if (state.isActionActive(combatAction)) {
       return null;
     }
+    if (!_combatUnlocked(state)) return null;
     final area = state.registries.monsterArea(combatAction.id.localId);
     if (area != null && !_canEnter(state, area)) return null;
     // Start the combat action (this stops any other active action), and
@@ -422,9 +423,16 @@ class StartDungeonAction extends ReduxAction<GlobalState> {
     if (state.isStunned) {
       return null;
     }
-    if (!_canEnter(state, dungeon)) return null;
+    if (!_combatUnlocked(state) || !_canEnter(state, dungeon)) return null;
     return state.startDungeon(dungeon, random: random);
   }
+}
+
+/// Whether no combat event locks other fights; if one does, toasts so.
+bool _combatUnlocked(GlobalState state) {
+  if (!state.isCombatLockedByEvent) return true;
+  toastService.showError('Finish or stop the combat event first');
+  return false;
 }
 
 /// Whether [state] meets [zone]'s entry requirements and may fight there
@@ -463,7 +471,7 @@ class StartStrongholdAction extends ReduxAction<GlobalState> {
     if (state.isStunned) {
       return null;
     }
-    if (!_canEnter(state, stronghold)) return null;
+    if (!_combatUnlocked(state) || !_canEnter(state, stronghold)) return null;
     final missing = state.missingStrongholdTierItems(stronghold, tier);
     if (missing.isNotEmpty) {
       toastService.showError('Equip ${missing.first.name} to enter');
@@ -514,7 +522,7 @@ class StartSlayerAreaCombatAction extends ReduxAction<GlobalState> {
   @override
   GlobalState? reduce() {
     if (state.isStunned) return null;
-    if (!_canEnter(state, area)) return null;
+    if (!_combatUnlocked(state) || !_canEnter(state, area)) return null;
     return state.startSlayerAreaCombat(
       area: area,
       monster: monster,
