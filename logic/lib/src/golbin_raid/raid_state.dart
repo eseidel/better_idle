@@ -1,5 +1,6 @@
 /// Golbin Raid's saved state: the run in progress, its own player and
-/// golbin, and what outlives a run (history, best wave, crate items).
+/// golbin, and what outlives a run (history, crate items). Lifetime raid
+/// counters live in `Statistics.raid`.
 library;
 
 import 'package:collection/collection.dart';
@@ -19,7 +20,6 @@ class GolbinRaidState {
   const GolbinRaidState({
     this.selectedDifficulty = RaidDifficulty.medium,
     this.history = const [],
-    this.mostWavesCompleted = 0,
     this.ownedCrateItems = const {},
     this.run,
   });
@@ -37,7 +37,6 @@ class GolbinRaidState {
         for (final entry in json['history'] as List<dynamic>? ?? const [])
           RaidHistoryEntry.fromJson(entry as Map<String, dynamic>),
       ],
-      mostWavesCompleted: json['mostWavesCompleted'] as int? ?? 0,
       ownedCrateItems: {
         for (final id in json['ownedCrateItems'] as List<dynamic>? ?? const [])
           MelvorId.fromJson(id as String),
@@ -60,9 +59,6 @@ class GolbinRaidState {
   /// The most recent raids, oldest first.
   final List<RaidHistoryEntry> history;
 
-  /// The most waves any raid completed (RaidStats.HighestWave).
-  final int mostWavesCompleted;
-
   /// Golbin Crate items unlocked, which join the raid's item offers.
   final Set<MelvorId> ownedCrateItems;
 
@@ -73,18 +69,15 @@ class GolbinRaidState {
       run == null &&
       history.isEmpty &&
       ownedCrateItems.isEmpty &&
-      mostWavesCompleted == 0 &&
       selectedDifficulty == RaidDifficulty.medium;
 
   GolbinRaidState copyWith({
     RaidDifficulty? selectedDifficulty,
     List<RaidHistoryEntry>? history,
-    int? mostWavesCompleted,
     Set<MelvorId>? ownedCrateItems,
   }) => GolbinRaidState(
     selectedDifficulty: selectedDifficulty ?? this.selectedDifficulty,
     history: history ?? this.history,
-    mostWavesCompleted: mostWavesCompleted ?? this.mostWavesCompleted,
     ownedCrateItems: ownedCrateItems ?? this.ownedCrateItems,
     run: run,
   );
@@ -93,7 +86,6 @@ class GolbinRaidState {
   GolbinRaidState withRun(RaidRun? run) => GolbinRaidState(
     selectedDifficulty: selectedDifficulty,
     history: history,
-    mostWavesCompleted: mostWavesCompleted,
     ownedCrateItems: ownedCrateItems,
     run: run,
   );
@@ -102,7 +94,6 @@ class GolbinRaidState {
     'selectedDifficulty': selectedDifficulty.name,
     if (history.isNotEmpty)
       'history': [for (final entry in history) entry.toJson()],
-    if (mostWavesCompleted > 0) 'mostWavesCompleted': mostWavesCompleted,
     if (ownedCrateItems.isNotEmpty)
       'ownedCrateItems': [for (final id in ownedCrateItems) id.toJson()],
     if (run != null) 'run': run!.toJson(),
