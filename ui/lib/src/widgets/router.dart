@@ -22,6 +22,7 @@ import 'package:ui/src/screens/golbin_raid.dart';
 import 'package:ui/src/screens/gravestone.dart';
 import 'package:ui/src/screens/harvesting.dart';
 import 'package:ui/src/screens/herblore.dart';
+import 'package:ui/src/screens/lore.dart';
 import 'package:ui/src/screens/mining.dart';
 import 'package:ui/src/screens/runecrafting.dart';
 import 'package:ui/src/screens/save_slots.dart';
@@ -109,6 +110,21 @@ final GoRouter router = GoRouter(
         _route('settings', const SettingsPage()),
         _route('completion_log', const CompletionLogPage()),
         _route('achievements', const AchievementsPage()),
+        GoRoute(
+          path: '/lore',
+          name: 'lore',
+          builder: (context, _) => const LorePage(),
+          routes: [
+            GoRoute(
+              path: ':bookId',
+              name: 'lore_book',
+              builder: (context, state) {
+                final id = MelvorId.fromJson(state.pathParameters['bookId']!);
+                return LoreBookPage(key: ValueKey(id), bookId: id);
+              },
+            ),
+          ],
+        ),
         _route('save_slots', const SaveSlotsPage()),
       ],
     ),

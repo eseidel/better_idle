@@ -1,5 +1,7 @@
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/shop.dart' show ShopRequirement;
+import 'package:logic/src/state.dart' show GlobalState;
 import 'package:meta/meta.dart';
 
 /// What the player sees on reading an item such as a lore book or a message in
@@ -21,7 +23,47 @@ class ReadableContent {
   final String? unlockNote;
 }
 
-/// The text of every readable item.
+/// A book on the Lore page (lore.js `LoreBook`): readable once its
+/// [unlockRequirements] are met, whether or not the player holds an item.
+/// The base game's books are also items; Throne of the Herald's are not.
+@immutable
+class LoreBook {
+  const LoreBook({
+    required this.id,
+    required this.content,
+    required this.media,
+    this.unlockRequirements = const [],
+  });
+
+  final MelvorId id;
+
+  /// The title and text.
+  final ReadableContent content;
+
+  String get title => content.title;
+
+  /// The cover image's asset path.
+  final String? media;
+
+  /// What unlocks the book. A requirement this game doesn't implement keeps
+  /// it locked.
+  final List<ShopRequirement> unlockRequirements;
+
+  /// Whether [state] meets every unlock requirement.
+  bool isUnlockedIn(GlobalState state) =>
+      unlockRequirements.every((requirement) => requirement.isMet(state));
+
+  /// The requirements [state] doesn't meet yet.
+  List<ShopRequirement> unmetIn(GlobalState state) => [
+    for (final requirement in unlockRequirements)
+      if (!requirement.isMet(state)) requirement,
+  ];
+
+  /// Whether the book comes with Throne of the Herald.
+  bool get isThroneOfTheHerald => id.namespace == 'melvorTotH';
+}
+
+/// The text of every readable item, and the Lore page's books.
 ///
 /// The words themselves are not in the game data files: they live in Melvor's
 /// language file, keyed by strings that its JS assembles (see lore.js,
@@ -29,11 +71,22 @@ class ReadableContent {
 /// assembly once, at load.
 @immutable
 class ReadableRegistry {
-  const ReadableRegistry(this._content);
+  const ReadableRegistry(this._content, {this.loreBooks = const []});
 
-  const ReadableRegistry.empty() : _content = const {};
+  const ReadableRegistry.empty() : _content = const {}, loreBooks = const [];
 
   final Map<MelvorId, ReadableContent> _content;
+
+  /// The Lore page's books, in the game's order.
+  final List<LoreBook> loreBooks;
+
+  /// The lore book [id], or null.
+  LoreBook? loreBook(MelvorId id) {
+    for (final book in loreBooks) {
+      if (book.id == id) return book;
+    }
+    return null;
+  }
 
   /// The text of [itemId], or null if the item has none (or is not readable).
   ReadableContent? contentFor(MelvorId itemId) => _content[itemId];
@@ -81,11 +134,13 @@ List<String> _htmlParagraphs(String html) => [
 ];
 
 /// Builds the readable text for every readable item in [items] from the
-/// language file strings [strings].
+/// language file strings [strings], and the lore books from the `lore`
+/// entries of [dataFiles].
 ReadableRegistry parseReadables(
   Iterable<Item> items,
-  Map<String, String> strings,
-) {
+  Map<String, String> strings, {
+  List<Map<String, dynamic>> dataFiles = const [],
+}) {
   String? lookup(String key) => strings[key];
 
   List<String> paragraphsWithPrefix(String prefix) {
@@ -155,5 +210,36 @@ ReadableRegistry parseReadables(
     final readable = contentFor(item);
     if (readable != null) content[item.id] = readable;
   }
-  return ReadableRegistry(content);
+
+  // Lore.registerLore: each data file's `lore` books. The text is the
+  // `LORE_PARAGRAPH_<index>_<n>` strings; without them (no language file)
+  // the book has no text and is left out.
+  final loreBooks = <LoreBook>[];
+  for (final file in dataFiles) {
+    final namespace = file['namespace'] as String;
+    final data = file['data'] as Map<String, dynamic>?;
+    for (final json in (data?['lore'] as List<dynamic>? ?? const [])) {
+      final book = json as Map<String, dynamic>;
+      final localId = book['id'] as String;
+      final index = _loreParagraphIndex[localId];
+      if (index == null) continue;
+      final paragraphs = paragraphsWithPrefix('LORE_PARAGRAPH_${index}_');
+      if (paragraphs.isEmpty) continue;
+      loreBooks.add(
+        LoreBook(
+          id: MelvorId('$namespace:$localId'),
+          content: ReadableContent(
+            title: lookup('LORE_TITLE_$localId') ?? book['title'] as String,
+            paragraphs: paragraphs,
+          ),
+          media: book['media'] as String?,
+          unlockRequirements: ShopRequirement.parseEntryRequirements(
+            book['unlockRequirements'] as List<dynamic>?,
+            namespace: namespace,
+          ),
+        ),
+      );
+    }
+  }
+  return ReadableRegistry(content, loreBooks: loreBooks);
 }

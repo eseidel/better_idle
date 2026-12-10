@@ -365,6 +365,16 @@ class NavigationContent extends StatelessWidget {
             leading: Icon(Icons.emoji_events),
             title: Text('Achievements'),
           ),
+          if (state.registries.readables.loreBooks.isNotEmpty)
+            _NavTile(
+              routeName: 'lore',
+              leading: Badge(
+                isLabelVisible: state.unreadLoreBooks.isNotEmpty,
+                label: Text('${state.unreadLoreBooks.length}'),
+                child: const Icon(Icons.auto_stories),
+              ),
+              title: const Text('Lore'),
+            ),
           const Divider(),
           const _NavTile(
             routeName: 'debug',

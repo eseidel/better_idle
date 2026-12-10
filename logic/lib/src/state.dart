@@ -32,6 +32,7 @@ import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
 import 'package:logic/src/data/prayer.dart';
+import 'package:logic/src/data/readables.dart' show LoreBook;
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
@@ -511,6 +512,7 @@ class GlobalState {
     this.attackStyle = AttackStyle.stab,
     this.spellSelection = const SpellSelection.empty(),
     this.readItems = const <MelvorId>{},
+    this.readLoreBooks = const <MelvorId>{},
     this.bankTabs = const BankTabs.empty(),
     this.golbinRaid = const GolbinRaidState(),
     this.prayer = const PrayerState.empty(),
@@ -626,6 +628,7 @@ class GlobalState {
     SkillTreeState skillTrees = const SkillTreeState.empty(),
     Map<Skill, MelvorId> selectedSkillActions = const {},
     Set<MelvorId> readItems = const {},
+    Set<MelvorId> readLoreBooks = const {},
     Statistics statistics = const Statistics.empty(),
     GameplaySettings settings = const GameplaySettings(),
     BankTabs bankTabs = const BankTabs.empty(),
@@ -685,6 +688,7 @@ class GlobalState {
       skillTrees: skillTrees,
       selectedSkillActions: selectedSkillActions,
       readItems: readItems,
+      readLoreBooks: readLoreBooks,
       statistics: statistics,
       settings: settings,
       bankTabs: bankTabs,
@@ -825,6 +829,10 @@ class GlobalState {
           const SkillTreeState.empty(),
       selectedSkillActions = _selectedSkillActionsFromJson(json),
       readItems = _readItemsFromJson(json),
+      readLoreBooks = {
+        for (final id in json['readLoreBooks'] as List<dynamic>? ?? const [])
+          MelvorId.fromJson(id as String),
+      },
       statistics =
           Statistics.maybeFromJson(json['statistics']) ??
           const Statistics.empty(),
@@ -1074,6 +1082,8 @@ class GlobalState {
         (key, value) => MapEntry(key.name, value.toJson()),
       ),
       'readItems': readItems.map((e) => e.toJson()).toList(),
+      if (readLoreBooks.isNotEmpty)
+        'readLoreBooks': [for (final id in readLoreBooks) id.toJson()],
       'statistics': statistics.toJson(),
       if (!settings.isDefault) 'settings': settings.toJson(),
       'bankTabs': bankTabs.toJson(),
@@ -1317,6 +1327,9 @@ class GlobalState {
   /// Set of item IDs that have been read (e.g., Message in a Bottle).
   /// Reading certain items unlocks content like secret fishing areas.
   final Set<MelvorId> readItems;
+
+  /// The Lore page's books the player has opened, so new ones stand out.
+  final Set<MelvorId> readLoreBooks;
 
   /// Lifetime counters (monster kills, ...) read by the completion log.
   final Statistics statistics;
@@ -6748,6 +6761,7 @@ class GlobalState {
     SkillTreeState? skillTrees,
     Map<Skill, MelvorId>? selectedSkillActions,
     Set<MelvorId>? readItems,
+    Set<MelvorId>? readLoreBooks,
     Statistics? statistics,
     GameplaySettings? settings,
     BankTabs? bankTabs,
@@ -6817,6 +6831,7 @@ class GlobalState {
       skillTrees: skillTrees ?? this.skillTrees,
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
       readItems: readItems ?? this.readItems,
+      readLoreBooks: readLoreBooks ?? this.readLoreBooks,
       statistics: statistics ?? this.statistics,
       settings: settings ?? this.settings,
       bankTabs: bankTabs ?? this.bankTabs,
@@ -6872,6 +6887,23 @@ class GlobalState {
     }
     final newReadItems = Set<MelvorId>.from(readItems)..add(itemId);
     return copyWith(readItems: newReadItems);
+  }
+
+  /// The lore books unlocked but not yet opened.
+  Iterable<LoreBook> get unreadLoreBooks =>
+      registries.readables.loreBooks.where(
+        (book) => !readLoreBooks.contains(book.id) && book.isUnlockedIn(this),
+      );
+
+  /// Opens lore book [id], marking it read. Throws if it is locked.
+  GlobalState readLoreBook(MelvorId id) {
+    final book = registries.readables.loreBook(id);
+    if (book == null) throw StateError('No lore book $id');
+    if (!book.isUnlockedIn(this)) {
+      throw StateError('Lore book $id is locked');
+    }
+    if (readLoreBooks.contains(id)) return this;
+    return copyWith(readLoreBooks: {...readLoreBooks, id});
   }
 
   // =========================================================================

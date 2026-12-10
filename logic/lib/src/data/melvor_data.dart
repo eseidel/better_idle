@@ -318,7 +318,7 @@ class MelvorData {
     _attackStyles = parseAttackStyles(dataFiles);
 
     _gameModes = parseGameModes(dataFiles);
-    _readables = parseReadables(items, strings);
+    _readables = parseReadables(items, strings, dataFiles: dataFiles);
 
     // Parse item synergies (at data root)
     _itemSynergies = parseItemSynergies(dataFiles);
