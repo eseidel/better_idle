@@ -35,6 +35,33 @@ class WelcomeBackState {
 class WelcomeBackDialog extends StatelessWidget {
   const WelcomeBackDialog({required this.state, super.key});
 
+  /// Why the action stopped while the player was away, and after how long,
+  /// or null if it is still running (#841).
+  static String? stoppedMessage(TimeAway timeAway) {
+    final name = timeAway.activeAction?.name;
+    final why = switch (timeAway.stopReason) {
+      ActionStopReason.stillRunning => null,
+      ActionStopReason.outOfInputs =>
+        name == null
+            ? 'ran out of materials'
+            : 'ran out of materials for $name',
+      ActionStopReason.inventoryFull => 'the bank was full',
+      ActionStopReason.playerDied => 'you died',
+      ActionStopReason.slayerTaskComplete => 'your slayer task was done',
+      ActionStopReason.outOfRunes => 'ran out of runes for your spell',
+      ActionStopReason.stunned => 'you were stunned',
+      ActionStopReason.sequenceComplete => 'the dungeon was cleared',
+      ActionStopReason.combatEventAreaComplete => 'the area was cleared',
+      ActionStopReason.wrongDamageType =>
+        "your damage type can't pickpocket ${name ?? 'them'}",
+    };
+    if (why == null) return null;
+    final after = timeAway.stoppedAfter;
+    return after == null
+        ? 'Stopped: $why.'
+        : 'Stopped after ${approximateDuration(after)}: $why.';
+  }
+
   final WelcomeBackState state;
 
   /// Calculates per-hour rate from total count and duration.
@@ -115,6 +142,14 @@ class WelcomeBackDialog extends StatelessWidget {
                 'You were away for ${approximateDuration(duration)}.',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
+              if (stoppedMessage(timeAway) case final stopped?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    stopped,
+                    style: const TextStyle(color: Style.warningColor),
+                  ),
+                ),
               const SizedBox(height: 16),
 
               // 1. XP gained (including per hour estimates)
