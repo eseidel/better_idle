@@ -351,6 +351,35 @@
     "masteryXp": 754.347806
   },
   {
+    "id": "farming_potatoes_base",
+    "interval": 7200000,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "masteryXp": 4.692121
+  },
+  {
+    "id": "farming_snape_grass_mastery_99_pool_95",
+    "interval": 10080000,
+    "xpModifier": 0,
+    "masteryXpModifier": 5,
+    "masteryXp": 682.770386
+  },
+  {
+    "id": "farming_magic_logs_mastery_50",
+    "interval": 57600000,
+    "xpModifier": 0,
+    "masteryXpModifier": 5,
+    "masteryXp": 591.540923
+  },
+  {
+    "id": "farming_gloomsprout_herb_ita",
+    "interval": 5400000,
+    "xpModifier": 0,
+    "masteryXpModifier": 6,
+    "masteryXp": 88.927161,
+    "abyssalXpModifier": 0
+  },
+  {
     "id": "summoning_imp_ita",
     "interval": 5000,
     "xpModifier": 0,

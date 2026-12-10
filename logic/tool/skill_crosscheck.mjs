@@ -57,6 +57,7 @@ const skillClasses = {
   Agility: { file: 'agility.js', actions: 'obstacles', actionClass: 'AgilityObstacle' },
   Astrology: { file: 'astrology.js', actions: 'recipes', actionClass: 'AstrologyRecipe' },
   Summoning: { file: 'summoning.js', actions: 'recipes', actionClass: 'SummoningRecipe' },
+  Farming: { file: 'farming2.js', actions: 'recipes', actionClass: 'FarmingRecipe' },
 };
 
 /** Per skill: its actions, mastery level bonuses and mastery pool bonuses. */
@@ -64,6 +65,8 @@ const skills = new Map();
 const itemSynergies = [];
 /** Agility's obstacle slots by course realm, which set obstacle levels. */
 const agilitySlots = new Map();
+/** Farming's categories by id, which divide a harvest's mastery XP. */
+const farmingCategories = new Map();
 for (const { namespace, json } of data.packages) {
   itemSynergies.push(...(json.data.itemSynergies ?? []));
   for (const skillData of json.data.skillData ?? []) {
@@ -77,6 +80,11 @@ for (const { namespace, json } of data.packages) {
     skill.levelBonuses.push(...(skillData.data.masteryLevelBonuses ?? []));
     skill.poolBonuses.push(...(skillData.data.masteryPoolBonuses ?? []));
     for (const course of skillData.data.courses ?? []) agilitySlots.set(course.realm, course.obstacleSlots);
+    if (name === 'Farming') {
+      for (const category of skillData.data.categories ?? []) {
+        farmingCategories.set(`${namespace}:${category.id}`, { ...category, id: `${namespace}:${category.id}` });
+      }
+    }
   }
 }
 
@@ -207,6 +215,7 @@ function actionOf(skillName, raw) {
       course: { activeObstacleCount: 0 },
     });
   }
+  if (skillName === 'Farming') action.category = lookup(farmingCategories, raw.categoryID, 'category');
   return action;
 }
 
@@ -329,11 +338,13 @@ function evaluate(setup) {
     Agility: () => ({ interval: skill.getObstacleInterval(action) }),
     Astrology: () => ({ interval: skill.getConstellationInterval(action) }),
     Summoning: () => ({ interval: interval(5000) }),
+    Farming: () => ({ interval: skill.getRecipeInterval(action) }),
   };
   const times = intervals[name]();
   // masteryModifiedInterval: the action's interval for gathering skills, a
   // fixed time for artisan ones. Fishing charges the interval it rolled;
-  // mastery XP is linear in it, so the mean of the range stands in.
+  // mastery XP is linear in it, so the mean of the range stands in. A
+  // Farming setup's mastery XP is for one item harvested.
   own(skill, { activeRecipe: action, masteryAction: action });
   const masteryInterval = {
     Woodcutting: times.interval,
@@ -341,6 +352,10 @@ function evaluate(setup) {
     Mining: times.interval,
     Thieving: times.interval,
     Agility: times.interval,
+    // Farming.harvestPlot, for each item harvested: the plot's growthTime,
+    // which is in seconds (Farming.plantRecipe), over the category's
+    // divider.
+    Farming: times.interval / 1000 / action.category?.masteryXPDivider,
     Astrology: times.interval,
     Cooking: skill.getRecipeMasteryModifiedInterval?.(action),
   }[name] ?? skill.masteryModifiedInterval;
@@ -355,6 +370,13 @@ function evaluate(setup) {
     gpFrom1000: skill.modifyCurrencyReward({ id: 'melvorD:GP' }, 1000, action),
     masteryXp: round(skill.getMasteryXPToAddForAction(action, masteryInterval)),
   };
+  if (name === 'Farming') {
+    // A harvest's quantity and currency take their own paths
+    // (Farming.harvestPlot); nothing is preserved.
+    delete result.doublingChance;
+    delete result.preservationChance;
+    delete result.gpFrom1000;
+  }
   if (action.realm.id !== 'melvorD:Melvor') result.abyssalXpModifier = skill.getAbyssalXPModifier(action);
   if (name === 'Thieving') result.stealth = skill.getStealthAgainstNPC(action);
   return result;
