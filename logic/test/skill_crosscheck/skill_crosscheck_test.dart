@@ -13,6 +13,7 @@
 // mismatch.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
@@ -27,14 +28,14 @@ List<Map<String, dynamic>> _readJson(String name) =>
         .cast<Map<String, dynamic>>();
 
 /// The player [setup] describes, and the action they train.
-(GlobalState, SkillAction) _state(Map<String, dynamic> setup) {
+(GlobalState, Masterable) _state(Map<String, dynamic> setup) {
   final registries = _registries;
   final skill = Skill.fromId(MelvorId('melvorD:${setup['skill']}'));
   final action =
       registries.actionById(
             ActionId(skill.id, MelvorId(setup['action'] as String)),
           )
-          as SkillAction;
+          as Masterable;
   var equipment = const Equipment.empty();
   for (final MapEntry(:key, :value)
       in ((setup['equipment'] as Map<String, dynamic>?) ?? const {})
@@ -126,6 +127,37 @@ class _WithModifiers with ModifierAccessors {
 /// [extraModifiers], in the shape of expected.json.
 Map<String, dynamic> _actual(
   GlobalState state,
+  Masterable action,
+  Map<String, num> extraModifiers,
+) => switch (action) {
+  FarmingCrop() => _actualFarming(state, action),
+  SkillAction() => _actualSkill(state, action, extraModifiers),
+  _ => throw ArgumentError('No cross-check for $action'),
+};
+
+/// Our numbers for growing [crop] in [state]; the mastery XP is for one
+/// item harvested.
+Map<String, dynamic> _actualFarming(GlobalState state, FarmingCrop crop) {
+  final modifiers = state.createMasterableModifierProvider(crop);
+  final growthTicks = state.cropGrowthTicks(crop);
+  return {
+    'interval': growthTicks * msPerTick,
+    'xpModifier': skillXpModifierPercent(modifiers, Skill.farming),
+    'masteryXpModifier': state.masteryXpBonusPercent(crop, modifiers),
+    'masteryXp': state.masteryXpPerAction(
+      crop,
+      modifiers: modifiers,
+      // One item of a harvest after the modified growth time, as
+      // GlobalState.harvestCrop charges it.
+      actionTime: growthTicks * msPerTick / 1e6 / max(1, crop.masteryXPDivider),
+    ),
+    if (crop.placement.realm != Realm.melvor)
+      'abyssalXpModifier': abyssalXpModifierPercent(modifiers, Skill.farming),
+  };
+}
+
+Map<String, dynamic> _actualSkill(
+  GlobalState state,
   SkillAction action,
   Map<String, num> extraModifiers,
 ) {
@@ -205,7 +237,9 @@ void main() {
       for (final key in want.keys.where((k) => k != 'id')) {
         var w = want[key] as num;
         final g = got[key] as num;
-        if (key == 'masteryXp' && action.masteryChargesModifiedInterval) {
+        if (key == 'masteryXp' &&
+            action is SkillAction &&
+            action.masteryChargesModifiedInterval) {
           w *= intervalRatio;
         }
         final tolerance = key.startsWith('interval') ? 50 : 1e-6;
