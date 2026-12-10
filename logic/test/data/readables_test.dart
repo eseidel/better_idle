@@ -1,4 +1,5 @@
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -58,6 +59,27 @@ void main() {
     final clue = content('melvorF:Clue_Scroll_6')!;
     expect(clue.title, 'Clue Scroll #6');
     expect(clue.paragraphs.single, contains('observant'));
+  });
+
+  test('Melantis clues carry their letter, poem or sketch', () async {
+    // Each clue's swalData shows Melantis_Clue_N_Swal_Content, built from
+    // MELANTIS_CLUE_N_TEXT (and _ALT_TEXT for a sketch).
+    final aod = await loadCachedRegistries(
+      expansions: {Expansion.atlasOfDiscovery},
+    );
+    ReadableContent clue(int n) =>
+        aod.readables.contentFor(MelvorId('melvorAoD:Melantis_Clue_$n'))!;
+    final letter = clue(1);
+    expect(
+      letter.title,
+      aod.items.byId(const MelvorId('melvorAoD:Melantis_Clue_1')).name,
+    );
+    expect(letter.paragraphs.first, 'My Dearest Colleague,');
+    expect(letter.paragraphs.join(), isNot(contains('<')));
+    expect(clue(2).paragraphs, hasLength(2));
+    expect(clue(3).paragraphs.last, contains('1, 15'));
+    expect(clue(4).paragraphs.first, startsWith('Beneath the swirling abyss'));
+    expect(clue(4).paragraphs.first, contains('\n'));
   });
 
   test('items that are not readable have no text', () {
