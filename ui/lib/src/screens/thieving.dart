@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/compact_food_selector.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
@@ -8,7 +9,9 @@ import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
+import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -30,6 +33,7 @@ class _ThievingPageState extends State<ThievingPage> {
   final _scrollController = RememberedScrollController(
     preferenceKey: 'thievingScroll',
   );
+  Realm? _realm;
 
   @override
   void dispose() {
@@ -45,25 +49,18 @@ class _ThievingPageState extends State<ThievingPage> {
     final skillState = state.skillState(skill);
     final playerHp = state.playerHp;
     final maxPlayerHp = state.maxPlayerHp;
-    final registries = state.registries;
+    final realm = _realm ??= initialRealm(state, skill);
 
-    // Get all thieving actions from the registry
-    final thievingActions = registries.thieving.actions;
-
-    // Try to restore the last selected action from persisted state,
-    // falling back to the currently active action if none saved.
-    final savedActionId =
-        state.selectedSkillAction(skill) ?? state.currentActionId?.localId;
-    ThievingAction? savedAction;
-    if (savedActionId != null) {
-      savedAction = thievingActions.cast<ThievingAction?>().firstWhere(
-        (a) => a?.id.localId == savedActionId,
-        orElse: () => null,
-      );
-    }
-
-    // Use saved action if available, otherwise default to first action
-    final selectedAction = savedAction ?? thievingActions.first;
+    // The selected realm's NPCs, in their areas' order.
+    final thievingActions = [
+      for (final action in state.registries.thieving.actions)
+        if (action.placement.realm == realm) action,
+    ];
+    final selectedAction = resolveSelectedAction(
+      state,
+      skill,
+      thievingActions,
+    )!;
 
     // Group actions by area (each action already stores its area reference)
     final actionsByArea = <ThievingArea, List<ThievingAction>>{};
@@ -78,8 +75,14 @@ class _ThievingPageState extends State<ThievingPage> {
       body: Column(
         children: [
           PermadeathBanner(mode: state.gameMode),
-          SkillProgress(skillState: skillState),
-          const MasteryPoolProgress(skill: skill),
+          RealmSelector(
+            skill: skill,
+            realms: state.realmsForSkill(skill),
+            selected: realm,
+            onChanged: (realm) => setState(() => _realm = realm),
+          ),
+          SkillProgress(skillState: skillState, realm: realm),
+          MasteryPoolProgress(skill: skill, realm: realm),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Column(
@@ -156,6 +159,7 @@ class _SelectedActionDisplay extends StatelessWidget {
     final canStart = state.canStartAction(action);
     final isStunned = state.isStunned;
     final canToggle = (canStart || isActive) && !isStunned;
+    final damageTypeNotice = state.unmetDamageType(action);
 
     // Calculate stealth and success chance
     final stealth = state.thievingStealth(action);
@@ -241,21 +245,22 @@ class _SelectedActionDisplay extends StatelessWidget {
                   ),
                 ],
               ),
-              Column(
-                children: [
-                  const Text(
-                    'Max Gold',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Style.textColorSecondary,
+              for (final drop in action.currencyDrops)
+                Column(
+                  children: [
+                    Text(
+                      'Max ${drop.currency.abbreviation}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Style.textColorSecondary,
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${action.maxGold}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
+                    Text(
+                      '${drop.amount}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
               Column(
                 children: [
                   const Text(
@@ -274,6 +279,15 @@ class _SelectedActionDisplay extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
+
+          if (damageTypeNotice != null) ...[
+            Text(
+              damageTypeNotice,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Style.errorColor),
+            ),
+            const SizedBox(height: 8),
+          ],
 
           // Progress bar
           _ThievingProgressBar(action: action),
@@ -409,8 +423,7 @@ class _ActionList extends StatelessWidget {
   );
 
   Widget _buildList(BuildContext context) {
-    final skillState = context.state.skillState(Skill.thieving);
-    final skillLevel = skillState.skillLevel;
+    final state = context.state;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -463,7 +476,7 @@ class _ActionList extends StatelessWidget {
               if (!isCollapsed)
                 ...actions.map((action) {
                   final isSelected = action.name == selectedAction.name;
-                  final isUnlocked = skillLevel >= action.unlockLevel;
+                  final isUnlocked = state.meetsLevelRequirements(action);
 
                   if (!isUnlocked) {
                     return Card(
@@ -486,7 +499,7 @@ class _ActionList extends StatelessWidget {
                             ),
                             const SkillImage(skill: Skill.thieving, size: 14),
                             Text(
-                              ' Level ${action.unlockLevel}',
+                              ' ${levelRequirementText(state, action)}',
                               style: const TextStyle(
                                 color: Style.textColorSecondary,
                               ),
@@ -498,7 +511,6 @@ class _ActionList extends StatelessWidget {
                   }
 
                   // Calculate success chance for this action
-                  final state = context.state;
                   final stealth = state.thievingStealth(action);
                   final successChance = thievingSuccessChance(
                     stealth,

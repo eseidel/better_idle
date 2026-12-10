@@ -39,6 +39,9 @@ enum ActionStopReason {
   /// Cleared a combat event area; Melvor stops combat after its last
   /// monster.
   combatEventAreaComplete,
+
+  /// The player's damage type no longer lets them pickpocket the NPC.
+  wrongDamageType,
 }
 
 class LevelChange {

@@ -874,8 +874,9 @@ void main() {
       final effectiveTicks = baseTicks + failureChance * stunnedDurationTicks;
 
       // Calculate expected gold WITHOUT drops (just thieving gold)
-      // Expected thieving gold = successChance * (1 + maxGold) / 2
-      final expectedThievingGold = successChance * (1 + action.maxGold) / 2;
+      // Expected thieving gold = successChance * (1 + max GP) / 2
+      final expectedThievingGold =
+          successChance * (1 + action.maxCurrency(Currency.gp)) / 2;
       final expectedGoldPerTickWithoutDrops =
           expectedThievingGold / effectiveTicks;
 

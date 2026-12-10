@@ -1071,9 +1071,7 @@ RunecraftingRegistry parseRunecrafting(List<SkillDataEntry>? entries) {
 }
 
 /// Parses all thieving data. Returns ThievingRegistry.
-ThievingRegistry parseThieving(List<SkillDataEntry>? allEntries) {
-  // Abyssal NPCs wait for Into the Abyss support (#296).
-  final entries = allEntries.melvorRealmOnly;
+ThievingRegistry parseThieving(List<SkillDataEntry>? entries) {
   if (entries == null) {
     return ThievingRegistry(actions: const [], areas: const []);
   }
@@ -1125,13 +1123,17 @@ ThievingRegistry parseThieving(List<SkillDataEntry>? allEntries) {
             npcMap['id'] as String,
             defaultNamespace: entry.namespace,
           );
+          final realm = Realm.fromJsonField(
+            npcMap['realm'],
+            namespace: entry.namespace,
+          );
           return ThievingAction.fromJson(
             npcMap,
             namespace: entry.namespace,
             area: areaForNpc(npcId),
             generalRareDrops: [
               for (final rare in generalRares)
-                if (rare.appliesTo(npcId)) rare.drop,
+                if (rare.appliesTo(npcId, realm)) rare.drop,
             ],
           );
         }),

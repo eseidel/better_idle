@@ -44,8 +44,8 @@ void main() {
         Realm.melvor,
         Realm.abyssal,
       ]);
-      // Thieving's abyssal NPCs don't load yet.
-      expect(abyssalWoodcutter().realmsForSkill(Skill.thieving), [
+      // Astrology's abyssal constellations don't load yet.
+      expect(abyssalWoodcutter().realmsForSkill(Skill.astrology), [
         Realm.melvor,
       ]);
     });

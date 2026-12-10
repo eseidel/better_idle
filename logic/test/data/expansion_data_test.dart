@@ -207,6 +207,7 @@ void main() {
         Skill.fletching,
         Skill.crafting,
         Skill.herblore,
+        Skill.thieving,
       ]) {
         expect(
           count(registries, skill),
@@ -216,8 +217,8 @@ void main() {
       }
       // Skills whose parsers ignore the realm keep only Melvor content.
       expect(
-        count(registries, Skill.thieving),
-        count(testRegistries, Skill.thieving),
+        count(registries, Skill.astrology),
+        count(testRegistries, Skill.astrology),
       );
       expect(
         registries.combatAreas.all.length,

@@ -294,7 +294,7 @@ void main() {
       expect(manAction.xp, 5);
       expect(manAction.perception, 110);
       expect(manAction.maxHit, 22);
-      expect(manAction.maxGold, 100);
+      expect(manAction.currencyDrops, [const CurrencyStack(Currency.gp, 100)]);
       expect(manAction.minDuration, const Duration(seconds: 3));
     });
 
@@ -308,14 +308,14 @@ void main() {
       expect(manAction.rollDamage(maxRng), manAction.maxHit);
     });
 
-    test('rollGold returns value between 1 and maxGold', () {
+    test('rollCurrency returns value between 1 and the maximum', () {
+      final gp = manAction.currencyDrops.single;
       // With nextInt returning 0, gold = 1 + 0 = 1
-      final minRng = MockRandom();
-      expect(manAction.rollGold(minRng), 1);
+      expect(ThievingAction.rollCurrency(gp, MockRandom()), 1);
 
-      // With nextInt returning maxGold-1, gold = 1 + (maxGold-1) = maxGold
-      final maxRng = MockRandom(nextIntValue: manAction.maxGold - 1);
-      expect(manAction.rollGold(maxRng), manAction.maxGold);
+      // With nextInt returning max-1, gold = 1 + (max-1) = max
+      final maxRng = MockRandom(nextIntValue: gp.amount - 1);
+      expect(ThievingAction.rollCurrency(gp, maxRng), gp.amount);
     });
 
     test('rollSuccess compares the roll with the success chance', () {

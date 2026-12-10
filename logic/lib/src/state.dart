@@ -1888,6 +1888,7 @@ class GlobalState {
     if (action is SkillAction) {
       final locked = unmetLevelRequirement(action);
       if (locked != null) return locked;
+      if (unmetDamageType(action) case final reason?) return reason;
 
       final inputs = effectiveInputs(action);
 
@@ -2695,7 +2696,12 @@ class GlobalState {
     required int Function(SkillAction) skillDuration,
   }) {
     _checkCanStartAction(action.skill);
-    if (action is SkillAction) _requireLevelRequirements(action);
+    if (action is SkillAction) {
+      _requireLevelRequirements(action);
+      if (unmetDamageType(action) case final reason?) {
+        throw ActionLockedException('Cannot start ${action.name}: $reason');
+      }
+    }
     if (action is CombatAction) {
       // A monster is fought in its area (Melvor: `CombatManager.selectMonster`
       // with `Game.getMonsterArea`), so that area's requirements apply.
@@ -3563,6 +3569,19 @@ class GlobalState {
   /// [isRealmUnlocked]'s question.
   bool meetsLevelRequirements(Masterable action) =>
       unmetLevelRequirement(action) == null;
+
+  /// Why the player's damage type keeps them from [action], or null when
+  /// it doesn't: Into the Abyss's NPCs can only be robbed with the
+  /// damage types they allow (Melvor: `Thieving.startThieving`).
+  String? unmetDamageType(SkillAction action) {
+    if (action is! ThievingAction) return null;
+    if (action.allowsDamageType(playerDamageType)) return null;
+    final names = [
+      for (final type in action.allowedDamageTypes)
+        registries.damageTypes[type].name,
+    ];
+    return 'Needs ${names.join(' or ')}';
+  }
 
   /// What locks [action], or null if nothing does: its skill level, abyssal
   /// level or (for Dragonite) total Mining mastery is too low, or its realm
