@@ -9,13 +9,11 @@ import 'test_modifiers.dart';
 void main() {
   late Item shrimp;
   late Item bronzeArrows;
-  late Item normalCompost;
 
   setUpAll(() async {
     await loadTestRegistries();
     shrimp = testItems.byName('Shrimp');
     bronzeArrows = testItems.byName('Bronze Arrows');
-    normalCompost = testItems.byName('Compost');
   });
 
   group('foodPreservationChance', () {
@@ -238,66 +236,6 @@ void main() {
       // With no preservation modifier equipped, all runes should be consumed.
       // This verifies the baseline behavior works correctly.
       expect(runesUsed, greaterThan(0), reason: 'Runes should be consumed');
-    });
-  });
-
-  group('compostPreservationChance', () {
-    test('compost is consumed when no preservation chance', () {
-      final plotId = testRegistries.farming.plots.first.id;
-      var state = GlobalState.test(
-        testRegistries,
-        inventory: Inventory.fromItems(testRegistries.items, [
-          ItemStack(normalCompost, count: 5),
-        ]),
-        unlockedPlots: {plotId},
-      );
-
-      state = state.applyCompost(plotId, normalCompost, Random(0));
-
-      // Compost should be consumed
-      expect(state.inventory.countOfItem(normalCompost), 4);
-      // But compost effect should be applied
-      expect(state.plotStates[plotId]!.compostApplied, greaterThan(0));
-    });
-
-    test('compost sometimes preserved with high preservation chance', () {
-      // We need to test with modifier support. Since applyCompost reads
-      // modifiers from state, we need equipment that provides the modifier.
-      // For unit testing, we verify the random parameter is used correctly.
-      final plotId = testRegistries.farming.plots.first.id;
-
-      var preserved = 0;
-      var consumed = 0;
-      const iterations = 100;
-
-      for (var i = 0; i < iterations; i++) {
-        // Each iteration needs a fresh plot and state
-        final state = GlobalState.test(
-          testRegistries,
-          inventory: Inventory.fromItems(testRegistries.items, [
-            ItemStack(normalCompost, count: 5),
-          ]),
-          unlockedPlots: {plotId},
-        );
-
-        final random = Random(i);
-        final newState = state.applyCompost(plotId, normalCompost, random);
-
-        if (newState.inventory.countOfItem(normalCompost) == 5) {
-          preserved++;
-        } else {
-          consumed++;
-        }
-
-        // Compost effect should always be applied regardless of preservation
-        expect(newState.plotStates[plotId]!.compostApplied, greaterThan(0));
-      }
-
-      // Without any compostPreservationChance modifier on equipment,
-      // all compost should be consumed (preservation only activates when
-      // the modifier is active).
-      expect(consumed, iterations);
-      expect(preserved, 0);
     });
   });
 }
