@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
@@ -680,46 +681,45 @@ class _BulkPurchaseDialogState extends State<_BulkPurchaseDialog> {
             ),
             const SizedBox(height: 12),
           ],
-          const Text(
-            'Quantity:',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final qty in availablePresets)
-                ChoiceChip(
-                  label: Text(_formatQuantity(qty)),
-                  selected: _selectedQuantity == qty,
-                  onSelected: (_) => setState(() => _selectedQuantity = qty),
+          LabeledSection(
+            label: 'Quantity',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final qty in availablePresets)
+                  ChoiceChip(
+                    label: Text(_formatQuantity(qty)),
+                    selected: _selectedQuantity == qty,
+                    onSelected: (_) => setState(() => _selectedQuantity = qty),
+                  ),
+                if (widget.maxAffordable > 0 &&
+                    (availablePresets.isEmpty ||
+                        widget.maxAffordable != availablePresets.last))
+                  ChoiceChip(
+                    label: Text(
+                      'Max (${_formatQuantity(widget.maxAffordable)})',
+                    ),
+                    selected: _selectedQuantity == widget.maxAffordable,
+                    onSelected: (_) => setState(
+                      () => _selectedQuantity = widget.maxAffordable,
+                    ),
+                  ),
+                ActionChip(
+                  label: const Text('Custom'),
+                  onPressed: _showCustomQuantityDialog,
                 ),
-              if (widget.maxAffordable > 0 &&
-                  (availablePresets.isEmpty ||
-                      widget.maxAffordable != availablePresets.last))
-                ChoiceChip(
-                  label: Text('Max (${_formatQuantity(widget.maxAffordable)})'),
-                  selected: _selectedQuantity == widget.maxAffordable,
-                  onSelected: (_) =>
-                      setState(() => _selectedQuantity = widget.maxAffordable),
-                ),
-              ActionChip(
-                label: const Text('Custom'),
-                onPressed: _showCustomQuantityDialog,
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Total cost:',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          CostRow(
-            currencyCosts: _totalCurrencyCosts(),
-            itemCosts: _totalItemCosts(),
-            showAffordability: false,
+          LabeledSection(
+            label: 'Total cost',
+            child: CostRow(
+              currencyCosts: _totalCurrencyCosts(),
+              itemCosts: _totalItemCosts(),
+              showAffordability: false,
+            ),
           ),
         ],
       ),

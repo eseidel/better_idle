@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/duration_badge_cell.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/recycle_chance_badge_cell.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
@@ -307,59 +308,43 @@ class _FiremakingDisplay extends StatelessWidget {
       children: [
         // Left column: Produces (skill drops with percentages)
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Produces:',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              if (skillDrops.isEmpty)
-                const Text(
-                  'None',
-                  style: TextStyle(color: Style.textColorSecondary),
-                )
-              else
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: skillDrops.whereType<Drop>().map((drop) {
-                    final item = state.registries.items.byId(drop.itemId);
-                    final percent = (drop.rate * 100).toStringAsFixed(0);
-                    return _DropBadge(item: item, percent: '$percent%');
-                  }).toList(),
-                ),
-            ],
+          child: LabeledSection(
+            label: 'Produces',
+            child: skillDrops.isEmpty
+                ? const Text(
+                    'None',
+                    style: TextStyle(color: Style.textColorSecondary),
+                  )
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: skillDrops.whereType<Drop>().map((drop) {
+                      final item = state.registries.items.byId(drop.itemId);
+                      final percent = (drop.rate * 100).toStringAsFixed(0);
+                      return _DropBadge(item: item, percent: '$percent%');
+                    }).toList(),
+                  ),
           ),
         ),
         const SizedBox(width: 16),
         // Right column: You Have (drop item counts)
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'You Have:',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              if (skillDrops.isEmpty)
-                const Text(
-                  'N/A',
-                  style: TextStyle(color: Style.textColorSecondary),
-                )
-              else
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: skillDrops.whereType<Drop>().map((drop) {
-                    final item = state.registries.items.byId(drop.itemId);
-                    final count = state.inventory.countOfItem(item);
-                    return ItemCountBadgeCell(item: item, count: count);
-                  }).toList(),
-                ),
-            ],
+          child: LabeledSection(
+            label: 'You Have',
+            child: skillDrops.isEmpty
+                ? const Text(
+                    'N/A',
+                    style: TextStyle(color: Style.textColorSecondary),
+                  )
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: skillDrops.whereType<Drop>().map((drop) {
+                      final item = state.registries.items.byId(drop.itemId);
+                      final count = state.inventory.countOfItem(item);
+                      return ItemCountBadgeCell(item: item, count: count);
+                    }).toList(),
+                  ),
           ),
         ),
       ],
@@ -367,12 +352,10 @@ class _FiremakingDisplay extends StatelessWidget {
   }
 
   Widget _buildGrantsRow(BuildContext context) {
-    return Column(
-      children: [
-        const Text('Grants:', style: TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 4),
-        XpBadgesRow(action: action),
-      ],
+    return LabeledSection(
+      label: 'Grants',
+      crossAxisAlignment: CrossAxisAlignment.center,
+      child: XpBadgesRow(action: action),
     );
   }
 

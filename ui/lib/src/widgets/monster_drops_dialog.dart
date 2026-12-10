@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// A dialog that displays the drops for a combat monster.
@@ -31,56 +32,52 @@ class MonsterDropsDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Always Drops section
-            const Text(
-              'Always Drops:',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            LabeledSection(
+              label: 'Always Drops',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (monster.minGpDrop > 0 || monster.maxGpDrop > 0)
+                    DropRow(
+                      prefix: _formatGpRange(
+                        monster.minGpDrop,
+                        monster.maxGpDrop,
+                      ),
+                      icon: CachedImage(
+                        assetPath: Currency.gp.assetPath,
+                        size: 20,
+                      ),
+                      name: Currency.gp.abbreviation,
+                    ),
+                  if (monster.bones != null)
+                    DropRow(
+                      prefix: '${monster.bones!.quantity}x',
+                      icon: ItemImage(
+                        item: items.byId(monster.bones!.itemId),
+                        size: 20,
+                      ),
+                      name: monster.bones!.itemId.name,
+                    ),
+                  if (monster.minGpDrop == 0 &&
+                      monster.maxGpDrop == 0 &&
+                      monster.bones == null)
+                    const Text(
+                      'Nothing',
+                      style: TextStyle(color: Style.textColorSecondary),
+                    ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-
-            // GP drop
-            if (monster.minGpDrop > 0 || monster.maxGpDrop > 0)
-              _DropRow(
-                prefix: _formatGpRange(monster.minGpDrop, monster.maxGpDrop),
-                icon: CachedImage(assetPath: Currency.gp.assetPath, size: 20),
-                name: Currency.gp.abbreviation,
-              ),
-
-            // Bones drop
-            if (monster.bones != null)
-              _DropRow(
-                prefix: '${monster.bones!.quantity}x',
-                icon: ItemImage(
-                  item: items.byId(monster.bones!.itemId),
-                  size: 20,
-                ),
-                name: monster.bones!.itemId.name,
-              ),
-
-            if (monster.minGpDrop == 0 &&
-                monster.maxGpDrop == 0 &&
-                monster.bones == null)
-              const Text(
-                'Nothing',
-                style: TextStyle(color: Style.textColorSecondary),
-              ),
-
             const SizedBox(height: 16),
-
-            // Possible Extra Drops section
-            const Text(
-              'Possible Extra Drops:',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            LabeledSection(
+              label: 'Possible Extra Drops',
+              child: monster.lootTable != null
+                  ? _buildLootTable(context, monster.lootTable!)
+                  : const Text(
+                      'None',
+                      style: TextStyle(color: Style.textColorSecondary),
+                    ),
             ),
-            const SizedBox(height: 8),
-
-            if (monster.lootTable != null)
-              _buildLootTable(context, monster.lootTable!)
-            else
-              const Text(
-                'None',
-                style: TextStyle(color: Style.textColorSecondary),
-              ),
           ],
         ),
       ),
@@ -132,7 +129,7 @@ class MonsterDropsDialog extends StatelessWidget {
       children: sortedEntries.map((entry) {
         final item = items.byId(entry.itemID);
 
-        return _DropRow(
+        return DropRow(
           prefix: _formatQuantityPrefix(entry.minQuantity, entry.maxQuantity),
           icon: ItemImage(item: item, size: 20),
           name: item.name,
@@ -146,33 +143,5 @@ class MonsterDropsDialog extends StatelessWidget {
       return '$min x';
     }
     return 'Up to $max x';
-  }
-}
-
-class _DropRow extends StatelessWidget {
-  const _DropRow({
-    required this.prefix,
-    required this.icon,
-    required this.name,
-  });
-
-  final String prefix;
-  final Widget icon;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 8, bottom: 4),
-      child: Row(
-        children: [
-          Text(prefix),
-          const SizedBox(width: 4),
-          icon,
-          const SizedBox(width: 4),
-          Expanded(child: Text(name)),
-        ],
-      ),
-    );
   }
 }

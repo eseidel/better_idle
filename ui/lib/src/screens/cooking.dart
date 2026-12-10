@@ -11,6 +11,7 @@ import 'package:ui/src/widgets/duration_badge_cell.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/recycle_chance_badge_cell.dart';
@@ -528,70 +529,56 @@ class _AreaStatusCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            // Requires section
-            const Text(
-              'Requires:',
-              style: TextStyle(fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Center(
+            LabeledSection(
+              label: 'Requires',
+              crossAxisAlignment: CrossAxisAlignment.center,
               child: ItemCountBadgesRow.required(items: recipe.recipe.inputs),
             ),
             const SizedBox(height: 16),
 
-            // Grants section
-            const Text(
-              'Grants:',
-              style: TextStyle(fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
+            LabeledSection(
+              label: 'Grants',
+              crossAxisAlignment: CrossAxisAlignment.center,
+              child: XpBadgesRow(action: recipe),
             ),
-            const SizedBox(height: 8),
-            Center(child: XpBadgesRow(action: recipe)),
             const SizedBox(height: 16),
 
             // Mastery progress
             MasteryProgressCell(masteryXp: actionState.masteryXp),
             const SizedBox(height: 16),
 
-            // You Have section
-            const Text(
-              'You Have:',
-              style: TextStyle(fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Center(
+            LabeledSection(
+              label: 'You Have',
+              crossAxisAlignment: CrossAxisAlignment.center,
               child: ItemCountBadgesRow.inventory(items: recipe.recipe.inputs),
             ),
             const SizedBox(height: 16),
 
-            // Bonuses section
-            const Text(
-              'Bonuses:',
-              style: TextStyle(fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                RecycleChanceBadgeCell(
-                  chance: formatChance(state.displayPreservationChance(recipe)),
-                ),
-                const SizedBox(width: 8),
-                DoubleChanceBadgeCell(
-                  chance: formatChance(state.displayDoublingChance(recipe)),
-                ),
-                const SizedBox(width: 8),
-                _PerfectCookChanceBadgeCell(
-                  chance: formatChance(state.cookingPerfectChance(recipe)),
-                ),
-                const SizedBox(width: 8),
-                _CookSuccessChanceBadgeCell(
-                  chance: formatChance(state.cookingSuccessChance(recipe)),
-                ),
-              ],
+            LabeledSection(
+              label: 'Bonuses',
+              crossAxisAlignment: CrossAxisAlignment.center,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  RecycleChanceBadgeCell(
+                    chance: formatChance(
+                      state.displayPreservationChance(recipe),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  DoubleChanceBadgeCell(
+                    chance: formatChance(state.displayDoublingChance(recipe)),
+                  ),
+                  const SizedBox(width: 8),
+                  _PerfectCookChanceBadgeCell(
+                    chance: formatChance(state.cookingPerfectChance(recipe)),
+                  ),
+                  const SizedBox(width: 8),
+                  _CookSuccessChanceBadgeCell(
+                    chance: formatChance(state.cookingSuccessChance(recipe)),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
 

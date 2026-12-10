@@ -4,6 +4,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/disabled_button_tooltip.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
+import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -82,26 +83,6 @@ class LockedActionCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// A bold "[label]:" heading over [child], as in "Requires:" and "Grants:".
-class LabeledSection extends StatelessWidget {
-  const LabeledSection({required this.label, required this.child, super.key});
-
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('$label:', style: const TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 4),
-        child,
-      ],
     );
   }
 }

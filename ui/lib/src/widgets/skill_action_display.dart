@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/count_badge_cell.dart';
 import 'package:ui/src/widgets/double_chance_badge_cell.dart';
 import 'package:ui/src/widgets/duration_badge_cell.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
+import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
 import 'package:ui/src/widgets/recycle_chance_badge_cell.dart';
