@@ -125,6 +125,11 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
   /// The category ID (e.g., "melvorF:Arrows", "melvorF:Shortbows").
   @override
   final MelvorId? categoryId;
+
+  /// Fletching's mastery XP counts 1.3s per action, whatever the recipe's
+  /// interval (Melvor: `Fletching.masteryModifiedInterval`).
+  @override
+  double get masteryActionTime => 1.3;
 }
 
 /// Unified registry for all fletching-related data.

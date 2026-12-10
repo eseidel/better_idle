@@ -244,7 +244,8 @@ abstract interface class Masterable implements Action {
 }
 
 /// Artisan skills charge a flat mastery action time regardless of how long
-/// the recipe actually takes.
+/// the recipe actually takes: 1.7s (Smithing, Runecrafting, Herblore)
+/// unless the skill overrides it.
 mixin ArtisanMasteryTime on SkillAction {
   @override
   double get masteryActionTime => 1.7;

@@ -752,14 +752,14 @@ XpPerAction _xpPerAction(
   required int masteryXp,
   int? baseXp,
 }) {
-  var xpModifier = skillXpModifierPercent(modifiers, action.skill);
-
-  // Apply bonfire XP bonus for firemaking actions
-  if (action.skill == Skill.firemaking && state.bonfire.isActive) {
-    xpModifier += state.bonfire.xpBonus;
-  }
+  final xpModifier = skillXpModifierPercent(modifiers, action.skill);
 
   var base = (baseXp ?? action.xp).toDouble();
+  // A lit bonfire raises a log's base XP, which the XP modifiers then
+  // multiply (Firemaking.actionRewards, then Skill.modifyXP).
+  if (action.skill == Skill.firemaking && state.bonfire.isActive) {
+    base *= 1.0 + state.bonfire.xpBonus / 100.0;
+  }
   // runecraftingBaseXPForRunes scales the recipe's base XP, before the other
   // XP modifiers, for runes only (Runecrafting.actionXP).
   if (action is RunecraftingAction &&
@@ -894,9 +894,19 @@ bool rollAndCollectDrops(
 
     if (drop is TieredDrop) {
       // Mastery-tiered drops (herblore potions): select item by mastery level.
-      itemStack = drop.rollWithContext(
+      // The potion is the primary product, so the primary quantity
+      // modifiers apply (Herblore.actionRewards, modifyPrimaryProductQuantity).
+      final potion = drop.rollWithContext(
         registries.items,
         masteryLevel: builder.currentMasteryLevel(action),
+      );
+      isPrimary = true;
+      itemStack = ItemStack(
+        potion.item,
+        count: primaryQuantity.beforeDoubling(
+          potion.count + flatProductBonus,
+          random,
+        ),
       );
     } else if (drop is ThievingAreaDrop) {
       // Melvor (Thieving.areaUniqueChance): the base chance plus

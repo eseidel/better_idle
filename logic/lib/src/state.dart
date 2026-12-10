@@ -3083,20 +3083,18 @@ class GlobalState {
   }
 
   /// The percent chance that cooking [recipe] succeeds rather than burns
-  /// (Melvor: `Cooking.getRecipeSuccessChance`): 70% plus 0.6% per mastery
-  /// level up to 50, plus `successfulCookChance`, capped at 100% plus
-  /// `cookingSuccessCap`.
+  /// (Melvor: `Cooking.getRecipeSuccessChance`): 70% plus
+  /// `successfulCookChance`, capped at 100% plus `cookingSuccessCap`.
+  /// The recipe's mastery adds its 0.6% per level through
+  /// `successfulCookChance` (a mastery level bonus in the data).
   double cookingSuccessChance(CookingAction recipe) {
     final modifiers = createActionModifierProvider(
       recipe,
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
-    final masteryBonus = actionState(recipe.id).masteryLevel.clamp(0, 50) * 0.6;
     final chance =
-        70.0 +
-        masteryBonus +
-        modifiers.successfulCookChance(actionId: recipe.id.localId);
+        70.0 + modifiers.successfulCookChance(actionId: recipe.id.localId);
     return chance.clamp(0.0, 100.0 + modifiers.cookingSuccessCap);
   }
 

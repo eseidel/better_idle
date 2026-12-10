@@ -166,6 +166,11 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
   /// The summon/recipe ID for this familiar (e.g., "melvorF:GolbinThief").
   /// This is used for synergy lookups.
   MelvorId get summonId => id.localId;
+
+  /// Summoning's mastery XP counts 4.85s per action, whatever the recipe's
+  /// interval (Melvor: `Summoning.masteryModifiedInterval`).
+  @override
+  double get masteryActionTime => 4.85;
 }
 
 /// Unified registry for all summoning-related data.

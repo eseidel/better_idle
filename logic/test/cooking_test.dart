@@ -273,6 +273,17 @@ void main() {
       );
       expect(state.cookingSuccessChance(shrimpRecipe), 100);
     });
+
+    // Cooking.getRecipeSuccessChance: 70% plus successfulCookChance, whose
+    // mastery level bonus gives 0.6% per level; counted once, not twice.
+    test('mastery adds 0.6% success per level, once', () {
+      final state = withShrimp().copyWith(
+        actionStates: {
+          shrimpRecipe.id: ActionState(masteryXp: startXpForLevel(25)),
+        },
+      );
+      expect(state.cookingSuccessChance(shrimpRecipe), closeTo(85, 1e-9));
+    });
   });
 
   group('CookingAction', () {

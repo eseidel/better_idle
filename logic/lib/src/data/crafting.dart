@@ -114,6 +114,11 @@ class CraftingAction extends SkillAction with ArtisanMasteryTime {
   /// The category ID (e.g., "melvorD:Leather", "melvorD:Dragonhide").
   @override
   final MelvorId? categoryId;
+
+  /// Crafting's mastery XP counts 1.65s per action, whatever the recipe's
+  /// interval (Melvor: `Crafting.masteryModifiedInterval`).
+  @override
+  double get masteryActionTime => 1.65;
 }
 
 /// Unified registry for all crafting-related data.
