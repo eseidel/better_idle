@@ -6,8 +6,8 @@ import 'package:logic/src/state.dart';
 /// Test fixtures for meeting a [CombatZone]'s entry requirements, shared by
 /// the logic and ui tests through `package:logic/testing.dart`.
 extension EntryRequirementFixtures on GlobalState {
-  /// This state with every skill level, dungeon completion and shop purchase
-  /// [zone] asks for, so a fight there can start.
+  /// This state with every skill level, abyssal level, dungeon completion
+  /// and shop purchase [zone] asks for, so a fight there can start.
   GlobalState meetingEntryRequirementsOf(CombatZone zone) {
     var state = this;
     for (final req in zone.entryRequirements) {
@@ -19,6 +19,15 @@ extension EntryRequirementFixtures on GlobalState {
             skillStates: {
               ...state.skillStates,
               skill: current.copyWith(xp: startXpForLevel(level)),
+            },
+          );
+        case AbyssalLevelRequirement(:final skill, :final level):
+          final current = state.skillState(skill);
+          if (current.abyssalLevel >= level) continue;
+          state = state.copyWith(
+            skillStates: {
+              ...state.skillStates,
+              skill: current.copyWith(abyssalXp: startXpForAbyssalLevel(level)),
             },
           );
         case DungeonCompletionRequirement(:final dungeonId, :final count):

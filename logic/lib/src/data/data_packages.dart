@@ -72,19 +72,16 @@ Map<String, dynamic> _withNormalDamage(Map<String, dynamic> package) {
 
 /// Data lists whose entries name a realm and only make sense inside it.
 /// Items and monsters are kept: they exist regardless of where they are
-/// found, and the bank must be able to hold them.
-const _realmScopedLists = {
-  'combatAreas',
-  'slayerAreas',
-  'strongholds',
-  'slayerTaskCategories',
-};
+/// found, and the bank must be able to hold them. Combat areas, slayer
+/// areas and strongholds load in every realm and carry it.
+const _realmScopedLists = {'slayerTaskCategories'};
 
 /// Returns [file] without the expansion content no system here implements:
 ///
 /// - skill data for skills missing from [Skill] (Into the Abyss's
 ///   Harvesting and Corruption), since nothing could train them;
-/// - areas in a realm other than Melvor (Into the Abyss's abyssal areas).
+/// - slayer task categories in a realm other than Melvor (Into the
+///   Abyss's abyssal tasks).
 ///
 /// A skill's abyssal objects are kept: each skill's parser drops them until
 /// it reads their realm and abyssal level (`SkillDataEntry.melvorRealmOnly`).

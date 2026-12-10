@@ -307,11 +307,7 @@ void main() {
 
   test('unknown requirement types keep the place locked', () {
     final reqs = ShopRequirement.parseEntryRequirements(const [
-      {
-        'type': 'AbyssDepthCompletion',
-        'depthID': 'melvorItA:Depth1',
-        'count': 1,
-      },
+      {'type': 'NotARealRequirement'},
     ], namespace: 'melvorItA');
     expect(reqs.single, isA<UnsupportedRequirement>());
     expect(reqs.single.isMet(GlobalState.test(testRegistries)), isFalse);

@@ -284,6 +284,12 @@ sealed class ShopRequirement extends Equatable {
         json,
         namespace: namespace,
       ),
+      // An abyss depth is a dungeon here, counted like any other.
+      'AbyssDepthCompletion' => DungeonCompletionRequirement.fromJson(
+        json,
+        namespace: namespace,
+        idKey: 'depthID',
+      ),
       'TownshipTask' => TownshipTaskRequirement.fromJson(
         json,
         namespace: namespace,
@@ -502,13 +508,16 @@ class DungeonCompletionRequirement extends ShopRequirement {
     required this.count,
   });
 
+  /// Reads the dungeon's id from [idKey]: `dungeonID`, or `depthID` for an
+  /// `AbyssDepthCompletion`.
   factory DungeonCompletionRequirement.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
+    String idKey = 'dungeonID',
   }) {
     return DungeonCompletionRequirement(
       dungeonId: MelvorId.fromJsonWithNamespace(
-        json['dungeonID'] as String,
+        json[idKey] as String,
         defaultNamespace: namespace,
       ),
       count: json['count'] as int,

@@ -423,7 +423,7 @@ class CombatAreaSelectionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final areas = state.registries.combatAreas.all;
+    final areas = state.zonesInOpenRealms(state.registries.combatAreas.all);
 
     // Get the currently active combat action (if any)
     final activeActionId = state.currentActionId;
@@ -473,7 +473,7 @@ class DungeonSelectionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final dungeons = state.registries.dungeons.all;
+    final dungeons = state.zonesInOpenRealms(state.registries.dungeons.all);
 
     // Check if currently in a dungeon
     final activeDungeonId = switch (state.activeActivity) {
@@ -525,7 +525,9 @@ class StrongholdSelectionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final strongholds = state.registries.strongholds.all;
+    final strongholds = state.zonesInOpenRealms(
+      state.registries.strongholds.all,
+    );
 
     SequenceCombatContext? activeRun;
     if (state.activeActivity case CombatActivity(:final context)
@@ -1764,7 +1766,7 @@ class SlayerAreaSelectionDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final areas = state.registries.slayer.areas.all;
+    final areas = state.zonesInOpenRealms(state.registries.slayer.areas.all);
 
     final activeActionId = state.currentActionId;
     CombatAction? activeMonster;

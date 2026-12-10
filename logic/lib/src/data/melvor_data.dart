@@ -1242,11 +1242,15 @@ List<Dungeon> parseDungeons(
     return [];
   }
 
-  final dungeons = data['dungeons'] as List<dynamic>? ?? [];
-  return dungeons
-      .map((dungeonJson) => dungeonJson as Map<String, dynamic>)
-      .map((dungeonJson) => Dungeon.fromJson(dungeonJson, namespace: namespace))
-      .toList();
+  // Into the Abyss's depths are dungeons (`AbyssDepth extends Dungeon`).
+  return [
+    for (final key in ['dungeons', 'abyssDepths'])
+      for (final dungeonJson in data[key] as List<dynamic>? ?? const [])
+        Dungeon.fromJson(
+          dungeonJson as Map<String, dynamic>,
+          namespace: namespace,
+        ),
+  ];
 }
 
 List<Stronghold> parseStrongholds(

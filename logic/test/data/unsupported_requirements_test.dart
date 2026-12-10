@@ -58,9 +58,6 @@ void main() {
       cache.close();
     }
     expect(unsupported, {
-      // Into the Abyss's depths are not loaded yet; gear, shop items and
-      // achievements that ask for one stay locked.
-      'AbyssDepthCompletion',
       // Only Astrology asks for a mastery level, and it reads it by hand
       // (AstrologyModifier.unlockMasteryLevel).
       'MasteryLevel melvorD:Astrology',
@@ -69,16 +66,26 @@ void main() {
     });
   });
 
-  test('gear gated by an abyss depth stays locked, not free', () async {
+  test('gear gated by an abyss depth needs the depth completed', () async {
     final abyss = await loadCachedRegistries(
       expansions: {Expansion.intoTheAbyss},
     );
+    // Into the Abyss's dungeons are its depths.
+    final depthIds = {
+      for (final dungeon in abyss.dungeons.all)
+        if (dungeon.id.namespace == 'melvorItA') dungeon.id,
+    };
     final gated = abyss.items.all.where(
-      (item) => item.equipRequirements.contains(
-        const UnsupportedRequirement('AbyssDepthCompletion'),
+      (item) => item.equipRequirements.any(
+        (r) =>
+            r is DungeonCompletionRequirement && depthIds.contains(r.dungeonId),
       ),
     );
     expect(gated, isNotEmpty);
+    final requirement = gated.first.equipRequirements
+        .whereType<DungeonCompletionRequirement>()
+        .first;
+    expect(requirement.isMet(GlobalState.test(abyss)), isFalse);
   });
 
   test('an unknown requirement type parses as never met', () {
