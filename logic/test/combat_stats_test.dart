@@ -586,6 +586,39 @@ void main() {
       // floor(124 * (1 + 100 * 6 / 5500)) = 137 bonus; Ranged 1 is (1 + 9).
       expect(inFight - outOfFight, 10 * 137);
     });
+    // Character.modifyEvasion.
+    test('globalEvasionHPScaling scales evasion by current HP', () {
+      PlayerCombatStats stats({required int lostHp, num scaling = 0}) {
+        final state = GlobalState.test(
+          testRegistries,
+          skillStates: const {
+            Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+          },
+          health: HealthState(lostHp: lostHp),
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {
+              if (scaling != 0)
+                EquipmentSlot.ring: ring({'globalEvasionHPScaling': scaling}),
+            },
+          ),
+        );
+        return PlayerCombatStats.fromState(
+          state,
+          conditionContext: ConditionContext.empty,
+        );
+      }
+
+      final base = stats(lostHp: 0);
+      // 990 max HP: full HP is 1.75x, half HP (495 lost) is 0.875x.
+      final full = stats(lostHp: 0, scaling: 1.75);
+      final half = stats(lostHp: 495, scaling: 1.75);
+      expect(full.meleeEvasion, (base.meleeEvasion * 1.75).floor());
+      expect(full.magicEvasion, (base.magicEvasion * 1.75).floor());
+      expect(half.rangedEvasion, (base.rangedEvasion * 0.875).floor());
+      expect(stats(lostHp: 495).meleeEvasion, base.meleeEvasion);
+    });
   });
 
   group('AttackStyle', () {

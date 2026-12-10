@@ -280,6 +280,7 @@ class PlayerCombatStats extends Stats {
       isFightingSlayerTask: conditionContext.isFightingSlayerTask,
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
       enemyMagicLevel: conditionContext.enemyMagicLevel,
+      hitpointsPercent: state.playerHp * 100 / state.maxPlayerHp,
     );
   }
 
@@ -293,7 +294,8 @@ class PlayerCombatStats extends Stats {
   /// [attackIntervalScale] multiplies the finished attack interval (the
   /// raid halves it, RaidPlayer.modifyAttackInterval). [weapon] and
   /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
-  /// depend on them.
+  /// depend on them. [hitpointsPercent] (0 to 100) scales evasion under
+  /// `globalEvasionHPScaling`.
   factory PlayerCombatStats.compute({
     required MonsterLevels levels,
     required AttackStyle attackStyle,
@@ -305,6 +307,7 @@ class PlayerCombatStats extends Stats {
     double attackIntervalScale = 1,
     Item? weapon,
     int? enemyMagicLevel,
+    double hitpointsPercent = 100,
   }) {
     final attackLevel = levels.attack;
     final strengthLevel = levels.strength;
@@ -513,15 +516,23 @@ class PlayerCombatStats extends Stats {
       modifier: evasion + bonuses.magicEvasion,
     );
 
+    // Character.modifyEvasion: globalEvasionHPScaling times the current
+    // HP percent scales every evasion (the Adaptive Defence potion: up to
+    // 1.75x at full HP, less as HP drops).
+    final hpScaling = bonuses.globalEvasionHPScaling;
+    int scaled(int evasion) => hpScaling > 0
+        ? (evasion * hpScaling * hitpointsPercent / 100).floor()
+        : evasion;
+
     return PlayerCombatStats(
       minHit: minHit,
       maxHit: maxHit,
       damageReduction: damageReduction,
       attackSpeed: attackSpeed,
       accuracy: accuracy,
-      meleeEvasion: meleeEvasion,
-      rangedEvasion: rangedEvasion,
-      magicEvasion: magicEvasion,
+      meleeEvasion: scaled(meleeEvasion),
+      rangedEvasion: scaled(rangedEvasion),
+      magicEvasion: scaled(magicEvasion),
       flatResistanceAgainstMelee: bonuses.flatResistanceAgainstMelee,
       flatResistanceAgainstRanged: bonuses.flatResistanceAgainstRanged,
       flatResistanceAgainstMagic: bonuses.flatResistanceAgainstMagic,
