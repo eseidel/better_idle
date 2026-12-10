@@ -127,7 +127,7 @@ class FarmingRateOracle {
       for (var c = 0; c < compostPerPlanting; c++) {
         s = s.applyCompost(plot, compost!);
       }
-      s = s.plantCrop(plot, crop);
+      s = s.plantCrop(plot, crop, random);
       // The last tick of growth, where the crop lives or dies.
       s = s.copyWith(
         plotStates: {
