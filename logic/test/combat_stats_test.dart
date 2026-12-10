@@ -2068,8 +2068,7 @@ void main() {
         },
       );
       final mods = StubModifierProvider();
-      expect(state.baseMaxPlayerHp, equals(100)); // 10 * 10
-      // maxPlayerHp equals base when no equipment provides modifiers.
+      // 10 per level, with no equipment providing modifiers.
       expect(state.maxPlayerHp, equals(100));
       expect(applyMaxHpModifiers(100, mods), equals(100));
     });

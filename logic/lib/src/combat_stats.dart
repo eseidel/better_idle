@@ -280,6 +280,10 @@ class PlayerCombatStats extends Stats {
         ranged: level(Skill.ranged),
         magic: level(Skill.magic),
       ),
+      abyssalLevels: state.playerAbyssalCombatLevels,
+      // Player.computeMagicMaxHit adds abyssal Magic for Abyssal damage
+      // only, though Eternal adds it to accuracy and evasion.
+      spellAddsAbyssalMagic: state.playerDamageType != DamageType.eternal,
       attackStyle: state.attackStyle,
       bonuses: bonuses,
       attackSpell: isMagic ? state.attackSpell : null,
@@ -326,10 +330,16 @@ class PlayerCombatStats extends Stats {
   /// [damageReduction] is resistance to [enemyDamageType], the damage the
   /// enemy deals (Normal out of a fight), or all of it when the player's
   /// damage type is [immuneToEnemy]'s.
+  ///
+  /// [abyssalLevels], when the player deals Abyssal or Eternal damage, add
+  /// to [levels] after hidden levels (`Player.computeAbyssalLevels`); spell
+  /// max hits count abyssal Magic only with [spellAddsAbyssalMagic].
   factory PlayerCombatStats.compute({
     required MonsterLevels levels,
     required AttackStyle attackStyle,
     required ModifierAccessors bonuses,
+    MonsterLevels? abyssalLevels,
+    bool spellAddsAbyssalMagic = true,
     AttackSpell? attackSpell,
     bool spellAllowsDamageModifiers = true,
     int magicDamageBonus = 0,
@@ -348,11 +358,17 @@ class PlayerCombatStats extends Stats {
     // and +3 Defence, ...).
     int effective(Skill skill, int level) =>
         withHiddenSkillLevels(bonuses, skill, level);
-    final attackLevel = effective(Skill.attack, levels.attack);
-    final strengthLevel = effective(Skill.strength, levels.strength);
-    final defenceLevel = effective(Skill.defence, levels.defense);
-    final rangedLevel = effective(Skill.ranged, levels.ranged);
-    final magicLevel = effective(Skill.magic, levels.magic);
+    final abyssal = abyssalLevels;
+    final attackLevel =
+        effective(Skill.attack, levels.attack) + (abyssal?.attack ?? 0);
+    final strengthLevel =
+        effective(Skill.strength, levels.strength) + (abyssal?.strength ?? 0);
+    final defenceLevel =
+        effective(Skill.defence, levels.defense) + (abyssal?.defense ?? 0);
+    final rangedLevel =
+        effective(Skill.ranged, levels.ranged) + (abyssal?.ranged ?? 0);
+    final plainMagicLevel = effective(Skill.magic, levels.magic);
+    final magicLevel = plainMagicLevel + (abyssal?.magic ?? 0);
 
     // Magic's max hit, min hit and accuracy modifiers are asked for the
     // attack spell: entries scoped to it, its spellbook or one of its
@@ -397,7 +413,9 @@ class PlayerCombatStats extends Stats {
             : allowDamageModifiers
             ? _computeMagicSpellMaxHit(
                 spellMaxHit: spell.maxHit,
-                magicLevel: magicLevel,
+                magicLevel: spellAddsAbyssalMagic
+                    ? magicLevel
+                    : plainMagicLevel,
                 magicDamageBonus: magicDamageBonus,
               )
             // A book without damage modifiers always hits for its base.

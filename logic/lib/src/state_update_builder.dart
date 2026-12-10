@@ -19,6 +19,15 @@ num skillXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
   return percent;
 }
 
+/// The percentage abyssal XP modifier for [skill]: `abyssalSkillXP` scoped
+/// to it, plus `abyssalCombatSkillXP` for combat skills (Melvor:
+/// `Skill.getAbyssalXPModifier`).
+num abyssalXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
+  var percent = modifiers.abyssalSkillXP(skillId: skill.id);
+  if (skill.isCombatSkill) percent += modifiers.abyssalCombatSkillXP;
+  return percent;
+}
+
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
 
@@ -386,6 +395,20 @@ class StateUpdateBuilder {
     final percent = skillXpModifierPercent(modifiers, skill);
     final xp = (baseXp * (1 + percent / 100)).round();
     if (xp > 0) addSkillXp(skill, xp);
+  }
+
+  /// Adds [baseAbyssalXp] to [skill]'s abyssal XP after its abyssal XP
+  /// modifiers ([abyssalXpModifierPercent]), rounded to whole XP (Melvor:
+  /// `Skill.addAbyssalXP`, `Skill.modifyAbyssalXP`).
+  void addModifiedSkillAbyssalXp(
+    Skill skill,
+    double baseAbyssalXp,
+    ModifierAccessors modifiers,
+  ) {
+    if (baseAbyssalXp <= 0) return;
+    final percent = abyssalXpModifierPercent(modifiers, skill);
+    final xp = (baseAbyssalXp * (1 + percent / 100)).round();
+    if (xp > 0) addSkillAbyssalXp(skill, xp);
   }
 
   /// Updates task progress for all uncompleted tasks with skillXP goals.

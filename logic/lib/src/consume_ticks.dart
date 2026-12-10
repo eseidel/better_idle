@@ -813,7 +813,8 @@ XpPerAction _xpPerAction(
 /// The abyssal XP one completion of [action] grants: its base abyssal XP,
 /// raised by a burning bonfire's abyssal XP bonus for Firemaking
 /// (`Firemaking.actionRewards`: `baseAbyssalExperience * (1 +
-/// bonfireBonusAXP / 100)`), then by abyssalSkillXP (`Skill.modifyAbyssalXP`).
+/// bonfireBonusAXP / 100)`), then by its abyssal XP modifiers
+/// (`Skill.modifyAbyssalXP`).
 int _abyssalXpPerAction(
   GlobalState state,
   SkillAction action,
@@ -824,7 +825,7 @@ int _abyssalXpPerAction(
   if (action.skill == Skill.firemaking && state.bonfire.isActive) {
     base *= 1 + state.bonfire.abyssalXpBonus / 100;
   }
-  final modifier = modifiers.abyssalSkillXP(skillId: action.skill.id);
+  final modifier = abyssalXpModifierPercent(modifiers, action.skill);
   return max(0, (base * (1 + modifier / 100)).round());
 }
 
@@ -2258,6 +2259,37 @@ double monsterHitChanceAgainstPlayer(
   return notDodged * evasionHitChance();
 }
 
+/// Grants the XP a player attack dealing [damage] earns
+/// (Player.rewardXPAndPetsForDamage): the attack style's skills and
+/// Hitpoints, and Prayer for active prayers. Abyssal damage trains abyssal
+/// XP instead, and Eternal damage trains neither; prayer XP comes from
+/// abyssal prayers alone with Abyssal damage, and none are modeled yet.
+void _grantCombatXp(
+  StateUpdateBuilder builder,
+  int damage,
+  ModifierAccessors modifiers,
+) {
+  final state = builder.state;
+  final damageType = state.playerDamageType;
+  final grants = CombatXpGrant.fromDamage(damage, state.attackStyle).xpGrants;
+  for (final MapEntry(key: skill, value: xp) in grants.entries) {
+    switch (damageType) {
+      case DamageType.normal || DamageType.pure:
+        builder.addModifiedSkillXp(skill, xp, modifiers);
+      case DamageType.abyssal:
+        builder.addModifiedSkillAbyssalXp(skill, xp, modifiers);
+      case DamageType.eternal:
+        break;
+    }
+  }
+  if (damageType == DamageType.abyssal) return;
+  builder.addModifiedSkillXp(
+    Skill.prayer,
+    state.prayer.xpForDamage(damage, builder.registries.prayers),
+    modifiers,
+  );
+}
+
 /// Rolls the summoning marks and pets of every skill a damaging player
 /// attack trains (Player.rewardXPAndPetsForDamage): the attack style's
 /// skills and Hitpoints, Prayer while a prayer is active, and Slayer on a
@@ -2903,19 +2935,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           builder.addCurrency(Currency.gp, flatGpOnHit);
         }
 
-        // Grant combat XP based on damage dealt and attack style
-        final xpGrant = CombatXpGrant.fromDamage(
-          damage,
-          builder.state.attackStyle,
-        );
-        for (final entry in xpGrant.xpGrants.entries) {
-          builder.addModifiedSkillXp(entry.key, entry.value, combatModifiers);
-        }
-        builder.addModifiedSkillXp(
-          Skill.prayer,
-          builder.state.prayer.xpForDamage(damage, builder.registries.prayers),
-          combatModifiers,
-        );
+        _grantCombatXp(builder, damage, combatModifiers);
       } else if (!hit) {
         // Miss: no damage dealt, no XP granted
         builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
