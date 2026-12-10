@@ -11,6 +11,10 @@ export 'src/activity/mining_persistent_state.dart';
 export 'src/agility_state.dart';
 export 'src/astrology_state.dart';
 export 'src/bonfire_state.dart';
+export 'src/combat_effects/effect_contributions.dart' show EffectContributions;
+export 'src/combat_effects/effect_display.dart';
+export 'src/combat_effects/effects_state.dart'
+    show ActiveEffect, CombatEffectsState, CombatSide, CombatantEffects;
 export 'src/combat_magic.dart';
 export 'src/combat_stats.dart';
 export 'src/completion.dart';
@@ -23,6 +27,10 @@ export 'src/data/actions.dart';
 export 'src/data/astrology.dart';
 export 'src/data/cache.dart';
 export 'src/data/combat.dart';
+export 'src/data/combat_effects/combat_effect.dart'
+    show CombatEffect, CombatPassive;
+export 'src/data/combat_effects/combat_effect_registry.dart'
+    show CombatEffectRegistry;
 export 'src/data/combat_spells.dart';
 export 'src/data/currency.dart';
 export 'src/data/farming.dart';

@@ -4,6 +4,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/attack_style_selector.dart';
 import 'package:ui/src/widgets/cached_image.dart';
+import 'package:ui/src/widgets/combat_effects.dart';
 import 'package:ui/src/widgets/compact_food_selector.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/currency_display.dart';
@@ -142,6 +143,7 @@ class CombatPage extends StatelessWidget {
                       conditionContext: ConditionContext.empty,
                     )
                     .autoEatThreshold,
+                effects: combatState?.effects.player ?? CombatantEffects.none,
               ),
             ),
 
@@ -838,6 +840,7 @@ class _PlayerStatsCard extends StatelessWidget {
     this.totalAttackTicks,
     this.showAutoEat = false,
     this.autoEatThresholdPercent = 0,
+    this.effects = CombatantEffects.none,
   });
 
   final int playerHp;
@@ -848,6 +851,9 @@ class _PlayerStatsCard extends StatelessWidget {
   final bool animateAttack;
   final bool showAutoEat;
   final int autoEatThresholdPercent;
+
+  /// Combat effects on the player.
+  final CombatantEffects effects;
 
   @override
   Widget build(BuildContext context) {
@@ -870,6 +876,10 @@ class _PlayerStatsCard extends StatelessWidget {
               maxHp: maxPlayerHp,
               showAutoEat: showAutoEat,
               autoEatThresholdPercent: autoEatThresholdPercent,
+            ),
+            ActiveEffectsRow(
+              effects: effects,
+              registry: context.state.registries.combatEffects,
             ),
             const SizedBox(height: 8),
             AttackBar(
@@ -1112,7 +1122,12 @@ class _MonsterCard extends StatelessWidget {
   Widget _buildActive(BuildContext context) {
     final state = context.state;
     final currentHp = combatState?.monsterHp ?? action.maxHp;
-    final monsterStats = MonsterCombatStats.fromAction(action);
+    final effects = combatState?.effects.monster ?? CombatantEffects.none;
+    final effectRegistry = state.registries.combatEffects;
+    final monsterStats = MonsterCombatStats.withEffects(
+      action,
+      EffectContributions.of(effects, effectRegistry),
+    );
     final playerStats = computePlayerStats(
       state,
       conditionContext: ConditionContext.empty, // UI display only.
@@ -1151,6 +1166,7 @@ class _MonsterCard extends StatelessWidget {
             ),
           ],
         ),
+        MonsterPassivesRow(passives: action.passives),
         const SizedBox(height: 8),
         HpBar(
           currentHp: currentHp,
@@ -1158,6 +1174,7 @@ class _MonsterCard extends StatelessWidget {
           color: Style.monsterHpBarColor,
         ),
         Text('HP: $currentHp / ${action.maxHp}'),
+        ActiveEffectsRow(effects: effects, registry: effectRegistry),
         const SizedBox(height: 8),
         AttackBar(
           ticksRemaining: combatState?.monsterAttackTicksRemaining,

@@ -11,7 +11,7 @@ monster passives work, and how they fit the tick loop. Roadmap step A2
 | 1 | this doc | landed (#340) |
 | 2 | expressions; effect, table and passive definitions loaded | landed (#359) |
 | 3 | active-effect state and the effect engine, tested in isolation | landed (#371) |
-| 4 | engine in the combat loop: DoTs, crowd control, modifier effects, passives | proposed |
+| 4 | engine in the combat loop: DoTs, crowd control, modifier effects, passives | landed (#429) |
 | 5 | active effects on the combat screen | proposed |
 
 ## What the data says
@@ -226,4 +226,5 @@ calls into the engine.
 
 Barrier (Into the Abyss), corruption, prayer-point triggers and unholy
 prayers parse but do nothing until their systems exist. Effect tooltips show
-name, icon and the `turnText` count, not Melvor's full templated text.
+name, icon and the `turnText` count (`EffectDisplay`), not Melvor's full
+templated text. Monster passives show by name with their description.

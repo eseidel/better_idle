@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
-import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
