@@ -1,6 +1,7 @@
 import 'dart:math';
 
-import 'package:logic/src/data/combat.dart' show CombatZone, DungeonPetDrop;
+import 'package:logic/src/data/combat.dart'
+    show CombatZone, DungeonPetDrop, parseGameModeEntryRequirements;
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_rules.dart';
 import 'package:logic/src/data/currency.dart';
@@ -228,6 +229,7 @@ class SlayerArea implements CombatZone {
     required this.monsterIds,
     required this.difficulty,
     required this.entryRequirements,
+    this.gameModeEntryRequirements = const {},
     this.media,
     this.areaEffect,
     this.areaEffectDescription,
@@ -274,6 +276,10 @@ class SlayerArea implements CombatZone {
       monsterIds: monsterIds,
       difficulty: difficulty,
       entryRequirements: requirements,
+      gameModeEntryRequirements: parseGameModeEntryRequirements(
+        json,
+        namespace: namespace,
+      ),
       media: json['media'] as String?,
       areaEffect: areaEffect,
       areaEffectDescription: json['areaEffectDescription'] as String?,
@@ -291,6 +297,8 @@ class SlayerArea implements CombatZone {
   final List<int> difficulty;
   @override
   final List<ShopRequirement> entryRequirements;
+  @override
+  final Map<MelvorId, List<ShopRequirement>> gameModeEntryRequirements;
   @override
   final String? media;
   final SlayerAreaEffect? areaEffect;

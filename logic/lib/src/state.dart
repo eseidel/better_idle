@@ -3443,7 +3443,7 @@ class GlobalState {
   bool _slayerTaskCanTarget(CombatAction monster, {required bool softItems}) {
     final area = registries.monsterArea(monster.id.localId);
     if (area == null) return true;
-    return area.entryRequirements.every(
+    return entryRequirementsOf(area).every(
       (requirement) => switch (requirement) {
         SlayerItemRequirement() when softItems => requirement.isFound(this),
         _ => requirement.isMet(this),
@@ -3559,16 +3559,21 @@ class GlobalState {
       if (isRealmUnlocked(zone.rules.realm)) zone,
   ];
 
+  /// What must be met before a fight in [zone] starts, in this save's game
+  /// mode (`CombatArea.entryRequirements`).
+  List<ShopRequirement> entryRequirementsOf(CombatZone zone) =>
+      zone.entryRequirementsIn(gameMode.id);
+
   /// Whether the player meets every entry requirement of [zone], in a realm
   /// they have opened (Melvor shows only the selected realm's areas).
   bool meetsEntryRequirements(CombatZone zone) =>
       isRealmUnlocked(zone.rules.realm) &&
-      zone.entryRequirements.every((req) => req.isMet(this));
+      entryRequirementsOf(zone).every((req) => req.isMet(this));
 
   /// The entry requirements of [zone] the player hasn't met. Empty when a
   /// fight there can start. Melvor: `CombatManager.checkAreaEntryRequirements`.
   List<ShopRequirement> unmetEntryRequirements(CombatZone zone) =>
-      zone.entryRequirements.where((req) => !req.isMet(this)).toList();
+      entryRequirementsOf(zone).where((req) => !req.isMet(this)).toList();
 
   /// Whether the player still meets the entry requirements of the area the
   /// current fight is in, and for a stronghold still wears its tier's items.
@@ -5787,7 +5792,7 @@ class GlobalState {
     if (areaId == null) return null;
     final area = registries.slayer.areas.byId(areaId);
     if (area == null) return null;
-    for (final req in area.entryRequirements) {
+    for (final req in entryRequirementsOf(area)) {
       if (req is SlayerItemRequirement && req.itemId == item.id) {
         return 'Cannot remove ${item.name}: required by ${area.name}';
       }
@@ -5973,7 +5978,7 @@ class GlobalState {
     final areaId = activeSlayerAreaId;
     final area = areaId == null ? null : registries.slayer.areas.byId(areaId);
     if (area == null) return null;
-    for (final req in area.entryRequirements) {
+    for (final req in entryRequirementsOf(area)) {
       if (req is SlayerItemRequirement &&
           !req.isBypassed(this) &&
           !target.contains(req.itemId)) {

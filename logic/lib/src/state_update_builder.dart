@@ -1147,7 +1147,7 @@ class StateUpdateBuilder {
         ? 2
         : 1;
     if (!rollNoCombatDrops(modifiers, random)) {
-      for (final rewardId in dungeon.rewardItemIds) {
+      for (final rewardId in dungeon.rewardItemIdsIn(_state.gameMode.id)) {
         addInventory(
           ItemStack(registries.items.byId(rewardId), count: lootMultiplier),
         );

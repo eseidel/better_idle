@@ -115,9 +115,8 @@ Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
 /// the kinds of object this codebase models.
 ///
 /// Kinds not applied yet, because nothing here models them: `modifiers`
-/// (aliases and scoped descriptions), `pages`,
-/// `skillLevelCapIncreases`, and gamemode-only patches to `dungeons` and
-/// `slayerAreas`.
+/// (aliases and scoped descriptions), `pages` and
+/// `skillLevelCapIncreases`.
 ///
 /// `shopUpgradeChains` needs no patch: it only moves a chain's root to the
 /// expansion's top tier, and `ShopRegistry` walks its chains from the
@@ -225,6 +224,44 @@ void applyDataModifications(
     }
   }
 
+  // CombatArea and Dungeon.applyDataModification record per-gamemode entry
+  // requirements and dungeon rewards (Ancient Relics chains its dungeons
+  // and adds rewards to them).
+  for (final listKey in const [
+    'combatAreas',
+    'slayerAreas',
+    'dungeons',
+    'strongholds',
+  ]) {
+    final patches = modifications[listKey] as List<dynamic>? ?? const [];
+    for (final patch in patches.cast<Map<String, dynamic>>()) {
+      final area = _findDataObject(
+        dataFiles,
+        listKey: listKey,
+        id: patch['id'] as String,
+      );
+      for (final MapEntry(:key, :value) in patch.entries) {
+        switch (key) {
+          case 'id':
+            continue;
+          case 'gamemodeEntryRequirements':
+            _patchGameModeEntryRequirements(
+              area,
+              value as Map<String, dynamic>,
+            );
+          case 'gamemodeRewardItemIDs':
+            final added = (value as Map<String, dynamic>)['add'];
+            area['gamemodeRewardItemIDs'] = [
+              ...?area['gamemodeRewardItemIDs'] as List<dynamic>?,
+              ...?added as List<dynamic>?,
+            ];
+          default:
+            throw StateError('Unknown $listKey patch: $key');
+        }
+      }
+    }
+  }
+
   // CombatAreaCategory.applyDataModification removes areas, then inserts
   // each added run of ids at its anchor.
   final categories = modifications['combatAreaCategories'] as List<dynamic>?;
@@ -300,6 +337,42 @@ Map<String, dynamic> _findDataObject(
     }
   }
   throw StateError('Cannot modify unregistered $listKey: $id');
+}
+
+/// The key under which [applyDataModifications] stores each game mode's
+/// full entry requirements for an area: a list of `{gamemodeID,
+/// requirements}` that replace the area's `entryRequirements` in that mode.
+const gameModeEntryRequirementsKey = 'resolvedGamemodeEntryRequirements';
+
+/// Applies one `gamemodeEntryRequirements` patch to [area]
+/// (`CombatArea.applyDataModification`): the mode's requirements so far,
+/// else the area's own, without those of the `remove` types and with the
+/// `add` ones.
+void _patchGameModeEntryRequirements(
+  Map<String, dynamic> area,
+  Map<String, dynamic> patch,
+) {
+  final modeId = patch['gamemodeID'] as String;
+  final resolved = [
+    ...?area[gameModeEntryRequirementsKey] as List<dynamic>?,
+  ].cast<Map<String, dynamic>>();
+  final existing = resolved.where((e) => e['gamemodeID'] == modeId);
+  final current = existing.isEmpty
+      ? [...?area['entryRequirements'] as List<dynamic>?]
+      : existing.first['requirements'] as List<dynamic>;
+  final removed = {...?patch['remove'] as List<dynamic>?};
+  area[gameModeEntryRequirementsKey] = [
+    for (final entry in resolved)
+      if (entry['gamemodeID'] != modeId) entry,
+    {
+      'gamemodeID': modeId,
+      'requirements': [
+        for (final req in current.cast<Map<String, dynamic>>())
+          if (!removed.contains(req['type'])) req,
+        ...?patch['add'] as List<dynamic>?,
+      ],
+    },
+  ];
 }
 
 /// Finds the object with namespaced [id] in the [listKey] list of
