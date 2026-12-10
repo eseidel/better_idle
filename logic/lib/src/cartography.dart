@@ -95,11 +95,19 @@ class WorldMapProgress {
 /// stands on (`PetIDs.Carthulu`).
 const carthuluPetId = MelvorId('melvorAoD:MapMasteryPet');
 
+/// The pet for fully surveying Melvor's world map (`PetIDs.Hex`,
+/// `Cartography.checkForHexPetUnlock`).
+const hexPetId = MelvorId('melvorAoD:Hex');
+
+/// The world map whose full survey gives [hexPetId]
+/// (`CartographyWorldMapIDs.Melvor`).
+const melvorWorldMapId = MelvorId('melvorAoD:Melvor');
+
 /// The modifiers Cartography gives the player
 /// (`Cartography.addProvidedStats`): the point of interest they stand on
 /// ([standingOn]; twice over with [doubleStandingOn], Carthulu's effect),
-/// discovery modifiers with moves left, and the last travel event's
-/// bonuses.
+/// discovery modifiers with moves left, the last travel event's bonuses,
+/// and each map's earned mastery bonuses.
 Iterable<ModifierData> cartographyModifiers(
   CartographyRegistry registry,
   CartographyBonuses bonuses, {
@@ -117,7 +125,25 @@ Iterable<ModifierData> cartographyModifiers(
   if (bonuses.travelEventId case final id?) {
     yield* registry.travelEventById(id)?.tempModifiers.modifiers ?? const [];
   }
+  for (final MapEntry(key: mapId, value: earned)
+      in bonuses.masteryBonusesEarned.entries) {
+    final map = registry.worldMapById(mapId);
+    if (map == null) continue;
+    for (final bonus in map.masteryBonuses.take(earned)) {
+      yield* bonus.modifiers.modifiers;
+    }
+  }
 }
+
+/// The mastery bonuses of [map] newly earned with [mastered] hexes, when
+/// [earned] were earned before (`Cartography.onHexMastery`).
+Iterable<WorldMapMasteryBonus> masteryBonusesDue(
+  WorldMap map, {
+  required int earned,
+  required int mastered,
+}) => map.masteryBonuses
+    .skip(earned)
+    .takeWhile((bonus) => bonus.masteredHexes <= mastered);
 
 /// Cartography's world map: surveying hexes.
 extension CartographyActions on GlobalState {

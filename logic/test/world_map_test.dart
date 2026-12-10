@@ -525,14 +525,111 @@ void main() {
         bonuses: CartographyBonuses(
           travelEventId: const MelvorId('melvorAoD:Event22'),
           discoveryMovesLeft: {const MelvorId('melvorAoD:Willowshire'): 4},
+          masteryBonusesEarned: {melvorWorldMapId: 2},
         ),
       );
       final json = state.toJson();
       expect(json, {
         'travelEventId': 'melvorAoD:Event22',
         'discoveryMovesLeft': {'melvorAoD:Willowshire': 4},
+        'masteryBonusesEarned': {'melvorAoD:Melvor': 2},
       });
       expect(CartographyState.fromJson(json), state);
+    });
+  });
+
+  group('hex mastery', () {
+    WorldMap melvor() => aod.cartography.worldMaps.first;
+    final survey = SurveyAction();
+
+    test('bonuses come due as mastered hexes reach their counts', () {
+      // Cartography.onHexMastery: in order, from the first not yet earned.
+      List<int> due({required int earned, required int mastered}) => [
+        for (final bonus in masteryBonusesDue(
+          melvor(),
+          earned: earned,
+          mastered: mastered,
+        ))
+          bonus.masteredHexes,
+      ];
+      expect(due(earned: 0, mastered: 99), isEmpty);
+      expect(due(earned: 0, mastered: 100), [100]);
+      expect(due(earned: 1, mastered: 300), [200, 300]);
+      expect(due(earned: 6, mastered: 944), isEmpty);
+    });
+
+    /// A player standing on [target], one survey XP short of its top level,
+    /// with its neighbors and [others] fully surveyed and [target] queued.
+    GlobalState oneShort(MapHex target, Iterable<MapHex> others) {
+      final map = melvor();
+      var mapState = WorldMapState(position: target.coord);
+      for (final hex in [...map.neighborsOf(target.coord), ...others]) {
+        mapState = mapState.withSurveyXp(
+          hex.index,
+          surveyXpForLevel[hex.maxSurveyLevel],
+        );
+      }
+      mapState = mapState.withSurveyXp(
+        target.index,
+        surveyXpForLevel[target.maxSurveyLevel] - 1,
+      );
+      return GlobalState.test(
+        aod,
+        skillStates: {
+          Skill.cartography: SkillState(
+            xp: startXpForLevel(99),
+            masteryPoolXp: 0,
+          ),
+        },
+        cartography: CartographyState(
+          maps: {map.id: mapState},
+          surveyQueue: [target.index],
+        ),
+      );
+    }
+
+    GlobalState surveyOnce(GlobalState state) {
+      final random = Random(0);
+      final builder = StateUpdateBuilder(
+        state.startAction(survey, random: random),
+      );
+      completeSurvey(builder, survey, random);
+      return builder.state;
+    }
+
+    test('the hundredth mastered hex earns bank slots and more XP', () {
+      final fiveFive = melvor().hexes
+          .where((hex) => hex.maxSurveyLevel == 5 && hex.maxMasteryLevel == 5)
+          .toList();
+      final target = fiveFive.firstWhere((hex) => hex.requirements.isEmpty);
+      final others = fiveFive.where((hex) => hex != target).take(99);
+      final before = oneShort(target, others);
+      expect(before.worldMapProgress(melvor()).masteredCount, 99);
+      expect(before.modifierTable.sum('skillXP', const ModifierQuery()), 0);
+
+      final after = surveyOnce(before);
+      expect(after.worldMapProgress(melvor()).masteredCount, 100);
+      expect(after.cartography.bonuses.masteryBonusesEarnedOn(melvor().id), 1);
+      expect(
+        after.inventory.countById(const MelvorId('melvorF:Bank_Slot_Token')),
+        5,
+      );
+      expect(after.modifierTable.sum('skillXP', const ModifierQuery()), 5);
+    });
+
+    test("fully surveying Melvor's map finds the Hex pet", () {
+      final map = melvor();
+      final target = map.hexes.firstWhere(
+        (hex) =>
+            hex.requirements.isEmpty &&
+            hex.maxSurveyLevel == 2 &&
+            hex.coord != map.startingLocation,
+      );
+      final before = oneShort(target, map.hexes.where((hex) => hex != target));
+      expect(before.worldMapProgress(map).isMapSurveyed, isFalse);
+      final after = surveyOnce(before);
+      expect(after.worldMapProgress(map).isMapSurveyed, isTrue);
+      expect(after.unlockedPets, contains(hexPetId));
     });
   });
 }
