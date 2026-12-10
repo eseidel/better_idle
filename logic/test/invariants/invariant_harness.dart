@@ -249,7 +249,7 @@ List<HarnessCase> specialCases(Registries registries, {int stride = 1}) {
       return _startFirst(registries, planted, Skill.woodcutting, random);
     }),
     HarnessCase('township:every building', (base, random) {
-      final built = _buildTownship(registries, base);
+      final built = _buildTownship(registries, base, random);
       if (built == null) return null;
       return _startFirst(registries, built, Skill.woodcutting, random);
     }),
@@ -330,7 +330,11 @@ GlobalState? _plantEveryPlot(Registries registries, GlobalState state) {
 
 /// [state] with one of each Township building it can build, in the first
 /// biome that takes it, or null if it can build none.
-GlobalState? _buildTownship(Registries registries, GlobalState state) {
+GlobalState? _buildTownship(
+  Registries registries,
+  GlobalState state,
+  Random random,
+) {
   var built = state.copyWith(
     township: state.township.copyWith(
       resources: {
@@ -344,7 +348,7 @@ GlobalState? _buildTownship(Registries registries, GlobalState state) {
       if (built.canBuildTownshipBuilding(biomeId, building.id) != null) {
         continue;
       }
-      built = built.buildTownshipBuilding(biomeId, building.id);
+      built = built.buildTownshipBuilding(biomeId, building.id, random: random);
       any = true;
       break;
     }
