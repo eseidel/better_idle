@@ -277,7 +277,10 @@ class _HexDetails extends StatelessWidget {
                 child: const Text('Travel'),
               ),
               if (path != null)
-                CostRow.fromItemCurrencyCosts(state.travelCost(path), state),
+                CostRow.fromItemCurrencyCosts(
+                  state.travelCost(progress, path),
+                  state,
+                ),
             ],
             if (poi != null && here && !discovered)
               FilledButton(

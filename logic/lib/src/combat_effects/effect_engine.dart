@@ -525,9 +525,12 @@ class EffectBattle {
       case StopTimer(:final timer):
         effect.timers.remove(timer);
         _changed[holder.index] = true;
-      // Barrier (Into the Abyss) and unholy prayers / corruption are not
-      // modeled; nobody has barrier, so barrier damage and healing do
-      // nothing.
+      // The unholy prayer multiplier is read from the active effects
+      // (EffectContributions.prayerMultiplier), not stored.
+      case UpdatePrayerModifiers():
+        break;
+      // Barrier (Into the Abyss) and corruption are not modeled; nobody
+      // has barrier, so barrier damage and healing do nothing.
       case DamageBarrier() || HealBarrier() || UnsupportedBehavior():
         break;
     }

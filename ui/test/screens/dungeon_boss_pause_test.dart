@@ -42,12 +42,12 @@ void main() {
       ),
     );
     consumeTicks(builder, 1, random: Random(0));
-    expect(builder.state.combatState!.paused, isTrue);
+    expect(builder.state.combatProgress!.paused, isTrue);
 
     await t.pumpRoute('/combat', builder.build());
     await t.tap(find.text('Fight ${boss.name}'));
 
-    expect(t.store.state.combatState!.paused, isFalse);
+    expect(t.store.state.combatProgress!.paused, isFalse);
     expect(find.text('Fight ${boss.name}'), findsNothing);
   });
 }

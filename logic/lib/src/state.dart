@@ -1118,15 +1118,12 @@ class GlobalState {
     return false;
   }
 
-  /// The fight in progress, or null when not in combat.
-  ///
-  /// Combat's in-flight state is stored only on [CombatActivity]; this reads
-  /// it as a [CombatActionState] for the tick loop and UI.
-  CombatActionState? get combatState {
-    final activity = activeActivity;
-    if (activity is! CombatActivity) return null;
-    return CombatActionState.fromActivity(activity);
-  }
+  /// The fight in progress (HP, timers, effects), or null when not in
+  /// combat. Stored only on [CombatActivity].
+  CombatProgressState? get combatProgress => switch (activeActivity) {
+    CombatActivity(:final progress) => progress,
+    _ => null,
+  };
 
   /// Returns the secondary woodcutting action ID, if multi-tree is active.
   ActionId? get secondaryWoodcuttingActionId {
@@ -1409,32 +1406,44 @@ class GlobalState {
   /// This is the game data used to load the state.
   final Registries registries;
 
-  /// The player's base maximum HP from Hitpoints skill level alone.
-  /// Each Hitpoints level grants 10 HP.
-  ///
-  /// Most callers should use [maxPlayerHp] which includes modifiers.
-  int get baseMaxPlayerHp {
-    final hitpointsLevel = skillState(Skill.hitpoints).skillLevel;
-    return hitpointsLevel * 10;
+  /// The abyssal levels the player's combat skills add to their levels:
+  /// null unless dealing Abyssal or Eternal damage
+  /// (`Player.computeAbyssalLevels` and the formulas reading it). Hitpoints
+  /// is 0 here; its abyssal level counts through [maxPlayerHp] instead.
+  MonsterLevels? get playerAbyssalCombatLevels {
+    if (!playerDamageType.usesAbyssalLevels) return null;
+    int level(Skill skill) => skillState(skill).abyssalLevel;
+    return MonsterLevels(
+      hitpoints: 0,
+      attack: level(Skill.attack),
+      strength: level(Skill.strength),
+      defense: level(Skill.defence),
+      ranged: level(Skill.ranged),
+      magic: level(Skill.magic),
+    );
   }
 
-  /// The player's maximum HP including equipment and modifier bonuses.
+  /// The player's maximum HP including equipment and modifier bonuses
+  /// (`Player.computeMaxHP`).
   ///
-  /// Applies `maxHitpoints` (percentage) and `flatMaxHitpoints` (flat bonus)
-  /// on top of the base HP from Hitpoints skill level.
+  /// The base is 10 per Hitpoints level, hidden levels included. A player
+  /// dealing Abyssal or Eternal damage has 10 per level up to 99 plus 200
+  /// per abyssal Hitpoints level, all times 10. `maxHitpoints` (percentage)
+  /// and `flatMaxHitpoints` (flat bonus) apply on top.
   int get maxPlayerHp {
     final mods = createCombatModifierProvider(
       conditionContext: ConditionContext.empty,
     );
-    return applyMaxHpModifiers(
-      withHiddenSkillLevels(
-            mods,
-            Skill.hitpoints,
-            skillState(Skill.hitpoints).skillLevel,
-          ) *
-          10,
+    final hitpoints = skillState(Skill.hitpoints);
+    final level = withHiddenSkillLevels(
       mods,
+      Skill.hitpoints,
+      hitpoints.skillLevel,
     );
+    final base = playerDamageType.usesAbyssalLevels
+        ? (10 * min<int>(99, level) + 200 * hitpoints.abyssalLevel) * 10
+        : level * 10;
+    return applyMaxHpModifiers(base, mods);
   }
 
   /// The player's combat level using Melvor Idle formula.
@@ -1963,24 +1972,26 @@ class GlobalState {
         ? null
         : registries.township.deityById(township.worshipId!);
     return registries.modifierTables.tableFor(
-      // The town's season and deity apply once a deity is chosen.
-      townshipSeason: deity == null ? null : township.season,
-      townshipDeity: deity,
-      // Worship sums every building, so it is only read for a deity whose
-      // checkpoints grant global modifiers.
-      townshipDeityCheckpoints: deity != null && deity.hasCheckpointOthers
-          ? deity.checkpointsReachedAt(township.worshipPercent)
-          : 0,
-      agility: agility,
-      claimedTokens: claimedTokens,
-      shop: shop,
-      unlockedPets: unlockedPets,
-      astrology: astrology,
-      gearSlots: equipment.gearSlots,
-      museumDonations: archaeology.donatedArtefacts,
-      cartographyBonuses: cartography.bonuses,
-      standingOnPoi: standingOnPoi,
-      skillTrees: skillTrees,
+      ModifierSources(
+        // The town's season and deity apply once a deity is chosen.
+        townshipSeason: deity == null ? null : township.season,
+        townshipDeity: deity,
+        // Worship sums every building, so it is only read for a deity whose
+        // checkpoints grant global modifiers.
+        townshipDeityCheckpoints: deity != null && deity.hasCheckpointOthers
+            ? deity.checkpointsReachedAt(township.worshipPercent)
+            : 0,
+        agility: agility,
+        claimedTokens: claimedTokens,
+        shop: shop,
+        unlockedPets: unlockedPets,
+        astrology: astrology,
+        gearSlots: equipment.gearSlots,
+        museumDonations: archaeology.donatedArtefacts,
+        cartographyBonuses: cartography.bonuses,
+        standingOnPoi: standingOnPoi,
+        skillTrees: skillTrees,
+      ),
     );
   }
 
@@ -2130,13 +2141,13 @@ class GlobalState {
       isFightingSlayerTask: isFightingSlayer,
       isFightingBoss: enemyAction.isBoss,
       activeEffectGroups: activity is CombatActivity
-          ? _activeEffectGroupKeys(activity.progress.effects)
+          ? activeEffectGroupKeys(activity.progress.effects)
           : const {},
     );
   }
 
   /// [ConditionContext.activeEffectGroups] keys for [effects].
-  Set<String> _activeEffectGroupKeys(CombatEffectsState effects) {
+  Set<String> activeEffectGroupKeys(CombatEffectsState effects) {
     if (effects.isEmpty) return const {};
     final registry = registries.combatEffects;
     return {
@@ -2188,10 +2199,31 @@ class GlobalState {
       conditionContext: _withStateContext(conditionContext),
       slayerAreaEffect: areaEffect,
       activePrayers: activePrayers,
+      unholyPrayerMultiplier: unholyPrayerMultiplier,
       aura: activeAura,
       combatEffects: playerEffectContributions,
       attackStyleModifiers: registries.attackStyles.modifiersFor(attackStyle),
     );
+  }
+
+  /// Whether the player wears enough unholy gear to use unholy prayers:
+  /// `allowUnholyPrayerUse` of at least 2 (`Player.canEnablePrayer`).
+  bool get unholyPrayersAllowed =>
+      createGlobalModifierProvider(
+        conditionContext: ConditionContext.empty,
+      ).allowUnholyPrayerUse >=
+      2;
+
+  /// How strongly the player's unholy prayers apply: the stacks of the
+  /// Unholy Mark on the monster they fight (`Player.unholyPrayerMultiplier`),
+  /// 0 out of a fight.
+  num get unholyPrayerMultiplier {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return 0;
+    return EffectContributions.of(
+      activity.progress.effects.monster,
+      registries.combatEffects,
+    ).prayerMultiplier;
   }
 
   /// What the combat effects on the player add, while fighting.
@@ -2255,15 +2287,27 @@ class GlobalState {
       return EnemyModifiers.none;
     }
     final context = _withStateContext(conditionContext);
+    final unholy = unholyPrayerMultiplier;
     return EnemyModifiers.sum([
       ...table.enemyModifiers,
-      for (final prayer in prayers) ...prayer.enemyModifiers.modifiers,
+      for (final prayer in prayers)
+        ..._scaledPrayerModifiers(
+          prayer.enemyModifiers,
+          prayer.modifierMultiplier(unholy),
+        ),
       ...?synergy?.enemyModifiers.modifiers,
       for (final conditional in conditionals)
         if (context.evaluate(conditional.condition))
           ...conditional.enemyModifiers!.modifiers,
     ]);
   }
+
+  static List<ModifierData> _scaledPrayerModifiers(
+    ModifierDataSet modifiers,
+    num multiplier,
+  ) => multiplier == 1
+      ? modifiers.modifiers
+      : modifiers.scaled(multiplier).modifiers;
 
   /// The prayers the player has on.
   List<Prayer> get activePrayers =>
@@ -2832,12 +2876,6 @@ class GlobalState {
       modifiers.flatMonsterRespawnInterval,
     );
 
-    final combatState = CombatActionState.startDungeon(
-      firstMonster,
-      pStats,
-      id,
-      spawnTicks: spawnTicks,
-    );
     return prepared.copyWith(
       activeActivity: CombatActivity(
         context: SequenceCombatContext(
@@ -2847,11 +2885,10 @@ class GlobalState {
           monsterIds: monsterIds,
           strongholdTier: strongholdTier,
         ),
-        progress: CombatProgressState(
-          monsterHp: combatState.monsterHp,
-          playerAttackTicksRemaining: combatState.playerAttackTicksRemaining,
-          monsterAttackTicksRemaining: combatState.monsterAttackTicksRemaining,
-          spawnTicksRemaining: combatState.spawnTicksRemaining,
+        progress: CombatProgressState.start(
+          firstMonster,
+          pStats,
+          spawnTicks: spawnTicks,
         ),
         progressTicks: 0,
         totalTicks: totalTicks,
@@ -3230,13 +3267,6 @@ class GlobalState {
     final modifiers = createCombatModifierProvider(
       conditionContext: ConditionContext.empty, // Combat not yet started.
     );
-    final combatState = CombatActionState.start(
-      monster,
-      pStats,
-      spawnTicks: calculateMonsterSpawnTicks(
-        modifiers.flatMonsterRespawnInterval,
-      ),
-    );
     final monsterId = monster.id.localId;
     return copyWith(
       activeActivity: CombatActivity(
@@ -3246,11 +3276,12 @@ class GlobalState {
                 monsterId: monsterId,
               )
             : MonsterCombatContext(monsterId: monsterId),
-        progress: CombatProgressState(
-          monsterHp: combatState.monsterHp,
-          playerAttackTicksRemaining: combatState.playerAttackTicksRemaining,
-          monsterAttackTicksRemaining: combatState.monsterAttackTicksRemaining,
-          spawnTicksRemaining: combatState.spawnTicksRemaining,
+        progress: CombatProgressState.start(
+          monster,
+          pStats,
+          spawnTicks: calculateMonsterSpawnTicks(
+            modifiers.flatMonsterRespawnInterval,
+          ),
         ),
         progressTicks: 0,
         totalTicks: totalTicks,
@@ -5244,6 +5275,7 @@ class GlobalState {
         costs: switched.prayerCosts,
         prayers: registries.prayers,
         damageType: switched.playerDamageType,
+        unholyAllowed: switched.unholyPrayersAllowed,
       ),
     );
   }
@@ -6663,6 +6695,7 @@ class GlobalState {
     costs: prayerCosts,
     prayers: registries.prayers,
     damageType: playerDamageType,
+    unholyAllowed: unholyPrayersAllowed,
   );
 
   /// Turns [prayer] off if it's on, otherwise on. Throws if it can't be
@@ -6690,6 +6723,7 @@ class GlobalState {
       costs: prayerCosts,
       prayers: registries.prayers,
       damageType: playerDamageType,
+      unholyAllowed: unholyPrayersAllowed,
     ),
   );
 

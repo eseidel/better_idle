@@ -322,7 +322,11 @@ void main() {
         oldVillage,
       ]);
       expect(
-        state.travelCost([hexAt(14, 10), oldVillage]).currencies.costs.single,
+        state
+            .travelCost(progress, [hexAt(14, 10), oldVillage])
+            .currencies
+            .costs
+            .single,
         const CurrencyStack(Currency.gp, 754 + 336),
       );
       expect(state.cannotTravelReason(progress, oldVillage), 'Need 1090 gp');
@@ -331,6 +335,52 @@ void main() {
         'Survey it first',
       );
       expect(state.cannotTravelReason(progress, hexAt(15, 9)), 'You are here');
+    });
+
+    test('discovered ports fast-travel to each other for free', () {
+      // WorldMap.getHexNeighboursAndCosts gives fast travel neighbors cost
+      // 0, and Cartography.getTravelCosts skips those steps.
+      final map = melvor();
+      final nations = map.poiById(const MelvorId('melvorAoD:PortOfNations'))!;
+      final friendly = map.poiById(const MelvorId('melvorAoD:FriendlyPort'))!;
+      final from = map.hexAt(nations.coord)!;
+      final to = map.hexAt(friendly.coord)!;
+      final beyond = map
+          .neighborsOf(to.coord)
+          .firstWhere((hex) => map.poiAt(hex.coord) == null);
+      GlobalState at({required Set<MelvorId> discovered}) {
+        var mapState = WorldMapState(
+          position: from.coord,
+          discoveredPoints: discovered,
+        );
+        for (final hex in [from, to, beyond]) {
+          mapState = mapState.withSurveyXp(
+            hex.index,
+            surveyXpForLevel[hex.maxSurveyLevel],
+          );
+        }
+        return GlobalState.test(
+          aod,
+          cartography: CartographyState(maps: {map.id: mapState}),
+        );
+      }
+
+      // Not discovered: the ports are far apart over unsurveyed hexes.
+      final strangers = at(discovered: {nations.id});
+      expect(strangers.travelPath(strangers.worldMapProgress(map), to), isNull);
+
+      final state = at(discovered: {nations.id, friendly.id});
+      final progress = state.worldMapProgress(map);
+      expect(state.fastTravelFrom(progress, from), [to]);
+      expect(state.travelPath(progress, to), [to]);
+      expect(state.travelCost(progress, [to]).isEmpty, isTrue);
+      expect(state.cannotTravelReason(progress, to), isNull);
+      // Going past the far port pays only for the last step.
+      expect(state.travelPath(progress, beyond), [to, beyond]);
+      expect(
+        state.travelCost(progress, [to, beyond]).currencies.costs.single,
+        beyond.travelCost.currencies.costs.single,
+      );
     });
 
     test('arriving discovers what is there, with its rewards', () {

@@ -6,11 +6,14 @@ import 'dart:math';
 import 'package:logic/src/combat_effects/combatants.dart';
 import 'package:logic/src/combat_effects/effect_engine.dart';
 import 'package:logic/src/combat_effects/effect_round.dart';
+import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_stats.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/golbin_raid/raid_engine.dart';
 import 'package:logic/src/golbin_raid/raid_state.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/modifier_provider.dart';
 
 /// A raid fight's event: the raid player against one golbin, with the
 /// golbin's passives and the raid gear's applicators.
@@ -27,6 +30,15 @@ class RaidRound extends EffectRound {
   }) {
     final player = RaidPlayerView(state, raid);
     final monster = GolbinView(state, raid, golbin);
+    late final context = raidConditionContext(
+      state,
+      raid,
+      golbin,
+      playerHp: player.hp,
+      playerMaxHp: player.maxHitpoints,
+      golbinHp: golbinHp,
+      golbinMaxHp: monster.maxHitpoints,
+    );
     final battle = EffectBattle(
       registry: state.registries.combatEffects,
       random: random,
@@ -35,6 +47,10 @@ class RaidRound extends EffectRound {
       monster: monster,
       playerHp: player.hp,
       monsterHp: golbinHp,
+      conditionHolds: (holder, condition) => switch (holder) {
+        CombatSide.player => context.evaluate(condition),
+        CombatSide.monster => context.mirrored.evaluate(condition),
+      },
     );
     return RaidRound._(raid, player, monster, battle);
   }
@@ -73,6 +89,32 @@ class RaidRound extends EffectRound {
 
   /// [raid] with the effects as the event left them.
   RaidRun finish() => raid.copyWith(effects: battle.state);
+}
+
+/// What modifier conditions read in [raid]'s fight against [golbin], at
+/// the start of an event: both sides' combat types and HP, the effects
+/// active, and whether the golbin is a boss. Raid fighters all deal normal
+/// damage, and the raid player has no bank, potions or slayer task.
+ConditionContext raidConditionContext(
+  GlobalState state,
+  RaidRun raid,
+  Golbin golbin, {
+  required int playerHp,
+  required int playerMaxHp,
+  required int golbinHp,
+  required int golbinMaxHp,
+}) {
+  int percent(int hp, int maxHp) => maxHp > 0 ? hp * 100 ~/ maxHp : 100;
+  return ConditionContext(
+    playerAttackType: raid.player.combatType,
+    enemyAttackType: golbin.attackType.combatType,
+    playerDamageType: DamageType.normal,
+    enemyDamageType: DamageType.normal,
+    playerHpPercent: percent(playerHp, playerMaxHp),
+    enemyHpPercent: percent(golbinHp, golbinMaxHp),
+    isFightingBoss: golbin.isBoss,
+    activeEffectGroups: state.activeEffectGroupKeys(raid.effects),
+  );
 }
 
 /// The raid player, read from the run at the start of an event.
