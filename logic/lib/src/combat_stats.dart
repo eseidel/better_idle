@@ -8,7 +8,6 @@ import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
-import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -137,8 +136,24 @@ int _computeAccuracyOrEvasion({
   required int effectiveLevel,
   required num bonus,
   required num modifier,
+  double scale = 1,
 }) {
-  return ((effectiveLevel + 9) * (bonus + 64) * (1 + modifier / 100)).floor();
+  return ((effectiveLevel + 9) * (bonus + 64) * scale * (1 + modifier / 100))
+      .floor();
+}
+
+/// Multipliers on an enemy's accuracy, max hit and evasion applied before
+/// its modifiers: Golbin Raid's difficulty (Golbin.modifyAccuracy,
+/// modifyMaxHit, modifyEvasion).
+@immutable
+class EnemyStatScale {
+  const EnemyStatScale({this.accuracy = 1, this.maxHit = 1, this.evasion = 1});
+
+  static const none = EnemyStatScale();
+
+  final double accuracy;
+  final double maxHit;
+  final double evasion;
 }
 
 /// Computes base melee/ranged max hit using Melvor's formula.
@@ -171,9 +186,8 @@ int _computeMagicSpellMaxHit({
 /// The player's magic damage bonus (Player.computeMagicMaxHit): the gear's
 /// bonus, scaled by the magicDamageBonus modifier, plus
 /// magicDamageBonusWith2HWeapon while a two-handed weapon is equipped.
-int playerMagicDamageBonus(Equipment equipment, ModifierAccessors modifiers) {
+int playerMagicDamageBonus(Item? weapon, ModifierAccessors modifiers) {
   var modifier = modifiers.magicDamageBonus;
-  final weapon = equipment.gearInSlot(EquipmentSlot.weapon);
   if (weapon != null && weapon.occupiesSlots.contains(EquipmentSlot.shield)) {
     modifier += modifiers.magicDamageBonusWith2HWeapon;
   }
@@ -241,7 +255,10 @@ class PlayerCombatStats extends Stats {
       spellAllowsDamageModifiers:
           !isMagic || (state.attackSpellbook?.allowDamageModifiers ?? true),
       magicDamageBonus: isMagic
-          ? playerMagicDamageBonus(state.equipment, bonuses)
+          ? playerMagicDamageBonus(
+              state.equipment.gearInSlot(EquipmentSlot.weapon),
+              bonuses,
+            )
           : 0,
       isFightingSlayerTask: conditionContext.isFightingSlayerTask,
     );
@@ -585,15 +602,29 @@ class MonsterCombatStats extends Stats {
   /// Stats of [action] with [modifier] resolving every modifier it holds,
   /// for monsters made outside the data (Golbin Raid's golbins), whose
   /// modifiers come from the raid rather than passives. Not cached.
+  ///
+  /// [scale] multiplies accuracy, max hit and evasion before modifiers.
+  /// With [standardMagicMaxHit], magic attacks use the standard max hit
+  /// formula with the magic level and damage bonus instead of a spell
+  /// (Golbin.computeMagicMaxHit).
   factory MonsterCombatStats.withModifiers(
     CombatAction action,
-    num Function(String name) modifier,
-  ) => MonsterCombatStats._compute(action, modifier);
+    num Function(String name) modifier, {
+    EnemyStatScale scale = EnemyStatScale.none,
+    bool standardMagicMaxHit = false,
+  }) => MonsterCombatStats._compute(
+    action,
+    modifier,
+    scale: scale,
+    standardMagicMaxHit: standardMagicMaxHit,
+  );
 
   factory MonsterCombatStats._compute(
     CombatAction action,
-    num Function(String name) modifier,
-  ) {
+    num Function(String name) modifier, {
+    EnemyStatScale scale = EnemyStatScale.none,
+    bool standardMagicMaxHit = false,
+  }) {
     final levels = action.levels;
     final equipment = action.equipmentStats;
     int stat(EquipmentStatModifier modifier) => equipment.valueOf(modifier);
@@ -625,12 +656,17 @@ class MonsterCombatStats extends Stats {
       effectiveLevel: accuracyLevel,
       bonus: accuracyBonus,
       modifier: modifier('accuracyRating') + modifier('${style}AccuracyRating'),
+      scale: scale.accuracy,
     );
 
     final baseMaxHit = switch (attackType) {
       AttackType.ranged => _computeBaseMaxHit(
         effectiveLevel: levels.ranged,
         bonus: stat(EquipmentStatModifier.flatRangedStrengthBonus),
+      ),
+      AttackType.magic when standardMagicMaxHit => _computeBaseMaxHit(
+        effectiveLevel: levels.magic,
+        bonus: stat(EquipmentStatModifier.equipmentMagicDamageBonus),
       ),
       AttackType.magic => _computeMagicSpellMaxHit(
         spellMaxHit: action.attackSpellMaxHit ?? 0,
@@ -647,7 +683,7 @@ class MonsterCombatStats extends Stats {
     final flatMaxHit =
         modifier('flatMaxHit') + modifier('flat${styleCap}MaxHit');
     final maxHit =
-        (baseMaxHit * (1 + maxHitPercent / 100)).floor() +
+        (baseMaxHit * scale.maxHit * (1 + maxHitPercent / 100)).floor() +
         (10 * flatMaxHit).floor();
 
     // Character.modifyAttackInterval, then computeAttackInterval's rounding
@@ -665,11 +701,13 @@ class MonsterCombatStats extends Stats {
       effectiveLevel: levels.defense,
       bonus: stat(EquipmentStatModifier.flatMeleeDefenceBonus),
       modifier: evasion + modifier('meleeEvasion'),
+      scale: scale.evasion,
     );
     final rangedEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: levels.defense,
       bonus: stat(EquipmentStatModifier.flatRangedDefenceBonus),
       modifier: evasion + modifier('rangedEvasion'),
+      scale: scale.evasion,
     );
     final magicEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: _magicEvasionLevel(
@@ -678,6 +716,7 @@ class MonsterCombatStats extends Stats {
       ),
       bonus: stat(EquipmentStatModifier.flatMagicDefenceBonus),
       modifier: evasion + modifier('magicEvasion'),
+      scale: scale.evasion,
     );
 
     // Melvor data's `damageReduction` key is normal-damage resistance in
