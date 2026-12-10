@@ -794,6 +794,12 @@ bool rollAndCollectDrops(
   // The primary product IDs are the keys in the action's output map.
   final primaryProductIds = action.outputs.keys.toSet();
 
+  // offItemChance scales the chance of rare items, mastery tokens, mining
+  // gems, bird nests and firemaking products (Melvor: `rollForOffItem`).
+  final offItemMultiplier = 1.0 + modifiers.offItemChance / 100.0;
+  final randomProductsAreOffItems =
+      action.skill == Skill.woodcutting || action.skill == Skill.firemaking;
+
   for (final drop in registries.drops.allDropsForAction(action, selection)) {
     ItemStack? itemStack;
 
@@ -810,7 +816,9 @@ bool rollAndCollectDrops(
         itemId: drop.itemId,
         skillId: action.skill.id,
       );
-      final effectiveRate = (drop.rate + modifierBonus / 100.0).clamp(0.0, 1.0);
+      var baseRate = drop.rate + modifierBonus / 100.0;
+      if (randomProductsAreOffItems) baseRate *= offItemMultiplier;
+      final effectiveRate = baseRate.clamp(0.0, 1.0);
 
       // Only roll if rate < 1.0 to preserve random sequence for other drops
       if (effectiveRate >= 1.0 || random.nextDouble() < effectiveRate) {
@@ -855,6 +863,7 @@ bool rollAndCollectDrops(
         skillLevel: skillLevel,
         totalMastery: totalMastery,
         hasRequiredItem: hasRequiredItem,
+        chanceMultiplier: offItemMultiplier,
       );
     } else if (drop is FishingJunkDrop) {
       // cannotFishJunk modifier suppresses junk drops entirely.
@@ -874,7 +883,8 @@ bool rollAndCollectDrops(
       }
     } else if (drop is MiningGemDrop) {
       // miningGemChance adds percentage points to the 1% gem chance.
-      final gemRate = drop.rate + modifiers.miningGemChance / 100.0;
+      final gemRate =
+          (drop.rate + modifiers.miningGemChance / 100.0) * offItemMultiplier;
       if (random.nextDouble() < gemRate) {
         itemStack = drop.child.roll(registries.items, random);
       }
@@ -936,6 +946,7 @@ bool rollAndCollectDrops(
       registries.items,
       random,
       unlockedActions: unlockedActions,
+      chanceMultiplier: offItemMultiplier,
     );
 
     // flatMasteryTokens: flat bonus tokens added when a token drops.

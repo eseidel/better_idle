@@ -287,16 +287,16 @@ class RareDrop extends Droppable {
     required int skillLevel,
     required int totalMastery,
     required bool hasRequiredItem,
+    double chanceMultiplier = 1,
   }) {
     // Check requirements
     if (requiredItemId != null && !hasRequiredItem) {
       return null;
     }
 
-    final rate = chance.calculate(
-      skillLevel: skillLevel,
-      totalMastery: totalMastery,
-    );
+    final rate =
+        chance.calculate(skillLevel: skillLevel, totalMastery: totalMastery) *
+        chanceMultiplier;
     if (random.nextDouble() >= rate) {
       return null;
     }
@@ -436,13 +436,16 @@ class MasteryTokenDrop extends Droppable {
 
   /// Rolls the drop with the number of unlocked actions.
   ///
+  /// [chanceMultiplier] scales the drop chance (offItemChance modifier).
+  ///
   /// Returns the mastery token if the roll succeeds, null otherwise.
   ItemStack? rollWithContext(
     ItemRegistry items,
     Random random, {
     required int unlockedActions,
+    double chanceMultiplier = 1,
   }) {
-    final rate = dropChance(unlockedActions);
+    final rate = dropChance(unlockedActions) * chanceMultiplier;
     if (rate <= 0 || random.nextDouble() >= rate) {
       return null;
     }
