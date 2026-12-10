@@ -255,6 +255,10 @@ class ModifierTable {
       enemyModifiers: [
         for (final petId in unlockedPets)
           ...registries.pets.byId(petId).enemyModifiers.modifiers,
+        for (final MapEntry(key: id, value: constellationState)
+            in astrology.constellationStates.entries)
+          if (registries.astrology.byId(id) case final constellation?)
+            ...constellationState.activeModifiers(constellation, enemy: true),
       ],
       applicators: [
         for (final petId in unlockedPets)

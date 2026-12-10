@@ -3,6 +3,7 @@
 // unlocking content for free.
 import 'package:logic/logic.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -131,6 +132,41 @@ void main() {
       expect(enemyModifier.modifiers.modifiers.single.name, 'flatResistance');
     });
 
+    test("Ashtar's unique modifier lowers the enemy's resistance, not "
+        "the player's (Astrology.addAstroModProvidedStats)", () async {
+      final throne = await loadCachedRegistries(
+        expansions: {Expansion.throneOfTheHerald},
+      );
+      const ashtar = MelvorId('melvorTotH:Ashtar');
+      final constellation = throne.astrology.byId(ashtar)!;
+      final index = constellation.uniqueModifiers.indexWhere(
+        (m) => m.targetsEnemy,
+      );
+      expect(index, isNonNegative);
+      final state = GlobalState.test(
+        throne,
+        astrology: AstrologyState(
+          constellationStates: {
+            ashtar: ConstellationModifierState(
+              uniqueLevels: List.filled(index + 1, 0)..[index] = 2,
+            ),
+          },
+        ),
+      );
+      expect(
+        state.enemyModifiers(ConditionContext.empty)('flatResistance'),
+        -2,
+      );
+      expect(
+        state
+            .createCombatModifierProvider(
+              conditionContext: ConditionContext.empty,
+            )
+            .flatResistance,
+        0,
+      );
+    });
+
     test('does not apply enemy modifiers to the player', () {
       final constellation = AstrologyAction(
         id: ActionId.test(Skill.astrology, 'Test'),
@@ -144,6 +180,10 @@ void main() {
       );
       const state = ConstellationModifierState(uniqueLevels: [3]);
       expect(state.activeModifiers(constellation), isEmpty);
+      expect(
+        state.activeModifiers(constellation, enemy: true).single.name,
+        'flatResistance',
+      );
     });
   });
 
