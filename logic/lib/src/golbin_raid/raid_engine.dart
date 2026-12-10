@@ -1571,10 +1571,8 @@ extension GolbinRaid on GlobalState {
     var player = run.player;
     final maxHp = raidPlayerMaxHp(run);
     int hp() => maxHp - player.health.lostHp;
-    if (hp() >= (maxHp * modifiers.autoEatThreshold / 100).ceil()) {
-      return player;
-    }
-    final target = (maxHp * modifiers.autoEatHPLimit / 100).ceil();
+    if (!autoEatTriggers(modifiers, hp: hp(), maxHp: maxHp)) return player;
+    final target = autoEatTargetHp(modifiers, maxHp);
     while (hp() < target) {
       final food = player.food;
       if (food == null) break;

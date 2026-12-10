@@ -102,4 +102,52 @@ void main() {
     expect(builder.state.equipment.foodSlots[0], isNull);
     expect(builder.state.equipment.selectedFood?.count, 4);
   });
+
+  // Player.autoEatThreshold and autoEatHPLimit: percents of max HP, each
+  // capped at 100; Player.autoEat eats at or below the threshold.
+  group('thresholds', () {
+    StateUpdateBuilder atHp(int lostHp) => StateUpdateBuilder(
+      GlobalState.test(
+        testRegistries,
+        equipment: Equipment(
+          foodSlots: [ItemStack(shrimp, count: 10), null, null],
+          selectedFoodSlot: 0,
+        ),
+        health: HealthState(lostHp: lostHp),
+      ),
+    );
+
+    test('eats at exactly the threshold', () {
+      // 20% of 10 HP is 2.
+      final builder = atHp(8);
+      expect(builder.state.playerHp, 2);
+      expect(
+        builder.tryAutoEat(
+          const TestModifiers({
+            'autoEatThreshold': 20,
+            'autoEatEfficiency': 100,
+            'autoEatHPLimit': 50,
+          }),
+        ),
+        1,
+      );
+    });
+
+    test('eats no further than full health', () {
+      final builder = atHp(9);
+      // 3 HP a bite: three bites fill 9 lost HP; a limit over 100% must
+      // not keep eating past full.
+      expect(
+        builder.tryAutoEat(
+          const TestModifiers({
+            'autoEatThreshold': 20,
+            'autoEatEfficiency': 10,
+            'autoEatHPLimit': 150,
+          }),
+        ),
+        3,
+      );
+      expect(builder.state.equipment.selectedFood?.count, 7);
+    });
+  });
 }
