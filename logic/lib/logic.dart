@@ -40,6 +40,7 @@ export 'src/data/summoning_synergy.dart';
 export 'src/data/township.dart';
 export 'src/data/xp.dart';
 export 'src/plot_state.dart';
+export 'src/prayer_state.dart';
 export 'src/progress_at.dart';
 export 'src/state.dart';
 export 'src/state_update_builder.dart';

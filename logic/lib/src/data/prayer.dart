@@ -20,6 +20,18 @@ enum PrayerBook {
   abyssal,
 }
 
+/// The events that cost prayer points while a prayer is active.
+enum PrayerTrigger {
+  /// The player attacks (`Player.attack`).
+  playerAttack,
+
+  /// The enemy attacks the player, hit or miss (`Player.postAttack`).
+  enemyAttack,
+
+  /// The player regenerates hitpoints (`Player.regen`).
+  regen,
+}
+
 /// A prayer the player can activate in combat for a stream of modifiers,
 /// paid for with prayer points.
 @immutable
@@ -102,6 +114,13 @@ class Prayer {
   final ModifierDataSet enemyModifiers;
 
   final PrayerBook book;
+
+  /// Points spent on one [trigger] event, before modifiers.
+  int costFor(PrayerTrigger trigger) => switch (trigger) {
+    PrayerTrigger.playerAttack => pointsPerPlayer,
+    PrayerTrigger.enemyAttack => pointsPerEnemy,
+    PrayerTrigger.regen => pointsPerRegen,
+  };
 
   /// Whether this prayer is Protect Item.
   bool get isProtectItem => id == protectItemId;
