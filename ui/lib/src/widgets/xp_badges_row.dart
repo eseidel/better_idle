@@ -37,19 +37,17 @@ class XpBadgesRow extends StatelessWidget {
       ),
     );
     final spacing = inradius * 8 / TextBadgeCell.defaultInradius;
+    final abyssal = action.placement.realm != Realm.melvor;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // An abyssal action grants abyssal XP instead of skill XP.
-        if (perAction.abyssalXp > 0)
-          XpBadgeCell(
-            xp: perAction.abyssalXp,
-            abyssal: true,
-            inradius: inradius,
-          )
-        else
-          XpBadgeCell(xp: perAction.xp, inradius: inradius),
+        // An action outside Melvor grants abyssal XP instead of skill XP.
+        XpBadgeCell(
+          xp: abyssal ? perAction.abyssalXp : perAction.xp,
+          abyssal: abyssal,
+          inradius: inradius,
+        ),
         SizedBox(width: spacing),
         MasteryXpBadgeCell(masteryXp: perAction.masteryXp, inradius: inradius),
         SizedBox(width: spacing),
