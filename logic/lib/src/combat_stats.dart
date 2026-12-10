@@ -269,9 +269,10 @@ int computeAttackIntervalMs({
 /// `flatMeleeStrengthBonus`, a skill's level for each skill
 /// `flatMeleeStrengthBonusBasedOnSkillLevel` names (the data names
 /// Hitpoints and Magic), and the per-attack-interval bonus; scaled by
-/// `meleeStrengthBonusWith2HWeapon` with a two-handed weapon and, in a
-/// fight, `meleeStrengthBonusPer10EnemyResistance` per 10 points of the
-/// enemy's resistance. [enemyEquipment] is null out of a fight; the
+/// `meleeStrengthBonus`, `meleeStrengthBonusWith2HWeapon` with a
+/// two-handed weapon and, in a fight,
+/// `meleeStrengthBonusPer10EnemyResistance` per 10 points of the enemy's
+/// resistance. [enemyEquipment] is null out of a fight; the
 /// enemy's resistance is its gear's, before its passives and effects.
 int _meleeStrengthBonus(
   ModifierAccessors bonuses, {
@@ -296,7 +297,9 @@ int _meleeStrengthBonus(
       bonus += level;
     }
   }
-  num percent = isTwoHanded ? bonuses.meleeStrengthBonusWith2HWeapon : 0;
+  num percent =
+      bonuses.meleeStrengthBonus +
+      (isTwoHanded ? bonuses.meleeStrengthBonusWith2HWeapon : 0);
   if (enemyEquipment != null) {
     for (final type in DamageType.values) {
       percent +=
@@ -629,12 +632,14 @@ class PlayerCombatStats extends Stats {
             againstStyle(bonuses.meleeMaxHitAgainstRanged, CombatType.ranged);
         flatMaxHit = bonuses.flatMaxHit;
       case CombatType.ranged:
-        // Player.computeRangedMaxHit: rangedStrengthBonusPer8Ranged counts
-        // Ranged levels without the abyssal ones. In a fight, the Slayer
+        // Player.computeRangedMaxHit: rangedStrengthBonus, and
+        // rangedStrengthBonusPer8Ranged per 8 Ranged levels without the
+        // abyssal ones. In a fight, the Slayer
         // Crossbow adds 33% on a slayer task or in a slayer area, and
         // Stormsnap's strength grows with the target's Magic level.
         final inFight = enemyMagicLevel != null;
         final strengthPercent =
+            bonuses.rangedStrengthBonus +
             bonuses.rangedStrengthBonusPer8Ranged *
                 (effective(Skill.ranged, levels.ranged) ~/ 8) +
             (isTwoHanded ? bonuses.rangedStrengthBonusWith2HWeapon : 0) +
