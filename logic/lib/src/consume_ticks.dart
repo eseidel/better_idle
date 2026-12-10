@@ -3219,8 +3219,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
     // Determine slayer task status for modifier bonuses.
     final slayerTask = builder.state.slayerTask;
-    final isOnSlayerTask =
-        slayerTask != null && slayerTask.monsterId == action.id.localId;
+    final isOnSlayerTask = slayerTask != null && builder.state.isOnSlayerTask;
 
     // Player.rewardPrayerPointsForKill (Player.rewardForKill runs for
     // event kills too).

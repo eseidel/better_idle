@@ -1178,6 +1178,19 @@ class GlobalState {
   /// Persists independently of the current combat activity.
   final SlayerTask? slayerTask;
 
+  /// Whether the monster being fought is the slayer task's, in an area that
+  /// counts slayer kills (CombatManager.onSlayerTask). Dungeons, Abyss
+  /// depths and strongholds set allowSlayerKills false, so the task's
+  /// monster there is off task.
+  bool get isOnSlayerTask {
+    final task = slayerTask;
+    final activity = activeActivity;
+    return task != null &&
+        activity is CombatActivity &&
+        activity.context is! SequenceCombatContext &&
+        activity.context.currentMonsterId == task.monsterId;
+  }
+
   /// Returns true if the given equipment slot is unlocked.
   /// Most slots are always unlocked. The Passive slot requires completing
   /// the "Into the Mist" dungeon.
@@ -2133,10 +2146,6 @@ class GlobalState {
         ? (enemyCurrentHp * 100 ~/ enemyMaxHp)
         : 100;
     final activity = activeActivity;
-    final isFightingSlayer =
-        slayerTask != null &&
-        activity is CombatActivity &&
-        activity.context.currentMonsterId == slayerTask!.monsterId;
     return ConditionContext(
       playerAttackType: attackStyle.combatType,
       enemyAttackType: enemyAction
@@ -2152,7 +2161,7 @@ class GlobalState {
       playerHpPercent: playerHpPct,
       enemyHpPercent: enemyHpPct,
       enemyMagicLevel: enemyAction.levels.magic,
-      isFightingSlayerTask: isFightingSlayer,
+      isFightingSlayerTask: isOnSlayerTask,
       isFightingBoss: enemyAction.isBoss,
       activeEffectGroups: activity is CombatActivity
           ? activeEffectGroupKeys(activity.progress.effects)

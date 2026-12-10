@@ -347,6 +347,69 @@ void main() {
       expect(activity.context.currentMonsterId, differentMonster.id.localId);
     });
 
+    // CombatManager.onSlayerTask: the task's monster, in an area whose
+    // allowSlayerKills is set (Dungeon and Stronghold clear it).
+    test('the task monster in a dungeon or stronghold is off task', () {
+      const task = SlayerTask(
+        categoryId: MelvorId('melvorF:Easy'),
+        monsterId: MelvorId('melvorD:Chicken'),
+        killsRequired: 10,
+        killsCompleted: 0,
+      );
+      GlobalState fighting(CombatContext context) => GlobalState.test(
+        testRegistries,
+        slayerTask: task,
+        activeActivity: CombatActivity(
+          context: context,
+          progress: const CombatProgressState(
+            monsterHp: 10,
+            playerAttackTicksRemaining: 10,
+            monsterAttackTicksRemaining: 10,
+          ),
+          progressTicks: 0,
+          totalTicks: 24,
+        ),
+      );
+      final chicken = testRegistries.combat.monsterById(task.monsterId);
+
+      final inArea = fighting(MonsterCombatContext(monsterId: task.monsterId));
+      expect(inArea.isOnSlayerTask, isTrue);
+      expect(
+        inArea
+            .buildCombatConditionContext(
+              enemyAction: chicken,
+              enemyCurrentHp: 10,
+            )
+            .isFightingSlayerTask,
+        isTrue,
+      );
+
+      final sequences = {
+        SequenceType.dungeon: const MelvorId('melvorD:Chicken_Coop'),
+        SequenceType.stronghold: testRegistries.strongholds.all.first.id,
+      };
+      for (final MapEntry(key: type, value: id) in sequences.entries) {
+        final inSequence = fighting(
+          SequenceCombatContext(
+            sequenceType: type,
+            sequenceId: id,
+            currentMonsterIndex: 0,
+            monsterIds: [task.monsterId],
+          ),
+        );
+        expect(inSequence.isOnSlayerTask, isFalse, reason: '$type');
+        expect(
+          inSequence
+              .buildCombatConditionContext(
+                enemyAction: chicken,
+                enemyCurrentHp: 10,
+              )
+              .isFightingSlayerTask,
+          isFalse,
+        );
+      }
+    });
+
     test('on-task kills grant SC per kill (10% of monster HP)', () {
       final category = easyCategory();
       var state = GlobalState.test(
