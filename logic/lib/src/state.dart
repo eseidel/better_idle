@@ -3742,11 +3742,13 @@ class GlobalState {
     }
 
     final tally = StatisticsTally()
-      ..addGeneral(GeneralStat.itemsSold, stack.count);
+      ..addGeneral(GeneralStat.itemsSold, stack.count)
+      ..addItem(stack.item.id, ItemStat.timesSold, stack.count);
     if (currency == Currency.gp) {
       tally
         ..addGeneral(GeneralStat.gpFromSales, gp)
-        ..addGeneral(GeneralStat.gpEarned, gp);
+        ..addGeneral(GeneralStat.gpEarned, gp)
+        ..addItem(stack.item.id, ItemStat.gpFromSale, gp);
     }
     // Selling the last copy of a charged item scraps its charges
     // (bank2.js removeItemQuantity with removeItemCharges).
@@ -4918,7 +4920,18 @@ class GlobalState {
       result = result.addDrop(drop);
     }
 
-    return (copyWith(inventory: currentInventory), result);
+    return (
+      copyWith(
+        inventory: currentInventory,
+        statistics: result.openedCount > 0
+            ? statistics.adding(
+                StatisticsTally()
+                  ..addItem(item.id, ItemStat.timesOpened, result.openedCount),
+              )
+            : null,
+      ),
+      result,
+    );
   }
 
   /// How long [crop] takes to grow with the player's interval modifiers, in
@@ -6314,9 +6327,10 @@ class GlobalState {
     return copyWith(
       inventory: inventory.removing(ItemStack(bone, count: buried)),
       prayer: prayer.addPoints(perBone * buried),
-      statistics: statistics.addingGeneral(
-        GeneralStat.prayerPointsEarned,
-        perBone * buried,
+      statistics: statistics.adding(
+        StatisticsTally()
+          ..addGeneral(GeneralStat.prayerPointsEarned, perBone * buried)
+          ..addItem(bone.id, ItemStat.timesBuried, buried),
       ),
     );
   }

@@ -156,6 +156,29 @@ void main() {
       final stats = builder.build().statistics;
       expect(stats.generalStat(GeneralStat.foodEaten), 1);
       expect(stats.generalStat(GeneralStat.hpFromFood), shrimp.healsFor);
+      expect(stats.itemStat(shrimp.id, ItemStat.timesEaten), 1);
+      expect(stats.itemStat(shrimp.id, ItemStat.healedFor), shrimp.healsFor);
+    });
+
+    test('the death penalty counts the item lost', () {
+      final helmet = testRegistries.items.byName('Bronze Helmet');
+      final builder = StateUpdateBuilder(
+        GlobalState.test(
+          testRegistries,
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {EquipmentSlot.helmet: helmet},
+          ),
+        ),
+      );
+      // Roll slots until the helmet's comes up.
+      for (var seed = 0; seed < 100; seed++) {
+        final lost = builder.applyDeathPenalty(Random(seed)).itemLost;
+        if (lost != null) break;
+      }
+      final stats = builder.build().statistics;
+      expect(stats.itemStat(helmet.id, ItemStat.lostToDeath), 1);
     });
 
     test('prayer points count when earned and when spent', () {
@@ -202,6 +225,39 @@ void main() {
       expect(stats.generalStat(GeneralStat.itemsSold), 5);
       expect(stats.generalStat(GeneralStat.gpFromSales), state.gp);
       expect(stats.generalStat(GeneralStat.gpEarned), state.gp);
+      expect(stats.itemStat(logs.id, ItemStat.timesSold), 5);
+      expect(stats.itemStat(logs.id, ItemStat.gpFromSale), state.gp);
+    });
+
+    test('opening counts times opened', () {
+      final egg = testRegistries.items.byName('Bird Nest');
+      final state = GlobalState.test(
+        testRegistries,
+        inventory: Inventory.fromItems(testRegistries.items, [
+          ItemStack(egg, count: 3),
+        ]),
+      );
+      final (opened, result) = state.openItems(
+        egg,
+        count: 2,
+        random: Random(0),
+      );
+      expect(
+        opened.statistics.itemStat(egg.id, ItemStat.timesOpened),
+        result.openedCount,
+      );
+      expect(result.openedCount, 2);
+    });
+
+    test('burying counts times buried', () {
+      final bones = testRegistries.items.byName('Bones');
+      final state = GlobalState.test(
+        testRegistries,
+        inventory: Inventory.fromItems(testRegistries.items, [
+          ItemStack(bones, count: 4),
+        ]),
+      ).buryBones(bones, 3);
+      expect(state.statistics.itemStat(bones.id, ItemStat.timesBuried), 3);
     });
 
     test('burying bones counts prayer points earned', () {
@@ -243,6 +299,7 @@ void main() {
         state.statistics.generalStat(GeneralStat.hpFromFood),
         shrimp.healsFor,
       );
+      expect(state.statistics.itemStat(shrimp.id, ItemStat.timesEaten), 1);
     });
   });
 }

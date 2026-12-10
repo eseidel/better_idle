@@ -122,6 +122,31 @@ enum RaidStat {
       this == RaidStat.longestRaidTicks || this == RaidStat.mostWavesCompleted;
 }
 
+/// A lifetime counter kept for each item (Melvor `ItemStats`,
+/// statistics.js).
+enum ItemStat {
+  /// Times sold from the bank, counted per item (`TimesSold`).
+  timesSold,
+
+  /// GP its sales paid (`GpFromSale`).
+  gpFromSale,
+
+  /// Times eaten (`TimesEaten`).
+  timesEaten,
+
+  /// Hitpoints it healed when eaten (`HealedFor`).
+  healedFor,
+
+  /// Times opened, for chests and other openables (`TimesOpened`).
+  timesOpened,
+
+  /// Times buried, for bones (`TimesBuried`).
+  timesBuried,
+
+  /// Times lost to the death penalty (`TimesLostToDeath`).
+  lostToDeath,
+}
+
 /// Lifetime counters about what the player has done, kept across the whole
 /// save. Covers the parts of Melvor's `Statistics` (statistics.js) that are
 /// meaningful in this game and cheap to keep.
@@ -140,6 +165,7 @@ class Statistics {
     this.general = const {},
     this.skills = const {},
     this.raid = const {},
+    this.items = const {},
   });
 
   const Statistics.empty()
@@ -147,7 +173,8 @@ class Statistics {
       killedByMonster = const {},
       general = const {},
       skills = const {},
-      raid = const {};
+      raid = const {},
+      items = const {};
 
   factory Statistics.fromJson(Map<String, dynamic> json) {
     Map<MelvorId, int> idCounts(String key) {
@@ -169,6 +196,7 @@ class Statistics {
     }
 
     final skillsJson = json['skills'] as Map<String, dynamic>? ?? const {};
+    final itemsJson = json['items'] as Map<String, dynamic>? ?? const {};
     return Statistics(
       monsterKills: idCounts('monsterKills'),
       killedByMonster: idCounts('killedByMonster'),
@@ -184,6 +212,13 @@ class Statistics {
           ),
       },
       raid: enumCounts(json['raid'] as Map<String, dynamic>?, RaidStat.values),
+      items: {
+        for (final entry in itemsJson.entries)
+          MelvorId.fromJson(entry.key): enumCounts(
+            entry.value as Map<String, dynamic>,
+            ItemStat.values,
+          ),
+      },
     );
   }
 
@@ -211,6 +246,9 @@ class Statistics {
 
   /// Golbin Raid counters. Missing entries are zero.
   final Map<RaidStat, int> raid;
+
+  /// Per-item counters. Missing entries are zero.
+  final Map<MelvorId, Map<ItemStat, int>> items;
 
   /// How many times the player has killed [monsterId].
   int monsterKillCount(MelvorId monsterId) => monsterKills[monsterId] ?? 0;
@@ -275,8 +313,12 @@ class Statistics {
     killedByMonster: killedByMonster,
     general: general,
     skills: skills,
+    items: items,
     raid: raid ?? this.raid,
   );
+
+  /// The value of [stat] for item [itemId].
+  int itemStat(MelvorId itemId, ItemStat stat) => items[itemId]?[stat] ?? 0;
 
   /// Whether any counter has been recorded for [skill].
   bool hasSkillStats(Skill skill) => skills[skill]?.isNotEmpty ?? false;
@@ -307,26 +349,33 @@ class Statistics {
       if (delta != 0) newGeneral[stat] = (newGeneral[stat] ?? 0) + delta;
     }
 
-    var newSkills = skills;
-    if (tally._skills.isNotEmpty) {
-      newSkills = Map<Skill, Map<SkillStat, int>>.of(skills);
-      for (final MapEntry(key: skill, value: deltas) in tally._skills.entries) {
-        final counts = Map<SkillStat, int>.of(skills[skill] ?? const {});
-        for (final stat in SkillStat.values) {
-          final delta = deltas[stat.index];
-          if (delta != 0) counts[stat] = (counts[stat] ?? 0) + delta;
-        }
-        newSkills[skill] = counts;
-      }
-    }
-
     return Statistics(
       monsterKills: merged(monsterKills, tally._monsterKills),
       killedByMonster: merged(killedByMonster, tally._killedByMonster),
       general: newGeneral,
-      skills: newSkills,
+      skills: _mergedNested(skills, tally._skills, SkillStat.values),
+      items: _mergedNested(items, tally._items, ItemStat.values),
       raid: raid,
     );
+  }
+
+  /// [base] with each key's flat [deltas] (indexed by [stats]) added.
+  static Map<K, Map<E, int>> _mergedNested<K, E extends Enum>(
+    Map<K, Map<E, int>> base,
+    Map<K, List<int>> deltas,
+    List<E> stats,
+  ) {
+    if (deltas.isEmpty) return base;
+    final result = Map<K, Map<E, int>>.of(base);
+    for (final MapEntry(:key, value: delta) in deltas.entries) {
+      final counts = Map<E, int>.of(base[key] ?? const {});
+      for (final stat in stats) {
+        final amount = delta[stat.index];
+        if (amount != 0) counts[stat] = (counts[stat] ?? 0) + amount;
+      }
+      result[key] = counts;
+    }
+    return result;
   }
 
   Map<String, dynamic> toJson() {
@@ -346,6 +395,11 @@ class Statistics {
             key.id.toJson(): enumCounts(value),
         },
       if (raid.isNotEmpty) 'raid': enumCounts(raid),
+      if (items.isNotEmpty)
+        'items': {
+          for (final MapEntry(:key, :value) in items.entries)
+            key.toJson(): enumCounts(value),
+        },
     };
   }
 }
@@ -358,6 +412,7 @@ class Statistics {
 class StatisticsTally {
   final List<int> _general = List.filled(GeneralStat.values.length, 0);
   final Map<Skill, List<int>> _skills = {};
+  final Map<MelvorId, List<int>> _items = {};
   final Map<MelvorId, int> _monsterKills = {};
   final Map<MelvorId, int> _killedByMonster = {};
   bool _isEmpty = true;
@@ -383,6 +438,14 @@ class StatisticsTally {
   /// Kills of [monsterId] recorded since the last [clear].
   int monsterKillCount(MelvorId monsterId) => _monsterKills[monsterId] ?? 0;
 
+  /// Adds [amount] to [stat] for item [itemId].
+  void addItem(MelvorId itemId, ItemStat stat, int amount) {
+    if (amount == 0) return;
+    (_items[itemId] ??= List.filled(ItemStat.values.length, 0))[stat.index] +=
+        amount;
+    _isEmpty = false;
+  }
+
   /// Records a player kill of [monsterId].
   void recordMonsterKill(MelvorId monsterId) {
     _monsterKills[monsterId] = (_monsterKills[monsterId] ?? 0) + 1;
@@ -400,6 +463,7 @@ class StatisticsTally {
     if (_isEmpty) return;
     _general.fillRange(0, _general.length, 0);
     _skills.clear();
+    _items.clear();
     _monsterKills.clear();
     _killedByMonster.clear();
     _isEmpty = true;

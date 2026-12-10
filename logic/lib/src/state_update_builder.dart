@@ -718,6 +718,7 @@ class StateUpdateBuilder {
     final lost = result.itemLost;
     if (lost != null) {
       _changes.losingOnDeath(lost);
+      _stats.addItem(lost.item.id, ItemStat.lostToDeath, lost.count);
       // Charges go with the item (player.js: removeAllCharges).
       if (_state.itemCharges.containsKey(lost.item.id)) {
         _state = _state.copyWith(
@@ -914,7 +915,9 @@ class StateUpdateBuilder {
 
     _stats
       ..addGeneral(GeneralStat.foodEaten, 1)
-      ..addGeneral(GeneralStat.hpFromFood, heal);
+      ..addGeneral(GeneralStat.hpFromFood, heal)
+      ..addItem(food.item.id, ItemStat.timesEaten, 1)
+      ..addItem(food.item.id, ItemStat.healedFor, heal);
     // Player.eatFood fires FoodEaten, preserved or not.
     if (random != null) {
       consumeCombatPotionCharge(ConsumesOnType.foodEaten, random);
