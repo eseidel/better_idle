@@ -98,12 +98,14 @@ class EffectBattle {
     required CombatantView monster,
     required int playerHp,
     required int monsterHp,
+    int monsterBarrier = 0,
     bool Function(CombatSide holder, ModifierCondition condition)?
     conditionHolds,
     this.onDamage,
   }) : _initial = state,
        _views = [player, monster],
        _hp = [playerHp, monsterHp],
+       _barrier = [0, monsterBarrier],
        _conditionHolds = conditionHolds ?? ((_, _) => false) {
     for (final side in CombatSide.values) {
       _live[side.index] = [
@@ -124,6 +126,7 @@ class EffectBattle {
   final CombatEffectsState _initial;
   final List<CombatantView> _views;
   final List<int> _hp;
+  final List<int> _barrier;
 
   /// Whether a condition holds for the applicator's holder. Applicator
   /// conditions name characters relative to the holder: `Player` is the
@@ -142,6 +145,16 @@ class EffectBattle {
   /// Sets [side]'s hitpoints, after the combat loop changed them (an attack
   /// landed between effect events).
   void setHp(CombatSide side, int hp) => _hp[side.index] = hp;
+
+  /// [side]'s barrier left (Atlas of Discovery). While it is above 0 the
+  /// side takes no hitpoint damage and the opponent's effects land only if
+  /// they bypass barrier (Character.isBarrierActive). A view's
+  /// `maxBarrier` stat caps it.
+  int barrier(CombatSide side) => _barrier[side.index];
+
+  /// Sets [side]'s barrier, after the combat loop changed it.
+  void setBarrier(CombatSide side, int barrier) =>
+      _barrier[side.index] = barrier;
 
   /// Whether an effect interrupted [side]'s turn (its attack timer should
   /// restart).
@@ -332,8 +345,13 @@ class EffectBattle {
     final effect = registry.effect(selection.effectId);
     final target = applicator.targetOverride ?? effect.target;
     final to = target == EffectTarget.self ? by : by.opponent;
-    // Effects aimed at an immune opponent do not land.
-    if (to != by && view(to).isImmuneToOpponent) return;
+    // Effects aimed at an immune opponent, or at one behind a barrier
+    // unless they bypass it, do not land (processEffectApplicator).
+    if (to != by &&
+        (view(to).isImmuneToOpponent ||
+            (_barrier[to.index] > 0 && !applicator.bypassBarrier))) {
+      return;
+    }
     applyEffect(
       effect,
       to: to,
@@ -548,9 +566,23 @@ class EffectBattle {
       // (EffectContributions.prayerMultiplier), not stored.
       case UpdatePrayerModifiers():
         break;
-      // Barrier (Into the Abyss) and corruption are not modeled; nobody
-      // has barrier, so barrier damage and healing do nothing.
-      case DamageBarrier() || HealBarrier() || UnsupportedBehavior():
+      // Barrier Bleed and Barrier Burn (the DamageBarrier behavior): only the
+      // barrier takes the damage.
+      case DamageBarrier(:final value):
+        final damage = min(value.evaluate(scope), _barrier[holder.index]);
+        if (damage > 0) _barrier[holder.index] -= damage.floor();
+      // Barrier Regeneration (the HealBarrier behavior): up to the max barrier,
+      // even after it broke.
+      case HealBarrier(:final value):
+        final amount = value.evaluate(scope);
+        if (amount > 0) {
+          _barrier[holder.index] = min(
+            _barrier[holder.index] + amount.floor(),
+            view(holder).stat('maxBarrier').floor(),
+          );
+        }
+      // Corruption is not modeled.
+      case UnsupportedBehavior():
         break;
     }
   }
@@ -581,6 +613,9 @@ class EffectBattle {
       final healing = (lifesteal * damage / 100).floor();
       if (healing > 0) _heal(source, healing);
     }
+    // Character.damage: a barrier shields the hitpoints (only barrier
+    // damage-over-time, DamageBarrier, hurts it).
+    if (_barrier[holder.index] > 0) return;
     if (damageType == 'Burn') {
       // Character.damage: the opponent's maxHPBurnDamage adds a share of
       // the holder's max hitpoints.

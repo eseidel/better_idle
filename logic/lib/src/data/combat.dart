@@ -184,6 +184,7 @@ class CombatAction extends Action {
     this.attackSpellMaxHit,
     this.passives = const [],
     this.combatEffects = const [],
+    this.barrierPercent = 0,
     AttackSelection? attacks,
   }) : _attacks = attacks,
        super(skill: Skill.attack);
@@ -293,6 +294,7 @@ class CombatAction extends Action {
         namespace: namespace,
       ),
       attackSpellMaxHit: attackSpellMaxHit,
+      barrierPercent: json['barrierPercent'] as num? ?? 0,
       passives: [
         if (combatEffects != null)
           for (final id in json['passives'] as List<dynamic>? ?? const [])
@@ -412,6 +414,13 @@ class CombatAction extends Action {
 
   /// The monster's passives: permanent modifiers and effect applicators.
   final List<CombatPassive> passives;
+
+  /// The monster's barrier as a percent of its max hitpoints
+  /// (`Monster.barrierPercent`, Atlas of Discovery); 0 for none.
+  final num barrierPercent;
+
+  /// Whether the monster spawns with a barrier (`Monster.hasBarrier`).
+  bool get hasBarrier => barrierPercent > 0;
 
   /// Effects the monster itself may apply (`Monster.combatEffects`), such
   /// as Random Evasion at the start of a fight. Melvor merges them with its

@@ -28,6 +28,7 @@ abstract class EffectRound {
     required this.monsterEffects,
     required bool hasEffects,
     this.monsterApplicators = const [],
+    this.monsterBarrier = 0,
   }) : _quiet =
            !hasEffects &&
            playerApplicators.isEmpty &&
@@ -49,6 +50,14 @@ abstract class EffectRound {
 
   /// The battle the hooks run against.
   EffectBattle get battle;
+
+  /// The monster's barrier left. The hooks keep it here rather than pass
+  /// it through like the monster's hitpoints, since only Atlas of
+  /// Discovery monsters have one.
+  int monsterBarrier;
+
+  /// Whether the monster's barrier is up (Character.isBarrierActive).
+  bool get monsterBarrierActive => monsterBarrier > 0;
 
   /// The player's hitpoints as the fight holds them.
   int get playerHp;
@@ -75,10 +84,12 @@ abstract class EffectRound {
     final before = playerHp;
     battle
       ..setHp(CombatSide.player, before)
-      ..setHp(CombatSide.monster, monsterHp);
+      ..setHp(CombatSide.monster, monsterHp)
+      ..setBarrier(CombatSide.monster, monsterBarrier);
     body(battle);
     final after = battle.hp(CombatSide.player);
     if (after != before) playerHp = after;
+    monsterBarrier = battle.barrier(CombatSide.monster);
     return battle.hp(CombatSide.monster);
   }
 
