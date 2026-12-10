@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -12,8 +13,24 @@ void main() {
         find.byKey(ValueKey('enter-${undeadId.localId}-${tier.name}')),
       );
 
-  testScreen('locked tiers say which items to equip', (t) async {
+  /// A state that meets the Stronghold of the Undead's entry requirements.
+  GlobalState unlocked(UiTester t, {Equipment? equipment}) => t
+      .state(equipment: equipment ?? const Equipment.empty())
+      .meetingEntryRequirementsOf(t.registries.strongholds.byId(undeadId));
+
+  testScreen('a locked stronghold lists what it needs', (t) async {
     await t.pumpRoute('/combat', t.state());
+    await t.tap(find.text('Stronghold'));
+
+    for (final tier in StrongholdTier.values) {
+      expect(enterButton(t, tier).onPressed, isNull);
+    }
+    expect(find.text('Slayer level 10'), findsOneWidget);
+    expect(find.text('Complete Undead Graveyard 25 times'), findsOneWidget);
+  });
+
+  testScreen('locked tiers say which items to equip', (t) async {
+    await t.pumpRoute('/combat', unlocked(t));
     await t.tap(find.text('Stronghold'));
 
     expect(enterButton(t, StrongholdTier.standard).onPressed, isNotNull);
@@ -30,7 +47,7 @@ void main() {
       final item = t.registries.items.byId(id);
       equipment = equipment.equipGear(item, item.validSlots.first).$1;
     }
-    await t.pumpRoute('/combat', t.state(equipment: equipment));
+    await t.pumpRoute('/combat', unlocked(t, equipment: equipment));
     await t.tap(find.text('Stronghold'));
     await t.tap(
       find.byKey(

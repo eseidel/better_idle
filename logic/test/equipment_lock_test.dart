@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -48,11 +49,13 @@ void main() {
     );
   }
 
-  GlobalState inDungeon(GlobalState state) =>
-      state.startDungeon(dungeon, random: Random(0));
+  GlobalState inDungeon(GlobalState state) => state
+      .meetingEntryRequirementsOf(dungeon)
+      .startDungeon(dungeon, random: Random(0));
 
-  GlobalState inStronghold(GlobalState state) =>
-      state.startStronghold(stronghold, random: Random(0));
+  GlobalState inStronghold(GlobalState state) => state
+      .meetingEntryRequirementsOf(stronghold)
+      .startStronghold(stronghold, random: Random(0));
 
   test('nothing is locked outside a dungeon or stronghold', () {
     final state = geared();

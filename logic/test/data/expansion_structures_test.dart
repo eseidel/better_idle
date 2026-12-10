@@ -41,15 +41,16 @@ void main() {
         'name': 'Locked',
         'monsterIDs': <String>[],
         'entryRequirements': [
-          {'type': 'AbyssalLevel', 'skillID': 'melvorD:Slayer', 'level': 1},
+          {
+            'type': 'AbyssDepthCompletion',
+            'depthID': 'melvorItA:D1',
+            'count': 1,
+          },
         ],
       }, namespace: 'melvorItA');
-      expect(
-        area.entryRequirements.single,
-        isA<SlayerUnsupportedRequirement>(),
-      );
+      expect(area.entryRequirements.single, isA<UnsupportedRequirement>());
       final state = GlobalState.test(testRegistries);
-      expect(state.meetsSlayerAreaRequirements(area), isFalse);
+      expect(state.meetsEntryRequirements(area), isFalse);
     });
 
     test('keeps plain area modifiers and skips scoped ones', () {

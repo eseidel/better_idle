@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -2460,7 +2461,9 @@ void main() {
         },
       );
 
-      state = state.startStronghold(undeadStronghold, random: Random(0));
+      state = state
+          .meetingEntryRequirementsOf(undeadStronghold)
+          .startStronghold(undeadStronghold, random: Random(0));
 
       expect(state.activeActivity, isNotNull);
 
@@ -2484,7 +2487,9 @@ void main() {
         },
       );
 
-      state = state.startStronghold(undeadStronghold, random: Random(0));
+      state = state
+          .meetingEntryRequirementsOf(undeadStronghold)
+          .startStronghold(undeadStronghold, random: Random(0));
       final random = Random(42);
 
       final activity = state.activeActivity! as CombatActivity;

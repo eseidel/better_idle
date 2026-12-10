@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/toast_service.dart';
-import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
 import 'package:ui/src/widgets/currency_display.dart';
@@ -15,6 +14,7 @@ import 'package:ui/src/widgets/navigation_drawer.dart';
 import 'package:ui/src/widgets/open_result_dialog.dart';
 import 'package:ui/src/widgets/openable_contents_dialog.dart';
 import 'package:ui/src/widgets/readable_dialog.dart';
+import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
 
 class BankPage extends StatefulWidget {
@@ -1443,33 +1443,13 @@ class _EquipRequirementsDisplay extends StatelessWidget {
           style: TextStyle(color: color, fontSize: 12),
         ),
         const SizedBox(height: 4),
-        ...requirements.map((req) {
-          if (req is SkillLevelRequirement) {
-            return Padding(
-              padding: const EdgeInsets.only(left: 8, bottom: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CachedImage(assetPath: req.skill.assetPath, size: 14),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Level ${req.level}',
-                    style: TextStyle(color: color, fontSize: 12),
-                  ),
-                ],
-              ),
-            );
-          } else {
-            // Fallback for other requirement types
-            return Padding(
-              padding: const EdgeInsets.only(left: 8, bottom: 2),
-              child: Text(
-                'Unknown requirement',
-                style: TextStyle(color: color, fontSize: 12),
-              ),
-            );
-          }
-        }),
+        Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: UnmetRequirements(
+            requirements: requirements,
+            registries: context.state.registries,
+          ),
+        ),
       ],
     );
   }

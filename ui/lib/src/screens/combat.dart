@@ -15,6 +15,7 @@ import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/monster_drops_dialog.dart';
 import 'package:ui/src/widgets/prayer_selector.dart';
+import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skills.dart';
 import 'package:ui/src/widgets/spell_selector.dart';
@@ -385,6 +386,7 @@ class DungeonSelectionDialog extends StatelessWidget {
             media: dungeon.media,
             isActive: activeDungeonId == dungeon.id,
             completionCount: state.dungeonCompletions[dungeon.id] ?? 0,
+            unmet: state.unmetEntryRequirements(dungeon),
             onEnter: () =>
                 context.dispatch(StartDungeonAction(dungeon: dungeon)),
           ),
@@ -450,6 +452,7 @@ class _StrongholdTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
+    final unmet = state.unmetEntryRequirements(stronghold);
     return Card(
       color: activeTier != null ? Style.activeColorLight : null,
       child: Padding(
@@ -460,9 +463,19 @@ class _StrongholdTile extends StatelessWidget {
             ListTile(
               leading: CachedImage(assetPath: stronghold.media, size: 40),
               title: Text(stronghold.name),
-              subtitle: Text(
-                '${stronghold.monsterIds.length} monsters • Completed: '
-                '${state.strongholdCompletions[stronghold.id] ?? 0}',
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${stronghold.monsterIds.length} monsters • Completed: '
+                    '${state.strongholdCompletions[stronghold.id] ?? 0}',
+                  ),
+                  if (unmet.isNotEmpty)
+                    UnmetRequirements(
+                      requirements: unmet,
+                      registries: state.registries,
+                    ),
+                ],
               ),
             ),
             for (final tier in stronghold.tiers.keys)
@@ -470,6 +483,7 @@ class _StrongholdTile extends StatelessWidget {
                 stronghold: stronghold,
                 tier: tier,
                 isActive: tier == activeTier,
+                isLocked: unmet.isNotEmpty,
               ),
           ],
         ),
@@ -483,11 +497,15 @@ class _StrongholdTierRow extends StatelessWidget {
     required this.stronghold,
     required this.tier,
     required this.isActive,
+    required this.isLocked,
   });
 
   final Stronghold stronghold;
   final StrongholdTier tier;
   final bool isActive;
+
+  /// Whether the stronghold's entry requirements are unmet.
+  final bool isLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -540,7 +558,7 @@ class _StrongholdTierRow extends StatelessWidget {
           else
             ElevatedButton(
               key: ValueKey('enter-${stronghold.id.localId}-${tier.name}'),
-              onPressed: state.isStunned || missing.isNotEmpty
+              onPressed: state.isStunned || isLocked || missing.isNotEmpty
                   ? null
                   : () {
                       context.dispatch(
@@ -568,6 +586,7 @@ class _SequenceEntry {
     required this.isActive,
     required this.completionCount,
     required this.onEnter,
+    this.unmet = const [],
     this.media,
   });
 
@@ -578,6 +597,9 @@ class _SequenceEntry {
   final bool isActive;
   final int completionCount;
   final VoidCallback onEnter;
+
+  /// Entry requirements still to meet; Enter stays disabled until empty.
+  final List<ShopRequirement> unmet;
 }
 
 class _SequenceSelectionDialog extends StatelessWidget {
@@ -636,13 +658,24 @@ class _SequenceTile extends StatelessWidget {
       child: ListTile(
         leading: CachedImage(assetPath: entry.media, size: 40),
         title: Text(entry.name),
-        subtitle: Text(
-          '$monsterCount monsters • Completed: ${entry.completionCount}',
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$monsterCount monsters • Completed: ${entry.completionCount}',
+            ),
+            if (entry.unmet.isNotEmpty)
+              UnmetRequirements(
+                requirements: entry.unmet,
+                registries: context.state.registries,
+              ),
+          ],
         ),
         trailing: entry.isActive
             ? const Icon(Icons.flash_on, color: Style.activeColor)
             : ElevatedButton(
-                onPressed: isStunned
+                key: ValueKey('enter-${entry.id.localId}'),
+                onPressed: isStunned || entry.unmet.isNotEmpty
                     ? null
                     : () {
                         entry.onEnter();
@@ -732,6 +765,7 @@ class _CombatAreaTile extends StatelessWidget {
     // Resolve monster IDs to actual CombatAction objects
     final combat = state.registries.combat;
     final monsters = area.monsterIds.map(combat.monsterById).toList();
+    final unmet = state.unmetEntryRequirements(area);
 
     // Check if any monster in this area is being fought
     final activeId = activeMonster?.id;
@@ -745,14 +779,24 @@ class _CombatAreaTile extends StatelessWidget {
             ? CachedImage(assetPath: area.media, size: 40)
             : null,
         title: Text(area.name),
-        subtitle: Text('${monsters.length} monsters'),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${monsters.length} monsters'),
+            if (unmet.isNotEmpty)
+              UnmetRequirements(
+                requirements: unmet,
+                registries: state.registries,
+              ),
+          ],
+        ),
         initiallyExpanded: hasActiveMonster,
         children: monsters
             .map(
               (monster) => _MonsterListTile(
                 monster: monster,
                 isActive: activeMonster?.id == monster.id,
-                isStunned: isStunned,
+                isStunned: isStunned || unmet.isNotEmpty,
               ),
             )
             .toList(),
@@ -1584,7 +1628,7 @@ class _SlayerAreaTile extends StatelessWidget {
     final state = context.state;
     final combat = state.registries.combat;
     final monsters = area.monsterIds.map(combat.monsterById).toList();
-    final unmet = state.unmetSlayerAreaRequirements(area);
+    final unmet = state.unmetEntryRequirements(area);
     final meetsRequirements = unmet.isEmpty;
 
     final activeId = activeMonster?.id;
@@ -1601,9 +1645,9 @@ class _SlayerAreaTile extends StatelessWidget {
           children: [
             Text('${monsters.length} monsters'),
             if (!meetsRequirements)
-              Text(
-                _requirementText(unmet, state),
-                style: const TextStyle(color: Colors.red, fontSize: 12),
+              UnmetRequirements(
+                requirements: unmet,
+                registries: state.registries,
               ),
             if (area.areaEffectDescription != null)
               Text(
@@ -1638,30 +1682,6 @@ class _SlayerAreaTile extends StatelessWidget {
             .toList(),
       ),
     );
-  }
-
-  String _requirementText(
-    List<SlayerAreaRequirement> unmet,
-    GlobalState state,
-  ) {
-    final parts = <String>[];
-    for (final req in unmet) {
-      switch (req) {
-        case SlayerLevelRequirement(:final level):
-          parts.add('Slayer Lv. $level');
-        case SlayerItemRequirement(:final itemId):
-          final item = state.registries.items.byId(itemId);
-          parts.add('Equip ${item.name}');
-        case SlayerDungeonRequirement(:final dungeonId, :final count):
-          final dungeon = state.registries.combat.dungeons.byId(dungeonId);
-          parts.add('Complete ${dungeon.name} x$count');
-        case SlayerShopPurchaseRequirement(:final purchaseId, :final count):
-          parts.add('Shop purchase ${purchaseId.name} x$count');
-        case SlayerUnsupportedRequirement(:final type):
-          parts.add('$type (not yet supported)');
-      }
-    }
-    return 'Requires: ${parts.join(', ')}';
   }
 }
 

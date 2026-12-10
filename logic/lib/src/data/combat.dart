@@ -6,7 +6,7 @@ import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/melvor_id.dart';
-import 'package:logic/src/data/shop.dart' show ItemCost;
+import 'package:logic/src/data/shop.dart' show ItemCost, ShopRequirement;
 import 'package:logic/src/state.dart' show CombatType;
 import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
@@ -341,15 +341,29 @@ class CombatAction extends Action {
   }
 }
 
+/// Somewhere the player fights: a combat area, slayer area, dungeon or
+/// stronghold. Melvor: `CombatArea` and its subclasses.
+abstract interface class CombatZone {
+  MelvorId get id;
+  String get name;
+  String? get media;
+  List<MelvorId> get monsterIds;
+
+  /// What must be met before a fight here starts. Melvor:
+  /// `CombatManager.checkAreaEntryRequirements`.
+  List<ShopRequirement> get entryRequirements;
+}
+
 /// A combat area containing multiple monsters.
 @immutable
-class CombatArea {
+class CombatArea implements CombatZone {
   const CombatArea({
     required this.id,
     required this.name,
     required this.monsterIds,
     this.difficulty = const [],
     this.media,
+    this.entryRequirements = const [],
   });
 
   factory CombatArea.fromJson(
@@ -377,14 +391,24 @@ class CombatArea {
       monsterIds: monsterIds,
       difficulty: difficulty,
       media: json['media'] as String?,
+      entryRequirements: ShopRequirement.parseEntryRequirements(
+        json['entryRequirements'] as List<dynamic>?,
+        namespace: namespace,
+      ),
     );
   }
 
+  @override
   final MelvorId id;
+  @override
   final String name;
+  @override
   final List<MelvorId> monsterIds;
   final List<int> difficulty;
+  @override
   final String? media;
+  @override
+  final List<ShopRequirement> entryRequirements;
 }
 
 /// Registry for combat areas.
@@ -415,7 +439,7 @@ class DungeonPetDrop {
 
 /// A dungeon (similar structure to combat area).
 @immutable
-class Dungeon {
+class Dungeon implements CombatZone {
   const Dungeon({
     required this.id,
     required this.name,
@@ -425,6 +449,7 @@ class Dungeon {
     this.dropBones = true,
     this.media,
     this.pet,
+    this.entryRequirements = const [],
   });
 
   factory Dungeon.fromJson(
@@ -476,13 +501,29 @@ class Dungeon {
       dropBones: json['dropBones'] as bool? ?? true,
       media: json['media'] as String?,
       pet: pet,
+      // Melvor hides a dungeon behind its `unlockRequirement` and refuses
+      // to start it behind its `entryRequirements`; either way it can't be
+      // fought, so both gate entry here.
+      entryRequirements: {
+        for (final key in ['unlockRequirement', 'entryRequirements'])
+          ...ShopRequirement.parseEntryRequirements(
+            json[key] as List<dynamic>?,
+            namespace: namespace,
+          ),
+      }.toList(),
     );
   }
 
+  @override
   final MelvorId id;
+  @override
   final String name;
+  @override
   final List<MelvorId> monsterIds;
   final List<int> difficulty;
+
+  @override
+  final List<ShopRequirement> entryRequirements;
 
   /// Items rewarded on dungeon completion (e.g. chests, scrolls).
   final List<MelvorId> rewardItemIds;
@@ -490,6 +531,7 @@ class Dungeon {
   /// Whether monsters in this dungeon drop bones.
   final bool dropBones;
 
+  @override
   final String? media;
   final DungeonPetDrop? pet;
 }
@@ -586,13 +628,14 @@ class StrongholdTierInfo {
 /// A stronghold: a dungeon-like run of monsters fought at a chosen
 /// [StrongholdTier].
 @immutable
-class Stronghold {
+class Stronghold implements CombatZone {
   const Stronghold({
     required this.id,
     required this.name,
     required this.monsterIds,
     this.difficulty = const [],
     this.media,
+    this.entryRequirements = const [],
     this.tiers = const {StrongholdTier.standard: StrongholdTierInfo()},
     this.bossOnlyPassiveIds = const [],
     this.pet,
@@ -622,6 +665,10 @@ class Stronghold {
       monsterIds: monsterIds,
       difficulty: difficulty,
       media: json['media'] as String?,
+      entryRequirements: ShopRequirement.parseEntryRequirements(
+        json['entryRequirements'] as List<dynamic>?,
+        namespace: namespace,
+      ),
       tiers: {
         for (final MapEntry(:key, :value) in tiersJson.entries)
           StrongholdTier.fromJson(key): StrongholdTierInfo.fromJson(
@@ -642,11 +689,17 @@ class Stronghold {
     );
   }
 
+  @override
   final MelvorId id;
+  @override
   final String name;
+  @override
   final List<MelvorId> monsterIds;
   final List<int> difficulty;
+  @override
   final String? media;
+  @override
+  final List<ShopRequirement> entryRequirements;
 
   /// The tiers this stronghold can be fought at.
   final Map<StrongholdTier, StrongholdTierInfo> tiers;

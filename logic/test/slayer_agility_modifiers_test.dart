@@ -122,7 +122,7 @@ void main() {
         skillStates: highCombatSkills,
       );
       final itemReqs = state
-          .unmetSlayerAreaRequirements(area)
+          .unmetEntryRequirements(area)
           .whereType<SlayerItemRequirement>();
       expect(itemReqs, isNotEmpty);
     });
@@ -149,7 +149,7 @@ void main() {
 
       // Item requirements should all be satisfied (bypassed).
       final itemReqs = state
-          .unmetSlayerAreaRequirements(area)
+          .unmetEntryRequirements(area)
           .whereType<SlayerItemRequirement>();
       expect(
         itemReqs,
@@ -162,7 +162,7 @@ void main() {
       // Find an area with a slayer level requirement above 1.
       final area = testRegistries.slayer.areas.all.firstWhere(
         (a) => a.entryRequirements.any(
-          (r) => r is SlayerLevelRequirement && r.level > 1,
+          (r) => r is SkillLevelRequirement && r.level > 1,
         ),
       );
 
@@ -181,8 +181,8 @@ void main() {
 
       // Level requirements should still be unmet.
       final levelReqs = state
-          .unmetSlayerAreaRequirements(area)
-          .whereType<SlayerLevelRequirement>();
+          .unmetEntryRequirements(area)
+          .whereType<SkillLevelRequirement>();
       expect(
         levelReqs,
         isNotEmpty,
