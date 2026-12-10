@@ -465,5 +465,30 @@ void main() {
       }
       fail('no seed killed the crop');
     });
+
+    // Farming.growPlots: the crop's growth time counts as time waited for
+    // it, apart for crops that died.
+    test('harvests and dead crops count the time waited', () {
+      final crop = cropIn('Allotment');
+      final growth = GlobalState.empty(testRegistries).cropGrowthTicks(crop);
+      var sawHarvest = false;
+      var sawDeath = false;
+      for (var seed = 0; seed < 50 && !(sawHarvest && sawDeath); seed++) {
+        final (state, _) = ready(crop).harvestCrop(plotId(), Random(seed));
+        final stats = state.statistics;
+        final died = stats.generalStat(GeneralStat.cropsDied) == 1;
+        expect(
+          stats.generalStat(GeneralStat.ticksWaitingForCrops),
+          died ? 0 : growth,
+        );
+        expect(
+          stats.generalStat(GeneralStat.ticksWaitingForDeadCrops),
+          died ? growth : 0,
+        );
+        sawDeath |= died;
+        sawHarvest |= !died;
+      }
+      expect(sawHarvest && sawDeath, isTrue);
+    });
   });
 }

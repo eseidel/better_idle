@@ -5783,7 +5783,14 @@ class GlobalState {
     if (!succeeded && !cropsCannotDie) {
       return spendingPotionCharge(
         copyWith(
-          statistics: statistics.addingGeneral(GeneralStat.cropsDied, 1),
+          statistics: statistics.adding(
+            StatisticsTally()
+              ..addGeneral(GeneralStat.cropsDied, 1)
+              ..addGeneral(
+                GeneralStat.ticksWaitingForDeadCrops,
+                cropGrowthTicks(crop),
+              ),
+          ),
         )._plotAfterHarvest(plotId, plotState, modifiers, random),
         const Changes.empty(),
         successful: false,
@@ -5840,7 +5847,8 @@ class GlobalState {
     var newState = copyWith(
       inventory: newInventory,
       statistics: statistics.adding(
-        _harvestTally(category.id, product, quantity),
+        _harvestTally(category.id, product, quantity)
+          ..addGeneral(GeneralStat.ticksWaitingForCrops, cropGrowthTicks(crop)),
       ),
     );
 

@@ -101,12 +101,20 @@ void main() {
           ..addGeneral(GeneralStat.slayerCoinsEarned, 321)
           ..addGeneral(GeneralStat.agilityCoursesCompleted, 4)
           ..addGeneral(GeneralStat.mapRefinementsPurchased, 2)
-          ..addGeneral(GeneralStat.herbsHarvested, 7),
+          ..addGeneral(GeneralStat.herbsHarvested, 7)
+          ..addGeneral(GeneralStat.ticksWaitingForCrops, 36000),
       ),
     );
     expect(
       statLinesFor(state, Skill.farming),
       contains(const StatLine('Herbs harvested', '7')),
+    );
+    // Crop wait time shows as a duration: 36000 ticks is an hour.
+    expect(
+      statLinesFor(state, Skill.farming),
+      contains(
+        StatLine('Time waiting for crops', compactDurationFromTicks(36000)),
+      ),
     );
     expect(
       statLinesFor(state, Skill.slayer),
