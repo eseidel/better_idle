@@ -825,6 +825,56 @@ void main() {
         throwsA(isA<StunnedException>()),
       );
     });
+    // Melvor: Slayer.setTask -> CombatManager.selectMonster(monster,
+    // game.getMonsterArea(monster)) (slayer.js). Any fight with a monster
+    // whose area is a slayer area runs in that area.
+    test('startAction fights a slayer-area monster in its area', () {
+      final area = levelOnlyArea();
+      final monster = monsterInArea(area);
+      final state = GlobalState.test(
+        testRegistries,
+        skillStates: highCombatSkills,
+      ).startAction(monster, random: Random(42));
+
+      final context = (state.activeActivity! as CombatActivity).context;
+      expect(context, isA<SlayerAreaCombatContext>());
+      expect((context as SlayerAreaCombatContext).slayerAreaId, area.id);
+      expect(state.activeSlayerAreaId, area.id);
+    });
+
+    test('startAction fights other monsters outside any slayer area', () {
+      final state = GlobalState.test(
+        testRegistries,
+      ).startAction(testRegistries.combatAction('Cow'), random: Random(42));
+      expect(
+        (state.activeActivity! as CombatActivity).context,
+        isA<MonsterCombatContext>(),
+      );
+    });
+
+    test('a new slayer task fights its monster in its slayer area', () {
+      final area = levelOnlyArea();
+      final monster = monsterInArea(area);
+      final builder = StateUpdateBuilder(
+        GlobalState.test(testRegistries, skillStates: highCombatSkills),
+      );
+      // Roll tasks until one lands on this area's monster.
+      expect(monster.canSlayer, isTrue);
+      final category = testRegistries.slayer.taskCategories.all.firstWhere(
+        (c) => switch (c.monsterSelection) {
+          final CombatLevelSelection levels => levels.contains(
+            monster.combatLevel,
+          ),
+          _ => false,
+        },
+      );
+      for (var seed = 0; seed < 500; seed++) {
+        builder.autoRollSlayerTask(category: category, random: Random(seed));
+        if (builder.state.slayerTask?.monsterId == monster.id.localId) break;
+      }
+      expect(builder.state.slayerTask?.monsterId, monster.id.localId);
+      expect(builder.state.activeSlayerAreaId, area.id);
+    });
   });
 
   group('slayerAreaGearChangeError', () {
@@ -1173,6 +1223,58 @@ void main() {
         provider.getModifier('accuracyRating'),
         providerNoArea.getModifier('accuracyRating'),
       );
+    });
+  });
+
+  group('area requirements mid-fight', () {
+    // Melvor: Player.rollToHit returns false unless
+    // CombatManager.areaRequirementsMet (player.js, combatManager.js).
+    const desertHatId = MelvorId('melvorF:Desert_Hat');
+
+    /// A fight in Arid Plains (Slayer 50 and a worn Desert Hat), started
+    /// with the hat on and then, if [hatStaysOn] is false, with it gone.
+    GlobalState aridPlainsFight({required bool hatStaysOn}) {
+      final area = testRegistries.slayer.areas.byId(
+        const MelvorId('melvorF:Arid_Plains'),
+      )!;
+      final monster = testRegistries.allActions
+          .whereType<CombatAction>()
+          .firstWhere((a) => a.id.localId == area.monsterIds.first);
+      final withHat = Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {
+          EquipmentSlot.helmet: testRegistries.items.byId(desertHatId),
+        },
+      );
+      final state = GlobalState.test(
+        testRegistries,
+        skillStates: highCombatSkills,
+        equipment: withHat,
+      ).startSlayerAreaCombat(area: area, monster: monster, random: Random(1));
+      return hatStaysOn
+          ? state
+          : state.copyWith(equipment: const Equipment.empty());
+    }
+
+    test('fightAreaRequirementsMet follows the area requirements', () {
+      expect(aridPlainsFight(hatStaysOn: true).fightAreaRequirementsMet, true);
+      expect(
+        aridPlainsFight(hatStaysOn: false).fightAreaRequirementsMet,
+        false,
+      );
+      expect(GlobalState.test(testRegistries).fightAreaRequirementsMet, true);
+    });
+
+    test('every player attack misses while they are unmet', () {
+      int damageDealt(GlobalState state) {
+        final builder = StateUpdateBuilder(state);
+        consumeTicks(builder, 300, random: Random(1));
+        return builder.build().statistics.general[GeneralStat.damageDealt] ?? 0;
+      }
+
+      expect(damageDealt(aridPlainsFight(hatStaysOn: true)), greaterThan(0));
+      expect(damageDealt(aridPlainsFight(hatStaysOn: false)), 0);
     });
   });
 }
