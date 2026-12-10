@@ -258,6 +258,34 @@ void main() {
     }
   });
 
+  test('currencyGainBasedOnProduct scoped to a currency steps', () {
+    // Skill.addCurrencyFromPrimaryProductGain asks the modifier with the
+    // product's currency, so a GP-scoped entry pays on every log; the
+    // batch does not model it and must see it to step.
+    final action =
+        findAction(
+              testRegistries,
+              const BenchCase('woodcutting', 'Normal Tree'),
+            )
+            as WoodcuttingTree;
+    int batched(GlobalState state) => batchWoodcutting(
+      StateUpdateBuilder(state, batchCompletions: true),
+      action,
+      ticksFromDuration(const Duration(hours: 1)),
+      Random(1),
+    );
+    final state = save('Normal Tree', BenchSave.lateGame);
+    expect(batched(state), greaterThan(0));
+    final paid = state.copyWith(
+      equipment: ringWithModifier(
+        'currencyGainBasedOnProduct',
+        10,
+        scope: const ModifierScope(currencyId: MelvorId('melvorD:GP')),
+      ),
+    );
+    expect(batched(paid), 0);
+  });
+
   test('batches stop before a level up and step it', () {
     // A fresh save levels up within minutes: the level-ups still happen at
     // exactly the XP stepping would reach.
