@@ -260,7 +260,7 @@ void main() {
           items: items,
           itemCharges: itemCharges,
         ),
-        buyLimit: 1,
+        defaultBuyLimit: 1,
       );
     }
 
