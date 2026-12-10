@@ -1,0 +1,81 @@
+import 'package:logic/src/data/action_id.dart';
+import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:meta/meta.dart';
+
+/// How long making one batch of paper takes
+/// (`Cartography.BASE_PAPER_MAKING_INTERVAL`).
+const paperMakingDuration = Duration(seconds: 5);
+
+/// Turning logs into Paper, which dig site maps are made from
+/// (`PaperMakingRecipe`, `Cartography.paperMakingAction`).
+///
+/// An ordinary recipe: it spends its logs unless preserved and gives
+/// [baseQuantity] Paper, through the same completion as any artisan action.
+/// Cartography has no per-action mastery, so neither does this.
+@immutable
+class PaperRecipe extends SkillAction {
+  PaperRecipe({
+    required super.id,
+    required super.name,
+    required super.xp,
+    required super.unlockLevel,
+    required this.productId,
+    required this.baseQuantity,
+    required Map<MelvorId, int> inputs,
+  }) : super(
+         skill: Skill.cartography,
+         duration: paperMakingDuration,
+         recipe: Recipe(inputs: inputs, outputs: {productId: baseQuantity}),
+       );
+
+  /// Parses a `paperRecipes` entry, naming it after the logs it uses.
+  factory PaperRecipe.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+    required String Function(MelvorId itemId) itemName,
+  }) {
+    final inputs = <MelvorId, int>{
+      for (final cost
+          in (json['costs'] as Map<String, dynamic>)['items'] as List<dynamic>)
+        MelvorId.fromJsonWithNamespace(
+          (cost as Map<String, dynamic>)['id'] as String,
+          defaultNamespace: namespace,
+        ): cost['quantity'] as int,
+    };
+    final localId = MelvorId.fromJsonWithNamespace(
+      json['id'] as String,
+      defaultNamespace: namespace,
+    );
+    return PaperRecipe(
+      id: ActionId(Skill.cartography.id, localId),
+      name: inputs.keys.map(itemName).join(', '),
+      xp: json['baseExperience'] as int,
+      unlockLevel: json['level'] as int,
+      productId: MelvorId.fromJsonWithNamespace(
+        json['productId'] as String,
+        defaultNamespace: namespace,
+      ),
+      baseQuantity: json['baseQuantity'] as int,
+      inputs: inputs,
+    );
+  }
+
+  /// The item made: Paper.
+  final MelvorId productId;
+
+  /// How much one action makes before modifiers.
+  final int baseQuantity;
+}
+
+/// Cartography's data.
+// TODO(eseidel): Add world maps, points of interest and travel (#295).
+@immutable
+class CartographyRegistry {
+  const CartographyRegistry({required this.paperRecipes});
+
+  const CartographyRegistry.empty() : paperRecipes = const [];
+
+  /// Paper recipes in data order.
+  final List<PaperRecipe> paperRecipes;
+}

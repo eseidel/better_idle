@@ -185,6 +185,10 @@ class MelvorData {
       skillDataById['melvorAoD:Archaeology'],
       items: _items,
     );
+    _cartography = parseCartography(
+      skillDataById['melvorAoD:Cartography'],
+      items: _items,
+    );
 
     // Spells come before monsters, whose magic max hit is their spell's.
     _spells = parseSpells(dataFiles);
@@ -336,6 +340,7 @@ class MelvorData {
   late final AstrologyRegistry _astrology;
   late final AltMagicRegistry _altMagic;
   late final ArchaeologyRegistry _archaeology;
+  late final CartographyRegistry _cartography;
   late final CombatRegistry _combat;
   late final SpellRegistry _spells;
 
@@ -386,6 +391,7 @@ class MelvorData {
       astrology: _astrology,
       altMagic: _altMagic,
       archaeology: _archaeology,
+      cartography: _cartography,
       combat: _combat,
       spells: _spells,
       shop: _shop,
@@ -2009,6 +2015,27 @@ PetRegistry parsePets(List<Map<String, dynamic>> dataFiles) {
 }
 
 /// Parses Archaeology's dig sites, tools and museum rewards.
+/// Parses Cartography's paper recipes from every package that adds some.
+CartographyRegistry parseCartography(
+  List<SkillDataEntry>? entries, {
+  required ItemRegistry items,
+}) {
+  if (entries == null) return const CartographyRegistry.empty();
+  return CartographyRegistry(
+    paperRecipes: [
+      for (final entry in entries)
+        for (final json
+            in (entry.data['paperRecipes'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>())
+          PaperRecipe.fromJson(
+            json,
+            namespace: entry.namespace,
+            itemName: (id) => items.byId(id).name,
+          ),
+    ],
+  );
+}
+
 ArchaeologyRegistry parseArchaeology(
   List<SkillDataEntry>? entries, {
   required ItemRegistry items,

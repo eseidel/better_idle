@@ -21,6 +21,7 @@ export 'agility.dart';
 export 'alt_magic.dart';
 export 'archaeology.dart';
 export 'astrology.dart';
+export 'cartography.dart';
 export 'combat.dart';
 export 'cooking.dart';
 export 'crafting.dart';
