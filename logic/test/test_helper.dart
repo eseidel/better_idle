@@ -177,6 +177,25 @@ class FixedRandom implements Random {
 extension AgilityTestState on GlobalState {
   /// Puts [obstacle] in its slot without paying for it or checking its
   /// requirements, for tests about what a built obstacle does.
-  GlobalState withObstacleBuilt(AgilityObstacle obstacle) =>
-      copyWith(agility: agility.withObstacle(obstacle.category, obstacle.id));
+  ///
+  /// Only obstacles built without a gap from the first slot are active, so
+  /// any empty earlier slot gets the first obstacle that has no modifiers,
+  /// or failing that the first, of its category.
+  GlobalState withObstacleBuilt(AgilityObstacle obstacle) {
+    var course = agility;
+    for (var slot = 0; slot < obstacle.category; slot++) {
+      if (course.hasObstacle(slot)) continue;
+      final options = registries.agility.obstacles
+          .where((o) => o.category == slot)
+          .toList();
+      final filler = options.firstWhere(
+        (o) => o.modifiers.modifiers.isEmpty,
+        orElse: () => options.first,
+      );
+      course = course.withObstacle(slot, filler.id);
+    }
+    return copyWith(
+      agility: course.withObstacle(obstacle.category, obstacle.id),
+    );
+  }
 }
