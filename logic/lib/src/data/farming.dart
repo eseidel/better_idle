@@ -199,7 +199,9 @@ class FarmingCrop extends SkillAction {
       baseInterval: json['baseInterval'] as int,
       seedId: seedId,
       productId: productId,
-      baseQuantity: json['baseQuantity'] as int? ?? 1,
+      // FarmingRecipe in farming2.js defaults baseQuantity to 5; the data only
+      // carries the field for crops that override it.
+      baseQuantity: json['baseQuantity'] as int? ?? defaultBaseQuantity,
       media: json['media'] as String? ?? '',
       masteryXPDivider: masteryXPDividers[categoryId] ?? 1,
     );
@@ -212,6 +214,9 @@ class FarmingCrop extends SkillAction {
   final MelvorId seedId;
   final MelvorId productId;
   final int baseQuantity;
+
+  /// Harvest base quantity when the data does not state one (farming2.js).
+  static const int defaultBaseQuantity = 5;
   final String media;
 
   /// The category's `masteryXPDivider`, copied in at parse time.

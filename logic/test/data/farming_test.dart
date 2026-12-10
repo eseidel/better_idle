@@ -72,6 +72,32 @@ void main() {
     });
   });
 
+  group('Farming crop baseQuantity', () {
+    Map<String, dynamic> cropJson({int? baseQuantity}) => {
+      'id': 'Test_Crop',
+      'categoryID': 'melvorD:Allotment',
+      'level': 1,
+      'baseExperience': 8,
+      'baseInterval': 30000,
+      'productId': 'melvorD:Potato',
+      'seedCost': {'id': 'melvorD:Potato_Seed', 'quantity': 3},
+      'baseQuantity': ?baseQuantity,
+    };
+
+    test('defaults to 5 as FarmingRecipe does in farming2.js', () {
+      final crop = FarmingCrop.fromJson(cropJson(), namespace: 'melvorD');
+      expect(crop.baseQuantity, 5);
+    });
+
+    test('uses the data value when present', () {
+      final crop = FarmingCrop.fromJson(
+        cropJson(baseQuantity: 2),
+        namespace: 'melvorD',
+      );
+      expect(crop.baseQuantity, 2);
+    });
+  });
+
   group('Farming XP', () {
     // Per the spec:
     // - Planting allotment/herb seeds grants base XP

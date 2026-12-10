@@ -3384,7 +3384,8 @@ class GlobalState {
     // Award XP on harvest
     // - Allotments/Herbs: XP = baseXP * quantity (scaleXPWithQuantity=true)
     // - Trees: XP = baseXP (scaleXPWithQuantity=false)
-    // Note: giveXPOnPlant controls additional XP when planting, not harvest XP
+    // giveXPOnPlant grants the same XP again at plant time. Melvor's
+    // harvestPlot awards baseExperience unconditionally, so this is correct.
     var newState = copyWith(inventory: newInventory);
 
     final xpAmount = category.scaleXPWithQuantity
