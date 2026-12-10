@@ -138,6 +138,16 @@ void main() {
       expect(RateKey(bought, tree), RateKey(again, tree));
       expect(RateKey(bought, tree), isNot(RateKey(fresh, tree)));
     });
+
+    test('a purchase for another skill keeps the key (#788)', () {
+      final shrimp = testRegistries.fishingAction('Raw Shrimp');
+      final axe = fresh.copyWith(
+        shop: ShopState(
+          purchaseCounts: {const MelvorId('melvorD:Iron_Axe'): 1},
+        ),
+      );
+      expect(RateKey(axe, shrimp), RateKey(fresh, shrimp));
+    });
   });
 
   group('advanceUntil', () {

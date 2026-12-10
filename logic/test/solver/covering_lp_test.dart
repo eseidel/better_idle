@@ -41,6 +41,35 @@ void main() {
       expect(s.objective, closeTo(20, 1e-9));
     });
 
+    test('terminates on a degenerate program (#788)', () {
+      // Many tied columns and zero demands: degenerate vertices, where the
+      // most-improving rule can cycle without a fallback. Spreading 10/13
+      // over every column is feasible, so the optimum is at most 40 * 10/13.
+      const n = 40;
+      double cover(int i, int j) => (i + j) % 3 == 0 ? 1 : 0;
+      double balance(int i, int j) => switch ((i + j) % 4) {
+        0 => 1,
+        1 => -1,
+        _ => 0,
+      };
+      final rows = [
+        for (var i = 0; i < 6; i++) [for (var j = 0; j < n; j++) cover(i, j)],
+        for (var i = 0; i < 6; i++) [for (var j = 0; j < n; j++) balance(i, j)],
+      ];
+      final s = _solve(List.filled(n, 1), rows, [
+        for (var i = 0; i < 6; i++) 10,
+        for (var i = 0; i < 6; i++) 0,
+      ]);
+      expect(s.objective, lessThanOrEqualTo(n * 10 / 13 + 1e-6));
+      for (var i = 0; i < rows.length; i++) {
+        var total = 0.0;
+        for (var j = 0; j < n; j++) {
+          total += rows[i][j] * s.allocation[j];
+        }
+        expect(total, greaterThanOrEqualTo((i < 6 ? 10 : 0) - 1e-6));
+      }
+    });
+
     test('a shared column beats separate ones', () {
       // Chopping (x1) gives logs and WC XP; burning (x0) eats a log for FM
       // XP. Woodcutting 10 XP and Firemaking 10 XP from no logs.
