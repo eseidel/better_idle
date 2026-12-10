@@ -257,6 +257,7 @@ class ModifierTable {
           if (registries.astrology.byId(id) case final constellation?)
             ...constellationState.activeConditionalModifiers(constellation),
         for (final node in nodes) ...node.conditionalModifiers,
+        ...?townshipSeason?.conditionalModifiers,
       ],
       enemyModifiers: [
         for (final petId in unlockedPets)
@@ -265,10 +266,12 @@ class ModifierTable {
             in astrology.constellationStates.entries)
           if (registries.astrology.byId(id) case final constellation?)
             ...constellationState.activeModifiers(constellation, enemy: true),
+        ...?townshipSeason?.enemyModifiers.modifiers,
       ],
       applicators: [
         for (final petId in unlockedPets)
           ...registries.pets.byId(petId).combatEffects,
+        ...?townshipSeason?.combatEffects,
       ],
       gearSlots: gearSlots,
     );
