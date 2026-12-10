@@ -1,6 +1,7 @@
 import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/special_attacks.dart';
+import 'package:logic/src/consume_ticks.dart' show HpRegenParams;
 import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
@@ -569,6 +570,15 @@ class CombatProgressState {
 class MonsterRegenState {
   const MonsterRegenState({required this.ticksRemaining, this.buffered = 0});
 
+  /// A timer just started for a monster read through [modifier]: one
+  /// regeneration interval (Character.hpRegenInterval) away.
+  MonsterRegenState.start(num Function(String name) modifier)
+    : this(ticksRemaining: intervalTicks(modifier));
+
+  /// Ticks between a monster's regenerations.
+  static Tick intervalTicks(num Function(String name) modifier) =>
+      HpRegenParams.intervalTicks(modifier('flatRegenerationInterval'));
+
   static MonsterRegenState? maybeFromJson(dynamic json) {
     if (json is! Map<String, dynamic>) return null;
     return MonsterRegenState(
@@ -582,6 +592,52 @@ class MonsterRegenState {
 
   /// Hit points added to the next regeneration.
   final int buffered;
+
+  /// This timer [ticks] later, with no regeneration due.
+  MonsterRegenState elapse(Tick ticks) => MonsterRegenState(
+    ticksRemaining: ticksRemaining - ticks,
+    buffered: buffered,
+  );
+
+  /// This state after an attack hit the monster for [damage], buffering
+  /// `regenPerDamageTaken` percent of it (Character.attack).
+  MonsterRegenState afterHit(int damage, num regenPerDamageTaken) =>
+      MonsterRegenState(
+        ticksRemaining: ticksRemaining,
+        buffered: buffered + (damage * regenPerDamageTaken / 100).floor(),
+      );
+
+  /// Advances the timer [ticks] for a monster at [hp] of [maxHp], read
+  /// through [modifier]. When it runs out on a living monster, the monster
+  /// regenerates ([HpRegenParams.monsterHeal], spending [buffered]) and the
+  /// timer starts over (Enemy.regen).
+  ({int hp, MonsterRegenState regen}) advance(
+    Tick ticks,
+    num Function(String name) modifier, {
+    required int hp,
+    required int maxHp,
+  }) {
+    final left = ticksRemaining - ticks;
+    if (left > 0 || hp <= 0) {
+      return (
+        hp: hp,
+        regen: MonsterRegenState(ticksRemaining: left, buffered: buffered),
+      );
+    }
+    final heal = HpRegenParams.monsterHeal(
+      modifier,
+      hp: hp,
+      maxHp: maxHp,
+      buffered: buffered,
+    );
+    return (
+      hp: hp + (heal ?? 0),
+      regen: MonsterRegenState(
+        ticksRemaining: intervalTicks(modifier),
+        buffered: heal == null ? buffered : 0,
+      ),
+    );
+  }
 
   @override
   bool operator ==(Object other) =>

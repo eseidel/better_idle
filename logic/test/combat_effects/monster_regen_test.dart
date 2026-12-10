@@ -119,6 +119,40 @@ void main() {
     });
   });
 
+  group('MonsterRegenState', () {
+    num none(String name) => 0;
+    num scratch(String name) => name == 'hitpointRegeneration' ? 2.5 : 0;
+
+    test('afterHit buffers regenPerDamageTaken percent of the damage', () {
+      const regen = MonsterRegenState(ticksRemaining: 5);
+      // Character.attack: floor(damage * regenPerDamageTaken / 100).
+      expect(
+        regen.afterHit(33, 50),
+        const MonsterRegenState(ticksRemaining: 5, buffered: 16),
+      );
+      expect(regen.afterHit(33, 0), regen);
+    });
+
+    test('advance counts down, then heals and starts over', () {
+      const regen = MonsterRegenState(ticksRemaining: 5, buffered: 3);
+      final waiting = regen.advance(4, scratch, hp: 100, maxHp: 1000);
+      expect(waiting.hp, 100);
+      expect(
+        waiting.regen,
+        const MonsterRegenState(ticksRemaining: 1, buffered: 3),
+      );
+      // 3 buffered + 2.5% of 1000.
+      final healed = regen.advance(5, scratch, hp: 100, maxHp: 1000);
+      expect(healed.hp, 128);
+      expect(healed.regen, const MonsterRegenState(ticksRemaining: 100));
+    });
+
+    test('a dead monster does not regenerate', () {
+      const regen = MonsterRegenState(ticksRemaining: 1, buffered: 3);
+      expect(regen.advance(1, none, hp: 0, maxHp: 1000).hp, 0);
+    });
+  });
+
   test('a regen interval is 10s plus flatRegenerationInterval, at least '
       '2.5s', () {
     expect(HpRegenParams.intervalTicks(0), 100);

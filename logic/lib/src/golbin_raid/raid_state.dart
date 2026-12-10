@@ -4,6 +4,7 @@
 library;
 
 import 'package:collection/collection.dart';
+import 'package:logic/src/activity/active_activity.dart' show MonsterRegenState;
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/data/actions.dart';
@@ -584,6 +585,7 @@ sealed class RaidPhase {
           playerTicks: json['playerTicks'] as int,
           golbinTicks: json['golbinTicks'] as int,
           attacks: CombatAttacksState.maybeFromJson(json['attacks']),
+          regen: MonsterRegenState.maybeFromJson(json['regen']),
         );
     }
     throw ArgumentError('Unknown raid phase: ${json['type']}');
@@ -669,6 +671,7 @@ class RaidFighting extends RaidPhase {
     required this.playerTicks,
     required this.golbinTicks,
     this.attacks = CombatAttacksState.none,
+    this.regen,
   });
 
   final Golbin golbin;
@@ -680,17 +683,23 @@ class RaidFighting extends RaidPhase {
   /// none.
   final CombatAttacksState attacks;
 
+  /// The golbin's hit point regeneration (a raid golbin is an Enemy, so it
+  /// regenerates like any monster).
+  final MonsterRegenState? regen;
+
   RaidFighting copyWith({
     int? golbinHp,
     int? playerTicks,
     int? golbinTicks,
     CombatAttacksState? attacks,
+    MonsterRegenState? regen,
   }) => RaidFighting(
     golbin: golbin,
     golbinHp: golbinHp ?? this.golbinHp,
     playerTicks: playerTicks ?? this.playerTicks,
     golbinTicks: golbinTicks ?? this.golbinTicks,
     attacks: attacks ?? this.attacks,
+    regen: regen ?? this.regen,
   );
 
   @override
@@ -701,6 +710,7 @@ class RaidFighting extends RaidPhase {
     'playerTicks': playerTicks,
     'golbinTicks': golbinTicks,
     'attacks': ?attacks.toJson(),
+    'regen': ?regen?.toJson(),
   };
 }
 
