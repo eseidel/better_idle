@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -145,21 +146,6 @@ class ItemCurrencyCosts {
       ]),
     );
   }
-}
-
-/// Parses Melvor's `[{id, quantity}]` item list.
-Map<MelvorId, int> parseItemQuantities(
-  List<dynamic>? json, {
-  required String namespace,
-}) {
-  if (json == null) return const {};
-  return {
-    for (final entry in json.cast<Map<String, dynamic>>())
-      MelvorId.fromJsonWithNamespace(
-        entry['id'] as String,
-        defaultNamespace: namespace,
-      ): entry['quantity'] as int,
-  };
 }
 
 /// An Archaeology dig site: the action of excavating it.

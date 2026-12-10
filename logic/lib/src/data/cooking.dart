@@ -1,5 +1,6 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
@@ -104,16 +105,10 @@ class CookingAction extends SkillAction {
     final baseQuantity = json['baseQuantity'] as int? ?? 1;
 
     // Parse item costs as inputs.
-    final itemCosts = json['itemCosts'] as List<dynamic>? ?? [];
-    final inputs = <MelvorId, int>{};
-    for (final cost in itemCosts) {
-      final costMap = cost as Map<String, dynamic>;
-      final itemId = MelvorId.fromJsonWithNamespace(
-        costMap['id'] as String,
-        defaultNamespace: namespace,
-      );
-      inputs[itemId] = costMap['quantity'] as int;
-    }
+    final inputs = parseItemQuantities(
+      json['itemCosts'] as List<dynamic>?,
+      namespace: namespace,
+    );
 
     // Parse category and subcategory.
     final categoryId = json['categoryID'] != null

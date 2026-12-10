@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
@@ -37,17 +38,10 @@ class AgilityObstacle extends SkillAction {
     required Map<Realm, AgilityCourse> courses,
   }) {
     // Parse item costs as inputs
-    final itemCosts = json['itemCosts'] as List<dynamic>? ?? [];
-    final inputs = <MelvorId, int>{};
-    for (final cost in itemCosts) {
-      final costMap = cost as Map<String, dynamic>;
-      final itemId = MelvorId.fromJsonWithNamespace(
-        costMap['id'] as String,
-        defaultNamespace: namespace,
-      );
-      final quantity = costMap['quantity'] as int;
-      inputs[itemId] = quantity;
-    }
+    final inputs = parseItemQuantities(
+      json['itemCosts'] as List<dynamic>?,
+      namespace: namespace,
+    );
 
     // Parse currency costs (mainly GP) - stored separately, not as inputs
     final currencyCosts = CurrencyCosts.fromJson(
@@ -248,17 +242,10 @@ class AgilityPillar {
     required String namespace,
   }) {
     // Parse item costs
-    final itemCostsJson = json['itemCosts'] as List<dynamic>? ?? [];
-    final itemCosts = <MelvorId, int>{};
-    for (final cost in itemCostsJson) {
-      final costMap = cost as Map<String, dynamic>;
-      final itemId = MelvorId.fromJsonWithNamespace(
-        costMap['id'] as String,
-        defaultNamespace: namespace,
-      );
-      final quantity = costMap['quantity'] as int;
-      itemCosts[itemId] = quantity;
-    }
+    final itemCosts = parseItemQuantities(
+      json['itemCosts'] as List<dynamic>?,
+      namespace: namespace,
+    );
 
     // Parse currency costs
     final currencyCosts = CurrencyCosts.fromJson(

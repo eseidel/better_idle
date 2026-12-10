@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
 import 'package:logic/src/data/damage_type.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -97,15 +98,8 @@ class Spellbook extends Equatable {
 typedef RuneCost = Map<MelvorId, int>;
 
 /// Parses a `runesRequired`-shaped list of `{id, quantity}` entries.
-RuneCost runeCostFromJson(List<dynamic> json, {required String namespace}) {
-  return {
-    for (final rune in json.cast<Map<String, dynamic>>())
-      MelvorId.fromJsonWithNamespace(
-        rune['id'] as String,
-        defaultNamespace: namespace,
-      ): rune['quantity'] as int,
-  };
-}
+RuneCost runeCostFromJson(List<dynamic> json, {required String namespace}) =>
+    parseItemQuantities(json, namespace: namespace);
 
 /// Anything cast with runes: combat spells and Alt. Magic spells.
 ///
