@@ -20,6 +20,7 @@ class _Even implements Random {
 }
 
 const _blinding = MelvorId('melvorF:BlindingI');
+const _confusion = MelvorId('melvorF:Confusion');
 
 MelvorId _rune(String name) => MelvorId('melvorD:${name}_Rune');
 
@@ -31,7 +32,7 @@ void main() {
 
   /// A mage fighting a Moss Giant with Blinding I selected, holding
   /// [body] Body runes and plenty of the rest.
-  StateUpdateBuilder fight({int body = 100}) {
+  StateUpdateBuilder fight({int body = 100, MelvorId curse = _blinding}) {
     final state = GlobalState.test(
       testRegistries,
       attackStyle: AttackStyle.standard,
@@ -42,8 +43,9 @@ void main() {
         ItemStack(testItems.byId(_rune('Air')), count: 100),
         ItemStack(testItems.byId(_rune('Mind')), count: 100),
         if (body > 0) ItemStack(testItems.byId(_rune('Body')), count: body),
+        ItemStack(testItems.byId(_rune('Chaos')), count: 100),
       ]),
-    ).toggleCurse(testRegistries.spells.curse(_blinding)!);
+    ).toggleCurse(testRegistries.spells.curse(curse)!);
     final monster = testRegistries.combatAction('Moss Giant');
     final builder = StateUpdateBuilder(
       state.startAction(monster, random: Random(0)),
@@ -88,5 +90,28 @@ void main() {
     // Only Wind Strike was paid for.
     expect(count(builder, 'Mind'), 99);
     expect(count(builder, 'Air'), 98);
+  });
+
+  // Character.attack (character.js): a landed attack costs its attacker
+  // min(10000, floor(hp * currentHPDamageTakenOnAttack / 100)) hit points,
+  // reduced by its resistance. Confusion gives the cursed monster 2%.
+  test('Confusion costs the cursed monster 2% of its hit points per hit', () {
+    final builder = fight(curse: _confusion);
+    attack(builder);
+    final combat = builder.state.combatState!;
+    expect(combat.effects.monster[_confusion], isNotNull);
+    expect(
+      combat.monsterAttackTicksRemaining,
+      lessThan(combat.playerAttackTicksRemaining),
+    );
+    final hpBefore = combat.monsterHp;
+    final playerHpBefore = builder.state.playerHp;
+    consumeTicks(builder, combat.monsterAttackTicksRemaining, random: _Even());
+    // The monster's hit landed on the player.
+    expect(builder.state.playerHp, lessThan(playerHpBefore));
+    expect(
+      builder.state.combatState!.monsterHp,
+      hpBefore - hpBefore * 2 ~/ 100,
+    );
   });
 }
