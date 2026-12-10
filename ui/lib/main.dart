@@ -70,10 +70,7 @@ class MyPersistor extends Persistor<GlobalState> {
     // Update slot metadata with last played time
     final meta = await SaveSlotService.loadMeta();
     final newSlots = Map<int, SlotInfo>.from(meta.slots);
-    newSlots[activeSlot] = SlotInfo(
-      isEmpty: false,
-      lastPlayed: DateTime.timestamp(),
-    );
+    newSlots[activeSlot] = SlotInfo.forState(newState);
     await SaveSlotService.saveMeta(meta.copyWith(slots: newSlots));
   }
 
@@ -556,6 +553,34 @@ class _GameAppState extends State<_GameApp> {
     });
   }
 
+  /// Erases [slot], makes it active, and starts a new [mode] game there.
+  Future<void> startNewGame(int slot, GameMode mode) async {
+    _store?.persistAndPausePersistor();
+    _gameLoop?.dispose();
+    setState(() {
+      _isInitialized = false;
+    });
+
+    await SaveSlotService.deleteSlot(slot);
+    final meta = await SaveSlotService.loadMeta();
+    await SaveSlotService.saveMeta(meta.copyWith(activeSlot: slot));
+
+    _activeSlot = slot;
+    _persistor = MyPersistor(widget.registries, activeSlot: slot);
+    final newState = GlobalState.empty(widget.registries, gameMode: mode);
+    // Write it now so the slot shows as used with its mode right away.
+    await _persistor!.persistDifference(
+      lastPersistedState: null,
+      newState: newState,
+    );
+
+    setState(() {
+      _store = createGameStore(initialState: newState, persistor: _persistor);
+      _gameLoop = GameLoop(_store!);
+      _isInitialized = true;
+    });
+  }
+
   /// Delete a save slot and reset it to empty state.
   Future<void> deleteSlot(int slot) async {
     await SaveSlotService.deleteSlot(slot);
@@ -595,6 +620,7 @@ class _GameAppState extends State<_GameApp> {
       activeSlot: _activeSlot,
       switchSlot: switchSlot,
       deleteSlot: deleteSlot,
+      startNewGame: startNewGame,
       child: StoreProvider<GlobalState>(
         store: _store!,
         child: _AppLifecycleManager(

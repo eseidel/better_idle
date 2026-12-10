@@ -4,6 +4,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/compact_food_selector.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
@@ -65,6 +66,7 @@ class _ThievingPageState extends State<ThievingPage> {
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
+          PermadeathBanner(mode: state.gameMode),
           SkillProgress(xp: skillState.xp),
           const MasteryPoolProgress(skill: skill),
           Padding(

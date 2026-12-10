@@ -3,9 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/page_image.dart';
 import 'package:ui/src/widgets/router.dart';
 import 'package:ui/src/widgets/skill_image.dart';
+import 'package:ui/src/widgets/skill_unlock.dart';
 import 'package:ui/src/widgets/skills.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -181,6 +183,20 @@ class SkillTile extends StatelessWidget {
       _ => Text(skill.name),
     };
 
+    if (!state.isSkillUnlocked(skill)) {
+      return ListTile(
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        leading: Opacity(
+          opacity: 0.4,
+          child: SkillImage(skill: skill, size: 24),
+        ),
+        title: Text(skill.name, style: lockedSkillStyle),
+        trailing: const Icon(Icons.lock, size: 16),
+        onTap: () => showSkillUnlockDialog(context, skill),
+      );
+    }
+
     return ListTile(
       dense: true,
       visualDensity: VisualDensity.compact,
@@ -217,9 +233,15 @@ class NavigationContent extends StatelessWidget {
             width: double.infinity,
             padding: EdgeInsets.fromLTRB(16, isDrawer ? 48 : 16, 16, 16),
             color: Style.drawerHeaderColor,
-            child: const Text(
-              'Better Idle',
-              style: TextStyle(color: Style.textColorPrimary, fontSize: 24),
+            child: Row(
+              children: [
+                const Text(
+                  'Better Idle',
+                  style: TextStyle(color: Style.textColorPrimary, fontSize: 24),
+                ),
+                const Spacer(),
+                GameModeBadge(mode: state.gameMode),
+              ],
             ),
           ),
           _NavTile(

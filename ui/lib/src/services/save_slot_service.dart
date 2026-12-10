@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logic/logic.dart';
 import 'package:ui/src/services/game_persist.dart';
 import 'package:ui/src/services/logger.dart';
 
@@ -43,22 +44,47 @@ class SaveSlotMeta {
 
 /// Information about a single save slot.
 class SlotInfo {
-  SlotInfo({required this.isEmpty, this.lastPlayed});
+  SlotInfo({
+    required this.isEmpty,
+    this.lastPlayed,
+    this.gameModeId,
+    this.isGameOver = false,
+  });
+
+  /// Describes a slot holding [state].
+  factory SlotInfo.forState(GlobalState state) => SlotInfo(
+    isEmpty: false,
+    lastPlayed: DateTime.timestamp(),
+    gameModeId: state.gameMode.id,
+    isGameOver: state.isGameOver,
+  );
 
   factory SlotInfo.fromJson(Map<String, dynamic> json) {
     final lastPlayedStr = json['lastPlayed'] as String?;
+    final gameModeStr = json['gameMode'] as String?;
     return SlotInfo(
       isEmpty: json['isEmpty'] as bool? ?? true,
       lastPlayed: lastPlayedStr != null ? DateTime.parse(lastPlayedStr) : null,
+      gameModeId: gameModeStr != null ? MelvorId.fromJson(gameModeStr) : null,
+      isGameOver: json['isGameOver'] as bool? ?? false,
     );
   }
 
   final bool isEmpty;
   final DateTime? lastPlayed;
 
+  /// The slot's game mode, or null for saves last written before modes
+  /// existed (which are Standard).
+  final MelvorId? gameModeId;
+
+  /// Whether the slot's permadeath character has died.
+  final bool isGameOver;
+
   Map<String, dynamic> toJson() => {
     'isEmpty': isEmpty,
     if (lastPlayed != null) 'lastPlayed': lastPlayed!.toIso8601String(),
+    if (gameModeId != null) 'gameMode': gameModeId!.toJson(),
+    if (isGameOver) 'isGameOver': true,
   };
 }
 
@@ -142,6 +168,7 @@ class SaveSlotManager extends InheritedWidget {
     required this.activeSlot,
     required this.switchSlot,
     required this.deleteSlot,
+    required this.startNewGame,
     required super.child,
     super.key,
   });
@@ -149,6 +176,10 @@ class SaveSlotManager extends InheritedWidget {
   final int activeSlot;
   final Future<void> Function(int slot) switchSlot;
   final Future<void> Function(int slot) deleteSlot;
+
+  /// Erases a slot (if it held a save), makes it active, and starts a new
+  /// game there playing the given mode.
+  final Future<void> Function(int slot, GameMode mode) startNewGame;
 
   static SaveSlotManager? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<SaveSlotManager>();

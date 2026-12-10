@@ -15,6 +15,7 @@ import 'package:ui/src/screens/farming.dart';
 import 'package:ui/src/screens/firemaking.dart';
 import 'package:ui/src/screens/fishing.dart';
 import 'package:ui/src/screens/fletching.dart';
+import 'package:ui/src/screens/gravestone.dart';
 import 'package:ui/src/screens/herblore.dart';
 import 'package:ui/src/screens/mining.dart';
 import 'package:ui/src/screens/runecrafting.dart';
@@ -26,8 +27,11 @@ import 'package:ui/src/screens/summoning.dart';
 import 'package:ui/src/screens/thieving.dart';
 import 'package:ui/src/screens/township.dart';
 import 'package:ui/src/screens/woodcutting.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/navigation_drawer.dart';
+import 'package:ui/src/widgets/skill_unlock.dart';
+import 'package:ui/src/widgets/skills.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -42,7 +46,9 @@ final GoRouter router = GoRouter(
     GoRoute(path: '/', redirect: (context, state) => '/bank'),
     ShellRoute(
       builder: (context, state, child) {
-        return _ResponsiveShell(child: child);
+        return _ResponsiveShell(
+          child: _GameModeGate(path: state.uri.path, child: child),
+        );
       },
       routes: [
         _route('bank', const BankPage()),
@@ -88,6 +94,34 @@ final GoRouter router = GoRouter(
     ),
   ],
 );
+
+/// Pages that stay reachable once a permadeath character has died.
+const _pagesAfterDeath = {'/save_slots', '/statistics', '/completion_log'};
+
+/// Swaps the page at [path] for what the game mode allows: the gravestone
+/// once a permadeath character has died, or the unlock offer for a locked
+/// skill. Gating here covers every way of reaching a page.
+class _GameModeGate extends StatelessWidget {
+  const _GameModeGate({required this.path, required this.child});
+
+  final String path;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    if (state.isGameOver && !_pagesAfterDeath.contains(path)) {
+      return const GravestonePage();
+    }
+    // Combat skills share the combat page, which is never locked.
+    for (final skill in Skill.values.where((s) => !s.isCombatSkill)) {
+      if ('/${skill.routeName}' == path && !state.isSkillUnlocked(skill)) {
+        return LockedSkillPage(skill: skill);
+      }
+    }
+    return child;
+  }
+}
 
 /// Shell widget that shows a persistent sidebar on wide screens.
 ///

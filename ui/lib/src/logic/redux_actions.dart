@@ -47,8 +47,9 @@ class UpdateActivityProgressAction extends ReduxAction<GlobalState> {
       // No timeAway - show toast normally
       toastService.showToast(changes);
 
-      // Show death dialog if player died during this tick
-      if (changes.deathCount > 0) {
+      // Show death dialog if player died during this tick. A permadeath
+      // shows the gravestone page instead.
+      if (changes.deathCount > 0 && !newState.isGameOver) {
         toastService.showDeath(changes.lostOnDeath);
       }
 
@@ -279,6 +280,15 @@ class UpgradeAllPotionsAction extends ReduxAction<GlobalState> {
 }
 
 /// Purchases a shop item (skill upgrade or other purchase).
+/// Buys a locked skill in a mode that sells skill unlocks.
+class UnlockSkillAction extends ReduxAction<GlobalState> {
+  UnlockSkillAction(this.skill);
+  final Skill skill;
+
+  @override
+  GlobalState reduce() => state.unlockSkill(skill);
+}
+
 class PurchaseShopItemAction extends ReduxAction<GlobalState> {
   PurchaseShopItemAction({required this.purchaseId, this.count = 1});
   final MelvorId purchaseId;

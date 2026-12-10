@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
+import 'package:ui/src/screens/gravestone.dart';
 import 'package:ui/src/services/save_slot_service.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 
 /// Screen for managing save slots.
@@ -31,47 +34,37 @@ class _SaveSlotsPageState extends State<SaveSlotsPage> {
     }
   }
 
-  Future<void> _selectSlot(int slot) async {
+  Future<void> _selectSlot(int slot, {required bool isEmpty}) async {
     final manager = SaveSlotManager.of(context);
-    if (slot == manager.activeSlot) return;
-
-    await manager.switchSlot(slot);
+    if (isEmpty) {
+      final mode = await showNewGameSheet(
+        context,
+        context.state.registries.gameModes,
+      );
+      if (mode == null || !mounted) return;
+      await manager.startNewGame(slot, mode);
+    } else {
+      if (slot == manager.activeSlot) return;
+      await manager.switchSlot(slot);
+    }
     await _loadMeta();
   }
 
   Future<void> _deleteSlot(int slot) async {
     final manager = SaveSlotManager.of(context);
-    final isActive = slot == manager.activeSlot;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete Slot ${slot + 1}?'),
-        content: Text(
-          isActive
-              ? 'This will erase all progress in the current slot and start '
-                    'fresh. This cannot be undone.'
-              : 'This will erase all progress in this slot. '
-                    'This cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-
-    if ((confirmed ?? false) && mounted) {
+    final confirmed = await confirmDeleteSave(context, slot: slot);
+    if (confirmed && mounted) {
       await manager.deleteSlot(slot);
       await _loadMeta();
     }
+  }
+
+  /// The mode a slot plays, as far as its metadata says.
+  GameMode? _modeOf(SlotInfo? info) {
+    final id = info?.gameModeId;
+    if (id == null) return null;
+    final modes = context.state.registries.gameModes;
+    return modes.all.where((m) => m.id == id).firstOrNull;
   }
 
   @override
@@ -98,10 +91,12 @@ class _SaveSlotsPageState extends State<SaveSlotsPage> {
           slotIndex: index,
           isEmpty: isEmpty,
           isActive: isActive,
+          gameMode: _modeOf(slotInfo),
+          isGameOver: slotInfo?.isGameOver ?? false,
           lastPlayedFormatted: slotInfo?.lastPlayed != null
               ? timeAgo(slotInfo!.lastPlayed!)
               : '',
-          onTap: () => _selectSlot(index),
+          onTap: () => _selectSlot(index, isEmpty: isEmpty),
           onDelete: isEmpty ? null : () => _deleteSlot(index),
         );
       },
@@ -116,12 +111,16 @@ class _SaveSlotCard extends StatelessWidget {
     required this.isActive,
     required this.lastPlayedFormatted,
     required this.onTap,
+    this.gameMode,
+    this.isGameOver = false,
     this.onDelete,
   });
 
   final int slotIndex;
   final bool isEmpty;
   final bool isActive;
+  final GameMode? gameMode;
+  final bool isGameOver;
   final String lastPlayedFormatted;
   final VoidCallback onTap;
   final VoidCallback? onDelete;
@@ -174,6 +173,19 @@ class _SaveSlotCard extends StatelessWidget {
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: colorScheme.onPrimary,
                               ),
+                            ),
+                          ),
+                        ],
+                        if (gameMode != null) ...[
+                          const SizedBox(width: 8),
+                          GameModeBadge(mode: gameMode!),
+                        ],
+                        if (isGameOver) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            'Fallen',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colorScheme.error,
                             ),
                           ),
                         ],
