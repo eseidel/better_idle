@@ -16,45 +16,6 @@ typedef BuiltBuilding = ({
   double efficiency,
 });
 
-/// The four seasons in Township, rotating every 3 days.
-enum Season {
-  spring,
-  summer,
-  fall,
-  winter;
-
-  factory Season.fromJson(String value) {
-    return Season.values.firstWhere((e) => e.name == value);
-  }
-
-  String toJson() => name;
-
-  /// Returns the next season in the cycle.
-  Season get next {
-    return Season.values[(index + 1) % Season.values.length];
-  }
-
-  /// Season modifiers for happiness (percentage points).
-  double get happinessModifier {
-    return switch (this) {
-      Season.spring => 50,
-      Season.summer => 0,
-      Season.fall => 0,
-      Season.winter => -50,
-    };
-  }
-
-  /// Season modifiers for education (percentage points).
-  double get educationModifier {
-    return switch (this) {
-      Season.spring => 50,
-      Season.summer => 0,
-      Season.fall => 0,
-      Season.winter => 0,
-    };
-  }
-}
-
 /// Resources that can be used for healing township health.
 enum HealingResource {
   herbs(id: MelvorId('melvorF:Herbs')),
@@ -68,9 +29,6 @@ enum HealingResource {
 
 /// Ticks per hour (3600 seconds * 10 ticks/second).
 const int ticksPerHour = 36000;
-
-/// Ticks per season cycle (3 days).
-const int ticksPerSeasonCycle = ticksPerHour * 24 * 3;
 
 /// Ticks between casual task assignments (5 hours).
 const int ticksPerCasualTask = ticksPerHour * 5;
@@ -225,8 +183,9 @@ class TownshipState {
     this.resources = const {},
     this.worshipId,
     this.health = 100.0,
-    this.season = Season.spring,
-    this.seasonTicksRemaining = ticksPerSeasonCycle,
+    this.seasonId,
+    this.previousSeasonId,
+    this.seasonUpdatesRemaining = defaultSeasonLength,
     this.ticksUntilUpdate = ticksPerHour,
     this.tasks = const {},
     this.completedMainTasks = const {},
@@ -296,11 +255,12 @@ class TownshipState {
           ? MelvorId.fromJson(json['worshipId'] as String)
           : null,
       health: (json['health'] as num?)?.toDouble() ?? 100.0,
-      season: json['season'] != null
-          ? Season.fromJson(json['season'] as String)
-          : Season.spring,
-      seasonTicksRemaining:
-          json['seasonTicksRemaining'] as int? ?? ticksPerSeasonCycle,
+      seasonId: MelvorId.maybeFromJson(json['season'] as String?),
+      previousSeasonId: MelvorId.maybeFromJson(
+        json['previousSeason'] as String?,
+      ),
+      seasonUpdatesRemaining:
+          json['seasonUpdatesRemaining'] as int? ?? defaultSeasonLength,
       ticksUntilUpdate: json['ticksUntilUpdate'] as int? ?? ticksPerHour,
       tasks: tasks,
       completedMainTasks: completedMainTasks,
@@ -332,11 +292,31 @@ class TownshipState {
   /// by converting Herbs or Potions.
   final double health;
 
-  /// Current season.
-  final Season season;
+  /// Town updates a season lasts when the data doesn't say (Melvor: 72).
+  static const int defaultSeasonLength = 72;
 
-  /// Ticks remaining until the season changes.
-  final Tick seasonTicksRemaining;
+  /// Chance in percent that an enabled rare season replaces the next one
+  /// (Melvor: `RARE_SEASON_CHANCE`).
+  static const int rareSeasonChance = 20;
+
+  /// The current season's ID; null means the first season.
+  final MelvorId? seasonId;
+
+  /// The season before a rare one, which the cycle resumes from.
+  final MelvorId? previousSeasonId;
+
+  /// Town updates left in the current season.
+  final int seasonUpdatesRemaining;
+
+  /// The current season, or null without season data.
+  TownshipSeason? get season =>
+      (seasonId == null ? null : registry.seasonById(seasonId!)) ??
+      registry.seasonByOrder(0);
+
+  /// Ticks until the season changes: the updates left after this one, plus
+  /// the time to the next update (Melvor: `Township.seasonTimeRemaining`).
+  Tick get seasonTicksRemaining =>
+      (seasonUpdatesRemaining - 1) * ticksPerHour + ticksUntilUpdate;
 
   /// Ticks remaining until the next town update.
   final Tick ticksUntilUpdate;
@@ -682,7 +662,11 @@ class TownshipState {
     final deity = registry.deityById(deityId);
     if (deity == null) return 0;
 
-    return deity.productionModifierForBiome(biomeId, worshipPercent);
+    return deity.productionModifierForBiome(
+      biomeId,
+      worshipPercent,
+      seasonId: season?.id,
+    );
   }
 
   /// Gets the building cost modifier from the selected deity.
@@ -695,7 +679,7 @@ class TownshipState {
     final deity = registry.deityById(deityId);
     if (deity == null) return 0;
 
-    return deity.buildingCostModifier(worshipPercent);
+    return deity.buildingCostModifier(worshipPercent, seasonId: season?.id);
   }
 
   /// The total of modifier [name] that the town's buildings provide, such
@@ -832,8 +816,9 @@ class TownshipState {
     Map<MelvorId, int>? resources,
     MelvorId? worshipId,
     double? health,
-    Season? season,
-    Tick? seasonTicksRemaining,
+    MelvorId? seasonId,
+    MelvorId? previousSeasonId,
+    int? seasonUpdatesRemaining,
     Tick? ticksUntilUpdate,
     Map<MelvorId, TownshipTaskState>? tasks,
     Set<MelvorId>? completedMainTasks,
@@ -846,8 +831,10 @@ class TownshipState {
       resources: resources ?? this.resources,
       worshipId: worshipId ?? this.worshipId,
       health: health ?? this.health,
-      season: season ?? this.season,
-      seasonTicksRemaining: seasonTicksRemaining ?? this.seasonTicksRemaining,
+      seasonId: seasonId ?? this.seasonId,
+      previousSeasonId: previousSeasonId ?? this.previousSeasonId,
+      seasonUpdatesRemaining:
+          seasonUpdatesRemaining ?? this.seasonUpdatesRemaining,
       ticksUntilUpdate: ticksUntilUpdate ?? this.ticksUntilUpdate,
       tasks: tasks ?? this.tasks,
       completedMainTasks: completedMainTasks ?? this.completedMainTasks,
@@ -888,11 +875,42 @@ class TownshipState {
     return copyWith(resources: newResources);
   }
 
-  /// Advances to the next season.
-  TownshipState advanceSeason() {
+  /// Counts down one town update of the season and, when it ends, moves to
+  /// the next. Each rare season in [rareSeasonOrders] (enabled by an
+  /// `enable*Season` modifier) rolls [rareSeasonChance]% to come next
+  /// instead, the last success winning; after a rare season the cycle
+  /// resumes from the season before it (Melvor: `Township.tickSeason`).
+  TownshipState tickSeason(
+    Random random, {
+    List<int> rareSeasonOrders = const [],
+  }) {
+    if (seasonUpdatesRemaining > 1) {
+      return copyWith(seasonUpdatesRemaining: seasonUpdatesRemaining - 1);
+    }
+    final current = season;
+    var order = current?.order ?? 0;
+    var previous = previousSeasonId;
+    var rare = false;
+    for (final rareOrder in rareSeasonOrders) {
+      if (random.nextDouble() * 100 < rareSeasonChance) {
+        order = rareOrder;
+        previous = current?.id;
+        rare = true;
+      }
+    }
+    if (!rare) {
+      if (order > 3) {
+        order =
+            (previous == null ? null : registry.seasonById(previous))?.order ??
+            0;
+      }
+      order = order < 3 ? order + 1 : 0;
+    }
+    final next = registry.seasonByOrder(order);
     return copyWith(
-      season: season.next,
-      seasonTicksRemaining: ticksPerSeasonCycle,
+      seasonId: next?.id,
+      previousSeasonId: previous,
+      seasonUpdatesRemaining: next?.seasonLength ?? defaultSeasonLength,
     );
   }
 
@@ -966,8 +984,9 @@ class TownshipState {
       biomes: biomes,
       resources: resources,
       health: health,
-      season: season,
-      seasonTicksRemaining: seasonTicksRemaining,
+      seasonId: seasonId,
+      previousSeasonId: previousSeasonId,
+      seasonUpdatesRemaining: seasonUpdatesRemaining,
       ticksUntilUpdate: ticksUntilUpdate,
       tasks: tasks,
       completedMainTasks: completedMainTasks,
@@ -988,9 +1007,11 @@ class TownshipState {
         ),
       if (worshipId != null) 'worshipId': worshipId!.toJson(),
       if (health != 100.0) 'health': health,
-      if (season != Season.spring) 'season': season.toJson(),
-      if (seasonTicksRemaining != ticksPerSeasonCycle)
-        'seasonTicksRemaining': seasonTicksRemaining,
+      if (seasonId != null) 'season': seasonId!.toJson(),
+      if (previousSeasonId != null)
+        'previousSeason': previousSeasonId!.toJson(),
+      if (seasonUpdatesRemaining != defaultSeasonLength)
+        'seasonUpdatesRemaining': seasonUpdatesRemaining,
       if (ticksUntilUpdate != ticksPerHour)
         'ticksUntilUpdate': ticksUntilUpdate,
       if (tasks.isNotEmpty)

@@ -416,6 +416,7 @@ class TownshipDeity {
     this.statueMedia,
     this.baseModifiers = const DeityModifiers(),
     this.checkpoints = const [],
+    this.seasonMultipliers = const {},
   });
 
   factory TownshipDeity.fromJson(
@@ -454,6 +455,15 @@ class TownshipDeity {
       statueMedia: statueMedia,
       baseModifiers: baseModifiers,
       checkpoints: checkpoints,
+      seasonMultipliers: {
+        for (final entry
+            in json['seasonMultiplier'] as List<dynamic>? ?? const [])
+          MelvorId.fromJsonWithNamespace(
+            (entry as Map<String, dynamic>)['seasonID'] as String,
+            defaultNamespace: namespace,
+          ): (entry['multiplier'] as num)
+              .toDouble(),
+      },
     );
   }
 
@@ -476,28 +486,51 @@ class TownshipDeity {
   /// Base modifiers that are always active when this deity is selected.
   final DeityModifiers baseModifiers;
 
+  /// How much this deity's positive modifiers are scaled in a season: Aeris
+  /// doubles in Spring (Melvor: `Township.addProvidedStats`).
+  final Map<MelvorId, double> seasonMultipliers;
+
   /// Checkpoint modifiers unlocked at increasing worship levels.
   /// Index 0 = 5%, Index 1 = 25%, Index 2 = 50%, Index 3 = 85%, Index 4 = 95%.
   final List<DeityModifiers> checkpoints;
 
-  /// Returns the total production modifier for a biome at the given worship %.
-  /// Includes base modifiers plus all unlocked checkpoint bonuses.
-  double productionModifierForBiome(MelvorId biomeId, double worshipPercent) {
-    var total = baseModifiers.productionModifierForBiome(biomeId);
-
-    // Add checkpoint bonuses that are unlocked
+  /// Sums [value] over the base modifiers and the checkpoints unlocked at
+  /// [worshipPercent]. In a season with a multiplier, the beneficial values
+  /// (positive, or negative when [lowerIsBetter]) are scaled by it (Melvor:
+  /// `ModifierTableEntry.getValue` with `Township.addProvidedStats`).
+  double _sumUnlocked(
+    double worshipPercent,
+    double Function(DeityModifiers) value, {
+    MelvorId? seasonId,
+    bool lowerIsBetter = false,
+  }) {
+    final multiplier = seasonMultipliers[seasonId] ?? 1;
+    double scaled(double v) => (v < 0) == lowerIsBetter ? v * multiplier : v;
+    var total = scaled(value(baseModifiers));
     for (
       var i = 0;
       i < checkpoints.length && i < checkpointThresholds.length;
       i++
     ) {
       if (worshipPercent >= checkpointThresholds[i]) {
-        total += checkpoints[i].productionModifierForBiome(biomeId);
+        total += scaled(value(checkpoints[i]));
       }
     }
-
     return total;
   }
+
+  /// Returns the total production modifier for a biome at the given worship %.
+  /// Includes base modifiers plus all unlocked checkpoint bonuses, the
+  /// bonuses scaled in this deity's season.
+  double productionModifierForBiome(
+    MelvorId biomeId,
+    double worshipPercent, {
+    MelvorId? seasonId,
+  }) => _sumUnlocked(
+    worshipPercent,
+    (m) => m.productionModifierForBiome(biomeId),
+    seasonId: seasonId,
+  );
 
   /// Returns human-readable descriptions of this deity's benefits.
   /// [biomeName] resolves a biome ID to its display name.
@@ -541,23 +574,15 @@ class TownshipDeity {
   }
 
   /// Returns the total building cost modifier at the given worship %.
-  /// Includes base modifiers plus all unlocked checkpoint bonuses.
-  double buildingCostModifier(double worshipPercent) {
-    var total = baseModifiers.buildingCost;
-
-    // Add checkpoint bonuses that are unlocked
-    for (
-      var i = 0;
-      i < checkpoints.length && i < checkpointThresholds.length;
-      i++
-    ) {
-      if (worshipPercent >= checkpointThresholds[i]) {
-        total += checkpoints[i].buildingCost;
-      }
-    }
-
-    return total;
-  }
+  /// Includes base modifiers plus all unlocked checkpoint bonuses, the
+  /// reductions scaled in this deity's season.
+  double buildingCostModifier(double worshipPercent, {MelvorId? seasonId}) =>
+      _sumUnlocked(
+        worshipPercent,
+        (m) => m.buildingCost,
+        seasonId: seasonId,
+        lowerIsBetter: true,
+      );
 }
 
 /// A Township trade: spend one township resource to buy an item from the
@@ -610,6 +635,8 @@ class TownshipSeason {
     required this.media,
     required this.seasonLength,
     required this.order,
+    this.modifiers = const ModifierDataSet([]),
+    this.disableWorshipChange = false,
   });
 
   factory TownshipSeason.fromJson(
@@ -625,6 +652,11 @@ class TownshipSeason {
       media: json['media'] as String?,
       seasonLength: json['seasonLength'] as int? ?? 72,
       order: json['order'] as int? ?? 0,
+      modifiers: ModifierDataSet.fromJson(
+        json['modifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
+      disableWorshipChange: json['disableWorshipChange'] as bool? ?? false,
     );
   }
 
@@ -634,11 +666,18 @@ class TownshipSeason {
   /// Media path for the season icon.
   final String? media;
 
-  /// Season length in hours.
+  /// Season length in town updates (hours).
   final int seasonLength;
 
-  /// Display order.
+  /// Place in the cycle: 0-3 are Spring to Winter, higher ones are the rare
+  /// seasons (4 Nightfall, 5 Solar Eclipse, 6 Lemon, 7 Eternal Darkness).
   final int order;
+
+  /// Global modifiers while this is the season.
+  final ModifierDataSet modifiers;
+
+  /// Whether the deity can't be changed during this season.
+  final bool disableWorshipChange;
 }
 
 /// Types of goals for Township tasks.
@@ -1195,6 +1234,15 @@ class TownshipRegistry {
       if (season.id == id) return season;
     }
     return null;
+  }
+
+  /// Returns the season with [order], or the first season if none has it
+  /// (Melvor: `tickSeason`). Null only without season data.
+  TownshipSeason? seasonByOrder(int order) {
+    for (final season in seasons) {
+      if (season.order == order) return season;
+    }
+    return orderedSeasons.firstOrNull;
   }
 
   /// Returns seasons in order.

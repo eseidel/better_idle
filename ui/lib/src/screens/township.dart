@@ -681,12 +681,11 @@ class TownshipViewModel {
 
   bool get hasSelectedDeity => township.worshipId != null;
 
-  String? get seasonMedia {
-    final name = township.season.name;
-    final capitalized = '${name[0].toUpperCase()}${name.substring(1)}';
-    final seasonId = MelvorId('melvorF:$capitalized');
-    return township.registry.seasonById(seasonId)?.media;
-  }
+  String? get seasonMedia => township.season?.media;
+
+  /// Happiness and education the player's modifiers add, the season's
+  /// included.
+  TownshipModifiers get townshipModifiers => _state.townshipModifiers;
 
   String get seasonTimeRemaining =>
       compactDurationFromTicks(township.seasonTicksRemaining);
@@ -898,12 +897,9 @@ class _TownshipStatsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final township = viewModel.township;
     final stats = viewModel.stats;
-    final happinessIndicator = _formatModifier(
-      township.season.happinessModifier,
-    );
-    final educationIndicator = _formatModifier(
-      township.season.educationModifier,
-    );
+    final modifiers = viewModel.townshipModifiers;
+    final happinessIndicator = _formatModifier(modifiers.flatHappiness);
+    final educationIndicator = _formatModifier(modifiers.flatEducation);
 
     return Card(
       margin: const EdgeInsets.all(8),
@@ -1011,15 +1007,14 @@ class _TownshipStatsCard extends StatelessWidget {
     );
   }
 
-  String _formatModifier(double modifier) {
+  String _formatModifier(int modifier) {
     if (modifier == 0) return '';
-    return ' (${signedCountString(modifier.toInt())})';
+    return ' (${signedCountString(modifier)})';
   }
 
   String _formatSeason(TownshipViewModel viewModel) {
-    final name = viewModel.township.season.name;
-    final capitalized = '${name[0].toUpperCase()}${name.substring(1)}';
-    return '$capitalized (${viewModel.seasonTimeRemaining})';
+    final name = viewModel.township.season?.name ?? 'No season';
+    return '$name (${viewModel.seasonTimeRemaining})';
   }
 }
 
