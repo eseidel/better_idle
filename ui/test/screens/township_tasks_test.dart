@@ -13,6 +13,7 @@ import 'package:ui/src/services/image_cache_service.dart';
 import 'package:ui/src/services/logger.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/style.dart';
 
 /// In-memory [GamePersist] standing in for disk or localStorage.
 class _FakePersist implements GamePersist {
@@ -121,6 +122,40 @@ void main() {
         find.widgetWithText(OutlinedButton, 'Skip').first,
       );
       expect(skip.onPressed, isNull);
+    }, values: {uiPreferencesRef, toastServiceRef, loggerRef});
+  });
+
+  testWidgets('a claimable casual task sorts first, outlined, without Skip', (
+    tester,
+  ) async {
+    await runScoped(() async {
+      // The logs task is assigned second; banking its logs makes it
+      // claimable.
+      final base = townState();
+      final logs = registries.items.byId(const MelvorId('melvorD:Normal_Logs'));
+      final state = base.copyWith(
+        township: base.township.copyWith(
+          activeCasualTasks: const [_golbinTaskId, _logsTaskId],
+        ),
+        inventory: base.inventory.adding(ItemStack(logs, count: 100)),
+      );
+      await pumpTasksTab(tester, state);
+
+      final firstCard = find.ancestor(
+        of: find.text('Casual Task').first,
+        matching: find.byType(Card),
+      );
+      expect(
+        find.descendant(
+          of: firstCard,
+          matching: find.textContaining('Normal Logs', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      final shape = tester.widget<Card>(firstCard).shape;
+      expect((shape! as RoundedRectangleBorder).side.color, Style.successColor);
+      // Only the task not yet done can be skipped.
+      expect(find.text('Skip'), findsOneWidget);
     }, values: {uiPreferencesRef, toastServiceRef, loggerRef});
   });
 
