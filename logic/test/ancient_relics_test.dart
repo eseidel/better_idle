@@ -154,7 +154,20 @@ void main() {
         random: FixedRandom(0),
       );
       expect(builder.state.foundRelics, woodcuttingRelics([1]));
+      // Recorded for the toast and the time-away summary.
+      expect(builder.changes.relicsFound, woodcuttingRelics([1]));
     });
+  });
+
+  test('relicsFound merges, counts as a change and survives JSON', () {
+    final relics = woodcuttingRelics([1, 2]);
+    final first = const Changes.empty().recordingRelicsFound({relics.first});
+    expect(first.isEmpty, isFalse);
+    final merged = first.merge(
+      const Changes.empty().recordingRelicsFound({relics.last}),
+    );
+    expect(merged.relicsFound, relics);
+    expect(Changes.fromJson(merged.toJson()).relicsFound, relics);
   });
 
   group('finding by levelling', () {

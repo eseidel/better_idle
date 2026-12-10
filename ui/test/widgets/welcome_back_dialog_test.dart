@@ -8,6 +8,26 @@ import '../helpers/ui_harness.dart';
 
 /// The welcome-back dialog says why the action stopped (#841).
 void main() {
+  testScreen('lists Ancient Relics found while away', (t) async {
+    final tree = t.registries
+        .actionsForSkill(Skill.woodcutting)
+        .firstWhere((a) => a.name == 'Normal Tree');
+    final start = t.state().startAction(tree, random: Random(0));
+    final (cut, _) = consumeManyTicks(start, 100, random: Random(0));
+    const relicId = MelvorId('melvorAoD:WoodcuttingRelic1');
+    final timeAway = cut.mergeChanges(
+      const Changes.empty().recordingRelicsFound({relicId}),
+    );
+
+    final dialogState = WelcomeBackState();
+    addTearDown(dialogState.dispose);
+    dialogState.result.value = timeAway;
+    await t.pump(WelcomeBackDialog(state: dialogState), start);
+
+    final relic = t.registries.ancientRelics.byId(relicId);
+    expect(find.text('Found Ancient Relic: ${relic.name}'), findsOneWidget);
+  }, expansions: {Expansion.atlasOfDiscovery});
+
   testScreen('says the bank filled up and when', (t) async {
     final items = t.registries.items;
     final logs = items.byName('Normal Logs');

@@ -1296,6 +1296,7 @@ class StateUpdateBuilder {
 
   void _findRelic(MelvorId relicId) {
     _state = _state.copyWith(foundRelics: {..._state.foundRelics, relicId});
+    _changes.recordingRelicFound(relicId);
   }
 
   void _unlockPet(MelvorId petId) {
