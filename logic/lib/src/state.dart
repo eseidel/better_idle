@@ -4231,11 +4231,19 @@ class GlobalState {
         spells: spellSelection,
       ),
     );
-    return copyWith(
+    final switched = copyWith(
       equipment: equipment.withGear(next.gear),
       equipmentSets: sets,
       spellSelection: next.spells,
-    )._activateOnly(next.prayers);
+    );
+    return switched.copyWith(
+      prayer: prayer.activateOnly(
+        next.prayers,
+        level: skillState(Skill.prayer).skillLevel,
+        costs: switched.prayerCosts,
+        prayers: registries.prayers,
+      ),
+    );
   }
 
   /// Names equipment set [index]; a blank name restores the default.
@@ -5371,31 +5379,14 @@ class GlobalState {
   );
 
   /// Why [prayer] can't be turned on, or null if it can (or is already on,
-  /// in which case it can always be turned off).
-  ///
-  /// Follows `Player.togglePrayer` and `Player.canEnablePrayer`: at most two
-  /// prayers, all from one book, and enough points for the dearest cost.
-  /// Melvor checks the level in its menu; this checks it here.
-  PrayerBlocker? prayerBlocker(Prayer prayer) {
-    if (this.prayer.isActive(prayer.id)) return null;
-    if (prayer.book != PrayerBook.standard) {
-      return PrayerBlocker.unsupportedBook;
-    }
-    if (skillState(Skill.prayer).skillLevel < prayer.level) {
-      return PrayerBlocker.levelTooLow;
-    }
-    final active = activePrayers;
-    if (active.any((p) => p.book != prayer.book)) {
-      return PrayerBlocker.mixedBooks;
-    }
-    if (this.prayer.active.length >= PrayerState.maxActive) {
-      return PrayerBlocker.tooManyActive;
-    }
-    if (prayerCosts.maxCost(prayer) > this.prayer.points) {
-      return PrayerBlocker.notEnoughPoints;
-    }
-    return null;
-  }
+  /// in which case it can always be turned off). See
+  /// [PrayerState.blockerFor].
+  PrayerBlocker? prayerBlocker(Prayer prayer) => this.prayer.blockerFor(
+    prayer,
+    level: skillState(Skill.prayer).skillLevel,
+    costs: prayerCosts,
+    prayers: registries.prayers,
+  );
 
   /// Turns [prayer] off if it's on, otherwise on. Throws if it can't be
   /// turned on; check [prayerBlocker] first.
@@ -5415,24 +5406,13 @@ class GlobalState {
 
   /// Turns back on the prayers that were last on, as far as the rules
   /// allow, replacing any that are on now.
-  GlobalState restorePrayers() => _activateOnly(prayer.lastActive);
-
-  /// Turns off every prayer, then turns on those of [ids] the rules allow.
-  /// The remembered set is left as it was, so a partly restored set isn't
-  /// forgotten.
-  GlobalState _activateOnly(Set<MelvorId> ids) {
-    var state = deactivatePrayers();
-    for (final id in ids) {
-      final candidate = registries.prayers.maybeById(id);
-      if (candidate == null || state.prayerBlocker(candidate) != null) {
-        continue;
-      }
-      state = state.togglePrayer(candidate);
-    }
-    return state.copyWith(
-      prayer: state.prayer.copyWith(lastActive: prayer.lastActive),
-    );
-  }
+  GlobalState restorePrayers() => copyWith(
+    prayer: prayer.restoreLast(
+      level: skillState(Skill.prayer).skillLevel,
+      costs: prayerCosts,
+      prayers: registries.prayers,
+    ),
+  );
 
   /// Prayer points from burying one [bone] (`Bank.getPrayerPointsPerBone`):
   /// its points plus `flatPrayerPointsFromBurying`, raised by

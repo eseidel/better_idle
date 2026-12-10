@@ -11,7 +11,8 @@ enum PrayerBlocker {
   tooManyActive('Only two prayers can be active at once'),
   mixedBooks("Can't mix prayers from different books"),
   unsupportedBook('Unholy and abyssal prayers are not supported yet'),
-  notEnoughPoints('Not enough prayer points');
+  notEnoughPoints('Not enough prayer points'),
+  raidLocked('Buy Prayer in the Golbin Raid shop first');
 
   const PrayerBlocker(this.message);
 
@@ -101,6 +102,67 @@ class PrayerState {
   /// Turns [id] off. The remembered set is kept.
   PrayerState deactivate(MelvorId id) =>
       copyWith(active: {...active}..remove(id));
+
+  /// Why [prayer] can't be turned on by a praying character of Prayer
+  /// [level] whose costs are [costs], or null if it can (or is already on,
+  /// in which case it can always be turned off).
+  ///
+  /// Follows `Player.togglePrayer` and `Player.canEnablePrayer`: at most two
+  /// prayers, all from one book, and enough points for the dearest cost.
+  /// Melvor checks the level in its menu; this checks it here.
+  PrayerBlocker? blockerFor(
+    Prayer prayer, {
+    required int level,
+    required PrayerCosts costs,
+    required PrayerRegistry prayers,
+  }) {
+    if (isActive(prayer.id)) return null;
+    if (prayer.book != PrayerBook.standard) {
+      return PrayerBlocker.unsupportedBook;
+    }
+    if (level < prayer.level) return PrayerBlocker.levelTooLow;
+    if (_resolve(prayers).any((p) => p.book != prayer.book)) {
+      return PrayerBlocker.mixedBooks;
+    }
+    if (active.length >= maxActive) return PrayerBlocker.tooManyActive;
+    if (costs.maxCost(prayer) > points) return PrayerBlocker.notEnoughPoints;
+    return null;
+  }
+
+  /// Turns off every prayer, then turns back on those of [lastActive] the
+  /// rules allow (see [blockerFor]).
+  PrayerState restoreLast({
+    required int level,
+    required PrayerCosts costs,
+    required PrayerRegistry prayers,
+  }) => activateOnly(lastActive, level: level, costs: costs, prayers: prayers);
+
+  /// Turns off every prayer, then turns on those of [ids] the rules allow
+  /// (see [blockerFor]). [lastActive] is kept as it was, so a partly
+  /// restored set isn't forgotten.
+  PrayerState activateOnly(
+    Set<MelvorId> ids, {
+    required int level,
+    required PrayerCosts costs,
+    required PrayerRegistry prayers,
+  }) {
+    var state = deactivateAll();
+    for (final id in ids) {
+      final prayer = prayers.maybeById(id);
+      if (prayer == null ||
+          state.blockerFor(
+                prayer,
+                level: level,
+                costs: costs,
+                prayers: prayers,
+              ) !=
+              null) {
+        continue;
+      }
+      state = state.activate(prayer.id);
+    }
+    return state.copyWith(lastActive: lastActive);
+  }
 
   /// Turns off every prayer except those in [keep].
   PrayerState deactivateAll({Set<MelvorId> keep = const {}}) =>
