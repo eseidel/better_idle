@@ -4493,6 +4493,17 @@ bool _rollPercent(Random random, num chance) =>
       if (amount > 0) builder.addCurrency(reward.currency, amount);
     }
 
+    // Skill.addCommonRewards: the skill's rare drops, modifier items and a
+    // mastery token roll, as for any skill action (Agility.actionRewards).
+    // Obstacles have no items of their own.
+    rollAndCollectDrops(
+      builder,
+      obstacle,
+      modifiers,
+      random,
+      const NoSelectedRecipe(),
+    );
+
     // Roll for summoning mark discovery
     _rollMarkDiscovery(builder, obstacle, random);
     _onActionCompleted(builder, obstacle, random);
