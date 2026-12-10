@@ -152,11 +152,14 @@ class ItemSynergyRegistry {
   }
 
   /// Synergies that the gear in [equipment] completes.
+  List<ItemSynergy> activeFor(Equipment equipment) =>
+      activeForGear(equipment.gearSlots.values);
+
+  /// Synergies that [gear], the equipped items, completes.
   ///
   /// Allocates nothing when no equipped item is part of a synergy.
-  List<ItemSynergy> activeFor(Equipment equipment) {
+  List<ItemSynergy> activeForGear(Iterable<Item> gear) {
     if (all.isEmpty) return const [];
-    final gear = equipment.gearSlots.values;
     List<ItemSynergy>? active;
     for (final item in gear) {
       final candidates = _byItem[item.id];

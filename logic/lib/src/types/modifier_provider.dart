@@ -4,7 +4,6 @@ import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
-import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/registries.dart';
@@ -245,13 +244,6 @@ class ModifierProvider with ModifierAccessors {
   /// Defaults to empty context where all conditions evaluate to false.
   final ConditionContext conditionContext;
 
-  /// Item synergies completed by the equipped gear.
-  ///
-  /// Resolved once per provider; a provider is built per query context, so it
-  /// always reflects the equipment at that moment.
-  late final List<ItemSynergy> activeItemSynergies = registries.itemSynergies
-      .activeFor(equipment);
-
   /// Internal method to get a modifier value by name and scope.
   /// Implements the abstract method from [ModifierAccessors].
   @override
@@ -394,20 +386,9 @@ class ModifierProvider with ModifierAccessors {
       }
     }
 
-    // --- Gear conditional modifiers ---
+    // --- Gear and item synergy conditional modifiers ---
     // Evaluated live: conditions such as HP% change during combat.
     total += sumOfConditional(table.gearConditionalModifiers);
-
-    // --- Item synergy modifiers ---
-    // Gear sets that grant a bonus when worn together.
-    for (final synergy in activeItemSynergies) {
-      total += sumOf(synergy.modifiers);
-      total += sumOfConditional(synergy.conditionalModifiers);
-      final statModifier = EquipmentStatModifier.tryFromName(name);
-      if (statModifier != null) {
-        total += synergy.equipmentStats.getAsModifier(statModifier) ?? 0;
-      }
-    }
 
     // --- Summoning synergy modifiers ---
     if (activeSynergy != null) {

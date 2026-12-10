@@ -1,4 +1,5 @@
 import 'package:logic/src/astrology_state.dart';
+import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
@@ -95,12 +96,12 @@ class _Bucket {
 /// The modifiers from every source whose contribution does not depend on
 /// what is being asked, flattened into an index by modifier name.
 ///
-/// Those sources are shop purchases, found pets, astrology constellations
-/// and equipped gear other than summoning tablets (its modifiers and
-/// equipment stats). The rest depend on the query or on live state and stay
-/// in the provider: mastery and the mastery pool (which action, and its
-/// level), the potion for the skill, summoning tablets and synergies
-/// (relevance to the skill or combat style), item synergies, agility
+/// Those sources are shop purchases, found pets, astrology constellations,
+/// equipped gear other than summoning tablets (its modifiers and equipment
+/// stats) and the item synergies that gear completes. The rest depend on the
+/// query or on live state and stay in the provider: mastery and the mastery
+/// pool (which action, and its level), the potion for the skill, summoning
+/// tablets and synergies (relevance to the skill or combat style), agility
 /// obstacles (halving their negatives depends on obstacle mastery), prayers,
 /// auras, the slayer area effect, and every conditional modifier, gear's
 /// included, so HP% and enemy HP% conditions are evaluated on each lookup.
@@ -108,7 +109,11 @@ class _Bucket {
 /// A table is built from the source objects themselves; [ModifierTableCache]
 /// reuses it while those objects are unchanged.
 class ModifierTable {
-  ModifierTable._(this._buckets, this.gearConditionalModifiers);
+  ModifierTable._(
+    this._buckets,
+    this.gearConditionalModifiers,
+    this.itemSynergies,
+  );
 
   /// Builds the table from the given sources.
   factory ModifierTable.build(
@@ -145,30 +150,44 @@ class ModifierTable {
       addAll(entry.value.activeModifiers(constellation));
     }
 
+    void addStats(EquipmentStats stats) {
+      for (final stat in EquipmentStatModifier.values) {
+        final value = stats.getAsModifier(stat);
+        if (value == null) continue;
+        (buckets[stat.name] ??= _Bucket()).add(ModifierEntry(value: value));
+      }
+    }
+
     final conditionals = <ConditionalModifier>[];
     for (final MapEntry(key: slot, value: item) in gearSlots.entries) {
       if (slot.isSummonSlot && item.isSummonTablet) continue;
       addAll(item.modifiers.modifiers);
       final providesStats =
           registries.equipmentSlots[slot]?.providesEquipStats ?? true;
-      if (providesStats) {
-        for (final stat in EquipmentStatModifier.values) {
-          final value = item.equipmentStats.getAsModifier(stat);
-          if (value == null) continue;
-          (buckets[stat.name] ??= _Bucket()).add(ModifierEntry(value: value));
-        }
-      }
+      if (providesStats) addStats(item.equipmentStats);
       conditionals.addAll(item.conditionalModifiers);
     }
 
-    return ModifierTable._(buckets, List.unmodifiable(conditionals));
+    // Item synergies depend only on the gear, so they change with it.
+    final synergies = registries.itemSynergies.activeForGear(gearSlots.values);
+    for (final synergy in synergies) {
+      addAll(synergy.modifiers.modifiers);
+      addStats(synergy.equipmentStats);
+      conditionals.addAll(synergy.conditionalModifiers);
+    }
+
+    return ModifierTable._(buckets, List.unmodifiable(conditionals), synergies);
   }
 
   final Map<String, _Bucket> _buckets;
 
-  /// Conditional modifiers on equipped gear (not tablets), for the provider
-  /// to evaluate against the live condition context.
+  /// Conditional modifiers on equipped gear (not tablets) and the item
+  /// synergies it completes, for the provider to evaluate against the live
+  /// condition context.
   final List<ConditionalModifier> gearConditionalModifiers;
+
+  /// The item synergies the equipped gear completes.
+  final List<ItemSynergy> itemSynergies;
 
   /// The total of modifier [name] that applies to [query].
   num sum(String name, ModifierQuery query) => _buckets[name]?.sum(query) ?? 0;
