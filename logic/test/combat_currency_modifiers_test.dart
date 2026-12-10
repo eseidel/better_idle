@@ -439,8 +439,14 @@ void main() {
         conditionContext: ConditionContext.empty,
       );
       const name = 'currencyGainPerMagicDamageDealtOnSlayerTask';
-      expect(modifiers.currencyModifier(name, Currency.slayerCoins), 40);
-      expect(modifiers.currencyModifier(name, Currency.gp), 0);
+      // Each read twice: the second comes from the shared values' cache,
+      // kept per currency apart from the any-currency and unscoped totals.
+      for (var i = 0; i < 2; i++) {
+        expect(modifiers.currencyModifier(name, Currency.slayerCoins), 40);
+        expect(modifiers.currencyModifier(name, Currency.gp), 0);
+        expect(modifiers.anyCurrencyModifier(name), 40);
+        expect(modifiers.getModifier(name), 0);
+      }
     });
 
     test('damage dealt pays the attack type modifier only', () {

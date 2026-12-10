@@ -1696,17 +1696,14 @@ class GlobalState {
   /// included. A player dealing Abyssal or Eternal damage has that per level
   /// up to 99 plus 20 times it per abyssal Hitpoints level, all times 10,
   /// then [applyMaxHpModifiers].
-  int get maxPlayerHp => maxPlayerHpFrom(
-    createCombatModifierProvider(conditionContext: ConditionContext.empty),
-  );
-
-  /// [maxPlayerHp] from [mods], the player's combat modifiers outside any
-  /// condition ([ConditionContext.empty]), for a caller that has them.
   ///
   /// Worked out once for each Hitpoints level, enemy damage type and set of
   /// live modifier inputs ([ModifierProvider.liveInputs]) per set of
   /// shared modifier values: every combat event reads it.
-  int maxPlayerHpFrom(ModifierProvider mods) {
+  int get maxPlayerHp {
+    final mods = createCombatModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
     final hitpoints = skillState(Skill.hitpoints);
     final inputs = _MaxHpInputs(
       mods.liveInputs,
@@ -1721,7 +1718,7 @@ class GlobalState {
       assert(
         cached == _computeMaxPlayerHp(mods),
         'Cached max HP differs from a fresh compute: '
-        'maxPlayerHpFrom misses an input.',
+        'maxPlayerHp misses an input.',
       );
       return cached;
     }
@@ -1729,7 +1726,7 @@ class GlobalState {
   }
 
   static final _maxHpCaches = Expando<RecentResults<_MaxHpInputs, int>>(
-    'maxPlayerHpFrom',
+    'maxPlayerHp',
   );
 
   int _computeMaxPlayerHp(ModifierProvider mods) {
@@ -2600,9 +2597,28 @@ class GlobalState {
   /// [conditionContext] is required - pass [ConditionContext.empty] if no
   /// conditional modifiers need to be evaluated, or a populated context
   /// for combat/HP-based conditions.
+  ///
+  /// The sources are gathered once per state: a combat event asks several
+  /// times, in several contexts. Each context's provider shares the
+  /// state's sources and what has been worked out from them.
   ModifierProvider createCombatModifierProvider({
     required ConditionContext conditionContext,
   }) {
+    final outsideConditions = _combatModifiers[this] ??=
+        _buildCombatModifierProvider();
+    return identical(conditionContext, ConditionContext.empty)
+        ? outsideConditions
+        : outsideConditions.withConditionContext(
+            _withStateContext(conditionContext),
+          );
+  }
+
+  /// [createCombatModifierProvider]'s for each state, outside conditions.
+  static final _combatModifiers = Expando<ModifierProvider>(
+    'createCombatModifierProvider',
+  );
+
+  ModifierProvider _buildCombatModifierProvider() {
     final synergy = _getActiveSynergy();
     // Synergies with playerSummonAttack consumesOn apply during combat.
     final applicableSynergy =
@@ -2622,7 +2638,7 @@ class GlobalState {
       agility: agility,
       activeSynergy: applicableSynergy,
       damageType: playerDamageType,
-      conditionContext: _withStateContext(conditionContext),
+      conditionContext: _withStateContext(ConditionContext.empty),
       slayerAreaEffect: areaEffect,
       activePrayers: activePrayers,
       unholyPrayerMultiplier: unholyPrayerMultiplier,
@@ -2631,15 +2647,6 @@ class GlobalState {
       attackStyleModifiers: registries.attackStyles.modifiersFor(attackStyle),
     );
   }
-
-  /// [combatModifiers], a [createCombatModifierProvider] of this state, in
-  /// [conditionContext] instead: what [createCombatModifierProvider] gives
-  /// for it, without gathering the sources again.
-  ModifierProvider withCombatConditions(
-    ModifierProvider combatModifiers,
-    ConditionContext conditionContext,
-  ) =>
-      combatModifiers.withConditionContext(_withStateContext(conditionContext));
 
   /// Whether the player wears enough unholy gear to use unholy prayers:
   /// `allowUnholyPrayerUse` of at least 2 (`Player.canEnablePrayer`).
@@ -2704,16 +2711,22 @@ class GlobalState {
   /// Not yet included: food, auroras, attack styles and game modes (no
   /// base-game data gives them enemy modifiers, or the game mode is
   /// unsupported) and agility obstacles (expansion data only).
+  ///
+  /// Summed once per set of sources and conditions held: a fight asks on
+  /// every event.
   EnemyModifiers enemyModifiers(ConditionContext conditionContext) {
     final table = modifierTable;
     final synergy = _getActiveSynergy();
     final prayers = activePrayers;
     final unholy = unholyPrayerMultiplier;
     final conditionals = [
-      ...table.gearConditionalModifiers,
-      ...?synergy?.conditionalModifiers,
-      for (final prayer in prayers) ...prayer.conditionalModifiersFor(unholy),
-    ].where((conditional) => conditional.enemyModifiers != null);
+      for (final conditional in [
+        ...table.gearConditionalModifiers,
+        ...?synergy?.conditionalModifiers,
+        for (final prayer in prayers) ...prayer.conditionalModifiersFor(unholy),
+      ])
+        if (conditional.enemyModifiers != null) conditional,
+    ];
     if (table.enemyModifiers.isEmpty &&
         synergy == null &&
         prayers.isEmpty &&
@@ -2721,7 +2734,16 @@ class GlobalState {
       return EnemyModifiers.none;
     }
     final context = _withStateContext(conditionContext);
-    return EnemyModifiers.sum([
+    final inputs = _EnemyModifierInputs(
+      synergy: synergy,
+      prayers: prayers,
+      unholyMultiplier: unholy,
+      conditionsHeld: [
+        for (final conditional in conditionals)
+          context.evaluate(conditional.condition),
+      ],
+    );
+    EnemyModifiers sum() => EnemyModifiers.sum([
       ...table.enemyModifiers,
       for (final prayer in prayers)
         ..._scaledPrayerModifiers(
@@ -2729,11 +2751,27 @@ class GlobalState {
           prayer.modifierMultiplier(unholy),
         ),
       ...?synergy?.enemyModifiers.modifiers,
-      for (final conditional in conditionals)
-        if (context.evaluate(conditional.condition))
-          ...conditional.enemyModifiers!.modifiers,
+      for (final (i, conditional) in conditionals.indexed)
+        if (inputs.conditionsHeld[i]) ...conditional.enemyModifiers!.modifiers,
     ]);
+    final cache = _enemyModifierCaches[table] ??= RecentResults();
+    final cached = cache.lookup(inputs);
+    if (cached != null) {
+      assert(
+        cached == sum(),
+        'Cached enemy modifiers differ from a fresh sum: '
+        'enemyModifiers misses an input.',
+      );
+      return cached;
+    }
+    return cache.store(inputs, sum());
   }
+
+  /// [enemyModifiers] already summed, per modifier table.
+  static final _enemyModifierCaches =
+      Expando<RecentResults<_EnemyModifierInputs, EnemyModifiers>>(
+        'enemyModifiers',
+      );
 
   static List<ModifierData> _scaledPrayerModifiers(
     ModifierDataSet modifiers,
@@ -8680,7 +8718,50 @@ class GlobalState {
   }
 }
 
-/// What [GlobalState.maxPlayerHpFrom] reads besides the modifier values.
+/// What [GlobalState.enemyModifiers] reads besides the modifier table.
+@immutable
+class _EnemyModifierInputs {
+  const _EnemyModifierInputs({
+    required this.synergy,
+    required this.prayers,
+    required this.unholyMultiplier,
+    required this.conditionsHeld,
+  });
+
+  final SummoningSynergy? synergy;
+  final List<Prayer> prayers;
+  final num unholyMultiplier;
+
+  /// Whether each conditional modifier with enemy modifiers holds.
+  final List<bool> conditionsHeld;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _EnemyModifierInputs &&
+      identical(other.synergy, synergy) &&
+      _sameElements(other.prayers, prayers) &&
+      other.unholyMultiplier == unholyMultiplier &&
+      _sameElements(other.conditionsHeld, conditionsHeld);
+
+  @override
+  int get hashCode => Object.hash(
+    identityHashCode(synergy),
+    prayers.length,
+    unholyMultiplier,
+    Object.hashAll(conditionsHeld),
+  );
+
+  static bool _sameElements<T>(List<T> a, List<T> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// What [GlobalState.maxPlayerHp] reads besides the modifier values.
 @immutable
 class _MaxHpInputs {
   const _MaxHpInputs(

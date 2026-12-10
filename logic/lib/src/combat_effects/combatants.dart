@@ -78,14 +78,8 @@ class PlayerCombatant with CombatantStatsView {
   /// The combat condition context, built on first use.
   late final ConditionContext conditionContext = _conditionContext();
 
-  /// The player's combat modifiers outside any condition, which max HP
-  /// reads; [modifiers] are these in [conditionContext].
-  late final ModifierProvider _unconditionedModifiers = state
-      .createCombatModifierProvider(conditionContext: ConditionContext.empty);
-
-  late final ModifierProvider modifiers = state.withCombatConditions(
-    _unconditionedModifiers,
-    conditionContext,
+  late final ModifierProvider modifiers = state.createCombatModifierProvider(
+    conditionContext: conditionContext,
   );
   @override
   late final PlayerCombatStats stats = computePlayerStats(
@@ -96,7 +90,7 @@ class PlayerCombatant with CombatantStatsView {
   );
 
   @override
-  late final int maxHitpoints = state.maxPlayerHpFrom(_unconditionedModifiers);
+  late final int maxHitpoints = state.maxPlayerHp;
 
   @override
   bool get isBoss => false;

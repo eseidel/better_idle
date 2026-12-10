@@ -527,11 +527,11 @@ class StateUpdateBuilder {
     // Track for township task progress: unclaimed main tasks and assigned
     // casual tasks.
     final township = _state.township;
-    final registry = township.registry;
+    final killing = township.registry.tasksKilling(monsterId);
     final tasks = [
-      for (final task in registry.tasks)
+      for (final task in killing.main)
         if (!township.completedMainTasks.contains(task.id)) task,
-      for (final id in township.activeCasualTasks) registry.taskById(id),
+      for (final id in township.activeCasualTasks) ?killing.casual[id],
     ];
     for (final task in tasks) {
       for (final goal in task.goals) {

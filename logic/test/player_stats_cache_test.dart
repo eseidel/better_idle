@@ -43,7 +43,7 @@ void main() {
     });
   });
 
-  test('a provider in another context shares the same values', () {
+  test("a state's combat providers share their sources", () {
     final state = GlobalState.test(
       abyss,
       shop: ShopState(purchaseCounts: {echoesOfWoe: 1}),
@@ -51,7 +51,18 @@ void main() {
     final outside = state.createCombatModifierProvider(
       conditionContext: ConditionContext.empty,
     );
-    final inFight = state.withCombatConditions(outside, abyssal);
+    final inFight = state.createCombatModifierProvider(
+      conditionContext: abyssal,
+    );
+    expect(
+      identical(
+        outside,
+        state.createCombatModifierProvider(
+          conditionContext: ConditionContext.empty,
+        ),
+      ),
+      isTrue,
+    );
     expect(identical(inFight.sharedValues, outside.sharedValues), isTrue);
     expect(outside.minHitBasedOnMaxHit, 0);
     expect(inFight.minHitBasedOnMaxHit, 10);
@@ -139,23 +150,17 @@ void main() {
     });
   });
 
-  group('maxPlayerHpFrom', () {
-    test('matches maxPlayerHp and follows the Hitpoints level', () {
-      final low = GlobalState.test(testRegistries);
-      final high = GlobalState.test(
-        testRegistries,
-        skillStates: const {
-          Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
-        },
-      );
-      int maxHp(GlobalState state) => state.maxPlayerHpFrom(
-        state.createCombatModifierProvider(
-          conditionContext: ConditionContext.empty,
-        ),
-      );
-      expect(maxHp(low), low.maxPlayerHp);
-      expect(maxHp(high), 990);
-      expect(maxHp(low), low.maxPlayerHp);
-    });
+  test('maxPlayerHp follows the Hitpoints level', () {
+    final low = GlobalState.test(testRegistries);
+    final high = GlobalState.test(
+      testRegistries,
+      skillStates: const {
+        Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+      },
+    );
+    // A test state's skills start at level 1.
+    expect(low.maxPlayerHp, 10);
+    expect(high.maxPlayerHp, 990);
+    expect(low.maxPlayerHp, 10);
   });
 }
