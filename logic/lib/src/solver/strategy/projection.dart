@@ -373,18 +373,25 @@ void _addNet(Map<MelvorId, double> net, Rates rates, double share) {
   }
 }
 
-/// The cheapest of [pending] by GP that [state] could make now given the
-/// GP and items ([Investment.isEligible]). Null if none is.
+/// The cheapest of [pending] that [state] could make now given the GP and
+/// items ([Investment.isEligible]), with its GP cost. Null if none is.
+///
+/// Cheapest counts what its items sell for as well as its GP: 160
+/// stardust for a constellation level costs no GP, but studying for it
+/// shouldn't put off a 50 GP axe.
 ({Investment purchase, int cost})? cheapestEligible(
   GlobalState state,
   List<Investment> pending,
 ) {
   ({Investment purchase, int cost})? best;
+  var bestValue = 0;
   for (final purchase in pending) {
     final cost = purchase.gpCost(state);
     if (cost == null || !purchase.isEligible(state)) continue;
-    if (best == null || cost < best.cost) {
+    final value = cost + _saleValue(state, purchase.itemCost(state)).round();
+    if (best == null || value < bestValue) {
       best = (purchase: purchase, cost: cost);
+      bestValue = value;
     }
   }
   return best;
