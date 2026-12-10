@@ -201,6 +201,17 @@ const _stormsnap = MelvorId('melvorF:Stormsnap');
 int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
     (defenceLevel * 0.3 + magicLevel * 0.7).floor();
 
+/// [level] plus the hidden levels modifiers grant [skill]: the flat
+/// `flatHiddenSkillLevel` and one third of the level per
+/// `flatHiddenSkillLevelPer3Levels` (`ModifierTable.getHiddenSkillLevels`,
+/// added by `Player.computeLevels`).
+int withHiddenSkillLevels(ModifierAccessors modifiers, Skill skill, int level) {
+  final per3 = modifiers.flatHiddenSkillLevelPer3Levels(skillId: skill.id);
+  return level +
+      (level * (per3 / 3)).floor() +
+      modifiers.flatHiddenSkillLevel(skillId: skill.id);
+}
+
 /// Computed player combat stats based on skill levels and equipment.
 ///
 /// Uses Melvor-style formulas to calculate max hit, accuracy, evasion, etc.
@@ -240,7 +251,11 @@ class PlayerCombatStats extends Stats {
     final bonuses = state.createCombatModifierProvider(
       conditionContext: conditionContext,
     );
-    int level(Skill skill) => state.skillState(skill).skillLevel;
+    int level(Skill skill) => withHiddenSkillLevels(
+      bonuses,
+      skill,
+      state.skillState(skill).skillLevel,
+    );
     final isMagic = state.attackStyle.combatType == CombatType.magic;
     return PlayerCombatStats.compute(
       levels: MonsterLevels(

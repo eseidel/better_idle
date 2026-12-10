@@ -1362,7 +1362,15 @@ class GlobalState {
     final mods = createCombatModifierProvider(
       conditionContext: ConditionContext.empty,
     );
-    return applyMaxHpModifiers(baseMaxPlayerHp, mods);
+    return applyMaxHpModifiers(
+      withHiddenSkillLevels(
+            mods,
+            Skill.hitpoints,
+            skillState(Skill.hitpoints).skillLevel,
+          ) *
+          10,
+      mods,
+    );
   }
 
   /// The player's combat level using Melvor Idle formula.
