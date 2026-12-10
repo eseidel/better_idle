@@ -1316,12 +1316,12 @@ bool completeThievingAction(
     // Each currency: rolled between its minThievingCurrencyGain floor and
     // the NPC's maximum, then raised by flatThievingCurrencyGain and
     // currencyGain (Melvor: `Thieving.actionRewards` over currencyDrops).
-    // TODO(eseidel): The Abyssal Leprechaun + Devil synergy changes Abyssal
-    // Pieces the same way.
+    // The Devil synergies may multiply or withhold gold or Abyssal Pieces.
     for (final drop in action.currencyDrops) {
       final currency = drop.currency;
       final isGold = currency == Currency.gp;
-      if (isGold && !pickpocket.givesGold) continue;
+      final multiplier = pickpocket.currencyMultiplier(currency);
+      if (multiplier == 0) continue;
       final amount =
           thievingCurrencyReward(
             modifierProvider,
@@ -1335,7 +1335,7 @@ bool completeThievingAction(
             ),
             currency: currency,
           ) *
-          (isGold ? pickpocket.goldMultiplier : 1);
+          multiplier;
       builder.addCurrency(currency, amount);
       if (isGold) {
         builder.stats.addSkill(action.skill, SkillStat.gpEarned, amount);
@@ -2011,6 +2011,19 @@ bool completeHarvest(
   final modifiers = state.harvestingModifiers(vein);
   final maximum = state.veinMaxIntensity(vein);
   final intensity = state.veinIntensity(vein);
+  final impDevil = ImpDevilResult.roll(modifiers, random);
+  if (impDevil == ImpDevilResult.abyssalPieces) {
+    final level = state.skillState(Skill.harvesting).skillLevel;
+    builder.addCurrency(
+      Currency.abyssalPieces,
+      skillCurrencyReward(
+        modifiers,
+        vein,
+        2 * level,
+        currency: Currency.abyssalPieces,
+      ),
+    );
+  }
   final roll = rollHarvest(
     vein,
     intensity: intensity,
@@ -2018,11 +2031,15 @@ bool completeHarvest(
     modifiers: modifiers,
     random: random,
   );
+  final itemMultiplier = impDevil.itemMultiplier;
   var canRepeat = true;
   if (roll.quantity > 0) {
-    canRepeat = builder.addInventory(
-      ItemStack(items.byId(roll.product.itemId), count: roll.quantity),
-    );
+    final quantity = roll.quantity * itemMultiplier;
+    if (quantity > 0) {
+      canRepeat = builder.addInventory(
+        ItemStack(items.byId(roll.product.itemId), count: quantity),
+      );
+    }
     // Rare drops and mastery tokens (`addCommonRewards`).
     canRepeat &= rollAndCollectDrops(
       builder,
@@ -2035,11 +2052,28 @@ bool completeHarvest(
       ..addActionXp(vein, _xpPerActionCached(builder, vein, modifiers))
       ..consumeSummonChargesForSkill(vein, random);
   }
-  if (roll.unique) {
+  if (roll.unique && itemMultiplier > 0) {
     canRepeat &= builder.addInventory(
       ItemStack(
         items.byId(vein.uniqueProductId),
-        count: vein.uniqueProductQuantity,
+        count: vein.uniqueProductQuantity * itemMultiplier,
+      ),
+    );
+  }
+  // currencyFromHarvestingChanceBasedOnLevel: per currency, a chance of 50
+  // per abyssal level of the vein, after the skill's currency modifiers.
+  for (final currency in Currency.values) {
+    final chance = modifiers.currencyFromHarvestingChanceBasedOnLevel(
+      currency: currency,
+    );
+    if (chance <= 0 || random.nextDouble() * 100 >= chance) continue;
+    builder.addCurrency(
+      currency,
+      skillCurrencyReward(
+        modifiers,
+        vein,
+        50 * vein.placement.abyssalLevel,
+        currency: currency,
       ),
     );
   }

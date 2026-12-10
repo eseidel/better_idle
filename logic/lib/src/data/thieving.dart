@@ -38,6 +38,17 @@ const lumberjackNpcId = MelvorId('melvorF:LUMBERJACK');
 /// (`summoningSynergy_Octopus_Leprechaun`).
 const fishermanNpcId = MelvorId('melvorF:FISHERMAN');
 
+/// The Blighted Treant, whose Shadow Drake Nests come in larger stacks
+/// with `flatDrakeNestsFromThievingTreant`.
+const blightedTreantNpcId = MelvorId('melvorItA:BlightedTreant');
+
+/// The Shadow Drake Nest.
+const shadowDrakeNestItemId = MelvorId('melvorItA:Shadow_Drake_Nest');
+
+/// The Withering Ruins, whose common drops can come with a random abyssal
+/// bar (`randomBarThievingWitheringRuinsChance`).
+const witheringRuinsAreaId = MelvorId('melvorItA:WitheringRuins');
+
 /// The Bird Nest (Melvor: the thieving data's `entLeprechaunItem`).
 const birdNestItemId = MelvorId('melvorD:Bird_Nest');
 
