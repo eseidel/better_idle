@@ -729,6 +729,10 @@ class _ItemChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final topUp = phase.topUp;
+    final registry = context.state.registries.combatEffects;
+    String specialNames(RaidItemOffer offer) => [
+      for (final id in offer.altAttackIds) registry.attack(id).name,
+    ].join(', ');
     return _ChoiceCard(
       title: 'Choose one',
       children: [
@@ -739,6 +743,10 @@ class _ItemChoice extends StatelessWidget {
             child: ListTile(
               leading: ItemImage(item: offer.item),
               title: Text(offer.item.name),
+              // An alt offer attacks with random specials, not its own.
+              subtitle: offer.isAlt
+                  ? Text('Special: ${specialNames(offer)}')
+                  : null,
               trailing: offer.quantity > 1 ? Text('x${offer.quantity}') : null,
               onTap: () => context.dispatch(TakeRaidOfferAction(index)),
             ),

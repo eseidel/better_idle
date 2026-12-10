@@ -77,6 +77,7 @@ class GolbinRaidRegistry {
     required this.playerModifiers,
     required Map<RaidItemCategory, List<List<Item>>> pools,
     required Map<RaidItemCategory, List<List<Item>>> exclusivePools,
+    this.specialAttackIds = const [],
   }) : _pools = pools,
        _exclusivePools = exclusivePools;
 
@@ -90,6 +91,7 @@ class GolbinRaidRegistry {
       golbinPassiveIds = const [],
       modifierChoices = const [],
       playerModifiers = const ModifierDataSet([]),
+      specialAttackIds = const [],
       _pools = const {},
       _exclusivePools = const {};
 
@@ -117,6 +119,10 @@ class GolbinRaidRegistry {
 
   /// Modifiers the raid player always has (its auto-eat).
   final ModifierDataSet playerModifiers;
+
+  /// The special attacks of every raid equipment item, once per item that
+  /// has it, which alt offers draw from (RaidManager.specialAttackSelection).
+  final List<MelvorId> specialAttackIds;
 
   final Map<RaidItemCategory, List<List<Item>>> _pools;
   final Map<RaidItemCategory, List<List<Item>>> _exclusivePools;
@@ -256,6 +262,7 @@ GolbinRaidRegistry parseGolbinRaid(
   final exclusivePools = {
     for (final c in RaidItemCategory.values) c: [<Item>[], <Item>[], <Item>[]],
   };
+  final specialAttackIds = <MelvorId>[];
   for (final item in items.all) {
     if (banned.contains(item.id)) continue;
     if (_excludedNamespaces.contains(item.id.namespace)) continue;
@@ -263,6 +270,9 @@ GolbinRaidRegistry parseGolbinRaid(
     if (item.isEquippable && !item.canEquipInSlot(EquipmentSlot.summon1)) {
       final bracket = raidItemBracket(item);
       if (bracket == null) continue;
+      for (final (:attackId, chance: _) in item.specialAttacks) {
+        specialAttackIds.add(attackId);
+      }
       final category = item.itemType == 'Weapon'
           ? RaidItemCategory.weapons
           : item.canEquipInSlot(EquipmentSlot.quiver)
@@ -291,6 +301,7 @@ GolbinRaidRegistry parseGolbinRaid(
     playerModifiers: ModifierDataSet(playerModifiers),
     pools: pools,
     exclusivePools: exclusivePools,
+    specialAttackIds: specialAttackIds,
   );
 }
 

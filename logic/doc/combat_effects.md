@@ -229,6 +229,11 @@ parameter of an active effect on the target (`consumesEffect`). All three are
 public engine methods, so a special attack is an `Attack` definition plus
 calls into the engine.
 
+Both fights pick attacks with `nextAttack` and record each hit with
+`EffectRound.afterHit` (`special_attacks.dart`). The raid builds its
+selection with `gearAttackSelection`, where an alt offer's random specials
+replace its item's own (`RaidPlayer.altAttacks`, RaidPlayer.getSlotAttacks).
+
 ## Also in scope
 
 - **#307:** a monster with `attackType: random` rolls melee, ranged or magic
