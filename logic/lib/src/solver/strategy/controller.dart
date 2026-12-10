@@ -15,6 +15,8 @@ library;
 
 import 'dart:math';
 
+import 'package:collection/collection.dart';
+
 import 'package:logic/src/consume_ticks.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
@@ -25,6 +27,7 @@ import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
+import 'package:logic/src/solver/strategy/plot_tending.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
 import 'package:logic/src/solver/strategy/unlocks.dart';
 import 'package:logic/src/state.dart';
@@ -186,7 +189,8 @@ StrategicRun runStrategy(
       );
       solves++;
     }
-    if (solution == null || solution.ticksByAction.isEmpty) {
+    if (solution == null ||
+        (solution.ticksByAction.isEmpty && solution.plotTicks.isEmpty)) {
       return finish('the stage LP cannot reach the goal from here');
     }
     // The LP is fractional about GP too: it may fund Leather by selling the
@@ -208,9 +212,11 @@ StrategicRun runStrategy(
     }
     final keep = {
       ..._inputsOf(s, solution),
+      ...cropInputs(s, solution),
       if (next != null) ...next.purchase.itemCost(s).keys,
     };
     s = _buyAffordable(s, pending, purchased, keep);
+    s = tendPlots(s, solution, random);
 
     // A round ends where the projection's stage would: at the first level
     // that changes rates. Making a later stage's inputs now would bank the
@@ -232,23 +238,30 @@ StrategicRun runStrategy(
       return level != null && now.skillState(skill).skillLevel >= level;
     }
 
-    bool ready(GlobalState now) => making.isNotEmpty
-        ? _holds(now, making)
-        : next != null &&
-              next.purchase != waiting &&
-              now.gp + _surplusValue(now, keep) >= next.cost;
+    // A ready crop ends the round too, so the next one harvests and
+    // replants.
+    bool ready(GlobalState now) =>
+        anyCropReady(now) ||
+        (making.isNotEmpty
+            ? _holds(now, making)
+            : next != null &&
+                  next.purchase != waiting &&
+                  now.gp + _surplusValue(now, keep) >= next.cost);
 
     var progressed = false;
+    // What the plots wait on (compost's ingredients) gets made this round.
+    final shortfall = plantingShortfall(s, solution);
     for (final MapEntry(key: action, value: share) in _producersFirst(
       solution.ticksByAction,
       {for (final p in solution.bought.keys) p.contains.items.single.itemId},
     )) {
       // At least two completions: switching actions loses the one in
       // progress, so slivers of time would make no progress at all.
-      final budget = max(
+      final budget = [
         2 * meanPlannedDuration(s, action),
         (share / solution.ticks * round).round(),
-      );
+        ticksToMake(s, action, shortfall),
+      ].reduce(max);
       if (levelReached(s, action.skill)) continue;
       bool stop(GlobalState now) =>
           levelReached(now, action.skill) || ready(now);
@@ -267,6 +280,23 @@ StrategicRun runStrategy(
       if (ran.ticks > 0) progressed = true;
       if (s.inventoryUsed >= s.inventoryCapacity - 1) s = _sell(s, keep);
       if (ready(s)) break;
+    }
+    // The round has made what compost costs; plant what waited for it, and
+    // plant the rest with what there is rather than leave plots empty.
+    s = tendPlots(s, solution, random, partialCompost: true);
+    // The rest of the round waits for crops, when the LP has time with no
+    // action (a Farming goal with nothing else to train).
+    final waitTicks = solution.ticks - solution.ticksByAction.values.sum;
+    if (waitTicks > 1 && !ready(s)) {
+      final waited = _wait(
+        s,
+        max(1, (waitTicks / solution.ticks * round).round()),
+        ready,
+        random,
+      );
+      s = waited.state;
+      ticks += waited.ticks;
+      if (waited.ticks > 0) progressed = true;
     }
     idleRounds = progressed ? 0 : idleRounds + 1;
     if (idleRounds >= 3) {
@@ -342,6 +372,26 @@ StrategicRun runStrategy(
   return (state: now, ticks: waited + ran);
 }
 
+/// [state] with no action for up to [ticks] while crops grow, stopping
+/// early when [stop] holds.
+({GlobalState state, int ticks}) _wait(
+  GlobalState state,
+  int ticks,
+  StopCondition stop,
+  Random random,
+) {
+  final builder = StateUpdateBuilder(
+    state.activeActivity == null ? state : state.clearAction(),
+  );
+  consumeTicksUntil(
+    builder,
+    random: random,
+    stopCondition: stop,
+    maxTicks: ticks,
+  );
+  return (state: builder.build(), ticks: builder.ticksElapsed);
+}
+
 /// [shares] in production order: an action after every action in [shares]
 /// that makes its inputs (ore before bars before daggers), so a round makes
 /// what its consumers need before they run.
@@ -382,7 +432,10 @@ Map<Skill, int> _boundaries(
   StageLpSolution solution,
   List<Investment> pending,
 ) => {
-  for (final skill in {for (final a in solution.ticksByAction.keys) a.skill})
+  for (final skill in {
+    for (final a in solution.ticksByAction.keys) a.skill,
+    if (solution.plotTicks.isNotEmpty) Skill.farming,
+  })
     skill: ?nextRateBoundary(state, skill, goal, pending),
 };
 

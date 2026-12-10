@@ -36,6 +36,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/solver/analysis/agility_course.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
+import 'package:logic/src/solver/analysis/farming_rates.dart';
 import 'package:logic/src/solver/analysis/feasibility.dart';
 import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/skill_goal_lp.dart' show SkillGoalLp;
@@ -54,10 +55,17 @@ class StageLpSolution {
     required this.ticksPerXp,
     required this.ticksPerGp,
     this.bought = const {},
+    this.plotTicks = const {},
   });
 
   /// Ticks to earn everything asked, at the measured rates.
   final double ticks;
+
+  /// Plot-ticks of growing each crop (with its compost): a crop grows in
+  /// a plot while the player does the actions, so this is bounded by the
+  /// unlocked plots times [ticks], not by the actions' time. When only
+  /// crops need time, [ticks] includes the wait for them.
+  final Map<CropRates, double> plotTicks;
 
   /// Ticks spent on each action; actions with no time are absent. This is
   /// the time share that guides which activities a plan should try.
@@ -177,6 +185,19 @@ class _CurrencyRow extends _Row {
 
 const _gpRow = _CurrencyRow(Currency.gp);
 
+/// Plot-ticks available in one farming category: every tick that passes
+/// gives each unlocked plot one, and every crop column uses them.
+@immutable
+class _PlotRow extends _Row {
+  const _PlotRow(this.categoryId);
+  final MelvorId categoryId;
+  @override
+  bool operator ==(Object other) =>
+      other is _PlotRow && other.categoryId == categoryId;
+  @override
+  int get hashCode => categoryId.hashCode;
+}
+
 /// A column of the stage LP: what one unit of it adds to each row.
 typedef _Column = ({double cost, Map<_Row, double> entries});
 
@@ -259,6 +280,38 @@ StageLpSolution? solveStageLp(
       add(producer, 1);
     }
   }
+  // Crops grow in plots beside the actions: for Farming XP, or for an
+  // input (herbs) the actions use.
+  final consumed = {
+    for (final r in rates.values) ...r.itemsConsumedPerTick.keys,
+    ...itemsShort,
+  };
+  final crops = <CropRates>[
+    if (skills.contains(Skill.farming) ||
+        consumed.any((id) => isCropProduct(state.registries, id)))
+      for (final choice in FarmingColumns(state).choices)
+        if (skills.contains(Skill.farming) ||
+            consumed.contains(choice.crop.productId))
+          choice,
+  ];
+  // Seeds and compost: made, bought, or bought with items (Weird Gloop
+  // takes Compost and Rune Essence).
+  void addInput(MelvorId item, int depth) {
+    addBuys(item);
+    for (final producer in producersOf(state.registries, item)) {
+      add(producer, depth);
+    }
+  }
+
+  for (final input in {for (final c in crops) ...c.usedPerPlotTick.keys}) {
+    addInput(input, 1);
+    for (final purchase in shopSourcesOf(state.registries, input)) {
+      for (final paid in purchase.cost.items) {
+        addInput(paid.itemId, 2);
+      }
+    }
+  }
+
   // With GP to earn, to hold or to buy inputs with, anything that pays is a
   // candidate, not only the goal's skills: thieving or selling another
   // skill's output may fund it faster.
@@ -271,6 +324,16 @@ StageLpSolution? solveStageLp(
       }
     }
   }
+  // Each plot row is fed by time: every action column (and the wait
+  // column) gives each category its unlocked plots per tick.
+  final plotCounts = crops.isEmpty
+      ? const <MelvorId, int>{}
+      : unlockedPlotCounts(state);
+  final plotRows = {
+    for (final choice in crops)
+      _PlotRow(choice.crop.categoryId): plotCounts[choice.crop.categoryId]!
+          .toDouble(),
+  };
 
   final columns = <_Column>[];
   final actions = rates.keys.toList();
@@ -288,14 +351,17 @@ StageLpSolution? solveStageLp(
           _ItemRow(id):
               (r.itemFlowsPerTick[id] ?? 0) - (r.itemsConsumedPerTick[id] ?? 0),
         if (needsGp && r.directGpPerTick > 0) _gpRow: r.directGpPerTick,
+        ...plotRows,
       },
     ));
   }
   final sellable = <MelvorId>[
     if (needsGp) ...{
-      for (final r in rates.values)
-        for (final id in r.itemFlowsPerTick.keys)
-          if (state.registries.items.byId(id).sellsFor > 0) id,
+      for (final id in {
+        for (final r in rates.values) ...r.itemFlowsPerTick.keys,
+        for (final c in crops) ...c.madePerPlotTick.keys,
+      })
+        if (state.registries.items.byId(id).sellsFor > 0) id,
     },
   ];
   for (final id in sellable) {
@@ -322,6 +388,22 @@ StageLpSolution? solveStageLp(
     }
     columns.add((cost: _tradeCost, entries: entries));
   }
+  // Planting and harvesting take no time; the plots bound the crops.
+  for (final c in crops) {
+    columns.add((
+      cost: _tradeCost,
+      entries: {
+        const _XpRow(Skill.farming): c.xpPerPlotTick,
+        for (final id in {...c.madePerPlotTick.keys, ...c.usedPerPlotTick.keys})
+          _ItemRow(id):
+              (c.madePerPlotTick[id] ?? 0) - (c.usedPerPlotTick[id] ?? 0),
+        _PlotRow(c.crop.categoryId): -1,
+      },
+    ));
+  }
+  // Waiting for crops: time that passes with nothing else to do.
+  final waits = plotRows.isNotEmpty;
+  if (waits) columns.add((cost: 1, entries: plotRows));
 
   // Rows: XP per skill, then every item and currency a column touches. An
   // item only made (not used, sold or bought) constrains nothing.
@@ -338,6 +420,10 @@ StageLpSolution? solveStageLp(
     }
   }
   if (gpShort > 0 && seen.add(_gpRow)) rowList.add(_gpRow);
+  // A plot row is touched first by an action column, with a positive entry.
+  for (final row in plotRows.keys) {
+    if (seen.add(row)) rowList.add(row);
+  }
 
   double demand(_Row row) => switch (row) {
     _XpRow(:final skill) => xpNeeded[skill]!,
@@ -345,6 +431,7 @@ StageLpSolution? solveStageLp(
       (itemsNeeded[item] ?? 0) - state.inventory.countById(item).toDouble(),
     _CurrencyRow(currency: Currency.gp) => (gpNeeded - state.gp).toDouble(),
     _CurrencyRow(:final currency) => -state.currency(currency).toDouble(),
+    _PlotRow() => 0,
   };
 
   final rowIndex = {for (var i = 0; i < rowList.length; i++) rowList[i]: i};
@@ -361,12 +448,15 @@ StageLpSolution? solveStageLp(
     demands: [for (final row in rowList) demand(row)],
   );
   final gpRowIndex = rowList.indexOf(_gpRow);
+  final cropStart = actions.length + sellable.length + bought.length;
+  final waitIndex = cropStart + crops.length;
   return switch (result) {
     CoveringLpInfeasible() => null,
     CoveringLpSolution(:final allocation, :final shadowPrices) =>
       StageLpSolution(
         ticks: [
           for (var j = 0; j < actions.length; j++) allocation[j],
+          if (waits) allocation[waitIndex],
         ].fold(0, (a, b) => a + b),
         ticksByAction: {
           for (var j = 0; j < actions.length; j++)
@@ -386,6 +476,11 @@ StageLpSolution? solveStageLp(
           for (var i = 0; i < skills.length; i++) skills[i]: shadowPrices[i],
         },
         ticksPerGp: gpRowIndex < 0 ? 0 : shadowPrices[gpRowIndex],
+        plotTicks: {
+          for (var j = 0; j < crops.length; j++)
+            if (allocation[cropStart + j] > _minShare)
+              crops[j]: allocation[cropStart + j],
+        },
       ),
   };
 }

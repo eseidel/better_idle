@@ -15,6 +15,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/xp.dart';
+import 'package:logic/src/solver/analysis/feasibility.dart' show shopSourcesOf;
 import 'package:logic/src/solver/analysis/measured_rates.dart' show RateKey;
 import 'package:logic/src/state.dart';
 import 'package:logic/src/township_state.dart';
@@ -199,3 +200,72 @@ class FarmingRateOracle {
 /// The compost a plot holds at most; at this much a crop always survives
 /// (Farming.compostPlot).
 const maxPlotCompost = 50;
+
+/// Unlocked plots in [state] by farming category, for categories with any.
+Map<MelvorId, int> unlockedPlotCounts(GlobalState state) {
+  final counts = <MelvorId, int>{};
+  for (final plotId in state.unlockedPlots) {
+    final plot = state.registries.farming.plotById(plotId);
+    if (plot == null) continue;
+    counts[plot.categoryId] = (counts[plot.categoryId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/// The crops [state] can plant now: its Farming level (and realm) allows
+/// them and it has a plot for their category.
+Iterable<FarmingCrop> plantableCrops(GlobalState state) {
+  final plots = unlockedPlotCounts(state);
+  return state.registries.farming.crops.where(
+    (crop) =>
+        plots.containsKey(crop.categoryId) &&
+        state.unmetLevelRequirement(crop) == null,
+  );
+}
+
+/// Whether some crop grows [itemId] (a herb, a vegetable, logs).
+bool isCropProduct(Registries registries, MelvorId itemId) =>
+    (_cropProducts[registries] ??= {
+      for (final crop in registries.farming.crops) crop.productId,
+    }).contains(itemId);
+
+final _cropProducts = Expando<Set<MelvorId>>('cropProducts');
+
+/// The composts that can go on a plot, for each set of game data.
+final _composts = Expando<List<Item>>('composts');
+
+/// What a state can grow now: its unlocked plots by farming category, and
+/// each crop it can plant there with each compost it could use (none, or
+/// one it holds or the shop sells), at [FarmingRateOracle] rates.
+class FarmingColumns {
+  factory FarmingColumns(GlobalState state) {
+    final registries = state.registries;
+    final plots = unlockedPlotCounts(state);
+    if (plots.isEmpty) return FarmingColumns._(plots, const []);
+    final allComposts = _composts[registries] ??= [
+      for (final item in registries.items.all)
+        if ((item.compostValue ?? 0) > 0) item,
+    ];
+    final composts = <Item?>[
+      null,
+      for (final item in allComposts)
+        if (state.inventory.countOfItem(item) > 0 ||
+            shopSourcesOf(registries, item.id).isNotEmpty)
+          item,
+    ];
+    final oracle = FarmingRateOracle.of(registries);
+    return FarmingColumns._(plots, [
+      for (final crop in plantableCrops(state))
+        for (final compost in composts)
+          oracle.ratesFor(state, crop, compost: compost),
+    ]);
+  }
+
+  FarmingColumns._(this.plots, this.choices);
+
+  /// Unlocked plots in each farming category that has any.
+  final Map<MelvorId, int> plots;
+
+  /// Every crop the state can plant, with each compost option.
+  final List<CropRates> choices;
+}

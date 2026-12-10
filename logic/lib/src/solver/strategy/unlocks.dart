@@ -15,6 +15,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/solver/analysis/agility_course.dart';
+import 'package:logic/src/solver/analysis/farming_rates.dart';
 import 'package:logic/src/solver/analysis/feasibility.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
@@ -54,11 +55,10 @@ Map<Skill, double>? unblockedXpNeeded(GlobalState state, Goal goal) {
 Map<Skill, int>? unlocksFor(GlobalState state, Skill skill) {
   Map<Skill, int>? best;
   var bestXp = double.infinity;
-  for (final action in state.registries.actionsForSkill(skill)) {
-    if (!_unlocked(state, action)) continue;
+  for (final inputs in _startInputs(state, skill)) {
     final needs = <Skill, int>{};
     var possible = true;
-    for (final input in state.effectiveInputs(action).keys) {
+    for (final input in inputs) {
       if (_available(state, input, 0)) continue;
       final producer = _nearestLockedProducer(state, input, skill);
       if (producer == null) {
@@ -87,17 +87,28 @@ Map<Skill, int>? unlocksFor(GlobalState state, Skill skill) {
 /// Whether some action of [skill] unlocked in [state] has every input at
 /// hand: banked, bought or made by unlocked actions. A walk of the
 /// production graph, far cheaper than asking the stage LP.
-bool canStart(GlobalState state, Skill skill) => state.registries
-    .actionsForSkill(skill)
-    .any(
-      (action) =>
-          _unlocked(state, action) &&
-          isColumn(state, action) &&
-          state
-              .effectiveInputs(action)
-              .keys
-              .every((input) => _available(state, input, 0)),
-    );
+bool canStart(GlobalState state, Skill skill) => _startInputs(
+  state,
+  skill,
+).any((inputs) => inputs.every((input) => _available(state, input, 0)));
+
+/// The inputs of each way to train [skill] unlocked in [state]: its
+/// unlocked actions, and for Farming the crops it can plant (the seeds).
+Iterable<Iterable<MelvorId>> _startInputs(
+  GlobalState state,
+  Skill skill,
+) sync* {
+  for (final action in state.registries.actionsForSkill(skill)) {
+    if (_unlocked(state, action) && isColumn(state, action)) {
+      yield state.effectiveInputs(action).keys;
+    }
+  }
+  if (skill == Skill.farming) {
+    for (final crop in plantableCrops(state)) {
+      yield [crop.seedId];
+    }
+  }
+}
 
 bool _unlocked(GlobalState state, SkillAction action) =>
     action.unlockLevel <= state.skillState(action.skill).skillLevel;
