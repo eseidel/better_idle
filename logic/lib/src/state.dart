@@ -11,6 +11,7 @@ import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/bonfire_state.dart';
 import 'package:logic/src/cartography.dart';
 import 'package:logic/src/cartography_state.dart';
+import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_magic.dart';
@@ -4670,7 +4671,13 @@ class GlobalState {
   /// Throws StateError if player doesn't have the item, doesn't meet
   /// requirements, inventory is full when swapping, or equipment is locked
   /// ([equipmentLockReason]).
-  GlobalState equipGear(Item item, EquipmentSlot slot) {
+  ///
+  /// Mid-fight, the fight responds to the change
+  /// ([CombatRound.afterGearChange]), with [random] rolling any chances.
+  GlobalState equipGear(Item item, EquipmentSlot slot, {Random? random}) =>
+      _equipGear(item, slot)._afterGearChange(random);
+
+  GlobalState _equipGear(Item item, EquipmentSlot slot) {
     _checkEquipmentUnlocked();
     if (!item.isEquippable) {
       throw StateError('Cannot equip ${item.name}: not equippable');
@@ -4758,7 +4765,11 @@ class GlobalState {
   /// For stack slots (summon tablets, ammo), returns the full stack.
   /// Throws StateError if inventory is full.
   /// Returns null if the slot is empty.
-  GlobalState? unequipGear(EquipmentSlot slot) {
+  /// Mid-fight, the fight responds as to [equipGear].
+  GlobalState? unequipGear(EquipmentSlot slot, {Random? random}) =>
+      _unequipGear(slot)?._afterGearChange(random);
+
+  GlobalState? _unequipGear(EquipmentSlot slot) {
     _checkEquipmentUnlocked();
     // For stack slots, use unequipStackedItem to get the full stack
     if (slot.isStackSlot) {
@@ -4844,7 +4855,18 @@ class GlobalState {
   /// restoring prayers; its spells are judged when read, like any choice.
   ///
   /// Throws [StateError] if [equipmentSetSwitchError] reports a problem.
-  GlobalState switchEquipmentSet(int index) {
+  /// Mid-fight, the fight responds to the new gear as to [equipGear].
+  GlobalState switchEquipmentSet(int index, {Random? random}) {
+    final switched = _switchEquipmentSet(index);
+    return identical(switched, this) ? this : switched._afterGearChange(random);
+  }
+
+  /// This state, whose gear has just changed, with any fight in progress
+  /// responding to it.
+  GlobalState _afterGearChange(Random? random) =>
+      CombatRound.afterGearChange(this, random ?? Random());
+
+  GlobalState _switchEquipmentSet(int index) {
     final error = equipmentSetSwitchError(index);
     if (error != null) throw StateError(error);
     if (index == equipmentSets.selected) return this;

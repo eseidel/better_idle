@@ -151,6 +151,37 @@ class CombatRound extends EffectRound {
     return sources.merged;
   }
 
+  /// [state], whose gear has just changed, with the fight in progress
+  /// responding to the change ([EffectRound.gearChanged]). Unchanged when
+  /// no monster is being fought.
+  static GlobalState afterGearChange(GlobalState state, Random random) {
+    final combat = state.combatState;
+    if (combat == null || combat.isSpawning) return state;
+    final action = state.registries.actionById(combat.monsterId);
+    if (action is! CombatAction) return state;
+    final builder = StateUpdateBuilder(state);
+    final round = CombatRound(
+      builder,
+      action,
+      combat.effects,
+      monsterHp: combat.monsterHp,
+      random: random,
+    );
+    final worn = {for (final item in state.equipment.gearSlots.values) item.id};
+    final monsterHp = round.gearChanged(combat.monsterHp, worn.contains);
+    final effects = round.battle.state;
+    if (identical(effects, combat.effects) &&
+        monsterHp == combat.monsterHp &&
+        identical(builder.state, state)) {
+      return state;
+    }
+    builder.updateCombatState(
+      combat.monsterId,
+      combat.copyWith(monsterHp: monsterHp, effects: effects),
+    );
+    return builder.build();
+  }
+
   static int _hpOf(GlobalState state, PlayerCombatant player) {
     final max = player.maxHitpoints;
     return (max - state.health.lostHp).clamp(0, max);

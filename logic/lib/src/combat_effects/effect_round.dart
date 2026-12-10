@@ -10,6 +10,8 @@ import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/special_attack.dart';
 
+import 'package:logic/src/data/melvor_id.dart';
+
 /// The event hooks of a fight between a player and a monster (Melvor's
 /// `Character.attack` order), run against [battle].
 ///
@@ -282,6 +284,20 @@ abstract class EffectRound {
       (battle) => battle.removeEffect(attacker.opponent, consumed.effectId),
     );
   }
+
+  /// The player's gear changed mid-fight; [isEquipped] says whether an
+  /// item is worn now. `EquipmentChanged` behaviors run on both sides (Big
+  /// Ron's buff ends when it comes off), and the player's applicators that
+  /// apply when merged (Big Ron, Absorbing Shield) apply at once
+  /// (Character.checkEffectApplicators) rather than at the next spawn.
+  int gearChanged(int monsterHp, bool Function(MelvorId item) isEquipped) =>
+      run(monsterHp, (battle) {
+        battle.equipmentChanged(isEquipped);
+        for (final merged in playerApplicators) {
+          if (!merged.applicator.applyEffectWhenMerged) continue;
+          battle.processMerged(CombatSide.player, merged);
+        }
+      });
 
   /// Effects of [side]'s turn ending (its attack timer fired).
   int endTurn(CombatSide side, int monsterHp) =>
