@@ -17,6 +17,36 @@ void main() {
     abyss = await loadCachedRegistries(expansions: {Expansion.intoTheAbyss});
   });
 
+  /// The fixed sources of [state]'s combat provider, with [prayers] and
+  /// [unholyPrayerMultiplier] in place of its own when given.
+  FixedModifierSources sourcesOf(
+    GlobalState state, {
+    List<Prayer>? prayers,
+    num? unholyPrayerMultiplier,
+  }) {
+    final provider = state.createCombatModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    return FixedModifierSources(
+      table: provider.table,
+      gearSlots: provider.equipment.gearSlots,
+      combatTypeSkills: provider.combatTypeSkills,
+      synergy: provider.activeSynergy,
+      potions: const [],
+      // A new list with the same prayers is the same source.
+      prayers: prayers ?? [...provider.activePrayers],
+      unholyPrayerMultiplier:
+          unholyPrayerMultiplier ?? provider.unholyPrayerMultiplier,
+      attackStyleModifiers: provider.attackStyleModifiers,
+      aura: provider.aura,
+      combatEffects: provider.combatEffects,
+      actionModifiers: provider.actionModifiers,
+      slayerAreaEffect: provider.slayerAreaEffect,
+      realm: provider.realm,
+      damageType: provider.damageType,
+    );
+  }
+
   test('a provider evaluates conditions though the totals are shared', () {
     final state = GlobalState.test(
       abyss,
@@ -49,29 +79,6 @@ void main() {
   test('providers of the same state share their values', () {
     final state = GlobalState.test(testRegistries);
     final cache = testRegistries.modifierValues;
-    FixedModifierSources sourcesOf(GlobalState state) {
-      final provider = state.createCombatModifierProvider(
-        conditionContext: ConditionContext.empty,
-      );
-      return FixedModifierSources(
-        table: provider.table,
-        gearSlots: provider.equipment.gearSlots,
-        combatTypeSkills: provider.combatTypeSkills,
-        synergy: provider.activeSynergy,
-        potions: const [],
-        // A new list with the same prayers is the same source.
-        prayers: [...provider.activePrayers],
-        unholyPrayerMultiplier: provider.unholyPrayerMultiplier,
-        attackStyleModifiers: provider.attackStyleModifiers,
-        aura: provider.aura,
-        combatEffects: provider.combatEffects,
-        actionModifiers: provider.actionModifiers,
-        slayerAreaEffect: provider.slayerAreaEffect,
-        realm: provider.realm,
-        damageType: provider.damageType,
-      );
-    }
-
     final a = sourcesOf(state);
     final b = sourcesOf(state);
     expect(a, b);
@@ -83,6 +90,29 @@ void main() {
     );
     expect(praying, isNot(a));
     expect(identical(cache.valuesFor(praying), cache.valuesFor(a)), isFalse);
+  });
+
+  test("an active prayer's conditional modifiers are among the "
+      'conditionals, an unholy one only with marks on the enemy', () async {
+    final aod = await loadCachedRegistries(
+      expansions: {Expansion.atlasOfDiscovery},
+    );
+    // Defile: while the enemy is cursed, it takes 3% more damage.
+    final defile = aod.prayers.byId(const MelvorId('melvorAoD:Defile'));
+    final state = GlobalState.test(aod);
+    int conditionalCount(num unholyMultiplier) => aod.modifierValues
+        .valuesFor(
+          sourcesOf(
+            state,
+            prayers: [defile],
+            unholyPrayerMultiplier: unholyMultiplier,
+          ),
+        )
+        .conditionals
+        .length;
+    // Unholy prayers do nothing without marks on the enemy.
+    expect(conditionalCount(0), 0);
+    expect(conditionalCount(2), defile.conditionalModifiers.length);
   });
 
   test('RecentResults keeps the most recently used results', () {

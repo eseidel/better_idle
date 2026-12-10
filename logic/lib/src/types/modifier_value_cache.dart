@@ -156,8 +156,9 @@ class ModifierValues {
 
   /// Every conditional modifier a provider with these sources could
   /// evaluate: those of the equipped summoning tablets unless a synergy
-  /// replaces them, the table's and the synergy's. A lookup evaluates
-  /// those of the tablets relevant to it only, a subset.
+  /// replaces them, the table's, the synergy's and the active prayers'
+  /// (scaled for unholy ones). A lookup evaluates those of the tablets
+  /// relevant to it only, a subset.
   late final List<ConditionalModifier> conditionals = [
     if (_sources.synergy == null)
       for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2])
@@ -165,6 +166,8 @@ class ModifierValues {
           ...item.conditionalModifiers,
     ..._sources.table.gearConditionalModifiers,
     ...?_sources.synergy?.conditionalModifiers,
+    for (final prayer in _sources.prayers)
+      ...prayer.conditionalModifiersFor(_sources.unholyPrayerMultiplier),
   ];
 
   /// The effect groups of the sources' combat effects. Providers sharing
