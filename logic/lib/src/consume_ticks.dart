@@ -1067,14 +1067,16 @@ bool completeThievingAction(
 
     // Gold: rolled between the minThievingCurrencyGain floor and the NPC's
     // maximum, then raised by flatThievingCurrencyGain and currencyGain.
+    const currency = Currency.gp;
     final baseGold = action.rollGold(
       random,
-      minPercent: modifierProvider.minThievingCurrencyGain,
+      minPercent: modifierProvider.minThievingCurrencyGain(currency: currency),
     );
     final adjustedGold = thievingCurrencyReward(
       modifierProvider,
       action,
       baseGold,
+      currency: currency,
     );
     builder
       ..addCurrency(Currency.gp, adjustedGold)
@@ -1446,7 +1448,9 @@ bool completeAction(
 
   // firemakingLogCurrencyGain: grant GP from burning logs.
   if (action is FiremakingAction) {
-    final pct = modifierProvider.firemakingLogCurrencyGain;
+    final pct = modifierProvider.firemakingLogCurrencyGain(
+      currency: Currency.gp,
+    );
     if (pct > 0) {
       final logItem = registries.items.byId(action.logId);
       final gpGained = (logItem.sellsFor * pct / 100.0).round();
@@ -1721,7 +1725,9 @@ bool completeExcavation(
       baseXp: site.noArtefactXp,
     );
     builder.addSkillXp(site.skill, perAction.xp);
-    final gpPerLevel = modifiers.flatCurrencyGainPerArchaeologyLevelNoArtefact;
+    final gpPerLevel = modifiers.flatCurrencyGainPerArchaeologyLevelNoArtefact(
+      currency: Currency.gp,
+    );
     if (gpPerLevel > 0) {
       final level = builder.state.skillState(site.skill).skillLevel;
       builder.addCurrency(Currency.gp, gpPerLevel * level);
@@ -2037,7 +2043,7 @@ void _playerLifesteal(
   final gp =
       (healed /
               HpRegenParams.numberMultiplier *
-              modifiers.currencyGainFromLifesteal /
+              modifiers.currencyGainFromLifesteal(currency: Currency.gp) /
               100)
           .floor();
   if (gp > 0) builder.addCurrency(Currency.gp, gp);
@@ -2123,7 +2129,10 @@ void _rewardCurrencyForRegen(StateUpdateBuilder builder, int hpGained) {
   final modifiers = builder.state.createGlobalModifierProvider(
     conditionContext: ConditionContext.empty,
   );
-  if (modifiers.currencyGainOnRegenBasedOnHPGained == 0) return;
+  if (modifiers.anyCurrencyModifier('currencyGainOnRegenBasedOnHPGained') ==
+      0) {
+    return;
+  }
   _payCurrencies(
     builder,
     (currency) =>
@@ -2156,18 +2165,14 @@ void _rewardCurrencyForDamage(
     CombatType.magic => 'currencyGainPerMagicDamageDealt',
   };
   final slayer = attackType == CombatType.magic && onSlayerTask;
-  // The plain accessors total every currency: skip the per-currency work
-  // when nothing applies, which is nearly always.
+  // Skip the per-currency work when nothing applies in any currency, which
+  // is nearly always.
+  bool has(String name) => modifiers.anyCurrencyModifier(name) != 0;
   final any =
-      modifiers.currencyGainPerDamageDealt != 0 ||
-      modifiers.currencyGainPerDamageDealtBasedOnCurrencyAmount != 0 ||
-      switch (attackType) {
-            CombatType.melee => modifiers.currencyGainPerMeleeDamageDealt,
-            CombatType.ranged => modifiers.currencyGainPerRangedDamageDealt,
-            CombatType.magic => modifiers.currencyGainPerMagicDamageDealt,
-          } !=
-          0 ||
-      (slayer && modifiers.currencyGainPerMagicDamageDealtOnSlayerTask != 0);
+      has('currencyGainPerDamageDealt') ||
+      has('currencyGainPerDamageDealtBasedOnCurrencyAmount') ||
+      has(typed) ||
+      (slayer && has('currencyGainPerMagicDamageDealtOnSlayerTask'));
   if (!any || damage <= 0) return;
   _payCurrencies(builder, (currency) {
     num of(String name) => modifiers.currencyModifier(name, currency);
@@ -2193,10 +2198,11 @@ int _adjustedCombatCurrency(
   required bool isOnSlayerTask,
 }) {
   if (base <= 0) return base;
-  final combatPct = modifiers.currencyGainFromCombat;
-  final monsterPct = modifiers.currencyGainFromMonsterDrops;
+  const currency = Currency.gp;
+  final combatPct = modifiers.currencyGainFromCombat(currency: currency);
+  final monsterPct = modifiers.currencyGainFromMonsterDrops(currency: currency);
   final slayerPct = isOnSlayerTask
-      ? modifiers.currencyGainFromSlayerTaskMonsterDrops
+      ? modifiers.currencyGainFromSlayerTaskMonsterDrops(currency: currency)
       : 0;
   final totalPct = combatPct + monsterPct + slayerPct;
   return applyPercentBonus(base, totalPct);
@@ -2454,7 +2460,9 @@ int _adjustedCombatCurrency(
         );
 
         // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
-        final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit;
+        final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit(
+          currency: Currency.gp,
+        );
         if (flatGpOnHit > 0) {
           builder.addCurrency(Currency.gp, flatGpOnHit);
         }
@@ -2553,11 +2561,16 @@ int _adjustedCombatCurrency(
         isOnSlayerTask: isOnSlayerTask,
       );
       // Add flat GP bonus per monster kill.
-      final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops;
+      final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops(
+        currency: Currency.gp,
+      );
       builder.addCurrency(Currency.gp, adjustedGp + flatGp);
     }
     // Player.rewardCurrencyForKill: a percent of the monster's best evasion.
-    if (combatModifiers.currencyGainOnMonsterKillBasedOnEvasion != 0) {
+    if (combatModifiers.anyCurrencyModifier(
+          'currencyGainOnMonsterKillBasedOnEvasion',
+        ) !=
+        0) {
       final stats = round.monster.stats;
       final maxEvasion = max(
         stats.meleeEvasion,
@@ -2893,7 +2906,10 @@ int _adjustedCombatCurrency(
         ..setHealth(health)
         ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage);
       // Player.onBeingHit: currency per point of resistance.
-      if (defenceModifiers.flatCurrencyGainWhenHitBasedOnResistance != 0) {
+      if (defenceModifiers.anyCurrencyModifier(
+            'flatCurrencyGainWhenHitBasedOnResistance',
+          ) !=
+          0) {
         final resistance = pStats.damageReduction * 100;
         _payCurrencies(
           builder,
@@ -3124,6 +3140,7 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
       final currencyGainMod = modifiers.currencyGain(
         skillId: Skill.agility.id,
         actionId: obstacle.id.localId,
+        currency: reward.currency,
       );
       final adjustedAmount = (reward.amount * (1.0 + currencyGainMod / 100.0))
           .round();

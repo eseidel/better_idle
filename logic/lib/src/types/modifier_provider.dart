@@ -300,6 +300,7 @@ class ModifierProvider with ModifierAccessors {
     MelvorId? actionId,
     MelvorId? itemId,
     MelvorId? categoryId,
+    MelvorId? currencyId,
   }) => _total(
     name,
     ModifierQuery(
@@ -307,6 +308,7 @@ class ModifierProvider with ModifierAccessors {
       actionId: actionId,
       itemId: itemId,
       categoryId: categoryId,
+      currencyId: currencyId,
       subcategoryIds: skillId != null && actionId != null
           ? registries.subcategoriesOf(ActionId(skillId, actionId))
           : const {},
@@ -318,12 +320,22 @@ class ModifierProvider with ModifierAccessors {
   );
 
   /// Modifier [name] for [currency]: unscoped entries plus those scoped to
-  /// it (Melvor's `forEachCurrency`). The plain accessors total every
-  /// currency's entries.
+  /// it (Melvor's `forEachCurrency`).
   num currencyModifier(String name, Currency currency) => _total(
     name,
     ModifierQuery(
       currencyId: currency.id,
+      effectGroups: combatEffects.groups,
+      realm: realm,
+    ),
+  );
+
+  /// Modifier [name] totalled over every currency: a cheap guard before
+  /// per-currency work that rarely applies.
+  num anyCurrencyModifier(String name) => _total(
+    name,
+    ModifierQuery(
+      anyCurrency: true,
       effectGroups: combatEffects.groups,
       realm: realm,
     ),

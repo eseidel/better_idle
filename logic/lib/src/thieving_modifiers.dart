@@ -7,18 +7,21 @@ import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/statistics.dart';
 
-/// Gold for a successful pickpocket of [action] after the thieving and
-/// currency modifiers: [amount] plus `flatThievingCurrencyGain`, scaled by
-/// `currencyGain`, and never below 1 (Melvor: `Thieving.modifyCurrencyReward`).
+/// [currency] for a successful pickpocket of [action] after the thieving
+/// and currency modifiers for that currency: [amount] plus
+/// `flatThievingCurrencyGain`, scaled by `currencyGain`, and never below 1
+/// (Melvor: `Thieving.modifyCurrencyReward`).
 int thievingCurrencyReward(
   ModifierAccessors modifiers,
   ThievingAction action,
-  int amount,
-) {
-  final flat = amount + modifiers.flatThievingCurrencyGain;
+  int amount, {
+  required Currency currency,
+}) {
+  final flat = amount + modifiers.flatThievingCurrencyGain(currency: currency);
   final gain = modifiers.currencyGain(
     skillId: action.skill.id,
     actionId: action.id.localId,
+    currency: currency,
   );
   return (flat * (1.0 + gain / 100.0)).round().clamp(1, max(1, flat * 10));
 }
@@ -59,12 +62,15 @@ ThievingLootResult applyThievingLoot(
   }
 
   ItemStack? item = stack;
-  final autoSell = modifiers.thievingAutoSellPrice;
+  // Drops sell for GP until items carry their own sale currency.
+  const currency = Currency.gp;
+  final autoSell = modifiers.thievingAutoSellPrice(currency: currency);
   if (autoSell > 0) {
     final gold = thievingCurrencyReward(
       modifiers,
       action,
       stack.item.sellsFor * autoSell,
+      currency: currency,
     );
     builder
       ..addCurrency(Currency.gp, gold)

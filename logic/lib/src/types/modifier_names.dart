@@ -5,6 +5,7 @@
 // This file contains:
 // - ModifierAccessors: typed methods for ModifierProvider
 
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
@@ -25,6 +26,7 @@ mixin ModifierAccessors {
     MelvorId? actionId,
     MelvorId? itemId,
     MelvorId? categoryId,
+    MelvorId? currencyId,
   });
 
   /// Modifier [name] as it applies to an action, with the full
@@ -158,8 +160,10 @@ mixin ModifierAccessors {
       getModifier('agilityItemCostReductionCanReach100').toInt();
   int agilityObstacleCost({required MelvorId? actionId}) =>
       getModifier('agilityObstacleCost', actionId: actionId).toInt();
-  int get agilityObstacleCurrencyCost =>
-      getModifier('agilityObstacleCurrencyCost').toInt();
+  int agilityObstacleCurrencyCost({required Currency currency}) => getModifier(
+    'agilityObstacleCurrencyCost',
+    currencyId: currency.id,
+  ).toInt();
   int get agilityObstacleItemCost =>
       getModifier('agilityObstacleItemCost').toInt();
   int get agilityPillarCost => getModifier('agilityPillarCost').toInt();
@@ -251,66 +255,133 @@ mixin ModifierAccessors {
   int get convertMissIntoHit => getModifier('convertMissIntoHit').toInt();
   int get cookingSuccessCap => getModifier('cookingSuccessCap').toInt();
   int get corruptionCounterRate => getModifier('corruptionCounterRate').toInt();
-  int get crafting30CurrencyGainChance =>
-      getModifier('crafting30CurrencyGainChance').toInt();
+  int crafting30CurrencyGainChance({required Currency currency}) => getModifier(
+    'crafting30CurrencyGainChance',
+    currencyId: currency.id,
+  ).toInt();
   int get craftingEnchantedUrnChance =>
       getModifier('craftingEnchantedUrnChance').toInt();
   double get critChance => getModifier('critChance').toDouble();
   int get critMultiplier => getModifier('critMultiplier').toInt();
-  int get currencyFromHarvestingChanceBasedOnLevel =>
-      getModifier('currencyFromHarvestingChanceBasedOnLevel').toInt();
-  int currencyGain({required MelvorId? skillId, required MelvorId? actionId}) =>
-      getModifier('currencyGain', skillId: skillId, actionId: actionId).toInt();
-  int get currencyGainBasedOnBarrierDamage =>
-      getModifier('currencyGainBasedOnBarrierDamage').toInt();
+  int currencyFromHarvestingChanceBasedOnLevel({required Currency currency}) =>
+      getModifier(
+        'currencyFromHarvestingChanceBasedOnLevel',
+        currencyId: currency.id,
+      ).toInt();
+  int currencyGain({
+    required MelvorId? skillId,
+    required MelvorId? actionId,
+    required Currency currency,
+  }) => getModifier(
+    'currencyGain',
+    skillId: skillId,
+    actionId: actionId,
+    currencyId: currency.id,
+  ).toInt();
+  int currencyGainBasedOnBarrierDamage({required Currency currency}) =>
+      getModifier(
+        'currencyGainBasedOnBarrierDamage',
+        currencyId: currency.id,
+      ).toInt();
   int currencyGainBasedOnProduct({
     required MelvorId? skillId,
     required MelvorId? categoryId,
+    required Currency currency,
   }) => getModifier(
     'currencyGainBasedOnProduct',
     skillId: skillId,
     categoryId: categoryId,
+    currencyId: currency.id,
   ).toInt();
-  int get currencyGainBasedOnSummonDamage =>
-      getModifier('currencyGainBasedOnSummonDamage').toInt();
-  int get currencyGainFromAgilityPerActiveObstacle =>
-      getModifier('currencyGainFromAgilityPerActiveObstacle').toInt();
-  int get currencyGainFromCombat =>
-      getModifier('currencyGainFromCombat').toInt();
-  int get currencyGainFromLifesteal =>
-      getModifier('currencyGainFromLifesteal').toInt();
-  int get currencyGainFromLogSales =>
-      getModifier('currencyGainFromLogSales').toInt();
-  int get currencyGainFromMonsterDrops =>
-      getModifier('currencyGainFromMonsterDrops').toInt();
-  int get currencyGainFromMonsterDropsBasedOnDebuffs =>
-      getModifier('currencyGainFromMonsterDropsBasedOnDebuffs').toInt();
-  int get currencyGainFromNegativeObstacles =>
-      getModifier('currencyGainFromNegativeObstacles').toInt();
-  int get currencyGainFromRawFishSales =>
-      getModifier('currencyGainFromRawFishSales').toInt();
-  int get currencyGainFromSlayerTaskMonsterDrops =>
-      getModifier('currencyGainFromSlayerTaskMonsterDrops').toInt();
-  int get currencyGainFromSlayerTasks =>
-      getModifier('currencyGainFromSlayerTasks').toInt();
-  int get currencyGainOnMonsterKillBasedOnEvasion =>
-      getModifier('currencyGainOnMonsterKillBasedOnEvasion').toInt();
-  int get currencyGainOnRegenBasedOnHPGained =>
-      getModifier('currencyGainOnRegenBasedOnHPGained').toInt();
-  int get currencyGainPerDamageDealt =>
-      getModifier('currencyGainPerDamageDealt').toInt();
-  int get currencyGainPerDamageDealtBasedOnCurrencyAmount =>
-      getModifier('currencyGainPerDamageDealtBasedOnCurrencyAmount').toInt();
-  int get currencyGainPerMagicDamageDealt =>
-      getModifier('currencyGainPerMagicDamageDealt').toInt();
-  int get currencyGainPerMagicDamageDealtOnSlayerTask =>
-      getModifier('currencyGainPerMagicDamageDealtOnSlayerTask').toInt();
-  int get currencyGainPerMeleeDamageDealt =>
-      getModifier('currencyGainPerMeleeDamageDealt').toInt();
-  int get currencyGainPerPoisonDamage =>
-      getModifier('currencyGainPerPoisonDamage').toInt();
-  int get currencyGainPerRangedDamageDealt =>
-      getModifier('currencyGainPerRangedDamageDealt').toInt();
+  int currencyGainBasedOnSummonDamage({required Currency currency}) =>
+      getModifier(
+        'currencyGainBasedOnSummonDamage',
+        currencyId: currency.id,
+      ).toInt();
+  int currencyGainFromAgilityPerActiveObstacle({required Currency currency}) =>
+      getModifier(
+        'currencyGainFromAgilityPerActiveObstacle',
+        currencyId: currency.id,
+      ).toInt();
+  int currencyGainFromCombat({required Currency currency}) =>
+      getModifier('currencyGainFromCombat', currencyId: currency.id).toInt();
+  int currencyGainFromLifesteal({required Currency currency}) =>
+      getModifier('currencyGainFromLifesteal', currencyId: currency.id).toInt();
+  int currencyGainFromLogSales({required Currency currency}) =>
+      getModifier('currencyGainFromLogSales', currencyId: currency.id).toInt();
+  int currencyGainFromMonsterDrops({required Currency currency}) => getModifier(
+    'currencyGainFromMonsterDrops',
+    currencyId: currency.id,
+  ).toInt();
+  int currencyGainFromMonsterDropsBasedOnDebuffs({
+    required Currency currency,
+  }) => getModifier(
+    'currencyGainFromMonsterDropsBasedOnDebuffs',
+    currencyId: currency.id,
+  ).toInt();
+  int currencyGainFromNegativeObstacles({required Currency currency}) =>
+      getModifier(
+        'currencyGainFromNegativeObstacles',
+        currencyId: currency.id,
+      ).toInt();
+  int currencyGainFromRawFishSales({required Currency currency}) => getModifier(
+    'currencyGainFromRawFishSales',
+    currencyId: currency.id,
+  ).toInt();
+  int currencyGainFromSlayerTaskMonsterDrops({required Currency currency}) =>
+      getModifier(
+        'currencyGainFromSlayerTaskMonsterDrops',
+        currencyId: currency.id,
+      ).toInt();
+  int currencyGainFromSlayerTasks({required Currency currency}) => getModifier(
+    'currencyGainFromSlayerTasks',
+    currencyId: currency.id,
+  ).toInt();
+  int currencyGainOnMonsterKillBasedOnEvasion({required Currency currency}) =>
+      getModifier(
+        'currencyGainOnMonsterKillBasedOnEvasion',
+        currencyId: currency.id,
+      ).toInt();
+  int currencyGainOnRegenBasedOnHPGained({required Currency currency}) =>
+      getModifier(
+        'currencyGainOnRegenBasedOnHPGained',
+        currencyId: currency.id,
+      ).toInt();
+  int currencyGainPerDamageDealt({required Currency currency}) => getModifier(
+    'currencyGainPerDamageDealt',
+    currencyId: currency.id,
+  ).toInt();
+  int currencyGainPerDamageDealtBasedOnCurrencyAmount({
+    required Currency currency,
+  }) => getModifier(
+    'currencyGainPerDamageDealtBasedOnCurrencyAmount',
+    currencyId: currency.id,
+  ).toInt();
+  int currencyGainPerMagicDamageDealt({required Currency currency}) =>
+      getModifier(
+        'currencyGainPerMagicDamageDealt',
+        currencyId: currency.id,
+      ).toInt();
+  int currencyGainPerMagicDamageDealtOnSlayerTask({
+    required Currency currency,
+  }) => getModifier(
+    'currencyGainPerMagicDamageDealtOnSlayerTask',
+    currencyId: currency.id,
+  ).toInt();
+  int currencyGainPerMeleeDamageDealt({required Currency currency}) =>
+      getModifier(
+        'currencyGainPerMeleeDamageDealt',
+        currencyId: currency.id,
+      ).toInt();
+  int currencyGainPerPoisonDamage({required Currency currency}) => getModifier(
+    'currencyGainPerPoisonDamage',
+    currencyId: currency.id,
+  ).toInt();
+  int currencyGainPerRangedDamageDealt({required Currency currency}) =>
+      getModifier(
+        'currencyGainPerRangedDamageDealt',
+        currencyId: currency.id,
+      ).toInt();
   double get currentHPDamageTakenOnAttack =>
       getModifier('currentHPDamageTakenOnAttack').toDouble();
   int get curseLifesteal => getModifier('curseLifesteal').toInt();
@@ -430,13 +501,13 @@ mixin ModifierAccessors {
       getModifier('farmingSeedReturn', actionId: actionId).toDouble();
   int get firemakingBonfireInterval =>
       getModifier('firemakingBonfireInterval').toInt();
-  int get firemakingLogCurrencyGain =>
-      getModifier('firemakingLogCurrencyGain').toInt();
+  int firemakingLogCurrencyGain({required Currency currency}) =>
+      getModifier('firemakingLogCurrencyGain', currencyId: currency.id).toInt();
   int get fishingAdditionalSpecialItemChance =>
       getModifier('fishingAdditionalSpecialItemChance').toInt();
   int get fishingCookedChance => getModifier('fishingCookedChance').toInt();
-  int get fishingCurrencyGainChance =>
-      getModifier('fishingCurrencyGainChance').toInt();
+  int fishingCurrencyGainChance({required Currency currency}) =>
+      getModifier('fishingCurrencyGainChance', currencyId: currency.id).toInt();
   double fishingMasteryDoublingChance({required MelvorId? actionId}) =>
       getModifier(
         'fishingMasteryDoublingChance',
@@ -504,31 +575,63 @@ mixin ModifierAccessors {
       getModifier('flatCoalGainedOnCookingFailure').toInt();
   int get flatCraftingDragonhideCost =>
       getModifier('flatCraftingDragonhideCost').toInt();
-  int get flatCurrencyGain => getModifier('flatCurrencyGain').toInt();
-  int get flatCurrencyGainFromMagicSlayerTasksBasedOnCombatLevel => getModifier(
+  int flatCurrencyGain({required Currency currency}) =>
+      getModifier('flatCurrencyGain', currencyId: currency.id).toInt();
+  int flatCurrencyGainFromMagicSlayerTasksBasedOnCombatLevel({
+    required Currency currency,
+  }) => getModifier(
     'flatCurrencyGainFromMagicSlayerTasksBasedOnCombatLevel',
+    currencyId: currency.id,
   ).toInt();
-  int get flatCurrencyGainFromMeleeSlayerTasksBasedOnCombatLevel => getModifier(
+  int flatCurrencyGainFromMeleeSlayerTasksBasedOnCombatLevel({
+    required Currency currency,
+  }) => getModifier(
     'flatCurrencyGainFromMeleeSlayerTasksBasedOnCombatLevel',
+    currencyId: currency.id,
   ).toInt();
-  int get flatCurrencyGainFromMonsterDrops =>
-      getModifier('flatCurrencyGainFromMonsterDrops').toInt();
-  int get flatCurrencyGainFromRangedSlayerTasksBasedOnCombatLevel =>
+  int flatCurrencyGainFromMonsterDrops({required Currency currency}) =>
       getModifier(
-        'flatCurrencyGainFromRangedSlayerTasksBasedOnCombatLevel',
+        'flatCurrencyGainFromMonsterDrops',
+        currencyId: currency.id,
       ).toInt();
-  int get flatCurrencyGainOnEnemyHit =>
-      getModifier('flatCurrencyGainOnEnemyHit').toInt();
-  int get flatCurrencyGainOnEnemyHitBasedOnCombatLevel =>
-      getModifier('flatCurrencyGainOnEnemyHitBasedOnCombatLevel').toInt();
-  int get flatCurrencyGainOnHitOnSlayerTask =>
-      getModifier('flatCurrencyGainOnHitOnSlayerTask').toInt();
-  int get flatCurrencyGainOnMonsterKillBasedOnCombatLevel =>
-      getModifier('flatCurrencyGainOnMonsterKillBasedOnCombatLevel').toInt();
-  int get flatCurrencyGainPerArchaeologyLevelNoArtefact =>
-      getModifier('flatCurrencyGainPerArchaeologyLevelNoArtefact').toInt();
-  int get flatCurrencyGainWhenHitBasedOnResistance =>
-      getModifier('flatCurrencyGainWhenHitBasedOnResistance').toInt();
+  int flatCurrencyGainFromRangedSlayerTasksBasedOnCombatLevel({
+    required Currency currency,
+  }) => getModifier(
+    'flatCurrencyGainFromRangedSlayerTasksBasedOnCombatLevel',
+    currencyId: currency.id,
+  ).toInt();
+  int flatCurrencyGainOnEnemyHit({required Currency currency}) => getModifier(
+    'flatCurrencyGainOnEnemyHit',
+    currencyId: currency.id,
+  ).toInt();
+  int flatCurrencyGainOnEnemyHitBasedOnCombatLevel({
+    required Currency currency,
+  }) => getModifier(
+    'flatCurrencyGainOnEnemyHitBasedOnCombatLevel',
+    currencyId: currency.id,
+  ).toInt();
+  int flatCurrencyGainOnHitOnSlayerTask({required Currency currency}) =>
+      getModifier(
+        'flatCurrencyGainOnHitOnSlayerTask',
+        currencyId: currency.id,
+      ).toInt();
+  int flatCurrencyGainOnMonsterKillBasedOnCombatLevel({
+    required Currency currency,
+  }) => getModifier(
+    'flatCurrencyGainOnMonsterKillBasedOnCombatLevel',
+    currencyId: currency.id,
+  ).toInt();
+  int flatCurrencyGainPerArchaeologyLevelNoArtefact({
+    required Currency currency,
+  }) => getModifier(
+    'flatCurrencyGainPerArchaeologyLevelNoArtefact',
+    currencyId: currency.id,
+  ).toInt();
+  int flatCurrencyGainWhenHitBasedOnResistance({required Currency currency}) =>
+      getModifier(
+        'flatCurrencyGainWhenHitBasedOnResistance',
+        currencyId: currency.id,
+      ).toInt();
   int get flatDrakeNestsFromThievingTreant =>
       getModifier('flatDrakeNestsFromThievingTreant').toInt();
   int flatFarmingSeedCost({required MelvorId? categoryId}) =>
@@ -644,8 +747,8 @@ mixin ModifierAccessors {
       getModifier('flatSummoningAttackInterval').toInt();
   int flatSummoningShardCost({required MelvorId? actionId}) =>
       getModifier('flatSummoningShardCost', actionId: actionId).toInt();
-  int get flatThievingCurrencyGain =>
-      getModifier('flatThievingCurrencyGain').toInt();
+  int flatThievingCurrencyGain({required Currency currency}) =>
+      getModifier('flatThievingCurrencyGain', currencyId: currency.id).toInt();
   int get flatTier1SummoningShardCost =>
       getModifier('flatTier1SummoningShardCost').toInt();
   int get flatTier2SummoningShardCost =>
@@ -654,8 +757,11 @@ mixin ModifierAccessors {
       getModifier('flatTier3SummoningShardCost').toInt();
   int get flatTownshipEducation => getModifier('flatTownshipEducation').toInt();
   int get flatTownshipHappiness => getModifier('flatTownshipHappiness').toInt();
-  int get fletchingItemToCurrencyChance =>
-      getModifier('fletchingItemToCurrencyChance').toInt();
+  int fletchingItemToCurrencyChance({required Currency currency}) =>
+      getModifier(
+        'fletchingItemToCurrencyChance',
+        currencyId: currency.id,
+      ).toInt();
   int foodHealingValue({required MelvorId? actionId}) =>
       getModifier('foodHealingValue', actionId: actionId).toInt();
   int get foodPreservationChance =>
@@ -752,8 +858,11 @@ mixin ModifierAccessors {
       getModifier('masteryXP', skillId: skillId).toDouble();
   int get masteryXPFromNegativeObstacles =>
       getModifier('masteryXPFromNegativeObstacles').toInt();
-  int get maxCurrencyMultiplierPerDamage =>
-      getModifier('maxCurrencyMultiplierPerDamage').toInt();
+  int maxCurrencyMultiplierPerDamage({required Currency currency}) =>
+      getModifier(
+        'maxCurrencyMultiplierPerDamage',
+        currencyId: currency.id,
+      ).toInt();
   double maxHarvestingIntensity({required MelvorId? actionId}) =>
       getModifier('maxHarvestingIntensity', actionId: actionId).toDouble();
   int get maxHit => getModifier('maxHit').toInt();
@@ -797,11 +906,14 @@ mixin ModifierAccessors {
       getModifier('meleeStrengthBonusWith2HWeapon').toInt();
   int get meteoriteLocationChance =>
       getModifier('meteoriteLocationChance').toInt();
-  int get minCurrencyMultiplierPerDamage =>
-      getModifier('minCurrencyMultiplierPerDamage').toInt();
+  int minCurrencyMultiplierPerDamage({required Currency currency}) =>
+      getModifier(
+        'minCurrencyMultiplierPerDamage',
+        currencyId: currency.id,
+      ).toInt();
   int get minHitBasedOnMaxHit => getModifier('minHitBasedOnMaxHit').toInt();
-  int get minThievingCurrencyGain =>
-      getModifier('minThievingCurrencyGain').toInt();
+  int minThievingCurrencyGain({required Currency currency}) =>
+      getModifier('minThievingCurrencyGain', currencyId: currency.id).toInt();
   int get minimumHarvestingIntensity =>
       getModifier('minimumHarvestingIntensity').toInt();
   int get minimumTownshipBuildingEfficiency =>
@@ -1017,7 +1129,8 @@ mixin ModifierAccessors {
       getModifier('thievingAreaUniqueChance').toDouble();
   int get thievingAreaUniqueChancePercent =>
       getModifier('thievingAreaUniqueChancePercent').toInt();
-  int get thievingAutoSellPrice => getModifier('thievingAutoSellPrice').toInt();
+  int thievingAutoSellPrice({required Currency currency}) =>
+      getModifier('thievingAutoSellPrice', currencyId: currency.id).toInt();
   int get thievingFarmerHerbSackChance =>
       getModifier('thievingFarmerHerbSackChance').toInt();
   int get thievingMinerRandomBarChance =>

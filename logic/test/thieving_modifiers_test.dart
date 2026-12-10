@@ -91,7 +91,38 @@ void main() {
         'flatThievingCurrencyGain': 20,
         'currencyGain': 50,
       });
-      expect(thievingCurrencyReward(modifiers, man, 80), 150);
+      expect(
+        thievingCurrencyReward(modifiers, man, 80, currency: Currency.gp),
+        150,
+      );
+    });
+  });
+
+  // Melvor (Skill.modifyCurrencyReward): currencyGain is queried with the
+  // rewarded currency's modQuery, so an entry scoped to another currency
+  // (an abyssal or slayer bonus) never raises GP.
+  group('currency scope', () {
+    int goldWith(ModifierScope scope) {
+      final state = GlobalState.test(
+        testRegistries,
+        equipment: ringWithModifier('currencyGain', 100, scope: scope),
+      );
+      return pickpocket(man, state, 0).state.gp;
+    }
+
+    test('a currencyGain for another currency leaves GP alone', () {
+      final base = goldWith(const ModifierScope());
+      final none = pickpocket(man, GlobalState.test(testRegistries), 0);
+      expect(base, greaterThan(none.state.gp));
+      expect(
+        goldWith(ModifierScope(currencyId: Currency.slayerCoins.id)),
+        none.state.gp,
+      );
+      expect(
+        goldWith(ModifierScope(currencyId: Currency.abyssalPieces.id)),
+        none.state.gp,
+      );
+      expect(goldWith(ModifierScope(currencyId: Currency.gp.id)), base);
     });
   });
 

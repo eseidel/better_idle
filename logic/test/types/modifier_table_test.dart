@@ -82,6 +82,8 @@ void main() {
     queries = [
       const ModifierQuery(),
       for (final skill in Skill.values) ModifierQuery(skillId: skill.id),
+      for (final currency in Currency.values)
+        ModifierQuery(currencyId: currency.id),
       ModifierQuery(
         skillId: Skill.woodcutting.id,
         actionId: normalTree.id.localId,
@@ -253,6 +255,29 @@ void main() {
     };
     expect(differences, isEmpty);
   }
+
+  group('ModifierQuery', () {
+    // Melvor queries currency modifiers with `Currency.modQuery`: an entry
+    // scoped to a currency applies only to gains of that currency.
+    test('a currency-scoped entry matches only its currency', () {
+      final slayerOnly = ModifierScope(currencyId: Currency.slayerCoins.id);
+      expect(
+        ModifierQuery(currencyId: Currency.slayerCoins.id).matches(slayerOnly),
+        isTrue,
+      );
+      expect(
+        ModifierQuery(currencyId: Currency.gp.id).matches(slayerOnly),
+        isFalse,
+      );
+      expect(const ModifierQuery().matches(slayerOnly), isFalse);
+      expect(
+        ModifierQuery(
+          currencyId: Currency.gp.id,
+        ).matches(const ModifierScope()),
+        isTrue,
+      );
+    });
+  });
 
   group('ModifierTable', () {
     test('matches walking each source on a late-game save', () {

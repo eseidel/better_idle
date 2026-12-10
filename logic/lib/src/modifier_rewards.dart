@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/data/registries.dart';
@@ -158,16 +159,21 @@ int? fletchingSaleGold(
   ItemStack product,
   Random random,
 ) {
-  if (!_rollPercent(random, modifiers.fletchingItemToCurrencyChance)) {
+  const currency = Currency.gp;
+  final chance = modifiers.fletchingItemToCurrencyChance(currency: currency);
+  if (!_rollPercent(random, chance)) {
     return null;
   }
   final base = product.item.sellsFor * product.count * 1.5;
   final gain = modifiers.currencyGain(
     skillId: action.skill.id,
     actionId: action.id.localId,
+    currency: currency,
   );
   // Skill.modifyCurrencyReward: percentage, rounded down, then the flat gain.
-  final gold = (base * (1 + gain / 100)).floor() + modifiers.flatCurrencyGain;
+  final gold =
+      (base * (1 + gain / 100)).floor() +
+      modifiers.flatCurrencyGain(currency: currency);
   return max(gold, 0);
 }
 
