@@ -402,6 +402,15 @@ class StartSlayerTaskAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Extends the active slayer task once, for a fee.
+class ExtendSlayerTaskAction extends ReduxAction<GlobalState> {
+  @override
+  GlobalState? reduce() {
+    if (!state.canExtendSlayerTask) return null;
+    return state.extendSlayerTask();
+  }
+}
+
 /// Starts combat with a monster in a slayer area.
 class StartSlayerAreaCombatAction extends ReduxAction<GlobalState> {
   StartSlayerAreaCombatAction({

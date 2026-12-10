@@ -40,6 +40,18 @@ class UiPreferences {
     unawaited(_save());
   }
 
+  /// Returns the string saved under [key], or null if none is saved.
+  String? getString(String key) {
+    final value = _values[key];
+    return value is String ? value : null;
+  }
+
+  /// Saves [value] under [key].
+  void setString(String key, String value) {
+    _values[key] = value;
+    unawaited(_save());
+  }
+
   Future<void> _save() async {
     try {
       await _persist.saveJson(_values);
