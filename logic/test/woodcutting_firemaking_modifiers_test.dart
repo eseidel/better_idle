@@ -133,8 +133,8 @@ void main() {
       expect(wcXp, greaterThan(0));
 
       final fmXp = state.skillState(Skill.firemaking).xp;
-      final expectedFmXp = (wcXp * 5 / 100.0).round();
-      expect(fmXp, expectedFmXp);
+      final expectedFmXp = wcXp * 5 / 100.0;
+      expect(fmXp, closeTo(expectedFmXp, 1e-9));
     });
 
     test('no firemaking XP without the modifier', () {

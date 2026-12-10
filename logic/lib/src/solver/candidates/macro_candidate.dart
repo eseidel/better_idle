@@ -1992,14 +1992,15 @@ class _Cycle {
   /// Inventory is left alone; the cycle makes what it consumes.
   GlobalState apply(GlobalState state, int elapsed) {
     final cycles = elapsed / ticks;
-    int gain(double perCycle) => (perCycle * cycles + 1e-6).floor();
     return state.copyWith(
       skillStates: {
         ...state.skillStates,
         for (final MapEntry(key: skill, value: x) in xp.entries)
-          skill: state
-              .skillState(skill)
-              .copyWith(xp: state.skillState(skill).xp + gain(x)),
+          if (x > 0)
+            // Skill XP is fractional, like the game's.
+            skill: state
+                .skillState(skill)
+                .copyWith(xp: state.skillState(skill).xp + x * cycles + 1e-6),
       },
       actionStates: {
         ...state.actionStates,

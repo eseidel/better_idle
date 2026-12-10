@@ -464,7 +464,7 @@ class _Tally {
 
   /// Completions that succeeded (not burnt, not caught); drops roll on these.
   int successes = 0;
-  final Map<Skill, int> xp = {};
+  final Map<Skill, double> xp = {};
   final Map<MelvorId, int> produced = {};
   final Map<MelvorId, int> consumed = {};
 

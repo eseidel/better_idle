@@ -334,12 +334,13 @@ void main() {
       expect(woodcuttingTreeMultiplier(state, maple, normalTree), 1);
     });
 
-    test('XP is for 8/3 cuts, rounded once', () {
+    test('XP is for 8/3 cuts, kept fractional', () {
       final after = cutOnce();
-      // Maple 40 XP, then Normal 10 * 8/3 = 26.67, rounded to 27.
+      // Maple 40 XP, then Normal 10 * 8/3 = 26.67 (Skill.addXP keeps the
+      // fraction).
       final gained =
           after.skillState(Skill.woodcutting).xp - startXpForLevel(45);
-      expect(gained, 40 + 27);
+      expect(gained, closeTo(40 + 80 / 3, 1e-6));
     });
 
     test('logs are floor(quantity * multiplier)', () {

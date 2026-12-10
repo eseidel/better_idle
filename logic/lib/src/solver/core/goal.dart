@@ -237,6 +237,8 @@ class ReachSkillLevelGoal extends Goal {
 
   @override
   double remaining(GlobalState state) {
+    // Levels count as reached within levelXpTolerance of their start XP.
+    if (isSatisfied(state)) return 0;
     final currentXp = state.skillState(skill).xp;
     return (targetXp - currentXp).clamp(0, double.infinity).toDouble();
   }
@@ -251,7 +253,7 @@ class ReachSkillLevelGoal extends Goal {
   }
 
   @override
-  int progress(GlobalState state) => state.skillState(skill).xp;
+  int progress(GlobalState state) => state.skillState(skill).xp.floor();
 
   @override
   bool get isSellRelevant => false;
@@ -354,7 +356,10 @@ class MultiSkillGoal extends Goal {
   @override
   int progress(GlobalState state) {
     // Sum of XP across all target skills (for dominance comparison)
-    return subgoals.fold(0, (sum, g) => sum + state.skillState(g.skill).xp);
+    return subgoals.fold(
+      0,
+      (sum, g) => sum + state.skillState(g.skill).xp.floor(),
+    );
   }
 
   @override

@@ -173,15 +173,24 @@ class XpProgress {
   final int? nextLevelXp;
 }
 
-/// The level [xp] has reached. Mastery XP is fractional (Melvor keeps it as
-/// a float), so this takes any number.
+/// How far below a level's start XP still counts as reaching it. Skill and
+/// mastery XP are fractional sums, and adding a grant k times drifts from
+/// multiplying it by k by about this much, so without the allowance a sum
+/// that should land exactly on a level could miss it by a float rounding
+/// and level one completion late (and batched play would differ from
+/// stepped play).
+const double levelXpTolerance = 1e-6;
+
+/// The level [xp] has reached, within [levelXpTolerance]. Skill and mastery
+/// XP are fractional (Melvor keeps them as floats), so this takes any
+/// number.
 int levelForXp(num xp) {
   // Binary search for the last index where _xpTable[index] <= xp.
   var lo = 0;
   var hi = _xpTable.length;
   while (lo < hi) {
     final mid = (lo + hi) >>> 1;
-    if (_xpTable[mid] <= xp) {
+    if (_xpTable[mid] <= xp + levelXpTolerance) {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -206,7 +215,7 @@ XpProgress masteryProgressForXp(num xp) =>
 
 /// Skill XP progress toward [levelCap]; XP past the cap still counts, but
 /// the level stops there.
-XpProgress skillProgressForXp(int xp, {required int levelCap}) =>
+XpProgress skillProgressForXp(num xp, {required int levelCap}) =>
     _progressForXp(xp, maxLevel: levelCap);
 
 XpProgress _progressForXp(num xp, {int? maxLevel}) {
@@ -291,15 +300,15 @@ int abyssalLevelForXp(int abyssalXp) {
 
 /// The level [xp] has earned with no level cap (`Skill.virtualLevel` in
 /// skill.js, `ExperienceCalculator.xpToLevel`), up to [maxVirtualLevel].
-/// Shown in place of the capped level when the player asks for virtual
-/// levels.
-int virtualLevelForXp(int xp) {
+/// Within [levelXpTolerance], like [levelForXp]. Shown in place of the
+/// capped level when the player asks for virtual levels.
+int virtualLevelForXp(num xp) {
   // Binary search for the last level whose start XP is <= xp.
   var lo = 0;
   var hi = _extendedXpTable.length;
   while (lo < hi) {
     final mid = (lo + hi) >>> 1;
-    if (_extendedXpTable[mid] <= xp) {
+    if (_extendedXpTable[mid] <= xp + levelXpTolerance) {
       lo = mid + 1;
     } else {
       hi = mid;

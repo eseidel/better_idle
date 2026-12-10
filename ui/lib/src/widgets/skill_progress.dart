@@ -60,7 +60,7 @@ class SkillProgress extends StatelessWidget {
                 Text(xpLabel, style: labelStyle),
                 const SizedBox(width: 8),
                 Text(
-                  '${preciseNumberString(currentXp)} / ${preciseNumberString(nextLevelXpNeeded)}',
+                  '${preciseNumberString(currentXp.floor())} / ${preciseNumberString(nextLevelXpNeeded)}',
                   style: valueStyle,
                 ),
               ],

@@ -407,14 +407,16 @@ class StateUpdateBuilder {
     _state = _state.copyWith(loot: LootState(stacks: remainingStacks));
   }
 
-  void addSkillXp(Skill skill, int amount) {
+  void addSkillXp(Skill skill, num amount) {
     final old = _state.skillState(skill);
     final updated = _state.skillStateAddingXp(skill, amount);
     if (updated == null) return;
     _skillStates[skill] = updated;
     // Record what was actually earned: locked or capped skills earn less.
-    final earned = updated.xp - old.xp;
-    _changes.addingSkillXp(skill, earned);
+    // XP is fractional; the change log and task progress count whole XP, as
+    // the floors' difference so the fractions carry into the next grant.
+    final earned = updated.xp.floor() - old.xp.floor();
+    if (earned != 0) _changes.addingSkillXp(skill, earned);
 
     final oldLevel = old.skillLevel;
     final newLevel = updated.skillLevel;
@@ -434,11 +436,11 @@ class StateUpdateBuilder {
     }
 
     // Track task progress for skillXP goals
-    _updateTaskProgressForSkillXP(skill, earned);
+    if (earned != 0) _updateTaskProgressForSkillXP(skill, earned);
   }
 
   /// Adds [baseXp] to [skill] after its XP modifiers
-  /// ([skillXpModifierPercent]), rounded to whole XP (Melvor: `Skill.addXP`,
+  /// ([skillXpModifierPercent]), kept fractional (Melvor: `Skill.addXP`,
   /// `Skill.modifyXP`). For XP that comes as a fractional amount, like
   /// combat XP per damage.
   void addModifiedSkillXp(
@@ -448,7 +450,7 @@ class StateUpdateBuilder {
   ) {
     if (baseXp <= 0) return;
     final percent = skillXpModifierPercent(modifiers, skill);
-    final xp = (baseXp * (1 + percent / 100)).round();
+    final xp = baseXp * (1 + percent / 100);
     if (xp > 0) addSkillXp(skill, xp);
   }
 
@@ -1509,7 +1511,7 @@ class StateUpdateBuilder {
       // Summoning's XP and abyssal XP modifiers apply to each event
       // (Skill.addXP, Skill.addAbyssalXP).
       final percent = skillXpModifierPercent(modifiers, Skill.summoning);
-      final perEvent = (xp * (1 + percent / 100)).round();
+      final perEvent = xp * (1 + percent / 100);
       if (perEvent > 0) addSkillXp(Skill.summoning, perEvent * completions);
       final abyssalPercent = abyssalXpModifierPercent(
         modifiers,

@@ -21,7 +21,7 @@ void main() {
     });
 
     ({
-      int xp,
+      double xp,
       double pool,
       double mastery,
       int ticks,

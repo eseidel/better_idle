@@ -152,7 +152,7 @@ void printFinalState(GlobalState state) {
       final level = skillState.skillLevel;
       print(
         '  ${skill.name}: Level $level '
-        '(${approximateCountString(skillState.xp)} XP)',
+        '(${approximateCountString(skillState.xp.floor())} XP)',
       );
     }
   }

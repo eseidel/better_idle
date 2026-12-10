@@ -310,7 +310,7 @@ void main() {
   // Melvor (Runecrafting.actionXP): runecraftingBaseXPForRunes scales the
   // base XP of runes, not of other recipes.
   group('runecraftingBaseXPForRunes', () {
-    int xpFor(RunecraftingAction action, Equipment equipment) {
+    double xpFor(RunecraftingAction action, Equipment equipment) {
       final state = GlobalState.test(testRegistries, equipment: equipment);
       final modifiers = state.createActionModifierProvider(
         action,

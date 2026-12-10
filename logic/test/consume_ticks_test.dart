@@ -2850,12 +2850,12 @@ void main() {
 
       // Calculate expected XP with bonus
       final expectedXpWithBonus =
-          (burnAction.xp * (1.0 + burnAction.bonfireXPBonus / 100.0)).round();
+          burnAction.xp * (1.0 + burnAction.bonfireXPBonus / 100.0);
       final totalXp = state.skillState(Skill.firemaking).xp;
       final xpFromSecondAction = totalXp - xpWithoutBonfire;
 
       // Verify bonfire XP bonus was applied
-      expect(xpFromSecondAction, expectedXpWithBonus);
+      expect(xpFromSecondAction, closeTo(expectedXpWithBonus, 1e-9));
       expect(xpFromSecondAction, greaterThan(burnAction.xp));
     });
 
@@ -2896,16 +2896,14 @@ void main() {
       state = builder.build();
 
       // Calculate expected XP: normal log XP with OAK bonfire bonus
-      final expectedXp =
-          (burnNormal.xp * (1.0 + burnOak.bonfireXPBonus / 100.0)).round();
+      final expectedXp = burnNormal.xp * (1.0 + burnOak.bonfireXPBonus / 100.0);
       final actualXp = state.skillState(Skill.firemaking).xp;
 
       // If the bonus came from normal logs (5%), XP would be:
-      final wrongXp =
-          (burnNormal.xp * (1.0 + burnNormal.bonfireXPBonus / 100.0)).round();
+      final wrongXp = burnNormal.xp * (1.0 + burnNormal.bonfireXPBonus / 100.0);
 
       // Verify XP matches oak bonfire bonus, not normal bonfire bonus
-      expect(actualXp, expectedXp);
+      expect(actualXp, closeTo(expectedXp, 1e-9));
       expect(actualXp, isNot(wrongXp));
       expect(actualXp, greaterThan(wrongXp)); // Oak bonus > normal bonus
     });

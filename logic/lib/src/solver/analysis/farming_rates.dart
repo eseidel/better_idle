@@ -118,7 +118,7 @@ class FarmingRateOracle {
       plotStates: {...canonical.plotStates}..remove(plot),
     );
 
-    var xp = 0;
+    var xp = 0.0;
     var masteryXp = 0.0;
     var compostKept = 0;
     final made = <MelvorId, int>{};

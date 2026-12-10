@@ -567,19 +567,22 @@ void main() {
       expect(skillXpModifierPercent(modifiers, Skill.woodcutting), 15);
     });
 
-    test('addModifiedSkillXp scales, then rounds', () {
+    test('addModifiedSkillXp scales and keeps the fraction', () {
       final builder = StateUpdateBuilder(GlobalState.test(testRegistries))
         ..addModifiedSkillXp(
           Skill.hitpoints,
           13.3,
           StubModifierProvider({'skillXP': 50}),
         );
-      // 13.3 * 1.5 = 19.95.
-      expect(builder.state.skillState(Skill.hitpoints).xp, 20);
+      // 13.3 * 1.5 = 19.95 (Skill.modifyXP, no rounding).
+      expect(
+        builder.state.skillState(Skill.hitpoints).xp,
+        closeTo(19.95, 1e-9),
+      );
     });
 
     test('skillXP raises the XP earned in a fight', () {
-      int attackXp({required bool withBonus}) {
+      double attackXp({required bool withBonus}) {
         final ring = Item.test(
           'XP Ring',
           gp: 0,

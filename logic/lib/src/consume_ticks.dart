@@ -715,7 +715,7 @@ void _applyTownshipTicks(
       builder.addCurrency(Currency.gp, result.gpProduced);
     }
     if (result.xpGained > 0) {
-      builder.addSkillXp(Skill.town, result.xpGained.round());
+      builder.addSkillXp(Skill.town, result.xpGained);
     }
     // Only a founded town (one with a chosen deity) finds pets.
     if (township.worshipId != null) builder.rollTownshipPets(random);
@@ -831,7 +831,10 @@ class XpPerAction {
     required this.masteryPoolXp,
     this.abyssalXp = 0,
   });
-  final int xp;
+
+  /// Skill XP, fractional like Melvor's (`Skill.addXP` after
+  /// `Skill.modifyXP`, no rounding).
+  final double xp;
 
   /// Fractional, like Melvor's (`Skill.getMasteryXPToAddForAction`).
   final double masteryXp;
@@ -854,10 +857,9 @@ XpPerAction junkCatchXp(XpPerAction catchXp, ModifierAccessors modifiers) =>
       masteryPoolXp: catchXp.masteryPoolXp,
     );
 
-/// [base] XP after [percent] of XP modifiers: whole, at least 1 and at
-/// most 10 times [base] (Skill.modifyXP).
-int _modifiedXp(double base, num percent) =>
-    (base * (1.0 + percent / 100.0)).round().clamp(1, (base * 10).round());
+/// [base] XP after [percent] of XP modifiers, kept fractional, neither
+/// rounded nor floored (Skill.modifyXP).
+double _modifiedXp(double base, num percent) => base * (1.0 + percent / 100.0);
 
 /// Computes XP and mastery XP for a skill action.
 /// Used by tests and the solver where no [StateUpdateBuilder] is available.
@@ -879,7 +881,7 @@ XpPerAction _xpPerActionCached(
   StateUpdateBuilder builder,
   SkillAction action,
   ModifierAccessors modifiers, {
-  int? baseXp,
+  num? baseXp,
 }) {
   return _xpPerAction(
     builder.state,
@@ -895,7 +897,7 @@ XpPerAction _xpPerAction(
   SkillAction action,
   ModifierAccessors modifiers, {
   required double masteryXp,
-  int? baseXp,
+  num? baseXp,
 }) {
   // An agility obstacle's provider already holds Agility.getXPModifier's
   // bonuses (agilityObstacleModifiers).
@@ -912,8 +914,8 @@ XpPerAction _xpPerAction(
   if (action is RunecraftingAction && action.makesRunes) {
     base *= 1.0 + modifiers.runecraftingBaseXPForRunes / 100.0;
   }
-  // Abyssal actions grant no normal XP.
-  final adjustedXp = base == 0 ? 0 : _modifiedXp(base, xpModifier);
+  // Abyssal actions have a base of 0, so they grant no normal XP.
+  final adjustedXp = _modifiedXp(base, xpModifier);
 
   return XpPerAction(
     xp: adjustedXp,
@@ -2595,7 +2597,7 @@ void _completeSecondaryWoodcutting(
   // XP for [multiplier] cuts; mastery XP for the action's interval
   // (Woodcutting.addMasteryXPReward, masteryModifiedInterval).
   final xpPercent = skillXpModifierPercent(modifiers, tree.skill);
-  final xp = tree.xp > 0 ? _modifiedXp(tree.xp * multiplier, xpPercent) : 0;
+  final xp = tree.xp > 0 ? _modifiedXp(tree.xp * multiplier, xpPercent) : 0.0;
   final masteryXp = state.masteryXpPerAction(
     tree,
     modifiers: modifiers,
@@ -2639,12 +2641,12 @@ void _addWoodcuttingXpToFiremaking(
   StateUpdateBuilder builder,
   SkillAction tree,
   ModifierAccessors modifiers, {
-  required int woodcuttingXp,
+  required double woodcuttingXp,
   num times = 1,
 }) {
   final xpPercent = modifiers.woodcuttingXPAddedAsFiremakingXP;
   if (xpPercent > 0) {
-    final fmXp = (woodcuttingXp * xpPercent / 100.0).round();
+    final fmXp = woodcuttingXp * xpPercent / 100.0;
     if (fmXp > 0) builder.addSkillXp(Skill.firemaking, fmXp);
   }
   final abyssalPercent = modifiers.woodcuttingAXPAddedAsFiremakingAXP;
@@ -2848,10 +2850,7 @@ void _rewardForSummonBarrierDamage(
     );
   }
   final percent = skillXpModifierPercent(modifiers, Skill.summoning);
-  builder.addSkillXp(
-    Skill.summoning,
-    (displayed * 0.67 * (1 + percent / 100)).round(),
-  );
+  builder.addSkillXp(Skill.summoning, displayed * 0.67 * (1 + percent / 100));
 }
 
 void _rewardCurrencyForSummonDamage(

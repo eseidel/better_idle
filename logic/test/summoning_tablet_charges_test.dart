@@ -117,7 +117,7 @@ void main() {
     expect(seconds, closeTo(1.5, 1e-9));
     expect(
       builder.state.skillState(Skill.summoning).xp,
-      (summoningTabletXp(level, seconds) * 1.2).round(),
+      closeTo(summoningTabletXp(level, seconds) * 1.2, 1e-9),
     );
   });
 

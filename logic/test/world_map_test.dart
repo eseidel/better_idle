@@ -165,8 +165,12 @@ void main() {
       expect(progress.isFullySurveyed(first), isTrue);
       expect(after.cartography.map(melvor().id).surveyXp, {first.index: 24});
       // 2.6 XP per action at Cartography level 1, 2.1 times that for the
-      // one that finishes the hex.
-      expect(after.skillState(Skill.cartography).xp, 23 * 3 + 5);
+      // one that finishes the hex, kept fractional
+      // (Cartography.getSkillXPForHexSurveyAction, Skill.addXP).
+      expect(
+        after.skillState(Skill.cartography).xp,
+        closeTo(23 * 2.6 + 2.6 * 2.1, 1e-9),
+      );
       expect(after.nextSurveyHex(progress), hexAt(15, 10));
     });
 

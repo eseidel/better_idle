@@ -344,7 +344,7 @@ class StageFlows {
   GlobalState advance(GlobalState from, double ticks) {
     var s = from;
     for (final MapEntry(key: skill, value: rate) in xpPerTick.entries) {
-      s = s.addSkillXp(skill, (rate * ticks).ceil());
+      s = s.addSkillXp(skill, rate * ticks);
     }
     for (final MapEntry(key: action, value: rate) in masteryPerTick.entries) {
       s = s.addActionMasteryXp(action.id, rate * ticks);

@@ -164,7 +164,23 @@ void main() {
 
       // 50% increase: boosted should be ~1.5x base.
       expect(boosted.xp, greaterThan(base.xp));
-      expect(boosted.xp, (base.xp * 1.5).round());
+      expect(boosted.xp, base.xp * 1.5);
+    });
+
+    // Skill.modifyXP multiplies without rounding, and Skill.addXP adds the
+    // fraction: a Normal Tree's 10 XP at +3% is 10.3, not 10.
+    test('keeps the fraction a small bonus gives', () {
+      final state = GlobalState.test(testRegistries);
+      final modifiers = StubModifierProvider({'nonCombatSkillXP': 3});
+      final perAction = xpPerAction(state, normalTree, modifiers);
+      expect(perAction.xp, closeTo(10.3, 1e-9));
+
+      final builder = StateUpdateBuilder(state)
+        ..addActionXp(normalTree, perAction, times: 3);
+      expect(
+        builder.state.skillState(Skill.woodcutting).xp,
+        closeTo(30.9, 1e-9),
+      );
     });
 
     test('stacks with skillXP modifier', () {
