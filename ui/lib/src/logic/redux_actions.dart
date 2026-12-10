@@ -950,6 +950,34 @@ class SkipCasualTaskAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.skipCasualTask(taskId);
 }
 
+/// Buys items from the Township Trading Post. A [quantity] beyond what the
+/// player can afford is clamped, so "Max" is a single tap.
+class BuyTownshipTradeAction extends ReduxAction<GlobalState> {
+  BuyTownshipTradeAction({required this.tradeId, required this.quantity});
+
+  final MelvorId tradeId;
+  final int quantity;
+
+  @override
+  GlobalState? reduce() {
+    final trade = state.registries.township.tradeById(tradeId);
+    final affordable = trade == null
+        ? 0
+        : state.maxTownshipTradeQuantity(trade);
+    final count = quantity < affordable ? quantity : affordable;
+    final error = state.canExecuteTownshipTrade(tradeId, quantity: count);
+    if (error != null) {
+      toastService.showError(error);
+      return null;
+    }
+    final item = state.registries.items.byId(trade!.itemId);
+    toastService.showToast(
+      const Changes.empty().adding(ItemStack(item, count: count)),
+    );
+    return state.executeTownshipTrade(tradeId, quantity: count);
+  }
+}
+
 class HealTownshipAction extends ReduxAction<GlobalState> {
   HealTownshipAction({required this.resource, required this.amount});
 

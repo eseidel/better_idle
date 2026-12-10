@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/township_trade.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/currency_display.dart';
@@ -48,7 +49,7 @@ class _TownshipPageState extends State<TownshipPage> {
         }
 
         return DefaultTabController(
-          length: 2,
+          length: 3,
           child: GameScaffold(
             title: const Text('Township'),
             bottom: const TabBar(
@@ -67,6 +68,7 @@ class _TownshipPageState extends State<TownshipPage> {
                   ),
                   text: 'Tasks',
                 ),
+                Tab(icon: Icon(Icons.storefront, size: 24), text: 'Trade'),
               ],
             ),
             body: TabBarView(
@@ -88,6 +90,7 @@ class _TownshipPageState extends State<TownshipPage> {
                       setState(() => _buildingFilter = filter),
                 ),
                 _TasksView(viewModel: viewModel),
+                TownshipTradeView(state: viewModel.state),
               ],
             ),
           ),
@@ -636,6 +639,9 @@ class TownshipViewModel {
   TownshipViewModel(this._state);
 
   final GlobalState _state;
+
+  /// The whole game state, for views that need more than township data.
+  GlobalState get state => _state;
 
   /// The township state - use this for direct access to township data.
   TownshipState get township => _state.township;
