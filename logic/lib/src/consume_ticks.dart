@@ -1008,6 +1008,10 @@ bool rollAndCollectDrops(
       itemStack = _rollFishingEasterEgg(builder, action, itemStack, random);
     }
 
+    if (itemStack != null && isPrimary && action is CraftingAction) {
+      itemStack = _rollEnchantedUrn(builder, itemStack, modifiers, random);
+    }
+
     if (itemStack != null) {
       // fishingCookedChance: chance to receive cooked fish instead of raw.
       // Only applies to the primary fishing product (the raw fish).
@@ -1097,6 +1101,23 @@ bool rollAndCollectDrops(
   }
 
   return allItemsAdded;
+}
+
+/// craftingEnchantedUrnChance: a crafted urn may come out enchanted, in the
+/// same quantity (Melvor: `Crafting.actionRewards`). Rolled only when the
+/// chance is positive and [product] is an urn.
+ItemStack _rollEnchantedUrn(
+  StateUpdateBuilder builder,
+  ItemStack product,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final enchantedId = enchantedUrns[product.item.id];
+  if (enchantedId == null) return product;
+  final chance = modifiers.craftingEnchantedUrnChance;
+  if (chance <= 0 || random.nextDouble() * 100 >= chance) return product;
+  final enchanted = builder.registries.items.byId(enchantedId);
+  return ItemStack(enchanted, count: product.count);
 }
 
 /// Completes a thieving action with success/fail mechanics.

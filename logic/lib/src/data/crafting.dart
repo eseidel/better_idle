@@ -119,6 +119,21 @@ class CraftingAction extends SkillAction with ArtisanMasteryTime {
   final MelvorId? categoryId;
 }
 
+/// The enchanted version of each urn Crafting makes, which
+/// craftingEnchantedUrnChance can give instead (Melvor:
+/// `Crafting.actionRewards`).
+final Map<MelvorId, MelvorId> enchantedUrns = {
+  const MelvorId('melvorF:Small_Urn'): const MelvorId(
+    'melvorF:Small_Urn_Enchanted',
+  ),
+  const MelvorId('melvorF:Medium_Urn'): const MelvorId(
+    'melvorF:Medium_Urn_Enchanted',
+  ),
+  const MelvorId('melvorTotH:Large_Urn'): const MelvorId(
+    'melvorTotH:Large_Urn_Enchanted',
+  ),
+};
+
 /// Unified registry for all crafting-related data.
 @immutable
 class CraftingRegistry {
