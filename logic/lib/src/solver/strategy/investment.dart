@@ -1,5 +1,6 @@
 /// Permanent investments the strategic layer weighs (#889): a shop skill
-/// upgrade, or agility obstacles built into the course.
+/// upgrade, agility obstacles built into the course, an agility pillar, or
+/// a level of an Astrology constellation's modifier.
 ///
 /// An investment costs GP and maybe items, may need skill levels, and once
 /// made changes rates for good. The projection buys it when the GP covers
@@ -13,6 +14,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
 /// A permanent investment toward a goal.
@@ -196,21 +198,11 @@ class CourseInvestment extends Investment {
 
   /// Every obstacle touches Agility: the course is how Agility trains, so
   /// each one built changes its XP rate (#1002). Other skills are touched
-  /// by a modifier scoped to them, or by one of the unscoped skilling
-  /// modifiers; unscoped combat modifiers (max hit, evasion) don't count.
+  /// as [_modifiersTouch] says.
   @override
   bool touches(Skill skill) =>
       skill == Skill.agility ||
-      obstacles.any(
-        (o) => o.modifiers.modifiers.any(
-          (m) => m.entries.any(
-            (e) => switch (e.scope?.skillId) {
-              final id? => id == skill.id,
-              null => _unscopedSkillingModifiers.contains(m.name),
-            },
-          ),
-        ),
-      );
+      obstacles.any((o) => _modifiersTouch(o.modifiers, skill));
 
   @override
   bool operator ==(Object other) =>
@@ -267,6 +259,169 @@ class PlaceboInvestment extends Investment {
   @override
   int get hashCode => Object.hash(PlaceboInvestment, inner);
 }
+
+/// An agility pillar built into its slot of the Melvor course. Its
+/// modifiers apply only while the course has the slot's obstacle count
+/// built, so it is a candidate only then.
+@immutable
+class PillarInvestment extends Investment {
+  const PillarInvestment(this.pillar);
+
+  final AgilityPillar pillar;
+
+  @override
+  String get name => pillar.name;
+
+  @override
+  int? gpCost(GlobalState state) {
+    final currencies = state.agilityPillarBuildCosts(pillar).currencies;
+    if (currencies.keys.any((c) => c != Currency.gp)) return null;
+    return currencies[Currency.gp] ?? 0;
+  }
+
+  @override
+  Map<MelvorId, int> itemCost(GlobalState state) =>
+      state.agilityPillarBuildCosts(pillar).items;
+
+  @override
+  Iterable<SkillLevelRequirement> levelRequirements(GlobalState state) => [
+    if (state.registries.agility.pillarSlot(pillar.slot, pillar.realm)
+        case final slot?)
+      SkillLevelRequirement(skill: Skill.agility, level: slot.level),
+  ];
+
+  @override
+  bool isEligible(GlobalState state) {
+    final slot = state.registries.agility.pillarSlot(pillar.slot, pillar.realm);
+    final course = state.agility.course(pillar.realm);
+    return slot != null &&
+        course.pillars[pillar.slot] == null &&
+        course.activeObstacleCount >= slot.obstacleCount &&
+        state.isAgilityPillarSlotUnlocked(pillar.slot, pillar.realm);
+  }
+
+  @override
+  GlobalState apply(GlobalState state) => state.copyWith(
+    agility: state.agility.withPillar(pillar.realm, pillar.slot, pillar.id),
+  );
+
+  @override
+  GlobalState buy(GlobalState state) => state.buildAgilityPillar(pillar);
+
+  @override
+  bool touches(Skill skill) => _modifiersTouch(pillar.modifiers, skill);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PillarInvestment && other.pillar == pillar;
+
+  @override
+  int get hashCode => pillar.hashCode;
+}
+
+/// One more level of an Astrology constellation's modifier, bought with
+/// stardust ([AstrologyModifierType.standard]) or golden stardust
+/// ([AstrologyModifierType.unique]). It needs the constellation's mastery
+/// level, which the projection accrues; the stardust is made by studying.
+@immutable
+class AstrologyInvestment extends Investment {
+  const AstrologyInvestment(
+    this.constellation,
+    this.type,
+    this.index,
+    this.level,
+  );
+
+  final AstrologyAction constellation;
+  final AstrologyModifierType type;
+
+  /// Which of the constellation's modifiers of [type].
+  final int index;
+
+  /// The modifier's level once bought (1 for the first purchase).
+  final int level;
+
+  AstrologyModifier get modifier => constellation.modifiersOf(type)[index];
+
+  @override
+  String get name =>
+      '${constellation.name} ${type.name} ${index + 1} level $level';
+
+  @override
+  int? gpCost(GlobalState state) => 0;
+
+  @override
+  Map<MelvorId, int> itemCost(GlobalState state) => {
+    type.currencyItemId: ?state.astrologyUpgradeCost(
+      constellation,
+      modifier,
+      level - 1,
+    ),
+  };
+
+  @override
+  Iterable<SkillLevelRequirement> levelRequirements(GlobalState state) => [
+    SkillLevelRequirement(
+      skill: Skill.astrology,
+      level: constellation.unlockLevel,
+    ),
+  ];
+
+  int _levelIn(GlobalState state) =>
+      state.astrology.stateFor(constellation.id.localId).levelFor(type, index);
+
+  @override
+  bool isEligible(GlobalState state) =>
+      _levelIn(state) == level - 1 &&
+      state.skillState(Skill.astrology).skillLevel >=
+          constellation.unlockLevel &&
+      state.isAstrologyModifierUnlocked(constellation, modifier);
+
+  @override
+  GlobalState apply(GlobalState state) {
+    final id = constellation.id.localId;
+    return state.copyWith(
+      astrology: state.astrology.withConstellationState(
+        id,
+        state.astrology.stateFor(id).withIncrementedLevel(type, index),
+      ),
+    );
+  }
+
+  @override
+  GlobalState buy(GlobalState state) => state.purchaseAstrologyModifier(
+    constellationId: constellation.id.localId,
+    modifierType: type,
+    modifierIndex: index,
+  );
+
+  @override
+  bool touches(Skill skill) => _modifiersTouch(modifier.modifiers, skill);
+
+  @override
+  bool operator ==(Object other) =>
+      other is AstrologyInvestment &&
+      other.constellation == constellation &&
+      other.type == type &&
+      other.index == index &&
+      other.level == level;
+
+  @override
+  int get hashCode => Object.hash(constellation, type, index, level);
+}
+
+/// Whether [modifiers] touch [skill]: a modifier scoped to it, or one of
+/// the unscoped skilling modifiers; unscoped combat modifiers (max hit,
+/// evasion) don't count.
+bool _modifiersTouch(ModifierDataSet modifiers, Skill skill) =>
+    modifiers.modifiers.any(
+      (m) => m.entries.any(
+        (e) => switch (e.scope?.skillId) {
+          final id? => id == skill.id,
+          null => _unscopedSkillingModifiers.contains(m.name),
+        },
+      ),
+    );
 
 /// Modifiers that move every skill's rates when they have no skill scope.
 const _unscopedSkillingModifiers = {
@@ -335,3 +490,44 @@ int courseValue(GlobalState state, CourseInvestment investment) =>
           (total, e) =>
               total + e.value * state.registries.items.byId(e.key).sellsFor,
         );
+
+/// The pillars open from [state] for a goal training [skills]: each Melvor
+/// pillar whose slot is empty and whose modifiers touch one of [skills].
+/// A pillar's slot needs the course's obstacles built before it does
+/// anything ([PillarInvestment.isEligible]).
+List<PillarInvestment> pillarInvestments(
+  GlobalState state,
+  Set<Skill> skills,
+) => [
+  for (final pillar in state.registries.agility.pillars)
+    if (pillar.realm == Realm.melvor &&
+        state.agility.course(Realm.melvor).pillars[pillar.slot] == null &&
+        skills.any(PillarInvestment(pillar).touches))
+      PillarInvestment(pillar),
+];
+
+/// The Astrology investments open from [state] for a goal training
+/// [skills]: the next level of each Melvor constellation modifier (bought
+/// with stardust or golden stardust) that touches one of [skills] and that
+/// [reached]'s mastery of the constellation unlocks.
+List<AstrologyInvestment> astrologyInvestments(
+  GlobalState state,
+  GlobalState reached,
+  Set<Skill> skills,
+) {
+  const types = [AstrologyModifierType.standard, AstrologyModifierType.unique];
+  return [
+    for (final constellation in state.registries.astrology.actions)
+      if (constellation.placement.realm == Realm.melvor)
+        for (final type in types)
+          for (final (index, modifier)
+              in constellation.modifiersOf(type).indexed)
+            if (reached.isAstrologyModifierUnlocked(constellation, modifier) &&
+                skills.any((s) => _modifiersTouch(modifier.modifiers, s)))
+              if (state.astrology
+                      .stateFor(constellation.id.localId)
+                      .levelFor(type, index)
+                  case final level when level < modifier.maxCount)
+                AstrologyInvestment(constellation, type, index, level + 1),
+  ];
+}

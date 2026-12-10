@@ -98,12 +98,14 @@ class ItemSources {
   final Map<MelvorId, List<Item>> _containers;
   final Map<MelvorId, List<ShopPurchase>> _shop;
 
-  /// Items an action yields: its outputs and its drops.
+  /// Items an action yields: its outputs and its drops, and the stardust
+  /// a constellation finds.
   static Iterable<MelvorId> outputsOf(SkillAction action) sync* {
     yield* action.recipe.outputs.keys;
     for (final drop in action.rewardsForSelection(const NoSelectedRecipe())) {
       yield* drop.expectedItems.keys;
     }
+    if (action is AstrologyAction) yield* action.randomItems;
   }
 
   /// Items an action can use up: its inputs, or those of any of its

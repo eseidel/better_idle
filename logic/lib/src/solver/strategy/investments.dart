@@ -265,6 +265,8 @@ Iterable<Investment> _candidates(
     ))
       ShopInvestment(purchase),
     ...courseInvestments(planned, skills),
+    ...pillarInvestments(planned, skills),
+    ...astrologyInvestments(planned, reached, skills),
   ].where(
     (candidate) =>
         // An upgrade may speed several skills (Master of Nature); any one
