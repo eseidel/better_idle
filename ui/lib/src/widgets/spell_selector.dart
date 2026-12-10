@@ -436,28 +436,20 @@ class _SpellTile extends StatelessWidget {
 /// Why the player can't cast [spell], or null if they can.
 @visibleForTesting
 String? spellLockReason(GlobalState state, CombatSpell spell) {
-  final magic = state.skillState(Skill.magic);
-  if (magic.skillLevel < spell.level) {
-    return 'Requires Magic level ${spell.level}';
-  }
-  if (magic.abyssalLevel < spell.abyssalLevel) {
-    return 'Requires Abyssal Magic level ${spell.abyssalLevel}';
-  }
-  if (spell is AttackSpell) {
-    final book = state.registries.spells.spellbookOf(spell);
-    if (!state.canUseSpellbook(book)) {
-      final damage = state.registries.damageTypes[state.playerDamageType];
-      return "Can't be cast with ${damage.name}";
-    }
-  }
-  final itemId = spell.requiredItemId;
-  if (itemId != null &&
-      !state.equipment.gearSlots.values.any((i) => i.id == itemId)) {
-    final name = state.registries.items.maybeById(itemId)?.name ?? itemId;
-    return 'Requires $name equipped';
-  }
-  for (final req in spell.requirements) {
-    if (!req.isMet(state)) return describeRequirement(req, state.registries);
-  }
-  return null;
+  final registries = state.registries;
+  return switch (state.spellBlocker(spell)) {
+    null => null,
+    SpellLevelBlocker(:final level) => 'Requires Magic level $level',
+    SpellAbyssalLevelBlocker(:final level) =>
+      'Requires Abyssal Magic level $level',
+    SpellDamageTypeBlocker(:final damageType) =>
+      "Can't be cast with ${registries.damageTypes[damageType].name}",
+    SpellItemBlocker(:final itemId) =>
+      'Requires ${registries.items.maybeById(itemId)?.name ?? itemId} '
+          'equipped',
+    SpellRequirementBlocker(:final requirement) => describeRequirement(
+      requirement,
+      registries,
+    ),
+  };
 }
