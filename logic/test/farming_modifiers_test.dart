@@ -68,18 +68,21 @@ void main() {
   }
 
   group('farmingCropsCannotDie', () {
-    test('crop dies on failed harvest without modifier', () {
-      // Use no compost (50% base success) and a random that always fails.
-      // Random returning 0.99 will always fail (0.99 >= 0.5 threshold).
-      final state = plantAndGrow(createState());
-      final failRandom = _FixedRandom(0.99);
-      final (newState, changes) = state.harvestCrop(plotId, failRandom);
-      // Crop died - plot should be cleared, no items gained
+    // Farming.getPlotGrowthChance: 50% plus compost, 100% under the
+    // modifier; Farming.clearDeadPlot gives nothing.
+    test('a crop can die without the modifier', () {
+      final state = createState().plantCrop(plotId, crop);
+      expect(state.plotGrowthChance(state.plotStates[plotId]!, crop), 50);
+      final dead = plantAndGrow(createState());
+      final deadPlot = dead.plotStates[plotId]!.copyWith(isDead: true);
+      final (newState, changes) = dead
+          .copyWith(plotStates: {plotId: deadPlot})
+          .harvestCrop(plotId, _FixedRandom(0.99));
       expect(newState.plotStates[plotId], isNull);
       expect(changes, equals(const Changes.empty()));
     });
 
-    test('crop survives failed roll with farmingCropsCannotDie modifier', () {
+    test('the modifier makes the crop always grow', () {
       const modifierItem = Item(
         id: MelvorId('test:farming_amulet'),
         name: 'Farming Amulet',
@@ -94,8 +97,11 @@ void main() {
         ]),
       );
 
+      final planted = createState(
+        modifierItem: modifierItem,
+      ).plantCrop(plotId, crop);
+      expect(planted.plotGrowthChance(planted.plotStates[plotId]!, crop), 100);
       final state = plantAndGrow(createState(modifierItem: modifierItem));
-      // Random returning 0.99 would normally fail (>= 0.5 success threshold)
       final failRandom = _FixedRandom(0.99);
       final (newState, changes) = state.harvestCrop(plotId, failRandom);
       // Crop should survive - plot cleared but items gained

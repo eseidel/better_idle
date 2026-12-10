@@ -13,6 +13,7 @@ class PlotState {
     this.cropId,
     this.growthTicksRemaining,
     this.compostItems = const [],
+    this.isDead = false,
   });
 
   const PlotState.empty() : this();
@@ -26,6 +27,7 @@ class PlotState {
       cropId: ActionId.maybeFromJson(json['cropId']),
       growthTicksRemaining: json['growthTicksRemaining'] as int?,
       compostItems: compostItems,
+      isDead: json['isDead'] as bool? ?? false,
     );
   }
 
@@ -38,6 +40,11 @@ class PlotState {
 
   /// Compost items applied to this plot.
   final List<Item> compostItems;
+
+  /// Whether the crop died as it finished growing (Melvor:
+  /// `Farming.growPlots`). A dead plot is collected like a grown one, for
+  /// nothing.
+  final bool isDead;
 
   /// Compost value applied (0-50). Increases success chance.
   /// Base success chance is 50%, compost adds to it (e.g., 50 compost = 100%).
@@ -66,7 +73,8 @@ class PlotState {
       growthTicksRemaining != null &&
       growthTicksRemaining! > 0;
 
-  /// Returns true if this plot is ready to harvest.
+  /// Returns true if this plot has finished growing and is waiting to be
+  /// collected: harvested if it grew, cleared if it died ([isDead]).
   bool get isReadyToHarvest =>
       cropId != null &&
       (growthTicksRemaining == null || growthTicksRemaining == 0);
@@ -75,11 +83,13 @@ class PlotState {
     ActionId? cropId,
     Tick? growthTicksRemaining,
     List<Item>? compostItems,
+    bool? isDead,
   }) {
     return PlotState(
       cropId: cropId ?? this.cropId,
       growthTicksRemaining: growthTicksRemaining ?? this.growthTicksRemaining,
       compostItems: compostItems ?? this.compostItems,
+      isDead: isDead ?? this.isDead,
     );
   }
 
@@ -90,10 +100,12 @@ class PlotState {
         'growthTicksRemaining': growthTicksRemaining,
       if (compostItems.isNotEmpty)
         'compostItems': compostItems.map((i) => i.id.toJson()).toList(),
+      if (isDead) 'isDead': true,
     };
   }
 
   @override
   String toString() =>
-      'PlotState(cropId: $cropId, growthTicksRemaining: $growthTicksRemaining)';
+      'PlotState(cropId: $cropId, growthTicksRemaining: $growthTicksRemaining'
+      '${isDead ? ', dead' : ''})';
 }

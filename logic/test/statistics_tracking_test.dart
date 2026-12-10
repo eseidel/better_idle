@@ -549,28 +549,44 @@ void main() {
       }
     });
 
-    // Farming.growPlots: a crop that fails counts as died.
-    test('a failed harvest counts a dead crop', () {
+    /// [crop] finishing its growth with [seed]'s roll.
+    GlobalState grown(FarmingCrop crop, int seed) {
+      final builder = StateUpdateBuilder(
+        GlobalState.empty(testRegistries).copyWith(
+          plotStates: {
+            plotId(): PlotState(cropId: crop.id, growthTicksRemaining: 1),
+          },
+        ),
+      );
+      consumeTicks(builder, 1, random: Random(seed));
+      return builder.build();
+    }
+
+    // Farming.growPlots: a crop that dies when it finishes growing counts
+    // as died then, before it is cleared.
+    test('a crop that dies as it grows counts a dead crop', () {
       final crop = cropIn('Allotment');
       for (var seed = 0; seed < 50; seed++) {
-        final (state, _) = ready(crop).harvestCrop(plotId(), Random(seed));
-        if (state.plotStates[plotId()] != null) continue;
-        if (state.statistics.generalStat(GeneralStat.cropsDied) == 1) return;
+        final state = grown(crop, seed);
+        if (!state.plotStates[plotId()]!.isDead) continue;
+        expect(state.statistics.generalStat(GeneralStat.cropsDied), 1);
+        return;
       }
       fail('no seed killed the crop');
     });
 
     // Farming.growPlots: the crop's growth time counts as time waited for
     // it, apart for crops that died.
-    test('harvests and dead crops count the time waited', () {
+    test('grown and dead crops count the time waited', () {
       final crop = cropIn('Allotment');
       final growth = GlobalState.empty(testRegistries).cropGrowthTicks(crop);
-      var sawHarvest = false;
+      var sawGrown = false;
       var sawDeath = false;
-      for (var seed = 0; seed < 50 && !(sawHarvest && sawDeath); seed++) {
-        final (state, _) = ready(crop).harvestCrop(plotId(), Random(seed));
+      for (var seed = 0; seed < 50 && !(sawGrown && sawDeath); seed++) {
+        final state = grown(crop, seed);
         final stats = state.statistics;
-        final died = stats.generalStat(GeneralStat.cropsDied) == 1;
+        final died = state.plotStates[plotId()]!.isDead;
+        expect(stats.generalStat(GeneralStat.cropsDied), died ? 1 : 0);
         expect(
           stats.generalStat(GeneralStat.ticksWaitingForCrops),
           died ? 0 : growth,
@@ -580,9 +596,9 @@ void main() {
           died ? growth : 0,
         );
         sawDeath |= died;
-        sawHarvest |= !died;
+        sawGrown |= !died;
       }
-      expect(sawHarvest && sawDeath, isTrue);
+      expect(sawGrown && sawDeath, isTrue);
     });
   });
 }
