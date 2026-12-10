@@ -4525,8 +4525,9 @@ void main() {
       final chicken = abyss.combat.monsterById(
         const MelvorId('melvorItA:AbyssalChicken'),
       );
+      final farmlands = abyss.monsterArea(chicken.id.localId)!;
       final (state, errors) = await dispatch(
-        GlobalState.test(abyss),
+        GlobalState.test(abyss).meetingEntryRequirementsOf(farmlands),
         StartCombatAction(combatAction: chicken),
       );
       expect(state.activeActivity, isNull);

@@ -60,9 +60,12 @@ void main() {
           registries.combat.monsters.length,
           testRegistries.combat.monsters.length + _count(data, 'monsters'),
         );
+        // Into the Abyss's depths are dungeons too.
         expect(
           registries.dungeons.all.length,
-          testRegistries.dungeons.all.length + _count(data, 'dungeons'),
+          testRegistries.dungeons.all.length +
+              _count(data, 'dungeons') +
+              _count(data, 'abyssDepths'),
         );
       });
 
@@ -216,9 +219,10 @@ void main() {
           reason: '$skill',
         );
       }
+      // Areas load in every realm; their realm gates entry.
       expect(
         registries.combatAreas.all.length,
-        testRegistries.combatAreas.all.length,
+        testRegistries.combatAreas.all.length + 12,
       );
     });
 

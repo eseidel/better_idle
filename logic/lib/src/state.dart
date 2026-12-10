@@ -3445,8 +3445,16 @@ class GlobalState {
     );
   }
 
-  /// Whether the player meets every entry requirement of [zone].
+  /// [zones] in realms the player has opened, the ones Melvor lists.
+  List<T> zonesInOpenRealms<T extends CombatZone>(Iterable<T> zones) => [
+    for (final zone in zones)
+      if (isRealmUnlocked(zone.rules.realm)) zone,
+  ];
+
+  /// Whether the player meets every entry requirement of [zone], in a realm
+  /// they have opened (Melvor shows only the selected realm's areas).
   bool meetsEntryRequirements(CombatZone zone) =>
+      isRealmUnlocked(zone.rules.realm) &&
       zone.entryRequirements.every((req) => req.isMet(this));
 
   /// The entry requirements of [zone] the player hasn't met. Empty when a

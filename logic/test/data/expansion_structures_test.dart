@@ -36,17 +36,13 @@ void main() {
   });
 
   group('slayer', () {
-    test('expansion area requirements keep the area locked', () {
+    test('unknown area requirements keep the area locked', () {
       final area = SlayerArea.fromJson(const {
         'id': 'Locked',
         'name': 'Locked',
         'monsterIDs': <String>[],
         'entryRequirements': [
-          {
-            'type': 'AbyssDepthCompletion',
-            'depthID': 'melvorItA:D1',
-            'count': 1,
-          },
+          {'type': 'NotYetImplemented'},
         ],
       }, namespace: 'melvorItA');
       expect(area.entryRequirements.single, isA<UnsupportedRequirement>());
