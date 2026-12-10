@@ -8,7 +8,8 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
 
-const _craftingDuration = Duration(seconds: 2);
+/// Every Crafting recipe takes 3s (Melvor: `Crafting.baseInterval`).
+const _craftingDuration = Duration(seconds: 3);
 
 /// A crafting category parsed from Melvor data.
 @immutable
