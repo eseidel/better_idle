@@ -556,7 +556,11 @@ class _GoalChip extends StatelessWidget {
     final current = viewModel.getGoalProgress(task.id, goal);
     final isMet = current >= goal.quantity;
     final registries = viewModel.registries;
-    final goalName = goal.displayName(registries.items, registries.combat);
+    final goalName = goal.displayName(
+      registries.items,
+      registries.combat,
+      cartography: registries.cartography,
+    );
     final goalAsset = goal.asset(registries.items, registries.combat);
 
     final progress = _formatProgress(current, goal.quantity);
@@ -564,6 +568,8 @@ class _GoalChip extends StatelessWidget {
       TaskGoalType.monsters || TaskGoalType.monsterWithItems => 'Defeat',
       TaskGoalType.items => 'Donate',
       TaskGoalType.skillXP => 'Earn',
+      TaskGoalType.pointsDiscovered => 'Discover',
+      TaskGoalType.mapRefinements => 'Buy',
     };
     final equippedNames = goal.itemIds
         .map((id) => registries.items.byId(id).name)
@@ -765,15 +771,8 @@ class TownshipViewModel {
   int get casualTaskSkipCost => _state.casualTaskSkipCost;
 
   /// Gets the current progress toward a specific goal within a task.
-  int getGoalProgress(MelvorId taskId, TaskGoal goal) {
-    // For item goals, check inventory
-    if (goal.type == TaskGoalType.items) {
-      final item = _state.registries.items.byId(goal.id);
-      return _state.inventory.countOfItem(item);
-    }
-    // For XP and monster goals, check tracked progress
-    return township.getGoalProgress(taskId, goal);
-  }
+  int getGoalProgress(MelvorId taskId, TaskGoal goal) =>
+      _state.taskGoalProgress(taskId, goal);
 
   /// Township modifiers (equipment, potions, pets) that scale production and
   /// so the cost of healing.

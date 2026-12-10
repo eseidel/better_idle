@@ -227,6 +227,11 @@ void main() {
       expect(mapOf(refined).refinements, [0]);
       expect(mapOf(refined).artefactValues[ArtefactSize.tiny], 64);
       expect(mapOf(refined).artefactValues[ArtefactSize.large], 69);
+      // Counted for Township's map refinement goals.
+      expect(
+        refined.statistics.generalStat(GeneralStat.mapRefinementsPurchased),
+        1,
+      );
       // A Poor map has one slot.
       expect(
         refined.cannotRefineMapReason(site, 0),

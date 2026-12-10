@@ -165,6 +165,9 @@ List<(String, GeneralStat)> _skillGeneralStats(Skill skill) => switch (skill) {
   Skill.agility => const [
     ('Courses completed', GeneralStat.agilityCoursesCompleted),
   ],
+  Skill.cartography => const [
+    ('Map refinements bought', GeneralStat.mapRefinementsPurchased),
+  ],
   _ => const [],
 };
 

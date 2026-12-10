@@ -448,7 +448,10 @@ class StateUpdateBuilder {
           TaskGoalType.monsterWithItems => goal.itemIds.every(
             _state.equipment.hasItemEquipped,
           ),
-          TaskGoalType.items || TaskGoalType.skillXP => false,
+          TaskGoalType.items ||
+          TaskGoalType.skillXP ||
+          TaskGoalType.pointsDiscovered ||
+          TaskGoalType.mapRefinements => false,
         };
         if (!counts) continue;
         _state = _state.copyWith(
