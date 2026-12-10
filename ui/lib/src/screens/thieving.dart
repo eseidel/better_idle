@@ -81,7 +81,7 @@ class _ThievingPageState extends State<ThievingPage> {
             selected: realm,
             onChanged: (realm) => setState(() => _realm = realm),
           ),
-          SkillProgress(skillState: skillState, realm: realm),
+          SkillProgress(skillState: skillState, realm: realm, skill: skill),
           MasteryPoolProgress(skill: skill, realm: realm),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

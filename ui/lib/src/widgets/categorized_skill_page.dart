@@ -111,7 +111,11 @@ class _CategorizedSkillPageState<C, A extends SkillAction>
             selected: realm,
             onChanged: (realm) => setState(() => _realm = realm),
           ),
-          SkillProgress(skillState: state.skillState(skill), realm: realm),
+          SkillProgress(
+            skillState: state.skillState(skill),
+            realm: realm,
+            skill: skill,
+          ),
           MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
             child: SingleChildScrollView(

@@ -111,7 +111,7 @@ class _FishingPageState extends State<FishingPage> {
             selected: realm,
             onChanged: (realm) => setState(() => _realm = realm),
           ),
-          SkillProgress(skillState: skillState, realm: realm),
+          SkillProgress(skillState: skillState, realm: realm, skill: skill),
           MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
             child: SingleChildScrollView(

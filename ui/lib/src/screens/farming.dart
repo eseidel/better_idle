@@ -60,7 +60,7 @@ class _FarmingPageState extends State<FarmingPage> {
             selected: realm,
             onChanged: (realm) => setState(() => _realm = realm),
           ),
-          SkillProgress(skillState: skillState, realm: realm),
+          SkillProgress(skillState: skillState, realm: realm, skill: skill),
           MasteryPoolProgress(skill: skill, realm: realm),
           _CompostIndicators(registries: registries),
           Expanded(
