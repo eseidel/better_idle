@@ -1017,6 +1017,16 @@ class SetUseCombinationRunesAction extends ReduxAction<GlobalState> {
 // Prayer Actions
 // ============================================================================
 
+/// Turns gameplay [setting] on or off.
+class SetGameplaySettingAction extends ReduxAction<GlobalState> {
+  SetGameplaySettingAction(this.setting, {required this.value});
+  final GameplaySetting setting;
+  final bool value;
+
+  @override
+  GlobalState reduce() => state.withGameplaySetting(setting, value: value);
+}
+
 /// Turns a prayer on or off. A prayer that can't be turned on is ignored.
 class TogglePrayerAction extends ReduxAction<GlobalState> {
   TogglePrayerAction({required this.prayer});

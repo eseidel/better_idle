@@ -75,6 +75,7 @@ export 'src/types/drop.dart';
 export 'src/types/equipment.dart';
 export 'src/types/equipment_sets.dart';
 export 'src/types/equipment_slot.dart';
+export 'src/types/gameplay_settings.dart';
 export 'src/types/gravestone.dart';
 export 'src/types/health.dart';
 export 'src/types/inventory.dart';

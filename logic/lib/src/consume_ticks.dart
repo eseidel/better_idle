@@ -1809,8 +1809,14 @@ ForegroundResult _restartOrStop(
     }
 
     // Stun just cleared. Restart the action if it was waiting
-    // (remainingTicks=0 from completing before the stun).
+    // (remainingTicks=0 from completing before the stun), unless the
+    // player chose to stop thieving on a stun (Thieving.stunned).
     if (currentActivity.remainingTicks == 0) {
+      if (action is ThievingAction &&
+          !builder.state.settings[GameplaySetting.continueThievingOnStun]) {
+        builder.stopAction(ActionStopReason.stunned);
+        return (ForegroundResult.stopped, ticksForStun);
+      }
       builder.restartCurrentAction(action, random: random);
       currentActivity = builder.state.activeActivity;
     }
@@ -2391,6 +2397,10 @@ int _adjustedCombatCurrency(
     if (seqContext != null) {
       if (seqContext.isLastMonster) {
         builder.completeSequence(seqContext, random);
+        if (!sequenceRestarts(builder.state.settings, seqContext.sequenceId)) {
+          builder.stopAction(ActionStopReason.sequenceComplete);
+          return (ForegroundResult.stopped, ticksConsumed);
+        }
       }
 
       // Advance to the next monster (wraps to 0 after last). A new run
@@ -2485,7 +2495,8 @@ int _adjustedCombatCurrency(
         final taskModifiers = builder.state.createCombatModifierProvider(
           conditionContext: ConditionContext.empty,
         );
-        if (taskModifiers.autoSlayerUnlocked > 0) {
+        if (taskModifiers.autoSlayerUnlocked > 0 &&
+            builder.state.settings[GameplaySetting.autoSlayer]) {
           // Switch to the new task's monster. Return early to avoid
           // the respawn-timer update below for the old monster.
           builder.autoRollSlayerTask(category: category, random: random);
@@ -3200,3 +3211,12 @@ ConsumeTicksStopReason consumeTicksUntil(
   );
   return (timeAway, builder.build());
 }
+
+/// Into the Mist, the one dungeon that never restarts on its own.
+const _intoTheMist = MelvorId('melvorF:Into_the_Mist');
+
+/// Whether a cleared dungeon or stronghold [sequenceId] starts again: only
+/// with [GameplaySetting.autoRestartDungeon] on, and never Into the Mist
+/// (CombatManager.onEnemyDeath).
+bool sequenceRestarts(GameplaySettings settings, MelvorId sequenceId) =>
+    settings[GameplaySetting.autoRestartDungeon] && sequenceId != _intoTheMist;

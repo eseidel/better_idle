@@ -22,6 +22,7 @@ import 'package:ui/src/screens/herblore.dart';
 import 'package:ui/src/screens/mining.dart';
 import 'package:ui/src/screens/runecrafting.dart';
 import 'package:ui/src/screens/save_slots.dart';
+import 'package:ui/src/screens/settings.dart';
 import 'package:ui/src/screens/shop.dart';
 import 'package:ui/src/screens/smithing.dart';
 import 'package:ui/src/screens/statistics.dart';
@@ -91,6 +92,7 @@ final GoRouter router = GoRouter(
         _route('golbin_raid', const GolbinRaidPage()),
         _route('debug', const DebugPage()),
         _route('statistics', const StatisticsPage()),
+        _route('settings', const SettingsPage()),
         _route('completion_log', const CompletionLogPage()),
         _route('achievements', const AchievementsPage()),
         _route('save_slots', const SaveSlotsPage()),
