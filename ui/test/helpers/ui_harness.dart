@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:async_redux/async_redux.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,7 @@ import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scoped_deps/scoped_deps.dart';
+import 'package:ui/src/services/action_random.dart';
 import 'package:ui/src/services/game_persist.dart';
 import 'package:ui/src/services/image_cache_service.dart';
 import 'package:ui/src/services/logger.dart';
@@ -51,6 +53,8 @@ void testScreen(
       values: {
         loggerRef,
         toastServiceRef,
+        // Seeded, so taps that roll (a raid offer, a chest) repeat.
+        actionRandomRef.overrideWith(() => Random(0)),
         uiPreferencesRef.overrideWith(
           () => UiPreferences(persist: _MemoryPersist()),
         ),

@@ -729,6 +729,7 @@ class _ItemChoice extends StatelessWidget {
       children: [
         for (final (index, offer) in phase.offers.indexed)
           Card(
+            key: ValueKey('raid-offer-$index'),
             margin: EdgeInsets.zero,
             child: ListTile(
               leading: ItemImage(item: offer.item),

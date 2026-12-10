@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:async_redux/async_redux.dart';
 import 'package:logic/logic.dart';
+import 'package:ui/src/services/action_random.dart';
 import 'package:ui/src/services/logger.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/widgets/requirements.dart';
@@ -10,7 +11,7 @@ export 'package:async_redux/async_redux.dart';
 
 class UpdateActivityProgressAction extends ReduxAction<GlobalState> {
   UpdateActivityProgressAction({required this.now, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final DateTime now;
   final Random random;
 
@@ -72,7 +73,7 @@ class UpdateActivityProgressAction extends ReduxAction<GlobalState> {
 
 class ToggleActionAction extends ReduxAction<GlobalState> {
   ToggleActionAction({required this.action, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final Action action;
   final Random random;
   @override
@@ -152,7 +153,7 @@ class SetSelectedSkillAction extends ReduxAction<GlobalState> {
 /// Unlike UpdateActivityProgressAction, this does not show toasts.
 class DebugAdvanceTicksAction extends ReduxAction<GlobalState> {
   DebugAdvanceTicksAction({required this.ticks, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final Tick ticks;
   final Random random;
 
@@ -181,7 +182,7 @@ class DebugAdvanceTicksAction extends ReduxAction<GlobalState> {
 ///   UI responsive.
 class ResumeFromPauseAction extends ReduxAction<GlobalState> {
   ResumeFromPauseAction({Random? random})
-    : random = random ?? Random(),
+    : random = random ?? actionRandom,
       _precomputed = null;
 
   /// Apply pre-computed results from async chunked processing.
@@ -191,7 +192,7 @@ class ResumeFromPauseAction extends ReduxAction<GlobalState> {
   ResumeFromPauseAction.precomputed({
     required GlobalState computedState,
     required TimeAway? computedTimeAway,
-  }) : random = Random(),
+  }) : random = actionRandom,
        _precomputed = (computedState, computedTimeAway);
 
   final Random random;
@@ -322,7 +323,7 @@ const Skill lastMonsterSkill = Skill.combat;
 
 class StartCombatAction extends ReduxAction<GlobalState> {
   StartCombatAction({required this.combatAction, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final CombatAction combatAction;
   final Random random;
 
@@ -374,7 +375,7 @@ class CollectAllLootAction extends ReduxAction<GlobalState> {
 /// Starts a dungeon run, fighting monsters in order.
 class StartDungeonAction extends ReduxAction<GlobalState> {
   StartDungeonAction({required this.dungeon, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final Dungeon dungeon;
   final Random random;
 
@@ -405,7 +406,7 @@ class StartStrongholdAction extends ReduxAction<GlobalState> {
     required this.stronghold,
     this.tier = StrongholdTier.standard,
     Random? random,
-  }) : random = random ?? Random();
+  }) : random = random ?? actionRandom;
   final Stronghold stronghold;
   final StrongholdTier tier;
   final Random random;
@@ -428,7 +429,7 @@ class StartStrongholdAction extends ReduxAction<GlobalState> {
 /// Starts a slayer task for the given category.
 class StartSlayerTaskAction extends ReduxAction<GlobalState> {
   StartSlayerTaskAction({required this.category, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final SlayerTaskCategory category;
   final Random random;
 
@@ -458,7 +459,7 @@ class StartSlayerAreaCombatAction extends ReduxAction<GlobalState> {
     required this.area,
     required this.monster,
     Random? random,
-  }) : random = random ?? Random();
+  }) : random = random ?? actionRandom;
   final SlayerArea area;
   final CombatAction monster;
   final Random random;
@@ -565,7 +566,7 @@ class OpenItemAction extends ReduxAction<GlobalState> {
     required this.count,
     required this.onResult,
     Random? random,
-  }) : random = random ?? Random();
+  }) : random = random ?? actionRandom;
   final Item item;
   final int count;
   final void Function(OpenResult) onResult;
@@ -805,7 +806,7 @@ class DestroyAgilityPillarAction extends ReduxAction<GlobalState> {
 /// Starts running the agility course.
 /// Completes obstacles in sequence, looping when the course ends.
 class StartAgilityCourseAction extends ReduxAction<GlobalState> {
-  StartAgilityCourseAction({Random? random}) : random = random ?? Random();
+  StartAgilityCourseAction({Random? random}) : random = random ?? actionRandom;
   final Random random;
 
   @override
@@ -920,7 +921,7 @@ class ApplyCompostAction extends ReduxAction<GlobalState> {
     required this.plotId,
     required this.compost,
     Random? random,
-  }) : random = random ?? Random();
+  }) : random = random ?? actionRandom;
   final MelvorId plotId;
   final Item compost;
   final Random random;
@@ -934,7 +935,7 @@ class ApplyCompostAction extends ReduxAction<GlobalState> {
 /// Harvests a ready crop from a plot.
 class HarvestCropAction extends ReduxAction<GlobalState> {
   HarvestCropAction({required this.plotId, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final MelvorId plotId;
   final Random random;
 
@@ -975,7 +976,7 @@ class ClearPlotAction extends ReduxAction<GlobalState> {
 /// Harvests all ready crops in a category (costs 2,000 GP).
 class HarvestAllCropsAction extends ReduxAction<GlobalState> {
   HarvestAllCropsAction({required this.categoryId, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final MelvorId categoryId;
   final Random random;
 
@@ -1001,7 +1002,7 @@ class PlantAllCropsAction extends ReduxAction<GlobalState> {
     this.compost,
     this.compostCount = 0,
     Random? random,
-  }) : random = random ?? Random();
+  }) : random = random ?? actionRandom;
 
   final MelvorId categoryId;
   final FarmingCrop crop;
@@ -1133,7 +1134,7 @@ class AssignCookingRecipeAction extends ReduxAction<GlobalState> {
 /// Starts cooking in a specific area (makes it the active cooking action).
 class StartCookingAction extends ReduxAction<GlobalState> {
   StartCookingAction({required this.area, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final CookingArea area;
   final Random random;
 
@@ -1299,7 +1300,7 @@ class ClearPotionSelectionAction extends ReduxAction<GlobalState> {
 /// Starts a bonfire from a firemaking action.
 class StartBonfireAction extends ReduxAction<GlobalState> {
   StartBonfireAction(this.action, {Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final FiremakingAction action;
   final Random random;
 
@@ -1441,7 +1442,7 @@ class ClaimMasteryTokensAction extends ReduxAction<GlobalState> {
 /// Makes a new map of [site] for its cost.
 class CreateDigSiteMapAction extends ReduxAction<GlobalState> {
   CreateDigSiteMapAction({required this.site, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final DigSite site;
   final Random random;
 
@@ -1473,7 +1474,7 @@ class ToggleArchaeologyToolAction extends ReduxAction<GlobalState> {
 /// starts with every tool, saving the player a tap per tool.
 class ToggleExcavationAction extends ReduxAction<GlobalState> {
   ToggleExcavationAction({required this.site, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final DigSite site;
   final Random random;
 
@@ -1528,7 +1529,7 @@ class DonateGenericArtefactsAction extends ReduxAction<GlobalState> {
 /// surveying when a hex is queued and the player isn't already.
 class ToggleSurveyQueueAction extends ReduxAction<GlobalState> {
   ToggleSurveyQueueAction({required this.hex, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final MapHex hex;
   final Random random;
 
@@ -1546,7 +1547,7 @@ class ToggleSurveyQueueAction extends ReduxAction<GlobalState> {
 /// Travels to [hex], then tells [onJourney] what happened on the way.
 class TravelAction extends ReduxAction<GlobalState> {
   TravelAction({required this.hex, this.onJourney, Random? random})
-    : random = random ?? Random();
+    : random = random ?? actionRandom;
   final MapHex hex;
   final void Function(Journey journey)? onJourney;
   final Random random;
