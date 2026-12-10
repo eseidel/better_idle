@@ -314,7 +314,7 @@ class PlayerCombatStats extends Stats {
     double hitpointsPercent = 100,
   }) {
     // Player.computeLevels: each level plus its hidden levels, which
-    // include the attack style's (Stab's +6 Attack, Longrange's +3 Ranged
+    // include the attack style's (Stab's +6 Attack, Long Range's +3 Ranged
     // and +3 Defence, ...).
     int effective(Skill skill, int level) =>
         withHiddenSkillLevels(bonuses, skill, level);
