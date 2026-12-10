@@ -5,10 +5,12 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// A Random that wins every roll and hits every attack.
+/// A Random that hits every attack and wins every likely roll, but not the
+/// one-in-many pet rolls: a pet such as Salem would bring rune preservation
+/// and save the runes these tests count.
 class _Lucky implements Random {
   @override
-  double nextDouble() => 0;
+  double nextDouble() => 0.01;
 
   @override
   int nextInt(int max) => 0;
