@@ -6,6 +6,13 @@ analyzer:
     - web/**
     - windows/**
     - macos/**
+  errors:
+    # Flutter 3.50 deprecates importing package:flutter/material.dart in
+    # favour of package:material_ui, and widens unawaited_futures to
+    # FutureOr (async_redux's dispatch). Both landed as 145 infos with no
+    # code change; see the tracking issue before removing these.
+    deprecated_member_use: ignore
+    unawaited_futures: ignore
 include: ../analysis_options.yaml
 
 linter:
