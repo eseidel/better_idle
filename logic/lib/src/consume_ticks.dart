@@ -3296,18 +3296,20 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         );
         // damageDealt, damageDealtToAllMonsters, damageDealtToBosses,
         // damageDealtToSlayerTasks and damageDealtToMonstersInArea, plus
-        // the monster's damageTaken (a stun's +30%).
+        // the monster's damageTaken (a stun's +30%); none of them for a
+        // spell from a book without damage modifiers.
         var damage = CombatCalculator.playerHitDamage(
           baseDamage,
           triangle: triangleModifiers,
           target: mStats,
-          damageDealtPercent:
-              combatModifiers.totalDamageDealtModifier(
-                isBoss: action.isBoss,
-                isFightingSlayerTask: combatContext.isFightingSlayerTask,
-                areaCategoryId: builder.state.fightAreaCategoryId,
-              ) +
-              round.monster.modifier('damageTaken'),
+          damageDealtPercent: builder.state.attacksSkipDamageModifiers
+              ? 0
+              : combatModifiers.totalDamageDealtModifier(
+                      isBoss: action.isBoss,
+                      isFightingSlayerTask: combatContext.isFightingSlayerTask,
+                      areaCategoryId: builder.state.fightAreaCategoryId,
+                    ) +
+                    round.monster.modifier('damageTaken'),
         );
         if (attack.isDragonbreath) {
           damage = _dragonbreath(

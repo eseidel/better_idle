@@ -353,8 +353,7 @@ class PlayerCombatStats extends Stats {
       attackStyle: state.attackStyle,
       bonuses: bonuses,
       attackSpell: isMagic ? state.attackSpell : null,
-      spellAllowsDamageModifiers:
-          !isMagic || (state.attackSpellbook?.allowDamageModifiers ?? true),
+      spellAllowsDamageModifiers: !state.attacksSkipDamageModifiers,
       magicDamageBonus: isMagic
           ? playerMagicDamageBonus(
               state.equipment.gearInSlot(EquipmentSlot.weapon),
