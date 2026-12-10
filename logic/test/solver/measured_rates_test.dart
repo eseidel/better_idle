@@ -165,6 +165,22 @@ void main() {
       expect(RateKey(built, tree), isNot(RateKey(fresh, tree)));
     });
 
+    test('an obstacle for another skill keeps the key', () {
+      // Monkey Bars only speeds up Firemaking.
+      final monkeyBars = testRegistries.agility.obstacles.firstWhere(
+        (o) => o.name == 'Monkey Bars',
+      );
+      final filler = testRegistries.agility.obstacles.firstWhere(
+        (o) => o.name == 'Rope Swing',
+      );
+      final built = CourseInvestment(0, [filler, monkeyBars]).apply(fresh);
+      final ropeOnly = CourseInvestment(0, [filler]).apply(fresh);
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final logs = testRegistries.firemakingAction('Burn Normal Logs');
+      expect(RateKey(built, tree), RateKey(ropeOnly, tree));
+      expect(RateKey(built, logs), isNot(RateKey(ropeOnly, logs)));
+    });
+
     test('a purchase for another skill keeps the key (#788)', () {
       final shrimp = testRegistries.fishingAction('Raw Shrimp');
       final axe = fresh.copyWith(
