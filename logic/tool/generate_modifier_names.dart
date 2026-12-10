@@ -45,6 +45,7 @@ class ModifierScopeInfo {
   bool hasItemId = false;
   bool hasCategoryId = false;
   bool hasRealmId = false;
+  bool hasCurrencyId = false;
 
   // Track if we've seen this modifier as a scalar (no scope)
   bool seenAsScalar = false;
@@ -71,6 +72,7 @@ class ModifierScopeInfo {
     bool hasItemId = false,
     bool hasCategoryId = false,
     bool hasRealmId = false,
+    bool hasCurrencyId = false,
     bool isScalar = false,
   }) {
     occurrenceCount++;
@@ -92,6 +94,7 @@ class ModifierScopeInfo {
     if (hasItemId) this.hasItemId = true;
     if (hasCategoryId) this.hasCategoryId = true;
     if (hasRealmId) this.hasRealmId = true;
+    if (hasCurrencyId) this.hasCurrencyId = true;
 
     // Track if this scope field is always present
     if (!hasSkillId) alwaysHasSkillId = false;
@@ -266,6 +269,7 @@ void collectModifierScopesFromMap(
             hasItemId: item.containsKey('itemID'),
             hasCategoryId: item.containsKey('categoryID'),
             hasRealmId: item.containsKey('realmID'),
+            hasCurrencyId: item.containsKey('currencyID'),
           );
           // Record the value type
           final entryValue = item['value'];
@@ -295,6 +299,7 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     ..writeln('// This file contains:')
     ..writeln('// - ModifierAccessors: typed methods for ModifierProvider')
     ..writeln()
+    ..writeln("import 'package:logic/src/data/currency.dart';")
     ..writeln("import 'package:logic/src/data/melvor_id.dart';")
     ..writeln("import 'package:meta/meta.dart';")
     ..writeln()
@@ -322,6 +327,7 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     ..writeln('    MelvorId? actionId,')
     ..writeln('    MelvorId? itemId,')
     ..writeln('    MelvorId? categoryId,')
+    ..writeln('    MelvorId? currencyId,')
     ..writeln('  });')
     ..writeln()
     ..writeln('  /// Modifier [name] as it applies to an action, with the full')
@@ -372,6 +378,9 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     final hasActionId = info.hasActionId;
     final hasItemId = info.hasItemId;
     final hasCategoryId = info.hasCategoryId;
+    // A currency-scoped modifier (currencyGain and its kin) applies only to
+    // gains of its currency, so callers must say which one they award.
+    final hasCurrencyId = info.hasCurrencyId;
 
     // Build parameter list - all used scope params are required but nullable
     final params = <String>[];
@@ -379,6 +388,7 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     if (hasActionId) params.add('required MelvorId? actionId');
     if (hasItemId) params.add('required MelvorId? itemId');
     if (hasCategoryId) params.add('required MelvorId? categoryId');
+    if (hasCurrencyId) params.add('required Currency currency');
 
     // Build the getModifier call arguments
     final args = <String>["'$name'"];
@@ -386,6 +396,7 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     if (hasActionId) args.add('actionId: actionId');
     if (hasItemId) args.add('itemId: itemId');
     if (hasCategoryId) args.add('categoryId: categoryId');
+    if (hasCurrencyId) args.add('currencyId: currency.id');
 
     // Determine return type based on observed values
     final returnType = info.alwaysInteger ? 'int' : 'double';

@@ -943,6 +943,7 @@ void main() {
         modifiers.currencyGain(
           skillId: firemakingAction.skill.id,
           actionId: firemakingAction.id.localId,
+          currency: Currency.gp,
         ),
         20,
       );
@@ -998,6 +999,7 @@ void main() {
           modifiers.currencyGain(
             skillId: woodcuttingAction.skill.id,
             actionId: woodcuttingAction.id.localId,
+            currency: Currency.gp,
           ),
           0,
         );

@@ -16,9 +16,9 @@ import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
-/// The scope a modifier is asked for: which skill, action, item and category
-/// the caller is acting on. A modifier entry applies when every field its
-/// scope names matches.
+/// The scope a modifier is asked for: which skill, action, item, category
+/// and currency the caller is acting on. A modifier entry applies when
+/// every field its scope names matches.
 @immutable
 class ModifierQuery {
   const ModifierQuery({
@@ -26,8 +26,9 @@ class ModifierQuery {
     this.actionId,
     this.itemId,
     this.categoryId,
-    this.subcategoryIds = const {},
     this.currencyId,
+    this.anyCurrency = false,
+    this.subcategoryIds = const {},
     this.effectGroups = const {},
     this.realm = Realm.melvor,
   });
@@ -37,13 +38,18 @@ class ModifierQuery {
   final MelvorId? itemId;
   final MelvorId? categoryId;
 
+  /// The currency being gained or spent: an entry scoped to a currency
+  /// (`currencyGain` for Slayer Coins) applies only to that currency
+  /// (Melvor: `Currency.modQuery`).
+  final MelvorId? currencyId;
+
+  /// Whether entries scoped to any currency apply, totalling every
+  /// currency's (a guard before asking per currency).
+  final bool anyCurrency;
+
   /// The subcategories of the action: an entry scoped to a subcategory
   /// applies only when it is one of these.
   final Set<MelvorId> subcategoryIds;
-
-  /// The currency the query is for. Null matches entries for any currency,
-  /// so callers that don't ask get the total across currencies.
-  final MelvorId? currencyId;
 
   /// Combat effect groups the query is for: an entry scoped to an effect
   /// group applies only when its group is one of these.
@@ -70,8 +76,8 @@ class ModifierQuery {
     if (scope.categoryId != null && scope.categoryId != categoryId) {
       return false;
     }
-    if (currencyId != null &&
-        scope.currencyId != null &&
+    if (scope.currencyId != null &&
+        !anyCurrency &&
         scope.currencyId != currencyId) {
       return false;
     }
@@ -99,6 +105,11 @@ class ModifierQuery {
 
     // itemId scope still applies (e.g., for item-specific bonuses)
     if (scope.itemId != null && scope.itemId != itemId) return false;
+    if (scope.currencyId != null &&
+        !anyCurrency &&
+        scope.currencyId != currencyId) {
+      return false;
+    }
     final subcategory = scope.subcategoryId;
     if (subcategory != null && !subcategoryIds.contains(subcategory)) {
       return false;

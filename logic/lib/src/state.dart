@@ -3658,7 +3658,10 @@ class GlobalState {
       final modifiers = createGlobalModifierProvider(
         conditionContext: ConditionContext.empty,
       );
-      gp = applyPercentBonus(gp, modifiers.currencyGainFromLogSales);
+      gp = applyPercentBonus(
+        gp,
+        modifiers.currencyGainFromLogSales(currency: Currency.gp),
+      );
     }
 
     final tally = StatisticsTally()
@@ -5801,8 +5804,10 @@ class GlobalState {
     final costModifier = modifiers.agilityObstacleCost(
       actionId: obstacle.id.localId,
     );
-    final currencyModifier = max(
-      costModifier + modifiers.agilityObstacleCurrencyCost,
+    // agilityObstacleCurrencyCost is per currency (Abyssal Pieces only, in
+    // the data).
+    int currencyModifier(Currency currency) => max(
+      costModifier + modifiers.agilityObstacleCurrencyCost(currency: currency),
       -cap,
     );
     final builds = min(agility.buildCount(obstacle.id), 10);
@@ -5815,7 +5820,7 @@ class GlobalState {
     return AgilityBuildCosts(
       currencies: {
         for (final cost in obstacle.currencyCosts.costs)
-          cost.currency: scaled(cost.amount, currencyModifier),
+          cost.currency: scaled(cost.amount, currencyModifier(cost.currency)),
       },
       items: {
         for (final MapEntry(key: itemId, value: quantity)

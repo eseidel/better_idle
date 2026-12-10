@@ -20,7 +20,11 @@ int altMagicAlchemyGp(
   ModifierAccessors modifiers,
 ) {
   final ratio = spell.productionRatio + modifiers.gpFromItemAlchemy;
-  final gain = modifiers.currencyGain(skillId: Skill.magic.id, actionId: null);
+  final gain = modifiers.currencyGain(
+    skillId: Skill.magic.id,
+    actionId: null,
+    currency: Currency.gp,
+  );
   return max(1, (item.sellsFor * ratio * (1 + gain / 100)).floor());
 }
 
