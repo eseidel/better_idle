@@ -550,6 +550,8 @@ class Item {
     this.healsFor,
     this.compostValue,
     this.harvestBonus,
+    this.disablesSeedRefund = false,
+    this.compostAllCost,
     this.dropTable,
     this.media,
     this.validSlots = const <EquipmentSlot>[],
@@ -591,6 +593,8 @@ class Item {
     this.healsFor,
     this.compostValue,
     this.harvestBonus,
+    this.disablesSeedRefund = false,
+    CurrencyStack? compostAllCost,
     this.attackType,
     this.damageType = DamageType.normal,
     this.occupiesSlots = const <EquipmentSlot>[],
@@ -613,7 +617,12 @@ class Item {
     this.isGenericArtefact = false,
     this.specialAttacks = const [],
     this.combatEffects = const [],
-  }) : id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
+  }) : compostAllCost =
+           compostAllCost ??
+           (compostValue == null
+               ? null
+               : const CurrencyStack(Currency.gp, 2000)),
+       id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
        itemType = potionCharges != null ? 'Potion' : 'Item',
        sellsFor = gp,
        category = null,
@@ -641,10 +650,19 @@ class Item {
     final rawCompostValue = json['compostValue'] as int?;
     final compostValue = rawCompostValue != null ? rawCompostValue ~/ 2 : null;
 
-    // Parse harvest bonus if present.
-    // JSON stores 2x the actual percent (e.g., 20 = 10%).
-    final rawHarvestBonus = json['harvestBonus'] as int?;
-    final harvestBonus = rawHarvestBonus != null ? rawHarvestBonus ~/ 2 : null;
+    // The harvest bonus is a plain percent: Farming adds it to the
+    // primary product quantity modifier (getBasePrimaryProductQuantityModifier
+    // in farming2.js), so Weird Gloop's 20 is +20%.
+    final harvestBonus = json['harvestBonus'] as int?;
+
+    // Compost All costs 2,000 GP unless the compost says otherwise
+    // (CompostItem in item.js).
+    final compostAllCost = rawCompostValue == null
+        ? null
+        : switch (json['compostAllCost']) {
+            final Map<String, dynamic> cost => CurrencyStack.fromJson(cost),
+            _ => const CurrencyStack(Currency.gp, 2000),
+          };
 
     // Parse drop table if present.
     final dropTableJson = json['dropTable'] as List<dynamic>?;
@@ -746,6 +764,8 @@ class Item {
       healsFor: healsFor,
       compostValue: compostValue,
       harvestBonus: harvestBonus,
+      disablesSeedRefund: json['disableSeedRefund'] as bool? ?? false,
+      compostAllCost: compostAllCost,
       dropTable: dropTable,
       media: media,
       validSlots: validSlots,
@@ -887,8 +907,16 @@ class Item {
   /// The compost value for farming (0-50). Null if not compost.
   final int? compostValue;
 
-  /// Harvest bonus percentage for farming (e.g., 10 for +10%). Null if none.
+  /// Harvest bonus percentage for farming (e.g., 20 for +20%). Null if none.
   final int? harvestBonus;
+
+  /// Whether a plot with this compost gives no seeds back on harvest
+  /// (Into the Abyss's Abyssal Compost).
+  final bool disablesSeedRefund;
+
+  /// What composting every empty plot of a category with this compost costs.
+  /// Null if this item is not compost.
+  final CurrencyStack? compostAllCost;
 
   /// The drop table for openable items. Null if not openable.
   final DropTable? dropTable;

@@ -83,6 +83,13 @@ enum Currency {
 class CurrencyStack extends Equatable {
   const CurrencyStack(this.currency, this.amount);
 
+  /// Parses Melvor's `{id, quantity}` currency quantity
+  /// (`Game.getCurrencyQuantity`).
+  factory CurrencyStack.fromJson(Map<String, dynamic> json) => CurrencyStack(
+    Currency.fromIdString(json['id'] as String),
+    json['quantity'] as int,
+  );
+
   /// The type of currency.
   final Currency currency;
 
@@ -222,13 +229,8 @@ class CurrencyCosts extends Equatable {
 /// The JSON format is: `[{"id": "melvorD:GP", "quantity": 100}, ...]`
 List<CurrencyStack> parseCurrencyStacks(List<dynamic>? json) {
   if (json == null || json.isEmpty) return const [];
-  final stacks = <CurrencyStack>[];
-  for (final item in json) {
-    final itemMap = item as Map<String, dynamic>;
-    final currencyId = itemMap['id'] as String;
-    final currency = Currency.fromIdString(currencyId);
-    final quantity = itemMap['quantity'] as int;
-    stacks.add(CurrencyStack(currency, quantity));
-  }
-  return stacks;
+  return [
+    for (final item in json)
+      CurrencyStack.fromJson(item as Map<String, dynamic>),
+  ];
 }

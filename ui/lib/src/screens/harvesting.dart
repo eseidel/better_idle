@@ -7,6 +7,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/realm_selector.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
@@ -56,15 +57,20 @@ class _HarvestingPageState extends State<HarvestingPage> {
           SkillProgress(skillState: skillState, realm: realm),
           MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final vein in veins)
-                    SizedBox(width: 340, child: _VeinCell(vein: vein)),
-                ],
+            // Each realm keeps its own place in the vein list.
+            child: RememberedScroll(
+              preferenceKey: 'harvestingScroll.${realm.name}',
+              builder: (context, controller) => SingleChildScrollView(
+                controller: controller,
+                padding: const EdgeInsets.all(8),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final vein in veins)
+                      SizedBox(width: 340, child: _VeinCell(vein: vein)),
+                  ],
+                ),
               ),
             ),
           ),

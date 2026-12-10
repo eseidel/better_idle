@@ -44,6 +44,7 @@ class MiningAction extends SkillAction {
     required this.giveGems,
     required this.media,
     this.superiorGemChancePercent,
+    this.abyssalGemChancePercent,
     this.gemReplacementId,
     this.totalMasteryRequired = 0,
     this.fixedMaxHp,
@@ -88,6 +89,7 @@ class MiningAction extends SkillAction {
       giveGems: json['giveGems'] as bool? ?? true,
       media: json['media'] as String,
       superiorGemChancePercent: (json['superiorGemChance'] as num?)?.toDouble(),
+      abyssalGemChancePercent: (json['abyssalGemChance'] as num?)?.toDouble(),
       gemReplacementId: gemReplacementId,
       totalMasteryRequired: json['totalMasteryRequired'] as int? ?? 0,
       fixedMaxHp: json['fixedMaxHP'] as int?,
@@ -151,6 +153,12 @@ class MiningAction extends SkillAction {
   /// Herald's gem rocks have 10%; Meteorite has 0, reachable only through
   /// the qualitySuperiorGemChance modifier.
   final double? superiorGemChancePercent;
+
+  /// Percent chance per swing of an abyssal gem (Nightopal, Shadowpearl,
+  /// Moonstone, Voidheart), or null when the rock never gives them. The
+  /// abyssal ores and outcrops have 1%, raised by the abyssalGemChance
+  /// modifier (Melvor: `Mining.getRockAbyssalGemChance`).
+  final double? abyssalGemChancePercent;
 
   /// The item this rock gives in place of a random gem: Runestone for Pure
   /// Essence (`Mining.addRandomGemReward`).

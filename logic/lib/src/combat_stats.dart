@@ -269,14 +269,20 @@ class PlayerCombatStats extends Stats {
   /// [conditionContext] provides combat state for conditional modifiers
   /// (e.g. bonus damage when enemy HP < 50%). Pass [ConditionContext.empty]
   /// when no combat is active.
+  ///
+  /// A caller that already has the player's combat [modifiers] for
+  /// [conditionContext], or their [maxPlayerHp], passes them so they are
+  /// not built again.
   factory PlayerCombatStats.fromState(
     GlobalState state, {
     required ConditionContext conditionContext,
+    ModifierProvider? modifiers,
+    int? maxPlayerHp,
   }) {
     // Create modifier provider for combat-relevant modifiers
-    final bonuses = state.createCombatModifierProvider(
-      conditionContext: conditionContext,
-    );
+    final bonuses =
+        modifiers ??
+        state.createCombatModifierProvider(conditionContext: conditionContext);
     int level(Skill skill) => state.skillState(skill).skillLevel;
     final isMagic = state.attackStyle.combatType == CombatType.magic;
     final damageTypes = state.registries.damageTypes;
@@ -309,7 +315,9 @@ class PlayerCombatStats extends Stats {
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
       enemyMagicLevel: conditionContext.enemyMagicLevel,
       enemyAttackType: conditionContext.enemyAttackType,
-      hitpointsPercent: state.playerHpPercent,
+      hitpointsPercent: state.playerHpPercentGiven(
+        maxPlayerHp ?? state.maxPlayerHp,
+      ),
       isFightingBoss: conditionContext.isFightingBoss,
       hasActivePrayer: state.activePrayers.isNotEmpty,
       enemyDamageType: enemyDamageType == null
@@ -1351,6 +1359,14 @@ class CombatCalculator {
     return max(0, (damage * percent / 100 + flat).floor());
   }
 
+  /// Prayer points for one instance of [damage] the player takes
+  /// (Player.addPrayerPointsBasedOnDamage): `damageTakenAddedAsPrayerPoints`
+  /// ([modifier], in tenths of a percent) of the damage, rounded down.
+  static int prayerPointsForDamageTaken(int damage, num modifier) {
+    if (modifier <= 0 || damage <= 0) return 0;
+    return (damage * modifier / _numberMultiplier / 100).floor();
+  }
+
   /// Damage a player's hit of [baseDamage] deals to [target]: the combat
   /// [triangle]'s damage modifier, then the target's resistance, then
   /// [damageDealtPercent] (the attacker's damageDealt modifiers plus the
@@ -1485,8 +1501,15 @@ class CombatCalculator {
 PlayerCombatStats computePlayerStats(
   GlobalState state, {
   required ConditionContext conditionContext,
+  ModifierProvider? modifiers,
+  int? maxPlayerHp,
 }) {
-  return PlayerCombatStats.fromState(state, conditionContext: conditionContext);
+  return PlayerCombatStats.fromState(
+    state,
+    conditionContext: conditionContext,
+    modifiers: modifiers,
+    maxPlayerHp: maxPlayerHp,
+  );
 }
 
 /// The base combat XP an attack earns, before XP modifiers
