@@ -6481,11 +6481,16 @@ class GlobalState {
     );
   }
 
+  /// Harvest All's fee (Melvor `Farming.getHarvestAllCost`).
+  static const harvestAllGpCost = 2000;
+
+  /// Plant All's fee before compost (Melvor `Farming.getPlantAllCost`).
+  static const plantAllGpCost = 5000;
+
   /// Harvests all ready crops in a category.
   /// Returns null if can't afford 2,000 GP or no plots are ready.
   (GlobalState, Changes)? harvestAllCrops(MelvorId categoryId, Random random) {
-    const gpCost = 2000;
-    if (gp < gpCost) return null;
+    if (gp < harvestAllGpCost) return null;
 
     final plots = registries.farming.plotsForCategory(categoryId);
     final readyPlotIds = plots
@@ -6499,7 +6504,7 @@ class GlobalState {
 
     if (readyPlotIds.isEmpty) return null;
 
-    var state = addCurrency(Currency.gp, -gpCost);
+    var state = addCurrency(Currency.gp, -harvestAllGpCost);
     var changes = const Changes.empty();
 
     for (final plotId in readyPlotIds) {
@@ -6515,7 +6520,7 @@ class GlobalState {
   /// [compost]'s Compost All cost when it composts the plots too
   /// (Farming.compostAllOnClick). Abyssal Compost's is in Abyssal Pieces.
   CurrencyCosts plantAllCost(Item? compost) {
-    final amounts = <Currency, int>{Currency.gp: 5000};
+    final amounts = <Currency, int>{Currency.gp: plantAllGpCost};
     if (compost?.compostAllCost case final cost?) {
       amounts[cost.currency] = (amounts[cost.currency] ?? 0) + cost.amount;
     }
@@ -6567,12 +6572,60 @@ class GlobalState {
       }
 
       // Plant crop if seeds are available (use effective cost with modifier)
-      final seed = state.registries.items.byId(crop.seedId);
-      if (state.inventory.countOfItem(seed) < state.cropSeedCost(crop)) break;
+      if (!state.hasSeedsFor(crop)) break;
       state = state.plantCrop(plotId, crop);
     }
 
     return state;
+  }
+
+  /// Whether the bank holds enough seeds to plant [crop] once
+  /// ([cropSeedCost], after modifiers).
+  bool hasSeedsFor(FarmingCrop crop) =>
+      inventory.countOfItem(registries.items.byId(crop.seedId)) >=
+      cropSeedCost(crop);
+
+  /// What Harvest & Replant costs: Harvest All's 2,000 GP plus, when
+  /// anything is replanted, Plant All's 5,000 GP, so it costs what the two
+  /// buttons do.
+  CurrencyCosts get harvestAndReplantCost => const CurrencyCosts([
+    CurrencyStack(Currency.gp, harvestAllGpCost + plantAllGpCost),
+  ]);
+
+  /// Harvest All, then plants each harvested plot again with the crop it
+  /// held, keeping any compost the harvest preserved. Not in Melvor: a
+  /// farming run there is Harvest All, then Plant All per crop.
+  ///
+  /// Plots whose seeds have run out stay empty, and the Plant All fee is
+  /// charged only if something was replanted. Returns null when
+  /// [harvestAllCrops] would.
+  (GlobalState, Changes)? harvestAndReplantCrops(
+    MelvorId categoryId,
+    Random random,
+  ) {
+    final crops = <MelvorId, FarmingCrop>{
+      for (final plot in registries.farming.plotsForCategory(categoryId))
+        if (plotStates[plot.id] case final plotState?
+            when unlockedPlots.contains(plot.id) && plotState.isReadyToHarvest)
+          plot.id: registries.farming.cropById(plotState.cropId!)!,
+    };
+    final harvested = harvestAllCrops(categoryId, random);
+    if (harvested == null) return null;
+    var (state, changes) = harvested;
+    final afterHarvest = state;
+    if (state.gp >= plantAllGpCost) {
+      for (final MapEntry(key: plotId, value: crop) in crops.entries) {
+        if ((state.plotStates[plotId]?.isEmpty ?? true) &&
+            state.unmetLevelRequirement(crop) == null &&
+            state.hasSeedsFor(crop)) {
+          state = state.plantCrop(plotId, crop);
+        }
+      }
+    }
+    if (!identical(state, afterHarvest)) {
+      state = state.addCurrency(Currency.gp, -plantAllGpCost);
+    }
+    return (state, changes);
   }
 
   /// Clears a farming plot, destroying any growing crop and compost.
