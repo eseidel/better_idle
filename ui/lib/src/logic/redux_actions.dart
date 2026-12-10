@@ -780,7 +780,7 @@ class EquipGearAction extends ReduxAction<GlobalState> {
   }
 }
 
-/// Quick-equips an item from the bank via double-tap.
+/// Equips an item in one step (the food picker's tap).
 /// For food: equips all to food slot. For gear/summons: equips to first valid
 /// slot. Returns error string on failure, null on success.
 class QuickEquipAction extends ReduxAction<GlobalState> {
