@@ -106,7 +106,7 @@ bool rollModifierRewards(
   }
 
   if (action is WoodcuttingTree) {
-    give(_arrowShafts(builder, action, modifiers, random));
+    give(woodcuttingArrowShafts(builder, action, modifiers, random));
   }
 
   if (action is MiningAction) {
@@ -480,7 +480,7 @@ PickRoll sameAreaFishRoll(
 /// woodcuttingArrowShaftChance: a chance for the Arrow Shafts a fletcher
 /// makes from the tree's logs, in the amount one fletch of those logs gives
 /// (Melvor: `Woodcutting.addArrowShaftReward`, a synergy). Not doubled.
-ItemStack? _arrowShafts(
+ItemStack? woodcuttingArrowShafts(
   StateUpdateBuilder builder,
   WoodcuttingTree tree,
   ModifierAccessors modifiers,

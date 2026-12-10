@@ -131,8 +131,7 @@ void main() {
 
       // Oak logs: 1 (primary, completes once)
       expect(oakLogsCount, 1);
-      // Normal logs: M_Action = floor(40/30) = 1 (both fixed duration)
-      // (M_Action multiplier scales the secondary tree's output)
+      // Normal logs: floor(1 * 40/30) = 1 (both fixed duration)
       expect(normalLogsCount, greaterThanOrEqualTo(1));
     });
 
@@ -151,7 +150,7 @@ void main() {
 
       // Woodcutting XP should include both trees' contributions
       final wcXp = state.skillState(Skill.woodcutting).xp;
-      // Primary (oak) XP + secondary (normal) XP * M_Action
+      // Primary (oak) XP + secondary (normal) XP * 40/30
       expect(wcXp, greaterThan(oakTree.xp));
     });
 
@@ -270,7 +269,7 @@ void main() {
       final oakLogsCount = state.inventory.countOfItem(oakLogs);
       expect(oakLogsCount, greaterThanOrEqualTo(3));
 
-      // Normal logs should be at least 3 (M_Action=1 * 3 cycles)
+      // Normal logs should be at least 3 (floor(40/30) = 1, 3 cycles)
       final normalLogsCount = state.inventory.countOfItem(normalLogs);
       expect(normalLogsCount, greaterThanOrEqualTo(3));
     });
@@ -293,6 +292,92 @@ void main() {
       state = state.startAction(normalTree, random: random);
 
       expect(state.secondaryWoodcuttingActionId, isNull);
+    });
+  });
+
+  // Woodcutting.actionRewards rewards every active tree once per action:
+  // logs floor(quantity * multiplier) and XP for multiplier cuts, where the
+  // multiplier is the action's interval over the tree's, fractional
+  // (getTreeMultiplier). Nests, rare drops and tokens roll once per action.
+  group('the faster tree (Woodcutting.actionRewards)', () {
+    late WoodcuttingTree maple;
+
+    setUpAll(() {
+      maple = testRegistries.woodcuttingAction('Maple Tree') as WoodcuttingTree;
+    });
+
+    /// One Maple (8s) + Normal (3s) action with [equipment] worn.
+    GlobalState cutOnce({Equipment equipment = const Equipment.empty()}) {
+      final random = Random(0);
+      final state = GlobalState.test(
+        testRegistries,
+        skillStates: {
+          Skill.woodcutting: SkillState(
+            xp: startXpForLevel(45),
+            masteryPoolXp: 0,
+          ),
+        },
+        shop: const ShopState.empty().withPurchase(
+          MelvorId.fromJson('melvorD:Multi_Tree'),
+        ),
+        equipment: equipment,
+      ).startMultiTreeWoodcutting(normalTree, maple, random: random);
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 80, random: random);
+      return builder.build();
+    }
+
+    test('the multiplier is the interval ratio, not floored', () {
+      final state = GlobalState.test(testRegistries);
+      expect(woodcuttingTreeMultiplier(state, normalTree, maple), 8 / 3);
+      expect(woodcuttingTreeMultiplier(state, maple, maple), 1);
+      expect(woodcuttingTreeMultiplier(state, maple, normalTree), 1);
+    });
+
+    test('XP is for 8/3 cuts, rounded once', () {
+      final after = cutOnce();
+      // Maple 40 XP, then Normal 10 * 8/3 = 26.67, rounded to 27.
+      final gained =
+          after.skillState(Skill.woodcutting).xp - startXpForLevel(45);
+      expect(gained, 40 + 27);
+    });
+
+    test('logs are floor(quantity * multiplier)', () {
+      expect(cutOnce().inventory.countOfItem(normalLogs), 2);
+      // Doubled to 2, then 2 * 8/3 = 5.33.
+      final doubled = cutOnce(
+        equipment: ringWithModifier('skillItemDoublingChance', 100),
+      );
+      expect(doubled.inventory.countOfItem(normalLogs), 5);
+    });
+
+    test('mastery XP is for the action interval', () {
+      final after = cutOnce();
+      final fresh = GlobalState.test(
+        testRegistries,
+        skillStates: {
+          Skill.woodcutting: SkillState(
+            xp: startXpForLevel(45),
+            masteryPoolXp: 0,
+          ),
+        },
+      );
+      expect(
+        after.actionState(normalTree.id).masteryXp,
+        closeTo(fresh.masteryXpPerAction(normalTree, actionTime: 8), 1e-9),
+      );
+    });
+
+    test('nests roll once per action, not once per tree', () {
+      final birdNest = testItems.byName('Bird Nest');
+      final after = cutOnce(
+        equipment: ringWithModifier(
+          'randomProductChance',
+          100,
+          scope: ModifierScope(itemId: birdNest.id),
+        ),
+      );
+      expect(after.inventory.countOfItem(birdNest), 1);
     });
   });
 
