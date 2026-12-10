@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
@@ -217,19 +218,26 @@ class _ToastOverlayState extends State<ToastOverlay>
 
     // Add inventory change bubbles
     if (currentData != null) {
-      for (final entry in currentData.inventoryChanges.entries) {
-        final item = context.state.registries.items.byId(entry.key);
-        bubbles.add(_buildItemBubble(item, entry.value));
+      if (DisplaySetting.itemNotifications.isOn) {
+        final showHeld = DisplaySetting.itemQuantityInNotifications.isOn;
+        final state = context.state;
+        for (final entry in currentData.inventoryChanges.entries) {
+          final item = state.registries.items.byId(entry.key);
+          final held = showHeld ? state.inventory.countOfItem(item) : null;
+          bubbles.add(_buildItemBubble(item, entry.value, held: held));
+        }
       }
 
-      // Add xp change bubbles
-      for (final entry in currentData.skillXpChanges.entries) {
-        bubbles.add(_buildSkillXpBubble(entry.key, entry.value));
+      if (DisplaySetting.xpNotifications.isOn) {
+        for (final entry in currentData.skillXpChanges.entries) {
+          bubbles.add(_buildSkillXpBubble(entry.key, entry.value));
+        }
       }
 
-      // Add currency change bubbles
-      for (final entry in currentData.currenciesGained.entries) {
-        bubbles.add(_buildCurrencyBubble(entry.key, entry.value));
+      if (DisplaySetting.currencyNotifications.isOn) {
+        for (final entry in currentData.currenciesGained.entries) {
+          bubbles.add(_buildCurrencyBubble(entry.key, entry.value));
+        }
       }
 
       // Veins located (gem veins, meteorites, starfalls), as Melvor's
@@ -324,7 +332,9 @@ class _ToastOverlayState extends State<ToastOverlay>
     );
   }
 
-  Widget _buildItemBubble(Item item, int count) {
+  /// A bubble for [count] of [item] gained or spent, with the bank total
+  /// [held] after it when the player asks for it.
+  Widget _buildItemBubble(Item item, int count, {int? held}) {
     return Material(
       color: Style.transparentColor,
       child: Container(
@@ -340,7 +350,10 @@ class _ToastOverlayState extends State<ToastOverlay>
             ItemImage(item: item, size: 20),
             const SizedBox(width: 8),
             Text(
-              signedCountString(count),
+              held == null
+                  ? signedCountString(count)
+                  : '${signedCountString(count)} '
+                        '(${approximateCountString(held)})',
               style: const TextStyle(color: Style.textColorPrimary),
             ),
           ],

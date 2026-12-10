@@ -47,6 +47,32 @@ void main() {
       expect(abyssalLevelForXp(1 << 40), intoTheAbyssAbyssalLevelCap);
     });
 
+    // Skill.virtualLevel / virtualAbyssalLevel (skill.js): the level the XP
+    // has earned with no cap, shown with the showVirtualLevels setting.
+    test('virtual levels follow the curve past the caps', () {
+      for (var level = 1; level <= maxLevel; level++) {
+        final start = startXpForLevel(level);
+        expect(virtualLevelForXp(start), level, reason: '$level');
+        if (level > 1) expect(virtualLevelForXp(start - 1), level - 1);
+      }
+      expect(virtualLevelForXp(formulaXpForLevel(150)), 150);
+      expect(virtualLevelForXp(formulaXpForLevel(150) - 1), 149);
+      expect(virtualLevelForXp(1 << 50), maxVirtualLevel);
+
+      for (var level = 1; level <= intoTheAbyssAbyssalLevelCap; level++) {
+        final start = startXpForAbyssalLevel(level);
+        expect(virtualAbyssalLevelForXp(start), level, reason: '$level');
+      }
+      const past = 100;
+      final pastXp = formulaXpForLevel(past + 98) - formulaXpForLevel(99);
+      expect(virtualAbyssalLevelForXp(pastXp), past);
+      expect(virtualAbyssalLevelForXp(pastXp - 1), past - 1);
+
+      final state = SkillState(xp: startXpForLevel(110), masteryPoolXp: 0);
+      expect(state.skillLevel, 99);
+      expect(state.virtualLevel, 110);
+    });
+
     test('progress stops at the cap', () {
       final xp = startXpForAbyssalLevel(10);
       expect(abyssalProgressForXp(xp, levelCap: 60).level, 10);

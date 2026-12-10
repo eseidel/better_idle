@@ -313,6 +313,13 @@ class SkillState {
   /// the Herald) lifts the level straight to what the XP has earned.
   int get skillLevel => min(levelForXp(xp), levelCap);
 
+  /// The level [xp] has earned ignoring [levelCap] (`Skill.virtualLevel`).
+  int get virtualLevel => virtualLevelForXp(xp);
+
+  /// The abyssal level [abyssalXp] has earned ignoring [abyssalLevelCap]
+  /// (`Skill.virtualAbyssalLevel`).
+  int get virtualAbyssalLevel => virtualAbyssalLevelForXp(abyssalXp);
+
   /// Progress toward the next level, or full at [levelCap].
   XpProgress get progress => skillProgressForXp(xp, levelCap: levelCap);
 

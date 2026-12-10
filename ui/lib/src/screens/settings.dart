@@ -1,11 +1,13 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/onboarding.dart';
 
-/// Gameplay toggles: one switch per [GameplaySetting], saved with the game.
+/// Gameplay toggles (one switch per [GameplaySetting], saved with the game),
+/// then display toggles (per [DisplaySetting], shared by every save).
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
@@ -18,6 +20,8 @@ class SettingsPage extends StatelessWidget {
           for (final setting in GameplaySetting.values)
             GameplaySettingSwitch(setting: setting),
           const Divider(),
+          for (final setting in DisplaySetting.values)
+            DisplaySettingSwitch(setting: setting),
           const _TipsSwitch(),
         ],
       ),
@@ -39,6 +43,29 @@ class GameplaySettingSwitch extends StatelessWidget {
       value: context.state.settings[setting],
       onChanged: (value) =>
           context.dispatch(SetGameplaySettingAction(setting, value: value)),
+    );
+  }
+}
+
+/// A switch for one [DisplaySetting], with its description.
+class DisplaySettingSwitch extends StatefulWidget {
+  const DisplaySettingSwitch({required this.setting, super.key});
+
+  final DisplaySetting setting;
+
+  @override
+  State<DisplaySettingSwitch> createState() => _DisplaySettingSwitchState();
+}
+
+class _DisplaySettingSwitchState extends State<DisplaySettingSwitch> {
+  @override
+  Widget build(BuildContext context) {
+    final setting = widget.setting;
+    return SwitchListTile(
+      title: Text(setting.label),
+      subtitle: Text(setting.description),
+      value: setting.isOn,
+      onChanged: (value) => setState(() => setting.set(value: value)),
     );
   }
 }

@@ -236,12 +236,17 @@ XpProgress _progressForXp(int xp, {int? maxLevel}) {
 /// (`Skill.maxAbyssalLevelCap` in skill.js). Without it the cap is 1.
 const int intoTheAbyssAbyssalLevelCap = 60;
 
+/// The highest level [virtualLevelForXp] reports. Level 200 takes about
+/// 270 billion XP, far past anything a save reaches, and the curve must
+/// reach abyssal level [intoTheAbyssAbyssalLevelCap] (normal level 158).
+const int maxVirtualLevel = 200;
+
 /// Melvor's XP curve continued past the static table, from the formula
 /// `ExperienceCalculator` (utils.js) uses: each level adds
 /// `floor(level + 300 * 2^(level / 7))`, and the table is a quarter of the
 /// running sum. Index `i` is the XP that starts level `i + 1`.
 final List<int> _extendedXpTable = () {
-  const levels = 98 + intoTheAbyssAbyssalLevelCap + 1;
+  const levels = maxVirtualLevel;
   final table = <int>[0];
   var sum = 0;
   for (var level = 1; level < levels; level++) {
@@ -281,6 +286,32 @@ int abyssalLevelForXp(int abyssalXp) {
   }
   return level;
 }
+
+/// The level [xp] has earned with no level cap (`Skill.virtualLevel` in
+/// skill.js, `ExperienceCalculator.xpToLevel`), up to [maxVirtualLevel].
+/// Shown in place of the capped level when the player asks for virtual
+/// levels.
+int virtualLevelForXp(int xp) {
+  // Binary search for the last level whose start XP is <= xp.
+  var lo = 0;
+  var hi = _extendedXpTable.length;
+  while (lo < hi) {
+    final mid = (lo + hi) >>> 1;
+    if (_extendedXpTable[mid] <= xp) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return max(lo, 1);
+}
+
+/// The abyssal level [abyssalXp] has earned with no level cap
+/// (`Skill.virtualAbyssalLevel`), on the same curve as
+/// [virtualLevelForXp].
+int virtualAbyssalLevelForXp(int abyssalXp) =>
+    virtualLevelForXp(abyssalXp + _extendedXpTable[_abyssalLevelOffset]) -
+    _abyssalLevelOffset;
 
 /// Abyssal XP progress toward [levelCap].
 XpProgress abyssalProgressForXp(int abyssalXp, {required int levelCap}) {
