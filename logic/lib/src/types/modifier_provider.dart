@@ -31,6 +31,7 @@ class ConditionContext {
     this.playerDamageType,
     this.playerHpPercent,
     this.enemyHpPercent,
+    this.enemyMagicLevel,
     this.itemCharges = const {},
     this.bankItemCounts = const {},
     this.activePotionRecipes = const {},
@@ -56,6 +57,10 @@ class ConditionContext {
 
   /// The enemy's current HP as a percentage (0-100).
   final int? enemyHpPercent;
+
+  /// The Magic level of the monster being fought, or null out of a fight
+  /// (Stormsnap's accuracy scales with it).
+  final int? enemyMagicLevel;
 
   /// Map of item ID to current charge count for equipped items.
   final Map<MelvorId, int> itemCharges;
@@ -83,6 +88,7 @@ class ConditionContext {
     playerDamageType: playerDamageType,
     playerHpPercent: playerHpPercent,
     enemyHpPercent: enemyHpPercent,
+    enemyMagicLevel: enemyMagicLevel,
     itemCharges: itemCharges ?? this.itemCharges,
     bankItemCounts: bankItemCounts,
     activePotionRecipes: activePotionRecipes ?? this.activePotionRecipes,

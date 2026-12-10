@@ -180,6 +180,8 @@ int playerMagicDamageBonus(Equipment equipment, ModifierAccessors modifiers) {
   return (modifiers.equipmentMagicDamageBonus * (1 + modifier / 100)).floor();
 }
 
+const _stormsnap = MelvorId('melvorF:Stormsnap');
+
 /// The effective level for magic evasion: 30% Defence plus 70% Magic
 /// (Character.computeEvasion).
 int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
@@ -390,26 +392,46 @@ class PlayerCombatStats extends Stats {
     // --- Accuracy Rating ---
     // Formula: floor((EffectiveLevel + 9) * (BaseAccuracyBonus + 64) * (1 + Mod/100))
     final int accuracyLevel;
-    final num accuracyBonus;
+    num accuracyBonus;
     final num accuracyModifier;
+    // Player.getAccuracyValues: the per-attack-interval bonuses count each
+    // 100ms of attack interval, twice over for a two-handed weapon.
+    final weapon = state.equipment.gearInSlot(EquipmentSlot.weapon);
+    final intervalSteps =
+        (attackSpeed * 1000).round() ~/
+        100 *
+        (weapon?.isTwoHanded ?? false ? 2 : 1);
 
     switch (attackStyle.combatType) {
       case CombatType.melee:
         accuracyLevel = attackLevel;
-        // Only the bonus for the melee style in use counts
-        // (Player.getAccuracyValues).
+        // Only the bonus for the melee style in use counts.
         accuracyBonus = switch (attackStyle) {
           AttackStyle.slash => bonuses.flatSlashAttackBonus,
           AttackStyle.block => bonuses.flatBlockAttackBonus,
           AttackStyle.stab => bonuses.flatStabAttackBonus,
           _ => throw StateError('$attackStyle is not a melee style'),
         };
+        accuracyBonus +=
+            bonuses.flatMeleeAccuracyBonusPerAttackInterval * intervalSteps;
+        // slashAttackBonus is a percentage of the whole bonus, for Slash only.
+        if (attackStyle == AttackStyle.slash) {
+          accuracyBonus = (accuracyBonus * (1 + bonuses.slashAttackBonus / 100))
+              .floor();
+        }
         accuracyModifier = bonuses.meleeAccuracyRating;
       case CombatType.ranged:
         // Accurate style gives +3 effective level for accuracy
         accuracyLevel =
             rangedLevel + (attackStyle == AttackStyle.accurate ? 3 : 0);
-        accuracyBonus = bonuses.flatRangedAttackBonus;
+        accuracyBonus =
+            bonuses.flatRangedAttackBonus +
+            bonuses.flatRangedAccuracyBonusPerAttackInterval * intervalSteps;
+        // Stormsnap's accuracy grows with the target's Magic level.
+        final enemyMagic = conditionContext.enemyMagicLevel;
+        if (enemyMagic != null && weapon?.id == _stormsnap) {
+          accuracyBonus += (124 * (1 + enemyMagic * 6 / 5500)).floor();
+        }
         accuracyModifier = bonuses.rangedAccuracyRating;
       case CombatType.magic:
         // Magic uses magic level for accuracy calculation

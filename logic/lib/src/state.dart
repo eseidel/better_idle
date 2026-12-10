@@ -1713,6 +1713,7 @@ class GlobalState {
       enemyAttackType: enemyAction.attackType.combatType,
       playerHpPercent: playerHpPct,
       enemyHpPercent: enemyHpPct,
+      enemyMagicLevel: enemyAction.levels.magic,
       isFightingSlayerTask: isFightingSlayer,
       activeEffectGroups: activity is CombatActivity
           ? _activeEffectGroupKeys(activity.progress.effects)

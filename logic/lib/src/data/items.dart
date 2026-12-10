@@ -665,10 +665,11 @@ class Item {
   bool get isThrowingWeapon =>
       ammoTypeRequired == 'Javelins' || ammoTypeRequired == 'ThrowingKnives';
 
+  /// Whether this weapon also takes the shield slot (Equipment.isWeapon2H).
+  bool get isTwoHanded => occupiesSlots.contains(EquipmentSlot.shield);
+
   /// Whether this is a two-handed melee weapon.
-  bool get isTwoHandedMelee =>
-      attackType == AttackType.melee &&
-      occupiesSlots.contains(EquipmentSlot.shield);
+  bool get isTwoHandedMelee => attackType == AttackType.melee && isTwoHanded;
 
   /// Whether this item is a potion.
   bool get isPotion => itemType == 'Potion';
