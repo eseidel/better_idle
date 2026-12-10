@@ -306,7 +306,7 @@ const int defaultMaxQueueSize = 500000;
 ///   once (cutting logs for Firemaking also trains Woodcutting).
 ///
 /// It is kept because it makes the search fast. The admissible
-/// `SkillGoalBound` is used to report how far a plan could be from optimal;
+/// `SkillGoalLp` is used to report how far a plan could be from optimal;
 /// searching with it (plain or weighted A*) expanded thousands of nodes where
 /// this takes tens. See the heuristic section of the solver A* doc.
 int _heuristic(GlobalState state, Goal goal, RateCache rateCache) {

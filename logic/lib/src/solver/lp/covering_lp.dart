@@ -1,0 +1,196 @@
+/// A small dense solver for covering linear programs.
+///
+/// The solver's allocation questions ("how long to spend on each activity to
+/// reach these levels with these items") are all of the form
+///
+///     minimize   sum_j cost_j * x_j
+///     subject to sum_j a_ij * x_j >= demand_i   for each row i
+///                x_j >= 0
+///
+/// with every `cost_j > 0` (time spent on an activity). See
+/// doc/solver/redesign.md, section 3.
+///
+/// Positive costs make the dual's origin feasible, so this solves the dual
+///
+///     maximize   sum_i demand_i * y_i
+///     subject to sum_i a_ij * y_i <= cost_j   for each column j
+///                y_i >= 0
+///
+/// with a single-phase tableau simplex and reads the primal solution off the
+/// dual's reduced costs. An unbounded dual means the primal is infeasible.
+/// The duals `y_i` are the shadow prices: ticks per unit of each row's
+/// demand, which is what a policy needs to value XP and items.
+///
+/// Problems are tens of rows and at most a few hundred columns, so a dense
+/// tableau with Bland's rule (which cannot cycle) is fast enough and keeps
+/// the code short.
+library;
+
+import 'package:meta/meta.dart';
+
+/// The result of [solveCoveringLp].
+@immutable
+sealed class CoveringLpResult {
+  const CoveringLpResult();
+}
+
+/// No allocation meets every demand: some row has positive demand and no
+/// column that contributes to it, after trading off the others.
+@immutable
+class CoveringLpInfeasible extends CoveringLpResult {
+  const CoveringLpInfeasible();
+}
+
+/// An optimal allocation.
+@immutable
+class CoveringLpSolution extends CoveringLpResult {
+  const CoveringLpSolution({
+    required this.objective,
+    required this.allocation,
+    required this.shadowPrices,
+  });
+
+  /// The minimum total cost.
+  final double objective;
+
+  /// The amount of each column in an optimal solution (x_j).
+  final List<double> allocation;
+
+  /// Cost per unit of each row's demand at the optimum (the dual y_i).
+  final List<double> shadowPrices;
+}
+
+const double _eps = 1e-9;
+
+/// Solves the covering LP: minimize `costs . x` subject to
+/// `rows[i] . x >= demands[i]` and `x >= 0`.
+///
+/// [rows] is row-major: `rows[i][j]` is `a_ij`. Every row must have
+/// `costs.length` entries and every cost must be positive.
+CoveringLpResult solveCoveringLp({
+  required List<double> costs,
+  required List<List<double>> rows,
+  required List<double> demands,
+}) {
+  final columns = costs.length;
+  final rowCount = rows.length;
+  if (demands.length != rowCount) {
+    throw ArgumentError(
+      'demands has ${demands.length} entries, '
+      'expected $rowCount',
+    );
+  }
+  for (final cost in costs) {
+    if (!(cost > 0)) throw ArgumentError('costs must be positive, got $cost');
+  }
+  for (final row in rows) {
+    if (row.length != columns) {
+      throw ArgumentError('row has ${row.length} entries, expected $columns');
+    }
+  }
+
+  // Dual tableau: one constraint per primal column j, variables are the
+  // duals y_i (rowCount of them) then one slack per constraint.
+  //   sum_i a_ij y_i + s_j = cost_j
+  final width = rowCount + columns + 1; // + right-hand side
+  final rhs = width - 1;
+  final tableau = List.generate(columns, (j) {
+    final line = List<double>.filled(width, 0);
+    for (var i = 0; i < rowCount; i++) {
+      line[i] = rows[i][j];
+    }
+    line[rowCount + j] = 1;
+    line[rhs] = costs[j];
+    return line;
+  });
+  // Objective row holds reduced costs for maximizing demands . y.
+  final objective = List<double>.filled(width, 0);
+  for (var i = 0; i < rowCount; i++) {
+    objective[i] = -demands[i];
+  }
+  final basis = List<int>.generate(columns, (j) => rowCount + j);
+
+  while (true) {
+    // Bland's rule: the lowest-index improving column enters.
+    var entering = -1;
+    for (var k = 0; k < rhs; k++) {
+      if (objective[k] < -_eps) {
+        entering = k;
+        break;
+      }
+    }
+    if (entering == -1) break;
+
+    // Ratio test; ties go to the lowest basis index (Bland).
+    var leaving = -1;
+    var bestRatio = double.infinity;
+    for (var r = 0; r < columns; r++) {
+      final coefficient = tableau[r][entering];
+      if (coefficient <= _eps) continue;
+      final ratio = tableau[r][rhs] / coefficient;
+      if (ratio < bestRatio - _eps ||
+          (ratio < bestRatio + _eps &&
+              leaving != -1 &&
+              basis[r] < basis[leaving])) {
+        bestRatio = ratio;
+        leaving = r;
+      }
+    }
+    // The dual is unbounded, so the primal has no feasible point.
+    if (leaving == -1) return const CoveringLpInfeasible();
+
+    _pivot(tableau, objective, leaving, entering);
+    basis[leaving] = entering;
+  }
+
+  return CoveringLpSolution(
+    objective: objective[rhs],
+    // Primal x_j is the reduced cost of the dual's slack for column j.
+    allocation: [
+      for (var j = 0; j < columns; j++) _clean(objective[rowCount + j]),
+    ],
+    shadowPrices: _duals(tableau, basis, rowCount, rhs),
+  );
+}
+
+void _pivot(
+  List<List<double>> tableau,
+  List<double> objective,
+  int pivotRow,
+  int pivotColumn,
+) {
+  final row = tableau[pivotRow];
+  final scale = row[pivotColumn];
+  for (var k = 0; k < row.length; k++) {
+    row[k] /= scale;
+  }
+  void eliminate(List<double> other) {
+    final factor = other[pivotColumn];
+    if (factor.abs() <= 0) return;
+    for (var k = 0; k < other.length; k++) {
+      other[k] -= factor * row[k];
+    }
+  }
+
+  for (var r = 0; r < tableau.length; r++) {
+    if (r != pivotRow) eliminate(tableau[r]);
+  }
+  eliminate(objective);
+}
+
+List<double> _duals(
+  List<List<double>> tableau,
+  List<int> basis,
+  int rowCount,
+  int rhs,
+) {
+  final y = List<double>.filled(rowCount, 0);
+  for (var r = 0; r < basis.length; r++) {
+    final variable = basis[r];
+    if (variable < rowCount) y[variable] = _clean(tableau[r][rhs]);
+  }
+  return y;
+}
+
+/// Rounds pivoting noise around zero to zero.
+double _clean(double value) => value.abs() < _eps ? 0 : value;

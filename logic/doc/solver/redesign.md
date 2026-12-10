@@ -141,8 +141,8 @@ option by LP time including the GP needed; take the best. This replaces
 the upgrade ranking that divided GP by XP rate (`enumerate_candidates`).
 
 **Lower bound.** The LP with every rate set to its best by the goal level
-is a valid lower bound on the whole goal. It replaces `SkillGoalBound` and
-is tighter, because it respects item balance (Cook's fish must be caught).
+is a valid lower bound on the whole goal. It replaced `SkillGoalBound`
+(as `SkillGoalLp`) and is tighter, because it respects item balance (Cook's fish must be caught).
 
 ## 4. Policy and controller
 
@@ -282,7 +282,7 @@ answer rather than an emergent property of a search.
 | Feasibility pre-pass, grown into the production graph | Candidate enumeration, macros, `WatchSet`, `next_decision_delta` |
 | `plan_vs_actual` e2e suite and `bin/solver_e2e.dart` | `estimateRates`, `advanceExpected`, `RateCache` |
 | `consumeUntil`-style stuck detection, inside the controller | Replan-boundary plumbing for routine events (deaths, inventory full) |
-| | `SkillGoalBound`, once the LP bound replaces it |
+| | ~~`SkillGoalBound`~~ (replaced by `SkillGoalLp`) |
 
 The meta planner (`solver/meta`) is replaced by the strategic layer
 (section 5), which keeps its phase idea and asks the LP for time-to-goal
@@ -296,8 +296,10 @@ cases may only improve):
 1. `RateOracle` over the engine's fast playback, tested against today's
    `estimateRates` on single-skill activities; differences are the known
    biases (#302, #388).
-2. A dense simplex and the LP for one stage; a test that its bound is at or
-   below every e2e plan and at or above `SkillGoalBound`.
+2. ~~A dense simplex and the LP for one stage~~: `lp/covering_lp.dart` and
+   `analysis/skill_goal_lp.dart`, fed by optimistic rates until the oracle
+   lands. Its bound matched `SkillGoalBound` on every single-skill e2e goal
+   and beat it on the multi-skill ones, so it replaced it.
 3. Policy and controller behind a flag, solving single-skill goals; e2e run
    with both solvers side by side.
 4. Multi-skill goals and purchases. Switch the default once the new solver

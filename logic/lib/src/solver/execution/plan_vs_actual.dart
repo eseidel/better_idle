@@ -9,7 +9,7 @@ library;
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
-import 'package:logic/src/solver/analysis/skill_goal_bound.dart';
+import 'package:logic/src/solver/analysis/skill_goal_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/core/solver.dart';
 import 'package:logic/src/solver/execution/execute_plan.dart';
@@ -74,9 +74,9 @@ class PlanVsActualReport {
   /// Wall-clock time for solving and executing.
   final Duration wallTime;
 
-  /// Admissible lower bound on ticks to the goal ([SkillGoalBound]), or null
-  /// for goals it doesn't cover. No plan can beat it, so planned ticks over
-  /// this bounds how far a plan is from optimal.
+  /// Admissible lower bound on ticks to the goal ([SkillGoalLp]), or null
+  /// for goals it doesn't cover or can't reach. No plan can beat it, so
+  /// planned ticks over this bounds how far a plan is from optimal.
   final int? lowerBoundTicks;
 
   /// Why the run stopped short of the goal, if it did.
@@ -138,10 +138,10 @@ PlanVsActualReport runPlanVsActual(
     actualTicks: result.totalTicks,
     replanCount: result.replanCount,
     wallTime: stopwatch.elapsed,
-    lowerBoundTicks: SkillGoalBound.forGoal(
+    lowerBoundTicks: SkillGoalLp.forGoal(
       initial.registries,
       testCase.goal,
-    )?.ticks(initial),
+    )?.solve(initial)?.ticks,
     failureReason: result.terminatingBoundary?.describe(),
   );
 }
