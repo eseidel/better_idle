@@ -85,14 +85,11 @@ final Map<String, _Expectation> _expectations = {
   'WC 50 + FM 50': const _KnownBad(321, _Reaches()),
   // Deaths end the macro instead of respawning.
   'Thieving 30': const _KnownBad(304, _Reaches()),
-  // Needs Farming (#305); failing fast with the reason is right for now.
+  // Garum Herb needs Thieving 31 (or Farming) first, which the solver does
+  // not plan (#305); failing fast with the reason is right for now.
   'Herblore 20': const _FailsFast('Garum Herb'),
   'WC 20 + Fish 20 + Cook 20': const _Reaches(),
-  // Zero-rate subgoal is skipped, so the search runs to the node cap.
-  'Thieving 4 + Fletch 3 + Herb 5': const _KnownBad(
-    301,
-    _FailsFast('Garum Herb'),
-  ),
+  'Thieving 4 + Fletch 3 + Herb 5': const _FailsFast('Garum Herb'),
 };
 
 void main() {

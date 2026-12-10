@@ -153,24 +153,17 @@ final List<PlanVsActualCase> standardPlanVsActualCases = [
     Skill.fishing: 20,
     Skill.cooking: 20,
   }),
-  // Infeasible (Herblore needs Farming); without a feasibility check the
-  // search runs to the node cap, so keep the cap small.
+  // Herblore needs another skill trained first; the feasibility check
+  // rejects it before searching.
   _multi('Thieving 4 + Fletch 3 + Herb 5', {
     Skill.thieving: 4,
     Skill.fletching: 3,
     Skill.herblore: 5,
-  }, maxExpandedNodes: 2000),
+  }),
 ];
 
 PlanVsActualCase _skill(String name, Skill skill, int level) =>
     PlanVsActualCase(name: name, goal: ReachSkillLevelGoal(skill, level));
 
-PlanVsActualCase _multi(
-  String name,
-  Map<Skill, int> levels, {
-  int maxExpandedNodes = 20000,
-}) => PlanVsActualCase(
-  name: name,
-  goal: MultiSkillGoal.fromMap(levels),
-  maxExpandedNodes: maxExpandedNodes,
-);
+PlanVsActualCase _multi(String name, Map<Skill, int> levels) =>
+    PlanVsActualCase(name: name, goal: MultiSkillGoal.fromMap(levels));

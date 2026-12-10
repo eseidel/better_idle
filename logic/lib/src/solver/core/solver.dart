@@ -37,6 +37,7 @@ import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart';
+import 'package:logic/src/solver/analysis/feasibility.dart';
 import 'package:logic/src/solver/analysis/next_decision_delta.dart';
 import 'package:logic/src/solver/analysis/rate_cache.dart';
 import 'package:logic/src/solver/analysis/replan_boundary.dart';
@@ -1216,6 +1217,11 @@ SolverResult? _initializeSolver(_SolverContext ctx) {
     return SolverSuccess(const Plan.empty(), ctx.initial, profile);
   }
 
+  // Fail fast on goals that no action the solver plans can reach.
+  if (checkFeasibility(ctx.initial, ctx.goal) case Infeasible(:final reason)) {
+    return _failAtRoot(ctx, reason);
+  }
+
   // Create and enqueue root node
   final rootNode = _Node(
     state: ctx.initial,
@@ -1251,18 +1257,39 @@ SolverResult? _initializeSolver(_SolverContext ctx) {
     final zeroReason = ctx.rateCache.getZeroReason(ctx.initial);
     final reasonStr =
         zeroReason?.describe() ?? 'unknown reason (rate computed as zero)';
-    final profile = ctx.profileBuilder.build(
-      expandedNodes: 0,
-      frontier: ctx.frontier.stats,
-    );
-    final reason = 'Heuristic bestRate=0: $reasonStr';
-    return SolverFailed(
-      SolverFailure(reason: reason, enqueuedNodes: ctx.enqueuedNodes),
-      profile,
-    );
+    return _failAtRoot(ctx, 'Heuristic bestRate=0: $reasonStr');
+  }
+
+  // A multi-skill goal needs every unfinished skill to have a rate; one with
+  // none would never progress, and the heuristic can't see that.
+  if (ctx.goal case MultiSkillGoal(:final subgoals)) {
+    for (final subgoal in subgoals) {
+      if (subgoal.isSatisfied(ctx.initial)) continue;
+      final rate = ctx.rateCache.getBestRateForSkill(
+        ctx.initial,
+        subgoal.skill,
+      );
+      if (rate <= 0) {
+        return _failAtRoot(
+          ctx,
+          'No XP rate for ${subgoal.skill.name} at its current level',
+        );
+      }
+    }
   }
 
   return null;
+}
+
+SolverFailed _failAtRoot(_SolverContext ctx, String reason) {
+  final profile = ctx.profileBuilder.build(
+    expandedNodes: 0,
+    frontier: ctx.frontier.stats,
+  );
+  return SolverFailed(
+    SolverFailure(reason: reason, enqueuedNodes: ctx.enqueuedNodes),
+    profile,
+  );
 }
 
 /// Collects diagnostic metrics for the current node.
