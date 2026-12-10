@@ -434,10 +434,17 @@ class DropsRegistry {
   /// The Melvor realm's special catch table.
   DropTable? get fishingSpecial => fishingSpecialByRealm[Realm.melvor];
 
-  /// Returns all skill-level drops for a given skill.
-  List<Droppable> forSkill(Skill skill) {
-    return _skillDrops[skill] ?? [];
-  }
+  /// The skill-level drops [skill]'s actions in [realm] roll: rare drops
+  /// scoped to another realm are left out (Skill.rollForRareDrops).
+  List<Droppable> forSkill(Skill skill, {Realm realm = Realm.melvor}) =>
+      _skillDropsByRealm.putIfAbsent((skill, realm), () {
+        return [
+          for (final drop in _skillDrops[skill] ?? const <Droppable>[])
+            if (drop is! RareDrop || drop.dropsIn(realm)) drop,
+        ];
+      });
+
+  final _skillDropsByRealm = <(Skill, Realm), List<Droppable>>{};
 
   /// Returns the mastery token drop for a skill, or null if the skill
   /// doesn't have mastery tokens (combat skills, Township, Alt. Magic).
@@ -464,7 +471,8 @@ class DropsRegistry {
   ) {
     return [
       ...action.rewardsForSelection(selection),
-      ...forSkill(action.skill), // Skill-level drops (may include DropTables)
+      // Skill-level drops (may include DropTables).
+      ...forSkill(action.skill, realm: action.placement.realm),
       if (action is MiningAction) ..._miningGemDrops(action),
       // Fishing junk/special drops based on area's chances.
       if (action is FishingAction) ..._fishingDrops(action),

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:logic/src/data/actions.dart' show HerbloreAction, Skill;
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:meta/meta.dart';
 
@@ -282,9 +283,18 @@ class RareDrop extends Droppable {
     this.count = 1,
     this.requiredItemId,
     this.altItemId,
+    this.realms = const {},
   });
 
   final MelvorId itemId;
+
+  /// The realms whose actions roll this drop; empty for every realm
+  /// (Skill.isCorrectRealmForRareDrop). The Gold Topaz Ring drops only in
+  /// Melvor, Into the Abyss's Old Dusty Mitt only from abyssal fishing.
+  final Set<Realm> realms;
+
+  /// Whether an action in [realm] rolls this drop.
+  bool dropsIn(Realm realm) => realms.isEmpty || realms.contains(realm);
 
   /// Item dropped instead of [itemId] while the `allowSignetDrops` modifier
   /// is active (the Gold Topaz Ring becomes a Signet Ring half), or null.

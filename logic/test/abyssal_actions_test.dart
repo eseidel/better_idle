@@ -306,4 +306,30 @@ void main() {
       const MelvorId('melvorItA:Abyssal_Fishing_Chest'),
     ]);
   });
+
+  // Skill.rollForRareDrops skips a rare drop whose `realms` doesn't hold
+  // the action's realm (isCorrectRealmForRareDrop).
+  test('rare drops roll only in their realms', () {
+    Set<String> rareDrops(FishingAction fish) => {
+      for (final drop
+          in abyss.drops
+              .allDropsForAction(fish, const NoSelectedRecipe())
+              .whereType<RareDrop>())
+        drop.itemId.localId,
+    };
+    final abyssal = abyss.fishing.actions.firstWhere(
+      (f) => f.placement.realm == Realm.abyssal,
+    );
+    final melvor = abyss.fishing.actions.firstWhere(
+      (f) => f.placement.realm == Realm.melvor,
+    );
+    // The Gold Topaz Ring is Melvor-only, the Old Dusty Mitt abyssal-only;
+    // the Circlet of Rhaelyx names no realm, so drops in both.
+    expect(rareDrops(melvor), contains('Gold_Topaz_Ring'));
+    expect(rareDrops(melvor), isNot(contains('Old_Dusty_Mitt')));
+    expect(rareDrops(abyssal), contains('Old_Dusty_Mitt'));
+    expect(rareDrops(abyssal), isNot(contains('Gold_Topaz_Ring')));
+    expect(rareDrops(melvor), contains('Circlet_of_Rhaelyx'));
+    expect(rareDrops(abyssal), contains('Circlet_of_Rhaelyx'));
+  });
 }
