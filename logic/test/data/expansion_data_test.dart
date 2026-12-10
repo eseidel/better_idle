@@ -208,6 +208,7 @@ void main() {
         Skill.crafting,
         Skill.herblore,
         Skill.thieving,
+        Skill.astrology,
       ]) {
         expect(
           count(registries, skill),
@@ -215,11 +216,6 @@ void main() {
           reason: '$skill',
         );
       }
-      // Skills whose parsers ignore the realm keep only Melvor content.
-      expect(
-        count(registries, Skill.astrology),
-        count(testRegistries, Skill.astrology),
-      );
       expect(
         registries.combatAreas.all.length,
         testRegistries.combatAreas.all.length,
