@@ -2641,8 +2641,11 @@ int _adjustedCombatCurrency(
       Duration(milliseconds: (mStats.attackSpeed * 1000).round()),
     );
 
-    // Try auto-eat after attack (whether hit or miss, player may need healing)
-    final modifiers = builder.state.createGlobalModifierProvider(
+    // Try auto-eat after attack (whether hit or miss, player may need
+    // healing). Combat modifiers, so a slayer area's effect (Arid Plains'
+    // autoEatEfficiency) and prayers apply as they do to every player
+    // modifier in Melvor.
+    final modifiers = builder.state.createCombatModifierProvider(
       conditionContext: ConditionContext.empty, // Auto-eat threshold only.
     );
     builder.tryAutoEat(modifiers, random: random);
