@@ -100,4 +100,38 @@ void main() {
     );
     expect(BonfireState.fromJson(bonfire.toJson()).abyssalXpBonus, 9);
   });
+
+  // Firemaking.lightBonfire: freeBonfires skips the log cost only when the
+  // log has no abyssal bonfire (bonfireAXPBonus unset).
+  test('freeBonfires does not make an abyssal bonfire free', () {
+    expect(brumia.hasAbyssalBonfire, isTrue);
+    // Riftwood sets bonfireAXPBonus to 0, which still counts.
+    expect(
+      abyss.firemaking
+          .byId(const MelvorId('melvorItA:Riftwood_Logs'))!
+          .hasAbyssalBonfire,
+      isTrue,
+    );
+    expect(testRegistries.firemaking.actions.first.hasAbyssalBonfire, isFalse);
+
+    final potion = abyss.items.byName('Controlled Heat Potion I');
+    final logs = abyss.items.byId(brumia.logId);
+    GlobalState withLogs(int count) => GlobalState.test(
+      abyss,
+      skillStates: {
+        Skill.firemaking: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+      },
+      dungeonCompletions: {const MelvorId('melvorItA:Into_The_Abyss'): 1},
+      inventory: Inventory.fromItems(abyss.items, [
+        ItemStack(potion, count: 1),
+        if (count > 0) ItemStack(logs, count: count),
+      ]),
+      selectedPotions: {Skill.firemaking.id: potion.id},
+    );
+
+    expect(withLogs(5).canLightBonfire(brumia), isFalse);
+    final lit = withLogs(15).startBonfire(brumia, Random(1));
+    expect(lit.inventory.countOfItem(logs), 5);
+    expect(lit.bonfire.isActive, isTrue);
+  });
 }

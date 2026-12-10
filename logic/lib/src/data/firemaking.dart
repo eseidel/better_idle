@@ -28,6 +28,7 @@ class FiremakingAction extends SkillAction {
     required this.bonfireInterval,
     required this.bonfireXPBonus,
     this.bonfireAbyssalXPBonus = 0,
+    this.hasAbyssalBonfire = false,
     this.products = const [],
     super.placement,
   }) : super(skill: Skill.firemaking, rewardsAtLevel: _firemakingRewards);
@@ -65,6 +66,7 @@ class FiremakingAction extends SkillAction {
       bonfireInterval: Duration(milliseconds: baseBonfireInterval),
       bonfireXPBonus: bonfireXPBonus,
       bonfireAbyssalXPBonus: json['bonfireAXPBonus'] as int? ?? 0,
+      hasAbyssalBonfire: json.containsKey('bonfireAXPBonus'),
       placement: placement,
       products: [
         ...primaryProducts.dropsFor(
@@ -97,6 +99,11 @@ class FiremakingAction extends SkillAction {
   /// Abyssal XP bonus percentage while this log's bonfire burns
   /// (`bonfireAXPBonus`; abyssal logs only).
   final int bonfireAbyssalXPBonus;
+
+  /// Whether this log's bonfire is an abyssal one: its data sets
+  /// `bonfireAXPBonus`, even to 0 as Riftwood's does
+  /// (`FiremakingLog.hasAbyssalBonfire`). Abyssal bonfires always cost logs.
+  final bool hasAbyssalBonfire;
 
   /// What burning this log can give besides XP: its primary products (Coal,
   /// Ash, Stardust from Magic Logs) and secondary ones (Generous Fire

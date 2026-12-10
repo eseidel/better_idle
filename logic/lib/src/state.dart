@@ -7143,19 +7143,23 @@ class GlobalState {
   /// Logs a bonfire burns when lit.
   static const int bonfireLogCost = 10;
 
-  bool _bonfireIsFree(ModifierProvider modifiers) =>
+  /// Whether lighting [action]'s bonfire costs no logs: `freeBonfires` is
+  /// set and it is not an abyssal bonfire (Firemaking.lightBonfire).
+  bool _bonfireIsFree(FiremakingAction action, ModifierProvider modifiers) =>
+      !action.hasAbyssalBonfire &&
       // freeBonfires comes from potions, so pass skillId explicitly.
       modifiers.getModifier('freeBonfires', skillId: Skill.firemaking.id) > 0;
 
   /// Whether a bonfire of [action]'s logs can be lit: it is free
-  /// (`freeBonfires`) or [bonfireLogCost] logs are in the bank.
+  /// (`freeBonfires`, not for abyssal logs) or [bonfireLogCost] logs are in
+  /// the bank.
   bool canLightBonfire(FiremakingAction action) {
     final modifiers = createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
-    if (_bonfireIsFree(modifiers)) return true;
+    if (_bonfireIsFree(action, modifiers)) return true;
     final logItem = registries.items.byId(action.logId);
     return inventory.countOfItem(logItem) >= bonfireLogCost;
   }
@@ -7180,7 +7184,7 @@ class GlobalState {
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
-    final isFree = _bonfireIsFree(modifiers);
+    final isFree = _bonfireIsFree(action, modifiers);
     final logItem = registries.items.byId(action.logId);
 
     if (!isFree) {
