@@ -6,6 +6,7 @@ import 'package:logic/src/combat_effects/effect_engine.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
+import 'package:logic/testing.dart' show loadCachedRegistries;
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -145,6 +146,50 @@ void main() {
       // capped at 1000 x 10, then halved by resistance.
       final burn = battle.state.monster.effects.single;
       expect(burn.parameters['damagePerProc'], 500);
+    });
+
+    test('ablazeDOTDamageTakenIfCorrupted counts only while corrupted '
+        '(Character.getDotDamageModifier)', () async {
+      final abyss = await loadCachedRegistries(
+        expansions: {Expansion.intoTheAbyss},
+      );
+      int ablazePerProc({required bool corrupted}) {
+        final battle =
+            EffectBattle(
+              registry: abyss.combatEffects,
+              random: _FixedRandom(0.999),
+              numberMultiplier: 10,
+              state: corrupted
+                  ? const CombatEffectsState(
+                      monster: CombatantEffects([
+                        ActiveEffect(
+                          effectId: MelvorId('melvorItA:Corruption0'),
+                          source: CombatSide.monster,
+                        ),
+                      ]),
+                    )
+                  : CombatEffectsState.none,
+              player: _View(),
+              monster: _View(
+                maxHitpoints: 100000,
+                modifiers: {'ablazeDOTDamageTakenIfCorrupted': 100},
+              ),
+              playerHp: 1000,
+              monsterHp: 100000,
+            )..applyEffect(
+              abyss.combatEffects.effect(const MelvorId('melvorItA:Ablaze')),
+              to: monster,
+              by: player,
+            );
+        final ablaze = battle.state.monster.effects.singleWhere(
+          (e) => e.effectId == const MelvorId('melvorItA:Ablaze'),
+        );
+        return ablaze.parameters['damagePerProc']!.toInt();
+      }
+
+      final plain = ablazePerProc(corrupted: false);
+      expect(plain, greaterThan(0));
+      expect(ablazePerProc(corrupted: true), 2 * plain);
     });
 
     test('DoT lifesteal heals the effect source', () {

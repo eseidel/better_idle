@@ -729,7 +729,13 @@ class EffectBattle {
     final holder = view(side);
     final base = dotType.replaceFirst('Barrier', '');
     final typed = '${base[0].toLowerCase()}${base.substring(1)}DOTDamageTaken';
-    return holder.modifier('dotDamageTaken') + holder.modifier(typed);
+    final ifCorrupted =
+        base == 'Ablaze' && hasGroup(side, EffectGroupIds.corruption)
+        ? holder.modifier('ablazeDOTDamageTakenIfCorrupted')
+        : 0;
+    return holder.modifier('dotDamageTaken') +
+        holder.modifier(typed) +
+        ifCorrupted;
   }
 
   /// ModifierTable.getDOTLifesteal.
