@@ -175,12 +175,13 @@ class ModifierValues {
   /// one asked about other groups is an identity check.
   Set<MelvorId> get effectGroups => _sources.combatEffects.groups;
 
-  // Nearly every lookup in a fight is unscoped or scoped to a skill only,
-  // in the provider's own realm and effect groups. Those are kept by damage
-  // type, then keyed by the skill's id string ('' for none), which is far
-  // cheaper to hash than the whole query, on the web most of all, where a
-  // string key is a plain property lookup.
-  final List<Map<String, Map<String, ResolvedModifier>>> _bySkill = [
+  // Nearly every lookup in a fight is unscoped, or scoped to a skill or a
+  // currency only, in the provider's own realm and effect groups. Those
+  // are kept by damage type, then keyed by a string naming the skill or
+  // currency ([_simpleKey]), which is far cheaper to hash than the whole
+  // query, on the web most of all, where a string key is a plain property
+  // lookup.
+  final List<Map<String, Map<String, ResolvedModifier>>> _bySimpleKey = [
     for (final _ in DamageType.values) {},
   ];
   final Map<String, Map<ModifierQuery, ResolvedModifier>> _byQuery = {};
@@ -192,13 +193,12 @@ class ModifierValues {
     String name,
     MelvorId? skillId,
     DamageType damageType,
-  ) => _bySkill[damageType.index][name]?[skillId?.fullId ?? ''];
+  ) => _bySimpleKey[damageType.index][name]?[skillId?.fullId ?? ''];
 
   /// The entry for [name] and [query], or null if not worked out yet.
   ResolvedModifier? lookup(String name, ModifierQuery query) {
-    if (_scopedToSkillOnly(query)) {
-      return forSkill(name, query.skillId, query.damageType);
-    }
+    final key = _simpleKey(query);
+    if (key != null) return _bySimpleKey[query.damageType.index][name]?[key];
     return _byQuery[name]?[query];
   }
 
@@ -207,21 +207,35 @@ class ModifierValues {
     String name,
     ModifierQuery query,
     ResolvedModifier resolved,
-  ) => _scopedToSkillOnly(query)
-      ? (_bySkill[query.damageType.index][name] ??= {})[query.skillId?.fullId ??
-                ''] =
-            resolved
-      : (_byQuery[name] ??= {})[query] = resolved;
+  ) {
+    final key = _simpleKey(query);
+    if (key != null) {
+      return (_bySimpleKey[query.damageType.index][name] ??= {})[key] =
+          resolved;
+    }
+    return (_byQuery[name] ??= {})[query] = resolved;
+  }
 
-  bool _scopedToSkillOnly(ModifierQuery query) =>
-      query.actionId == null &&
-      query.itemId == null &&
-      query.categoryId == null &&
-      query.currencyId == null &&
-      !query.anyCurrency &&
-      query.subcategoryIds.isEmpty &&
-      query.realm == _sources.realm &&
-      identical(query.effectGroups, effectGroups);
+  /// The key of a query scoped to at most one skill or one currency (or
+  /// any currency), in the sources' realm and [effectGroups]: the skill's
+  /// id ('' for none), or the currency's after a `$` (which no id holds).
+  /// Null for any other query.
+  String? _simpleKey(ModifierQuery query) {
+    if (query.actionId != null ||
+        query.itemId != null ||
+        query.categoryId != null ||
+        query.subcategoryIds.isNotEmpty ||
+        query.realm != _sources.realm ||
+        !identical(query.effectGroups, effectGroups)) {
+      return null;
+    }
+    final currencyId = query.currencyId;
+    if (currencyId == null && !query.anyCurrency) {
+      return query.skillId?.fullId ?? '';
+    }
+    if (query.skillId != null) return null;
+    return query.anyCurrency ? r'$any' : '\$${currencyId!.fullId}';
+  }
 }
 
 /// Shares [ModifierValues] between providers built from equal
