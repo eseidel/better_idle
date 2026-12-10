@@ -746,7 +746,23 @@ bool rollAndCollectDrops(
   final registries = builder.registries;
   var allItemsAdded = true;
 
-  final doublingChance = action.doublingChance(modifiers);
+  var baseDoublingChance = action.doublingChance(modifiers);
+
+  // halveWoodcuttingDoubleChance: halves doubling for woodcutting.
+  if (action.skill == Skill.woodcutting &&
+      modifiers.halveWoodcuttingDoubleChance > 0) {
+    baseDoublingChance /= 2.0;
+  }
+
+  // For runecrafting, doubleRuneProvision and elementalRuneChance add to the
+  // doubling chance rather than being separate rolls. We compute the bonus
+  // here and apply it per-item in the drop loop.
+  final runeDoublingBonus = action is RunecraftingAction
+      ? modifiers.doubleRuneProvision / 100.0
+      : 0.0;
+  final elementalRuneDoublingBonus = action is RunecraftingAction
+      ? modifiers.elementalRuneChance / 100.0
+      : 0.0;
 
   // Compute flat bonus to primary product quantity from mastery/modifiers.
   final flatProductBonus = modifiers
@@ -858,7 +874,14 @@ bool rollAndCollectDrops(
         }
       }
 
-      // Apply doubling chance
+      // Apply doubling chance. For runecrafting, doubleRuneProvision and
+      // elementalRuneChance stack onto the base doubling chance per-item.
+      var doublingChance = baseDoublingChance + runeDoublingBonus;
+      if (elementalRuneDoublingBonus > 0 &&
+          registries.runecrafting.isElementalRune(itemStack.item.id)) {
+        doublingChance += elementalRuneDoublingBonus;
+      }
+      doublingChance = doublingChance.clamp(0.0, 1.0);
       if (doublingChance > 0 && random.nextDouble() < doublingChance) {
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
       }
@@ -1191,8 +1214,31 @@ bool completeAction(
     ..addSkillXp(action.skill, perAction.xp)
     ..addActionMasteryXp(action.id, perAction.masteryXp)
     ..addSkillMasteryXp(action.skill, perAction.masteryPoolXp)
-    ..consumeSummonChargesForSkill(action)
+    ..consumeSummonChargesForSkill(action, random)
     ..consumePotionCharge(action, random);
+
+  // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
+  if (action.skill == Skill.woodcutting) {
+    final wcToFmPct = modifierProvider.woodcuttingXPAddedAsFiremakingXP;
+    if (wcToFmPct > 0) {
+      final fmXp = (perAction.xp * wcToFmPct / 100.0).round();
+      if (fmXp > 0) {
+        builder.addSkillXp(Skill.firemaking, fmXp);
+      }
+    }
+  }
+
+  // firemakingLogCurrencyGain: grant GP from burning logs.
+  if (action is FiremakingAction) {
+    final pct = modifierProvider.firemakingLogCurrencyGain;
+    if (pct > 0) {
+      final logItem = registries.items.byId(action.logId);
+      final gpGained = (logItem.sellsFor * pct / 100.0).round();
+      if (gpGained > 0) {
+        builder.addCurrency(Currency.gp, gpGained);
+      }
+    }
+  }
 
   // Roll for summoning mark discovery
   _rollMarkDiscovery(builder, action, random);
@@ -1204,6 +1250,23 @@ bool completeAction(
     builder.markTabletCrafted(action.productId);
     for (final cost in action.currencyCosts.costs) {
       builder.addCurrency(cost.currency, -cost.amount);
+    }
+  }
+
+  // doubleRuneProvision and elementalRuneChance are now handled as part of
+  // the per-item doubling chance in rollAndCollectDrops above.
+
+  // giveRandomComboRunesRunecrafting: chance to receive a random combo rune.
+  if (action is RunecraftingAction) {
+    final rc = registries.runecrafting;
+    final comboChance = modifierProvider.giveRandomComboRunesRunecrafting;
+    if (comboChance > 0 && rc.comboRuneIds.isNotEmpty) {
+      if (random.nextDouble() < comboChance / 100.0) {
+        final list = rc.comboRuneIds.toList();
+        final picked = list[random.nextInt(list.length)];
+        final item = registries.items.byId(picked);
+        builder.addInventory(ItemStack(item, count: 1));
+      }
     }
   }
 
@@ -1335,7 +1398,12 @@ void _completeSecondaryWoodcutting(
   );
   final actionState = builder.state.actionState(secondaryAction.id);
   final selection = actionState.recipeSelection(secondaryAction);
-  final doublingChance = secondaryAction.doublingChance(modifiers);
+  var doublingChance = secondaryAction.doublingChance(modifiers);
+
+  // halveWoodcuttingDoubleChance: halves doubling for woodcutting.
+  if (modifiers.halveWoodcuttingDoubleChance > 0) {
+    doublingChance /= 2.0;
+  }
 
   for (final drop in builder.registries.drops.allDropsForAction(
     secondaryAction,
@@ -1383,13 +1451,23 @@ void _completeSecondaryWoodcutting(
 
   // Grant scaled XP and mastery
   final perAction = _xpPerActionCached(builder, secondaryAction, modifiers);
+  final scaledXp = perAction.xp * mAction;
   builder
-    ..addSkillXp(secondaryAction.skill, perAction.xp * mAction)
+    ..addSkillXp(secondaryAction.skill, scaledXp)
     ..addActionMasteryXp(secondaryAction.id, perAction.masteryXp * mAction)
     ..addSkillMasteryXp(
       secondaryAction.skill,
       perAction.masteryPoolXp * mAction,
     );
+
+  // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
+  final wcToFmPct = modifiers.woodcuttingXPAddedAsFiremakingXP;
+  if (wcToFmPct > 0) {
+    final fmXp = (scaledXp * wcToFmPct / 100.0).round();
+    if (fmXp > 0) {
+      builder.addSkillXp(Skill.firemaking, fmXp);
+    }
+  }
 
   // Roll for summoning mark discovery on secondary tree
   _rollMarkDiscovery(builder, secondaryAction, random);
@@ -1608,6 +1686,7 @@ ForegroundResult _restartOrStop(
     builder.consumeSummonChargesForCombat(
       action,
       attackSpeedSeconds: pStats.attackSpeed,
+      random: random,
     );
 
     // Consume consumable if equipped with PlayerAttack trigger

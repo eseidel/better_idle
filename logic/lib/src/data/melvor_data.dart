@@ -760,6 +760,8 @@ RunecraftingRegistry parseRunecrafting(List<SkillDataEntry>? entries) {
   final actions = <RunecraftingAction>[];
   final categories = <RunecraftingCategory>[];
   final runeItemIds = <MelvorId>{};
+  final elementalRuneItemIds = <MelvorId>{};
+  final comboRuneItemIds = <MelvorId>{};
 
   for (final entry in entries) {
     final recipes = entry.data['recipes'] as List<dynamic>?;
@@ -789,13 +791,15 @@ RunecraftingRegistry parseRunecrafting(List<SkillDataEntry>? entries) {
     // Collect rune item IDs (elemental + combination) for cost reduction.
     final elementalIds = entry.data['elementalRuneIDs'] as List<dynamic>?;
     if (elementalIds != null) {
-      runeItemIds.addAll(
-        elementalIds.map((id) => MelvorId.fromJson(id as String)),
-      );
+      final parsed = elementalIds.map((id) => MelvorId.fromJson(id as String));
+      runeItemIds.addAll(parsed);
+      elementalRuneItemIds.addAll(parsed);
     }
     final comboIds = entry.data['comboRuneIDs'] as List<dynamic>?;
     if (comboIds != null) {
-      runeItemIds.addAll(comboIds.map((id) => MelvorId.fromJson(id as String)));
+      final parsed = comboIds.map((id) => MelvorId.fromJson(id as String));
+      runeItemIds.addAll(parsed);
+      comboRuneItemIds.addAll(parsed);
     }
   }
 
@@ -803,6 +807,8 @@ RunecraftingRegistry parseRunecrafting(List<SkillDataEntry>? entries) {
     actions: actions,
     categories: categories,
     runeItemIds: runeItemIds,
+    elementalRuneIds: elementalRuneItemIds,
+    comboRuneIds: comboRuneItemIds,
   );
 }
 
