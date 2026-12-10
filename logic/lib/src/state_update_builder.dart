@@ -270,6 +270,22 @@ class StateUpdateBuilder {
     return true;
   }
 
+  /// Equips freshly made food straight into a food slot, so it never takes a
+  /// bank slot (`Player.autoEquipFood`). The slot is the one already holding
+  /// that food, else the first empty one. Returns false, changing nothing,
+  /// when there is none.
+  bool autoEquipFood(ItemStack stack) {
+    final equipment = _state.equipment;
+    if (!equipment.canEquipFood(stack.item)) return false;
+    // Passing through the inventory counts the food as found.
+    _inventory
+      ..add(stack)
+      ..remove(stack);
+    _state = _state.copyWith(equipment: equipment.equipFood(stack));
+    _changes = _changes.adding(stack);
+    return true;
+  }
+
   void removeInventory(ItemStack stack) {
     _inventory.remove(stack);
     _changes = _changes.removing(stack);
