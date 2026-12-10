@@ -236,6 +236,35 @@ CurrencyStack? rollProductCurrency(
   );
 }
 
+/// currencyGainBasedOnProduct: that percent of one [product]'s sale price,
+/// rounded down, in its sale currency and after the skill's currency
+/// modifiers, whatever the quantity made (Melvor:
+/// `Skill.addCurrencyFromPrimaryProductGain`). The modifier is asked with
+/// the action's full scope and the product's currency. Returns null when
+/// nothing is paid.
+CurrencyStack? productBasedCurrency(
+  ModifierAccessors modifiers,
+  SkillAction action,
+  Item product,
+) {
+  final currency = product.sellsForCurrency;
+  final percent = modifiers.actionModifier(
+    'currencyGainBasedOnProduct',
+    skillId: action.skill.id,
+    actionId: action.id.localId,
+    categoryId: action.categoryId,
+    currency: currency,
+  );
+  if (percent <= 0) return null;
+  final amount = skillCurrencyReward(
+    modifiers,
+    action,
+    (product.sellsFor * percent / 100).floor(),
+    currency: currency,
+  );
+  return amount > 0 ? CurrencyStack(currency, amount) : null;
+}
+
 /// [amount] of [currency] earned by [action] after the skill's currency
 /// modifiers: raised by `currencyGain`, rounded down, then `flatCurrencyGain`
 /// added, never below 0 (Melvor: `Skill.modifyCurrencyReward`).
