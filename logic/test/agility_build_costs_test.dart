@@ -39,7 +39,13 @@ void main() {
 
   test('charges every currency at full price and every item', () {
     final costs = richState().agilityObstacleBuildCosts(pipeClimb);
-    expect(costs.currencies, {Currency.gp: 150000, Currency.slayerCoins: 1000});
+    expect(
+      costs.currencies,
+      const CurrencyCosts([
+        CurrencyStack(Currency.gp, 150000),
+        CurrencyStack(Currency.slayerCoins, 1000),
+      ]),
+    );
     expect(costs.items, {ironBar.id: 300});
 
     final built = richState().buildAgilityObstacle(
@@ -66,7 +72,7 @@ void main() {
     final costs = state.agilityObstacleBuildCosts(pipeClimb);
     // floor(300 * 0.6) = 180; GP and Slayer Coins are not discounted.
     expect(costs.items, {ironBar.id: 180});
-    expect(costs.currencies[Currency.gp], 150000);
+    expect(costs.currencies.gpCost, 150000);
   });
 
   test('building another obstacle in the slot does not discount this one', () {
@@ -109,7 +115,7 @@ void main() {
       currencies: const {Currency.gp: 1000000},
     );
     final costs = noCoins.agilityObstacleBuildCosts(pipeClimb);
-    expect(noCoins.canAffordAgilityBuild(costs), isFalse);
+    expect(noCoins.canAfford(costs), isFalse);
     expect(
       () => noCoins.buildAgilityObstacle(pipeClimb.category, pipeClimb.id),
       throwsStateError,

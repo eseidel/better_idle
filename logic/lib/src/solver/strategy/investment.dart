@@ -141,10 +141,10 @@ class CourseInvestment extends Investment {
   int? gpCost(GlobalState state) {
     var total = 0;
     for (final obstacle in obstacles) {
-      for (final MapEntry(key: currency, value: amount)
-          in state.agilityObstacleBuildCosts(obstacle).currencies.entries) {
-        if (currency != Currency.gp) return null;
-        total += amount;
+      for (final cost
+          in state.agilityObstacleBuildCosts(obstacle).currencies.costs) {
+        if (cost.currency != Currency.gp) return null;
+        total += cost.amount;
       }
     }
     return total;
@@ -275,8 +275,8 @@ class PillarInvestment extends Investment {
   @override
   int? gpCost(GlobalState state) {
     final currencies = state.agilityPillarBuildCosts(pillar).currencies;
-    if (currencies.keys.any((c) => c != Currency.gp)) return null;
-    return currencies[Currency.gp] ?? 0;
+    if (currencies.costs.any((c) => c.currency != Currency.gp)) return null;
+    return currencies.gpCost;
   }
 
   @override

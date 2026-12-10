@@ -12,6 +12,7 @@ import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/batching/sampler.dart';
 import 'package:logic/src/bonfire_state.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/firemaking_oil_state.dart';
 import 'package:logic/src/cartography.dart';
 import 'package:logic/src/cartography_state.dart';
@@ -46,6 +47,7 @@ import 'package:logic/src/data/township.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/golbin_raid/raid_state.dart';
 import 'package:logic/src/harvesting_state.dart';
+import 'package:logic/src/item_currency_payments.dart';
 import 'package:logic/src/json.dart';
 import 'package:logic/src/level_caps_state.dart';
 import 'package:logic/src/passive_cooking.dart';
@@ -7459,7 +7461,7 @@ class GlobalState {
   /// this obstacle, up to 10. Each reduction stops at 95%, or 100% with
   /// agilityItemCostReductionCanReach100 (Melvor: agility.js
   /// `addSingleObstacleBuildCost`, `getObstacleItemCostModifier`).
-  AgilityBuildCosts agilityObstacleBuildCosts(AgilityObstacle obstacle) {
+  ItemCurrencyCosts agilityObstacleBuildCosts(AgilityObstacle obstacle) {
     final modifiers = createGlobalModifierProvider(
       conditionContext: ConditionContext.empty,
     );
@@ -7480,11 +7482,14 @@ class GlobalState {
     );
     int scaled(int quantity, int modifier) =>
         (quantity * (1 + modifier / 100)).floor();
-    return AgilityBuildCosts(
-      currencies: {
+    return ItemCurrencyCosts(
+      currencies: CurrencyCosts([
         for (final cost in obstacle.currencyCosts.costs)
-          cost.currency: scaled(cost.amount, currencyModifier(cost.currency)),
-      },
+          CurrencyStack(
+            cost.currency,
+            scaled(cost.amount, currencyModifier(cost.currency)),
+          ),
+      ]),
       items: {
         for (final MapEntry(key: itemId, value: quantity)
             in obstacle.itemCosts.entries)
@@ -7528,24 +7533,19 @@ class GlobalState {
         ).every((requirement) => requirement.isMet(this));
   }
 
-  /// Whether the player holds every currency and item in [costs].
-  bool canAffordAgilityBuild(AgilityBuildCosts costs) =>
-      costs.currencies.entries.every((e) => currency(e.key) >= e.value) &&
-      costs.items.entries.every((e) => inventory.countById(e.key) >= e.value);
-
   /// What building [pillar] costs now: every cost scaled by
   /// agilityPillarCost and floored (Melvor: agility.js
   /// `addSinglePillarBuildCost`).
-  AgilityBuildCosts agilityPillarBuildCosts(AgilityPillar pillar) {
+  ItemCurrencyCosts agilityPillarBuildCosts(AgilityPillar pillar) {
     final modifier = createGlobalModifierProvider(
       conditionContext: ConditionContext.empty,
     ).agilityPillarCost;
     int scaled(int quantity) => (quantity * (1 + modifier / 100)).floor();
-    return AgilityBuildCosts(
-      currencies: {
+    return ItemCurrencyCosts(
+      currencies: CurrencyCosts([
         for (final cost in pillar.currencyCosts.costs)
-          cost.currency: scaled(cost.amount),
-      },
+          CurrencyStack(cost.currency, scaled(cost.amount)),
+      ]),
       items: {
         for (final MapEntry(key: itemId, value: quantity)
             in pillar.itemCosts.entries)
@@ -7569,10 +7569,10 @@ class GlobalState {
       throw StateError('${pillar.name} needs a pillar slot');
     }
     final costs = agilityPillarBuildCosts(pillar);
-    if (!canAffordAgilityBuild(costs)) {
+    if (!canAfford(costs)) {
       throw StateError('Cannot afford ${pillar.name}');
     }
-    final paid = _payAgilityBuild(costs);
+    final paid = paying(costs);
     return paid.copyWith(
       agility: paid.agility.withPillar(pillar.realm, pillar.slot, pillar.id),
     );
@@ -7581,22 +7581,6 @@ class GlobalState {
   /// Empties pillar slot [slot] of [realm]'s course without a refund.
   GlobalState destroyAgilityPillar(int slot, {required Realm realm}) =>
       copyWith(agility: agility.withPillarDestroyed(realm, slot));
-
-  GlobalState _payAgilityBuild(AgilityBuildCosts costs) {
-    var newState = this;
-    for (final MapEntry(key: currency, value: amount)
-        in costs.currencies.entries) {
-      newState = newState.addCurrency(currency, -amount);
-    }
-    for (final MapEntry(key: itemId, value: quantity) in costs.items.entries) {
-      newState = newState.copyWith(
-        inventory: newState.inventory.removing(
-          ItemStack(registries.items.byId(itemId), count: quantity),
-        ),
-      );
-    }
-    return newState;
-  }
 
   /// Uses one "8" from the bank: it is used up, and a roll of 8 on a
   /// [random] d8 gives eight more (Melvor: bank2.js `useEightOnClick`).
@@ -7646,11 +7630,11 @@ class GlobalState {
       throw StateError('Requirements not met for ${obstacle.name}');
     }
     final costs = agilityObstacleBuildCosts(obstacle);
-    if (!canAffordAgilityBuild(costs)) {
+    if (!canAfford(costs)) {
       throw StateError('Cannot afford ${obstacle.name}');
     }
 
-    final newState = _stopAgilityIfActive()._payAgilityBuild(costs);
+    final newState = _stopAgilityIfActive().paying(costs);
     return newState.copyWith(
       agility: newState.agility.withObstacle(
         obstacle.placement.realm,
@@ -7702,16 +7686,16 @@ class GlobalState {
   /// What building [realm]'s blueprint [blueprint] costs: every obstacle
   /// and pillar in it that is not built yet (Melvor:
   /// `Agility.getBlueprintCostToBuild`).
-  AgilityBuildCosts agilityBlueprintBuildCosts(
+  ItemCurrencyCosts agilityBlueprintBuildCosts(
     Realm realm,
     AgilityBlueprint blueprint,
   ) {
     final (:obstacles, :pillars) = _agilityBlueprintBuilds(realm, blueprint);
-    return AgilityBuildCosts.sum([
+    return [
       for (final (_, obstacle) in obstacles)
         agilityObstacleBuildCosts(obstacle),
       for (final pillar in pillars) agilityPillarBuildCosts(pillar),
-    ]);
+    ].fold(ItemCurrencyCosts.empty, (sum, costs) => sum + costs);
   }
 
   /// Rebuilds [realm]'s course as blueprint [index]: builds its obstacles
@@ -7722,7 +7706,7 @@ class GlobalState {
   GlobalState loadAgilityBlueprint(Realm realm, int index) {
     final blueprint = agility.blueprint(realm, index);
     if (blueprint == null) throw StateError('No blueprint $index to load');
-    if (!canAffordAgilityBuild(agilityBlueprintBuildCosts(realm, blueprint))) {
+    if (!canAfford(agilityBlueprintBuildCosts(realm, blueprint))) {
       throw StateError('Cannot afford ${blueprint.name}');
     }
     var state = this;
@@ -8687,30 +8671,6 @@ SkillState _emptySkillState(int levelCap, int abyssalLevelCap) =>
         abyssalLevelCap: abyssalLevelCap,
       ),
     );
-
-/// What building an agility obstacle costs, after modifiers and discounts.
-@immutable
-class AgilityBuildCosts {
-  const AgilityBuildCosts({required this.currencies, required this.items});
-
-  /// Every cost in [all] added together.
-  factory AgilityBuildCosts.sum(Iterable<AgilityBuildCosts> all) {
-    final currencies = <Currency, int>{};
-    final items = <MelvorId, int>{};
-    for (final costs in all) {
-      for (final MapEntry(:key, :value) in costs.currencies.entries) {
-        currencies[key] = (currencies[key] ?? 0) + value;
-      }
-      for (final MapEntry(:key, :value) in costs.items.entries) {
-        items[key] = (items[key] ?? 0) + value;
-      }
-    }
-    return AgilityBuildCosts(currencies: currencies, items: items);
-  }
-
-  final Map<Currency, int> currencies;
-  final Map<MelvorId, int> items;
-}
 
 /// The mastery token one completed [skill] action in [realm] can drop: the
 /// token's item id, the chance (0 to 1) a completion drops it, and how many

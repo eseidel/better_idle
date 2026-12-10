@@ -64,8 +64,7 @@ void main() {
         state.inventory.countById(itemId) - quantity,
       );
     }
-    for (final MapEntry(key: currency, value: amount)
-        in costs.currencies.entries) {
+    for (final CurrencyStack(:currency, :amount) in costs.currencies.costs) {
       expect(built.currency(currency), state.currency(currency) - amount);
     }
   });

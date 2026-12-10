@@ -24,6 +24,7 @@ Growth that night (lines added minus removed, `logic/lib` and `ui/lib`):
 | Requirement lists were parsed four ways and some dropped unknown types (#968); unknown requirements now fail closed | #1010 |
 | Golbin Raid's second combat engine (#963): the raid calls the shared `combat_rules.dart` (hit chance, crit, reflect, preservation rolls, auto-eat), `flatAttackDamageBonus`, `prayerPointsForDamageTaken`, `HpRegenParams` and `EffectRound.situationalDamageModifier`; all four combatant views share `CombatantStatsView` | #1022, #1069, #1073, #1062, #1083, #1098 |
 | Township's `can*` checks returned a reason; now `cannot...Reason`. `categoryOf`/`inputsOf`/`outputsOf` are `...For` like the rest, and unknown ids fall back to `MelvorId.name` (#973) | #1136 |
+| Agility had its own build-cost type and afford/pay code; it now uses `ItemCurrencyCosts` (`data/item_costs.dart`) and `ItemCurrencyPayments` (`item_currency_payments.dart`, which adds `canAfford`) (#967) | PRNUM |
 | The player's attack interval skipped Melvor's 50 ms rounding and 250 ms floor that monsters used; both share `computeAttackIntervalMs` | #1056 |
 
 ## Open, in proposed order
@@ -31,11 +32,9 @@ Growth that night (lines added minus removed, `logic/lib` and `ui/lib`):
 Bugs come first, because the duplication has already let the copies drift
 apart. Behavior-preserving refactors come next, cheapest first.
 
-1. **One item-and-currency cost type** (#967). `AgilityBuildCosts` has the
-   same shape as `ItemCurrencyCosts` but its own afford and pay code.
-   `ItemCurrencyCosts` itself lives in `data/archaeology.dart`. Fix: move it
-   to `data/item_costs.dart`, then have agility use it. #953 has already
-   made the two payment paths agree.
+1. **Township and shop costs** (#967, step 3). `canAffordTownshipCosts`
+   and `ResolvedShopCost` (`List<(Currency,int)>`) are still their own
+   cost shapes; decide whether they fit `ItemCurrencyCosts`.
 2. **UI re-implements unlock checks** (#969). This covers level locks,
    alt-magic locks, farming plot unlock, agility slot unlock and hard-coded
    tick lengths. Fix: logic exposes the query and the UI words the answer,

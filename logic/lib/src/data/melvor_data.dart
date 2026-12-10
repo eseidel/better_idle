@@ -10,6 +10,7 @@ import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/data_packages.dart';
 import 'package:logic/src/data/game_mode.dart';
+import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/level_cap_increases.dart';
