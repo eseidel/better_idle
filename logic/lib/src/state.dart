@@ -44,6 +44,13 @@ import 'package:logic/src/types/stunned.dart';
 import 'package:logic/src/types/time_away.dart';
 import 'package:meta/meta.dart';
 
+/// Applies a percentage bonus to [base], where [percent] is in percentage
+/// points (e.g. 50 means +50%). Returns [base] unchanged when [percent] is 0.
+int applyPercentBonus(int base, int percent) {
+  if (percent == 0) return base;
+  return (base * (1.0 + percent / 100.0)).round();
+}
+
 /// The type of combat the player is using.
 ///
 /// Determines which skill levels affect combat calculations and which
@@ -2365,10 +2372,17 @@ class GlobalState {
   GlobalState sellItem(ItemStack stack) {
     if (bankTabs.isLocked(stack.item.id)) return this;
     final newInventory = inventory.removing(stack);
-    return addCurrency(
-      Currency.gp,
-      stack.sellsFor,
-    ).copyWith(inventory: newInventory);
+    var gp = stack.sellsFor;
+
+    // currencyGainFromLogSales: percentage bonus when selling logs.
+    if (stack.item.category == 'Woodcutting') {
+      final modifiers = createGlobalModifierProvider(
+        conditionContext: ConditionContext.empty,
+      );
+      gp = applyPercentBonus(gp, modifiers.currencyGainFromLogSales);
+    }
+
+    return addCurrency(Currency.gp, gp).copyWith(inventory: newInventory);
   }
 
   /// Returns the XP added per mastery token claim for [skill] (0.1% of max).
