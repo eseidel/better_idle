@@ -321,7 +321,17 @@ cases may only improve):
 4. Multi-skill goals and purchases. Switch the default once the new solver
    matches or beats the old on every e2e goal.
 5. Strategic layer over shop purchases and unlock levels; "99 Woodcutting"
-   in the e2e table, solved in seconds.
+   in the e2e table, solved in seconds. Started: `analysis/stage_lp.dart`
+   is the stage LP over measured rates, with sell columns and a GP row,
+   and its producers come from the production graph (`producersOf`, drops
+   included). `strategy/projection.dart` follows it stage by stage (`T`),
+   buying planned purchases as selling the output pays for them, and
+   `strategy/investments.dart` picks purchases greedily by payback. The
+   plan isn't executed yet; the e2e tool prints it beside the A* results.
+   Finding: the LP bound for WC 99 (4.9M) owns every axe from tick 0,
+   ignoring their level requirements. With unlimited GP the projection is
+   still 9.07M, so the gap to the bound comes from the bound, not from
+   purchase timing.
 6. More investment kinds (Agility, mastery pool checkpoints, Astrology,
    Township, pets); "99 in every gathering skill" in the e2e table.
 7. Delete the A* solver, the meta planner's A* oracle and their supporting
