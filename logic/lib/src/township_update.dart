@@ -98,7 +98,6 @@ class TownshipStats {
     // Use stored health from state (persisted value that can decrease/increase)
     var health = state.health;
     var storage = TownshipState.baseStorage;
-    var worship = 0;
 
     // Sum up bonuses from all buildings in all biomes
     for (final biomeEntry in state.biomes.entries) {
@@ -141,7 +140,6 @@ class TownshipStats {
     happiness = happiness.clamp(0, double.infinity);
     education = education.clamp(0, double.infinity);
     health = health.clamp(minHealth, maxHealth);
-    worship = worship.clamp(0, 2000);
 
     // Township.taxRate: buildings (the Town Hall) plus the player's own
     // townshipTaxPerCitizen, capped.
@@ -157,7 +155,7 @@ class TownshipStats {
       education: education,
       health: health,
       storage: storage,
-      worship: worship,
+      worship: state.worship,
       taxRate: taxRate,
       gpProductionPercent: modifiers.gpProductionPercent,
     );
@@ -362,7 +360,6 @@ TownshipUpdateResult processTownUpdate(
     biomes: newBiomes,
     resources: newResources,
     health: newHealth,
-    worship: stats.worship.clamp(0, 2000),
   );
 
   return TownshipUpdateResult(

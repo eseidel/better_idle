@@ -214,7 +214,6 @@ class TownshipState {
     this.biomes = const {},
     this.resources = const {},
     this.worshipId,
-    this.worship = 0,
     this.health = 100.0,
     this.season = Season.spring,
     this.seasonTicksRemaining = ticksPerSeasonCycle,
@@ -286,7 +285,6 @@ class TownshipState {
       worshipId: json['worshipId'] != null
           ? MelvorId.fromJson(json['worshipId'] as String)
           : null,
-      worship: json['worship'] as int? ?? 0,
       health: (json['health'] as num?)?.toDouble() ?? 100.0,
       season: json['season'] != null
           ? Season.fromJson(json['season'] as String)
@@ -318,9 +316,6 @@ class TownshipState {
 
   /// Selected deity for worship (null if none selected).
   final MelvorId? worshipId;
-
-  /// Current worship points (0-2000).
-  final int worship;
 
   /// Current town health percentage (20-100%).
   /// Health decreases over time at Township level 15+ and can be restored
@@ -591,19 +586,56 @@ class TownshipState {
   // ---------------------------------------------------------------------------
 
   /// Selects a deity for worship.
-  /// Resets worship points if changing to a different deity.
+  ///
+  /// Changing from one deity to another tears down every building that
+  /// provides worship and drops all other buildings to at most 50%
+  /// efficiency (Melvor: `confirmChangeOfWorship`).
   TownshipState selectWorship(MelvorId deityId) {
     final deity = registry.deityById(deityId);
     if (deity == null) throw StateError('Unknown deity: $deityId');
+    if (worshipId == null || worshipId == deityId) {
+      return copyWith(worshipId: deityId);
+    }
+    return copyWith(
+      worshipId: deityId,
+      biomes: {
+        for (final MapEntry(key: biomeId, value: biome) in biomes.entries)
+          biomeId: BiomeState(
+            buildings: {
+              for (final MapEntry(key: id, value: state)
+                  in biome.buildings.entries)
+                if ((registry
+                            .buildingById(id)
+                            ?.dataForBiome(biomeId)
+                            ?.worship ??
+                        0) <=
+                    0)
+                  id: state.copyWith(efficiency: min(state.efficiency, 50)),
+            },
+          ),
+      },
+    );
+  }
 
-    // Reset worship points if changing deity
-    final resetPoints = worshipId != null && worshipId != deityId;
+  /// Most worship a town can have.
+  static const int maxWorship = 2000;
 
-    return copyWith(worshipId: deityId, worship: resetPoints ? 0 : worship);
+  /// Worship the town's buildings provide (Statues, Chapels), each scaled by
+  /// its efficiency, from 0 to [maxWorship] (Melvor: `computeWorship`).
+  int get worship {
+    var total = 0.0;
+    for (final MapEntry(key: biomeId, value: biome) in biomes.entries) {
+      for (final MapEntry(key: id, value: state) in biome.buildings.entries) {
+        final provides = registry.buildingById(id)?.dataForBiome(biomeId);
+        if (provides == null || provides.worship == 0) continue;
+        total += state.count * provides.worship * state.efficiency / 100;
+      }
+    }
+    return total.floor().clamp(0, maxWorship);
   }
 
   /// Returns the current worship percentage (0-100).
-  double get worshipPercent => (worship / 20).clamp(0.0, 100.0);
+  double get worshipPercent => worship / maxWorship * 100;
 
   /// Gets the production modifier for a specific biome from the selected deity.
   /// Returns 0 if no deity is selected.
@@ -764,7 +796,6 @@ class TownshipState {
     Map<MelvorId, BiomeState>? biomes,
     Map<MelvorId, int>? resources,
     MelvorId? worshipId,
-    int? worship,
     double? health,
     Season? season,
     Tick? seasonTicksRemaining,
@@ -779,7 +810,6 @@ class TownshipState {
       biomes: biomes ?? this.biomes,
       resources: resources ?? this.resources,
       worshipId: worshipId ?? this.worshipId,
-      worship: worship ?? this.worship,
       health: health ?? this.health,
       season: season ?? this.season,
       seasonTicksRemaining: seasonTicksRemaining ?? this.seasonTicksRemaining,
@@ -894,7 +924,7 @@ class TownshipState {
     return removeResource(resource.id, cost).copyWith(health: newHealth);
   }
 
-  /// Clears worship selection and resets points.
+  /// Clears the worship selection.
   TownshipState clearWorship() {
     return TownshipState(
       registry: registry,
@@ -922,7 +952,6 @@ class TownshipState {
           (key, value) => MapEntry(key.toJson(), value),
         ),
       if (worshipId != null) 'worshipId': worshipId!.toJson(),
-      if (worship != 0) 'worship': worship,
       if (health != 100.0) 'health': health,
       if (season != Season.spring) 'season': season.toJson(),
       if (seasonTicksRemaining != ticksPerSeasonCycle)
