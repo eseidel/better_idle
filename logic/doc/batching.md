@@ -1,0 +1,141 @@
+# Batching completions in fast-forward
+
+Status: proposal, not implemented. Builds on the cached modifier table
+(#383) and the tick loop updating its maps in place (#396).
+
+## Problem
+
+Offline progress and the solver replay play one completion at a time.
+`_consumeTicksCore` already jumps from event to event rather than tick to
+tick, but every completion of a 3-second Normal Tree still runs the whole
+pipeline: modifier lookups, preservation, drop rolls, doubling, XP, mastery,
+summoning charges, potion charges, mark and pet rolls, and a dozen state
+copies. A week away from woodcutting is about 200,000 completions. On the web
+(dart2js) a late-game woodcutting completion still costs about 0.2ms after
+#383 and #396, so a one-day resume takes about 40 seconds there and a week
+about five minutes.
+
+The player was away; nobody watched those completions one by one. Between two
+events that change the rates, every completion is drawn from the same
+distribution, so N of them can be drawn at once.
+
+## Idea
+
+Split the time away into stretches inside which nothing that affects the
+per-completion outcome changes, and resolve each stretch in one step:
+
+1. From the current state, compute the per-completion **rates**: interval,
+   input cost, preservation chance, each drop's probability and quantity,
+   doubling chance, XP and mastery XP per completion, charges used per
+   completion.
+2. Compute how many completions `n` fit before the next **rate-changing
+   event** (below) or the end of the time away, whichever is first.
+3. Draw the outcome of `n` completions from the right distributions and
+   apply it once.
+4. Apply the event (if that is why the stretch ended) by stepping a single
+   completion the normal way, then repeat.
+
+## Rate-changing events
+
+Each must be predictable as a count of completions from the current state, or
+bounded conservatively:
+
+| Event | Completions until it |
+|---|---|
+| Skill level up | XP to next level / XP per completion (deterministic) |
+| Mastery level up (the action's) | mastery XP to next level / mastery XP per completion |
+| Mastery pool crosses 10/25/50/95% | pool XP to threshold / pool XP per completion |
+| Inputs run out | inputs held / inputs per completion, divided by `1 - preservation` as an upper bound; stop one short and step |
+| Bank full (a new item stack) | only when a drop is not already banked; step the first time each new item appears |
+| Potion runs out | charges left (charge preservation makes it later, never earlier) |
+| Summoning tablet runs out | charges left / charges per completion |
+| Pet found | probability per completion; draw the completion index of the first success from a geometric distribution and end the stretch there |
+| Summoning mark found | same, geometric |
+| Township or farming update, bonfire end, HP regen | already background events with known tick times; end the stretch at the next one |
+
+Rates also depend on the clock (`updatedAt` advances, but nothing reads it
+during play) and on random durations; see below.
+
+Events whose first occurrence is random (pets, marks) are drawn up front with
+a geometric distribution, so the batch both preserves their probability and
+stops exactly where they happen, letting the modifiers they unlock apply from
+then on.
+
+## Drawing n completions
+
+- **Counts of independent successes** (a drop with chance p, doubling,
+  preservation, gem/nest rolls): `Binomial(n, p)`. For large n use a normal
+  approximation or an exact rejection sampler; for small n·p use inversion,
+  which keeps rare drops exact: a 1/10,000 drop over 3,000 completions comes
+  out 0 most of the time and occasionally 1 or 2, exactly as stepping would.
+- **Weighted drop tables** (one of k outcomes per completion): `Multinomial`,
+  drawn as a chain of binomials.
+- **Quantities** with a min..max range per drop: the sum of `Binomial` count
+  uniform draws; for large counts a normal approximation with the exact mean
+  and variance.
+- **Variable intervals** (min/max duration): the number of completions that
+  fit in T ticks is a renewal count; draw the sum of n uniform durations
+  (Irwin-Hall, normal for large n) and adjust n by one if it overshoots. Most
+  skilling actions have a fixed interval, so this is the rare case.
+- **XP, mastery XP, pool XP, charges**: deterministic per completion, so
+  `n * perCompletion`; doubled items do not change XP.
+
+## Activities that keep stepping
+
+Batching only covers activities whose completions are independent and
+identically distributed between events. These stay one completion (or one
+hit) at a time:
+
+- **Combat**, dungeons and strongholds: HP, enemy HP, auto-eat, death,
+  respawn, slayer tasks and conditional modifiers change hit to hit.
+- **Thieving**: a failure stuns and damages; each attempt depends on HP.
+- **Mining**: rocks deplete after a number of swings and respawn; batching up
+  to the next depletion is possible later but rock HP couples completions.
+- **Agility**: obstacles of a course differ and run in sequence.
+- **Cooking** with passive areas running, and **Firemaking** while a bonfire
+  burns: background timers already end stretches; batch the active action
+  only between them.
+- **Alt Magic** and any action with item-charge or rune preservation that
+  changes what is consumed per completion: batch only once preservation is
+  modelled as a per-completion probability like the rest.
+
+A per-action-type allow-list keeps the decision explicit, so a new skill
+steps by default until someone shows it is safe to batch. The capabilities in
+`action_capabilities.md`'s target design are a natural home for it.
+
+## Effects on RNG and tests
+
+- The random sequence changes for batched activities: the same seed gives a
+  different but equally likely result. Tests that pin exact outcomes after
+  long fixed-seed runs (counts of logs, exact XP with doubling) will need new
+  expectations or a tolerance. Tests of short runs (below the first stretch
+  long enough to batch, e.g. fewer than ~10 completions) are unaffected if
+  batching only starts above a minimum `n`.
+- Keep stepping available as the reference: `consumeTicks(..., batch: false)`.
+  Add statistical tests comparing many seeded batched runs with stepped runs
+  (mean and variance of items, XP, pets found per hour) within confidence
+  bounds, plus exact tests for the deterministic parts (XP, charges, levels
+  reached).
+- The solver's rate estimates (`estimate_rates.dart`) already model expected
+  rates; batching makes the simulator agree with them by construction, which
+  is a useful cross-check.
+- Save format is unchanged.
+
+## Expected gain
+
+Per stretch the cost is a handful of binomial draws instead of n full
+completions. A late-game woodcutter has stretches of hundreds to thousands of
+completions between mastery levels and potion refills, so 50-200x on skilling
+resumes on top of #383 and #396, and a multi-day web resume in well under a
+second. Combat, thieving and mining gain nothing from this and rely on the
+modifier table, combat stats caching and in-place state instead.
+
+## Order of work
+
+1. Factor each batchable skill's completion into "compute rates" and "apply
+   one completion" so both stepping and batching use the same rates.
+2. A `Sampler` with binomial, multinomial and geometric draws, tested
+   against their distributions.
+3. Batch woodcutting and fishing first (fixed interval, simple drop tables),
+   with the statistical tests; then the production skills limited by inputs.
+4. Extend the event list as other systems land (Township tasks, item charges).
