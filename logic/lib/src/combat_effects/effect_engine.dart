@@ -135,6 +135,12 @@ class EffectBattle {
   /// The view of [side].
   CombatantView view(CombatSide side) => _views[side.index];
 
+  /// Whether [side] has an active effect in [group] (Character.isCursed
+  /// and its siblings).
+  bool hasGroup(CombatSide side, MelvorId group) => _live[side.index].any(
+    (effect) => effect.def.effectGroups.contains(group),
+  );
+
   /// Effect groups active on [side].
   Set<MelvorId> activeGroups(CombatSide side) => {
     for (final effect in _live[side.index]) ...effect.def.effectGroups,
@@ -620,10 +626,7 @@ class EffectBattle {
     final character = view(side);
     final hp = _hp[side.index];
     num hpPercent() => 100 * hp / character.maxHitpoints;
-    bool has(CombatSide side, MelvorId group) => _live[side.index].any(
-      (effect) => effect.def.effectGroups.contains(group),
-    );
-    bool targetHas(MelvorId group) => has(side.opponent, group);
+    bool targetHas(MelvorId group) => hasGroup(side.opponent, group);
     num doubledIf(bool condition) =>
         _numberMultiplier * percent * (condition ? 2 : 1);
     final maxHit = character.stat('maxHit');
@@ -633,9 +636,9 @@ class EffectBattle {
       DamageRollType.fixed => percent * _numberMultiplier,
       DamageRollType.one => 1,
       DamageRollType.poisoned =>
-        has(side, _poisonGroup) ? _numberMultiplier * percent : 0,
+        hasGroup(side, _poisonGroup) ? _numberMultiplier * percent : 0,
       DamageRollType.bleeding =>
-        has(side, _bleedGroup) ? _numberMultiplier * percent : 0,
+        hasGroup(side, _bleedGroup) ? _numberMultiplier * percent : 0,
       DamageRollType.poisonFixed100 => doubledIf(targetHas(_poisonGroup)),
       DamageRollType.burnFixed100 => doubledIf(targetHas(_burnGroup)),
       DamageRollType.cursedFixed100 => doubledIf(
@@ -706,7 +709,7 @@ class EffectBattle {
         percent,
       ),
       DamageRollType.crystallize => scaled(
-        has(side, _crystallizeGroup) ? maxHit : (maxHit / 2).floor(),
+        hasGroup(side, _crystallizeGroup) ? maxHit : (maxHit / 2).floor(),
         percent,
       ),
     };

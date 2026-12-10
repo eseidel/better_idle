@@ -4,7 +4,6 @@ import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
-import 'test_modifiers.dart';
 
 /// Helper to create a test item with a single modifier.
 Item _itemWithModifier(String name, String modifierName, num value) {
@@ -302,13 +301,18 @@ void main() {
   // Character.lifesteal / getAttackLifestealModifier and Player.lifesteal.
   group('attack lifesteal', () {
     test('sums lifesteal modifiers and applies them to damage', () {
-      int heal(Map<String, num> values, {int damage = 100, int hp = 0}) =>
-          CombatCalculator.attackLifesteal(
-            TestModifiers(values),
-            CombatType.melee,
-            damage,
-            targetHp: hp,
-          );
+      int heal(
+        Map<String, num> values, {
+        int damage = 100,
+        int hp = 0,
+        bool cursed = false,
+      }) => CombatCalculator.attackLifesteal(
+        (name) => values[name] ?? 0,
+        CombatType.melee,
+        damage,
+        targetHp: hp,
+        targetCursed: cursed,
+      );
       expect(heal({}), 0);
       expect(heal({'lifesteal': 5, 'meleeLifesteal': 5}), 10);
       expect(heal({'rangedLifesteal': 50}), 0);
@@ -325,6 +329,13 @@ void main() {
       expect(
         heal({'lifestealDamageBasedOnCurrentHitpoints': 1}, damage: 0, hp: 500),
         5,
+      );
+      // curseLifesteal only against a cursed target, and doubled too.
+      expect(heal({'curseLifesteal': 10}), 0);
+      expect(heal({'curseLifesteal': 10}, cursed: true), 10);
+      expect(
+        heal({'curseLifesteal': 10, 'doubleLifesteal': 1}, cursed: true),
+        20,
       );
     });
 

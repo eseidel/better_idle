@@ -1054,34 +1054,35 @@ class CombatCalculator {
   }
 
   /// Hit points an attack of [attackType] that dealt [damage] heals its
-  /// attacker (Character.lifesteal and getAttackLifestealModifier): the
-  /// special attack's own [attackLifesteal], `lifesteal` plus the attack
-  /// type's, plus `lifestealBasedOnHPRegenEffectiveness` percent of
-  /// `hitpointRegeneration`, doubled by `doubleLifesteal`, plus
+  /// attacker, whose modifiers [modifier] reads (Character.lifesteal and
+  /// getAttackLifestealModifier): the special attack's own
+  /// [attackLifesteal], `lifesteal` plus the attack type's,
+  /// `lifestealBasedOnHPRegenEffectiveness` percent of
+  /// `hitpointRegeneration`, and `curseLifesteal` when the target is
+  /// [targetCursed]; doubled by `doubleLifesteal`; plus
   /// `lifestealDamageBasedOnCurrentHitpoints` percent of the target's hit
-  /// points before the hit ([targetHp]). `disableLifesteal` turns it off.
+  /// points before the hit ([targetHp], Character.getFlatLifestealBonus).
+  /// `disableLifesteal` turns it off.
   static int attackLifesteal(
-    ModifierAccessors modifiers,
+    num Function(String name) modifier,
     CombatType attackType,
     int damage, {
     required int targetHp,
+    required bool targetCursed,
     num attackLifesteal = 0,
   }) {
-    if (modifiers.disableLifesteal > 0) return 0;
+    if (modifier('disableLifesteal') > 0) return 0;
     var percent =
         attackLifesteal +
-        modifiers.lifesteal +
-        switch (attackType) {
-          CombatType.melee => modifiers.meleeLifesteal,
-          CombatType.ranged => modifiers.rangedLifesteal,
-          CombatType.magic => modifiers.magicLifesteal,
-        } +
-        modifiers.lifestealBasedOnHPRegenEffectiveness /
+        modifier('lifesteal') +
+        modifier('${attackType.name}Lifesteal') +
+        modifier('lifestealBasedOnHPRegenEffectiveness') /
             100 *
-            modifiers.hitpointRegeneration;
-    if (modifiers.doubleLifesteal > 0) percent *= 2;
-    final flat =
-        targetHp * modifiers.lifestealDamageBasedOnCurrentHitpoints / 100;
+            modifier('hitpointRegeneration') +
+        (targetCursed ? modifier('curseLifesteal') : 0);
+    if (modifier('doubleLifesteal') > 0) percent *= 2;
+    final flatPercent = modifier('lifestealDamageBasedOnCurrentHitpoints');
+    final flat = flatPercent > 0 ? targetHp * flatPercent / 100 : 0;
     return max(0, (damage * percent / 100 + flat).floor());
   }
 
