@@ -419,7 +419,7 @@ extension CartographyTravel on GlobalState {
 
   /// This state having met [event]: its items spent and rewards given
   /// (`Cartography.processTravelEvent`).
-  // TODO(eseidel): Apply the event's temporary modifiers.
+  // TODO(eseidel): Apply the event's temporary modifiers (#613).
   GlobalState _withTravelEvent(TravelEvent event) => paying(
     ItemCurrencyCosts(items: event.itemsRequired),
   ).receiving(event.rewards);
