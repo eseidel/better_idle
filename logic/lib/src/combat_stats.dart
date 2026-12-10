@@ -388,17 +388,28 @@ class PlayerCombatStats extends Stats {
         break;
     }
 
-    // minHitBasedOnMaxHit is a percentage of max hit added to min hit.
-    // Also check for style-specific variants (currently only magic has one).
-    var minHitPercent = bonuses.minHitBasedOnMaxHit;
-    switch (attackStyle.combatType) {
-      case CombatType.magic:
-        minHitPercent += bonuses.magicMinHitBasedOnMaxHit;
-      case CombatType.melee:
-      case CombatType.ranged:
-        // No style-specific minHitBasedOnMaxHit modifiers for melee/ranged
-        break;
-    }
+    // A percentage of max hit added to min hit: minHitBasedOnMaxHit plus
+    // the attack type's, and its slayer-task variant on a slayer task
+    // (Character/Player.getMinHitFromMaxHitPercent).
+    final minHitPercent =
+        bonuses.minHitBasedOnMaxHit +
+        switch (attackStyle.combatType) {
+          CombatType.melee =>
+            bonuses.meleeMinHitBasedOnMaxHit +
+                (isFightingSlayerTask
+                    ? bonuses.meleeMinHitBasedOnMaxHitSlayerTask
+                    : 0),
+          CombatType.ranged =>
+            bonuses.rangedMinHitBasedOnMaxHit +
+                (isFightingSlayerTask
+                    ? bonuses.rangedMinHitBasedOnMaxHitSlayerTask
+                    : 0),
+          CombatType.magic =>
+            bonuses.magicMinHitBasedOnMaxHit +
+                (isFightingSlayerTask
+                    ? bonuses.magicMinHitBasedOnMaxHitSlayerTask
+                    : 0),
+        };
     if (minHitPercent > 0) {
       minHit += (maxHit * minHitPercent / 100).floor();
     }
@@ -497,15 +508,22 @@ class PlayerCombatStats extends Stats {
     final effectiveDefence = defenceLevel;
     final evasion = bonuses.evasion;
 
+    // Player.getMelee/RangedDefenceBonus: defence bonus per point of
+    // resistance.
+    final resistancePoints = resistance.clamp(0, 95);
     final meleeEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: effectiveDefence,
-      bonus: bonuses.flatMeleeDefenceBonus,
+      bonus:
+          bonuses.flatMeleeDefenceBonus +
+          bonuses.flatMeleeDefenceBonusBasedOnResistance * resistancePoints,
       modifier: evasion + bonuses.meleeEvasion,
     );
 
     final rangedEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: effectiveDefence,
-      bonus: bonuses.flatRangedDefenceBonus,
+      bonus:
+          bonuses.flatRangedDefenceBonus +
+          bonuses.flatRangedDefenceBonusBasedOnResistance * resistancePoints,
       modifier: evasion + bonuses.rangedEvasion,
     );
 

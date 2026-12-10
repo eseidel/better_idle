@@ -733,6 +733,46 @@ void main() {
       expect(half.rangedEvasion, (base.rangedEvasion * 0.875).floor());
       expect(stats(lostHp: 495).meleeEvasion, base.meleeEvasion);
     });
+
+    // Character/Player.getMinHitFromMaxHitPercent.
+    test('min hit counts the attack type and its slayer-task variant', () {
+      const mods = {
+        'meleeMinHitBasedOnMaxHit': 10,
+        'meleeMinHitBasedOnMaxHitSlayerTask': 10,
+        'rangedMinHitBasedOnMaxHit': 50,
+      };
+      final off = statsWith('Bronze Sword', AttackStyle.stab, modifiers: mods);
+      final on = statsWith(
+        'Bronze Sword',
+        AttackStyle.stab,
+        modifiers: mods,
+        context: const ConditionContext(isFightingSlayerTask: true),
+      );
+      expect(off.minHit, 1 + (off.maxHit * 10 / 100).floor());
+      expect(on.minHit, 1 + (on.maxHit * 20 / 100).floor());
+    });
+
+    // Player.getMeleeDefenceBonus / getRangedDefenceBonus.
+    test('defence bonus per point of resistance', () {
+      final base = statsWith(
+        'Bronze Sword',
+        AttackStyle.stab,
+        modifiers: {'flatResistance': 10},
+      );
+      final boosted = statsWith(
+        'Bronze Sword',
+        AttackStyle.stab,
+        modifiers: {
+          'flatResistance': 10,
+          'flatMeleeDefenceBonusBasedOnResistance': 1,
+          'flatRangedDefenceBonusBasedOnResistance': 2,
+        },
+      );
+      // Evasion is (level + 9) * (bonus + 64): 10 and 20 more bonus.
+      expect(boosted.meleeEvasion - base.meleeEvasion, 10 * 10);
+      expect(boosted.rangedEvasion - base.rangedEvasion, 10 * 20);
+      expect(boosted.magicEvasion, base.magicEvasion);
+    });
   });
 
   group('AttackStyle', () {
