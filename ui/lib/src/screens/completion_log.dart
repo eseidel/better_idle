@@ -206,7 +206,7 @@ class _CompletionLogPageState extends State<CompletionLogPage>
       CompletionLogTab.skills => _ProgressList(
         controller: controller,
         rows: [
-          for (final skill in Skill.leveled)
+          for (final skill in registries.leveledSkills)
             (skill, Completion.skillProgress(state, skill, scope: scope)),
         ].where(_showsRow).toList(),
         detail: (progress) => 'Level ${progress.current} / ${progress.maximum}',
@@ -214,7 +214,7 @@ class _CompletionLogPageState extends State<CompletionLogPage>
       CompletionLogTab.mastery => _ProgressList(
         controller: controller,
         rows: [
-          for (final skill in Skill.withMastery)
+          for (final skill in registries.masterySkills)
             (skill, Completion.masteryProgress(state, skill, scope: scope)),
         ].where(_showsRow).toList(),
         detail: (progress) =>

@@ -1,5 +1,4 @@
 import 'package:logic/src/completion.dart';
-import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/state.dart';
@@ -120,7 +119,7 @@ class AnySkillLeveledCondition extends AchievementCondition {
   const AnySkillLeveledCondition();
 
   @override
-  bool isMet(GlobalState state) => Skill.leveled.any(
+  bool isMet(GlobalState state) => state.registries.leveledSkills.any(
     (skill) => state.skillState(skill).skillLevel > skill.startingLevel,
   );
 
@@ -135,8 +134,9 @@ class AnySkillAtLevelCondition extends AchievementCondition {
   final int level;
 
   @override
-  bool isMet(GlobalState state) =>
-      Skill.leveled.any((skill) => state.skillState(skill).skillLevel >= level);
+  bool isMet(GlobalState state) => state.registries.leveledSkills.any(
+    (skill) => state.skillState(skill).skillLevel >= level,
+  );
 
   @override
   Set<AchievementTrigger> get triggers => const {AchievementTrigger.skillLevel};

@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:logic/src/data/file_cache.dart';
 import 'package:logic/src/data/items.dart' show EquipmentStatModifier;
+import 'package:logic/src/types/modifier.dart' show modifierNameFromKey;
 
 /// Convert snake_case to CamelCase.
 String camelFromSnake(String snake) {
@@ -122,21 +123,25 @@ void main() async {
     final modifierScopes = <String, ModifierScopeInfo>{};
     collectModifierScopes(demoData, modifierScopes);
     collectModifierScopes(fullData, modifierScopes);
-
-    // Throne of the Herald's modifiers that the base game lacks. Modifiers
-    // the base game already has (under any spelling of the name) keep their
-    // base-game scopes, so the expansion never changes an existing accessor.
-    final throneData = await cache.ensureExpansionData(
-      Expansion.throneOfTheHerald,
-    );
-    final throneScopes = <String, ModifierScopeInfo>{};
-    collectModifierScopes(throneData, throneScopes);
+    // The expansions' modifiers that the base game lacks. Modifiers the
+    // base game already has (under any spelling of the name) keep their
+    // base-game scopes, so an expansion never changes an existing accessor.
     final baseMethods = modifierScopes.keys
         .map(lowercaseCamelFromSnake)
         .toSet();
-    for (final MapEntry(:key, :value) in throneScopes.entries) {
-      if (!baseMethods.contains(lowercaseCamelFromSnake(key))) {
-        modifierScopes[key] = value;
+    for (final expansion in const [
+      Expansion.throneOfTheHerald,
+      Expansion.atlasOfDiscovery,
+    ]) {
+      final expansionScopes = <String, ModifierScopeInfo>{};
+      collectModifierScopes(
+        await cache.ensureExpansionData(expansion),
+        expansionScopes,
+      );
+      for (final MapEntry(:key, :value) in expansionScopes.entries) {
+        if (!baseMethods.contains(lowercaseCamelFromSnake(key))) {
+          modifierScopes[key] = value;
+        }
       }
     }
 
@@ -240,7 +245,10 @@ void collectModifierScopesFromMap(
       continue;
     }
 
-    final info = scopes.putIfAbsent(key, ModifierScopeInfo.new);
+    final info = scopes.putIfAbsent(
+      modifierNameFromKey(key),
+      ModifierScopeInfo.new,
+    );
 
     if (value is num) {
       // Scalar modifier - no scope

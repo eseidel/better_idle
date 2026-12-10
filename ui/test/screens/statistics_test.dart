@@ -78,4 +78,12 @@ void main() {
     final names = statisticsCategories.map((c) => c.name).toSet();
     expect(names.length, statisticsCategories.length);
   });
+
+  test('expansion skills are listed only with their expansion', () {
+    final base = Registries.test();
+    expect(statisticsCategoriesFor(base), isNot(contains(Skill.archaeology)));
+    expect(statisticsCategoriesFor(base), contains(Skill.woodcutting));
+    final aod = Registries.test(expansions: const {Expansion.atlasOfDiscovery});
+    expect(statisticsCategoriesFor(aod), contains(Skill.archaeology));
+  });
 }

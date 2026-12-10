@@ -578,9 +578,9 @@ void main() {
     test('drops skills this game does not implement', () {
       final file = withoutUnsupportedContent(
         _package(
-          'melvorAoD',
+          'melvorItA',
           skillData: [
-            _skill('melvorAoD:Archaeology', {'digSites': <dynamic>[]}),
+            _skill('melvorItA:Harvesting', {'veins': <dynamic>[]}),
             _skill('melvorD:Woodcutting', {'trees': <dynamic>[]}),
           ],
         ),
