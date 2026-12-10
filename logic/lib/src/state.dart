@@ -90,6 +90,10 @@ const double masteryTokenPoolPercent = 0.1;
 /// (Melvor: `Bank.getItemSalePrice`).
 const rawMagicFishId = MelvorId('melvorD:Raw_Magic_Fish');
 
+/// The novelty item "8", which can be used for a 1 in 8 chance of eight more
+/// (Melvor: `Bank.useEightOnClick`).
+const eightItemId = MelvorId('melvorD:Eight');
+
 /// Applies a percentage bonus to [base], where [percent] is in percentage
 /// points (e.g. 50 means +50%). Returns [base] unchanged when [percent] is 0.
 int applyPercentBonus(int base, int percent) {
@@ -7269,6 +7273,22 @@ class GlobalState {
       );
     }
     return newState;
+  }
+
+  /// Uses one "8" from the bank: it is used up, and a roll of 8 on a
+  /// [random] d8 gives eight more (Melvor: bank2.js `useEightOnClick`).
+  /// Returns the new state and whether the roll won.
+  (GlobalState, bool) useEight(Random random) {
+    final eight = registries.items.byId(eightItemId);
+    if (inventory.countOfItem(eight) < 1) {
+      throw StateError('No ${eight.name} to use');
+    }
+    // Melvor rolls rollInteger(1, 8) and wins on 8.
+    final won = random.nextInt(8) == 7;
+    var newInventory = inventory;
+    if (won) newInventory = newInventory.adding(ItemStack(eight, count: 8));
+    newInventory = newInventory.removing(ItemStack(eight, count: 1));
+    return (copyWith(inventory: newInventory), won);
   }
 
   /// Claims [count] of the token item [token] from the bank, adding its

@@ -676,6 +676,22 @@ class ClaimTokensAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.claimTokens(item, count);
 }
 
+/// Uses one "8" for a 1 in 8 chance of eight more; [onResult] hears
+/// whether it won.
+class UseEightAction extends ReduxAction<GlobalState> {
+  UseEightAction({required this.onResult, Random? random})
+    : random = random ?? actionRandom;
+  final void Function({required bool won}) onResult;
+  final Random random;
+
+  @override
+  GlobalState reduce() {
+    final (newState, won) = state.useEight(random);
+    onResult(won: won);
+    return newState;
+  }
+}
+
 /// Opens openable items and receives the drops.
 class OpenItemAction extends ReduxAction<GlobalState> {
   OpenItemAction({
