@@ -297,20 +297,49 @@ void main() {
       expect(course.activeObstacleCount, 2);
     });
 
-    test('the controller builds a planned obstacle on the engine', () {
-      // Cargo Net's +3% GP buys the thieving goal's upgrades sooner.
-      const goal = ReachSkillLevelGoal(Skill.thieving, 30);
-      final run = runStrategy(fresh, goal, random: Random(1));
+    test('the controller makes the items and builds on the engine', () {
+      const goal = ReachSkillLevelGoal(Skill.woodcutting, 40);
+      final start = fresh
+          .addSkillXp(Skill.agility, startXpForLevel(10))
+          .addSkillXp(Skill.firemaking, startXpForLevel(15))
+          .addCurrency(Currency.gp, 100000);
+      final bars = CourseInvestment(0, [
+        obstacle('Cargo Net'),
+        obstacle('Monkey Bars'),
+      ]);
+      final projection = projectGoal(start, goal, purchases: [bars])!;
+      final run = runStrategy(
+        start,
+        goal,
+        random: Random(1),
+        given: StrategicPlan(
+          goal: goal,
+          purchases: [ScoredInvestment(bars, 0)],
+          rejected: const [],
+          projection: projection,
+          baselineTicks: projection.ticks,
+        ),
+      );
       expect(run.goalReached, isTrue, reason: run.failure);
-      final planned = run.plan!.purchases.map((p) => p.purchase).toList();
-      expect(planned.whereType<CourseInvestment>(), isNotEmpty);
-      expect(run.purchased, planned);
+      expect(run.purchased, [bars]);
       final course = run.state.agility.course(Realm.melvor);
-      for (final investment in planned.whereType<CourseInvestment>()) {
-        for (final o in investment.obstacles) {
-          expect(course.obstacles.values, contains(o.id));
-        }
-      }
+      expect(course.builtObstacles, [
+        obstacle('Cargo Net').id,
+        obstacle('Monkey Bars').id,
+      ]);
+      // It paid for them: 60k GP and 250 Oak Logs it chopped.
+      expect(run.state.agility.buildCount(obstacle('Monkey Bars').id), 1);
     });
+  });
+
+  test('an investment must beat its placebo', () {
+    // Nothing Thieving 30 buys spends GP, so Cargo Net's +3% GP saves
+    // nothing; its purchase only splits a stage, which the placebo matches.
+    final plan = planInvestments(
+      fresh,
+      const ReachSkillLevelGoal(Skill.thieving, 30),
+    )!;
+    expect(plan.purchases, isEmpty);
+    expect(plan.rejected.map((r) => r.purchase.name), contains('Cargo Net'));
   });
 }

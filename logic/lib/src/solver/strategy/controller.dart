@@ -67,6 +67,7 @@ class StrategicRun {
 
 /// Plans [goal] from [state] with [planInvestments] and runs the plan on
 /// the engine until the goal is reached or [maxTicks] pass.
+/// A [given] plan is run instead of planning one.
 ///
 /// [roundTicks] caps a round: multi-skill goals alternate their actions
 /// within each round, so a shorter round tracks the LP's shares closer at
@@ -79,8 +80,9 @@ StrategicRun runStrategy(
   int maxTicks = 200000000,
   int roundTicks = 36000,
   int minRoundTicks = 600,
+  StrategicPlan? given,
 }) {
-  final plan = planInvestments(state, goal);
+  final plan = given ?? planInvestments(state, goal);
   if (plan == null) {
     return StrategicRun(
       plan: null,
