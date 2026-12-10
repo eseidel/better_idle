@@ -840,7 +840,7 @@ class TownshipViewModel {
 
   bool get canAffordAllRepairs => _state.canAffordAllTownshipRepairs();
 
-  bool get needsHealing => township.health < TownshipState.maxHealth;
+  bool get needsHealing => township.health < modifiers.maxHealth;
 
   // Task-related methods
 

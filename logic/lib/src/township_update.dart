@@ -41,6 +41,8 @@ class TownshipModifiers {
     this.minimumEfficiency = 0,
     this.rareSeasonOrders = const [],
     this.maxSoulStoragePercent = 0,
+    this.healthBonus = 0,
+    this.disableHealthDegradation = false,
   });
 
   /// No modifiers.
@@ -87,6 +89,17 @@ class TownshipModifiers {
   /// Points added to the 20% floor that decay cannot take a building below
   /// (`minimumTownshipBuildingEfficiency`).
   final int minimumEfficiency;
+
+  /// Points added to the town's maximum health (`townshipHealth`,
+  /// Township.maxHealth).
+  final int healthBonus;
+
+  /// Whether the town's health never decays
+  /// (`disableTownshipHealthDegradation`, Township.applyPreTickTownUpdates).
+  final bool disableHealthDegradation;
+
+  /// The town's maximum health percentage: 100 plus [healthBonus].
+  double get maxHealth => TownshipState.maxHealth + healthBonus;
 
   /// What multiplies [resourceId]'s production: education and the resource's
   /// own production modifier add up, as a percentage (Melvor:
@@ -157,7 +170,7 @@ class TownshipStats {
               (1 + modifiers.maxSoulStoragePercent / 100))
           .floor(),
     );
-    final health = state.health.clamp(minHealth, maxHealth);
+    final health = state.health.clamp(minHealth, modifiers.maxHealth);
 
     // Township.taxRate: buildings (the Town Hall) plus the player's own
     // townshipTaxPerCitizen, capped.
@@ -190,7 +203,8 @@ class TownshipStats {
   /// Minimum health percentage (health can never fall below this).
   static const double minHealth = TownshipState.minHealth;
 
-  /// Maximum health percentage.
+  /// Maximum health percentage without `townshipHealth`
+  /// ([TownshipModifiers.maxHealth]).
   static const double maxHealth = TownshipState.maxHealth;
 
   /// Citizens the buildings house, scaled by happiness.
@@ -362,12 +376,15 @@ TownshipUpdateResult processTownUpdate(
   // 5. One XP per current citizen (Melvor: `baseXPRate`).
   final xpGained = stats.effectivePopulation.toDouble();
 
-  // 6. Health decrease chance (25% chance to lose 1% at level 15+)
+  // 6. Health decrease chance (25% chance to lose 1% at level 15+), unless
+  // disableTownshipHealthDegradation (Township.applyPreTickTownUpdates).
   var newHealth = state.health;
-  if (townshipLevel >= 15 && random.nextDouble() < 0.25) {
+  if (townshipLevel >= 15 &&
+      random.nextDouble() < 0.25 &&
+      !modifiers.disableHealthDegradation) {
     newHealth = (newHealth - 1).clamp(
       TownshipState.minHealth,
-      TownshipState.maxHealth,
+      modifiers.maxHealth,
     );
   }
 

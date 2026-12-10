@@ -4752,6 +4752,8 @@ class GlobalState {
       gpProductionPercent: modifiers.townshipGPProduction,
       taxPerCitizen: modifiers.townshipTaxPerCitizen,
       minimumEfficiency: modifiers.minimumTownshipBuildingEfficiency,
+      healthBonus: modifiers.townshipHealth,
+      disableHealthDegradation: modifiers.disableTownshipHealthDegradation > 0,
       rareSeasonOrders: [
         if (modifiers.enableNightfallSeason > 0) 4,
         if (modifiers.enableSolarEclipseSeason > 0) 5,
