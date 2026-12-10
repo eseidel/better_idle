@@ -8,7 +8,8 @@ import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
-import 'package:logic/src/data/township.dart' show TownshipSeason;
+import 'package:logic/src/data/township.dart'
+    show TownshipDeity, TownshipSeason;
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -156,6 +157,8 @@ class ModifierTable {
     Map<MelvorId, int> claimedTokens = const {},
     Set<MelvorId> museumDonations = const {},
     TownshipSeason? townshipSeason,
+    TownshipDeity? townshipDeity,
+    int townshipDeityCheckpoints = 0,
   }) => ModifierTable.fromSources(
     registries,
     modifiers: [
@@ -182,6 +185,7 @@ class ModifierTable {
       ))
         ...reward.modifiers.modifiers,
       ...?townshipSeason?.modifiers.modifiers,
+      ...?townshipDeity?.globalModifiers(townshipDeityCheckpoints),
       for (final pillar in agility.activePillars(registries.agility))
         ...pillar.modifiers.modifiers,
     ],
@@ -309,6 +313,8 @@ class ModifierTableCache {
     Map<MelvorId, int> claimedTokens = const {},
     Set<MelvorId> museumDonations = const {},
     TownshipSeason? townshipSeason,
+    TownshipDeity? townshipDeity,
+    int townshipDeityCheckpoints = 0,
   }) {
     for (var i = 0; i < _entries.length; i++) {
       final e = _entries[i];
@@ -319,7 +325,9 @@ class ModifierTableCache {
           identical(e.astrology, astrology) &&
           identical(e.gearSlots, gearSlots) &&
           identical(e.museumDonations, museumDonations) &&
-          identical(e.townshipSeason, townshipSeason)) {
+          identical(e.townshipSeason, townshipSeason) &&
+          identical(e.townshipDeity, townshipDeity) &&
+          e.townshipDeityCheckpoints == townshipDeityCheckpoints) {
         if (i != 0) _entries.insert(0, _entries.removeAt(i));
         return e.table;
       }
@@ -334,6 +342,8 @@ class ModifierTableCache {
       gearSlots: gearSlots,
       museumDonations: museumDonations,
       townshipSeason: townshipSeason,
+      townshipDeity: townshipDeity,
+      townshipDeityCheckpoints: townshipDeityCheckpoints,
     );
     _entries.insert(
       0,
@@ -346,6 +356,8 @@ class ModifierTableCache {
         gearSlots,
         museumDonations,
         townshipSeason,
+        townshipDeity,
+        townshipDeityCheckpoints,
         table,
       ),
     );
@@ -364,6 +376,8 @@ class _CacheEntry {
     this.gearSlots,
     this.museumDonations,
     this.townshipSeason,
+    this.townshipDeity,
+    this.townshipDeityCheckpoints,
     this.table,
   );
 
@@ -375,5 +389,7 @@ class _CacheEntry {
   final Map<EquipmentSlot, Item> gearSlots;
   final Set<MelvorId> museumDonations;
   final TownshipSeason? townshipSeason;
+  final TownshipDeity? townshipDeity;
+  final int townshipDeityCheckpoints;
   final ModifierTable table;
 }

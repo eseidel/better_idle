@@ -364,6 +364,7 @@ class DeityModifiers {
   const DeityModifiers({
     this.buildingProduction = const [],
     this.buildingCost = 0,
+    this.others = const ModifierDataSet([]),
   });
 
   factory DeityModifiers.fromJson(
@@ -384,8 +385,19 @@ class DeityModifiers {
     return DeityModifiers(
       buildingProduction: production,
       buildingCost: (json['townshipBuildingCost'] as num?)?.toDouble() ?? 0,
+      others: ModifierDataSet.fromJson({
+        for (final entry in json.entries)
+          if (!_townKeys.contains(entry.key)) entry.key: entry.value,
+      }, namespace: namespace),
     );
   }
+
+  /// The modifiers read into [buildingProduction] and [buildingCost]; all
+  /// others go to [others].
+  static const _townKeys = {
+    'townshipBuildingProduction',
+    'townshipBuildingCost',
+  };
 
   /// Per-biome production modifiers.
   final List<BiomeProductionModifier> buildingProduction;
@@ -393,8 +405,16 @@ class DeityModifiers {
   /// Global building cost modifier (percentage, e.g., -25 for -25% cost).
   final double buildingCost;
 
+  /// The deity's other modifiers (Bane's `enableNightfallSeason`, The
+  /// Herald's `townshipRepairCost`), which apply globally like any other
+  /// source's.
+  final ModifierDataSet others;
+
   /// Returns true if this modifier set has no effects.
-  bool get isEmpty => buildingProduction.isEmpty && buildingCost == 0;
+  bool get isEmpty =>
+      buildingProduction.isEmpty &&
+      buildingCost == 0 &&
+      others.modifiers.isEmpty;
 
   /// Returns the production modifier for a specific biome, or 0 if none.
   double productionModifierForBiome(MelvorId biomeId) {
@@ -494,6 +514,32 @@ class TownshipDeity {
   /// Index 0 = 5%, Index 1 = 25%, Index 2 = 50%, Index 3 = 85%, Index 4 = 95%.
   final List<DeityModifiers> checkpoints;
 
+  /// How many of [checkpoints] [worshipPercent] reaches.
+  int checkpointsReachedAt(double worshipPercent) {
+    var reached = 0;
+    while (reached < checkpoints.length &&
+        reached < checkpointThresholds.length &&
+        worshipPercent >= checkpointThresholds[reached]) {
+      reached++;
+    }
+    return reached;
+  }
+
+  /// Whether a checkpoint carries [DeityModifiers.others], so which are
+  /// reached changes the deity's global modifiers.
+  bool get hasCheckpointOthers =>
+      checkpoints.any((checkpoint) => checkpoint.others.modifiers.isNotEmpty);
+
+  /// The deity's global modifiers with [checkpointsReached] checkpoints
+  /// reached: its base [DeityModifiers.others] and each reached
+  /// checkpoint's (Melvor: `Township.addProvidedStats`). Building
+  /// production and cost are read separately and are not among them.
+  Iterable<ModifierData> globalModifiers(int checkpointsReached) => [
+    ...baseModifiers.others.modifiers,
+    for (final checkpoint in checkpoints.take(checkpointsReached))
+      ...checkpoint.others.modifiers,
+  ];
+
   /// Sums [value] over the base modifiers and the checkpoints unlocked at
   /// [worshipPercent]. In a season with a multiplier, the beneficial values
   /// (positive, or negative when [lowerIsBetter]) are scaled by it (Melvor:
@@ -533,8 +579,12 @@ class TownshipDeity {
   );
 
   /// Returns human-readable descriptions of this deity's benefits.
-  /// [biomeName] resolves a biome ID to its display name.
-  List<String> describeModifiers(String Function(MelvorId) biomeName) {
+  /// [biomeName] resolves a biome ID to its display name, and
+  /// [describeOthers] (the modifier metadata's) its global modifiers.
+  List<String> describeModifiers(
+    String Function(MelvorId) biomeName, {
+    List<String> Function(ModifierDataSet)? describeOthers,
+  }) {
     final lines = <String>[];
     for (final mod in baseModifiers.buildingProduction) {
       final sign = mod.value > 0 ? '+' : '';
@@ -546,6 +596,7 @@ class TownshipDeity {
       final sign = baseModifiers.buildingCost > 0 ? '+' : '';
       lines.add('$sign${baseModifiers.buildingCost.toInt()}% building cost');
     }
+    lines.addAll(describeOthers?.call(baseModifiers.others) ?? const []);
     for (
       var i = 0;
       i < checkpoints.length && i < checkpointThresholds.length;
@@ -568,6 +619,9 @@ class TownshipDeity {
           'At $threshold%: '
           '$sign${cp.buildingCost.toInt()}% building cost',
         );
+      }
+      for (final line in describeOthers?.call(cp.others) ?? const <String>[]) {
+        lines.add('At $threshold%: $line');
       }
     }
     return lines;

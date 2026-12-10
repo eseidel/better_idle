@@ -1879,19 +1879,31 @@ class GlobalState {
   /// Tier II and III require Tier I, so checking Tier I is sufficient.
   bool get hasAutoEat => shop.owns(const MelvorId('melvorD:Auto_Eat_Tier_I'));
 
-  /// Modifiers from shop purchases, pets, astrology and gear, indexed by
-  /// name; rebuilt only when one of those changes.
-  ModifierTable get modifierTable => registries.modifierTables.tableFor(
-    // The town's season applies once a deity is chosen.
-    townshipSeason: township.worshipId == null ? null : township.season,
-    agility: agility,
-    claimedTokens: claimedTokens,
-    shop: shop,
-    unlockedPets: unlockedPets,
-    astrology: astrology,
-    gearSlots: equipment.gearSlots,
-    museumDonations: archaeology.donatedArtefacts,
-  );
+  /// Modifiers from shop purchases, pets, astrology, gear and the town's
+  /// season and deity, indexed by name; rebuilt only when one of those
+  /// changes.
+  ModifierTable get modifierTable {
+    final deity = township.worshipId == null
+        ? null
+        : registries.township.deityById(township.worshipId!);
+    return registries.modifierTables.tableFor(
+      // The town's season and deity apply once a deity is chosen.
+      townshipSeason: deity == null ? null : township.season,
+      townshipDeity: deity,
+      // Worship sums every building, so it is only read for a deity whose
+      // checkpoints grant global modifiers.
+      townshipDeityCheckpoints: deity != null && deity.hasCheckpointOthers
+          ? deity.checkpointsReachedAt(township.worshipPercent)
+          : 0,
+      agility: agility,
+      claimedTokens: claimedTokens,
+      shop: shop,
+      unlockedPets: unlockedPets,
+      astrology: astrology,
+      gearSlots: equipment.gearSlots,
+      museumDonations: archaeology.donatedArtefacts,
+    );
+  }
 
   /// Creates a ModifierProvider for a skill action.
   ///
