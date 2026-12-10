@@ -2407,110 +2407,134 @@ ForegroundResult _completeGenericSkillAction(
   return _restartOrStop(builder, action, canRepeat, random);
 }
 
-/// Completes the secondary tree in multi-tree woodcutting.
+/// How many of [tree]'s cuts one Multi-Tree action is worth: the action's
+/// interval (the slowest active tree's) over the tree's own, at least 1 and
+/// fractional (Melvor: `Woodcutting.getTreeMultiplier`).
+double woodcuttingTreeMultiplier(
+  GlobalState state,
+  SkillAction tree,
+  SkillAction slowest,
+) {
+  final treeTicks = state.meanDurationWithModifiers(tree);
+  final actionTicks = state.meanDurationWithModifiers(slowest);
+  return treeTicks < actionTicks ? actionTicks / treeTicks : 1;
+}
+
+/// Rewards the faster tree of a Multi-Tree action, which the slower
+/// [primaryAction]'s completion already ran for (Melvor:
+/// `Woodcutting.actionRewards`, each active tree in turn).
 ///
-/// The secondary (faster) tree's output is scaled by M_Action, computed as
-/// floor(primaryMeanTicks / secondaryMeanTicks). XP and mastery are also
-/// scaled by this multiplier.
+/// The tree gets what Melvor gives every tree: its logs with the primary
+/// quantity modifiers, times the tree multiplier and floored; their sale
+/// currency, arrow shafts and the items based on the logs cut; XP, abyssal
+/// XP and Firemaking's share of [woodcuttingTreeMultiplier] cuts; and
+/// mastery XP for the action's interval. Random products are rolled once
+/// per action, so only nests the primary tree cannot give roll here.
+/// Rare drops, mastery tokens, marks, pets and charges are once per action
+/// and came with the primary.
 void _completeSecondaryWoodcutting(
   StateUpdateBuilder builder,
   SkillActivity activity,
   SkillAction primaryAction,
   Random random,
 ) {
-  final secondaryActionId = ActionId(
-    activity.skill.id,
-    activity.secondaryActionId!,
+  final state = builder.state;
+  final tree = builder.registries.actionById(
+    ActionId(activity.skill.id, activity.secondaryActionId!),
   );
-  final secondaryAction = builder.registries.actionById(secondaryActionId);
-  if (secondaryAction is! SkillAction) return;
-
-  // Compute M_Action = floor(primaryMeanTicks / secondaryMeanTicks)
-  final primaryMeanTicks = builder.state.meanDurationWithModifiers(
-    primaryAction,
-  );
-  final secondaryMeanTicks = builder.state.meanDurationWithModifiers(
-    secondaryAction,
-  );
-  final mAction = primaryMeanTicks ~/ secondaryMeanTicks;
-  if (mAction <= 0) return;
-
-  // Roll drops for the secondary tree, applying M_Action to log count.
-  // Handles all drop types (Drop, RareDrop, etc.) correctly.
-  final modifiers = builder.state.createActionModifierProvider(
-    secondaryAction,
+  if (tree is! WoodcuttingTree || primaryAction is! WoodcuttingTree) return;
+  final multiplier = woodcuttingTreeMultiplier(state, tree, primaryAction);
+  final modifiers = state.createActionModifierProvider(
+    tree,
     conditionContext: ConditionContext.empty,
     consumesOnType: null,
   );
-  final actionState = builder.state.actionState(secondaryAction.id);
-  final selection = actionState.recipeSelection(secondaryAction);
-  var doublingChance = secondaryAction.doublingChance(modifiers);
+  final items = builder.registries.items;
 
-  // halveWoodcuttingDoubleChance: halves doubling for woodcutting.
-  if (modifiers.halveWoodcuttingDoubleChance > 0) {
-    doublingChance /= 2.0;
+  void give(ItemStack? stack) {
+    if (stack == null || stack.count <= 0) return;
+    if (builder.addInventory(stack)) {
+      builder.stats.addSkill(tree.skill, SkillStat.itemsGained, stack.count);
+    }
   }
 
-  for (final drop in builder.registries.drops.allDropsForAction(
-    secondaryAction,
-    selection,
-    gameModeId: builder.state.gameMode.id,
-  )) {
-    ItemStack? itemStack;
-    if (drop is Drop) {
-      final modifierBonus = modifiers.randomProductChance(
-        itemId: drop.itemId,
-        skillId: secondaryAction.skill.id,
-      );
-      final effectiveRate = (drop.rate + modifierBonus / 100.0).clamp(0.0, 1.0);
-      if (effectiveRate >= 1.0 || random.nextDouble() < effectiveRate) {
-        itemStack = drop.toItemStack(builder.registries.items);
-      }
-    } else if (drop is RareDrop) {
-      final skillLevel = builder.state
-          .skillState(secondaryAction.skill)
-          .skillLevel;
-      final totalMastery = builder.totalMasteryLevelForSkill(
-        secondaryAction.skill,
-      );
-      final hasRequiredItem =
-          drop.requiredItemId == null ||
-          builder.state.inventory.hasEverAcquired(drop.requiredItemId!);
-      itemStack = drop.rollWithContext(
-        builder.registries.items,
+  // The logs: Skill.modifyPrimaryProductQuantity, then the multiplier.
+  final primaryQuantity = PrimaryQuantityModifiers(modifiers, tree);
+  final flatBonus = modifiers
+      .flatBasePrimaryProductQuantity(
+        skillId: tree.skill.id,
+        actionId: tree.id.localId,
+        categoryId: tree.categoryId,
+      )
+      .floor();
+  var logs = primaryQuantity.beforeDoubling(1 + flatBonus, random);
+  final doubling = itemDoublingChance(tree, modifiers);
+  if (doubling > 0 && random.nextDouble() < doubling) logs *= 2;
+  logs = (primaryQuantity.afterDoubling(logs, random) * multiplier).floor();
+  final logItem = items.byId(tree.productId);
+  give(ItemStack(logItem, count: logs));
+  if (logs > 0) {
+    if (productBasedCurrency(modifiers, tree, logItem) case final paid?) {
+      builder.addCurrency(paid.currency, paid.amount);
+    }
+  }
+  give(woodcuttingArrowShafts(builder, tree, modifiers, random));
+  rollItemsBasedOnPrimaryQuantity(builder, tree, modifiers, random, logs);
+
+  // Nests the primary tree does not roll for.
+  final primaryNests = {for (final d in primaryAction.randomProducts) d.itemId};
+  for (final nest in tree.randomProducts) {
+    if (primaryNests.contains(nest.itemId)) continue;
+    if (random.nextDouble() >= randomProductRate(nest, tree, modifiers)) {
+      continue;
+    }
+    final stack = nest.toItemStack(items);
+    give(
+      applyNestJewelry(
+        builder,
+        ItemStack(
+          stack.item,
+          count: randomProductQuantity(modifiers, tree, stack),
+        ),
+        modifiers,
         random,
-        skillLevel: skillLevel,
-        totalMastery: totalMastery,
-        hasRequiredItem: hasRequiredItem,
-        useAltItem: modifiers.allowSignetDrops > 0,
-      );
-    } else {
-      itemStack = drop.roll(builder.registries.items, random);
-    }
-    if (itemStack != null) {
-      // Scale output count by M_Action
-      var count = itemStack.count * mAction;
-      if (doublingChance > 0 && random.nextDouble() < doublingChance) {
-        count *= 2;
-      }
-      builder.addInventory(ItemStack(itemStack.item, count: count));
-    }
+      ),
+    );
   }
 
-  // Grant scaled XP and mastery
-  final perAction = _xpPerActionCached(builder, secondaryAction, modifiers);
-  builder.addActionXp(secondaryAction, perAction, times: mAction);
+  // XP for [multiplier] cuts; mastery XP for the action's interval
+  // (Woodcutting.addMasteryXPReward, masteryModifiedInterval).
+  final xpPercent = skillXpModifierPercent(modifiers, tree.skill);
+  final xp = tree.xp > 0 ? _modifiedXp(tree.xp * multiplier, xpPercent) : 0;
+  final masteryXp = state.masteryXpPerAction(
+    tree,
+    modifiers: modifiers,
+    actionTime: tree.masteryActionTime * multiplier,
+  );
+  builder
+    ..addActionXp(
+      tree,
+      XpPerAction(
+        xp: xp,
+        masteryXp: masteryXp,
+        masteryPoolXp: masteryPoolXpForMasteryXp(
+          masteryXp,
+          skillLevel: state.skillState(tree.skill).skillLevel,
+        ),
+      ),
+    )
+    ..addModifiedSkillAbyssalXp(
+      tree.skill,
+      tree.placement.abyssalXp * multiplier,
+      modifiers,
+    );
   _addWoodcuttingXpToFiremaking(
     builder,
-    secondaryAction,
+    tree,
     modifiers,
-    woodcuttingXp: perAction.xp * mAction,
-    times: mAction,
+    woodcuttingXp: xp,
+    times: multiplier,
   );
-
-  // Roll for summoning mark discovery on secondary tree
-  _rollMarkDiscovery(builder, secondaryAction, random);
-  _onActionCompleted(builder, secondaryAction, random);
 }
 
 /// The share of cutting [tree] [times] that Firemaking also earns
@@ -2526,7 +2550,7 @@ void _addWoodcuttingXpToFiremaking(
   SkillAction tree,
   ModifierAccessors modifiers, {
   required int woodcuttingXp,
-  int times = 1,
+  num times = 1,
 }) {
   final xpPercent = modifiers.woodcuttingXPAddedAsFiremakingXP;
   if (xpPercent > 0) {
