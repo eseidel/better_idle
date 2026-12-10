@@ -100,9 +100,9 @@ Future<void> main(List<String> args) async {
         print('  $order');
       }
       print('best order: ${search.best}');
-      for (final rescored in ordered.rescored) {
-        print('  ran $rescored');
-        if (identical(rescored.plan, plan)) run = rescored.run;
+      for (final candidate in ordered.trialRuns) {
+        print('  ran $candidate');
+        if (identical(candidate.plan, plan)) run = candidate.run;
       }
       print('chosen: ${plan.milestones.map((m) => m.describe()).join(' -> ')}');
     }

@@ -190,8 +190,8 @@ String _orderKey(List<Goal> milestones) =>
 
 /// A candidate plan, run on the engine to score it.
 @immutable
-class RescoredPlan {
-  const RescoredPlan(this.label, this.plan, this.run);
+class TrialRun {
+  const TrialRun(this.label, this.plan, this.run);
 
   /// Where the plan came from: the joint plan, an order, or an order with
   /// its investments planned again.
@@ -235,7 +235,7 @@ List<ScoredOrder> topOrders(MilestoneSearch search, int k) {
   StrategicPlan plan,
   StrategicPlan joint,
   MilestoneSearch search,
-  List<RescoredPlan> rescored,
+  List<TrialRun> trialRuns,
 })?
 planWithMilestones(
   GlobalState state,
@@ -287,15 +287,15 @@ planWithMilestones(
       if (replanned != null)
         ('${_orderKey(milestones)} (investments re-planned)', replanned),
     ];
-    final rescored = [
+    final trialRuns = [
       for (final (label, plan) in candidates)
-        RescoredPlan(
+        TrialRun(
           label,
           plan,
           runStrategy(state, goal, random: Random(seed), given: plan),
         ),
     ];
-    final reached = rescored.where((r) => r.run.goalReached);
+    final reached = trialRuns.where((r) => r.run.goalReached);
     final best = reached.isEmpty
         ? null
         : reached.reduce((a, b) => b.run.ticks < a.run.ticks ? b : a);
@@ -303,7 +303,7 @@ planWithMilestones(
       plan: best?.plan ?? joint,
       joint: joint,
       search: search,
-      rescored: rescored,
+      trialRuns: trialRuns,
     );
   }
   var plan = joint;
@@ -321,7 +321,7 @@ planWithMilestones(
     plan: plan,
     joint: joint,
     search: search,
-    rescored: const <RescoredPlan>[],
+    trialRuns: const <TrialRun>[],
   );
 }
 

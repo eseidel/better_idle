@@ -209,13 +209,13 @@ void main() {
       rescore: 2,
       maxMilestones: 1,
     )!;
-    expect(result.rescored.first.label, 'joint');
-    expect(result.rescored, hasLength(greaterThan(1)));
-    final fastest = result.rescored
+    expect(result.trialRuns.first.label, 'joint');
+    expect(result.trialRuns, hasLength(greaterThan(1)));
+    final fastest = result.trialRuns
         .where((r) => r.run.goalReached)
         .map((r) => r.run.ticks)
         .reduce(min);
-    final chosen = result.rescored.firstWhere(
+    final chosen = result.trialRuns.firstWhere(
       (r) => identical(r.plan, result.plan),
     );
     expect(chosen.run.ticks, fastest);
