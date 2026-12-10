@@ -1,23 +1,39 @@
+import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/recent_skills.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Asset path for the empty potion icon.
 const _emptyPotionAsset = 'assets/media/skills/herblore/potion_empty.png';
 
-/// A button that displays the currently active potion (if any) and opens
-/// a dialog to select potions for the current skill.
+/// A button that displays the potion of the skill on screen (if any) and
+/// opens a dialog to select potions for it.
+///
+/// The skill is the page's own (Combat for the combat page), so a potion
+/// can be set before starting; elsewhere it is the running skill, as in
+/// Melvor.
 class PotionButton extends StatelessWidget {
   const PotionButton({super.key});
+
+  /// The skill whose potion the button shows on the page at [path].
+  static Skill? skillFor(GlobalState state, String? path) {
+    final pageSkill = path == null ? null : RecentSkills.forPath(path);
+    if (pageSkill == null) return state.potionSkill();
+    return pageSkill.isCombatSkill ? Skill.combat : pageSkill;
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final activeSkill = state.potionSkill();
+    final path = GoRouter.maybeOf(
+      context,
+    )?.routerDelegate.currentConfiguration.uri.path;
+    final activeSkill = skillFor(state, path);
 
     // Find the selected potion for the active skill.
     Item? activePotion;
