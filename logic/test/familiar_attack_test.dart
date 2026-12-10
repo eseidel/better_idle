@@ -26,7 +26,7 @@ void main() {
       );
 
   group('familiar stats', () {
-    test('summoningMaxhit is scaled by the number multiplier', () {
+    test('the summoning max hit is scaled by the number multiplier', () {
       // Character.adjustSummoningMaxHit: round(5.9 * 10).
       expect(item(wolf).equipmentStats.summoningMaxHit, 59);
       expect(item(ent).equipmentStats.summoningMaxHit, 0);
