@@ -1,5 +1,8 @@
 import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/astrology_state.dart';
+import 'package:logic/src/combat_effects/merged_applicator.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -138,6 +141,7 @@ class ModifierTable {
     this.gearConditionalModifiers,
     this.itemSynergies,
     this.enemyModifiers,
+    this.gearApplicators,
   );
 
   /// Builds the table from the given sources.
@@ -210,12 +214,16 @@ class ModifierTable {
     }
 
     final conditionals = <ConditionalModifier>[];
+    final applicators = <EffectApplicator>[];
     for (final MapEntry(key: slot, value: item) in gearSlots.entries) {
       final providesStats =
           registries.equipmentSlots[slot]?.providesEquipStats ?? true;
       // Familiars' enemy modifiers count like any gear's
       // (Enemy.addPlayerEquipmentModifiers).
       if (providesStats) enemy.addAll(item.enemyModifiers.modifiers);
+      // Familiars' effects apply in every fight (Player.mergeInherited-
+      // EffectApplicators walks all equipment that provides stats).
+      if (providesStats) applicators.addAll(item.combatEffects);
       if (slot.isSummonSlot && item.isSummonTablet) continue;
       addAll(item.modifiers.modifiers);
       if (providesStats) addStats(item.equipmentStats);
@@ -229,6 +237,7 @@ class ModifierTable {
       addStats(synergy.equipmentStats);
       conditionals.addAll(synergy.conditionalModifiers);
       enemy.addAll(synergy.enemyModifiers.modifiers);
+      applicators.addAll(synergy.combatEffects);
     }
 
     return ModifierTable._(
@@ -236,6 +245,7 @@ class ModifierTable {
       List.unmodifiable(conditionals),
       synergies,
       List.unmodifiable(enemy),
+      MergedApplicator.mergeAll(applicators),
     );
   }
 
@@ -252,6 +262,10 @@ class ModifierTable {
   /// Unconditional modifiers these sources give the enemy: worn gear
   /// (familiars included), pets and item synergies.
   final List<ModifierData> enemyModifiers;
+
+  /// The effect applicators of the equipped gear and the item synergies
+  /// it completes, merged, for the player in combat.
+  final List<MergedApplicator> gearApplicators;
 
   /// The total of modifier [name] that applies to [query].
   num sum(String name, ModifierQuery query) => _buckets[name]?.sum(query) ?? 0;
