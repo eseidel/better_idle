@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -293,5 +294,36 @@ void main() {
 
       expect(state.secondaryWoodcuttingActionId, isNull);
     });
+  });
+
+  // Woodcutting.selectTree adds a second tree only when every active tree is
+  // in the same realm (WOODCUTTING_REALM_ERROR otherwise).
+  test('trees from different realms cannot be cut together', () async {
+    final abyss = await loadCachedRegistries(
+      expansions: {Expansion.intoTheAbyss},
+    );
+    final normal = abyss.woodcutting.actions.first;
+    expect(normal.placement.realm, Realm.melvor);
+    final abyssal = abyss.woodcutting.actions.firstWhere(
+      (t) => t.placement.realm == Realm.abyssal,
+    );
+    final state = GlobalState.test(
+      abyss,
+      skillStates: {
+        Skill.woodcutting: SkillState(
+          xp: startXpForLevel(99),
+          masteryPoolXp: 0,
+          abyssalXp: startXpForAbyssalLevel(abyssal.placement.abyssalLevel),
+        ),
+      },
+      dungeonCompletions: {const MelvorId('melvorItA:Into_The_Abyss'): 1},
+      shop: const ShopState.empty().withPurchase(
+        MelvorId.fromJson('melvorD:Multi_Tree'),
+      ),
+    );
+    expect(
+      () => state.startMultiTreeWoodcutting(normal, abyssal, random: Random(0)),
+      throwsStateError,
+    );
   });
 }

@@ -2681,11 +2681,18 @@ class GlobalState {
   ///
   /// The slower tree becomes the primary (sets the timer), the faster tree
   /// becomes the secondary (its output is scaled by M_Action multiplier).
+  /// Both trees must be in the same realm (Woodcutting.selectTree).
   GlobalState startMultiTreeWoodcutting(
     WoodcuttingTree tree1,
     WoodcuttingTree tree2, {
     required Random random,
   }) {
+    if (tree1.placement.realm != tree2.placement.realm) {
+      throw StateError(
+        'Cannot cut ${tree1.name} and ${tree2.name} together: '
+        'they are in different realms',
+      );
+    }
     _checkCanStartAction(Skill.woodcutting);
     _requireLevelRequirements(tree1);
     _requireLevelRequirements(tree2);

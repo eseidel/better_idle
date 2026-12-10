@@ -88,7 +88,7 @@ class ToggleActionAction extends ReduxAction<GlobalState> {
     }
     // Multi-tree woodcutting: if already cutting one tree and clicking a
     // different tree, check if the player has the Multi-Tree upgrade.
-    if (action is WoodcuttingTree) {
+    if (action case final WoodcuttingTree tree) {
       final activity = state.activeActivity;
       if (activity is SkillActivity &&
           activity.skill == Skill.woodcutting &&
@@ -100,10 +100,13 @@ class ToggleActionAction extends ReduxAction<GlobalState> {
           final currentTree = state.registries.woodcutting.byId(
             activity.actionId,
           );
-          if (currentTree != null) {
+          // Trees from different realms can't be cut together
+          // (Woodcutting.selectTree), so tapping one switches to it alone.
+          if (currentTree != null &&
+              currentTree.placement.realm == tree.placement.realm) {
             return state.startMultiTreeWoodcutting(
               currentTree,
-              action as WoodcuttingTree,
+              tree,
               random: random,
             );
           }
