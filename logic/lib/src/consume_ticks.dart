@@ -860,6 +860,28 @@ double fishingSpecialRate(
   return (drop.rate + bonus / 100.0).clamp(0.0, 1.0);
 }
 
+/// fishingCookedChance: a catch that has a cooked version also yields one
+/// cooked fish on top of the raw catch (Fishing.actionRewards).
+///
+/// Only consumes randomness when the chance is positive. Returns false if the
+/// cooked fish was lost to a full inventory.
+@visibleForTesting
+bool rollFishingCookedExtra(
+  StateUpdateBuilder builder,
+  Item caught,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final cookedId = builder.registries.cooking.cookedForRaw(caught.id);
+  final chance = modifiers.fishingCookedChance;
+  if (cookedId == null || chance <= 0 || random.nextDouble() * 100 >= chance) {
+    return true;
+  }
+  return builder.addInventory(
+    ItemStack(builder.registries.items.byId(cookedId), count: 1),
+  );
+}
+
 /// Rolls all drops for an action and adds them to inventory.
 /// Applies skillItemDoublingChance from modifiers to double items.
 /// For Drop items, applies randomProductChance modifier bonus based on
@@ -1052,20 +1074,6 @@ bool rollAndCollectDrops(
     }
 
     if (itemStack != null) {
-      // fishingCookedChance: chance to receive cooked fish instead of raw.
-      // Only applies to the primary fishing product (the raw fish).
-      if (action is FishingAction &&
-          primaryProductIds.contains(itemStack.item.id)) {
-        final cookedChance = modifiers.fishingCookedChance;
-        if (cookedChance > 0 && random.nextDouble() < cookedChance / 100.0) {
-          final cookedId = registries.cooking.cookedForRaw(itemStack.item.id);
-          if (cookedId != null) {
-            final cookedItem = registries.items.byId(cookedId);
-            itemStack = ItemStack(cookedItem, count: itemStack.count);
-          }
-        }
-      }
-
       if (doublingChance > 0 && random.nextDouble() < doublingChance) {
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
       }
@@ -1107,6 +1115,10 @@ bool rollAndCollectDrops(
           itemStack.count,
         );
       } else {
+        allItemsAdded = false;
+      }
+      if (action is FishingAction &&
+          !rollFishingCookedExtra(builder, itemStack.item, modifiers, random)) {
         allItemsAdded = false;
       }
     }

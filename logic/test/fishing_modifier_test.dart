@@ -260,7 +260,7 @@ void main() {
   });
 
   group('fishingCookedChance modifier', () {
-    test('raw fish is replaced with cooked fish when modifier triggers', () {
+    test('a cooked fish is added on top of the raw catch', () {
       final rawFishId = actionWithJunkAndSpecial.productId;
       final cookedId = testRegistries.cooking.cookedForRaw(rawFishId);
 
@@ -278,6 +278,23 @@ void main() {
       }
 
       _testCookedChance(actionWithJunkAndSpecial);
+    });
+
+    test('rollFishingCookedExtra adds exactly one cooked fish', () {
+      final action = testRegistries.fishing.actions.firstWhere(
+        (a) => testRegistries.cooking.cookedForRaw(a.productId) != null,
+      );
+      final cookedId = testRegistries.cooking.cookedForRaw(action.productId)!;
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      final ok = rollFishingCookedExtra(
+        builder,
+        testRegistries.items.byId(action.productId),
+        StubModifierProvider({'fishingCookedChance': 100}),
+        Random(1),
+      );
+      expect(ok, isTrue);
+      expect(builder.state.inventory.countById(cookedId), 1);
+      expect(builder.state.inventory.countById(action.productId), 0);
     });
 
     test('raw fish drops normally when fishingCookedChance is 0', () {
@@ -381,15 +398,9 @@ void _testCookedChance(FishingAction action) {
     );
   }
 
-  // Should have cooked fish, not raw.
-  expect(
-    builder.state.inventory.countById(cookedId),
-    greaterThan(0),
-    reason: 'Should get cooked fish with 100% fishingCookedChance',
-  );
-  expect(
-    builder.state.inventory.countById(rawFishId),
-    equals(0),
-    reason: 'Should not get raw fish with 100% fishingCookedChance',
-  );
+  // One cooked fish on top of every raw catch (Fishing.actionRewards).
+  final cooked = builder.state.inventory.countById(cookedId);
+  final raw = builder.state.inventory.countById(rawFishId);
+  expect(cooked, greaterThan(0));
+  expect(raw, greaterThanOrEqualTo(cooked));
 }
