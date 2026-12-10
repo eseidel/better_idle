@@ -232,7 +232,9 @@ class SkillState {
   double masteryPoolPercent(Registries registries, Skill skill) {
     final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill);
     if (maxPoolXp <= 0) return 0;
-    return (masteryPoolXp / maxPoolXp) * 100;
+    // Checkpoints are measured against the base cap and top out at 100%, even
+    // when the masteryPoolCap modifier lets the pool grow past it.
+    return ((masteryPoolXp / maxPoolXp) * 100).clamp(0.0, 100.0);
   }
 
   SkillState copyWith({int? xp, int? masteryPoolXp}) {
@@ -2398,12 +2400,28 @@ class GlobalState {
     return _updateSkillState(skill, oldState.copyWith(xp: newXp));
   }
 
+  /// Returns the most mastery pool XP [skill] can hold: the base cap
+  /// (500,000 per action) raised by the masteryPoolCap modifier
+  /// (Melvor: `Skill.getMasteryPoolCap`).
+  int masteryPoolCap(Skill skill) {
+    final baseCap = maxMasteryPoolXpForSkill(registries, skill);
+    final capModifier = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    ).masteryPoolCap;
+    return (baseCap * (100 + capModifier) / 100).floor();
+  }
+
+  /// Adds [amount] to the mastery pool of [skill], never past
+  /// [masteryPoolCap]. A negative [amount] spends from the pool.
   GlobalState addSkillMasteryXp(Skill skill, int amount) {
     final oldState = skillState(skill);
-    final newState = oldState.copyWith(
-      masteryPoolXp: oldState.masteryPoolXp + amount,
-    );
-    return _updateSkillState(skill, newState);
+    var newXp = oldState.masteryPoolXp + amount;
+    // The cap is only looked up when the base cap is exceeded, which keeps
+    // the modifier lookup off the per-action hot path.
+    if (amount > 0 && newXp > maxMasteryPoolXpForSkill(registries, skill)) {
+      newXp = min(newXp, max(masteryPoolCap(skill), oldState.masteryPoolXp));
+    }
+    return _updateSkillState(skill, oldState.copyWith(masteryPoolXp: newXp));
   }
 
   GlobalState _updateSkillState(Skill skill, SkillState state) {
@@ -2602,9 +2620,7 @@ class GlobalState {
     final held = inventory.countOfItem(token);
     if (held < 1) return 0;
 
-    final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill);
-    final currentPoolXp = skillState(skill).masteryPoolXp;
-    final remaining = maxPoolXp - currentPoolXp;
+    final remaining = masteryPoolCap(skill) - skillState(skill).masteryPoolXp;
     if (remaining <= 0) return 0;
 
     final xpPerToken = masteryTokenXpPerClaim(skill);
@@ -2635,9 +2651,7 @@ class GlobalState {
       throw StateError('No mastery tokens for ${skill.name} in inventory');
     }
 
-    final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill);
-    final currentPoolXp = skillState(skill).masteryPoolXp;
-    final remaining = maxPoolXp - currentPoolXp;
+    final remaining = masteryPoolCap(skill) - skillState(skill).masteryPoolXp;
     final xpPerToken = masteryTokenXpPerClaim(skill);
 
     if (remaining < xpPerToken) {
@@ -2673,9 +2687,7 @@ class GlobalState {
     final tokenId = MasteryTokenDrop(skill: skill).itemId;
     final token = registries.items.byId(tokenId);
 
-    final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill);
-    final currentPoolXp = skillState(skill).masteryPoolXp;
-    final remaining = maxPoolXp - currentPoolXp;
+    final remaining = masteryPoolCap(skill) - skillState(skill).masteryPoolXp;
     final xpPerToken = masteryTokenXpPerClaim(skill);
     final totalXp = (xpPerToken * toClaim).clamp(0, remaining);
 

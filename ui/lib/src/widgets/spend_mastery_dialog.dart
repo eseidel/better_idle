@@ -30,10 +30,7 @@ class _SpendMasteryDialogState extends State<SpendMasteryDialog> {
             .where((a) => state.actionState(a.id).masteryLevel < 99)
             .toList();
         final skillState = state.skillState(widget.skill);
-        final maxPoolXp = maxMasteryPoolXpForSkill(
-          state.registries,
-          widget.skill,
-        );
+        final maxPoolXp = state.masteryPoolCap(widget.skill);
         final heldTokens = state.heldMasteryTokenCount(widget.skill);
         final claimableTokens = state.claimableMasteryTokenCount(widget.skill);
 
