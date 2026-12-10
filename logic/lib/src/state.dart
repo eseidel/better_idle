@@ -90,6 +90,24 @@ int applyPercentBonus(int base, int percent) {
   return (base * (1.0 + percent / 100.0)).round();
 }
 
+/// What selling [count] of [item] pays in its [Item.sellsForCurrency] (Melvor:
+/// `Bank.getItemSalePrice`): the sale price raised by
+/// `currencyGainFromLogSales` for logs and `currencyGainFromRawFishSales` for
+/// raw fish, each for that currency, rounded down and never negative.
+/// (Melvor also adds `itemSaleCurrencyGain`, which no data grants.)
+int itemSalePrice(ModifierAccessors modifiers, Item item, {int count = 1}) {
+  final currency = item.sellsForCurrency;
+  var percent = 0;
+  if (item.type == 'Logs') {
+    percent += modifiers.currencyGainFromLogSales(currency: currency);
+  }
+  if (item.type == 'Raw Fish' || item.id == rawMagicFishId) {
+    percent += modifiers.currencyGainFromRawFishSales(currency: currency);
+  }
+  final price = (item.sellsFor * count * (1 + percent / 100)).floor();
+  return max(price, 0);
+}
+
 /// The type of combat the player is using.
 ///
 /// Determines which skill levels affect combat calculations and which
@@ -1805,6 +1823,15 @@ class GlobalState {
   /// Why the player cannot pick [selection] for [spell], or null if they
   /// can.
   String? altMagicPickProblem(AltMagicAction spell, MelvorId selection) {
+    // AltMagic.getSpellItemSelection keeps only items selling for the
+    // spell's currency.
+    final currency = spell.costCurrency;
+    if (currency != null) {
+      final item = registries.items.byId(selection);
+      if (item.sellsForCurrency != currency) {
+        return '${item.name} does not sell for ${currency.abbreviation}';
+      }
+    }
     switch (spell.cost) {
       // Melvor offers only items of the spell's kind
       // (AltMagic.getSpellItemSelection).
@@ -3877,41 +3904,54 @@ class GlobalState {
     return copyWith(actionStates: newActionStates);
   }
 
-  /// What selling [stack] pays in its item's sale currency: logs get
-  /// `currencyGainFromLogSales` and raw fish `currencyGainFromRawFishSales`,
-  /// rounded down (Melvor: `Bank.getItemSalePrice`).
-  int salePrice(ItemStack stack) {
-    final item = stack.item;
-    final isLogs = item.type == 'Logs';
-    final isRawFish = item.type == 'Raw Fish' || item.id == rawMagicFishId;
-    if (!isLogs && !isRawFish) return stack.sellsFor;
-    final modifiers = _baseModifierProvider();
-    final currency = item.sellsForCurrency;
-    final percent =
-        (isLogs ? modifiers.currencyGainFromLogSales(currency: currency) : 0) +
-        (isRawFish
-            ? modifiers.currencyGainFromRawFishSales(currency: currency)
-            : 0);
-    return max(0, (stack.sellsFor * (1 + percent / 100)).floor());
+  /// What selling [count] of [item] pays now, in its [Item.sellsForCurrency].
+  int salePrice(Item item, {int count = 1}) => itemSalePrice(
+    createGlobalModifierProvider(conditionContext: ConditionContext.empty),
+    item,
+    count: count,
+  );
+
+  /// What selling all of [stacks] pays now, one total per sale currency
+  /// in [Currency] order (Melvor: `Bank.getBankValue`). Nothing sells for
+  /// 0 GP.
+  List<CurrencyStack> saleValue(Iterable<ItemStack> stacks) {
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    final totals = <Currency, int>{};
+    for (final stack in stacks) {
+      final price = itemSalePrice(modifiers, stack.item, count: stack.count);
+      totals.update(
+        stack.item.sellsForCurrency,
+        (total) => total + price,
+        ifAbsent: () => price,
+      );
+    }
+    if (totals.isEmpty) return const [CurrencyStack(Currency.gp, 0)];
+    return [
+      for (final currency in Currency.values)
+        if (totals[currency] case final amount?)
+          CurrencyStack(currency, amount),
+    ];
   }
 
-  /// Sells [stack] for its item's sale currency (GP, or Abyssal Pieces for
-  /// most Into the Abyss items). Locked items are never sold (Melvor hides
-  /// the sell controls for locked items and skips them in bulk sales).
+  /// Sells [stack]. Locked items are never sold (Melvor hides the sell
+  /// controls for locked items and skips them in bulk sales).
   GlobalState sellItem(ItemStack stack) {
     if (bankTabs.isLocked(stack.item.id)) return this;
     final newInventory = inventory.removing(stack);
     final currency = stack.item.sellsForCurrency;
-    final gp = salePrice(stack);
+    final price = salePrice(stack.item, count: stack.count);
 
     final tally = StatisticsTally()
       ..addGeneral(GeneralStat.itemsSold, stack.count)
       ..addItem(stack.item.id, ItemStat.timesSold, stack.count);
+    // Melvor's sale statistics count GP only (Bank.processItemSale).
     if (currency == Currency.gp) {
       tally
-        ..addGeneral(GeneralStat.gpFromSales, gp)
-        ..addGeneral(GeneralStat.gpEarned, gp)
-        ..addItem(stack.item.id, ItemStat.gpFromSale, gp);
+        ..addGeneral(GeneralStat.gpFromSales, price)
+        ..addGeneral(GeneralStat.gpEarned, price)
+        ..addItem(stack.item.id, ItemStat.gpFromSale, price);
     }
     // Selling the last copy of a charged item scraps its charges
     // (bank2.js removeItemQuantity with removeItemCharges).
@@ -3919,7 +3959,7 @@ class GlobalState {
         itemCharges.containsKey(stack.item.id) &&
         newInventory.countOfItem(stack.item) == 0 &&
         !equipment.gearSlots.values.contains(stack.item);
-    return addCurrency(currency, gp).copyWith(
+    return addCurrency(currency, price).copyWith(
       inventory: newInventory,
       statistics: statistics.adding(tally),
       itemCharges: scrapsCharges

@@ -63,8 +63,7 @@ ThievingLootResult applyThievingLoot(
   }
 
   ItemStack? item = stack;
-  // Drops sell for GP until items carry their own sale currency.
-  const currency = Currency.gp;
+  final currency = stack.item.sellsForCurrency;
   final autoSell = modifiers.thievingAutoSellPrice(currency: currency);
   if (autoSell > 0) {
     final gold = thievingCurrencyReward(
@@ -73,9 +72,10 @@ ThievingLootResult applyThievingLoot(
       stack.item.sellsFor * autoSell,
       currency: currency,
     );
-    builder
-      ..addCurrency(Currency.gp, gold)
-      ..stats.addSkill(action.skill, SkillStat.gpEarned, gold);
+    builder.addCurrency(currency, gold);
+    if (currency == Currency.gp) {
+      builder.stats.addSkill(action.skill, SkillStat.gpEarned, gold);
+    }
     item = null;
   } else {
     final extra = modifiers.flatAdditionalThievingCommonDropQuantity;

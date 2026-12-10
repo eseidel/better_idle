@@ -215,8 +215,8 @@ class _BankPageState extends State<BankPage> {
 
   @override
   Widget build(BuildContext context) {
-    final sellValue = saleValue(context.state.inventory.items);
     final state = context.state;
+    final sellValue = state.saleValue(state.inventory.items);
     final inventoryUsed = state.inventoryUsed;
     final inventoryCapacity = state.inventoryCapacity;
     final isWide = _isWide;
@@ -657,7 +657,9 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
     final itemData = widget.stack.item;
     final isLocked = context.state.bankTabs.isLocked(itemData.id);
     final sellCountInt = _sellCount.round();
-    final totalSaleValue = itemData.sellsFor * sellCountInt;
+    final state = context.state;
+    final currency = itemData.sellsForCurrency;
+    final totalValue = state.salePrice(itemData, count: sellCountInt);
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -711,8 +713,8 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
             Text('Sale Value:', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             CurrencyDisplay(
-              currency: itemData.sellsForCurrency,
-              amount: itemData.sellsFor,
+              currency: currency,
+              amount: state.salePrice(itemData),
             ),
             ItemHistory(itemId: itemData.id),
             // Show Claim button for mastery tokens
@@ -899,10 +901,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
                     context,
                   ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
-                CurrencyDisplay(
-                  currency: itemData.sellsForCurrency,
-                  amount: totalSaleValue,
-                ),
+                CurrencyDisplay(currency: currency, amount: totalValue),
               ],
             ),
           ],
@@ -1587,7 +1586,8 @@ class _SellConfirmationDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final grandTotal = saleValue(stacks);
+    final state = context.state;
+    final grandTotal = state.saleValue(stacks);
 
     return AlertDialog(
       title: const Text('Confirm Sale'),
@@ -1610,8 +1610,11 @@ class _SellConfirmationDialog extends StatelessWidget {
                 itemCount: stacks.length,
                 itemBuilder: (context, index) {
                   final stack = stacks[index];
-                  final unitPrice = stack.item.sellsFor;
-                  final lineTotal = stack.sellsFor;
+                  final unitPrice = state.salePrice(stack.item);
+                  final lineTotal = state.salePrice(
+                    stack.item,
+                    count: stack.count,
+                  );
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(

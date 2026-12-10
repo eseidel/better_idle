@@ -32,9 +32,13 @@ void main() {
   // Bank.getBankValue: one total per currency.
   test('saleValue totals each sale currency', () {
     final shrimp = abyss.items.byName('Shrimp');
-    expect(saleValue([]), const [CurrencyStack(Currency.gp, 0)]);
+    final state = GlobalState.test(abyss);
+    expect(state.saleValue([]), const [CurrencyStack(Currency.gp, 0)]);
     expect(
-      saleValue([ItemStack(biter, count: 2), ItemStack(shrimp, count: 3)]),
+      state.saleValue([
+        ItemStack(biter, count: 2),
+        ItemStack(shrimp, count: 3),
+      ]),
       [
         CurrencyStack(Currency.gp, shrimp.sellsFor * 3),
         CurrencyStack(Currency.abyssalPieces, biter.sellsFor * 2),

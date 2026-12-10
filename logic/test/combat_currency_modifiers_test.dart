@@ -237,16 +237,25 @@ void main() {
 
     test('raises the price of raw fish', () {
       final shrimp = ItemStack(testItems.byName('Raw Shrimp'), count: 3);
-      expect(seller().salePrice(shrimp), (shrimp.sellsFor * 1.5).floor());
+      expect(
+        seller().salePrice(shrimp.item, count: shrimp.count),
+        (shrimp.sellsFor * 1.5).floor(),
+      );
       final magic = ItemStack(testItems.byId(rawMagicFishId), count: 1);
-      expect(seller().salePrice(magic), (magic.sellsFor * 1.5).floor());
+      expect(
+        seller().salePrice(magic.item, count: magic.count),
+        (magic.sellsFor * 1.5).floor(),
+      );
     });
 
     test('leaves cooked fish and logs alone', () {
       final shrimp = ItemStack(testItems.byName('Shrimp'), count: 3);
-      expect(seller().salePrice(shrimp), shrimp.sellsFor);
+      expect(
+        seller().salePrice(shrimp.item, count: shrimp.count),
+        shrimp.sellsFor,
+      );
       final logs = ItemStack(testItems.byName('Normal Logs'), count: 3);
-      expect(seller().salePrice(logs), logs.sellsFor);
+      expect(seller().salePrice(logs.item, count: logs.count), logs.sellsFor);
     });
   });
 

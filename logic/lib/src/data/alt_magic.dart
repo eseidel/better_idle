@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
@@ -105,6 +106,7 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime, RuneSpell {
     required this.cost,
     this.productId,
     this.costQuantity = 1,
+    this.costCurrency,
     this.fixedItemCosts = const {},
     this.combinationRunes,
   }) : super(
@@ -161,6 +163,10 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime, RuneSpell {
       productionRatio: (json['productionRatio'] as num?)?.toDouble() ?? 1.0,
       cost: AltMagicCost.fromJson(specialCost['type'] as String),
       costQuantity: specialCost['quantity'] as int? ?? 1,
+      costCurrency: switch (specialCost['currency']) {
+        final String id => Currency.fromIdString(id),
+        _ => null,
+      },
       fixedItemCosts: runeCostFromJson(
         json['fixedItemCosts'] as List<dynamic>? ?? const [],
         namespace: namespace,
@@ -192,6 +198,10 @@ class AltMagicAction extends SkillAction with ArtisanMasteryTime, RuneSpell {
 
   /// How many of the picked item, or sets of bar ingredients, [cost] takes.
   final int costQuantity;
+
+  /// The sale currency a picked item must have, or null for any (Item
+  /// Alchemy takes only items that sell for GP: `specialCost.currency`).
+  final Currency? costCurrency;
 
   /// Items every cast consumes (Holy Invocation's urn).
   final Map<MelvorId, int> fixedItemCosts;

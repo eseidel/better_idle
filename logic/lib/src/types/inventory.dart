@@ -1,4 +1,3 @@
-import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
@@ -14,22 +13,6 @@ class ItemStack {
 
   /// What this stack sells for, in [Item.sellsForCurrency].
   int get sellsFor => item.sellsFor * count;
-}
-
-/// What [stacks] sell for, one total per sale currency in [Currency] order,
-/// before sale modifiers (Melvor: `Bank.getBankValue`). Nothing sells for
-/// 0 GP.
-List<CurrencyStack> saleValue(Iterable<ItemStack> stacks) {
-  final totals = <Currency, int>{};
-  for (final stack in stacks) {
-    final currency = stack.item.sellsForCurrency;
-    totals[currency] = (totals[currency] ?? 0) + stack.sellsFor;
-  }
-  if (totals.isEmpty) return const [CurrencyStack(Currency.gp, 0)];
-  return [
-    for (final currency in Currency.values)
-      if (totals[currency] case final amount?) CurrencyStack(currency, amount),
-  ];
 }
 
 class Inventory {

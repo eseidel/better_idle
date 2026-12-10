@@ -173,20 +173,24 @@ ItemStack? _miningBar(
 /// sold on the spot for 150% of its sale price, before the skill's currency
 /// modifiers, instead of being added (Melvor: `Fletching.actionRewards`).
 ///
-/// Returns the gold to pay, or null if the product is kept.
-int? fletchingSaleGold(
+/// Returns what to pay, in the product's sale currency, or null if the
+/// product is kept.
+CurrencyStack? fletchingSale(
   ModifierAccessors modifiers,
   FletchingAction action,
   ItemStack product,
   Random random,
 ) {
-  const currency = Currency.gp;
+  final currency = product.item.sellsForCurrency;
   final chance = modifiers.fletchingItemToCurrencyChance(currency: currency);
   if (!_rollPercent(random, chance)) {
     return null;
   }
   final base = product.item.sellsFor * product.count * 1.5;
-  return skillCurrencyReward(modifiers, action, base, currency: currency);
+  return CurrencyStack(
+    currency,
+    skillCurrencyReward(modifiers, action, base, currency: currency),
+  );
 }
 
 /// [amount] of [currency] earned by [action] after the skill's currency

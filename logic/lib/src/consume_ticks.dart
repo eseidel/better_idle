@@ -1122,9 +1122,9 @@ bool rollAndCollectDrops(
         );
         totalPrimary += itemStack.count;
         if (action is FletchingAction) {
-          final gold = fletchingSaleGold(modifiers, action, itemStack, random);
-          if (gold != null) {
-            builder.addCurrency(Currency.gp, gold);
+          final sale = fletchingSale(modifiers, action, itemStack, random);
+          if (sale != null) {
+            builder.addCurrency(sale.currency, sale.amount);
             continue;
           }
         }
