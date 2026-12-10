@@ -185,7 +185,7 @@ void main() {
 
     test("a producer's level does not starve its consumer (#874)", () {
       // Fishing runs first each round and reached each Fishing level with
-      // its share; ending the round there left cooking unrun, so the
+      // its share; ending the round there never got to cooking, so the
       // controller fished twice the plan's Raw Sardine and ran 18% long.
       const goal = ReachSkillLevelGoal(Skill.cooking, 30);
       final run = runStrategy(fresh, goal, random: Random(42));
