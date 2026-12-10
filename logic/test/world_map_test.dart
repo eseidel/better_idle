@@ -238,6 +238,10 @@ void main() {
       });
       expect(CartographyState.fromJson(json), state);
       expect(const CartographyState().toJson(), isEmpty);
+      // And with the rest of the save.
+      final game = GlobalState.test(aod, cartography: state);
+      expect(GlobalState.fromJson(aod, game.toJson()).cartography, state);
+      expect(GlobalState.test(aod).toJson(), isNot(contains('cartography')));
     });
 
     test('a point of interest requirement needs the discovery', () {
