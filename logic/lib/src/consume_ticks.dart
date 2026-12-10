@@ -137,7 +137,13 @@ MiningState applyMiningTicks(MiningState miningState, Tick ticksElapsed) {
 // ============================================================================
 
 /// Result of applying HP regen ticks to player health.
-typedef PlayerHpRegenResult = ({HealthState state, Tick ticksConsumed});
+typedef PlayerHpRegenResult = ({
+  HealthState state,
+  Tick ticksConsumed,
+
+  /// How many times HP was regenerated.
+  int heals,
+});
 
 /// Pre-computed HP regen parameters from modifiers.
 ///
@@ -231,7 +237,7 @@ PlayerHpRegenResult _applyPlayerHpRegenTicks(
   HpRegenParams params = HpRegenParams.none,
 }) {
   if (health.isFullHealth) {
-    return (state: health, ticksConsumed: 0);
+    return (state: health, ticksConsumed: 0, heals: 0);
   }
 
   var lostHp = health.lostHp;
@@ -270,10 +276,12 @@ PlayerHpRegenResult _applyPlayerHpRegenTicks(
   final healPerTick = max(1, baseHeal + flatBonus);
 
   // Apply heals while we have HP to regen and enough ticks.
+  var heals = 0;
   while (lostHp > 0 && ticksRemaining >= ticksUntilNextHeal) {
     ticksRemaining -= ticksUntilNextHeal;
     lostHp = max(0, lostHp - healPerTick);
     ticksUntilNextHeal = effectiveInterval;
+    heals++;
   }
 
   // Apply partial progress toward next heal if we still have HP to regen.
@@ -290,6 +298,7 @@ PlayerHpRegenResult _applyPlayerHpRegenTicks(
       hpRegenTicksRemaining: ticksUntilNextHeal,
     ),
     ticksConsumed: ticksAvailable - ticksRemaining,
+    heals: heals,
   );
 }
 
@@ -471,6 +480,12 @@ void _applyBackgroundTicks(
       params: regenParams,
     );
     builder.setHealth(result.state);
+    // Prayers like Rapid Heal are paid for on every regeneration
+    // (Player.regen). Their regen bonus applies to the whole batch even if
+    // the points run out partway through it.
+    for (var i = 0; i < result.heals && builder.state.prayer.hasActive; i++) {
+      builder.drainPrayer(PrayerTrigger.regen, random);
+    }
   }
 
   // Apply mining node background actions
@@ -1691,6 +1706,32 @@ ForegroundResult _restartOrStop(
   return (ForegroundResult.continued, ticksToApply);
 }
 
+/// The chance (0 to 1) that an enemy attack of [attackType] hits the player.
+///
+/// Follows Melvor's `Character.computeHitchance` and `rollToHit`: full
+/// protection always blocks; otherwise `cantEvade` always hits; otherwise a
+/// protection modifier (`meleeProtection` and the like, from the protection
+/// prayers) replaces the accuracy-against-evasion chance from
+/// [evasionHitChance] with a flat `100 - protection` percent.
+@visibleForTesting
+double monsterHitChanceAgainstPlayer(
+  ModifierAccessors modifiers,
+  AttackType attackType, {
+  required double Function() evasionHitChance,
+}) {
+  final protection = switch (attackType) {
+    AttackType.melee => modifiers.meleeProtection,
+    AttackType.ranged => modifiers.rangedProtection,
+    AttackType.magic => modifiers.magicProtection,
+    // Melvor picks a concrete type per attack; random isn't modelled.
+    AttackType.random => 0,
+  };
+  if (protection >= 100) return 0;
+  if (modifiers.cantEvade > 0) return 1;
+  if (protection > 0) return (100 - protection) / 100;
+  return evasionHitChance();
+}
+
 /// Calculates the adjusted currency amount from a monster kill, applying
 /// percentage modifiers: currencyGainFromCombat, currencyGainFromMonsterDrops,
 /// and currencyGainFromSlayerTaskMonsterDrops (when on-task).
@@ -1900,11 +1941,19 @@ int _adjustedCombatCurrency(
           for (final entry in xpGrant.xpGrants.entries) {
             builder.addSkillXp(entry.key, entry.value);
           }
+          final prayerXp = builder.state.prayer.xpForDamage(
+            damage,
+            builder.registries.prayers,
+          );
+          if (prayerXp > 0) builder.addSkillXp(Skill.prayer, prayerXp);
         } else {
           // Miss: no damage dealt, no XP granted
           builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
         }
       }
+      // Prayers are paid for after the attack, so they help it
+      // (Player.attack).
+      builder.drainPrayer(PrayerTrigger.playerAttack, random);
 
       // Heal on attack based on resistance.
       final healOnAttackCtx = builder.state.createCombatModifierProvider(
@@ -1985,7 +2034,14 @@ int _adjustedCombatCurrency(
       final item = builder.registries.items.byId(bones.itemId);
       var stack = ItemStack(item, count: bones.quantity);
       stack = applyLootDoubling(stack);
-      if (hasAutoLooting) {
+      final autoBurying = combatModifiers.autoBurying;
+      if (autoBurying > 0 && item.isBone) {
+        // Auto-buried bones never reach the loot
+        // (CombatManager.dropEnemyBones).
+        builder.addPrayerPoints(
+          builder.state.autoBuryPoints(stack, autoBurying: autoBurying),
+        );
+      } else if (hasAutoLooting) {
         if (!builder.tryAddToInventory(stack)) {
           builder.addToLoot(stack, isBones: true);
         }
@@ -2201,10 +2257,12 @@ int _adjustedCombatCurrency(
     );
 
     // Calculate hit chance and roll to see if monster hits.
-    // cantEvade: player cannot evade, so hit chance is always 100%.
-    final hitChance = defenceModifiers.cantEvade > 0
-        ? 1.0
-        : CombatCalculator.monsterHitChance(mStats, pStats, action.attackType);
+    final hitChance = monsterHitChanceAgainstPlayer(
+      defenceModifiers,
+      action.attackType,
+      evasionHitChance: () =>
+          CombatCalculator.monsterHitChance(mStats, pStats, action.attackType),
+    );
 
     if (CombatCalculator.rollHit(random, hitChance)) {
       final damage = mStats.rollDamage(random);
@@ -2246,6 +2304,10 @@ int _adjustedCombatCurrency(
       }
     }
     // Miss: no damage taken
+
+    // Prayers are paid for after each enemy attack, hit or miss
+    // (Player.postAttack).
+    builder.drainPrayer(PrayerTrigger.enemyAttack, random);
 
     resetMonsterTicks = ticksFromDuration(
       Duration(milliseconds: (mStats.attackSpeed * 1000).round()),
