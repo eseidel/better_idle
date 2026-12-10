@@ -1,4 +1,5 @@
 import 'package:logic/src/data/actions.dart' show Skill;
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
@@ -18,6 +19,10 @@ import 'package:meta/meta.dart';
 /// - drops content this game cannot represent yet, see
 ///   [withoutUnsupportedContent].
 ///
+/// The first package also gets Normal damage, which Melvor registers in
+/// code under the base namespace (`Game.normalDamage`), so that Into the
+/// Abyss can modify it like any other damage type.
+///
 /// Modifications edit the parsed JSON of earlier packages in place, so the
 /// caller must hand over freshly decoded maps it does not share.
 List<Map<String, dynamic>> resolveDataPackages(
@@ -26,9 +31,9 @@ List<Map<String, dynamic>> resolveDataPackages(
   final namespaces = {for (final p in packages) p['namespace'] as String};
   final resolved = <Map<String, dynamic>>[];
 
-  for (final package in packages) {
+  for (final (index, package) in packages.indexed) {
     final namespace = package['namespace'] as String;
-    resolved.add(package);
+    resolved.add(index == 0 ? _withNormalDamage(package) : package);
 
     final dependents = package['dependentData'] as List<dynamic>? ?? const [];
     for (final dependent in dependents.cast<Map<String, dynamic>>()) {
@@ -47,6 +52,21 @@ List<Map<String, dynamic>> resolveDataPackages(
     }
   }
   return resolved.map(withoutUnsupportedContent).toList();
+}
+
+/// [package] with Normal damage ahead of any damage types it defines.
+Map<String, dynamic> _withNormalDamage(Map<String, dynamic> package) {
+  final data = package['data'] as Map<String, dynamic>? ?? const {};
+  return {
+    ...package,
+    'data': {
+      ...data,
+      'damageTypes': [
+        {...DamageTypeDefinition.normalJson, 'immuneTo': <dynamic>[]},
+        ...?data['damageTypes'] as List<dynamic>?,
+      ],
+    },
+  };
 }
 
 /// The realm every implemented system lives in. Into the Abyss adds the
@@ -131,7 +151,7 @@ Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
 /// the kinds of object this codebase models.
 ///
 /// Kinds not applied yet, because nothing here models them: `modifiers`
-/// (aliases and scoped descriptions), `gamemodes`, `pages`, `damageTypes`,
+/// (aliases and scoped descriptions), `gamemodes`, `pages`,
 /// `skillLevelCapIncreases`, and gamemode-only patches to `dungeons` and
 /// `slayerAreas`.
 ///
@@ -193,10 +213,15 @@ void applyDataModifications(
     category['shopUpgradeIDs'] = [...added.reversed, ...upgrades];
   }
 
-  // Item, Pet and EquipmentSlot.applyDataModification edit fields in place:
-  // modifier maps merge, `consumesOn` and `requirements` lists grow or
-  // shrink.
-  for (final listKey in const ['items', 'pets', 'equipmentSlots']) {
+  // Item, Pet, EquipmentSlot and DamageType.applyDataModification edit
+  // fields in place: modifier maps merge, `consumesOn`, `requirements` and
+  // `immuneTo` lists grow or shrink.
+  for (final listKey in const [
+    'items',
+    'pets',
+    'equipmentSlots',
+    'damageTypes',
+  ]) {
     final patches = modifications[listKey] as List<dynamic>? ?? const [];
     for (final patch in patches.cast<Map<String, dynamic>>()) {
       final target = _findDataObject(

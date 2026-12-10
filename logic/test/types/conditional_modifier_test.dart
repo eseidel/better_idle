@@ -207,13 +207,13 @@ void main() {
 
       // Matching damage type
       const contextMatch = ConditionContext(
-        playerDamageType: MelvorId('melvorD:Normal'),
+        playerDamageType: DamageType.normal,
       );
       expect(contextMatch.evaluate(condition), isTrue);
 
       // Non-matching damage type
       const contextNoMatch = ConditionContext(
-        playerDamageType: MelvorId('melvorD:Fire'),
+        playerDamageType: DamageType.abyssal,
       );
       expect(contextNoMatch.evaluate(condition), isFalse);
 
@@ -388,7 +388,7 @@ void main() {
       const contextBoth = ConditionContext(
         playerAttackType: CombatType.melee,
         enemyAttackType: CombatType.ranged,
-        playerDamageType: MelvorId('melvorD:Normal'),
+        playerDamageType: DamageType.normal,
       );
       expect(contextBoth.evaluate(everyCondition), isTrue);
 
@@ -396,7 +396,7 @@ void main() {
       const contextOnlyMelee = ConditionContext(
         playerAttackType: CombatType.melee,
         enemyAttackType: CombatType.ranged,
-        playerDamageType: MelvorId('melvorD:Fire'),
+        playerDamageType: DamageType.abyssal,
       );
       expect(contextOnlyMelee.evaluate(everyCondition), isFalse);
 
@@ -562,7 +562,7 @@ void main() {
           .createActionModifierProvider(
             action,
             conditionContext: const ConditionContext(
-              playerDamageType: MelvorId('melvorD:Normal'),
+              playerDamageType: DamageType.normal,
             ),
             consumesOnType: null,
           );

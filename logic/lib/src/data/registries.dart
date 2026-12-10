@@ -5,6 +5,7 @@ import 'package:logic/src/data/attack_styles.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
@@ -89,8 +90,10 @@ class Registries {
     required Map<MelvorId, int> bankSortIndex,
     this.expansions = const {},
     RealmRegistry? realms,
+    DamageTypeRegistry? damageTypes,
   }) : _bankSortIndex = bankSortIndex,
        realms = realms ?? RealmRegistry.base,
+       damageTypes = damageTypes ?? DamageTypeRegistry.base,
        _testActions = null;
 
   factory Registries.test({
@@ -122,6 +125,7 @@ class Registries {
     Map<MelvorId, int>? bankSortIndex,
     Set<Expansion> expansions = const {},
     RealmRegistry? realms,
+    DamageTypeRegistry? damageTypes,
   }) {
     // For tests, we store actions in a separate list that overrides
     // the allActions getter. This allows tests to use generic SkillAction
@@ -180,6 +184,7 @@ class Registries {
       achievements: achievements,
       readables: readables,
       realms: realms,
+      damageTypes: damageTypes,
       golbinRaid: golbinRaid,
     );
   }
@@ -214,11 +219,13 @@ class Registries {
     AchievementRegistry? achievements,
     ReadableRegistry? readables,
     RealmRegistry? realms,
+    DamageTypeRegistry? damageTypes,
     GolbinRaidRegistry? golbinRaid,
     ArchaeologyRegistry? archaeology,
     CartographyRegistry? cartography,
   }) : pets = const PetRegistry.empty(),
        realms = realms ?? RealmRegistry.base,
+       damageTypes = damageTypes ?? DamageTypeRegistry.base,
        golbinRaid = golbinRaid ?? const GolbinRaidRegistry.empty(),
        archaeology = archaeology ?? ArchaeologyRegistry.empty(),
        cartography = cartography ?? const CartographyRegistry.empty(),
@@ -342,6 +349,9 @@ class Registries {
 
   /// The realms the data defines and the skills with abyssal levels.
   final RealmRegistry realms;
+
+  /// The damage types the data defines: what each resists and is immune to.
+  final DamageTypeRegistry damageTypes;
 
   /// The highest abyssal level any skill can reach: 1, or 60 with Into the
   /// Abyss (`Skill.maxAbyssalLevelCap` in skill.js).

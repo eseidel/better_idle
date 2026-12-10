@@ -9,7 +9,8 @@ import 'package:logic/src/types/modifier_names.dart';
 /// attack the monster on their own timer, apart from the player's attacks
 /// (Player.summonAttack).
 extension FamiliarAttack on GlobalState {
-  /// The familiars' summed max hit from gear alone, before modifiers.
+  /// The familiars' summed max hit from gear alone, before modifiers, for
+  /// the damage type the player deals (EquipmentStats.getSummoningMaxHit).
   ///
   /// Non-zero exactly when a familiar attacks (Player.computeSummonMaxHit
   /// sets canSummonAttack from it). Cheap: no modifier lookups, so the tick
@@ -22,7 +23,7 @@ extension FamiliarAttack on GlobalState {
       if (!(registries.equipmentSlots[slot]?.providesEquipStats ?? true)) {
         continue;
       }
-      total += tablet.equipmentStats.summoningMaxHit;
+      total += tablet.equipmentStats.summoningMaxHitFor(playerDamageType);
     }
     return total;
   }

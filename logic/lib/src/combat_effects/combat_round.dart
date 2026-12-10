@@ -53,16 +53,24 @@ class CombatRound extends EffectRound {
         enemyRolledAttackType: rolledAttackType,
       ),
     );
+    final damageTypes = builder.registries.damageTypes;
+    final playerDamageType = state.playerDamageType;
     final monster = MonsterCombatant(
       action,
       MonsterModifiers(
         passives,
-        EffectContributions.of(effects.monster, registry),
-        state.enemyModifiers(player.conditionContext),
+        effects: EffectContributions.of(effects.monster, registry),
+        fromPlayer: state.enemyModifiers(player.conditionContext),
+        damageType: action.damageType,
       ),
       areaPassives: areaPassives,
       opponentType: state.attackStyle.combatType,
       rolledAttackType: rolledAttackType,
+      against: damageTypes[playerDamageType],
+      immuneToOpponentDamage: damageTypes.isImmune(
+        defender: action.damageType,
+        attacker: playerDamageType,
+      ),
     );
     final battle = EffectBattle(
       registry: registry,

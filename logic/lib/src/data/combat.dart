@@ -6,6 +6,7 @@ import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_effects/special_attack.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ItemCost, ShopRequirement;
 import 'package:logic/src/state.dart' show CombatType;
@@ -178,6 +179,7 @@ class CombatAction extends Action {
     this.ignoreCompletion = false,
     this.killPet,
     this.equipmentStats = EquipmentStats.empty,
+    this.damageType = DamageType.normal,
     this.attackSpellMaxHit,
     this.passives = const [],
     AttackSelection? attacks,
@@ -282,6 +284,11 @@ class CombatAction extends Action {
       killPet: MonsterKillPet.maybeFromJson(json['pet'], namespace: namespace),
       equipmentStats: EquipmentStats.fromJson(
         json['equipmentStats'] as List<dynamic>?,
+        namespace: namespace,
+      ),
+      damageType: DamageType.fromJsonField(
+        json['damageType'],
+        namespace: namespace,
       ),
       attackSpellMaxHit: attackSpellMaxHit,
       passives: [
@@ -384,6 +391,10 @@ class CombatAction extends Action {
   /// The monster's equipment stats (attack/defence/strength bonuses and
   /// damage reduction), which feed its combat stat formulas.
   final EquipmentStats equipmentStats;
+
+  /// The damage the monster deals (`Monster.damageType`): Normal in the base
+  /// game, Abyssal or Eternal for most of Into the Abyss's monsters.
+  final DamageType damageType;
 
   /// Base max hit of the monster's selected attack spell, used when it
   /// attacks with magic. Null if it has no known spell.

@@ -5,6 +5,7 @@ import 'package:logic/src/combat_effects/effect_engine.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -43,8 +44,17 @@ class PlayerCombatant implements CombatantView {
   @override
   bool get isBoss => false;
 
+  /// A player whose damage type is immune to the monster's (an Abyssal
+  /// weapon against a Normal monster) takes nothing from it.
   @override
-  bool get isImmuneToOpponent => false;
+  late final bool isImmuneToOpponent =
+      switch (conditionContext.enemyDamageType) {
+        final enemy? => state.registries.damageTypes.isImmune(
+          defender: state.playerDamageType,
+          attacker: enemy,
+        ),
+        null => false,
+      };
 
   @override
   num modifier(String name, {Set<MelvorId> effectGroups = const {}}) =>
@@ -89,12 +99,21 @@ class MonsterCombatant implements CombatantView {
     required this.opponentType,
     this.areaPassives = const [],
     AttackType? rolledAttackType,
+    this.against,
+    this.immuneToOpponentDamage = false,
   }) : attackType = action.attackTypeFor(rolledAttackType);
 
   final CombatAction action;
 
   /// The attack type the monster fights with this spawn.
   final AttackType attackType;
+
+  /// The damage the player deals, which the monster's resistance is to.
+  /// Null for Normal.
+  final DamageTypeDefinition? against;
+
+  /// Whether the monster's damage type is immune to the player's.
+  final bool immuneToOpponentDamage;
 
   /// Modifiers from the monster's passives, [areaPassives] included, and
   /// its active effects.
@@ -112,6 +131,7 @@ class MonsterCombatant implements CombatantView {
     areaPassives: areaPassives,
     fromPlayer: modifiers.fromPlayer,
     rolled: attackType,
+    against: against,
   );
 
   @override
@@ -120,11 +140,13 @@ class MonsterCombatant implements CombatantView {
   @override
   bool get isBoss => action.isBoss;
 
-  /// Character.isImmuneTo: immune to the player's style
-  /// (`meleeImmunity`, ...), or to every style but its own
-  /// (`otherStyleImmunity`). Blocks the player's attacks and effects.
+  /// Character.isImmuneTo: immune to the player's damage type
+  /// ([immuneToOpponentDamage]), to the player's style (`meleeImmunity`,
+  /// ...), or to every style but its own (`otherStyleImmunity`). Blocks the
+  /// player's attacks and effects.
   @override
   late final bool isImmuneToOpponent =
+      immuneToOpponentDamage ||
       modifiers('${opponentType.name}Immunity') > 0 ||
       (modifiers('otherStyleImmunity') > 0 &&
           opponentType != attackType.combatType);

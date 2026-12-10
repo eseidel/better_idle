@@ -5,6 +5,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/realm.dart';
@@ -31,6 +32,7 @@ class ConditionContext {
     this.playerAttackType,
     this.enemyAttackType,
     this.playerDamageType,
+    this.enemyDamageType,
     this.playerHpPercent,
     this.enemyHpPercent,
     this.enemyMagicLevel,
@@ -51,8 +53,12 @@ class ConditionContext {
   /// The enemy's current attack type.
   final CombatType? enemyAttackType;
 
-  /// The player's current damage type (e.g., "melvorD:Normal").
-  final MelvorId? playerDamageType;
+  /// The damage the player deals: their weapon's, or null out of a fight.
+  final DamageType? playerDamageType;
+
+  /// The damage the monster being fought deals, or null out of a fight.
+  /// The player's resistance is to this damage type.
+  final DamageType? enemyDamageType;
 
   /// The player's current HP as a percentage (0-100).
   final int? playerHpPercent;
@@ -88,6 +94,7 @@ class ConditionContext {
     playerAttackType: playerAttackType,
     enemyAttackType: enemyAttackType,
     playerDamageType: playerDamageType,
+    enemyDamageType: enemyDamageType,
     playerHpPercent: playerHpPercent,
     enemyHpPercent: enemyHpPercent,
     enemyMagicLevel: enemyMagicLevel,
@@ -103,10 +110,12 @@ class ConditionContext {
   /// Conditions on a monster's effect applicators name characters relative
   /// to the monster (`Player` is the monster itself), so they are evaluated
   /// against this. State only the player has (item charges, potions, the
-  /// bank, slayer tasks, damage type) is left out.
+  /// bank, slayer tasks) is left out.
   ConditionContext get mirrored => ConditionContext(
     playerAttackType: enemyAttackType,
     enemyAttackType: playerAttackType,
+    playerDamageType: enemyDamageType,
+    enemyDamageType: playerDamageType,
     playerHpPercent: enemyHpPercent,
     enemyHpPercent: playerHpPercent,
     activeEffectGroups: {
@@ -139,11 +148,10 @@ class ConditionContext {
   }
 
   bool _evaluateDamageType(DamageTypeCondition c) {
-    if (c.character == ConditionCharacter.player) {
-      return playerDamageType == c.damageType;
-    }
-    // Enemy damage type not yet tracked
-    return false;
+    final damageType = c.character == ConditionCharacter.player
+        ? playerDamageType
+        : enemyDamageType;
+    return damageType != null && damageType.id == c.damageType;
   }
 
   bool _evaluateCombatType(CombatTypeCondition c) {
@@ -219,6 +227,7 @@ class ModifierProvider with ModifierAccessors {
     this.combatTypeSkills,
     this.currentActionId,
     this.realm = Realm.melvor,
+    this.damageType = DamageType.normal,
     this.conditionContext = ConditionContext.empty,
     this.slayerAreaEffect,
     this.activePrayers = const [],
@@ -287,6 +296,10 @@ class ModifierProvider with ModifierAccessors {
   /// scoped modifiers apply only in their realm.
   final Realm realm;
 
+  /// The damage the player deals: modifiers scoped to a damage type apply
+  /// only for this one, unless asked for another ([damageTypeModifier]).
+  final DamageType damageType;
+
   /// Context for evaluating conditional modifiers (combat state, HP, etc.).
   /// Defaults to empty context where all conditions evaluate to false.
   final ConditionContext conditionContext;
@@ -316,6 +329,17 @@ class ModifierProvider with ModifierAccessors {
       // effect in it (Ice Prison's damage taken while stunned).
       effectGroups: combatEffects.groups,
       realm: realm,
+      damageType: damageType,
+    ),
+  );
+
+  @override
+  num damageTypeModifier(String name, DamageType damageType) => _total(
+    name,
+    ModifierQuery(
+      effectGroups: combatEffects.groups,
+      realm: realm,
+      damageType: damageType,
     ),
   );
 
@@ -344,8 +368,14 @@ class ModifierProvider with ModifierAccessors {
   /// Modifier [name] as it applies to an effect in [effectGroups]: global
   /// entries plus those scoped to one of the groups (`effectImmunity`,
   /// `effectIgnoreChance`).
-  num effectGroupModifier(String name, Set<MelvorId> effectGroups) =>
-      _total(name, ModifierQuery(effectGroups: effectGroups, realm: realm));
+  num effectGroupModifier(String name, Set<MelvorId> effectGroups) => _total(
+    name,
+    ModifierQuery(
+      effectGroups: effectGroups,
+      realm: realm,
+      damageType: damageType,
+    ),
+  );
 
   num _total(String name, ModifierQuery scope) {
     final skillId = scope.skillId;
@@ -424,7 +454,11 @@ class ModifierProvider with ModifierAccessors {
         final item = tablet.item;
         total += sumOf(item.modifiers);
         if (tablet.providesStats && statModifier != null) {
-          total += item.equipmentStats.getAsModifier(statModifier) ?? 0;
+          for (final entry in item.equipmentStats.modifierEntries(
+            statModifier,
+          )) {
+            if (scope.matches(entry.scope)) total += entry.value;
+          }
         }
         total += sumOfConditional(item.conditionalModifiers);
       }
