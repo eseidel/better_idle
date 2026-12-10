@@ -25,6 +25,13 @@ const zeroOnlyWoodcuttingModifiers = {
   'additionalItemBasedOnPrimaryQuantityChance',
   'woodcuttingJewelryChance',
   'woodcuttingDrakeNestJewelryChance',
+  'additionalRandomAbyssalGemChance',
+  'additionalRandomAbyssalGemChancePerInterval',
+  'additionalRandomFragmentChance',
+  'additionalRandomFiremakingOilChance',
+  'woodcuttingAXPAddedAsFiremakingAXP',
+  // Asked per currency below, as the relics scope it to one.
+  'currencyGainBasedOnProduct',
 };
 
 /// Modifiers a woodcutting completion reads that the batch models.
@@ -204,6 +211,15 @@ class _WoodcuttingPlan {
       }
     }
     if (_namedItemsNonZero(builder, action, modifiers)) return null;
+    // currencyGainBasedOnProduct is scoped to the log's sale currency.
+    if (productBasedCurrency(
+          modifiers,
+          action,
+          builder.registries.items.byId(action.productId),
+        ) !=
+        null) {
+      return null;
+    }
 
     // The odds, read as rollAndCollectDrops does.
     var doubling = action.doublingChance(modifiers);
