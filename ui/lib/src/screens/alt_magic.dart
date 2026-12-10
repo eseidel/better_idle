@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/alt_magic_item_selector.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
@@ -28,7 +29,7 @@ class AltMagicPage extends StatelessWidget {
 
     // Default to first unlocked action if none selected
     final unlockedActions = actions
-        .where((AltMagicAction a) => skillLevel >= a.unlockLevel)
+        .where((AltMagicAction a) => state.actionLock(a) == null)
         .toList();
 
     // Try to restore the last selected action from persisted state,
@@ -86,7 +87,6 @@ class AltMagicPage extends StatelessWidget {
                     _SpellList(
                       actions: actions,
                       selectedAction: selectedAction,
-                      skillLevel: skillLevel,
                       onSelect: (action) {
                         context.dispatch(
                           SetSelectedSkillAction(
@@ -111,17 +111,16 @@ class _SpellList extends StatelessWidget {
   const _SpellList({
     required this.actions,
     required this.selectedAction,
-    required this.skillLevel,
     required this.onSelect,
   });
 
   final List<AltMagicAction> actions;
   final SkillAction selectedAction;
-  final int skillLevel;
   final void Function(SkillAction) onSelect;
 
   @override
   Widget build(BuildContext context) {
+    final state = context.state;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -132,7 +131,7 @@ class _SpellList extends StatelessWidget {
         const SizedBox(height: 8),
         ...actions.map((action) {
           final isSelected = action.id == selectedAction.id;
-          final isUnlocked = skillLevel >= action.unlockLevel;
+          final isUnlocked = state.actionLock(action) == null;
 
           if (!isUnlocked) {
             return Card(
@@ -150,7 +149,7 @@ class _SpellList extends StatelessWidget {
                     ),
                     const SkillImage(skill: Skill.altMagic, size: 14),
                     Text(
-                      ' Level ${action.unlockLevel}',
+                      ' ${levelRequirementText(state, action)}',
                       style: const TextStyle(color: Style.textColorSecondary),
                     ),
                   ],
