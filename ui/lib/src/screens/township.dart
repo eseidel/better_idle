@@ -332,7 +332,9 @@ class _TasksViewState extends State<_TasksView> {
       children: [
         SkillProgress(skillState: viewModel.townshipState),
         _CasualTasksHeader(viewModel: viewModel),
-        for (final task in viewModel.activeCasualTasks)
+        for (final task in viewModel.claimableFirst(
+          viewModel.activeCasualTasks,
+        ))
           _TaskCard(viewModel: viewModel, task: task),
         const Divider(),
         _TaskSortHeader(
@@ -341,7 +343,7 @@ class _TasksViewState extends State<_TasksView> {
           completedCount: completedCount,
           totalCount: totalCount,
         ),
-        for (final task in incompleteTasks)
+        for (final task in viewModel.claimableFirst(incompleteTasks))
           _TaskCard(viewModel: viewModel, task: task),
       ],
     );
@@ -523,6 +525,13 @@ class _TaskCard extends StatelessWidget {
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      // A green border marks a task that's ready to claim.
+      shape: canClaim
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: Style.successColor, width: 2),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -562,7 +571,9 @@ class _TaskCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                if (task.isCasual) ...[
+                // Skipping a claimable task would pay GP to throw away its
+                // rewards; claiming frees the slot too.
+                if (task.isCasual && !canClaim) ...[
                   _SkipCasualTaskButton(viewModel: viewModel, task: task),
                   const SizedBox(width: 8),
                 ],
@@ -852,6 +863,12 @@ class TownshipViewModel {
 
   /// Returns whether a task can be claimed (all goals met, not completed).
   bool isTaskClaimable(MelvorId taskId) => _state.isTaskComplete(taskId);
+
+  /// [tasks] with the claimable ones first, each group in its given order.
+  List<TownshipTask> claimableFirst(Iterable<TownshipTask> tasks) => [
+    ...tasks.where((t) => isTaskClaimable(t.id)),
+    ...tasks.where((t) => !isTaskClaimable(t.id)),
+  ];
 
   /// The rewards claiming [task] would grant right now.
   List<TaskReward> taskRewards(TownshipTask task) => _state.taskRewards(task);
