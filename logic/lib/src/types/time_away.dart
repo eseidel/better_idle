@@ -883,3 +883,114 @@ class Changes {
     };
   }
 }
+
+/// A mutable [Changes] for the tick loop to record into.
+///
+/// [Changes] is immutable, so recording into it copies a map on every drop,
+/// XP gain and tablet charge. The builder records here instead and takes an
+/// immutable [Changes] from [toChanges] when it is asked for one.
+class ChangesTally {
+  ChangesTally();
+
+  final Map<MelvorId, int> _inventory = {};
+  final Map<Skill, int> _skillXp = {};
+  final Map<MelvorId, int> _dropped = {};
+  final Map<Skill, LevelChange> _levels = {};
+  final Map<Currency, int> _currencies = {};
+  final Map<MelvorId, int> _lostOnDeath = {};
+  int _deaths = 0;
+  final Map<MelvorId, int> _monstersKilled = {};
+  final Map<MelvorId, int> _dungeons = {};
+  final Map<MelvorId, int> _strongholds = {};
+  final Map<MelvorId, int> _marks = {};
+  final Map<MelvorId, int> _potions = {};
+  final Map<MelvorId, int> _tablets = {};
+  final Map<MelvorId, int> _food = {};
+  final Map<MelvorId, int> _lostFromLoot = {};
+  final Set<MelvorId> _pets = {};
+
+  /// The cached result of [toChanges], dropped by every recording.
+  Changes? _snapshot;
+
+  void _count<T>(Map<T, int> counts, T key, int value) {
+    _snapshot = null;
+    counts[key] = (counts[key] ?? 0) + value;
+  }
+
+  void adding(ItemStack stack) =>
+      _count(_inventory, stack.item.id, stack.count);
+
+  void removing(ItemStack stack) =>
+      _count(_inventory, stack.item.id, -stack.count);
+
+  void dropping(ItemStack stack) =>
+      _count(_dropped, stack.item.id, stack.count);
+
+  void addingSkillXp(Skill skill, int amount) =>
+      _count(_skillXp, skill, amount);
+
+  void addingSkillLevel(Skill skill, int startLevel, int endLevel) {
+    _snapshot = null;
+    final change = LevelChange(startLevel: startLevel, endLevel: endLevel);
+    final existing = _levels[skill];
+    _levels[skill] = existing == null ? change : existing.merge(change);
+  }
+
+  void addingCurrency(Currency currency, int amount) =>
+      _count(_currencies, currency, amount);
+
+  void losingOnDeath(ItemStack stack) =>
+      _count(_lostOnDeath, stack.item.id, stack.count);
+
+  void recordingDeath() {
+    _snapshot = null;
+    _deaths++;
+  }
+
+  void recordingMonsterKill(MelvorId monsterId) =>
+      _count(_monstersKilled, monsterId, 1);
+
+  void recordingDungeonCompletion(MelvorId dungeonId) =>
+      _count(_dungeons, dungeonId, 1);
+
+  void recordingStrongholdCompletion(MelvorId strongholdId) =>
+      _count(_strongholds, strongholdId, 1);
+
+  void recordingMarkFound(MelvorId familiarId) => _count(_marks, familiarId, 1);
+
+  void recordingPotionUsed(MelvorId potionId) => _count(_potions, potionId, 1);
+
+  void recordingTabletUsed(MelvorId tabletId, int count) =>
+      _count(_tablets, tabletId, count);
+
+  void recordingFoodEaten(MelvorId foodId, int count) =>
+      _count(_food, foodId, count);
+
+  void losingFromLoot(ItemStack stack) =>
+      _count(_lostFromLoot, stack.item.id, stack.count);
+
+  void recordingPetUnlocked(MelvorId petId) {
+    _snapshot = null;
+    _pets.add(petId);
+  }
+
+  /// What has been recorded so far, as an immutable [Changes].
+  Changes toChanges() => _snapshot ??= Changes(
+    inventoryChanges: Counts(counts: Map.of(_inventory)),
+    skillXpChanges: Counts(counts: Map.of(_skillXp)),
+    droppedItems: Counts(counts: Map.of(_dropped)),
+    skillLevelChanges: LevelChanges(changes: Map.of(_levels)),
+    currenciesGained: Map.of(_currencies),
+    lostOnDeath: Counts(counts: Map.of(_lostOnDeath)),
+    deathCount: _deaths,
+    monstersKilled: Counts(counts: Map.of(_monstersKilled)),
+    dungeonsCompleted: Counts(counts: Map.of(_dungeons)),
+    strongholdsCompleted: Counts(counts: Map.of(_strongholds)),
+    marksFound: Counts(counts: Map.of(_marks)),
+    potionsUsed: Counts(counts: Map.of(_potions)),
+    tabletsUsed: Counts(counts: Map.of(_tablets)),
+    foodEaten: Counts(counts: Map.of(_food)),
+    lostFromLoot: Counts(counts: Map.of(_lostFromLoot)),
+    petsUnlocked: Set.of(_pets),
+  );
+}
