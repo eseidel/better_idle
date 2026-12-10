@@ -88,8 +88,9 @@ StepResult executeTrainSkillWithBoundaryChecks(
   GlobalState state,
   WaitFor waitFor,
   Random random,
-  WatchSet watchSet,
-) {
+  WatchSet watchSet, {
+  int? maxTicks,
+}) {
   // Check for material boundary before starting
   final initialBoundary = watchSet.detectBoundary(state, elapsedTicks: 0);
   if (initialBoundary != null) {
@@ -100,7 +101,12 @@ StepResult executeTrainSkillWithBoundaryChecks(
   }
 
   // Execute until the wait condition is satisfied
-  final result = consumeUntil(state, waitFor, random: random);
+  final result = consumeUntil(
+    state,
+    waitFor,
+    random: random,
+    maxTicks: maxTicks,
+  );
 
   // Check for material boundary after execution
   final materialBoundary = watchSet.detectBoundary(

@@ -126,9 +126,7 @@ PlanVsActualReport runPlanVsActual(
   return PlanVsActualReport(
     testCase: testCase,
     goalReached: result.goalReached,
-    plannedTicks: result.segments.isEmpty
-        ? null
-        : result.segments.first.plannedTicks,
+    plannedTicks: result.initialPlanTicks,
     actualTicks: result.totalTicks,
     replanCount: result.replanCount,
     wallTime: stopwatch.elapsed,

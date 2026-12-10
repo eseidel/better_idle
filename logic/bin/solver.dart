@@ -153,13 +153,22 @@ class SolverConfig {
 
 /// Result of running the solver (either mode).
 class SolvedPlan {
-  SolvedPlan({required this.plan, required this.profiles, this.segments});
+  SolvedPlan({
+    required this.plan,
+    required this.profiles,
+    this.segments,
+    this.execution,
+  });
 
   final Plan plan;
   final List<SolverProfile> profiles;
 
   /// Segments (only for online/segmented mode).
   final List<Segment>? segments;
+
+  /// The closed-loop run that produced [segments] (online mode only). It
+  /// already executed the plan, so it is reported rather than replayed.
+  final ReplanExecutionResult? execution;
 
   bool get isSegmented => segments != null;
 }
@@ -227,8 +236,11 @@ void main(List<String> args) async {
   // Print the plan
   _printPlan(solvedPlan, config);
 
-  // Execute the plan (unless --no-execute)
-  if (!config.noExecute) {
+  // Execute the plan (unless --no-execute). Online mode already executed it.
+  final execution = solvedPlan.execution;
+  if (execution != null) {
+    _printReplanExecution(execution, config);
+  } else if (!config.noExecute) {
     _executePlan(solvedPlan, config);
   }
 
@@ -341,6 +353,7 @@ SolvedPlan? _runOnlineSolver(SolverConfig config) {
     plan: Plan.fromSegments(segments),
     profiles: profiles,
     segments: segments,
+    execution: result,
   );
 }
 
@@ -356,7 +369,7 @@ List<Segment> _convertToSegments(List<ReplanSegmentResult> replanSegments) {
 
     return Segment(
       steps: rs.steps,
-      totalTicks: rs.actualTicks,
+      totalTicks: rs.plannedTicks,
       interactionCount: rs.steps.whereType<InteractionStep>().length,
       stopBoundary: segmentBoundary,
       sellPolicy: rs.sellPolicy,
@@ -499,6 +512,42 @@ void _executePlan(SolvedPlan solvedPlan, SolverConfig config) {
   _printSkillDurations(
     config.initialState,
     execResult.finalState,
+    config.registries,
+    config.verboseExecution,
+  );
+}
+
+/// Prints the outcome of a closed-loop (replanning) run.
+///
+/// Planned ticks are the first plan's estimate, made before anything ran, so
+/// the delta shows how far execution strayed from what the solver promised.
+void _printReplanExecution(
+  ReplanExecutionResult execution,
+  SolverConfig config,
+) {
+  print('');
+  printFinalState(execution.finalState);
+  if (config.goal is MultiSkillGoal) {
+    _printMultiSkillProgress(
+      execution.finalState,
+      config.goal as MultiSkillGoal,
+    );
+  }
+  print('');
+  print('=== Execution Stats ===');
+  final planned = execution.initialPlanTicks ?? 0;
+  print('Planned (first plan): ${durationStringWithTicks(planned)}');
+  print('Actual: ${durationStringWithTicks(execution.totalTicks)}');
+  print(
+    'Delta: '
+    '${signedDurationStringWithTicks(execution.totalTicks - planned)}',
+  );
+  print('Replans: ${execution.replanCount}');
+  print('Deaths: ${execution.totalDeaths}');
+
+  _printSkillDurations(
+    config.initialState,
+    execution.finalState,
     config.registries,
     config.verboseExecution,
   );

@@ -43,6 +43,24 @@ class ConsumeUntilResult {
   final ReplanBoundary? boundary;
 }
 
+/// Longest a wait may run with no progress before it is declared stuck, when
+/// the caller has no estimate: 10 hours.
+const int defaultStuckWindowTicks = 360000;
+
+/// Shortest stuck window, so a step planned at a few ticks still gets time to
+/// show progress: 5 minutes.
+const int minStuckWindowTicks = 3000;
+
+/// How long a step planned to take [plannedTicks] may run without progress
+/// before execution gives up on it: a small multiple of the plan, bounded
+/// by [minStuckWindowTicks] and [defaultStuckWindowTicks].
+///
+/// A wait whose action never started (inputs missing, wrong action running)
+/// makes no progress at all, so without this cap it burned the full 10h
+/// default before execution could replan.
+int stuckWindowFor(int plannedTicks) =>
+    (plannedTicks * 3).clamp(minStuckWindowTicks, defaultStuckWindowTicks);
+
 /// Advances state until a condition is satisfied.
 ///
 /// Uses [consumeTicksUntil] to efficiently process ticks, checking the
@@ -51,6 +69,11 @@ class ConsumeUntilResult {
 ///
 /// Returns the final state, actual ticks elapsed, death count, and any
 /// [ReplanBoundary] that caused execution to pause.
+///
+/// [maxTicks] is the stuck window: if a window passes with no progress on
+/// [waitFor], the result is [NoProgressPossible]. Windows that make progress
+/// keep going. Defaults to [defaultStuckWindowTicks]; plan steps pass
+/// [stuckWindowFor] their planned ticks.
 ///
 /// ## Boundary Handling
 ///
@@ -87,6 +110,7 @@ ConsumeUntilResult consumeUntil(
   final registries = state.registries;
   var totalTicksElapsed = 0;
   var deathCount = 0;
+  final stuckWindow = maxTicks ?? defaultStuckWindowTicks;
 
   // Keep running until the condition is satisfied, restarting after deaths
   while (true) {
@@ -98,7 +122,7 @@ ConsumeUntilResult consumeUntil(
       builder,
       random: random,
       stopCondition: (s) => waitFor.isSatisfied(s),
-      maxTicks: maxTicks ?? 360000,
+      maxTicks: stuckWindow,
     );
 
     state = builder.build();
@@ -114,8 +138,8 @@ ConsumeUntilResult consumeUntil(
           deathCount: deathCount,
           boundary: NoProgressPossible(
             reason:
-                'Hit maxTicks (10h) with no progress on '
-                '${waitFor.describe()}',
+                'Made no progress on ${waitFor.describe()} '
+                'in $stuckWindow ticks',
           ),
         );
       }
