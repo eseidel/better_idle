@@ -15,6 +15,7 @@ import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/inventory.dart';
+import 'package:logic/src/types/mastery.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_table.dart';
@@ -344,29 +345,26 @@ class ModifierProvider with ModifierAccessors {
     // mastery (a built agility obstacle keeps its mastery bonuses while some
     // other action runs). Otherwise fall back to the action being performed.
     final masteryActionId = skillId != null && actionId != null
-        ? ActionId(skillId, actionId)
+        ? (_masteryActionFor(skillId, actionId))
         : currentActionId;
     // Accessors scoped only by action (flatMiningNodeHP, thievingStealth, ...)
     // pass no skill; the mastery action's skill owns the bonuses then.
     final masterySkillId = skillId ?? masteryActionId?.skillId;
     if (masterySkillId != null && masteryActionId != null) {
-      final masteryLevel = actionStateGetter(masteryActionId).masteryLevel;
-      final skillBonuses = registries.masteryBonuses.forSkill(masterySkillId);
-      if (skillBonuses != null) {
-        for (final bonus in skillBonuses.bonuses) {
-          final count = bonus.countAtLevel(masteryLevel);
-          if (count == 0) continue;
-          if (!bonus.matchesCategory(categoryId)) continue;
+      final mastery = _masteryOf(masteryActionId, masterySkillId);
+      for (final bonus in mastery.bonuses) {
+        final count = bonus.countAtLevel(mastery.level);
+        if (count == 0) continue;
+        if (!bonus.matchesCategory(categoryId)) continue;
 
-          for (final mod in bonus.modifiers.modifiers) {
-            if (mod.name != name) continue;
-            for (final entry in mod.entries) {
-              if (scope.matchesMastery(
-                entry.scope,
-                autoScopeToAction: bonus.autoScopeToAction,
-              )) {
-                total += entry.value * count;
-              }
+        for (final mod in bonus.modifiers.modifiers) {
+          if (mod.name != name) continue;
+          for (final entry in mod.entries) {
+            if (scope.matchesMastery(
+              entry.scope,
+              autoScopeToAction: bonus.autoScopeToAction,
+            )) {
+              total += entry.value * count;
             }
           }
         }
@@ -377,28 +375,8 @@ class ModifierProvider with ModifierAccessors {
     // These are skill-wide bonuses that activate when the mastery pool
     // reaches certain percentage thresholds (10%, 25%, 50%, 95%).
     if (masterySkillId != null) {
-      final skill = Skill.fromId(masterySkillId);
-      final poolBonuses = registries.masteryPoolBonuses.forSkill(
-        masterySkillId,
-      );
-      if (poolBonuses != null) {
-        final skillState = skillStateGetter(skill);
-        // Each checkpoint is reached by its own realm's pool; its modifiers
-        // are realm-scoped where they should be.
-        final poolPercents = <Realm, double>{};
-        for (final bonus in poolBonuses.bonuses) {
-          final bonusRealm = bonus.realm;
-          final poolPercent = poolPercents.putIfAbsent(
-            bonusRealm,
-            () => skillState.masteryPoolPercent(
-              registries,
-              skill,
-              realm: bonusRealm,
-            ),
-          );
-          if (!bonus.isActiveAt(poolPercent)) continue;
-          total += sumOf(bonus.modifiers);
-        }
+      for (final bonus in _activePoolBonuses(masterySkillId)) {
+        total += sumOf(bonus);
       }
     }
 
@@ -406,30 +384,12 @@ class ModifierProvider with ModifierAccessors {
     // When a synergy is active it replaces individual tablet modifiers.
     // Otherwise only familiars relevant to the skill or combat style count.
     if (activeSynergy == null) {
-      final skill = skillId != null ? Skill.fromId(skillId) : null;
-      for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
-        final item = equipment.gearInSlot(slot);
-        if (item == null || !item.isSummonTablet) continue;
-        final isRelevant = combatTypeSkills != null
-            ? registries.summoning.isFamiliarRelevantToCombat(
-                item.id,
-                combatTypeSkills!,
-              )
-            : skill != null &&
-                  registries.summoning.isFamiliarRelevantToSkill(
-                    item.id,
-                    skill,
-                  );
-        if (!isRelevant) continue;
-
+      final statModifier = EquipmentStatModifier.tryFromName(name);
+      for (final tablet in _relevantTablets(skillId)) {
+        final item = tablet.item;
         total += sumOf(item.modifiers);
-        final providesStats =
-            registries.equipmentSlots[slot]?.providesEquipStats ?? true;
-        if (providesStats) {
-          final statModifier = EquipmentStatModifier.tryFromName(name);
-          if (statModifier != null) {
-            total += item.equipmentStats.getAsModifier(statModifier) ?? 0;
-          }
+        if (tablet.providesStats && statModifier != null) {
+          total += item.equipmentStats.getAsModifier(statModifier) ?? 0;
         }
         total += sumOfConditional(item.conditionalModifiers);
       }
@@ -447,14 +407,8 @@ class ModifierProvider with ModifierAccessors {
 
     // --- Potion modifiers ---
     if (skillId != null) {
-      final potionId = selectedPotions[skillId];
-      if (potionId != null) {
-        final inventoryCount = inventory.countById(potionId);
-        final chargesUsed = potionChargesUsed[skillId] ?? 0;
-        if (inventoryCount > 0 || chargesUsed > 0) {
-          total += sumOf(registries.items.byId(potionId).modifiers);
-        }
-      }
+      final potion = _activePotionModifiers(skillId);
+      if (potion != null) total += sumOf(potion);
     }
 
     // --- Agility obstacle modifiers ---
@@ -504,6 +458,117 @@ class ModifierProvider with ModifierAccessors {
     }
 
     return total;
+  }
+
+  // Sources resolved once per provider for the skill or action last asked
+  // about, rather than looked up on every query: a completion asks a
+  // provider a dozen questions, nearly all about the same action.
+
+  ActionId? _lastMasteryAction;
+  ActionId _masteryActionFor(MelvorId skillId, MelvorId actionId) {
+    final last = _lastMasteryAction;
+    if (last != null && last.skillId == skillId && last.localId == actionId) {
+      return last;
+    }
+    return _lastMasteryAction = ActionId(skillId, actionId);
+  }
+
+  ActionId? _masteryKey;
+  ({int level, List<MasteryLevelBonus> bonuses})? _mastery;
+  ({int level, List<MasteryLevelBonus> bonuses}) _masteryOf(
+    ActionId actionId,
+    MelvorId skillId,
+  ) {
+    final cached = _mastery;
+    if (cached != null && _masteryKey == actionId) return cached;
+    _masteryKey = actionId;
+    return _mastery = (
+      level: actionStateGetter(actionId).masteryLevel,
+      bonuses: registries.masteryBonuses.forSkill(skillId)?.bonuses ?? const [],
+    );
+  }
+
+  MelvorId? _poolKey;
+  List<ModifierDataSet>? _poolBonuses;
+
+  /// The modifiers of [skillId]'s mastery pool checkpoints that are reached.
+  /// Each checkpoint is reached by its own realm's pool; its modifiers are
+  /// realm-scoped where they should be.
+  List<ModifierDataSet> _activePoolBonuses(MelvorId skillId) {
+    final cached = _poolBonuses;
+    if (cached != null && _poolKey == skillId) return cached;
+    final active = <ModifierDataSet>[];
+    final poolBonuses = registries.masteryPoolBonuses.forSkill(skillId);
+    if (poolBonuses != null) {
+      final skill = Skill.fromId(skillId);
+      final skillState = skillStateGetter(skill);
+      final percents = <Realm, double>{};
+      for (final bonus in poolBonuses.bonuses) {
+        final percent = percents.putIfAbsent(
+          bonus.realm,
+          () => skillState.masteryPoolPercent(
+            registries,
+            skill,
+            realm: bonus.realm,
+          ),
+        );
+        if (bonus.isActiveAt(percent)) active.add(bonus.modifiers);
+      }
+    }
+    _poolKey = skillId;
+    return _poolBonuses = active;
+  }
+
+  bool _tabletsResolved = false;
+  MelvorId? _tabletsKey;
+  List<({Item item, bool providesStats})> _tablets = const [];
+
+  /// Equipped summoning tablets whose familiar is relevant to the combat
+  /// style or, outside combat, to [skillId].
+  List<({Item item, bool providesStats})> _relevantTablets(MelvorId? skillId) {
+    if (_tabletsResolved && _tabletsKey == skillId) return _tablets;
+    final skill = skillId != null ? Skill.fromId(skillId) : null;
+    final tablets = <({Item item, bool providesStats})>[];
+    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
+      final item = equipment.gearInSlot(slot);
+      if (item == null || !item.isSummonTablet) continue;
+      final isRelevant = combatTypeSkills != null
+          ? registries.summoning.isFamiliarRelevantToCombat(
+              item.id,
+              combatTypeSkills!,
+            )
+          : skill != null &&
+                registries.summoning.isFamiliarRelevantToSkill(item.id, skill);
+      if (!isRelevant) continue;
+      tablets.add((
+        item: item,
+        providesStats:
+            registries.equipmentSlots[slot]?.providesEquipStats ?? true,
+      ));
+    }
+    _tabletsResolved = true;
+    _tabletsKey = skillId;
+    return _tablets = tablets;
+  }
+
+  bool _potionResolved = false;
+  MelvorId? _potionKey;
+  ModifierDataSet? _potion;
+
+  /// The modifiers of the potion selected for [skillId], while it has
+  /// charges or potions left.
+  ModifierDataSet? _activePotionModifiers(MelvorId skillId) {
+    if (_potionResolved && _potionKey == skillId) return _potion;
+    ModifierDataSet? potion;
+    final potionId = selectedPotions[skillId];
+    if (potionId != null &&
+        (inventory.countById(potionId) > 0 ||
+            (potionChargesUsed[skillId] ?? 0) > 0)) {
+      potion = registries.items.byId(potionId).modifiers;
+    }
+    _potionResolved = true;
+    _potionKey = skillId;
+    return _potion = potion;
   }
 
   /// Halves a negative modifier value if halveAgilityObstacleNegatives is

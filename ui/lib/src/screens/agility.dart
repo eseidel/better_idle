@@ -5,6 +5,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
@@ -747,8 +748,6 @@ class _ObstacleSelectionDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.state;
     final registries = state.registries;
-    final agilityState = state.agility;
-    final slotState = agilityState.slotState(slot);
 
     // Get obstacles for this slot category
     final obstacles =
@@ -763,22 +762,9 @@ class _ObstacleSelectionDialog extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (slotState.purchaseCount > 0)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'Cost discount: '
-                    '${(slotState.costDiscount * 100).toStringAsFixed(0)}%',
-                    style: const TextStyle(color: Style.successColor),
-                  ),
-                ),
               ...obstacles.map(
-                (obstacle) => _ObstacleSelectionTile(
-                  obstacle: obstacle,
-                  slot: slot,
-                  discount: slotState.costDiscount,
-                  purchaseCount: slotState.purchaseCount,
-                ),
+                (obstacle) =>
+                    _ObstacleSelectionTile(obstacle: obstacle, slot: slot),
               ),
             ],
           ),
@@ -796,17 +782,10 @@ class _ObstacleSelectionDialog extends StatelessWidget {
 
 /// Tile for a single obstacle in the selection dialog.
 class _ObstacleSelectionTile extends StatelessWidget {
-  const _ObstacleSelectionTile({
-    required this.obstacle,
-    required this.slot,
-    required this.discount,
-    required this.purchaseCount,
-  });
+  const _ObstacleSelectionTile({required this.obstacle, required this.slot});
 
   final AgilityObstacle obstacle;
   final int slot;
-  final double discount;
-  final int purchaseCount;
 
   @override
   Widget build(BuildContext context) {
@@ -814,28 +793,19 @@ class _ObstacleSelectionTile extends StatelessWidget {
     final actionState = state.actionState(obstacle.id);
     final durationSec = obstacle.minDuration.inMilliseconds / 1000;
 
-    // Calculate discounted currency costs
-    var canAffordCurrency = true;
-    final currencyCosts = <(Currency, int, bool)>[];
-    for (final cost in obstacle.currencyCosts.costs) {
-      final discounted = (cost.amount * (1 - discount)).round();
-      final have = state.currencies[cost.currency] ?? 0;
-      final canAfford = have >= discounted;
-      currencyCosts.add((cost.currency, discounted, canAfford));
-      if (!canAfford) canAffordCurrency = false;
-    }
-
-    // Check item costs
-    var canAffordItems = true;
-    final itemCosts = <(MelvorId, int, bool)>[];
-    for (final entry in obstacle.recipe.inputs.entries) {
-      final discountedQty = (entry.value * (1 - discount)).ceil();
-      final have = state.inventory.countById(entry.key);
-      final canAffordItem = have >= discountedQty;
-      itemCosts.add((entry.key, discountedQty, canAffordItem));
-      if (!canAffordItem) canAffordItems = false;
-    }
-    final canAfford = canAffordCurrency && canAffordItems;
+    final costs = state.agilityObstacleBuildCosts(obstacle);
+    final currencyCosts = [
+      for (final MapEntry(key: currency, value: amount)
+          in costs.currencies.entries)
+        (currency, amount, state.currency(currency) >= amount),
+    ];
+    final itemCosts = [
+      for (final MapEntry(key: itemId, value: quantity) in costs.items.entries)
+        (itemId, quantity, state.inventory.countById(itemId) >= quantity),
+    ];
+    final unmet = state.unmetAgilityRequirements(obstacle);
+    final canBuild = unmet.isEmpty && state.canAffordAgilityBuild(costs);
+    final buildCount = state.agility.buildCount(obstacle.id);
 
     // Calculate mastery percentage (0-100)
     final masteryPercent = actionState.masteryXp > 0
@@ -882,21 +852,19 @@ class _ObstacleSelectionTile extends StatelessWidget {
             ),
             const SizedBox(height: 8),
 
-            // Built count (only if > 0)
-            if (purchaseCount > 0)
+            // Each earlier build takes 4% off this obstacle's items.
+            if (buildCount > 0)
               Text(
-                'Built $purchaseCount times',
-                style: TextStyle(color: Colors.grey[600], fontSize: 12),
-              ),
-
-            // Cost reduction (only if > 0)
-            if (discount > 0) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Cost Reduction: ${(discount * 100).toStringAsFixed(0)}%',
+                'Built ${buildCount}x · items '
+                '-${4 * buildCount.clamp(0, 10)}%',
                 style: const TextStyle(color: Style.successColor, fontSize: 12),
               ),
-            ],
+            for (final requirement in unmet)
+              Text(
+                'Requires '
+                '${describeRequirement(requirement, state.registries)}',
+                style: const TextStyle(color: Style.errorColor, fontSize: 12),
+              ),
             const SizedBox(height: 8),
 
             // Cost section
@@ -987,7 +955,7 @@ class _ObstacleSelectionTile extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: ElevatedButton(
-                onPressed: canAfford
+                onPressed: canBuild
                     ? () {
                         context.dispatch(
                           BuildAgilityObstacleAction(

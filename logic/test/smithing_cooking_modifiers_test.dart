@@ -159,4 +159,108 @@ void main() {
       expect(cook(cookState(), 0.99).state.inventory.countById(coal), 0);
     });
   });
+
+  group('cooking products', () {
+    Equipment wearing(Map<String, num> modifiers) => Equipment(
+      foodSlots: const [null, null, null],
+      selectedFoodSlot: 0,
+      gearSlots: {
+        EquipmentSlot.ring: Item.test(
+          'Cook Ring',
+          gp: 0,
+          modifiers: ModifierDataSet([
+            for (final entry in modifiers.entries)
+              ModifierData(
+                name: entry.key,
+                entries: [ModifierEntry(value: entry.value)],
+              ),
+          ]),
+        ),
+      },
+    );
+
+    StateUpdateBuilder cook(Equipment equipment, {double roll = 0}) {
+      final raw = testItems.byName('Raw Shrimp');
+      final builder = StateUpdateBuilder(
+        GlobalState.test(
+          testRegistries,
+          equipment: equipment,
+          inventory: Inventory.fromItems(testItems, [
+            ItemStack(raw, count: 10),
+          ]),
+        ),
+      );
+      completeCookingAction(
+        builder,
+        shrimp,
+        _FixedRandom(roll),
+        isPassive: false,
+      );
+      return builder;
+    }
+
+    Item perfect() => testItems.byId(shrimp.perfectCookId!);
+
+    // Cooking.getRandomFlatAdditionalPrimaryProductQuantity: a perfect cook
+    // adds one more on additionalPerfectItemChance.
+    test('additionalPerfectItemChance adds one to a perfect cook', () {
+      final plain = cook(wearing({'perfectCookChance': 100}));
+      expect(plain.state.inventory.countOfItem(perfect()), 1);
+      final more = cook(
+        wearing({'perfectCookChance': 100, 'additionalPerfectItemChance': 100}),
+      );
+      expect(more.state.inventory.countOfItem(perfect()), 2);
+    });
+
+    test('additionalPerfectItemChance does not touch an ordinary cook', () {
+      final builder = cook(wearing({'additionalPerfectItemChance': 100}));
+      expect(
+        builder.state.inventory.countOfItem(testItems.byName('Shrimp')),
+        1,
+      );
+    });
+
+    // Cooking.actionRewards: autoEquipFoodUnlocked sends food to the slots.
+    test('autoEquipFoodUnlocked equips the food instead of banking it', () {
+      final shrimpItem = testItems.byName('Shrimp');
+      final builder = cook(wearing({'autoEquipFoodUnlocked': 1}));
+      expect(builder.state.inventory.countOfItem(shrimpItem), 0);
+      expect(builder.state.equipment.foodSlots.first?.item, shrimpItem);
+      expect(builder.state.equipment.foodSlots.first?.count, 1);
+    });
+
+    test('auto-equipped food joins the stack already equipped', () {
+      final shrimpItem = testItems.byName('Shrimp');
+      final equipment = wearing({
+        'autoEquipFoodUnlocked': 1,
+      }).copyWith(foodSlots: [ItemStack(shrimpItem, count: 4), null, null]);
+      final builder = cook(equipment);
+      expect(builder.state.equipment.foodSlots.first?.count, 5);
+    });
+
+    test('food is banked when every food slot holds something else', () {
+      final other = testItems.byName('Raw Shrimp');
+      final equipment = wearing({'autoEquipFoodUnlocked': 1}).copyWith(
+        foodSlots: [
+          ItemStack(other, count: 1),
+          ItemStack(other, count: 1),
+          ItemStack(other, count: 1),
+        ],
+      );
+      final builder = cook(equipment);
+      expect(
+        builder.state.inventory.countOfItem(testItems.byName('Shrimp')),
+        1,
+      );
+    });
+
+    test('without the unlock, cooked food is banked', () {
+      final builder = cook(wearing({}));
+      expect(
+        builder.state.inventory.countOfItem(testItems.byName('Shrimp')),
+        1,
+      );
+      expect(builder.state.equipment.foodSlots.every((s) => s == null), isTrue);
+    });
+  });
 }

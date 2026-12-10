@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/farming_background.dart';
@@ -1223,7 +1224,7 @@ void completeCookingAction(
   }
 
   // Determine output item (perfect cook or normal)
-  MelvorId outputId;
+  var isPerfect = false;
   if (!isPassive && action.perfectCookId != null) {
     // Roll for perfect cook using perfectCookChance modifier
     final perfectChance =
@@ -1232,26 +1233,41 @@ void completeCookingAction(
           categoryId: action.categoryId,
         ) /
         100.0;
-    final isPerfect = random.nextDouble() < perfectChance;
-    outputId = isPerfect ? action.perfectCookId! : action.productId;
-  } else {
-    outputId = action.productId;
+    isPerfect = random.nextDouble() < perfectChance;
   }
+  final outputItem = registries.items.byId(
+    isPerfect ? action.perfectCookId! : action.productId,
+  );
 
-  final outputItem = registries.items.byId(outputId);
   var quantity = action.baseQuantity;
-
-  // Apply doubling for active cooking only
   if (!isPassive) {
+    // Active cooking runs the whole primary product pipeline; a perfect
+    // cook may add one more (Cooking.getRandomFlatAdditionalPrimaryProduct
+    // Quantity).
+    final primaryQuantity = PrimaryQuantityModifiers(
+      modifiers,
+      action,
+      extraAdditionalChances: [
+        if (isPerfect) (1, modifiers.additionalPerfectItemChance),
+      ],
+    );
+    quantity = primaryQuantity.beforeDoubling(quantity, random);
     final doublingChance = action.doublingChance(modifiers);
     if (doublingChance > 0 && random.nextDouble() < doublingChance) {
       quantity *= 2;
     }
+    quantity = primaryQuantity.afterDoubling(quantity, random);
   }
 
-  builder
-    ..addInventory(ItemStack(outputItem, count: quantity))
-    ..stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
+  final product = ItemStack(outputItem, count: quantity);
+  // With the unlock, new food goes to the food slots rather than the bank
+  // (Cooking.actionRewards).
+  final autoEquipped =
+      !isPassive &&
+      modifiers.autoEquipFoodUnlocked > 0 &&
+      builder.autoEquipFood(product);
+  if (!autoEquipped) builder.addInventory(product);
+  builder.stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
 }
 
 /// Rolls for the skill's pets after completing a skill action.
@@ -1354,6 +1370,8 @@ bool _rollPreservation(
   ModifierAccessors modifiers,
   Random random,
 ) {
+  // Alt. Magic never preserves its items (AltMagic.getPreservationChance).
+  if (action is AltMagicAction) return false;
   final chance = modifiers.skillPreservationChance(
     skillId: action.skill.id,
     actionId: action.id.localId,
@@ -1391,15 +1409,14 @@ bool completeAction(
       builder.stats.addSkill(action.skill, SkillStat.itemsPreserved, count);
     }
   } else {
-    // An Alt. Magic spell's inputs are exactly its rune cost
-    // (effectiveInputs), which rune preservation keeps as a whole.
-    final runePreserved =
-        action is AltMagicAction &&
-        rollRunePreservation(modifierProvider, random, altMagic: true);
-
-    final inputs = runePreserved
-        ? const <MelvorId, int>{}
-        : builder.state.effectiveInputs(action);
+    // Rune preservation keeps an Alt. Magic spell's runes, never the items
+    // it converts (AltMagic.action).
+    final inputs = switch (action) {
+      AltMagicAction()
+          when rollRunePreservation(modifierProvider, random, altMagic: true) =>
+        builder.state.altMagicItemCosts(action),
+      _ => builder.state.effectiveInputs(action),
+    };
     for (final requirement in inputs.entries) {
       final item = registries.items.byId(requirement.key);
       builder
@@ -1414,20 +1431,31 @@ bool completeAction(
   }
 
   // Roll drops with doubling applied (using recipe for output multiplier)
-  final canRepeatAction = rollAndCollectDrops(
+  var canRepeatAction = rollAndCollectDrops(
     builder,
     action,
     modifierProvider,
     random,
     selection,
   );
+  if (action is AltMagicAction &&
+      !addAltMagicProduct(builder, action, modifierProvider, random)) {
+    canRepeatAction = false;
+  }
 
-  final perAction = _xpPerActionCached(builder, action, modifierProvider);
+  final perAction = _xpPerActionCached(
+    builder,
+    action,
+    modifierProvider,
+    baseXp: action is AltMagicAction
+        ? builder.state.altMagicBaseXp(action)
+        : null,
+  );
 
   builder
     ..addActionXp(action, perAction)
     ..consumeSummonChargesForSkill(action, random)
-    ..consumePotionCharge(action, random);
+    ..consumePotionCharge(action, random, modifiers: modifierProvider);
 
   // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
   if (action.skill == Skill.woodcutting) {
@@ -1495,6 +1523,11 @@ ForegroundResult _completeSkillAction(
   return switch (action) {
     ThievingAction() => _completeThievingForeground(builder, action, random),
     DigSite() => _completeExcavationForeground(builder, action, random),
+    MapUpgradeAction() => _completeMapUpgradeForeground(
+      builder,
+      action,
+      random,
+    ),
     CookingAction() => _completeCookingForeground(builder, action, random),
     _ => _completeGenericSkillAction(builder, action, random),
   };
@@ -1522,6 +1555,51 @@ ForegroundResult _completeThievingForeground(
     return ForegroundResult.continued;
   }
   return _restartOrStop(builder, action, true, random);
+}
+
+/// Handles a Cartography map upgrade: paid, preserved and rewarded like any
+/// action (its cost is the map's tier's, see `effectiveInputs`), then the
+/// map gains an upgrade action. It stops when no map is left to improve.
+ForegroundResult _completeMapUpgradeForeground(
+  StateUpdateBuilder builder,
+  MapUpgradeAction action,
+  Random random,
+) {
+  final canRepeat = completeAction(builder, action, random: random);
+  completeMapUpgrade(builder, action, random);
+  return _restartOrStop(builder, action, canRepeat, random);
+}
+
+/// Adds one upgrade action to the map [action] upgrades
+/// (`DigSiteMap.addUpgradeAction`). A map reaching its best tier hands the
+/// upgrades to the site's first map that can still improve
+/// (`Cartography.mapUpgradeAction`).
+void completeMapUpgrade(
+  StateUpdateBuilder builder,
+  MapUpgradeAction action,
+  Random random,
+) {
+  final site = action.site;
+  final siteId = site.id.localId;
+  final siteState = builder.state.archaeology.digSite(siteId);
+  final index = siteState.effectiveUpgradeMapIndex!;
+  final modifiers = builder.state.createActionModifierProvider(
+    action,
+    conditionContext: ConditionContext.empty,
+    consumesOnType: null,
+  );
+  final upgraded = siteState.maps[index].upgraded(
+    random,
+    chargeBonusPercent: modifiers.mapUpgradeActions,
+  );
+  var updated = siteState.replacingMap(index, upgraded);
+  if (upgraded.atMaxTier) {
+    final next = updated.maps.indexWhere((map) => !map.atMaxTier);
+    if (next != -1) updated = updated.selectingUpgradeMap(next);
+  }
+  builder.setArchaeology(
+    builder.state.archaeology.withDigSite(siteId, updated),
+  );
 }
 
 /// Handles an Archaeology excavation, which spends a map charge and may
