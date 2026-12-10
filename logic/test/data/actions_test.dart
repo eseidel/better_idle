@@ -24,11 +24,12 @@ void main() {
         // at roll time in rollAndCollectDrops(), not in the rewards themselves.
         const normalLogsId = MelvorId('melvorD:Normal_Logs');
 
-        // Base rewards are always 1 item (doubling applied via modifiers)
+        // Base rewards are 1 log (doubling applied via modifiers), then the
+        // tree's random products (Bird Nest).
         final rewards = normalTree.rewardsForSelection(
           const NoSelectedRecipe(),
         );
-        expect(rewards.length, 1);
+        expect(rewards.length, 2);
         final expected = rewards.first.expectedItems[normalLogsId]!;
         expect(expected, closeTo(1.0, 0.001));
       },

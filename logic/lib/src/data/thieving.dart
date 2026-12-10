@@ -71,6 +71,51 @@ class ThievingArea {
   final List<Drop> uniqueDrops;
 }
 
+/// A rare item any NPC can drop (`Thieving.generalRareItems` in
+/// thieving2.js), optionally only from the [npcIds] listed.
+@immutable
+class ThievingGeneralRare {
+  const ThievingGeneralRare({
+    required this.drop,
+    this.npcIds,
+    this.inMelvorRealm = true,
+  });
+
+  factory ThievingGeneralRare.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    MelvorId id(Object? value) => MelvorId.fromJsonWithNamespace(
+      value! as String,
+      defaultNamespace: namespace,
+    );
+    final npcs = json['npcs'] as List<dynamic>?;
+    final realms = json['realms'] as List<dynamic>?;
+    return ThievingGeneralRare(
+      // Chance is a percentage.
+      drop: Drop(
+        id(json['itemID']),
+        rate: (json['chance'] as num).toDouble() / 100,
+      ),
+      npcIds: npcs?.map(id).toSet(),
+      inMelvorRealm: realms == null || realms.contains('melvorD:Melvor'),
+    );
+  }
+
+  final Drop drop;
+
+  /// The only NPCs that drop it, or null for every NPC.
+  final Set<MelvorId>? npcIds;
+
+  /// Whether it drops in the Melvor realm. Into the Abyss's general rares
+  /// drop only from abyssal NPCs, which are not loaded.
+  final bool inMelvorRealm;
+
+  /// Whether pickpocketing [npcId] can give this rare.
+  bool appliesTo(MelvorId npcId) =>
+      inMelvorRealm && (npcIds?.contains(npcId) ?? true);
+}
+
 // TODO(eseidel): roll this into defaultRewards?
 List<Droppable> _thievingRewards(
   SkillAction action,
@@ -79,15 +124,16 @@ List<Droppable> _thievingRewards(
   final thievingAction = action as ThievingAction;
   final areaDrops = thievingAction.area.uniqueDrops;
   final npcUniqueDrop = thievingAction.uniqueDrop;
+  final generalRares = thievingAction.generalRareDrops;
   final actionDropTable = thievingAction.dropTable;
   if (actionDropTable != null) {
-    return [actionDropTable, ...areaDrops, ?npcUniqueDrop];
+    return [actionDropTable, ...areaDrops, ?npcUniqueDrop, ...generalRares];
   }
   assert(
     thievingAction.outputs.isEmpty,
     'ThievingAction ${thievingAction.name} has outputs but no drop table.',
   );
-  return [...areaDrops, ?npcUniqueDrop];
+  return [...areaDrops, ?npcUniqueDrop, ...generalRares];
 }
 
 /// Thieving action with success/fail mechanics.
@@ -108,6 +154,7 @@ class ThievingAction extends SkillAction {
     this.dropTable,
     this.uniqueDrop,
     this.media,
+    this.generalRareDrops = const [],
   }) : super(
          skill: Skill.thieving,
          duration: thievingDuration,
@@ -118,6 +165,7 @@ class ThievingAction extends SkillAction {
     Map<String, dynamic> json, {
     required String namespace,
     required ThievingArea area,
+    List<Drop> generalRareDrops = const [],
   }) {
     // Parse currency drops to get max gold.
     final currencyDrops = json['currencyDrops'] as List<dynamic>? ?? [];
@@ -186,6 +234,7 @@ class ThievingAction extends SkillAction {
       dropTable: dropTable,
       uniqueDrop: uniqueDrop,
       media: json['media'] as String?,
+      generalRareDrops: generalRareDrops,
     );
   }
 
@@ -209,6 +258,10 @@ class ThievingAction extends SkillAction {
 
   /// The media path for the NPC icon.
   final String? media;
+
+  /// Rare items any NPC can drop that this one does (Bobby's Pocket; the
+  /// Thieving Shorts only from Throne of the Herald's NPCs).
+  final List<Drop> generalRareDrops;
 
   /// Rolls damage dealt on failure (1 to maxHit inclusive).
   int rollDamage(Random random) {
