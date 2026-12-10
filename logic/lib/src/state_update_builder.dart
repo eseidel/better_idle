@@ -1032,7 +1032,7 @@ class StateUpdateBuilder {
     }
     // The tally holds kills not yet folded into the statistics.
     final kills =
-        _state.statistics.monsterKillCount(monster.id.localId) +
+        _state.statistics.killPetCount(monster.id.localId) +
         _stats.monsterKillCount(monster.id.localId);
     if (kills >= killPet.kills) _unlockPet(killPet.petId);
   }

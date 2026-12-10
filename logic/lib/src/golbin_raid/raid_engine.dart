@@ -31,6 +31,7 @@ import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_table.dart';
+import 'package:logic/src/types/statistics.dart';
 
 /// The raid player's modifiers: raid shop upgrades, the raid's fixed
 /// auto-eat modifiers, the run's picks, the gear worn and the prayers on
@@ -902,7 +903,7 @@ extension GolbinRaid on GlobalState {
           waveProgress >= killed.waveLength
               ? _completeWave(killed)
               : _nextSpawn(killed),
-        ),
+        )._rewardGolbinPet(killed.kills),
         next,
       );
     }
@@ -935,6 +936,20 @@ extension GolbinRaid on GlobalState {
       ),
       next,
     );
+  }
+
+  /// Unlocks the Golbin's kill pet once its kills, with the raid's
+  /// [raidKills] so far, reach the pet's (BaseManager.onEnemyDeath counts
+  /// raid golbins toward it).
+  GlobalState _rewardGolbinPet(int raidKills) {
+    final pet = registries.combat
+        .monsterById(Statistics.golbinMonsterId)
+        .killPet;
+    if (pet == null || unlockedPets.contains(pet.petId)) return this;
+    final kills =
+        statistics.killPetCount(Statistics.golbinMonsterId) + raidKills;
+    if (kills < pet.kills) return this;
+    return copyWith(unlockedPets: {...unlockedPets, pet.petId});
   }
 
   /// The raid player's attack: pays runes or ammo, falling back to the

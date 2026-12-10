@@ -192,6 +192,16 @@ class Statistics {
   /// How many times the player has killed [monsterId].
   int monsterKillCount(MelvorId monsterId) => monsterKills[monsterId] ?? 0;
 
+  /// The kills counted toward [monsterId]'s kill pet: its kills, plus, for
+  /// the Golbin, every golbin killed in the Golbin Raid
+  /// (BaseManager.onEnemyDeath adds `RaidStats.GolbinsKilled`).
+  int killPetCount(MelvorId monsterId) =>
+      monsterKillCount(monsterId) +
+      (monsterId == golbinMonsterId ? raidStat(RaidStat.golbinsKilled) : 0);
+
+  /// The Golbin, whose kill pet raid golbins count toward.
+  static const golbinMonsterId = MelvorId('melvorD:Golbin');
+
   /// How many times [monsterId] has killed the player.
   int killedByCount(MelvorId monsterId) => killedByMonster[monsterId] ?? 0;
 
