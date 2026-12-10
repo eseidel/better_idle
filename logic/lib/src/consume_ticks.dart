@@ -3319,6 +3319,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
                       isBoss: action.isBoss,
                       isFightingSlayerTask: combatContext.isFightingSlayerTask,
                       areaCategoryId: builder.state.fightAreaCategoryId,
+                      targetDamageType: action.damageType,
                     ) +
                     round.monster.modifier('damageTaken'),
         );
@@ -3874,6 +3875,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
                 isBoss: action.isBoss,
                 isFightingSlayerTask: combatCtx.isFightingSlayerTask,
                 areaCategoryId: builder.state.fightAreaCategoryId,
+                targetDamageType: action.damageType,
               ) +
               round.monster.modifier('damageTaken'),
           resistance: pStats.damageReductionAgainst(round.monster.attackType),

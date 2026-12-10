@@ -269,6 +269,12 @@ num _playerMaxHitModifier(
         _ => 0,
       };
   if (!inFight) return modifier;
+  // Character.getMaxHitModifier: against the target's damage type (an
+  // Into the Abyss pet's +5% against Abyssal).
+  modifier += bonuses.damageTypeModifier(
+    'maxHitAgainstDamageType',
+    ownResistance.type,
+  );
   if (enemyEquipment != null) {
     for (final type in DamageType.values) {
       modifier +=
@@ -715,11 +721,20 @@ class PlayerCombatStats extends Stats {
     }
 
     // Character.getAccuracyModifier: the global accuracyRating plus the
-    // attack type's.
+    // attack type's, and in a fight `accuracyRatingAgainstDamageType` for
+    // the enemy's damage type.
     var accuracy = _computeAccuracyOrEvasion(
       effectiveLevel: accuracyLevel,
       bonus: accuracyBonus,
-      modifier: bonuses.accuracyRating + accuracyModifier,
+      modifier:
+          bonuses.accuracyRating +
+          accuracyModifier +
+          (enemyAttackType == null
+              ? 0
+              : bonuses.damageTypeModifier(
+                  'accuracyRatingAgainstDamageType',
+                  against.type,
+                )),
     );
     // Character.modifyAccuracy: accuracyRatingHPScaling times the current
     // HP percent scales accuracy (the Adaptive Accuracy potions).
@@ -1694,7 +1709,8 @@ extension CombatModifierHelpers on ModifierAccessors {
   /// - [damageDealtToAllMonsters] - bonus vs all monsters
   /// - [damageDealtToBosses] - bonus vs bosses (when [isBoss] is true)
   /// - [damageDealtToSlayerTasks] - bonus vs slayer task monsters
-  ///   (when [isFightingSlayerTask] is true)
+  ///   (when [isFightingSlayerTask] is true), and
+  ///   `damageDealtToDamageTypeSlayerTasks` for the [targetDamageType]
   /// - [damageDealtToMonstersInArea] scoped to [areaCategoryId], the
   ///   category of the area being fought in (null outside one)
   ///
@@ -1703,6 +1719,7 @@ extension CombatModifierHelpers on ModifierAccessors {
     required bool isBoss,
     required bool isFightingSlayerTask,
     required MelvorId? areaCategoryId,
+    DamageType targetDamageType = DamageType.normal,
   }) {
     var modifier = damageDealt + damageDealtToAllMonsters;
     if (areaCategoryId != null) {
@@ -1712,7 +1729,12 @@ extension CombatModifierHelpers on ModifierAccessors {
       modifier += damageDealtToBosses;
     }
     if (isFightingSlayerTask) {
-      modifier += damageDealtToSlayerTasks;
+      modifier +=
+          damageDealtToSlayerTasks +
+          damageTypeModifier(
+            'damageDealtToDamageTypeSlayerTasks',
+            targetDamageType,
+          ).toInt();
     }
     return modifier;
   }
