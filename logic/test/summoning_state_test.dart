@@ -1449,7 +1449,12 @@ void main() {
 
       // The Golbin Thief + Occultist synergy provides
       // currencyGainOnMonsterKillBasedOnEvasion which should be in modifiers
-      expect(modifiers.currencyGainOnMonsterKillBasedOnEvasion, greaterThan(0));
+      expect(
+        modifiers.currencyGainOnMonsterKillBasedOnEvasion(
+          currency: Currency.gp,
+        ),
+        greaterThan(0),
+      );
     });
 
     test('synergy registry finds synergies correctly', () {
