@@ -87,6 +87,7 @@ export 'src/tick.dart';
 export 'src/township_report.dart';
 export 'src/township_state.dart';
 export 'src/township_update.dart';
+export 'src/township_waves.dart';
 // Types
 export 'src/types/bank_tabs.dart';
 export 'src/types/combat_event_state.dart';
