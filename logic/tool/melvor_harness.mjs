@@ -1,7 +1,8 @@
 // Shared pieces of the harnesses that run Melvor Idle's own code
 // (tool/combat_crosscheck.mjs, tool/skill_crosscheck.mjs): reading the web
-// archive, extracting classes from it, the cached game data and a modifier
-// table with Melvor's scope matching.
+// archive (the first command-line argument, else
+// ~/Code/personal/melvor_data/web_archive), extracting classes from it, the
+// cached game data and a modifier table with Melvor's scope matching.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -74,6 +75,13 @@ export function extract(src, kind, name) {
     else if (c === '}' && --depth === 0) return src.slice(match.index, i + 1);
   }
   throw new Error(`${kind} ${name} is unterminated`);
+}
+
+/** Sets fields as own properties, shadowing the class's getters. */
+export function own(target, fields) {
+  for (const [key, value] of Object.entries(fields)) {
+    Object.defineProperty(target, key, { value, writable: true, enumerable: true });
+  }
 }
 
 /** Melvor's SparseNumericMap, keyed by object or id. */

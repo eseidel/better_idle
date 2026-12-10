@@ -27,41 +27,39 @@
 // other than damage type immunities.
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import {
+  ScopedModifierTable,
+  SparseNumericMap,
+  extract,
+  loadGameData,
+  logicDir,
+  lookup,
+  modifierEntries,
+  own,
+  readArchive,
+} from './melvor_harness.mjs';
 
-const logicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const archive =
-  process.argv[2] ?? path.join(os.homedir(), 'Code/personal/melvor_data/web_archive');
-const dataDir = path.join(logicDir, '.cache/assets/data');
 const fixtureDir = path.join(logicDir, 'test/combat_crosscheck');
 
 // ---------------------------------------------------------------------------
 // Game data
 
-function lookup(map, id, what) {
-  const value = map.get(id);
-  if (value === undefined) throw new Error(`Unknown ${what}: ${id}`);
-  return value;
-}
-
-const packages = ['melvorDemo', 'melvorFull', 'melvorTotH', 'melvorExpansion2', 'melvorItA'];
-const data = {
-  items: new Map(),
-  monsters: new Map(),
-  prayers: new Map(),
-  attackSpells: new Map(),
-  attackSpellbooks: new Map(),
-  attackStyles: new Map(),
-  combatPassives: new Map(),
-  damageTypes: new Map(),
-  auroraSpells: new Map(),
-  curseSpells: new Map(),
-  combatEffects: new Map(),
-  gamemodes: new Map(),
-};
+const data = loadGameData([
+  'items',
+  'monsters',
+  'prayers',
+  'attackSpells',
+  'attackSpellbooks',
+  'attackStyles',
+  'combatPassives',
+  'damageTypes',
+  'auroraSpells',
+  'curseSpells',
+  'combatEffects',
+  'gamemodes',
+]);
 /** Item synergies, each `{itemIDs, playerModifiers, enemyModifiers, ...}`. */
 const itemSynergies = [];
 /** Summoning synergies, keyed by their two tablets' item ids, sorted. */
@@ -69,14 +67,7 @@ const summoningSynergies = new Map();
 const tabletOfFamiliar = new Map();
 // Normal damage is built into the game (game.js), not in the data.
 data.damageTypes.set('melvorD:Normal', { id: 'Normal', resistanceCap: 95, immuneTo: [] });
-for (const name of packages) {
-  const json = JSON.parse(fs.readFileSync(path.join(dataDir, `${name}.json`), 'utf8'));
-  const ns = json.namespace;
-  for (const key of Object.keys(data)) {
-    for (const entry of json.data[key] ?? []) {
-      data[key].set(`${ns}:${entry.id}`, entry);
-    }
-  }
+for (const { namespace: ns, json } of data.packages) {
   itemSynergies.push(...(json.data.itemSynergies ?? []));
   for (const skill of json.data.skillData ?? []) {
     if (skill.skillID !== 'melvorD:Summoning') continue;
@@ -99,70 +90,12 @@ for (const name of packages) {
 // ---------------------------------------------------------------------------
 // Melvor's code
 
-function readArchive(file) {
-  return fs.readFileSync(path.join(archive, file), 'utf8');
-}
-
-/** The source of the top-level `class name` or `function name` in src. */
-function extract(src, kind, name) {
-  const header = new RegExp(`^${kind} ${name}\\b`, 'm');
-  const match = header.exec(src);
-  if (match === null) throw new Error(`${kind} ${name} not found`);
-  let depth = 0;
-  let quote = null;
-  for (let i = src.indexOf('{', match.index); i < src.length; i++) {
-    const c = src[i];
-    if (quote !== null) {
-      if (c === '\\') i++;
-      else if (c === quote) quote = null;
-      continue;
-    }
-    if (c === '/' && src[i + 1] === '/') {
-      i = src.indexOf('\n', i);
-      continue;
-    }
-    if (c === '/' && src[i + 1] === '*') {
-      i = src.indexOf('*/', i) + 1;
-      continue;
-    }
-    if (c === '"' || c === "'") quote = c;
-    else if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return src.slice(match.index, i + 1);
-  }
-  throw new Error(`${kind} ${name} is unterminated`);
-}
-
 const utils = readArchive('utils.js');
 const character = readArchive('character.js');
 const player = readArchive('player.js');
 const enemy = readArchive('enemy.js');
 const triangle = readArchive('combatTriangle.js');
 const conditionals = readArchive('conditionalModifiers.js');
-
-/** Melvor's SparseNumericMap, keyed by object or id. */
-class SparseNumericMap {
-  constructor() {
-    this.map = new Map();
-  }
-  key(k) {
-    return typeof k === 'string' ? k : k.fullID;
-  }
-  get(k) {
-    return this.map.get(this.key(k)) ?? 0;
-  }
-  add(k, v) {
-    this.map.set(this.key(k), this.get(k) + v);
-  }
-  sub(k, v) {
-    this.map.set(this.key(k), this.get(k) - v);
-  }
-  clear() {
-    this.map.clear();
-  }
-  get isEmpty() {
-    return this.map.size === 0;
-  }
-}
 
 const context = vm.createContext({
   console,
@@ -222,51 +155,15 @@ for (const type of damageTypes.values()) {
   type.immuneTo = new Set(type.immuneToIDs.map((id) => damageTypes.get(id)));
 }
 
-/** Modifier data `{name: value | [{value, <scope>ID}]}` as table entries. */
-function modifierEntries(modifiers) {
-  const entries = [];
-  for (const [rawName, raw] of Object.entries(modifiers ?? {})) {
-    const name = rawName.replace(/^.*:/, '');
-    for (const entry of typeof raw === 'number' ? [{ value: raw }] : raw) {
-      const scope = {};
-      for (const [k, v] of Object.entries(entry)) {
-        if (k !== 'value') scope[k.replace(/ID$/, '')] = v;
-      }
-      entries.push({ name, value: entry.value, scope });
-    }
-  }
-  return entries;
-}
-
 /**
  * CharacterModifierTable: property reads total the unscoped entries; a
  * query totals the entries whose every scope is in it
  * (ModifierTable.doesEntryMatchSet).
  */
-class ModifierTable {
+class ModifierTable extends ScopedModifierTable {
   constructor(entries, skills) {
-    this.entries = entries;
+    super(entries);
     this.skills = skills;
-    return new Proxy(this, {
-      get(target, prop) {
-        if (prop in target || typeof prop !== 'string') return target[prop];
-        return target.getValue(prop, {});
-      },
-    });
-  }
-  matching(key, query) {
-    const name = key.replace(/^.*:/, '');
-    return this.entries.filter(
-      (e) =>
-        e.name === name &&
-        Object.entries(e.scope).every(([k, v]) => {
-          const q = query[k];
-          return q === v || q === '*' || (Array.isArray(q) && q.includes(v));
-        }),
-    );
-  }
-  getValue(key, query) {
-    return this.matching(key, query ?? {}).reduce((sum, e) => sum + e.value, 0);
   }
   query(key, query) {
     return this.matching(key, query).map((e) => ({
@@ -300,12 +197,6 @@ class ModifierTable {
 
 const quiet = { emit() {} };
 
-/** Sets fields as own properties, shadowing the class's getters. */
-function own(target, fields) {
-  for (const [key, value] of Object.entries(fields)) {
-    Object.defineProperty(target, key, { value, writable: true, enumerable: true });
-  }
-}
 const anySkill = { skill: '*' };
 context.ModifierQuery = { EMPTY: {}, ANY_SKILL: anySkill, ANY_DAMAGETYPE: { damageType: '*' } };
 

@@ -25,6 +25,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import {
   SparseNumericMap,
   extract,
@@ -32,10 +33,10 @@ import {
   logicDir,
   lookup,
   modifierEntries,
+  own,
   readArchive,
   ScopedModifierTable,
 } from './melvor_harness.mjs';
-import vm from 'node:vm';
 
 const fixtureDir = path.join(logicDir, 'test/skill_crosscheck');
 const data = loadGameData(['items', 'pets', 'modifiers']);
@@ -142,13 +143,6 @@ melvor.Astrology.baseInterval = 3000;
 
 // ---------------------------------------------------------------------------
 // Stubs for the game around the skill code
-
-/** Sets fields as own properties, shadowing the class's getters. */
-function own(target, fields) {
-  for (const [key, value] of Object.entries(fields)) {
-    Object.defineProperty(target, key, { value, writable: true, enumerable: true });
-  }
-}
 
 const idOf = (value) => (typeof value === 'string' ? value : value?.id);
 
