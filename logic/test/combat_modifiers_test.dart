@@ -369,4 +369,115 @@ void main() {
       expect(withRing.gp - without.gp, lessThanOrEqualTo(extraHealed ~/ 10));
     });
   });
+
+  // Character.attack (character.js): the attacker's own losses for
+  // attacking.
+  group('attack self-damage', () {
+    int selfDamage(
+      Map<String, num> values, {
+      int hp = 1000,
+      int maxHp = 2000,
+      double resistance = 0,
+      bool landed = true,
+      bool firstLanded = true,
+      bool firstMissed = false,
+      bool startsAttack = true,
+    }) => CombatCalculator.attackSelfDamage(
+      (name) => values[name] ?? 0,
+      hitpoints: hp,
+      maxHitpoints: maxHp,
+      resistance: resistance,
+      landed: landed,
+      firstLanded: firstLanded,
+      firstMissed: firstMissed,
+      startsAttack: startsAttack,
+    );
+
+    test('nothing without modifiers', () {
+      expect(selfDamage({}), 0);
+    });
+
+    test('damageTakenPerAttack: once per attack, of current HP', () {
+      expect(selfDamage({'damageTakenPerAttack': 10}), 100);
+      expect(selfDamage({'damageTakenPerAttack': 10}, landed: false), 100);
+      expect(selfDamage({'damageTakenPerAttack': 10}, startsAttack: false), 0);
+      // Not reduced by resistance.
+      expect(selfDamage({'damageTakenPerAttack': 10}, resistance: 0.5), 100);
+    });
+
+    test('damageTakenPerMissedAttack: the first miss of an attack', () {
+      const values = {'damageTakenPerMissedAttack': 1};
+      expect(selfDamage(values, landed: false, firstMissed: true), 10);
+      expect(selfDamage(values, landed: false), 0);
+      expect(selfDamage(values, firstMissed: true), 0);
+    });
+
+    test('percent HP damage on the first hit landed, resisted', () {
+      // 2% of 1000 current plus 1% of 2000 max, less half resistance.
+      const values = {
+        'currentHPDamageTakenOnAttack': 2,
+        'maxHPDamageTakenOnAttack': 1,
+      };
+      expect(selfDamage(values), 40);
+      expect(selfDamage(values, resistance: 0.5), 20);
+      expect(selfDamage(values, firstLanded: false), 0);
+      expect(selfDamage(values, landed: false), 0);
+    });
+
+    test('percent HP damage is capped at 10000 each', () {
+      expect(
+        selfDamage(
+          {'currentHPDamageTakenOnAttack': 100},
+          hp: 50000,
+          maxHp: 50000,
+        ),
+        10000,
+      );
+    });
+
+    test('selfDamageOnHitBasedOnCurrentHitpoints: every hit, resisted', () {
+      const values = {'selfDamageOnHitBasedOnCurrentHitpoints': 20};
+      expect(selfDamage(values, firstLanded: false), 200);
+      expect(selfDamage(values, firstLanded: false, resistance: 0.5), 100);
+      expect(selfDamage(values, landed: false), 0);
+    });
+
+    test('each step works from the HP the one before left', () {
+      // 20% of 1000 on hit leaves 800; 10% per attack of that is 80.
+      expect(
+        selfDamage({
+          'selfDamageOnHitBasedOnCurrentHitpoints': 20,
+          'damageTakenPerAttack': 10,
+        }),
+        280,
+      );
+    });
+
+    test('never more than the attacker has', () {
+      expect(selfDamage({'damageTakenPerAttack': 500}, hp: 30), 30);
+    });
+
+    test("the player's attacks cost them damageTakenPerAttack", () {
+      GlobalState fighter({Equipment equipment = const Equipment.empty()}) =>
+          _startCombat(
+            GlobalState.test(
+              testRegistries,
+              equipment: equipment,
+              skillStates: const {
+                Skill.attack: SkillState(xp: 13034431, masteryPoolXp: 0),
+                Skill.strength: SkillState(xp: 13034431, masteryPoolXp: 0),
+                Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+              },
+            ),
+            plantMonster,
+          );
+      // Self-damage rolls nothing, so both fights roll the same.
+      final without = _runCombatTicks(fighter(), 300);
+      final withRing = _runCombatTicks(
+        fighter(equipment: ringWithModifier('damageTakenPerAttack', 10)),
+        300,
+      );
+      expect(withRing.health.lostHp, greaterThan(without.health.lostHp));
+    });
+  });
 }

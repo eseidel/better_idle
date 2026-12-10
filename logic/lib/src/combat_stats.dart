@@ -1141,6 +1141,54 @@ class CombatCalculator {
     reflect *= 1 - resistance;
     return min(reflect.floor(), enemyHp - 1).clamp(0, enemyHp);
   }
+
+  /// Hit points an attacker at [hitpoints] (of [maxHitpoints]) loses to its
+  /// own attack, read through [modifier] (Character.attack, character.js).
+  /// In order, each from the hit points left by the one before:
+  ///
+  /// - on the [firstLanded] hit of an attack, `currentHPDamageTakenOnAttack`
+  ///   percent of current and `maxHPDamageTakenOnAttack` percent of max hit
+  ///   points, each capped at 10000, then reduced by the attacker's own
+  ///   [resistance] (a fraction);
+  /// - on every [landed] hit, `selfDamageOnHitBasedOnCurrentHitpoints`
+  ///   percent of current hit points, reduced by [resistance];
+  /// - then, not resisted, a percent of current hit points:
+  ///   `damageTakenPerMissedAttack` on the [firstMissed] miss of an attack
+  ///   and `damageTakenPerAttack` on the hit that [startsAttack].
+  ///
+  /// Never more than [hitpoints].
+  static int attackSelfDamage(
+    num Function(String name) modifier, {
+    required int hitpoints,
+    required int maxHitpoints,
+    required double resistance,
+    required bool landed,
+    required bool firstLanded,
+    required bool firstMissed,
+    required bool startsAttack,
+  }) {
+    var hp = hitpoints;
+    void take(num damage) => hp -= min(max(0, damage.floor()), hp);
+    num percentOf(int of, String name) => (of * modifier(name) / 100).floor();
+    if (landed) {
+      if (firstLanded) {
+        const cap = 1000 * _numberMultiplier;
+        final percentDamage =
+            min(cap, percentOf(hp, 'currentHPDamageTakenOnAttack')) +
+            min(cap, percentOf(maxHitpoints, 'maxHPDamageTakenOnAttack'));
+        take(percentDamage * (1 - resistance));
+      }
+      take(
+        percentOf(hp, 'selfDamageOnHitBasedOnCurrentHitpoints') *
+            (1 - resistance),
+      );
+    }
+    final selfPercent =
+        (!landed && firstMissed ? modifier('damageTakenPerMissedAttack') : 0) +
+        (startsAttack ? modifier('damageTakenPerAttack') : 0);
+    if (selfPercent > 0) take(hp * selfPercent / 100);
+    return hitpoints - hp;
+  }
 }
 
 /// Computes the effective player stats for combat.

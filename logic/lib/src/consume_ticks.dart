@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
+import 'package:logic/src/combat_effects/effect_engine.dart' show CombatantView;
 import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
@@ -2603,6 +2604,16 @@ int _adjustedCombatCurrency(
           }
         }
       }
+      final selfDamage = _attackSelfDamage(
+        round.player,
+        attacks.player,
+        hitpoints: builder.state.playerHp,
+        hitIndex: hitIndex,
+        landed: hit,
+      );
+      if (selfDamage > 0) {
+        builder.setHealth(builder.state.health.takeDamage(selfDamage));
+      }
       (attacks, continues) = _afterHit(
         round,
         attacks,
@@ -3119,6 +3130,13 @@ int _adjustedCombatCurrency(
         monsterHp,
         damage: monsterDamage,
       );
+      monsterHp -= _attackSelfDamage(
+        round.monster,
+        attacks.monster,
+        hitpoints: max(0, monsterHp),
+        hitIndex: hitIndex,
+        landed: landed,
+      );
       (attacks, continues) = _afterHit(
         round,
         attacks,
@@ -3312,6 +3330,30 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
     continues: continues,
   );
   return (attacks.withSide(side, progress), continues);
+}
+
+/// Hit points [attacker], at [hitpoints], loses to hit [hitIndex] of its
+/// attack, given the attack's [progress] before this hit
+/// ([CombatCalculator.attackSelfDamage]). Melvor's `firstHit` and
+/// `firstMiss` are the first hit landed and the first missed in the attack.
+int _attackSelfDamage(
+  CombatantView attacker,
+  SpecialAttackProgress? progress, {
+  required int hitpoints,
+  required int hitIndex,
+  required bool landed,
+}) {
+  final landedBefore = hitIndex == 0 ? 0 : progress?.hitsLanded ?? 0;
+  return CombatCalculator.attackSelfDamage(
+    attacker.modifier,
+    hitpoints: hitpoints,
+    maxHitpoints: attacker.maxHitpoints,
+    resistance: attacker.resistance / 100,
+    landed: landed,
+    firstLanded: landedBefore == 0,
+    firstMissed: hitIndex == landedBefore,
+    startsAttack: hitIndex == 0,
+  );
 }
 
 /// A critical hit (Character.attack): with [chance] percent, [damage]
