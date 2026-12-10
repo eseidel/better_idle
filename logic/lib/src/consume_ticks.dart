@@ -2643,7 +2643,8 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
       // attackRolls are extra chances for this one attack to hit. Every
       // attack misses while the area's requirements are unmet, and a
-      // monster immune to the player's style is never hit.
+      // monster immune to the player's style or damage type is never hit
+      // (Character.attack).
       final hit =
           builder.state.fightAreaRequirementsMet &&
           !round.monster.isImmuneToOpponent &&
@@ -3232,9 +3233,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     health = builder.state.health;
     var monsterDamage = 0;
     var landed = false;
+    // A player immune to the monster's damage type is never hit.
+    final playerImmune = builder.registries.damageTypes.isImmune(
+      defender: builder.state.playerDamageType,
+      attacker: action.damageType,
+    );
     if (!monsterAttacks) {
       // No attack this turn.
-    } else if (CombatCalculator.rollHit(random, hitChance)) {
+    } else if (!playerImmune && CombatCalculator.rollHit(random, hitChance)) {
       landed = true;
       final style = round.monster.attackType.combatType.name;
       final baseDamage = _rollCrit(
@@ -3258,6 +3264,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         baseDamage,
         damageDealtPercent: round.monster.modifier('damageDealt'),
         resistance: pStats.damageReductionAgainst(round.monster.attackType),
+        resistanceCap: pStats.resistanceCap / 100,
         triangle: triangleModifiers,
         defender: defenceModifiers,
         dragonBreathDamage: attack.isDragonbreath
@@ -3487,6 +3494,7 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
   var hpLeft = monsterHp;
   if (maxHit > 0 &&
       state.fightAreaRequirementsMet &&
+      !round.monster.isImmuneToOpponent &&
       CombatCalculator.rollHit(
         random,
         _playerHitChance(round, pStats, combatType, monsterHp),

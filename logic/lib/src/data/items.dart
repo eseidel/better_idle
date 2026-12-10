@@ -6,6 +6,7 @@ import 'package:logic/src/data/combat.dart' show AttackType;
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
@@ -64,41 +65,86 @@ enum EquipmentStatModifier {
 /// Parsed from the `equipmentStats` array in Melvor JSON.
 ///
 /// Uses a map internally for simplicity. Stats are accessed via typed getters.
+///
+/// Resistance and a familiar's max hit are per damage type. Normal damage's
+/// live in the plain map, under the keys the base game's data uses
+/// (`damageReduction`, `summoningMaxhit`); other damage types' (Into the
+/// Abyss's `resistance` and `summoningMaxhit` entries with a `damageType`)
+/// are kept apart.
 @immutable
 class EquipmentStats extends Equatable {
-  const EquipmentStats(this._values);
+  const EquipmentStats(this._values, [this._typed = const {}]);
 
   /// Parses equipment stats from JSON array.
-  factory EquipmentStats.fromJson(List<dynamic>? json) {
+  factory EquipmentStats.fromJson(
+    List<dynamic>? json, {
+    String namespace = 'melvorD',
+  }) {
     if (json == null || json.isEmpty) return empty;
 
     final values = <String, int>{};
+    final typed = <(String, DamageType), int>{};
     for (final stat in json.cast<Map<String, dynamic>>()) {
-      final key = stat['key'] as String;
+      var key = stat['key'] as String;
       final value = stat['value'] as num;
-      if (key == _summoningMaxHitKey) {
-        // Only normal damage is modelled; other damage types' familiar hits
-        // belong to the expansions' damage types.
-        final damageType = stat['damageType'] as String?;
-        if (damageType != null && damageType != 'melvorD:Normal') continue;
-        // Character.adjustSummoningMaxHit: round(value * numberMultiplier).
-        values[key] = (value * 10).round();
+      final damageType = DamageType.fromJsonField(
+        stat['damageType'],
+        namespace: namespace,
+      );
+      // `resistance` to Normal damage is the base game's `damageReduction`.
+      if (key == _resistanceKey && damageType == DamageType.normal) {
+        key = EquipmentStatModifier.flatResistance.statKey;
+      }
+      // Character.adjustSummoningMaxHit: round(value * numberMultiplier).
+      final parsed = key == _summoningMaxHitKey
+          ? (value * 10).round()
+          : value.toInt();
+      if (damageType == DamageType.normal) {
+        values[key] = parsed;
       } else {
-        values[key] = value.toInt();
+        typed[(key, damageType)] = parsed;
       }
     }
-    return EquipmentStats(values);
+    return EquipmentStats(values, typed);
   }
 
   static const empty = EquipmentStats({});
 
   static const _summoningMaxHitKey = 'summoningMaxhit';
+  static const _resistanceKey = 'resistance';
 
   final Map<String, int> _values;
 
-  /// The max hit of a familiar's own attacks, already multiplied by the
-  /// number multiplier (5.9 in the data is 59).
-  int get summoningMaxHit => _values[_summoningMaxHitKey] ?? 0;
+  /// Stats for a damage type other than Normal, by key and damage type.
+  final Map<(String, DamageType), int> _typed;
+
+  int _forType(String normalKey, String typedKey, DamageType type) =>
+      type == DamageType.normal
+      ? _values[normalKey] ?? 0
+      : _typed[(typedKey, type)] ?? 0;
+
+  /// The max hit of a familiar's own attacks while the player deals Normal
+  /// damage, already multiplied by the number multiplier (5.9 in the data is
+  /// 59).
+  int get summoningMaxHit => summoningMaxHitFor(DamageType.normal);
+
+  /// The max hit of a familiar's own attacks while the player deals [type]
+  /// damage (`EquipmentStats.getSummoningMaxHit`).
+  int summoningMaxHitFor(DamageType type) =>
+      _forType(_summoningMaxHitKey, _summoningMaxHitKey, type);
+
+  /// Resistance to [type] damage, in percent (`getResistance`).
+  int resistance(DamageType type) => _forType(
+    EquipmentStatModifier.flatResistance.statKey,
+    _resistanceKey,
+    type,
+  );
+
+  /// Every non-zero resistance, by damage type.
+  Map<DamageType, int> get resistances => {
+    for (final type in DamageType.values)
+      if (resistance(type) case final value when value != 0) type: value,
+  };
 
   /// Gets an equipment stat value, or 0 if it isn't present.
   int valueOf(EquipmentStatModifier modifier) => _values[modifier.statKey] ?? 0;
@@ -111,8 +157,28 @@ class EquipmentStats extends Equatable {
     return value;
   }
 
+  /// These stats as entries of the modifier [modifier] names: one unscoped
+  /// entry, or for resistance one entry per damage type scoped to it, so
+  /// `flatResistance` asked for a damage type sees only the gear's
+  /// resistance to that type.
+  Iterable<ModifierEntry> modifierEntries(
+    EquipmentStatModifier modifier,
+  ) sync* {
+    if (modifier == EquipmentStatModifier.flatResistance) {
+      for (final MapEntry(key: type, :value) in resistances.entries) {
+        yield ModifierEntry(
+          value: value,
+          scope: ModifierScope(damageTypeId: type.id),
+        );
+      }
+      return;
+    }
+    final value = getAsModifier(modifier);
+    if (value != null) yield ModifierEntry(value: value);
+  }
+
   @override
-  List<Object?> get props => [_values];
+  List<Object?> get props => [_values, _typed];
 }
 
 /// An entry in a drop table from the Melvor JSON data.
@@ -422,6 +488,7 @@ class Item {
     this.conditionalModifiers = const <ConditionalModifier>[],
     this.equipmentStats = EquipmentStats.empty,
     this.attackType,
+    this.damageType = DamageType.normal,
     this.occupiesSlots = const <EquipmentSlot>[],
     this.ammoTypeRequired,
     this.equipRequirements = const [],
@@ -452,6 +519,7 @@ class Item {
     this.compostValue,
     this.harvestBonus,
     this.attackType,
+    this.damageType = DamageType.normal,
     this.occupiesSlots = const <EquipmentSlot>[],
     this.ammoTypeRequired,
     this.equipRequirements = const [],
@@ -537,7 +605,10 @@ class Item {
 
     // Parse equipmentStats into EquipmentStats class.
     final equipmentStatsJson = json['equipmentStats'] as List<dynamic>?;
-    final equipmentStats = EquipmentStats.fromJson(equipmentStatsJson);
+    final equipmentStats = EquipmentStats.fromJson(
+      equipmentStatsJson,
+      namespace: namespace,
+    );
 
     // Parse equipment requirements (same format as shop requirements).
     final equipReqsJson = json['equipRequirements'] as List<dynamic>? ?? [];
@@ -613,6 +684,10 @@ class Item {
       attackType: json['attackType'] != null
           ? AttackType.fromJson(json['attackType'] as String)
           : null,
+      damageType: DamageType.fromJsonField(
+        json['damageType'],
+        namespace: namespace,
+      ),
       occupiesSlots:
           (json['occupiesSlots'] as List<dynamic>?)
               ?.map((s) => EquipmentSlot.fromJson(s as String))
@@ -751,6 +826,10 @@ class Item {
   /// The attack type for weapon items (melee, ranged, magic).
   /// Null for non-weapon items.
   final AttackType? attackType;
+
+  /// The damage a weapon deals, which becomes the player's damage type while
+  /// it is equipped (`WeaponItem.damageType`). Normal for every other item.
+  final DamageType damageType;
 
   /// Extra slots this item takes up when equipped (e.g. a two-handed weapon
   /// occupies the shield slot, a javelin the weapon slot).

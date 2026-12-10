@@ -5,6 +5,7 @@ import 'package:logic/src/cartography_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -34,6 +35,7 @@ class ModifierQuery {
     this.subcategoryIds = const {},
     this.effectGroups = const {},
     this.realm = Realm.melvor,
+    this.damageType = DamageType.normal,
   });
 
   final MelvorId? skillId;
@@ -63,6 +65,12 @@ class ModifierQuery {
   /// speeds up a Melvor action.
   final Realm realm;
 
+  /// The damage type the query is for: the character's own, or for
+  /// resistance the attacker's. A modifier scoped to a damage type applies
+  /// only to it, so Abyssal resistance never reduces Normal damage
+  /// (`DamageType.modQuery`).
+  final DamageType damageType;
+
   /// Whether an entry with [scope] applies to this query.
   bool matches(ModifierScope? scope) {
     if (scope == null) return true; // Global modifier
@@ -73,6 +81,8 @@ class ModifierQuery {
       return false;
     }
     if (scope.realmId != null && scope.realmId != realm.id) return false;
+    final damageTypeId = scope.damageTypeId;
+    if (damageTypeId != null && damageTypeId != damageType.id) return false;
     if (scope.skillId != null && scope.skillId != skillId) return false;
     if (scope.actionId != null && scope.actionId != actionId) return false;
     if (scope.itemId != null && scope.itemId != itemId) return false;
@@ -260,9 +270,9 @@ class ModifierTable {
 
     void addStats(EquipmentStats stats) {
       for (final stat in EquipmentStatModifier.values) {
-        final value = stats.getAsModifier(stat);
-        if (value == null) continue;
-        (buckets[stat.name] ??= _Bucket()).add(ModifierEntry(value: value));
+        stats
+            .modifierEntries(stat)
+            .forEach((buckets[stat.name] ??= _Bucket()).add);
       }
     }
 

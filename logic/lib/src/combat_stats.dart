@@ -5,6 +5,7 @@ import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
@@ -121,11 +122,13 @@ class CombatTriangle {
   static int applyDamageReduction(
     int damage,
     double baseDamageReduction,
-    CombatTriangleModifiers mods,
-  ) {
-    // Effective DR = base DR * modifier, capped at 95%
+    CombatTriangleModifiers mods, {
+    double cap = 0.95,
+  }) {
+    // Effective DR = base DR * modifier, capped at the damage type's cap
+    // (95% for Normal).
     final effectiveDR = (baseDamageReduction * mods.damageReductionModifier)
-        .clamp(0.0, 0.95);
+        .clamp(0.0, cap);
     return (damage * (1 - effectiveDR)).round();
   }
 }
@@ -247,6 +250,7 @@ class PlayerCombatStats extends Stats {
     this.flatResistanceAgainstMagic = 0,
     this.flatResistanceAgainstSlayerTasks = 0,
     this.isFightingSlayerTask = false,
+    this.resistanceCap = 95,
   });
 
   /// Computes player stats from current game state.
@@ -264,6 +268,8 @@ class PlayerCombatStats extends Stats {
     );
     int level(Skill skill) => state.skillState(skill).skillLevel;
     final isMagic = state.attackStyle.combatType == CombatType.magic;
+    final damageTypes = state.registries.damageTypes;
+    final enemyDamageType = conditionContext.enemyDamageType;
     return PlayerCombatStats.compute(
       levels: MonsterLevels(
         hitpoints: level(Skill.hitpoints),
@@ -288,6 +294,15 @@ class PlayerCombatStats extends Stats {
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
       enemyMagicLevel: conditionContext.enemyMagicLevel,
       hitpointsPercent: state.playerHp * 100 / state.maxPlayerHp,
+      enemyDamageType: enemyDamageType == null
+          ? null
+          : damageTypes[enemyDamageType],
+      immuneToEnemy:
+          enemyDamageType != null &&
+          damageTypes.isImmune(
+            defender: state.playerDamageType,
+            attacker: enemyDamageType,
+          ),
     );
   }
 
@@ -303,6 +318,10 @@ class PlayerCombatStats extends Stats {
   /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
   /// depend on them. [hitpointsPercent] (0 to 100) scales evasion under
   /// `globalEvasionHPScaling`.
+  ///
+  /// [damageReduction] is resistance to [enemyDamageType], the damage the
+  /// enemy deals (Normal out of a fight), or all of it when the player's
+  /// damage type is [immuneToEnemy]'s.
   factory PlayerCombatStats.compute({
     required MonsterLevels levels,
     required AttackStyle attackStyle,
@@ -315,6 +334,8 @@ class PlayerCombatStats extends Stats {
     Item? weapon,
     int? enemyMagicLevel,
     double hitpointsPercent = 100,
+    DamageTypeDefinition? enemyDamageType,
+    bool immuneToEnemy = false,
   }) {
     // Player.computeLevels: each level plus its hidden levels, which
     // include the attack style's (Stab's +6 Attack, Long Range's +3 Ranged
@@ -440,10 +461,20 @@ class PlayerCombatStats extends Stats {
     final attackSpeed = (attackSpeedMs / 1000).clamp(0.5, 10.0);
 
     // --- Damage Reduction ---
-    // In Melvor, this comes from the "resistance" modifier
-    // Each point = 1% damage reduction, capped at 95%
-    final resistance = bonuses.resistance + bonuses.flatResistance;
-    final damageReduction = (resistance / 100).clamp(0.0, 0.95);
+    // Character.computeResistance for the enemy's damage type: flat
+    // resistance (gear included) scaled by the percent modifier, halved by
+    // halveResistance, capped at the type's cap. A player immune to the
+    // enemy's damage type resists all of it.
+    final against = enemyDamageType ?? DamageTypeDefinition.normal;
+    num resistanceModifier(String name) =>
+        bonuses.damageTypeModifier(name, against.type);
+    var resistance =
+        resistanceModifier('flatResistance') *
+        (1 + resistanceModifier('resistance') / 100);
+    if (resistanceModifier('halveResistance') > 0) resistance *= 0.5;
+    final damageReduction = immuneToEnemy
+        ? 1.0
+        : against.reductionFor(resistance);
 
     // --- Accuracy Rating ---
     // Formula: floor((EffectiveLevel + 9) * (BaseAccuracyBonus + 64) * (1 + Mod/100))
@@ -553,12 +584,20 @@ class PlayerCombatStats extends Stats {
       meleeEvasion: scaled(meleeEvasion),
       rangedEvasion: scaled(rangedEvasion),
       magicEvasion: scaled(magicEvasion),
-      flatResistanceAgainstMelee: bonuses.flatResistanceAgainstMelee,
-      flatResistanceAgainstRanged: bonuses.flatResistanceAgainstRanged,
-      flatResistanceAgainstMagic: bonuses.flatResistanceAgainstMagic,
-      flatResistanceAgainstSlayerTasks:
-          bonuses.flatResistanceAgainstSlayerTasks,
+      flatResistanceAgainstMelee: resistanceModifier(
+        'flatResistanceAgainstMelee',
+      ).toInt(),
+      flatResistanceAgainstRanged: resistanceModifier(
+        'flatResistanceAgainstRanged',
+      ).toInt(),
+      flatResistanceAgainstMagic: resistanceModifier(
+        'flatResistanceAgainstMagic',
+      ).toInt(),
+      flatResistanceAgainstSlayerTasks: resistanceModifier(
+        'flatResistanceAgainstSlayerTasks',
+      ).toInt(),
       isFightingSlayerTask: isFightingSlayerTask,
+      resistanceCap: immuneToEnemy ? 100 : against.resistanceCap,
     );
   }
 
@@ -593,6 +632,10 @@ class PlayerCombatStats extends Stats {
   /// Whether the player is currently fighting their slayer task monster.
   final bool isFightingSlayerTask;
 
+  /// The most of the enemy's damage the player can resist, in percent: its
+  /// damage type's cap (95 for Normal), or 100 when immune to it.
+  final int resistanceCap;
+
   /// Gets the evasion rating for a specific attack type.
   int evasionForAttackType(AttackType attackType) {
     return switch (attackType) {
@@ -607,7 +650,7 @@ class PlayerCombatStats extends Stats {
   ///
   /// Adds attack-type-specific and slayer-task-specific flat resistance
   /// bonuses on top of the base damage reduction. Each resistance point
-  /// is 1% DR. The result is clamped to [0.0, 0.95].
+  /// is 1% DR. The result is clamped to 0 and [resistanceCap].
   double damageReductionAgainst(AttackType attackType) {
     var extraResistance = switch (attackType) {
       AttackType.melee => flatResistanceAgainstMelee,
@@ -619,7 +662,10 @@ class PlayerCombatStats extends Stats {
       extraResistance += flatResistanceAgainstSlayerTasks;
     }
     if (extraResistance == 0) return damageReduction;
-    return (damageReduction + extraResistance / 100).clamp(0.0, 0.95);
+    return (damageReduction + extraResistance / 100).clamp(
+      0.0,
+      resistanceCap / 100,
+    );
   }
 }
 
@@ -653,27 +699,45 @@ class MonsterCombatStats extends Stats {
   ///
   /// [areaPassives] are the passives the fight's area adds
   /// ([GlobalState.enemyAreaPassives]); stats are cached per monster, set
-  /// of area passives and attack type.
+  /// of area passives, attack type and damage type.
+  ///
+  /// [against] is the damage the player deals: the monster's
+  /// [damageReduction] is its resistance to that damage type, from its
+  /// gear and the modifiers scoped to it, capped at the type's cap.
   factory MonsterCombatStats.fromAction(
     CombatAction action, {
     List<CombatPassive> areaPassives = const [],
+    DamageTypeDefinition? against,
     AttackType? rolled,
   }) {
     final attackType = action.attackTypeFor(rolled);
-    if (areaPassives.isEmpty && attackType == action.attackTypeFor(null)) {
-      return _cache[action] ??= MonsterCombatStats._compute(
+    final damageType = against ?? DamageTypeDefinition.normal;
+    if (areaPassives.isEmpty &&
+        damageType.type == DamageType.normal &&
+        attackType == action.attackTypeFor(null)) {
+      final cached = _cache[action];
+      if (cached != null && identical(cached.$1, damageType)) return cached.$2;
+      final stats = MonsterCombatStats._compute(
         action,
-        MonsterModifiers(action.passives).call,
+        MonsterModifiers(action.passives, damageType: action.damageType).call,
+        against: damageType,
         attackType: attackType,
       );
+      _cache[action] = (damageType, stats);
+      return stats;
     }
     return _areaCache[_MonsterKey(
       action,
       areaPassives,
       attackType,
+      damageType,
     )] ??= MonsterCombatStats._compute(
       action,
-      MonsterModifiers([...action.passives, ...areaPassives]).call,
+      MonsterModifiers([
+        ...action.passives,
+        ...areaPassives,
+      ], damageType: action.damageType).call,
+      against: damageType,
       attackType: attackType,
     );
   }
@@ -689,6 +753,7 @@ class MonsterCombatStats extends Stats {
     CombatAction action,
     EffectContributions effects, {
     List<CombatPassive> areaPassives = const [],
+    DamageTypeDefinition? against,
     EnemyModifiers? fromPlayer,
     AttackType? rolled,
   }) {
@@ -696,37 +761,39 @@ class MonsterCombatStats extends Stats {
     final passives = areaPassives.isEmpty
         ? action.passives
         : [...action.passives, ...areaPassives];
+    final damageType = against ?? DamageTypeDefinition.normal;
+    final Map<_MonsterKey, MonsterCombatStats> byMonster;
     if (fromPlayer == null || fromPlayer.isEmpty) {
       if (effects.modifiers.isEmpty) {
         return MonsterCombatStats.fromAction(
           action,
           areaPassives: areaPassives,
+          against: against,
           rolled: rolled,
         );
       }
-      final byMonster = _effectCache[effects] ??= {};
-      return byMonster[_MonsterKey(
-        action,
-        areaPassives,
-        attackType,
-      )] ??= MonsterCombatStats._compute(
-        action,
-        MonsterModifiers(passives, effects).call,
-        attackType: attackType,
-      );
+      byMonster = _effectCache[effects] ??= {};
+    } else {
+      // A handful of distinct sets exist at a time (one per loadout); drop
+      // them all if gear churn ever piles up more.
+      if (_playerCache.length > 32) _playerCache.clear();
+      final byEffects = _playerCache[fromPlayer] ??= Expando();
+      byMonster = byEffects[effects] ??= {};
     }
-    // A handful of distinct sets exist at a time (one per loadout); drop
-    // them all if gear churn ever piles up more.
-    if (_playerCache.length > 32) _playerCache.clear();
-    final byEffects = _playerCache[fromPlayer] ??= Expando();
-    final byMonster = byEffects[effects] ??= {};
     return byMonster[_MonsterKey(
       action,
       areaPassives,
       attackType,
+      damageType,
     )] ??= MonsterCombatStats._compute(
       action,
-      MonsterModifiers(passives, effects, fromPlayer).call,
+      MonsterModifiers(
+        passives,
+        effects: effects,
+        fromPlayer: fromPlayer,
+        damageType: action.damageType,
+      ).call,
+      against: damageType,
       attackType: attackType,
     );
   }
@@ -746,14 +813,17 @@ class MonsterCombatStats extends Stats {
     bool standardMagicMaxHit = false,
   }) => MonsterCombatStats._compute(
     action,
-    modifier,
+    (name, {damageType}) => modifier(name),
     scale: scale,
     standardMagicMaxHit: standardMagicMaxHit,
   );
 
+  /// [modifier] totals a modifier for the monster's own damage type, or
+  /// for `damageType` when given.
   factory MonsterCombatStats._compute(
     CombatAction action,
-    num Function(String name) modifier, {
+    num Function(String name, {DamageType? damageType}) modifier, {
+    DamageTypeDefinition? against,
     EnemyStatScale scale = EnemyStatScale.none,
     bool standardMagicMaxHit = false,
     AttackType? attackType,
@@ -850,15 +920,18 @@ class MonsterCombatStats extends Stats {
       scale: scale.evasion,
     );
 
-    // Melvor data's `damageReduction` key is normal-damage resistance in
-    // percent, capped at 95 (game.js normalDamage resistanceCap).
-    // Character.modifyResistance adds flat and percent modifiers.
+    // Character.computeResistance: the monster's gear resistance to the
+    // player's damage type plus the flat and percent modifiers scoped to
+    // it (modifyResistance), capped at the type's cap.
+    final damageType = against ?? DamageTypeDefinition.normal;
+    num resistanceModifier(String name) =>
+        modifier(name, damageType: damageType.type);
     var resistance =
-        (stat(EquipmentStatModifier.flatResistance) +
-            modifier('flatResistance')) *
-        (1 + modifier('resistance') / 100);
-    if (modifier('halveResistance') > 0) resistance *= 0.5;
-    final damageReduction = (resistance / 100).clamp(0.0, 0.95);
+        (equipment.resistance(damageType.type) +
+            resistanceModifier('flatResistance')) *
+        (1 + resistanceModifier('resistance') / 100);
+    if (resistanceModifier('halveResistance') > 0) resistance *= 0.5;
+    final damageReduction = damageType.reductionFor(resistance);
 
     // Character.modifyMinHit: a share of max hit plus flat min hit, between
     // 1 and max hit.
@@ -894,7 +967,11 @@ class MonsterCombatStats extends Stats {
     );
   }
 
-  static final _cache = Expando<MonsterCombatStats>('MonsterCombatStats');
+  /// Stats against Normal damage with no area passives, the common case,
+  /// with the Normal definition they were computed for.
+  static final _cache = Expando<(DamageTypeDefinition, MonsterCombatStats)>(
+    'MonsterCombatStats',
+  );
   static final _areaCache = <_MonsterKey, MonsterCombatStats>{};
   static final _effectCache = Expando<Map<_MonsterKey, MonsterCombatStats>>(
     'MonsterCombatStats.withEffects',
@@ -929,22 +1006,30 @@ class MonsterCombatStats extends Stats {
       (meleeEvasion + rangedEvasion + magicEvasion) / 3;
 }
 
-/// A monster, the passives its area adds and the attack type it fights
-/// with, as a stats cache key. Area passives come from the registry or are
-/// memoized, so they compare by identity.
+/// A monster, the passives its area adds, the attack type it fights with
+/// and the damage type it resists, as a stats cache key. Area passives come
+/// from the registry or are memoized and damage types from the registry,
+/// so they compare by identity.
 @immutable
 class _MonsterKey {
-  const _MonsterKey(this.action, this.areaPassives, this.attackType);
+  const _MonsterKey(
+    this.action,
+    this.areaPassives,
+    this.attackType,
+    this.against,
+  );
 
   final CombatAction action;
   final List<CombatPassive> areaPassives;
   final AttackType attackType;
+  final DamageTypeDefinition against;
 
   @override
   bool operator ==(Object other) {
     if (other is! _MonsterKey ||
         !identical(action, other.action) ||
-        attackType != other.attackType) {
+        attackType != other.attackType ||
+        !identical(against, other.against)) {
       return false;
     }
     final theirs = other.areaPassives;
@@ -958,6 +1043,7 @@ class _MonsterKey {
   @override
   int get hashCode => Object.hash(
     identityHashCode(action),
+    identityHashCode(against),
     Object.hashAll(areaPassives.map(identityHashCode)),
     attackType,
   );
@@ -968,25 +1054,36 @@ class _MonsterKey {
 @immutable
 class MonsterModifiers {
   MonsterModifiers(
-    this.passives, [
+    this.passives, {
     this.effects = EffectContributions.none,
     EnemyModifiers? fromPlayer,
-  ]) : fromPlayer = fromPlayer ?? EnemyModifiers.none;
+    this.damageType = DamageType.normal,
+  }) : fromPlayer = fromPlayer ?? EnemyModifiers.none;
 
   final List<CombatPassive> passives;
   final EffectContributions effects;
   final EnemyModifiers fromPlayer;
 
+  /// The damage the monster deals. Entries scoped to a damage type count
+  /// only for it, unless a lookup asks for another (resistance is asked for
+  /// the attacker's).
+  final DamageType damageType;
+
   /// Total of modifier [name], counting entries scoped to [effectGroups]:
-  /// by default, the groups of the monster's own active effects.
-  num call(String name, {Set<MelvorId>? effectGroups}) {
+  /// by default, the groups of the monster's own active effects; and those
+  /// scoped to [damageType], by default the monster's own.
+  num call(String name, {Set<MelvorId>? effectGroups, DamageType? damageType}) {
     final groups = effectGroups ?? effects.groups;
-    var total = effects.modifier(name, effectGroups: groups) + fromPlayer(name);
+    final type = damageType ?? this.damageType;
+    var total =
+        effects.modifier(name, effectGroups: groups, damageType: type) +
+        fromPlayer(name);
     for (final passive in passives) {
       total += sumModifier(
         passive.modifiers.modifiers,
         name,
         effectGroups: groups,
+        damageType: type,
       );
     }
     return total;
@@ -1120,7 +1217,8 @@ class CombatCalculator {
   /// Damage an enemy's hit of [rolledDamage] deals to the player: the
   /// enemy's [damageDealtPercent], then for dragonbreath the player's
   /// [dragonBreathDamage] percent, then the player's [resistance] scaled
-  /// by the combat [triangle], then the player's damageTaken modifier
+  /// by the combat [triangle] and capped at [resistanceCap] (the enemy
+  /// damage type's), then the player's damageTaken modifier
   /// (Character.modifyAttackDamage).
   static int enemyHitDamage(
     int rolledDamage, {
@@ -1129,13 +1227,19 @@ class CombatCalculator {
     required CombatTriangleModifiers triangle,
     required ModifierAccessors defender,
     num dragonBreathDamage = 0,
+    double resistanceCap = 0.95,
   }) {
     var damage = (rolledDamage * (1 + damageDealtPercent / 100)).floor();
     if (dragonBreathDamage != 0) {
       damage = max(0, (damage * (1 + dragonBreathDamage / 100)).floor());
     }
     return defender.applyDamageTakenModifier(
-      CombatTriangle.applyDamageReduction(damage, resistance, triangle),
+      CombatTriangle.applyDamageReduction(
+        damage,
+        resistance,
+        triangle,
+        cap: resistanceCap,
+      ),
     );
   }
 

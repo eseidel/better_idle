@@ -5,6 +5,7 @@ import 'package:logic/src/data/attack_styles.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/data_packages.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
@@ -284,6 +285,7 @@ class MelvorData {
     _itemSynergies = parseItemSynergies(dataFiles);
 
     _realms = parseRealms(dataFiles);
+    _damageTypes = parseDamageTypes(dataFiles);
     _golbinRaid = parseGolbinRaid(
       dataFiles,
       items: _items,
@@ -373,6 +375,7 @@ class MelvorData {
   late final CombatEffectRegistry _combatEffects;
   late final AchievementRegistry _achievements;
   late final RealmRegistry _realms;
+  late final DamageTypeRegistry _damageTypes;
   late final GolbinRaidRegistry _golbinRaid;
 
   /// Creates a Registries instance from this MelvorData.
@@ -421,6 +424,7 @@ class MelvorData {
       achievements: _achievements,
       readables: _readables,
       realms: _realms,
+      damageTypes: _damageTypes,
       golbinRaid: _golbinRaid,
     );
   }

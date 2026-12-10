@@ -308,6 +308,7 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     ..writeln('// - ModifierAccessors: typed methods for ModifierProvider')
     ..writeln()
     ..writeln("import 'package:logic/src/data/currency.dart';")
+    ..writeln("import 'package:logic/src/data/damage_type.dart';")
     ..writeln("import 'package:logic/src/data/melvor_id.dart';")
     ..writeln("import 'package:meta/meta.dart';")
     ..writeln()
@@ -355,6 +356,13 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     ..writeln('    actionId: actionId,')
     ..writeln('    categoryId: categoryId,')
     ..writeln('  );')
+    ..writeln()
+    ..writeln('  /// Modifier [name] as it applies to [damageType] damage:')
+    ..writeln('  /// unscoped entries plus those scoped to [damageType], as')
+    ..writeln("  /// resistance to an attacker's damage is asked for. Sources")
+    ..writeln('  /// with no damage-type-scoped entries need not override it.')
+    ..writeln('  num damageTypeModifier(String name, DamageType damageType) =>')
+    ..writeln('      getModifier(name);')
     ..writeln();
 
   // Add custom equipment stat modifiers (no scope, global only, always int)

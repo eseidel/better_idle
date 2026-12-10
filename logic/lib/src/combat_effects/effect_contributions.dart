@@ -1,6 +1,7 @@
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
@@ -95,25 +96,40 @@ class EffectContributions {
   bool get isEmpty => modifiers.isEmpty && applicators.isEmpty;
 
   /// Sum of modifier [name]'s entries that are unscoped or scoped to one of
-  /// [effectGroups].
-  num modifier(String name, {Set<MelvorId> effectGroups = const {}}) =>
-      sumModifier(modifiers, name, effectGroups: effectGroups);
+  /// [effectGroups] and to [damageType].
+  num modifier(
+    String name, {
+    Set<MelvorId> effectGroups = const {},
+    DamageType damageType = DamageType.normal,
+  }) => sumModifier(
+    modifiers,
+    name,
+    effectGroups: effectGroups,
+    damageType: damageType,
+  );
 }
 
 /// Sum of modifier [name]'s entries in [modifiers] that are not scoped to an
-/// effect group or are scoped to one of [effectGroups]. Combatant modifiers
-/// in combat are global otherwise (damage-type scopes are all Normal).
+/// effect group or are scoped to one of [effectGroups], and are not scoped
+/// to a damage type other than [damageType].
 num sumModifier(
   Iterable<ModifierData> modifiers,
   String name, {
   Set<MelvorId> effectGroups = const {},
+  DamageType damageType = DamageType.normal,
 }) {
   num total = 0;
   for (final modifier in modifiers) {
     if (modifier.name != name) continue;
     for (final entry in modifier.entries) {
-      final group = entry.scope?.effectGroupId;
-      if (group == null || effectGroups.contains(group)) total += entry.value;
+      final scope = entry.scope;
+      if (scope != null) {
+        final group = scope.effectGroupId;
+        if (group != null && !effectGroups.contains(group)) continue;
+        final type = scope.damageTypeId;
+        if (type != null && type != damageType.id) continue;
+      }
+      total += entry.value;
     }
   }
   return total;

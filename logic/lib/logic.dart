@@ -41,6 +41,7 @@ export 'src/data/combat_effects/special_attack.dart'
     show AttackChance, AttackSelection, SpecialAttack;
 export 'src/data/combat_spells.dart';
 export 'src/data/currency.dart';
+export 'src/data/damage_type.dart';
 export 'src/data/farming.dart';
 export 'src/data/fishing.dart';
 export 'src/data/game_mode.dart';

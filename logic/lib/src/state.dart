@@ -22,6 +22,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show CombatPassive;
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
@@ -2017,6 +2018,12 @@ class GlobalState {
     );
   }
 
+  /// The damage the player deals: the equipped weapon's, Normal unarmed
+  /// (`Player.getEquipmentDamageType`).
+  DamageType get playerDamageType =>
+      equipment.gearInSlot(EquipmentSlot.weapon)?.damageType ??
+      DamageType.normal;
+
   /// Creates a ModifierProvider for combat.
   ///
   /// Builds a [ConditionContext] for combat using current game state.
@@ -2051,6 +2058,8 @@ class GlobalState {
                     : null),
           )
           .combatType,
+      playerDamageType: playerDamageType,
+      enemyDamageType: enemyAction.damageType,
       playerHpPercent: playerHpPct,
       enemyHpPercent: enemyHpPct,
       enemyMagicLevel: enemyAction.levels.magic,
@@ -2110,6 +2119,7 @@ class GlobalState {
       agility: agility,
       activeSynergy: applicableSynergy,
       combatTypeSkills: attackStyle.combatType.skills,
+      damageType: playerDamageType,
       conditionContext: _withStateContext(conditionContext),
       slayerAreaEffect: areaEffect,
       activePrayers: activePrayers,
@@ -2151,6 +2161,7 @@ class GlobalState {
       skillStateGetter: skillState,
       agility: agility,
       activeSynergy: _getActiveSynergy(),
+      damageType: playerDamageType,
       conditionContext: _withStateContext(conditionContext),
       activePrayers: activePrayers,
     );

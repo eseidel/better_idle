@@ -6,6 +6,7 @@
 // - ModifierAccessors: typed methods for ModifierProvider
 
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
@@ -44,6 +45,13 @@ mixin ModifierAccessors {
     actionId: actionId,
     categoryId: categoryId,
   );
+
+  /// Modifier [name] as it applies to [damageType] damage:
+  /// unscoped entries plus those scoped to [damageType], as
+  /// resistance to an attacker's damage is asked for. Sources
+  /// with no damage-type-scoped entries need not override it.
+  num damageTypeModifier(String name, DamageType damageType) =>
+      getModifier(name);
 
   int get ablazeDOTDamageTaken => getModifier('ablazeDOTDamageTaken').toInt();
   int get ablazeDOTDamageTakenIfCorrupted =>
