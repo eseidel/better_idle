@@ -96,6 +96,34 @@ void main() {
     expect(find.text('A New Start'), findsOneWidget);
   });
 
+  testScreen('a point of interest shows what it gives', (t) async {
+    final registries = await aod(t);
+    const ruins = HexCoord(29, -2); // Ragnar Dungeon Ruins.
+    final map = registries.cartography.worldMapById(melvorId)!;
+    final hex = map.hexAt(ruins)!;
+    final poi = map.poiAt(ruins)!;
+    await t.pump(
+      tab,
+      GlobalState.test(
+        registries,
+        cartography: CartographyState(
+          maps: {
+            melvorId: WorldMapState(
+              position: ruins,
+              surveyXp: {hex.index: surveyXpForLevel[hex.maxSurveyLevel]},
+              discoveredPoints: {poi.id},
+            ),
+          },
+        ),
+      ),
+    );
+    // The view centers on the player.
+    await t.tester.tapAt(t.tester.getCenter(find.byType(WorldMapView)));
+    await t.settle();
+    expect(find.text('Ragnar Dungeon Ruins'), findsOneWidget);
+    expect(find.textContaining('While here: '), findsOneWidget);
+  });
+
   testScreen('remembers where the map was looking', (t) async {
     final registries = await aod(t);
     await t.pump(tab, player(registries));

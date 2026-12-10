@@ -93,6 +93,89 @@ class WorldMapState {
   );
 }
 
+/// What Cartography's journeys have granted that changes the player's
+/// modifiers: the last travel event's bonuses, which last until the next
+/// journey, and the moves left on discovered points' discovery modifiers.
+///
+/// Kept apart from survey progress, which changes every survey action, so
+/// the modifier table is rebuilt only when these change.
+@immutable
+class CartographyBonuses {
+  const CartographyBonuses({
+    this.travelEventId,
+    this.discoveryMovesLeft = const {},
+  });
+
+  factory CartographyBonuses.fromJson(Map<String, dynamic> json) {
+    final event = json['travelEventId'] as String?;
+    final moves =
+        json['discoveryMovesLeft'] as Map<String, dynamic>? ?? const {};
+    return CartographyBonuses(
+      travelEventId: event == null ? null : MelvorId.fromJson(event),
+      discoveryMovesLeft: {
+        for (final MapEntry(:key, :value) in moves.entries)
+          MelvorId.fromJson(key): value as int,
+      },
+    );
+  }
+
+  static const none = CartographyBonuses();
+
+  /// The travel event the last journey met, if any
+  /// (`Cartography.lastTravelEvent`).
+  final MelvorId? travelEventId;
+
+  /// Moves left on each discovered point's discovery modifiers, only for
+  /// points with some left (`PointOfInterest.discoveryModifiers.movesLeft`).
+  final Map<MelvorId, int> discoveryMovesLeft;
+
+  bool get isEmpty => travelEventId == null && discoveryMovesLeft.isEmpty;
+
+  /// These bonuses after a journey that met [event] (or none): the last
+  /// event replaced and every discovery modifier one move closer to running
+  /// out (`Cartography.movePlayer`).
+  CartographyBonuses afterJourney(MelvorId? event) => CartographyBonuses(
+    travelEventId: event,
+    discoveryMovesLeft: {
+      for (final MapEntry(:key, :value) in discoveryMovesLeft.entries)
+        if (value > 1) key: value - 1,
+    },
+  );
+
+  /// These bonuses with [poiId]'s discovery modifiers starting, for
+  /// [moves] moves.
+  CartographyBonuses discovering(MelvorId poiId, int moves) => moves <= 0
+      ? this
+      : CartographyBonuses(
+          travelEventId: travelEventId,
+          discoveryMovesLeft: {...discoveryMovesLeft, poiId: moves},
+        );
+
+  Map<String, dynamic> toJson() => {
+    if (travelEventId case final id?) 'travelEventId': id.toJson(),
+    if (discoveryMovesLeft.isNotEmpty)
+      'discoveryMovesLeft': {
+        for (final MapEntry(:key, :value) in discoveryMovesLeft.entries)
+          key.toJson(): value,
+      },
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CartographyBonuses &&
+      other.travelEventId == travelEventId &&
+      const MapEquality<MelvorId, int>().equals(
+        other.discoveryMovesLeft,
+        discoveryMovesLeft,
+      );
+
+  @override
+  int get hashCode => Object.hash(
+    travelEventId,
+    const MapEquality<MelvorId, int>().hash(discoveryMovesLeft),
+  );
+}
+
 /// Cartography's world map progress: which map the player is on, what they
 /// have surveyed and found on each, and which hexes they mean to survey.
 @immutable
@@ -101,6 +184,7 @@ class CartographyState {
     this.activeMapId,
     this.maps = const {},
     this.surveyQueue = const [],
+    this.bonuses = CartographyBonuses.none,
   });
 
   const CartographyState.empty() : this();
@@ -118,6 +202,7 @@ class CartographyState {
       },
       surveyQueue: (json['surveyQueue'] as List<dynamic>? ?? const [])
           .cast<int>(),
+      bonuses: CartographyBonuses.fromJson(json),
     );
   }
 
@@ -135,8 +220,14 @@ class CartographyState {
   /// empty, surveying picks the nearest hex it can.
   final List<int> surveyQueue;
 
+  /// What journeys have granted that changes the player's modifiers.
+  final CartographyBonuses bonuses;
+
   bool get isEmpty =>
-      activeMapId == null && maps.isEmpty && surveyQueue.isEmpty;
+      activeMapId == null &&
+      maps.isEmpty &&
+      surveyQueue.isEmpty &&
+      bonuses.isEmpty;
 
   WorldMapState map(MelvorId id) => maps[id] ?? WorldMapState.empty;
 
@@ -149,14 +240,19 @@ class CartographyState {
   CartographyState withActiveMap(MelvorId id) =>
       _copyWith(activeMapId: id, surveyQueue: const []);
 
+  CartographyState withBonuses(CartographyBonuses bonuses) =>
+      _copyWith(bonuses: bonuses);
+
   CartographyState _copyWith({
     MelvorId? activeMapId,
     Map<MelvorId, WorldMapState>? maps,
     List<int>? surveyQueue,
+    CartographyBonuses? bonuses,
   }) => CartographyState(
     activeMapId: activeMapId ?? this.activeMapId,
     maps: maps ?? this.maps,
     surveyQueue: surveyQueue ?? this.surveyQueue,
+    bonuses: bonuses ?? this.bonuses,
   );
 
   Map<String, dynamic> toJson() => {
@@ -167,6 +263,7 @@ class CartographyState {
           key.toJson(): value.toJson(),
       },
     if (surveyQueue.isNotEmpty) 'surveyQueue': surveyQueue,
+    ...bonuses.toJson(),
   };
 
   @override
@@ -174,12 +271,14 @@ class CartographyState {
       other is CartographyState &&
       other.activeMapId == activeMapId &&
       const MapEquality<MelvorId, WorldMapState>().equals(other.maps, maps) &&
-      const ListEquality<int>().equals(other.surveyQueue, surveyQueue);
+      const ListEquality<int>().equals(other.surveyQueue, surveyQueue) &&
+      other.bonuses == bonuses;
 
   @override
   int get hashCode => Object.hash(
     activeMapId,
     const MapEquality<MelvorId, WorldMapState>().hash(maps),
     const ListEquality<int>().hash(surveyQueue),
+    bonuses,
   );
 }

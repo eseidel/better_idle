@@ -1905,9 +1905,9 @@ class GlobalState {
   /// Tier II and III require Tier I, so checking Tier I is sufficient.
   bool get hasAutoEat => shop.owns(const MelvorId('melvorD:Auto_Eat_Tier_I'));
 
-  /// Modifiers from shop purchases, pets, astrology, gear and the town's
-  /// season and deity, indexed by name; rebuilt only when one of those
-  /// changes.
+  /// Modifiers from shop purchases, pets, astrology, gear, the town's
+  /// season and deity, and Cartography's journeys, indexed by name;
+  /// rebuilt only when one of those changes.
   ModifierTable get modifierTable {
     final deity = township.worshipId == null
         ? null
@@ -1928,6 +1928,8 @@ class GlobalState {
       astrology: astrology,
       gearSlots: equipment.gearSlots,
       museumDonations: archaeology.donatedArtefacts,
+      cartographyBonuses: cartography.bonuses,
+      standingOnPoi: standingOnPoi,
     );
   }
 
