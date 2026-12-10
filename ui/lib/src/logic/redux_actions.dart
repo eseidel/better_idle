@@ -995,6 +995,15 @@ class SelectAuraAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.selectAura(aura);
 }
 
+/// Chooses the curse cast on each enemy while attacking, or none.
+class SelectCurseAction extends ReduxAction<GlobalState> {
+  SelectCurseAction({required this.curse});
+  final CurseSpell? curse;
+
+  @override
+  GlobalState reduce() => state.selectCurse(curse);
+}
+
 /// Sets whether spells are paid for with combination runes.
 class SetUseCombinationRunesAction extends ReduxAction<GlobalState> {
   SetUseCombinationRunesAction({required this.enabled});

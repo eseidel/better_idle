@@ -1230,6 +1230,24 @@ class StateUpdateBuilder {
     return true;
   }
 
+  /// Pays the runes for casting [curse] (Player.castCurseSpell).
+  ///
+  /// Returns false, spending nothing, when the runes are short; the curse
+  /// is then deselected so attacks carry on without it.
+  bool payCurseRunes(
+    CurseSpell curse,
+    ModifierAccessors modifiers,
+    Random random,
+  ) {
+    final cost = _state.runeCost(curse, modifiers);
+    if (!_state.hasRunes(cost)) {
+      _state = _state.selectCurse(null);
+      return false;
+    }
+    _consumeRunes(cost, modifiers, random);
+    return true;
+  }
+
   /// Removes [cost] from the inventory unless rune preservation saves it.
   void _consumeRunes(
     RuneCost cost,
