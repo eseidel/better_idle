@@ -303,6 +303,8 @@ class Item {
     this.ignoreCompletion = false,
     this.prayerPoints,
     this.providedRunes = const {},
+    this.ammoType,
+    this.golbinRaidExclusive = false,
   });
 
   /// Creates a simple test item with minimal required fields.
@@ -327,6 +329,8 @@ class Item {
     this.ignoreCompletion = false,
     this.prayerPoints,
     this.providedRunes = const {},
+    this.ammoType,
+    this.golbinRaidExclusive = false,
   }) : id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
        itemType = potionCharges != null ? 'Potion' : 'Item',
        sellsFor = gp,
@@ -487,6 +491,8 @@ class Item {
             defaultNamespace: namespace,
           ): rune['quantity'] as int,
       },
+      ammoType: json['ammoType'] as String?,
+      golbinRaidExclusive: json['golbinRaidExclusive'] as bool? ?? false,
     );
   }
 
@@ -499,6 +505,14 @@ class Item {
   /// Runes this item supplies toward each combat spell cast while equipped,
   /// by rune id. A staff of air supplies air runes, for example.
   final Map<MelvorId, int> providedRunes;
+
+  /// The kind of ammo this quiver item is (e.g. "Arrows", "Bolts"), matched
+  /// against a ranged weapon's [ammoTypeRequired].
+  final String? ammoType;
+
+  /// Whether this item only exists inside Golbin Raid, unlocked for raid
+  /// item choices by opening Golbin Crates.
+  final bool golbinRaidExclusive;
 
   /// The type of item (e.g., "Item", "Food", "Weapon", "Equipment").
   final String itemType;

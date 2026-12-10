@@ -186,6 +186,7 @@ class ModifierMetadata extends Equatable {
     this.isCombat = false,
     this.allowEnemy = false,
     this.allowNegative = true,
+    this.inverted = false,
   });
 
   factory ModifierMetadata.fromJson(Map<String, dynamic> json) {
@@ -200,6 +201,7 @@ class ModifierMetadata extends Equatable {
       isCombat: json['isCombat'] as bool? ?? false,
       allowEnemy: json['allowEnemy'] as bool? ?? false,
       allowNegative: json['allowNegative'] as bool? ?? true,
+      inverted: json['inverted'] as bool? ?? false,
     );
   }
 
@@ -217,6 +219,14 @@ class ModifierMetadata extends Equatable {
 
   /// Whether negative values are allowed.
   final bool allowNegative;
+
+  /// Whether a positive value is bad for its holder (more attack interval,
+  /// more damage taken). Melvor's `ModifierValue.isNegative` is
+  /// `inverted !== value < 0`; see [isHarmful].
+  final bool inverted;
+
+  /// Whether [value] of this modifier hurts the character holding it.
+  bool isHarmful(num value) => inverted != value < 0;
 
   /// Gets the scope definition that matches the provided scope variables.
   ModifierScopeDefinition? scopeForContext({
@@ -258,6 +268,7 @@ class ModifierMetadata extends Equatable {
     isCombat,
     allowEnemy,
     allowNegative,
+    inverted,
   ];
 }
 

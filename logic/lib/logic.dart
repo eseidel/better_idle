@@ -44,6 +44,8 @@ export 'src/data/summoning.dart';
 export 'src/data/summoning_synergy.dart';
 export 'src/data/township.dart';
 export 'src/data/xp.dart';
+export 'src/golbin_raid/raid_data.dart';
+export 'src/golbin_raid/raid_rules.dart';
 export 'src/plot_state.dart';
 export 'src/prayer_state.dart';
 export 'src/progress_at.dart';

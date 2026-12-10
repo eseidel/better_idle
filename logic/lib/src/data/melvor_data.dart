@@ -19,6 +19,7 @@ import 'package:logic/src/data/skill_products.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
+import 'package:logic/src/golbin_raid/raid_data.dart';
 import 'package:logic/src/json.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -268,6 +269,11 @@ class MelvorData {
     _itemSynergies = parseItemSynergies(dataFiles);
 
     _realms = parseRealms(dataFiles);
+    _golbinRaid = parseGolbinRaid(
+      dataFiles,
+      items: _items,
+      modifiers: _modifierMetadata,
+    );
     _achievements = parseAchievements(
       dataFiles,
       names: (
@@ -349,6 +355,7 @@ class MelvorData {
   late final CombatEffectRegistry _combatEffects;
   late final AchievementRegistry _achievements;
   late final RealmRegistry _realms;
+  late final GolbinRaidRegistry _golbinRaid;
 
   /// Creates a Registries instance from this MelvorData.
   Registries toRegistries() {
@@ -393,6 +400,7 @@ class MelvorData {
       achievements: _achievements,
       readables: _readables,
       realms: _realms,
+      golbinRaid: _golbinRaid,
     );
   }
 }
