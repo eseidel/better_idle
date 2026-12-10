@@ -821,6 +821,16 @@ class GlobalState {
     return false;
   }
 
+  /// The fight in progress, or null when not in combat.
+  ///
+  /// Combat's in-flight state is stored only on [CombatActivity]; this reads
+  /// it as a [CombatActionState] for the tick loop and UI.
+  CombatActionState? get combatState {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return null;
+    return CombatActionState.fromActivity(activity);
+  }
+
   /// Returns the secondary woodcutting action ID, if multi-tree is active.
   ActionId? get secondaryWoodcuttingActionId {
     final activity = activeActivity;
@@ -1799,11 +1809,6 @@ class GlobalState {
         pStats,
         spawnTicks: spawnTicks,
       );
-      final newActionStates = Map<ActionId, ActionState>.from(
-        prepared.actionStates,
-      );
-      final existingState = prepared.actionState(actionId);
-      newActionStates[actionId] = existingState.copyWith(combat: combatState);
       return prepared.copyWith(
         activeActivity: CombatActivity(
           context: MonsterCombatContext(monsterId: action.id.localId),
@@ -1817,7 +1822,6 @@ class GlobalState {
           progressTicks: 0,
           totalTicks: totalTicks,
         ),
-        actionStates: newActionStates,
       );
     } else {
       throw Exception('Unknown action type: ${action.runtimeType}');
@@ -1862,7 +1866,6 @@ class GlobalState {
     final prepared = _prepareForActivitySwitch(stayingInCooking: false);
 
     final firstMonster = registries.combat.monsterById(monsterIds.first);
-    final actionId = firstMonster.id;
 
     final pStats = computePlayerStats(
       prepared,
@@ -1885,12 +1888,6 @@ class GlobalState {
       id,
       spawnTicks: spawnTicks,
     );
-    final newActionStates = Map<ActionId, ActionState>.from(
-      prepared.actionStates,
-    );
-    final existingState = prepared.actionState(actionId);
-    newActionStates[actionId] = existingState.copyWith(combat: combatState);
-
     return prepared.copyWith(
       activeActivity: CombatActivity(
         context: SequenceCombatContext(
@@ -1908,7 +1905,6 @@ class GlobalState {
         progressTicks: 0,
         totalTicks: totalTicks,
       ),
-      actionStates: newActionStates,
     );
   }
 
@@ -2081,12 +2077,6 @@ class GlobalState {
       spawnTicks: spawnTicks,
     );
 
-    final newActionStates = Map<ActionId, ActionState>.from(
-      prepared.actionStates,
-    );
-    final existingState = prepared.actionState(monster.id);
-    newActionStates[monster.id] = existingState.copyWith(combat: combatState);
-
     return prepared.copyWith(
       activeActivity: CombatActivity(
         context: SlayerAreaCombatContext(
@@ -2102,7 +2092,6 @@ class GlobalState {
         progressTicks: 0,
         totalTicks: totalTicks,
       ),
-      actionStates: newActionStates,
     );
   }
 

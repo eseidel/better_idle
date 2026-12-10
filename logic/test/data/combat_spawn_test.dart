@@ -22,8 +22,7 @@ void main() {
       state = state.startAction(cow, random: random);
 
       // Verify that the combat state starts in spawning mode
-      final actionState = state.actionState(cow.id);
-      final combat = actionState.combat;
+      final combat = state.combatState;
 
       expect(combat, isNotNull);
       expect(combat!.isSpawning, isTrue);
@@ -51,13 +50,44 @@ void main() {
       state = builder.build();
 
       // Verify that the monster has spawned
-      final actionState = state.actionState(cow.id);
-      final combat = actionState.combat;
+      final combat = state.combatState;
 
       expect(combat, isNotNull);
       expect(combat!.isSpawning, isFalse);
       expect(combat.monsterHp, cow.maxHp);
       expect(combat.spawnTicksRemaining, isNull);
+    });
+
+    test('a fight in progress survives a save round trip', () {
+      var state = GlobalState.empty(
+        testRegistries,
+      ).startAction(cow, random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 45, random: Random(0));
+      state = builder.build();
+      final before = state.combatState!;
+
+      final restored = GlobalState.fromJson(testRegistries, state.toJson());
+      final after = restored.combatState!;
+
+      expect(after.monsterId, before.monsterId);
+      expect(after.monsterHp, before.monsterHp);
+      expect(
+        after.playerAttackTicksRemaining,
+        before.playerAttackTicksRemaining,
+      );
+      expect(
+        after.monsterAttackTicksRemaining,
+        before.monsterAttackTicksRemaining,
+      );
+      expect(after.spawnTicksRemaining, before.spawnTicksRemaining);
+      // The fight is stored once, on the activity, not on the monster.
+      expect(
+        (state.toJson()['actionStates'] as Map).values.any(
+          (s) => (s as Map).containsKey('combat'),
+        ),
+        isFalse,
+      );
     });
   });
 }

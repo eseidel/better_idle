@@ -29,7 +29,7 @@ class CombatPage extends StatelessWidget {
       final action = state.registries.actionById(activeActionId);
       if (action is CombatAction) {
         activeMonster = action;
-        combatState = state.actionState(activeMonster.id).combat;
+        combatState = state.combatState;
       }
     }
 
@@ -355,12 +355,7 @@ class DungeonSelectionDialog extends StatelessWidget {
     final dungeons = state.registries.dungeons.all;
 
     // Check if currently in a dungeon
-    final activeActionId = state.currentActionId;
-    MelvorId? activeDungeonId;
-    if (activeActionId != null) {
-      final actionState = state.actionState(activeActionId);
-      activeDungeonId = actionState.combat?.dungeonId;
-    }
+    final activeDungeonId = state.combatState?.dungeonId;
 
     return _SequenceSelectionDialog(
       title: 'Select Dungeon',

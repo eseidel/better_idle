@@ -71,7 +71,7 @@ void main() {
       final afterTicks = _runCombatTicks(state, 500);
 
       // Monster HP should still be full since player can't attack
-      final combat = afterTicks.actionState(plantMonster.id).combat;
+      final combat = afterTicks.combatState;
       expect(combat, isNotNull);
       expect(combat!.monsterHp, plantMonster.maxHp);
     });
@@ -106,7 +106,7 @@ void main() {
       final afterTicks = _runCombatTicks(state, 500);
 
       // Monster should be at full HP (damage disabled)
-      final combat = afterTicks.actionState(plantMonster.id).combat;
+      final combat = afterTicks.combatState;
       expect(combat, isNotNull);
       expect(combat!.monsterHp, plantMonster.maxHp);
     });
@@ -154,8 +154,8 @@ void main() {
       final baseAfter = _runCombatTicks(baseState, 500, seed: seed);
       final bonusAfter = _runCombatTicks(bonusState, 500, seed: seed);
 
-      final baseHp = baseAfter.actionState(plantMonster.id).combat?.monsterHp;
-      final bonusHp = bonusAfter.actionState(plantMonster.id).combat?.monsterHp;
+      final baseHp = baseAfter.combatState?.monsterHp;
+      final bonusHp = bonusAfter.combatState?.monsterHp;
 
       // With extra rolls, monster should have taken more damage (lower HP)
       // or the monster died (HP == 0 or null due to respawn)
@@ -225,7 +225,7 @@ void main() {
       final afterTicks = _runCombatTicks(state, 500);
 
       // Check if monster took reflect damage (HP below max)
-      final combat = afterTicks.actionState(plantMonster.id).combat;
+      final combat = afterTicks.combatState;
       if (combat != null && afterTicks.health.lostHp > 0) {
         // If player took damage, monster should also have taken reflect damage
         expect(combat.monsterHp, lessThan(plantMonster.maxHp));
@@ -266,11 +266,8 @@ void main() {
       final reflectAfter = _runCombatTicks(state, 500, seed: seed);
       final baseAfter = _runCombatTicks(baseState, 500, seed: seed);
 
-      final reflectHp = reflectAfter
-          .actionState(plantMonster.id)
-          .combat
-          ?.monsterHp;
-      final baseHp = baseAfter.actionState(plantMonster.id).combat?.monsterHp;
+      final reflectHp = reflectAfter.combatState?.monsterHp;
+      final baseHp = baseAfter.combatState?.monsterHp;
 
       // With flat reflect, monster should have taken more damage
       if (reflectHp != null && baseHp != null) {

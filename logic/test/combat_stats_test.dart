@@ -216,7 +216,7 @@ void main() {
       ).startAction(monster, random: Random(0));
       final builder = StateUpdateBuilder(state);
       consumeTicks(builder, 300, random: Random(7));
-      final hp = builder.state.actionState(monster.id).combat!.monsterHp;
+      final hp = builder.state.combatState!.monsterHp;
       return monster.maxHp - hp;
     }
 
