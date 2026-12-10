@@ -701,6 +701,12 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
                 onClose: widget.onClose,
               ),
             ],
+            if (itemData.isToken) ...[
+              const SizedBox(height: 32),
+              const Divider(),
+              const SizedBox(height: 16),
+              _ClaimTokenSection(item: itemData, count: maxCount),
+            ],
             // Show Read button for readable items
             if (itemData.isReadable) ...[
               const SizedBox(height: 32),
@@ -948,6 +954,44 @@ class _EquipFoodSectionState extends State<_EquipFoodSection> {
               style: TextStyle(color: Style.textColorError, fontSize: 12),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// Claims every held token at once; there is nothing else to do with
+/// them but sell.
+class _ClaimTokenSection extends StatelessWidget {
+  const _ClaimTokenSection({required this.item, required this.count});
+
+  final Item item;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final claimed = context.state.claimedTokens[item.id] ?? 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Claim Token', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Text(
+          '${item.description ?? 'Claimed tokens keep their bonus.'} '
+          'Claimed so far: ${preciseNumberString(claimed)}.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: count > 0
+                ? () => context.dispatch(
+                    ClaimTokensAction(item: item, count: count),
+                  )
+                : null,
+            child: Text('Claim ${preciseNumberString(count)}'),
+          ),
+        ),
       ],
     );
   }

@@ -189,12 +189,6 @@ class MelvorData {
       skillDataById['melvorAoD:Archaeology'],
       items: _items,
     );
-    _cartography = parseCartography(
-      skillDataById['melvorAoD:Cartography'],
-      items: _items,
-      digSites: _archaeology.digSites,
-    );
-
     // Spells come before monsters, whose magic max hit is their spell's.
     _spells = parseSpells(dataFiles);
     // Combat effects come before monsters, which hold their passives.
@@ -267,6 +261,13 @@ class MelvorData {
 
     // Parse modifier metadata (display format definitions)
     _modifierMetadata = parseModifierMetadata(dataFiles);
+
+    _cartography = parseCartography(
+      skillDataById['melvorAoD:Cartography'],
+      items: _items,
+      digSites: _archaeology.digSites,
+      metadata: _modifierMetadata,
+    );
 
     // Parse item upgrades (including generated potion upgrades)
     _itemUpgrades = parseItemUpgrades(dataFiles, _items);
@@ -543,7 +544,14 @@ FishingRegistry parseFishing(List<SkillDataEntry>? entries) {
     }
   }
 
-  return FishingRegistry(actions: actions, areas: areas);
+  FishingEasterEgg? easterEgg;
+  for (final entry in entries) {
+    if (entry.data['easterEgg'] case final Map<String, dynamic> json) {
+      easterEgg = FishingEasterEgg.fromJson(json, namespace: entry.namespace);
+    }
+  }
+
+  return FishingRegistry(actions: actions, areas: areas, easterEgg: easterEgg);
 }
 
 /// Parses fishing junk item IDs and builds a drop table.
@@ -2048,10 +2056,33 @@ CartographyRegistry parseCartography(
   List<SkillDataEntry>? entries, {
   required ItemRegistry items,
   required List<DigSite> digSites,
+  required ModifierMetadataRegistry metadata,
 }) {
   if (entries == null) return const CartographyRegistry.empty();
+  List<dynamic> list(SkillDataEntry entry, String key) =>
+      entry.data[key] as List<dynamic>? ?? const [];
   return CartographyRegistry(
     digSites: digSites,
+    refinementSlotCosts: [
+      for (final entry in entries)
+        for (final json in list(entry, 'refinementSlotCosts'))
+          ItemCurrencyCosts.fromJson(
+            json as Map<String, dynamic>,
+            namespace: entry.namespace,
+          ),
+    ],
+    refinementChoices: [
+      for (final entry in entries)
+        for (final slot in list(entry, 'refinementModifiers'))
+          [
+            for (final json in slot as List<dynamic>)
+              parseLegacyModifier(
+                json as Map<String, dynamic>,
+                namespace: entry.namespace,
+                metadata: metadata,
+              ),
+          ],
+    ],
     paperRecipes: [
       for (final entry in entries)
         for (final json

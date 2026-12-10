@@ -541,6 +541,16 @@ class ReadItemAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Claims token items, such as Bank Slot Tokens, for their bonus.
+class ClaimTokensAction extends ReduxAction<GlobalState> {
+  ClaimTokensAction({required this.item, required this.count});
+  final Item item;
+  final int count;
+
+  @override
+  GlobalState reduce() => state.claimTokens(item, count);
+}
+
 /// Opens openable items and receives the drops.
 class OpenItemAction extends ReduxAction<GlobalState> {
   OpenItemAction({
@@ -761,6 +771,28 @@ class DestroyAgilityObstacleAction extends ReduxAction<GlobalState> {
   GlobalState reduce() {
     return state.destroyAgilityObstacle(slot);
   }
+}
+
+/// Builds an agility pillar in its pillar slot.
+class BuildAgilityPillarAction extends ReduxAction<GlobalState> {
+  BuildAgilityPillarAction({required this.pillarId});
+  final MelvorId pillarId;
+
+  @override
+  GlobalState reduce() {
+    final pillar = state.registries.agility.pillarById(pillarId);
+    if (pillar == null) throw StateError('Unknown pillar: $pillarId');
+    return state.buildAgilityPillar(pillar);
+  }
+}
+
+/// Destroys the agility pillar in a pillar slot.
+class DestroyAgilityPillarAction extends ReduxAction<GlobalState> {
+  DestroyAgilityPillarAction({required this.slot});
+  final int slot;
+
+  @override
+  GlobalState reduce() => state.destroyAgilityPillar(slot);
 }
 
 /// Starts running the agility course.
@@ -1259,18 +1291,15 @@ class ClearPotionSelectionAction extends ReduxAction<GlobalState> {
 
 /// Starts a bonfire from a firemaking action.
 class StartBonfireAction extends ReduxAction<GlobalState> {
-  StartBonfireAction(this.action);
+  StartBonfireAction(this.action, {Random? random})
+    : random = random ?? Random();
   final FiremakingAction action;
+  final Random random;
 
   @override
   GlobalState? reduce() {
-    // Check that we have enough logs
-    final logItem = state.registries.items.byId(action.logId);
-    final logCount = state.inventory.countOfItem(logItem);
-    if (logCount < GlobalState.bonfireLogCost) {
-      return null; // Can't start without enough logs
-    }
-    return state.startBonfire(action);
+    if (!state.canLightBonfire(action)) return null;
+    return state.startBonfire(action, random);
   }
 }
 

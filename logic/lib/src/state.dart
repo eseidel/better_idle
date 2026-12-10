@@ -481,6 +481,7 @@ class GlobalState {
     this.earnedAchievements = const {},
     this.dungeonCompletions = const {},
     this.strongholdCompletions = const {},
+    this.claimedTokens = const {},
     this.slayerTaskCompletions = const {},
     this.slayerTask,
     this.itemCharges = const {},
@@ -575,6 +576,7 @@ class GlobalState {
     Set<MelvorId> earnedAchievements = const {},
     Map<MelvorId, int> dungeonCompletions = const {},
     Map<MelvorId, int> strongholdCompletions = const {},
+    Map<MelvorId, int> claimedTokens = const {},
     Map<MelvorId, int> slayerTaskCompletions = const {},
     SlayerTask? slayerTask,
     Map<MelvorId, int> itemCharges = const {},
@@ -630,6 +632,7 @@ class GlobalState {
       earnedAchievements: earnedAchievements,
       dungeonCompletions: dungeonCompletions,
       strongholdCompletions: strongholdCompletions,
+      claimedTokens: claimedTokens,
       slayerTaskCompletions: slayerTaskCompletions,
       slayerTask: slayerTask,
       itemCharges: itemCharges,
@@ -729,6 +732,11 @@ class GlobalState {
           const {},
       dungeonCompletions = _dungeonCompletionsFromJson(json),
       strongholdCompletions = _strongholdCompletionsFromJson(json),
+      claimedTokens = {
+        for (final MapEntry(:key, :value)
+            in (json['claimedTokens'] as Map<String, dynamic>? ?? {}).entries)
+          MelvorId(key): value as int,
+      },
       slayerTaskCompletions = _slayerTaskCompletionsFromJson(json),
       slayerTask = _slayerTaskFromJson(json),
       itemCharges = _itemChargesFromJson(json),
@@ -983,6 +991,10 @@ class GlobalState {
       'strongholdCompletions': strongholdCompletions.map(
         (key, value) => MapEntry(key.toJson(), value),
       ),
+      if (claimedTokens.isNotEmpty)
+        'claimedTokens': claimedTokens.map(
+          (key, value) => MapEntry(key.toJson(), value),
+        ),
       'slayerTaskCompletions': slayerTaskCompletions.map(
         (key, value) => MapEntry(key.toJson(), value),
       ),
@@ -1119,6 +1131,11 @@ class GlobalState {
 
   /// Map of stronghold ID to number of completions.
   final Map<MelvorId, int> strongholdCompletions;
+
+  /// How many of each token item (such as the Bank Slot Token) have been
+  /// claimed. Each claim adds the token's modifiers again (Melvor: game.js
+  /// `computeTokenItemStats`).
+  final Map<MelvorId, int> claimedTokens;
 
   /// Map of slayer task category ID to number of completions.
   final Map<MelvorId, int> slayerTaskCompletions;
@@ -1445,7 +1462,12 @@ class GlobalState {
     return false;
   }
 
-  int get inventoryCapacity => shop.bankSlotsPurchased + initialBankSlots;
+  /// Bank slots: the base 20 plus every bankSpace modifier, which comes from
+  /// bank slot purchases, claimed Bank Slot Tokens and pillars (Melvor:
+  /// bank2.js `maximumSlots`). Every source of it is in [modifierTable].
+  int get inventoryCapacity =>
+      initialBankSlots +
+      modifierTable.sum('bankSpace', const ModifierQuery()).toInt();
 
   bool get isActive => activeActivity != null;
 
@@ -1853,6 +1875,8 @@ class GlobalState {
   /// Modifiers from shop purchases, pets, astrology and gear, indexed by
   /// name; rebuilt only when one of those changes.
   ModifierTable get modifierTable => registries.modifierTables.tableFor(
+    agility: agility,
+    claimedTokens: claimedTokens,
     shop: shop,
     unlockedPets: unlockedPets,
     astrology: astrology,
@@ -1885,6 +1909,28 @@ class GlobalState {
                 : synergy.appliesTo(consumesOnType))
         ? synergy
         : null;
+    return _masterableModifierProvider(
+      action,
+      conditionContext: conditionContext,
+      synergy: applicableSynergy,
+    );
+  }
+
+  /// A ModifierProvider for [action], which resolves its mastery and pool
+  /// bonuses, for actions the player does not perform such as a farming
+  /// crop.
+  ModifierProvider createMasterableModifierProvider(Masterable action) =>
+      _masterableModifierProvider(
+        action,
+        conditionContext: ConditionContext.empty,
+        synergy: null,
+      );
+
+  ModifierProvider _masterableModifierProvider(
+    Masterable action, {
+    required ConditionContext conditionContext,
+    required SummoningSynergy? synergy,
+  }) {
     return ModifierProvider(
       registries: registries,
       table: modifierTable,
@@ -1895,10 +1941,13 @@ class GlobalState {
       actionStateGetter: actionState,
       skillStateGetter: skillState,
       agility: agility,
-      activeSynergy: applicableSynergy,
+      activeSynergy: synergy,
       currentActionId: action.id,
       realm: action.placement.realm,
       conditionContext: _withStateContext(conditionContext),
+      actionModifiers: action is DigSite
+          ? digSiteMapModifiers(action)
+          : const ModifierDataSet([]),
     );
   }
 
@@ -2107,14 +2156,38 @@ class GlobalState {
             summoning.markLevel(familiar.productId) >= markPetMarkLevel,
       );
 
+  /// Modifiers from equipment, shop, potions and the rest, without an active
+  /// synergy or area effect. For rules those two depend on, so they don't
+  /// recurse into themselves.
+  ModifierProvider _baseModifierProvider() => ModifierProvider(
+    registries: registries,
+    table: modifierTable,
+    equipment: equipment,
+    selectedPotions: selectedPotions,
+    potionChargesUsed: potionChargesUsed,
+    inventory: inventory,
+    actionStateGetter: actionState,
+    skillStateGetter: skillState,
+    agility: agility,
+    activeSynergy: null,
+  );
+
+  /// Whether the synergy between familiars [a] and [b] is unlocked
+  /// (Melvor: `Summoning.isSynergyUnlocked`): each familiar's mark level must
+  /// exceed the other's tier, so a tier 1 pair unlocks at mark level 2 and a
+  /// tier 3 partner needs level 4. `unlockAllSummoningSynergies` unlocks
+  /// every pair.
+  bool isSynergyUnlocked(SummoningAction a, SummoningAction b) {
+    if (_baseModifierProvider().getModifier('unlockAllSummoningSynergies') >
+        0) {
+      return true;
+    }
+    return a.tier < summoning.markLevel(b.productId) &&
+        b.tier < summoning.markLevel(a.productId);
+  }
+
   /// Returns the active synergy if both summon slots have tablets equipped,
-  /// both familiars have mark level >= 3, and a synergy exists for the pair.
-  ///
-  /// Returns null if:
-  /// - Either summon slot is empty
-  /// - Either item is not a summoning tablet
-  /// - Either familiar has mark level < 3
-  /// - No synergy exists for the pair of familiars
+  /// a synergy exists for the pair and it is unlocked ([isSynergyUnlocked]).
   SummoningSynergy? getActiveSynergy() => _getActiveSynergy();
 
   SummoningSynergy? _getActiveSynergy() {
@@ -2130,11 +2203,7 @@ class GlobalState {
     final action2 = registries.summoning.actionForTablet(tablet2.id);
     if (action1 == null || action2 == null) return null;
 
-    // Both familiars must have mark level >= 3
-    if (summoning.markLevel(action1.productId) < 3) return null;
-    if (summoning.markLevel(action2.productId) < 3) return null;
-
-    // Look up synergy for this pair
+    if (!isSynergyUnlocked(action1, action2)) return null;
     return registries.summoningSynergies.findSynergy(
       action1.summonId,
       action2.summonId,
@@ -2218,20 +2287,8 @@ class GlobalState {
     if (effect == null || effect.isEmpty) return null;
 
     // Compute negation from equipment/shop/etc (without area effect itself).
-    final baseProvider = ModifierProvider(
-      registries: registries,
-      table: modifierTable,
-      equipment: equipment,
-      selectedPotions: selectedPotions,
-      potionChargesUsed: potionChargesUsed,
-      inventory: inventory,
-      actionStateGetter: actionState,
-      skillStateGetter: skillState,
-      agility: agility,
-      activeSynergy: null,
-    );
     final magnitude = effect.magnitudeAfter(
-      baseProvider.flatSlayerAreaEffectNegation,
+      _baseModifierProvider().flatSlayerAreaEffectNegation,
     );
     if (magnitude == 0) return null;
     return (area: area, effect: effect, magnitude: magnitude);
@@ -3119,8 +3176,14 @@ class GlobalState {
   ///
   /// With [modifiers] (the action's own) the mastery XP bonuses apply
   /// ([masteryXpBonusPercent]); without, this is the base amount, which is
-  /// all the solver's rate estimates need.
-  int masteryXpPerAction(Masterable action, {ModifierAccessors? modifiers}) {
+  /// all the solver's rate estimates need. [actionTime] (seconds) replaces
+  /// the action's own mastery time, for a harvest whose mastery scales with
+  /// growth time and quantity.
+  int masteryXpPerAction(
+    Masterable action, {
+    ModifierAccessors? modifiers,
+    double? actionTime,
+  }) {
     final realm = action.placement.realm;
     return calculateMasteryXpPerAction(
       registries: registries,
@@ -3134,6 +3197,7 @@ class GlobalState {
       bonus: modifiers == null
           ? 0
           : masteryXpBonusPercent(action, modifiers) / 100,
+      actionTime: actionTime,
     );
   }
 
@@ -4569,6 +4633,122 @@ class GlobalState {
     return (copyWith(inventory: currentInventory), result);
   }
 
+  /// How long [crop] takes to grow with the player's interval modifiers, in
+  /// ticks: mastery 99 and the 95% pool bonus each take 10% off (Melvor:
+  /// `Farming.getRecipeInterval`, `Skill.modifyInterval`).
+  Tick cropGrowthTicks(FarmingCrop crop) {
+    final modifiers = createMasterableModifierProvider(crop);
+    final skillId = Skill.farming.id;
+    final actionId = crop.id.localId;
+    final percent = modifiers.skillInterval(
+      skillId: skillId,
+      actionId: actionId,
+    );
+    final flatMs = modifiers.flatSkillInterval(
+      skillId: skillId,
+      actionId: actionId,
+    );
+    final ms =
+        crop.growthDuration.inMilliseconds * (1 + percent / 100) + flatMs;
+    return max(msToTicks(_minimumIntervalMs), msToTicks(ms));
+  }
+
+  /// Shortest interval any skill action can have (Skill.modifyInterval).
+  static const int _minimumIntervalMs = 250;
+
+  /// Rolls how many of [crop]'s product a harvest gives, with compost
+  /// adding [compostBonusPercent] to the base quantity (Melvor:
+  /// `Skill.modifyPrimaryProductQuantity`, with Farming's harvest
+  /// multiplier applied after doubling).
+  int rollHarvestQuantity(
+    FarmingCrop crop,
+    FarmingCategory category,
+    Random random, {
+    int compostBonusPercent = 0,
+  }) {
+    final modifiers = createMasterableModifierProvider(crop);
+    final skillId = Skill.farming.id;
+    final actionId = crop.id.localId;
+    final categoryId = crop.categoryId;
+    bool roll(num percent) =>
+        percent > 0 && random.nextDouble() * 100 < percent;
+
+    var quantity =
+        crop.baseQuantity +
+        modifiers.flatBasePrimaryProductQuantity(
+          skillId: skillId,
+          actionId: actionId,
+          categoryId: categoryId,
+        );
+    if (roll(
+      modifiers.flatBasePrimaryProductQuantityChance(skillId: skillId),
+    )) {
+      quantity += 1;
+    }
+    final percent =
+        modifiers.basePrimaryProductQuantity(
+          skillId: skillId,
+          actionId: actionId,
+        ) +
+        compostBonusPercent;
+    var count = (quantity * (1 + percent / 100)).floor();
+
+    final doubling =
+        modifiers.globalItemDoublingChance +
+        modifiers.skillItemDoublingChance(
+          skillId: skillId,
+          actionId: actionId,
+          categoryId: categoryId,
+        );
+    if (roll(min(doubling, 100))) count *= 2;
+    final doublings =
+        modifiers.doubleItemsSkill(
+          skillId: skillId,
+          actionId: actionId,
+          categoryId: categoryId,
+        ) +
+        modifiers.bypassDoubleItemsSkill(skillId: skillId);
+    if (doublings > 0) count *= 1 << doublings;
+    count *= category.harvestMultiplier;
+
+    count += max(
+      0,
+      modifiers.flatAdditionalPrimaryProductQuantity(skillId: skillId),
+    );
+    if (roll(modifiers.additionalPrimaryProductChance(skillId: skillId))) {
+      count += 1;
+    }
+    if (roll(modifiers.additional2PrimaryProductChance(skillId: skillId))) {
+      count += 2;
+    }
+    for (final (extra, chance) in [
+      (
+        3,
+        modifiers.additional3PrimaryProductChance(
+          skillId: skillId,
+          categoryId: categoryId,
+        ),
+      ),
+      (
+        5,
+        modifiers.additional5PrimaryProductChance(
+          skillId: skillId,
+          categoryId: categoryId,
+        ),
+      ),
+      (
+        8,
+        modifiers.additional8PrimaryProductChance(
+          skillId: skillId,
+          categoryId: categoryId,
+        ),
+      ),
+    ]) {
+      if (roll(chance)) count += extra;
+    }
+    return max(1, count);
+  }
+
   /// Plants a crop in a plot.
   /// Uses countdown pattern - no currentTick parameter needed.
   GlobalState plantCrop(MelvorId plotId, FarmingCrop crop) {
@@ -4623,7 +4803,7 @@ class GlobalState {
     // Preserve any compost that was applied before planting
     final newPlotState = PlotState(
       cropId: crop.id,
-      growthTicksRemaining: crop.growthTicks,
+      growthTicksRemaining: cropGrowthTicks(crop),
       compostItems: currentPlotState.compostItems,
     );
 
@@ -4721,10 +4901,8 @@ class GlobalState {
       throw StateError('Category ${crop.categoryId} not found');
     }
 
-    // Create modifier provider for farming modifiers
-    final modifiers = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
+    // Modifiers for this crop, including its mastery and pool bonuses.
+    final modifiers = createMasterableModifierProvider(crop);
 
     // Check success chance (50% base + compost value)
     final successChance = (50 + plotState.compostApplied) / 100.0;
@@ -4737,23 +4915,42 @@ class GlobalState {
     final cropsCannotDie =
         modifiers.farmingCropsCannotDie(actionId: crop.id.localId) > 0;
 
+    // A harvest spends a Farming potion charge whatever its outcome, after
+    // the potion has applied to it (farming2.js FarmingHarvestActionEvent).
+    (GlobalState, Changes) spendingPotionCharge(
+      GlobalState state,
+      Changes changes, {
+      required bool successful,
+    }) {
+      final (spent, usedUp) = state.spendPotionCharge(
+        ConsumesOnType.farmingHarvestAction,
+        crop,
+        random,
+        successful: successful,
+      );
+      return (
+        spent,
+        usedUp == null ? changes : changes.recordingPotionUsed(usedUp),
+      );
+    }
+
     // If failed and crops can die, just clear the plot (no harvest, no XP)
     if (!succeeded && !cropsCannotDie) {
       final newPlotStates = Map<MelvorId, PlotState>.from(plotStates)
         ..remove(plotId);
-      return (copyWith(plotStates: newPlotStates), const Changes.empty());
+      return spendingPotionCharge(
+        copyWith(plotStates: newPlotStates),
+        const Changes.empty(),
+        successful: false,
+      );
     }
 
-    // Calculate harvest quantity
-    final baseQuantity = crop.baseQuantity;
-    final multiplier = category.harvestMultiplier;
-    // harvestBonusApplied is a percentage (e.g., 10 = +10%)
-    final harvestBonus = 1.0 + (plotState.harvestBonusApplied / 100.0);
-    final masteryLevel = actionState(cropId).masteryLevel;
-    final masteryBonus = 1.0 + (masteryLevel * 0.002); // +0.2% per level
-
-    final quantity = (baseQuantity * multiplier * harvestBonus * masteryBonus)
-        .round();
+    final quantity = rollHarvestQuantity(
+      crop,
+      category,
+      random,
+      compostBonusPercent: plotState.harvestBonusApplied,
+    );
 
     // Add harvested items to inventory
     var newInventory = inventory.adding(ItemStack(product, count: quantity));
@@ -4763,24 +4960,12 @@ class GlobalState {
       ItemStack(product, count: quantity),
     );
 
-    // Roll for seed return if category allows
-    if (category.returnSeeds) {
+    // Seeds come back as a round(random * farmingSeedReturn) count, which
+    // mastery raises to about 8 at level 99 (Farming.harvestPlot).
+    final maxSeeds = modifiers.farmingSeedReturn(actionId: crop.id.localId);
+    if (category.returnSeeds && maxSeeds > 1) {
       final seed = registries.items.byId(crop.seedId);
-      const baseChance = 0.30; // 30% base chance
-      final masteryChanceBonus = masteryLevel * 0.002; // +0.2% per level
-      // farmingSeedReturn adds percentage points to seed return chance
-      final seedReturnBonus = modifiers
-          .farmingSeedReturn(actionId: crop.id.localId)
-          .toPercent();
-      var seedsReturned = 0;
-
-      for (var i = 0; i < quantity; i++) {
-        if (random.nextDouble() <
-            baseChance + masteryChanceBonus + seedReturnBonus) {
-          seedsReturned++;
-        }
-      }
-
+      final seedsReturned = (random.nextDouble() * maxSeeds).round();
       if (seedsReturned > 0) {
         newInventory = newInventory.adding(
           ItemStack(seed, count: seedsReturned),
@@ -4808,9 +4993,13 @@ class GlobalState {
       changes = changes.addingSkillLevel(Skill.farming, oldLevel, newLevel);
     }
 
-    // Award mastery XP (and the matching mastery pool XP) exactly like every
-    // other skill does per completed action.
-    final masteryXpAmount = newState.masteryXpPerAction(crop);
+    // Mastery XP counts the growth time once per harvested item, over the
+    // category's divider (Farming.harvestPlot).
+    final growthSeconds = cropGrowthTicks(crop) * msPerTick / 1000;
+    final masteryXpAmount = newState.masteryXpPerAction(
+      crop,
+      actionTime: growthSeconds * quantity / max(1, crop.masteryXPDivider),
+    );
     newState = newState
         .addActionMasteryXp(cropId, masteryXpAmount)
         .addSkillMasteryXp(
@@ -4818,10 +5007,23 @@ class GlobalState {
           masteryPoolXpForMasteryXp(masteryXpAmount),
         );
 
+    // A harvest can find a mastery token, like any other skill action.
+    final token = rollMasteryToken(
+      registries,
+      Skill.farming,
+      unlockedActions: newState.unlockedActionsCount(Skill.farming),
+      modifiers: modifiers,
+      random: random,
+    );
+    if (token != null) {
+      newState = newState.copyWith(inventory: newState.inventory.adding(token));
+      changes = changes.adding(token);
+    }
+
     // Farming rolls pets once per harvest, using the crop's growth time.
     final pets = newState.rollSkillPets(
       Skill.farming,
-      intervalSeconds: crop.growthDuration.inMilliseconds / 1000,
+      intervalSeconds: growthSeconds,
       random: random,
     );
     if (pets.isNotEmpty) {
@@ -4833,7 +5035,11 @@ class GlobalState {
       }
     }
 
-    return (newState.clearPlot(plotId), changes);
+    return spendingPotionCharge(
+      newState.clearPlot(plotId),
+      changes,
+      successful: true,
+    );
   }
 
   /// Harvests all ready crops in a category.
@@ -5455,6 +5661,88 @@ class GlobalState {
       costs.currencies.entries.every((e) => currency(e.key) >= e.value) &&
       costs.items.entries.every((e) => inventory.countById(e.key) >= e.value);
 
+  /// What building [pillar] costs now: every cost scaled by
+  /// agilityPillarCost and floored (Melvor: agility.js
+  /// `addSinglePillarBuildCost`).
+  AgilityBuildCosts agilityPillarBuildCosts(AgilityPillar pillar) {
+    final modifier = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    ).agilityPillarCost;
+    int scaled(int quantity) => (quantity * (1 + modifier / 100)).floor();
+    return AgilityBuildCosts(
+      currencies: {
+        for (final cost in pillar.currencyCosts.costs)
+          cost.currency: scaled(cost.amount),
+      },
+      items: {
+        for (final MapEntry(key: itemId, value: quantity)
+            in pillar.itemCosts.entries)
+          if (scaled(quantity) > 0) itemId: scaled(quantity),
+      },
+    );
+  }
+
+  /// Whether the pillar in [slot] gives its modifiers.
+  bool isAgilityPillarActive(int slot) =>
+      agility.isPillarActive(slot, registries.agility);
+
+  /// Builds [pillar] in its slot, replacing any pillar there. It needs the
+  /// slot's Agility level, not the obstacles; those only make it active
+  /// (Melvor: `buildPillarOnClick`).
+  GlobalState buildAgilityPillar(AgilityPillar pillar) {
+    _requireSkillUnlocked(Skill.agility);
+    final pillarSlot = registries.agility.pillarSlot(pillar.slot);
+    if (pillarSlot == null ||
+        skillState(Skill.agility).skillLevel < pillarSlot.level) {
+      throw StateError('${pillar.name} needs a pillar slot');
+    }
+    final costs = agilityPillarBuildCosts(pillar);
+    if (!canAffordAgilityBuild(costs)) {
+      throw StateError('Cannot afford ${pillar.name}');
+    }
+    final paid = _payAgilityBuild(costs);
+    return paid.copyWith(
+      agility: paid.agility.withPillar(pillar.slot, pillar.id),
+    );
+  }
+
+  /// Empties pillar slot [slot] without a refund.
+  GlobalState destroyAgilityPillar(int slot) =>
+      copyWith(agility: agility.withPillarDestroyed(slot));
+
+  GlobalState _payAgilityBuild(AgilityBuildCosts costs) {
+    var newState = this;
+    for (final MapEntry(key: currency, value: amount)
+        in costs.currencies.entries) {
+      newState = newState.addCurrency(currency, -amount);
+    }
+    for (final MapEntry(key: itemId, value: quantity) in costs.items.entries) {
+      newState = newState.copyWith(
+        inventory: newState.inventory.removing(
+          ItemStack(registries.items.byId(itemId), count: quantity),
+        ),
+      );
+    }
+    return newState;
+  }
+
+  /// Claims [count] of the token item [token] from the bank, adding its
+  /// modifiers once per token (Melvor: bank2.js `claimItemOnClick`).
+  GlobalState claimTokens(Item token, int count) {
+    if (!token.isToken) throw StateError('${token.name} is not a token');
+    final held = inventory.countById(token.id);
+    if (count <= 0 || count > held) {
+      throw StateError('Cannot claim $count ${token.name}; have $held');
+    }
+    return copyWith(
+      inventory: inventory.removing(ItemStack(token, count: count)),
+      claimedTokens: {
+        ...claimedTokens,
+        token.id: (claimedTokens[token.id] ?? 0) + count,
+      },
+    );
+  }
+
   /// Builds an obstacle in the specified agility course slot.
   ///
   /// Charges [agilityObstacleBuildCosts], counts the build towards the
@@ -5473,18 +5761,7 @@ class GlobalState {
       throw StateError('Cannot afford ${obstacle.name}');
     }
 
-    var newState = _stopAgilityIfActive();
-    for (final MapEntry(key: currency, value: amount)
-        in costs.currencies.entries) {
-      newState = newState.addCurrency(currency, -amount);
-    }
-    for (final MapEntry(key: itemId, value: quantity) in costs.items.entries) {
-      newState = newState.copyWith(
-        inventory: newState.inventory.removing(
-          ItemStack(registries.items.byId(itemId), count: quantity),
-        ),
-      );
-    }
+    final newState = _stopAgilityIfActive()._payAgilityBuild(costs);
     return newState.copyWith(
       agility: newState.agility.withObstacle(slot, obstacleId),
     );
@@ -5518,6 +5795,7 @@ class GlobalState {
     Set<MelvorId>? earnedAchievements,
     Map<MelvorId, int>? dungeonCompletions,
     Map<MelvorId, int>? strongholdCompletions,
+    Map<MelvorId, int>? claimedTokens,
     Map<MelvorId, int>? slayerTaskCompletions,
     SlayerTask? slayerTask,
     bool clearSlayerTask = false,
@@ -5578,6 +5856,7 @@ class GlobalState {
       dungeonCompletions: dungeonCompletions ?? this.dungeonCompletions,
       strongholdCompletions:
           strongholdCompletions ?? this.strongholdCompletions,
+      claimedTokens: claimedTokens ?? this.claimedTokens,
       slayerTaskCompletions:
           slayerTaskCompletions ?? this.slayerTaskCompletions,
       slayerTask: clearSlayerTask ? null : (slayerTask ?? this.slayerTask),
@@ -5870,22 +6149,47 @@ class GlobalState {
   // Bonfire
   // =========================================================================
 
+  /// Logs a bonfire burns when lit.
+  static const int bonfireLogCost = 10;
+
+  bool _bonfireIsFree(ModifierProvider modifiers) =>
+      // freeBonfires comes from potions, so pass skillId explicitly.
+      modifiers.getModifier('freeBonfires', skillId: Skill.firemaking.id) > 0;
+
+  /// Whether a bonfire of [action]'s logs can be lit: it is free
+  /// (`freeBonfires`) or [bonfireLogCost] logs are in the bank.
+  bool canLightBonfire(FiremakingAction action) {
+    final modifiers = createActionModifierProvider(
+      action,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    );
+    if (_bonfireIsFree(modifiers)) return true;
+    final logItem = registries.items.byId(action.logId);
+    return inventory.countOfItem(logItem) >= bonfireLogCost;
+  }
+
   /// Starts a bonfire from a firemaking action.
   ///
   /// Consumes 10 logs from inventory and starts the bonfire timer.
   /// The bonfire provides an XP bonus to firemaking while active.
-  static const int bonfireLogCost = 10;
+  GlobalState startBonfire(FiremakingAction action, Random random) =>
+      lightBonfire(action, random).$1;
 
-  GlobalState startBonfire(FiremakingAction action) {
+  /// Lights a bonfire of [action]'s logs, as [startBonfire] does, and also
+  /// returns the id of a potion bottle used up, if any: lighting it spends
+  /// a charge of a `BonfireLit` potion (firemakingTicks.js BonfireLitEvent).
+  (GlobalState, MelvorId?) lightBonfire(
+    FiremakingAction action,
+    Random random,
+  ) {
     _requireSkillUnlocked(Skill.firemaking);
     final modifiers = createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
-    // freeBonfires comes from potions, so pass skillId explicitly.
-    final isFree =
-        modifiers.getModifier('freeBonfires', skillId: Skill.firemaking.id) > 0;
+    final isFree = _bonfireIsFree(modifiers);
     final logItem = registries.items.byId(action.logId);
 
     if (!isFree) {
@@ -5917,7 +6221,10 @@ class GlobalState {
       xpBonus: action.bonfireXPBonus,
     );
 
-    return copyWith(inventory: newInventory, bonfire: newBonfire);
+    return copyWith(
+      inventory: newInventory,
+      bonfire: newBonfire,
+    ).spendPotionCharge(ConsumesOnType.bonfireLit, action, random);
   }
 
   /// Stops the current bonfire, clearing the timer.
@@ -5964,6 +6271,76 @@ class GlobalState {
       selectedPotions: newSelectedPotions,
       potionChargesUsed: newChargesUsed,
     );
+  }
+
+  /// Spends one charge of the potion selected for [action]'s skill when the
+  /// potion's `consumesOn` matches [event] for [action] (Melvor:
+  /// `PotionManager.consumeChargeForAction`, run by the potion's event
+  /// matchers). `potionChargePreservationChance`, capped at 80%, keeps the
+  /// charge.
+  ///
+  /// When the bottle's last charge goes, one potion leaves the inventory and
+  /// the next bottle starts full; the selection clears once none remain.
+  /// Returns the new state and the id of a potion bottle used up, if any.
+  ///
+  /// [modifiers], a provider the caller already has, saves building one.
+  (GlobalState, MelvorId?) spendPotionCharge(
+    ConsumesOnType event,
+    Masterable action,
+    Random random, {
+    bool successful = true,
+    ModifierProvider? modifiers,
+  }) {
+    final skillId = action.skill.id;
+    final potionId = selectedPotions[skillId];
+    if (potionId == null) return (this, null);
+    final potion = registries.items.byId(potionId);
+    final triggered = potion.consumesOn.any(
+      (entry) =>
+          entry.matches(event, wasSuccessful: successful) &&
+          entry.admits(
+            actionId: action.id.localId,
+            categoryId: action.categoryId,
+            realm: action.placement.realm.id,
+          ),
+    );
+    if (!triggered) return (this, null);
+
+    modifiers ??= createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    final preserveChance = min(80, modifiers.potionChargePreservationChance);
+    if (preserveChance > 0 && random.nextDouble() * 100 < preserveChance) {
+      return (this, null);
+    }
+
+    final usedCharges = potionChargesUsedForSkill(skillId) + 1;
+    final maxCharges = modifiedPotionCharges(
+      potion.potionCharges ?? 1,
+      flat: modifiers.flatPotionCharges,
+      percent: modifiers.potionCharges(
+        actionId: registries.herblore.recipeIdForPotionItem(potionId),
+      ),
+    );
+    if (usedCharges < maxCharges) {
+      return (
+        copyWith(
+          potionChargesUsed: {...potionChargesUsed, skillId: usedCharges},
+        ),
+        null,
+      );
+    }
+
+    // The bottle is empty: drink the next one from the bank.
+    final newInventory = inventory.removing(ItemStack(potion, count: 1));
+    final emptied = copyWith(
+      inventory: newInventory,
+      potionChargesUsed: {...potionChargesUsed}..remove(skillId),
+      selectedPotions: newInventory.countOfItem(potion) > 0
+          ? selectedPotions
+          : ({...selectedPotions}..remove(skillId)),
+    );
+    return (emptied, potionId);
   }
 
   /// Returns the remaining charges on the current potion bottle for a skill.
@@ -6029,4 +6406,28 @@ class AgilityBuildCosts {
 
   final Map<Currency, int> currencies;
   final Map<MelvorId, int> items;
+}
+
+/// Rolls [skill]'s mastery token for one completed action, or null when
+/// none drops. The chance grows with [unlockedActions] and offItemChance;
+/// flatMasteryTokens adds tokens to a drop (Melvor: `rollForMasteryTokens`).
+ItemStack? rollMasteryToken(
+  Registries registries,
+  Skill skill, {
+  required int unlockedActions,
+  required ModifierAccessors modifiers,
+  required Random random,
+}) {
+  final drop = registries.drops.masteryTokenForSkill(skill);
+  if (drop == null) return null;
+  final token = drop.rollWithContext(
+    registries.items,
+    random,
+    unlockedActions: unlockedActions,
+    chanceMultiplier: 1.0 + modifiers.offItemChance / 100.0,
+  );
+  if (token == null) return null;
+  final flatBonus = modifiers.flatMasteryTokens;
+  if (flatBonus <= 0) return token;
+  return ItemStack(token.item, count: token.count + flatBonus);
 }

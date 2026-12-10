@@ -167,4 +167,107 @@ void main() {
       expect(used.effectiveUpgradeMapIndex, 0);
     });
   });
+
+  group('map refinements', () {
+    const oldVillageId = MelvorId('melvorAoD:OldVillage');
+    DigSite oldVillage() => aod.archaeology.byId(oldVillageId)!;
+
+    DigSiteMap map({
+      int upgradeActions = 0,
+      List<int> refinements = const [],
+    }) => DigSiteMap(
+      charges: 3000,
+      upgradeActions: upgradeActions,
+      artefactValues: {for (final size in ArtefactSize.values) size: 69},
+      refinements: refinements,
+    );
+
+    GlobalState withMap(DigSiteMap map, {int gp = 0}) => GlobalState.test(
+      aod,
+      currencies: {Currency.gp: gp},
+      archaeology: ArchaeologyState(
+        digSites: {
+          oldVillageId: DigSiteState(maps: [map], selectedMapIndex: 0),
+        },
+      ),
+    );
+
+    DigSiteMap mapOf(GlobalState state) =>
+        state.archaeology.digSite(oldVillageId).maps.single;
+
+    test('loads six slots of costs and choices', () {
+      final data = aod.cartography;
+      expect(data.refinementSlotCosts, hasLength(6));
+      expect(
+        data.refinementSlotCosts.first.currencies.costs.single.amount,
+        1000,
+      );
+      expect(data.refinementChoices, hasLength(6));
+      expect(data.refinementChoices.map((c) => c.length), [4, 4, 4, 2, 4, 3]);
+      // decreasedTinyArtefactValue 5 is tinyArtefactValue -5.
+      final tiny = data.refinementChoices[0][0];
+      expect(tiny.name, 'tinyArtefactValue');
+      expect(tiny.entries.single.value, -5);
+      expect(data.refinementChoices[3][0].name, 'flatDigSiteMapCharges');
+      expect(
+        data.refinementChoices[1][0].entries.single.scope?.skillId,
+        Skill.archaeology.id,
+      );
+    });
+
+    test('a refinement pays its slot and lowers an artefact value', () {
+      final site = oldVillage();
+      expect(withMap(map()).cannotRefineMapReason(site, 0), 'Need 1000 gp');
+      final refined = withMap(map(), gp: 1500).refineDigSiteMap(site, 0, 0);
+      expect(refined.currency(Currency.gp), 500);
+      expect(mapOf(refined).refinements, [0]);
+      expect(mapOf(refined).artefactValues[ArtefactSize.tiny], 64);
+      expect(mapOf(refined).artefactValues[ArtefactSize.large], 69);
+      // A Poor map has one slot.
+      expect(
+        refined.cannotRefineMapReason(site, 0),
+        'Upgrade the map to Fine for another refinement',
+      );
+    });
+
+    test('a charges refinement adds them at once', () {
+      final site = oldVillage();
+      final state = withMap(
+        map(upgradeActions: 5760, refinements: [0, 0, 0]),
+        gp: 5000000,
+      );
+      final refined = state.refineDigSiteMap(site, 0, 0);
+      expect(mapOf(refined).charges, 3000 + 2500);
+      expect(refined.currency(Currency.gp), 0);
+    });
+
+    test("the excavated map's refinements are modifiers of its dig site", () {
+      final site = oldVillage();
+      // Slot 2, choice 1: increasedChanceToPreserveMapCharges 3.
+      final state = withMap(map(upgradeActions: 1920, refinements: [0, 1]));
+      final modifiers = state.createActionModifierProvider(
+        site,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      );
+      expect(modifiers.mapChargePreservationChance(actionId: oldVillageId), 3);
+      final other = aod.archaeology.digSites[1];
+      expect(
+        state
+            .createActionModifierProvider(
+              other,
+              conditionContext: ConditionContext.empty,
+              consumesOnType: null,
+            )
+            .mapChargePreservationChance(actionId: other.id.localId),
+        0,
+      );
+    });
+
+    test('refinements are saved with the map', () {
+      final refined = map(refinements: [2]);
+      expect(DigSiteMap.fromJson(refined.toJson()), refined);
+      expect(map().toJson().containsKey('refinements'), isFalse);
+    });
+  });
 }

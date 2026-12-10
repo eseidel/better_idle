@@ -171,7 +171,11 @@ void main() {
       );
       GlobalState consume(GlobalState state) {
         final builder = StateUpdateBuilder(state)
-          ..consumePotionCharge(normalTree as SkillAction, Random(42));
+          ..consumePotionCharge(
+            ConsumesOnType.woodcuttingAction,
+            normalTree as SkillAction,
+            Random(42),
+          );
         return builder.build();
       }
 
@@ -200,7 +204,11 @@ void main() {
 
       final random = Random(42);
       final builder = StateUpdateBuilder(state)
-        ..consumePotionCharge(normalTree as SkillAction, random);
+        ..consumePotionCharge(
+          ConsumesOnType.woodcuttingAction,
+          normalTree as SkillAction,
+          random,
+        );
       final newState = builder.build();
 
       expect(newState.potionChargesUsed[Skill.woodcutting.id], 1);
@@ -222,7 +230,11 @@ void main() {
 
         final random = Random(42);
         final builder = StateUpdateBuilder(state)
-          ..consumePotionCharge(normalTree as SkillAction, random);
+          ..consumePotionCharge(
+            ConsumesOnType.woodcuttingAction,
+            normalTree as SkillAction,
+            random,
+          );
         final newState = builder.build();
 
         // One potion consumed, charges reset
@@ -245,7 +257,11 @@ void main() {
 
       final random = Random(42);
       final builder = StateUpdateBuilder(state)
-        ..consumePotionCharge(normalTree as SkillAction, random);
+        ..consumePotionCharge(
+          ConsumesOnType.woodcuttingAction,
+          normalTree as SkillAction,
+          random,
+        );
       final newState = builder.build();
 
       // Last potion consumed, selection cleared
@@ -263,7 +279,11 @@ void main() {
 
       final random = Random(42);
       final builder = StateUpdateBuilder(state)
-        ..consumePotionCharge(normalTree as SkillAction, random);
+        ..consumePotionCharge(
+          ConsumesOnType.woodcuttingAction,
+          normalTree as SkillAction,
+          random,
+        );
       final newState = builder.build();
 
       // Nothing changed

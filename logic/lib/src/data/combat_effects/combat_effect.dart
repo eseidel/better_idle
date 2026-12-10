@@ -841,6 +841,16 @@ class EffectApplicator {
     applyEffectWhenMerged: applyEffectWhenMerged,
   );
 
+  /// Parses an optional `combatEffects` list, as items and synergies
+  /// carry them.
+  static List<EffectApplicator> listFromJson(
+    Object? json, {
+    required String namespace,
+  }) => [
+    for (final applicator in _maps(json))
+      EffectApplicator.fromJson(applicator, namespace: namespace),
+  ];
+
   final EffectSelection selection;
 
   /// Percent chance to apply.
