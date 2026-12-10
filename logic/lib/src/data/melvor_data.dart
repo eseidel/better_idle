@@ -1432,7 +1432,15 @@ AltMagicRegistry parseAltMagic(List<SkillDataEntry>? entries) {
   if (entries == null) return const AltMagicRegistry([]);
 
   final actions = <AltMagicAction>[];
+  DropTable? randomShards;
   for (final entry in entries) {
+    final shards = entry.data['randomShards'] as List<dynamic>?;
+    if (shards != null && shards.isNotEmpty) {
+      randomShards = DropTable([
+        for (final shard in shards)
+          DropTableEntry.fromJson(shard as Map<String, dynamic>),
+      ]);
+    }
     final altSpells = entry.data['altSpells'] as List<dynamic>?;
     if (altSpells != null) {
       actions.addAll(
@@ -1445,7 +1453,7 @@ AltMagicRegistry parseAltMagic(List<SkillDataEntry>? entries) {
       );
     }
   }
-  return AltMagicRegistry(actions).withCache();
+  return AltMagicRegistry(actions, randomShards: randomShards).withCache();
 }
 
 /// Parses all township data. Returns TownshipRegistry.

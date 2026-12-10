@@ -30,6 +30,8 @@ ignorePaths:
   - "ui/windows/runner/*.h"
 words:
   - unawaited
+  - superheats
+  - Ragsto
   - Abyssia
   - Riftwood
   - Moneysack

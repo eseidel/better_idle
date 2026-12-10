@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/farming_background.dart';
@@ -1341,6 +1342,8 @@ bool _rollPreservation(
   ModifierAccessors modifiers,
   Random random,
 ) {
+  // Alt. Magic never preserves its items (AltMagic.getPreservationChance).
+  if (action is AltMagicAction) return false;
   final chance = modifiers.skillPreservationChance(
     skillId: action.skill.id,
     actionId: action.id.localId,
@@ -1378,15 +1381,14 @@ bool completeAction(
       builder.stats.addSkill(action.skill, SkillStat.itemsPreserved, count);
     }
   } else {
-    // An Alt. Magic spell's inputs are exactly its rune cost
-    // (effectiveInputs), which rune preservation keeps as a whole.
-    final runePreserved =
-        action is AltMagicAction &&
-        rollRunePreservation(modifierProvider, random, altMagic: true);
-
-    final inputs = runePreserved
-        ? const <MelvorId, int>{}
-        : builder.state.effectiveInputs(action);
+    // Rune preservation keeps an Alt. Magic spell's runes, never the items
+    // it converts (AltMagic.action).
+    final inputs = switch (action) {
+      AltMagicAction()
+          when rollRunePreservation(modifierProvider, random, altMagic: true) =>
+        builder.state.altMagicItemCosts(action),
+      _ => builder.state.effectiveInputs(action),
+    };
     for (final requirement in inputs.entries) {
       final item = registries.items.byId(requirement.key);
       builder
@@ -1401,15 +1403,26 @@ bool completeAction(
   }
 
   // Roll drops with doubling applied (using recipe for output multiplier)
-  final canRepeatAction = rollAndCollectDrops(
+  var canRepeatAction = rollAndCollectDrops(
     builder,
     action,
     modifierProvider,
     random,
     selection,
   );
+  if (action is AltMagicAction &&
+      !addAltMagicProduct(builder, action, modifierProvider, random)) {
+    canRepeatAction = false;
+  }
 
-  final perAction = _xpPerActionCached(builder, action, modifierProvider);
+  final perAction = _xpPerActionCached(
+    builder,
+    action,
+    modifierProvider,
+    baseXp: action is AltMagicAction
+        ? builder.state.altMagicBaseXp(action)
+        : null,
+  );
 
   builder
     ..addActionXp(action, perAction)
