@@ -367,6 +367,7 @@ class GlobalState {
     this.statistics = const Statistics.empty(),
     this.gameMode = GameMode.defaultStandard,
     this.gravestone,
+    this.purchasedSkills = const {},
   });
 
   /// A brand new save playing [gameMode] (Standard if omitted), with the
@@ -452,6 +453,7 @@ class GlobalState {
     BankTabs bankTabs = const BankTabs.empty(),
     GameMode? gameMode,
     Gravestone? gravestone,
+    Set<Skill> purchasedSkills = const {},
   }) {
     // Support both gp parameter (for existing tests) and currencies map
     final currenciesMap = currencies ?? (gp > 0 ? {Currency.gp: gp} : const {});
@@ -492,12 +494,14 @@ class GlobalState {
       bankTabs: bankTabs,
       gameMode: gameMode ?? registries.gameModes.standard,
       gravestone: gravestone,
+      purchasedSkills: purchasedSkills,
     );
   }
 
   GlobalState.fromJson(this.registries, Map<String, dynamic> json)
     : gameMode = _gameModeFromJson(registries, json['gameMode']),
       gravestone = Gravestone.maybeFromJson(json['gravestone']),
+      purchasedSkills = _purchasedSkillsFromJson(json['purchasedSkills']),
       updatedAt = DateTime.parse(json['updatedAt'] as String),
       inventory = Inventory.fromJson(
         registries.items,
@@ -692,6 +696,11 @@ class GlobalState {
     });
   }
 
+  static Set<Skill> _purchasedSkillsFromJson(Object? json) {
+    final list = json as List<dynamic>? ?? const [];
+    return list.map((e) => Skill.fromName(e as String)).toSet();
+  }
+
   static Set<MelvorId> _readItemsFromJson(Map<String, dynamic> json) {
     final readItemsJson = json['readItems'] as List<dynamic>? ?? [];
     return readItemsJson.map((e) => MelvorId.fromJson(e as String)).toSet();
@@ -778,6 +787,7 @@ class GlobalState {
       'bankTabs': bankTabs.toJson(),
       'gameMode': gameMode.id.toJson(),
       'gravestone': gravestone?.toJson(),
+      'purchasedSkills': purchasedSkills.map((s) => s.name).toList(),
     };
   }
 
@@ -983,6 +993,62 @@ class GlobalState {
   /// Whether the character died for good: nothing more can happen in this
   /// save.
   bool get isGameOver => gravestone != null;
+
+  /// Skills bought with GP in a mode where skills start locked.
+  final Set<Skill> purchasedSkills;
+
+  /// Whether [skill] can be trained. In modes with skill locks only the
+  /// mode's starting skills and the ones bought since are; elsewhere every
+  /// skill is. Alt. Magic follows Magic, and combat (fighting monsters) is
+  /// never locked.
+  bool isSkillUnlocked(Skill skill) {
+    final starting = gameMode.startingSkills;
+    if (starting == null || skill == Skill.combat) return true;
+    final leveled = skill == Skill.altMagic ? Skill.magic : skill;
+    return starting.contains(leveled) || purchasedSkills.contains(leveled);
+  }
+
+  /// The GP cost to unlock one more skill, or null if this mode does not
+  /// sell skill unlocks. Each unlock costs more than the last
+  /// (`Game.getSkillUnlockCost` in game.js).
+  int? get nextSkillUnlockCost {
+    final costs = gameMode.skillUnlockCosts;
+    if (costs.isEmpty) return null;
+    return costs[min(purchasedSkills.length, costs.length - 1)];
+  }
+
+  /// Buys [skill] for [nextSkillUnlockCost] GP.
+  GlobalState unlockSkill(Skill skill) {
+    final cost = nextSkillUnlockCost;
+    if (cost == null) {
+      throw StateError('${gameMode.name} does not sell skill unlocks');
+    }
+    if (!skill.hasLevel || isSkillUnlocked(skill)) {
+      throw StateError('${skill.name} is already unlocked');
+    }
+    if (currency(Currency.gp) < cost) {
+      throw StateError('Need $cost GP to unlock ${skill.name}');
+    }
+    return addCurrency(
+      Currency.gp,
+      -cost,
+    ).copyWith(purchasedSkills: {...purchasedSkills, skill});
+  }
+
+  /// Throws if [skill] is locked.
+  void _requireSkillUnlocked(Skill skill) {
+    if (!isSkillUnlocked(skill)) {
+      throw StateError('${skill.name} is locked');
+    }
+  }
+
+  /// The most XP [skill] may have: non-combat skills stop at the player's
+  /// combat level in modes that cap them (`Skill.capXPForGamemode`), and
+  /// are otherwise uncapped (null).
+  int? xpCapFor(Skill skill) {
+    if (!gameMode.capNonCombatSkillLevels || skill.isCombatSkill) return null;
+    return startXpForLevel(combatLevel + 1) - 1;
+  }
 
   /// Whether hit points are regenerating right now.
   bool get isRegeneratingHp => gameMode.hasRegen && !health.isFullHealth;
@@ -1628,7 +1694,7 @@ class GlobalState {
     WoodcuttingTree tree2, {
     required Random random,
   }) {
-    _checkCanStartAction();
+    _checkCanStartAction(Skill.woodcutting);
 
     final prepared = _prepareForActivitySwitch(stayingInCooking: false);
 
@@ -1676,8 +1742,9 @@ class GlobalState {
     return _startActionImpl(action, skillDuration: meanDurationWithModifiers);
   }
 
-  /// Throws if the player cannot start any action right now.
-  void _checkCanStartAction() {
+  /// Throws if the player cannot start an action in [skill] right now.
+  void _checkCanStartAction([Skill? skill]) {
+    if (skill != null) _requireSkillUnlocked(skill);
     if (isGameOver) {
       throw StateError('Cannot start an action: the character has died');
     }
@@ -1690,7 +1757,7 @@ class GlobalState {
     Action action, {
     required int Function(SkillAction) skillDuration,
   }) {
-    _checkCanStartAction();
+    _checkCanStartAction(action.skill);
 
     // Prepare state for activity switch (handles cooking cleanup, etc.)
     final stayingInCooking = action is CookingAction;
@@ -1957,6 +2024,7 @@ class GlobalState {
     required SlayerTaskCategory category,
     required Random random,
   }) {
+    _requireSkillUnlocked(Skill.slayer);
     if (isStunned) {
       throw const StunnedException('Cannot start slayer task while stunned');
     }
@@ -2041,6 +2109,7 @@ class GlobalState {
     required CombatAction monster,
     required Random random,
   }) {
+    _requireSkillUnlocked(Skill.slayer);
     if (isStunned) {
       throw const StunnedException(
         'Cannot start slayer area combat while stunned',
@@ -2322,10 +2391,17 @@ class GlobalState {
     return copyWith(activeActivity: newActivity);
   }
 
+  /// Adds [amount] XP to [skill]. Locked skills earn nothing
+  /// (`Skill.addXP`), and the mode's level cap holds the total at its
+  /// [xpCapFor] without ever taking XP away.
   GlobalState addSkillXp(Skill skill, int amount) {
+    if (!isSkillUnlocked(skill)) return this;
     final oldState = skillState(skill);
-    final newState = oldState.copyWith(xp: oldState.xp + amount);
-    return _updateSkillState(skill, newState);
+    var newXp = oldState.xp + amount;
+    final cap = xpCapFor(skill);
+    if (cap != null) newXp = max(oldState.xp, min(newXp, cap));
+    if (newXp == oldState.xp) return this;
+    return _updateSkillState(skill, oldState.copyWith(xp: newXp));
   }
 
   GlobalState addSkillMasteryXp(Skill skill, int amount) {
@@ -2627,6 +2703,7 @@ class GlobalState {
   /// Checks if a Township building can be built in a biome.
   /// Returns null if valid, or an error message if not.
   String? canBuildTownshipBuilding(MelvorId biomeId, MelvorId buildingId) {
+    if (!isSkillUnlocked(Skill.town)) return 'Township is locked';
     final building = registries.township.buildingById(buildingId);
     if (building == null) return 'Unknown building: $buildingId';
 
@@ -3406,6 +3483,7 @@ class GlobalState {
   /// Plants a crop in a plot.
   /// Uses countdown pattern - no currentTick parameter needed.
   GlobalState plantCrop(MelvorId plotId, FarmingCrop crop) {
+    _requireSkillUnlocked(Skill.farming);
     // Validate plot is unlocked
     if (!unlockedPlots.contains(plotId)) {
       throw StateError('Plot $plotId is not unlocked');
@@ -4229,6 +4307,7 @@ class GlobalState {
   /// Increments the slot's purchase count for cost discount tracking.
   /// Stops the agility course if it is currently running.
   GlobalState buildAgilityObstacle(int slot, ActionId obstacleId) {
+    _requireSkillUnlocked(Skill.agility);
     final obstacle = registries.agility.byId(obstacleId.localId);
     if (obstacle == null) {
       throw StateError('Unknown agility obstacle: $obstacleId');
@@ -4349,6 +4428,7 @@ class GlobalState {
     Statistics? statistics,
     BankTabs? bankTabs,
     Gravestone? gravestone,
+    Set<Skill>? purchasedSkills,
     DateTime? updatedAt,
   }) {
     if (clearActiveActivity && activeActivity != null) {
@@ -4402,6 +4482,7 @@ class GlobalState {
       bankTabs: bankTabs ?? this.bankTabs,
       gameMode: gameMode,
       gravestone: gravestone ?? this.gravestone,
+      purchasedSkills: purchasedSkills ?? this.purchasedSkills,
     );
   }
 
@@ -4484,6 +4565,7 @@ class GlobalState {
     required AstrologyModifierType modifierType,
     required int modifierIndex,
   }) {
+    _requireSkillUnlocked(Skill.astrology);
     // Get the constellation and modifier
     final constellation = registries.astrology.byId(constellationId);
     if (constellation == null) {
@@ -4583,6 +4665,7 @@ class GlobalState {
   static const int bonfireLogCost = 10;
 
   GlobalState startBonfire(FiremakingAction action) {
+    _requireSkillUnlocked(Skill.firemaking);
     final modifiers = createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty,
