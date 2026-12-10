@@ -420,30 +420,22 @@ void main() {
   });
 
   group('ItemFoundRequirement', () {
-    test('is met by an item in the bank or equipped', () {
+    test('is met once the item has ever been found', () {
       final requirement = ItemFoundRequirement(itemId: _sword.id);
       final state = _state();
       expect(requirement.isMet(state), isFalse);
-      expect(
-        requirement.isMet(
-          state.copyWith(
-            inventory: state.inventory.adding(ItemStack(_sword, count: 1)),
-          ),
-        ),
-        isTrue,
+
+      final found = state.copyWith(
+        inventory: state.inventory.adding(ItemStack(_sword, count: 1)),
       );
-      expect(
-        requirement.isMet(
-          _state(
-            equipment: Equipment(
-              foodSlots: const [null, null, null],
-              selectedFoodSlot: 0,
-              gearSlots: {EquipmentSlot.weapon: _sword},
-            ),
-          ),
-        ),
-        isTrue,
+      expect(requirement.isMet(found), isTrue);
+
+      // Still met after the item has left the bank.
+      final spent = found.copyWith(
+        inventory: found.inventory.removing(ItemStack(_sword, count: 1)),
       );
+      expect(spent.inventory.countById(_sword.id), 0);
+      expect(requirement.isMet(spent), isTrue);
     });
   });
 }

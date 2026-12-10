@@ -310,8 +310,14 @@ class StateUpdateBuilder {
     return map;
   }
 
-  /// Tracks a monster kill for task progress and welcome back dialog.
+  /// Records a player kill of [monsterId]: lifetime statistics, Township task
+  /// progress and the welcome back dialog.
   void trackMonsterKill(MelvorId monsterId) {
+    // Lifetime kill count (monster log, statistics).
+    _state = _state.copyWith(
+      statistics: _state.statistics.recordingMonsterKill(monsterId),
+    );
+
     // Track for welcome back dialog
     _changes = _changes.recordingMonsterKill(monsterId);
 

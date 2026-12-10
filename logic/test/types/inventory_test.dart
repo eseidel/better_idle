@@ -150,6 +150,15 @@ void main() {
       expect(inventory.totalAcquiredCount(normalLogs.id), 5);
     });
 
+    test('adding with found: false does not count as found', () {
+      final inventory = Inventory.empty(
+        testItems,
+      ).adding(ItemStack(normalLogs, count: 5), found: false);
+      expect(inventory.countOfItem(normalLogs), 5);
+      expect(inventory.hasEverAcquired(normalLogs.id), isFalse);
+      expect(inventory.totalAcquiredCount(normalLogs.id), 0);
+    });
+
     test('sorting preserves totalAcquired', () {
       var inventory = Inventory.empty(testItems);
       inventory = inventory.adding(ItemStack(normalLogs, count: 5));

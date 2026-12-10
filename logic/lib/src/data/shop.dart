@@ -322,10 +322,8 @@ class DungeonCompletionRequirement extends ShopRequirement {
   List<Object?> get props => [dungeonId, count];
 }
 
-/// Requires having found an item.
-///
-/// We don't keep an item log yet, so this is approximated by the item being
-/// in the bank or equipped right now.
+/// Requires having ever found an item (Melvor's item log), whether or not it
+/// is still held.
 @immutable
 class ItemFoundRequirement extends ShopRequirement {
   const ItemFoundRequirement({required this.itemId});
@@ -345,9 +343,7 @@ class ItemFoundRequirement extends ShopRequirement {
   final MelvorId itemId;
 
   @override
-  bool isMet(GlobalState state) =>
-      state.equipment.hasItemEquipped(itemId) ||
-      state.inventory.countById(itemId) > 0;
+  bool isMet(GlobalState state) => state.hasFoundItem(itemId);
 
   @override
   List<Object?> get props => [itemId];
