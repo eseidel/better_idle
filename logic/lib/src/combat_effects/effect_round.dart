@@ -8,6 +8,7 @@ import 'package:logic/src/combat_effects/effect_engine.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/data/combat_effects/special_attack.dart';
 
 /// The event hooks of a fight between a player and a monster (Melvor's
 /// `Character.attack` order), run against [battle].
@@ -44,8 +45,9 @@ abstract class EffectRound {
   int get playerHp;
   set playerHp(int hp);
 
-  /// No effects are active and nothing can apply one this round.
-  final bool _quiet;
+  /// No effects are active and nothing has tried to apply one this round,
+  /// so effect hooks can be skipped.
+  bool _quiet;
 
   /// Runs [body] against the battle with [monsterHp] and [playerHp], then
   /// writes the player's back and returns the monster's.
@@ -59,6 +61,8 @@ abstract class EffectRound {
     // Most fights have no effects and nothing that applies one; skip the
     // hitpoint syncing (max HP walks every modifier source).
     if (_quiet && !always) return monsterHp;
+    // Work that may apply effects or that reads hitpoints ends the quiet.
+    _quiet = false;
     final before = playerHp;
     battle
       ..setHp(CombatSide.player, before)
@@ -121,23 +125,49 @@ abstract class EffectRound {
       ..removeAll(CombatSide.monster);
   });
 
-  /// Effects of [attacker] starting an attack.
-  int beforeAttack(CombatSide attacker, int monsterHp) => run(monsterHp, (_) {
-    applicators(
-      attacker,
-      ApplicatorTrigger.preAttack,
-      source: (kind: EffectSourceKind.attack, damageDealt: 0, damageTaken: 0),
-    );
-    applicators(attacker.opponent, ApplicatorTrigger.beingAttacked);
-  });
+  /// Effects of [attacker] starting an attack, then [attack]'s pre-hit
+  /// applicators.
+  int beforeAttack(
+    CombatSide attacker,
+    int monsterHp, {
+    SpecialAttack attack = SpecialAttack.normal,
+  }) {
+    void body(EffectBattle battle) {
+      const source = (
+        kind: EffectSourceKind.attack,
+        damageDealt: 0,
+        damageTaken: 0,
+      );
+      applicators(attacker, ApplicatorTrigger.preAttack, source: source);
+      applicators(attacker.opponent, ApplicatorTrigger.beingAttacked);
+      battle.processApplicators(attacker, attack.prehitEffects, source: source);
+    }
 
-  /// Effects of [attacker] landing a hit of [damage].
+    return run(monsterHp, always: attack.prehitEffects.isNotEmpty, body);
+  }
+
+  /// Effects of [attacker] landing a hit of [damage]: [attack]'s on-hit
+  /// applicators, then everything triggered by a hit.
   int onHit(
     CombatSide attacker,
     int monsterHp, {
     required int damage,
     required bool first,
-  }) => run(monsterHp, (battle) {
+    SpecialAttack attack = SpecialAttack.normal,
+  }) {
+    final onhit = attack.onhitEffects;
+    return run(monsterHp, always: onhit.isNotEmpty, (battle) {
+      _onHit(battle, attacker, damage: damage, first: first, onhit: onhit);
+    });
+  }
+
+  void _onHit(
+    EffectBattle battle,
+    CombatSide attacker, {
+    required int damage,
+    required bool first,
+    required List<EffectApplicator> onhit,
+  }) {
     final target = attacker.opponent;
     final dealt = (
       kind: EffectSourceKind.attack,
@@ -149,6 +179,7 @@ abstract class EffectRound {
       damageDealt: 0,
       damageTaken: damage,
     );
+    battle.processApplicators(attacker, onhit, source: dealt);
     applicators(attacker, ApplicatorTrigger.hitWithAttack, source: dealt);
     if (first) {
       applicators(
@@ -163,7 +194,7 @@ abstract class EffectRound {
       applicators(target, ApplicatorTrigger.hitByFirstAttack, source: taken);
     }
     battle.raise(target, EffectEvent.hitByAttack);
-  });
+  }
 
   /// Effects of [attacker] missing.
   int onMiss(CombatSide attacker, int monsterHp) => run(monsterHp, (battle) {
@@ -194,6 +225,45 @@ abstract class EffectRound {
         );
         battle.raise(attacker.opponent, EffectEvent.wasAttacked);
       });
+
+  /// Rolls hit [hit] of [attack] by [attacker] (Character.reduceDamage),
+  /// with both sides at their current hitpoints.
+  int rollAttackDamage(
+    CombatSide attacker,
+    SpecialAttack attack,
+    int hit,
+    int monsterHp,
+  ) {
+    num damage = 0;
+    run(monsterHp, always: true, (battle) {
+      damage = battle.rollDamage(attack.damageForHit(hit), attacker: attacker);
+    });
+    return damage.floor();
+  }
+
+  /// The hits [attack] by [attacker] makes in all: its own, plus the
+  /// consumed effect's parameter on the target.
+  int totalHits(CombatSide attacker, SpecialAttack attack) {
+    final consumed = attack.consumesEffect;
+    if (consumed == null) return attack.attackCount;
+    final extra = battle.parameterOf(
+      attacker.opponent,
+      consumed.effectId,
+      consumed.parameter,
+    );
+    return attack.attackCount + (extra ?? 0).toInt();
+  }
+
+  /// Removes the effect [attack] consumes from [attacker]'s target, once
+  /// the attack is over.
+  int consumeEffect(CombatSide attacker, SpecialAttack attack, int monsterHp) {
+    final consumed = attack.consumesEffect;
+    if (consumed == null) return monsterHp;
+    return run(
+      monsterHp,
+      (battle) => battle.removeEffect(attacker.opponent, consumed.effectId),
+    );
+  }
 
   /// Effects of [side]'s turn ending (its attack timer fired).
   int endTurn(CombatSide side, int monsterHp) =>

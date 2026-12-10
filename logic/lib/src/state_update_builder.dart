@@ -741,6 +741,7 @@ class StateUpdateBuilder {
         spawnTicksRemaining: newCombat.spawnTicksRemaining,
         effects: newCombat.effects,
         summonAttackTicksRemaining: newCombat.summonAttackTicksRemaining,
+        attacks: newCombat.attacks,
       );
 
       // Update context if dungeon monster index changed
@@ -1324,15 +1325,26 @@ class StateUpdateBuilder {
   }
 
   /// Pays the runes for one player attack (Player.attack): the attack spell
-  /// when attacking with magic, then the active aura.
+  /// (with a special attack's [extraRunes]) when attacking with magic and
+  /// [paySpell], then the active aura.
   ///
   /// Returns false, spending nothing, when the attack spell's runes are
   /// short. An aura whose runes run short is switched off, as in Melvor.
-  bool payAttackRunes(ModifierAccessors modifiers, Random random) {
-    if (_state.attackStyle.combatType == CombatType.magic) {
+  bool payAttackRunes(
+    ModifierAccessors modifiers,
+    Random random, {
+    bool paySpell = true,
+    RuneCost extraRunes = const {},
+  }) {
+    if (paySpell && _state.attackStyle.combatType == CombatType.magic) {
       final spell = _state.attackSpell;
       if (spell == null) return false;
       final cost = _state.runeCost(spell, modifiers);
+      // A special attack's extra runes are paid with the spell's
+      // (Player.attack).
+      for (final MapEntry(key: rune, value: count) in extraRunes.entries) {
+        cost[rune] = (cost[rune] ?? 0) + count;
+      }
       if (!_state.hasRunes(cost)) return false;
       _consumeRunes(cost, modifiers, random);
     }

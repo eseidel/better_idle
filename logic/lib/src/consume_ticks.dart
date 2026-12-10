@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
+import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/thieving_modifiers.dart';
@@ -2016,19 +2017,22 @@ ForegroundResult _restartOrStop(
 /// Heals the player by an attack's lifesteal and pays
 /// `currencyGainFromLifesteal`: that percent of the displayed HP healed, in
 /// GP (Player.lifesteal). [damage] is what the hit took off the monster,
-/// capped at its hit points (Character.clampDamageValue).
+/// capped at its hit points (Character.clampDamageValue);
+/// [attackLifesteal] is a special attack's own lifesteal percent.
 void _playerLifesteal(
   StateUpdateBuilder builder,
   ModifierAccessors modifiers,
   CombatType attackType, {
   required int damage,
   required int targetHp,
+  num attackLifesteal = 0,
 }) {
   final amount = CombatCalculator.attackLifesteal(
     modifiers,
     attackType,
     damage,
     targetHp: targetHp,
+    attackLifesteal: attackLifesteal,
   );
   final health = builder.state.health;
   final healed = min(amount, health.lostHp);
@@ -2047,7 +2051,8 @@ void _playerLifesteal(
 ///
 /// Follows Melvor's `Character.computeHitchance` and `rollToHit`: full
 /// protection always blocks; then the player's `dodgeChance` avoids the
-/// attack; otherwise `cantEvade` always hits; otherwise a
+/// attack; otherwise `cantEvade` or an attack that [cantMiss] always hits;
+/// otherwise a
 /// protection modifier (`meleeProtection` and the like, from the protection
 /// prayers) replaces the accuracy-against-evasion chance from
 /// [evasionHitChance] with a flat `100 - protection` percent.
@@ -2056,6 +2061,7 @@ double monsterHitChanceAgainstPlayer(
   ModifierAccessors modifiers,
   AttackType attackType, {
   required double Function() evasionHitChance,
+  bool cantMiss = false,
 }) {
   final protection = switch (attackType) {
     AttackType.melee => modifiers.meleeProtection,
@@ -2067,7 +2073,7 @@ double monsterHitChanceAgainstPlayer(
   if (protection >= 100) return 0;
   // A dodge is rolled before anything else can force a hit.
   final notDodged = 1 - modifiers.dodgeChance.clamp(0, 100) / 100;
-  if (modifiers.cantEvade > 0) return notDodged;
+  if (modifiers.cantEvade > 0 || cantMiss) return notDodged;
   if (protection > 0) return notDodged * (100 - protection) / 100;
   return notDodged * evasionHitChance();
 }
@@ -2229,9 +2235,10 @@ int _adjustedCombatCurrency(
   if (spawnTicks != null) {
     if (remainingTicks >= spawnTicks) {
       // Monster spawns - preserve dungeon info if in a dungeon
+      final spawnHp = builder.state.enemyMaxHitpoints(action);
       final context = builder.state.buildCombatConditionContext(
         enemyAction: action,
-        enemyCurrentHp: action.maxHp,
+        enemyCurrentHp: spawnHp,
       );
       final pStats = computePlayerStats(
         builder.state,
@@ -2245,10 +2252,10 @@ int _adjustedCombatCurrency(
         builder,
         action,
         effects,
-        monsterHp: action.maxHp,
+        monsterHp: spawnHp,
         random: random,
       );
-      final monsterHp = round.startFight(action.maxHp);
+      final monsterHp = round.startFight(spawnHp);
       currentCombat = CombatActionState(
         monsterId: action.id,
         monsterHp: monsterHp,
@@ -2334,6 +2341,7 @@ int _adjustedCombatCurrency(
 
   // Process player attack if ready
   var resetPlayerTicks = newPlayerTicks;
+  var attacks = currentCombat.attacks;
   if (newPlayerTicks <= 0 && monsterHp > 0) {
     final combatContext = builder.state.buildCombatConditionContext(
       enemyAction: action,
@@ -2347,32 +2355,69 @@ int _adjustedCombatCurrency(
     final combatModifiers = builder.state.createCombatModifierProvider(
       conditionContext: combatContext,
     );
+    final playerCombatType = builder.state.attackStyle.combatType;
 
-    // Pay this attack's runes; without them the fight ends rather than
+    // cantAttack (a stun): the turn passes with no attack, ending any
+    // special attack under way.
+    final canAttack = combatModifiers.cantAttack <= 0;
+    final (:attack, hit: hitIndex) = canAttack
+        ? nextAttack(
+            side: CombatSide.player,
+            progress: attacks.player,
+            selection: playerAttackSelection(
+              equipment: builder.state.equipment,
+              combatType: playerCombatType,
+              spell: builder.state.attackSpell,
+              registry: builder.registries.combatEffects,
+            ),
+            cantSpecialAttack: combatModifiers.cantSpecialAttack > 0,
+            effects: round.battle.state,
+            registry: builder.registries.combatEffects,
+            roll: random.nextDouble,
+          )
+        : (attack: SpecialAttack.normal, hit: 0);
+    final firstHit = hitIndex == 0;
+
+    // Pay this attack's runes, on its first hit or every hit for attacks
+    // that use runes per hit; without them the fight ends rather than
     // leaving the player to be hit without hitting back.
-    if (!builder.payAttackRunes(combatModifiers, random)) {
+    final paysSpell =
+        firstHit ||
+        (playerCombatType == CombatType.magic && attack.usesRunesPerProc);
+    if (!builder.payAttackRunes(
+      combatModifiers,
+      random,
+      paySpell: paysSpell,
+      extraRunes: attack.extraRunes,
+    )) {
       builder.stopAction(ActionStopReason.outOfRunes);
       return (ForegroundResult.stopped, ticksConsumed);
     }
 
-    // Consume consumable if equipped with PlayerAttack trigger
-    final playerCombatType = builder.state.attackStyle.combatType;
-    builder
-      ..consumeConsumable(
-        ConsumesOnType.playerAttack,
-        modifiers: combatModifiers,
-        random: random,
-        attackType: playerCombatType,
-      )
-      ..consumeCombatPotionCharge(
-        ConsumesOnType.playerAttack,
-        random,
-        modifiers: combatModifiers,
-      );
+    // Consume consumable and potion charges with a PlayerAttack trigger,
+    // once per attack.
+    if (firstHit) {
+      builder
+        ..consumeConsumable(
+          ConsumesOnType.playerAttack,
+          modifiers: combatModifiers,
+          random: random,
+          attackType: playerCombatType,
+        )
+        ..consumeCombatPotionCharge(
+          ConsumesOnType.playerAttack,
+          random,
+          modifiers: combatModifiers,
+        );
+    }
 
-    // cantAttack modifier: skip the attack entirely (no hit roll, no damage)
-    if (combatModifiers.cantAttack <= 0) {
-      monsterHp = round.beforeAttack(CombatSide.player, monsterHp);
+    var continues = false;
+    if (canAttack) {
+      monsterHp = round.beforeAttack(
+        CombatSide.player,
+        monsterHp,
+        attack: attack,
+      );
 
       // Curse the monster first, so the curse helps this attack.
       final curse = builder.state.activeCurse;
@@ -2385,7 +2430,7 @@ int _adjustedCombatCurrency(
       }
 
       // Consume ammo from quiver for ranged attacks
-      if (playerCombatType == CombatType.ranged) {
+      if (firstHit && playerCombatType == CombatType.ranged) {
         builder.consumeAmmo(combatModifiers, random);
       }
 
@@ -2396,12 +2441,16 @@ int _adjustedCombatCurrency(
         type: builder.state.gameMode.combatTriangle,
       );
 
-      final hitChance = _playerHitChance(round, pStats, playerCombatType);
+      final hitChance = attack.cantMissWith(pStats.accuracy)
+          ? 1.0
+          : _playerHitChance(round, pStats, playerCombatType);
 
       // attackRolls are extra chances for this one attack to hit. Every
-      // attack misses while the area's requirements are unmet.
+      // attack misses while the area's requirements are unmet, and a
+      // monster immune to the player's style is never hit.
       final hit =
           builder.state.fightAreaRequirementsMet &&
+          !round.monster.isImmuneToOpponent &&
           CombatCalculator.rollHit(
             random,
             CombatCalculator.withAttackRolls(
@@ -2412,11 +2461,31 @@ int _adjustedCombatCurrency(
       var totalDamage = 0;
       // disableAttackDamage: the attack hits but deals no damage, so no XP.
       if (hit && combatModifiers.disableAttackDamage <= 0) {
+        final rolledDamage = attack.isNormal
+            ? pStats.rollDamage(random)
+            : round.rollAttackDamage(
+                CombatSide.player,
+                attack,
+                hitIndex,
+                monsterHp,
+              );
+        final baseDamage = _rollCrit(
+          rolledDamage,
+          chance:
+              combatModifiers.critChance +
+              switch (playerCombatType) {
+                CombatType.melee => combatModifiers.meleeCritChance,
+                CombatType.ranged => combatModifiers.rangedCritChance,
+                CombatType.magic => combatModifiers.magicCritChance,
+              },
+          multiplier: combatModifiers.critMultiplier,
+          random: random,
+        );
         // damageDealt, damageDealtToAllMonsters, damageDealtToBosses and
         // damageDealtToSlayerTasks, plus the monster's damageTaken (a
         // stun's +30%).
-        final damage = CombatCalculator.playerHitDamage(
-          pStats.rollDamage(random),
+        var damage = CombatCalculator.playerHitDamage(
+          baseDamage,
           triangle: triangleModifiers,
           target: mStats,
           damageDealtPercent:
@@ -2426,23 +2495,45 @@ int _adjustedCombatCurrency(
               ) +
               round.monster.modifier('damageTaken'),
         );
+        if (attack.isDragonbreath) {
+          damage = _dragonbreath(
+            damage,
+            round.monster.modifier('dragonBreathDamage'),
+          );
+        }
         _playerLifesteal(
           builder,
           combatModifiers,
           playerCombatType,
           damage: min(damage, max(0, monsterHp)),
           targetHp: monsterHp,
+          attackLifesteal: attack.lifesteal,
         );
         monsterHp -= damage;
         totalDamage += damage;
         builder.stats
           ..addGeneral(GeneralStat.attacksHit, 1)
           ..addGeneral(GeneralStat.damageDealt, damage);
+        final first = firstHit || (attacks.player?.hitsLanded ?? 0) == 0;
+        if (first) {
+          final reflected = _monsterReflect(
+            round,
+            damage: damage,
+            rawDamage: baseDamage,
+            playerResistance: pStats.damageReduction,
+            playerHp: builder.state.playerHp,
+            random: random,
+          );
+          if (reflected > 0) {
+            builder.setHealth(builder.state.health.takeDamage(reflected));
+          }
+        }
         monsterHp = round.onHit(
           CombatSide.player,
           monsterHp,
           damage: damage,
-          first: true,
+          first: first,
+          attack: attack,
         );
 
         _rewardCurrencyForDamage(
@@ -2492,28 +2583,57 @@ int _adjustedCombatCurrency(
         );
       }
       // Prayers are paid for after the attack, so they help it
-      // (Player.attack).
-      builder.drainPrayer(PrayerTrigger.playerAttack, random);
+      // (Player.attack): once per attack, or every hit for attacks that
+      // use prayer points per hit.
+      if (firstHit || attack.usesPrayerPointsPerProc) {
+        builder.drainPrayer(PrayerTrigger.playerAttack, random);
+      }
 
       // Heal on attack based on resistance.
-      final healOnAttackCtx = builder.state.createCombatModifierProvider(
-        conditionContext: combatContext,
-      );
-      final healResistPct = healOnAttackCtx.healingOnAttackBasedOnResistance;
-      if (healResistPct > 0) {
-        final resistance = pStats.damageReduction * 100;
-        final healAmount = (resistance * healResistPct / 100).floor();
-        if (healAmount > 0) {
-          builder.setHealth(builder.state.health.heal(healAmount));
+      if (firstHit) {
+        final healOnAttackCtx = builder.state.createCombatModifierProvider(
+          conditionContext: combatContext,
+        );
+        final healResistPct = healOnAttackCtx.healingOnAttackBasedOnResistance;
+        if (healResistPct > 0) {
+          final resistance = pStats.damageReduction * 100;
+          final healAmount = (resistance * healResistPct / 100).floor();
+          if (healAmount > 0) {
+            builder.setHealth(builder.state.health.heal(healAmount));
+          }
         }
       }
+      (attacks, continues) = _afterHit(
+        round,
+        attacks,
+        CombatSide.player,
+        attack,
+        hitIndex: hitIndex,
+        landed: hit,
+      );
+      monsterHp = continues
+          ? monsterHp
+          : round.consumeEffect(CombatSide.player, attack, monsterHp);
+    } else {
+      attacks = attacks.withSide(CombatSide.player, null);
     }
-    monsterHp = round.endTurn(CombatSide.player, monsterHp);
+    if (!continues) monsterHp = round.endTurn(CombatSide.player, monsterHp);
     health = builder.state.health;
 
-    resetPlayerTicks = ticksFromDuration(
-      Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
-    );
+    resetPlayerTicks = continues
+        ? _hitIntervalTicks(attack)
+        : ticksFromDuration(
+            Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
+          );
+  }
+
+  // A monster with rebirthChance may come back at full health
+  // (Character.damage).
+  if (monsterHp <= 0) {
+    final rebirth = round.monster.modifier('rebirthChance');
+    if (rebirth > 0 && random.nextDouble() * 100 < rebirth) {
+      monsterHp = round.monster.maxHitpoints;
+    }
   }
 
   // Check if monster died
@@ -2704,7 +2824,7 @@ int _adjustedCombatCurrency(
       // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
       final respawnCtx = builder.state.buildCombatConditionContext(
         enemyAction: nextMonster,
-        enemyCurrentHp: nextMonster.maxHp,
+        enemyCurrentHp: builder.state.enemyMaxHitpoints(nextMonster),
       );
       final modifiers = builder.state.createCombatModifierProvider(
         conditionContext: respawnCtx,
@@ -2748,13 +2868,13 @@ int _adjustedCombatCurrency(
       final xpPercent = (isOnSlayerTask ? 10 : 0) + (isInSlayerArea ? 5 : 0);
       builder.addModifiedSkillXp(
         Skill.slayer,
-        action.maxHp * xpPercent / 100,
+        round.monster.maxHitpoints * xpPercent / 100,
         combatModifiers,
       );
     }
     if (isOnSlayerTask) {
       // SC = 10% of monster max HP per on-task kill, with currency modifiers.
-      final baseSc = action.maxHp * 10 ~/ 100;
+      final baseSc = round.monster.maxHitpoints * 10 ~/ 100;
       final sc = _adjustedCombatCurrency(
         baseSc,
         combatModifiers,
@@ -2799,7 +2919,7 @@ int _adjustedCombatCurrency(
     // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
     final regularRespawnCtx = builder.state.buildCombatConditionContext(
       enemyAction: action,
-      enemyCurrentHp: action.maxHp,
+      enemyCurrentHp: round.monster.maxHitpoints,
     );
     final modifiers = builder.state.createCombatModifierProvider(
       conditionContext: regularRespawnCtx,
@@ -2813,6 +2933,7 @@ int _adjustedCombatCurrency(
       monsterAttackTicksRemaining: fullMonsterAttackTicks,
       spawnTicksRemaining: respawnTicks,
       effects: carriedEffects,
+      attacks: CombatAttacksState.none,
     );
     builder.updateCombatState(activeActionId, currentCombat);
     return (ForegroundResult.continued, ticksConsumed);
@@ -2839,20 +2960,38 @@ int _adjustedCombatCurrency(
       conditionContext: combatCtx,
     );
 
+    // cantAttack (a stun): the monster's turn passes without an attack,
+    // ending any special attack under way.
+    final monsterAttacks = round.monster.modifier('cantAttack') <= 0;
+    final (:attack, hit: hitIndex) = monsterAttacks
+        ? nextAttack(
+            side: CombatSide.monster,
+            progress: attacks.monster,
+            selection: action.attacks,
+            cantSpecialAttack: round.monster.modifier('cantSpecialAttack') > 0,
+            effects: round.battle.state,
+            registry: builder.registries.combatEffects,
+            roll: random.nextDouble,
+          )
+        : (attack: SpecialAttack.normal, hit: 0);
+    final firstHit = hitIndex == 0;
+
     // Consume consumable if equipped with EnemyAttack trigger
     // Monster attack type is the same as its combat type
-    builder
-      ..consumeConsumable(
-        ConsumesOnType.enemyAttack,
-        modifiers: defenceModifiers,
-        random: random,
-        attackType: action.attackType.combatType,
-      )
-      ..consumeCombatPotionCharge(
-        ConsumesOnType.enemyAttack,
-        random,
-        modifiers: defenceModifiers,
-      );
+    if (firstHit) {
+      builder
+        ..consumeConsumable(
+          ConsumesOnType.enemyAttack,
+          modifiers: defenceModifiers,
+          random: random,
+          attackType: action.attackType.combatType,
+        )
+        ..consumeCombatPotionCharge(
+          ConsumesOnType.enemyAttack,
+          random,
+          modifiers: defenceModifiers,
+        );
+    }
 
     // Get combat triangle modifiers for damage reduction calculation
     final playerCombatType = builder.state.attackStyle.combatType;
@@ -2866,29 +3005,64 @@ int _adjustedCombatCurrency(
     final hitChance = monsterHitChanceAgainstPlayer(
       defenceModifiers,
       action.attackType,
+      cantMiss: attack.cantMissWith(mStats.accuracy),
       evasionHitChance: () =>
           CombatCalculator.monsterHitChance(mStats, pStats, action.attackType),
     );
 
-    // cantAttack (a stun): the monster's turn passes without an attack.
-    final monsterAttacks = round.monster.modifier('cantAttack') <= 0;
     if (monsterAttacks) {
-      monsterHp = round.beforeAttack(CombatSide.monster, monsterHp);
+      monsterHp = round.beforeAttack(
+        CombatSide.monster,
+        monsterHp,
+        attack: attack,
+      );
     }
     health = builder.state.health;
     var monsterDamage = 0;
+    var landed = false;
     if (!monsterAttacks) {
       // No attack this turn.
     } else if (CombatCalculator.rollHit(random, hitChance)) {
+      landed = true;
+      final style = action.attackType.combatType.name;
+      final baseDamage = _rollCrit(
+        attack.isNormal
+            ? mStats.rollDamage(random)
+            : round.rollAttackDamage(
+                CombatSide.monster,
+                attack,
+                hitIndex,
+                monsterHp,
+              ),
+        chance:
+            round.monster.modifier('critChance') +
+            round.monster.modifier('${style}CritChance'),
+        multiplier: round.monster.modifier('critMultiplier'),
+        random: random,
+      );
       // Type-specific damage reduction includes flatResistanceAgainst* and
       // flatResistanceAgainstSlayerTasks.
       final reducedDamage = CombatCalculator.enemyHitDamage(
-        mStats.rollDamage(random),
+        baseDamage,
         damageDealtPercent: round.monster.modifier('damageDealt'),
         resistance: pStats.damageReductionAgainst(action.attackType),
         triangle: triangleModifiers,
         defender: defenceModifiers,
+        dragonBreathDamage: attack.isDragonbreath
+            ? defenceModifiers.dragonBreathDamage
+            : 0,
       );
+      final healing = _lifestealHealing(
+        min(reducedDamage, max(builder.state.playerHp, 0)),
+        attack.lifesteal +
+            round.monster.modifier('lifesteal') +
+            round.monster.modifier('${style}Lifesteal'),
+        disabled: round.monster.modifier('disableLifesteal') > 0,
+        doubled: round.monster.modifier('doubleLifesteal') > 0,
+      );
+      if (healing > 0) {
+        monsterHp = min(round.monster.maxHitpoints, monsterHp + healing);
+      }
       health = health.takeDamage(reducedDamage);
       builder
         ..setHealth(health)
@@ -2907,48 +3081,69 @@ int _adjustedCombatCurrency(
         );
       }
 
-      // Reflect damage back to the monster when hit.
-      monsterHp -= CombatCalculator.reflectDamage(
-        defenceModifiers,
-        damageTaken: reducedDamage,
-        triangle: triangleModifiers,
-        damageDealtPercent:
-            defenceModifiers.totalDamageDealtModifier(
-              isBoss: action.isBoss,
-              isFightingSlayerTask: combatCtx.isFightingSlayerTask,
-            ) +
-            round.monster.modifier('damageTaken'),
-        resistance: pStats.damageReductionAgainst(action.attackType),
-        enemyHp: monsterHp,
-        random: random,
-      );
+      // Reflect damage answers the first hit of an attack that lands
+      // (Character.attack).
+      final first = firstHit || (attacks.monster?.hitsLanded ?? 0) == 0;
+      if (first) {
+        monsterHp -= CombatCalculator.reflectDamage(
+          defenceModifiers,
+          damageTaken: reducedDamage,
+          triangle: triangleModifiers,
+          damageDealtPercent:
+              defenceModifiers.totalDamageDealtModifier(
+                isBoss: action.isBoss,
+                isFightingSlayerTask: combatCtx.isFightingSlayerTask,
+              ) +
+              round.monster.modifier('damageTaken'),
+          resistance: pStats.damageReductionAgainst(action.attackType),
+          enemyHp: monsterHp,
+          random: random,
+        );
+      }
       monsterDamage = reducedDamage;
       monsterHp = round.onHit(
         CombatSide.monster,
         monsterHp,
         damage: reducedDamage,
-        first: true,
+        first: first,
+        attack: attack,
       );
     } else {
       // Miss: no damage taken
       monsterHp = round.onMiss(CombatSide.monster, monsterHp);
     }
+    var continues = false;
     if (monsterAttacks) {
       monsterHp = round.afterAttack(
         CombatSide.monster,
         monsterHp,
         damage: monsterDamage,
       );
+      (attacks, continues) = _afterHit(
+        round,
+        attacks,
+        CombatSide.monster,
+        attack,
+        hitIndex: hitIndex,
+        landed: landed,
+      );
+      if (!continues) {
+        monsterHp = round.consumeEffect(CombatSide.monster, attack, monsterHp);
+      }
+    } else {
+      attacks = attacks.withSide(CombatSide.monster, null);
     }
-    monsterHp = round.endTurn(CombatSide.monster, monsterHp);
+    if (!continues) monsterHp = round.endTurn(CombatSide.monster, monsterHp);
 
     // Prayers are paid for after each enemy attack, hit or miss
     // (Player.postAttack).
     builder.drainPrayer(PrayerTrigger.enemyAttack, random);
 
-    resetMonsterTicks = ticksFromDuration(
-      Duration(milliseconds: (mStats.attackSpeed * 1000).round()),
-    );
+    resetMonsterTicks = continues
+        ? _hitIntervalTicks(attack)
+        : ticksFromDuration(
+            Duration(milliseconds: (mStats.attackSpeed * 1000).round()),
+          );
 
     // Try auto-eat after attack (whether hit or miss, player may need
     // healing). Combat modifiers, so a slayer area's effect (Arid Plains'
@@ -2970,12 +3165,16 @@ int _adjustedCombatCurrency(
     return (ForegroundResult.stopped, ticksConsumed);
   }
 
-  // An interrupted turn (a stun) starts the attack timer over.
-  if (round.battle.wasInterrupted(CombatSide.player)) {
-    resetPlayerTicks = round.attackTicks(CombatSide.player);
-  }
-  if (round.battle.wasInterrupted(CombatSide.monster)) {
-    resetMonsterTicks = round.attackTicks(CombatSide.monster);
+  // An interrupted turn (a stun) starts the attack timer over and ends a
+  // multi-hit special attack.
+  for (final side in CombatSide.values) {
+    if (!round.battle.wasInterrupted(side)) continue;
+    attacks = attacks.withSide(side, attacks[side]?.stopped);
+    if (side == CombatSide.player) {
+      resetPlayerTicks = round.attackTicks(side);
+    } else {
+      resetMonsterTicks = round.attackTicks(side);
+    }
   }
 
   // Update combat state
@@ -2985,6 +3184,7 @@ int _adjustedCombatCurrency(
         playerAttackTicksRemaining: resetPlayerTicks,
         monsterAttackTicksRemaining: resetMonsterTicks,
         effects: round.battle.state,
+        attacks: attacks,
       )
       .withSummonAttackTicks(resetSummonTicks);
   builder.updateCombatState(activeActionId, currentCombat);
@@ -3086,6 +3286,91 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
     random: random,
   );
   return (monsterHp: hpLeft, nextTicks: nextTicks);
+}
+
+/// Records hit [hitIndex] of [attack] by [side]: whether more hits follow
+/// (the attack's hits plus any consumed effect's, unless [side] was
+/// interrupted) and, for a special attack, its progress.
+(CombatAttacksState, bool) _afterHit(
+  CombatRound round,
+  CombatAttacksState attacks,
+  CombatSide side,
+  SpecialAttack attack, {
+  required int hitIndex,
+  required bool landed,
+}) {
+  if (attack.isNormal) return (attacks.withSide(side, null), false);
+  final hitsDone = hitIndex + 1;
+  final continues =
+      hitsDone < round.totalHits(side, attack) &&
+      !round.battle.wasInterrupted(side);
+  final landedBefore = hitIndex == 0 ? 0 : attacks[side]?.hitsLanded ?? 0;
+  final progress = SpecialAttackProgress(
+    attackId: attack.id,
+    hitsDone: hitsDone,
+    hitsLanded: landedBefore + (landed ? 1 : 0),
+    continues: continues,
+  );
+  return (attacks.withSide(side, progress), continues);
+}
+
+/// A critical hit (Character.attack): with [chance] percent, [damage]
+/// times (150 + [multiplier]) / 100. Rolls only when a crit is possible.
+int _rollCrit(
+  int damage, {
+  required num chance,
+  required num multiplier,
+  required Random random,
+}) {
+  if (chance <= 0 || random.nextDouble() * 100 >= chance) return damage;
+  return (damage * (150 + multiplier) / 100).floor();
+}
+
+/// Damage the monster reflects onto the player for the first hit of an
+/// attack that lands (Character.attack): `reflectDamage` percent of
+/// [damage], ten times `flatReflectDamage`, a roll up to ten times
+/// `rolledReflectDamage`, and `rawReflectDamage` percent of [rawDamage];
+/// then the monster's damage dealt and the player's [playerResistance].
+/// Never kills: it leaves the player at least 1 hitpoint.
+int _monsterReflect(
+  CombatRound round, {
+  required int damage,
+  required int rawDamage,
+  required double playerResistance,
+  required int playerHp,
+  required Random random,
+}) {
+  final monster = round.monster;
+  final rolled = (10 * monster.modifier('rolledReflectDamage')).floor();
+  num reflect =
+      damage * monster.modifier('reflectDamage') / 100 +
+      10 * monster.modifier('flatReflectDamage') +
+      (rolled > 0 ? random.nextInt(rolled + 1) : 0) +
+      rawDamage * monster.modifier('rawReflectDamage') / 100;
+  if (reflect <= 0) return 0;
+  reflect = monster.applyDamageModifiers(reflect) * (1 - playerResistance);
+  return min(reflect.floor(), playerHp - 1);
+}
+
+/// Ticks between the hits of a multi-hit [attack], at least one.
+Tick _hitIntervalTicks(SpecialAttack attack) =>
+    max(1, msToTicks(attack.attackIntervalMs));
+
+/// Character.modifyAttackDamage: dragonbreath damage scaled by the
+/// target's `dragonBreathDamage` (negative for dragonfire shields).
+int _dragonbreath(int damage, num modifier) =>
+    max(0, (damage * (1 + modifier / 100)).floor());
+
+/// Character.lifesteal: healing from dealing [damage] at [percent]
+/// lifesteal; `disableLifesteal` stops it, `doubleLifesteal` doubles it.
+int _lifestealHealing(
+  int damage,
+  num percent, {
+  required bool disabled,
+  required bool doubled,
+}) {
+  if (disabled || percent <= 0 || damage <= 0) return 0;
+  return (damage * percent * (doubled ? 2 : 1) / 100).floor();
 }
 
 /// Processes one iteration of an AgilityActivity foreground.

@@ -335,6 +335,7 @@ void main() {
       final view = MonsterCombatant(
         monster,
         MonsterModifiers(monster.passives),
+        opponentType: CombatType.melee,
       );
       expect(
         view.modifier(

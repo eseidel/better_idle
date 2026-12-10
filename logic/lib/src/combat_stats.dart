@@ -627,6 +627,7 @@ class PlayerCombatStats extends Stats {
 @immutable
 class MonsterCombatStats extends Stats {
   const MonsterCombatStats._({
+    required this.maxHitpoints,
     required super.minHit,
     required super.maxHit,
     required super.damageReduction,
@@ -848,9 +849,31 @@ class MonsterCombatStats extends Stats {
     if (modifier('halveResistance') > 0) resistance *= 0.5;
     final damageReduction = (resistance / 100).clamp(0.0, 0.95);
 
+    // Character.modifyMinHit: a share of max hit plus flat min hit, between
+    // 1 and max hit.
+    final cappedMaxHit = max(maxHit, 1);
+    final minHitPercent =
+        modifier('minHitBasedOnMaxHit') +
+        modifier('${style}MinHitBasedOnMaxHit');
+    final minHit =
+        (1 +
+                (cappedMaxHit * minHitPercent / 100).floor() +
+                10 * modifier('flatMinHit'))
+            .floor()
+            .clamp(1, cappedMaxHit);
+
+    // Character.modifyMaxHP: flat, then percent, at least 10.
+    final maxHitpoints = max(
+      ((10 * levels.hitpoints + 10 * modifier('flatMaxHitpoints')) *
+              (1 + modifier('maxHitpoints') / 100))
+          .floor(),
+      10,
+    );
+
     return MonsterCombatStats._(
-      minHit: 1,
-      maxHit: max(maxHit, 1),
+      minHit: minHit,
+      maxHit: cappedMaxHit,
+      maxHitpoints: maxHitpoints,
       damageReduction: damageReduction,
       attackSpeed: attackInterval / 1000,
       accuracy: accuracy,
@@ -873,6 +896,10 @@ class MonsterCombatStats extends Stats {
   /// Character.modifyAttackDamage: `floor(damage * (1 - resistance / 100))`.
   int applyDamageReduction(int damage) =>
       (damage * (1 - damageReduction)).floor();
+
+  /// Monster's max hitpoints, with its passives' and effects' `maxHitpoints`
+  /// and `flatMaxHitpoints`.
+  final int maxHitpoints;
 
   /// Monster's accuracy rating.
   final int accuracy;
@@ -1013,9 +1040,9 @@ class CombatCalculator {
   }
 
   /// Hit points an attack of [attackType] that dealt [damage] heals its
-  /// attacker (Character.lifesteal and getAttackLifestealModifier):
-  /// `lifesteal` plus the attack type's, plus
-  /// `lifestealBasedOnHPRegenEffectiveness` percent of
+  /// attacker (Character.lifesteal and getAttackLifestealModifier): the
+  /// special attack's own [attackLifesteal], `lifesteal` plus the attack
+  /// type's, plus `lifestealBasedOnHPRegenEffectiveness` percent of
   /// `hitpointRegeneration`, doubled by `doubleLifesteal`, plus
   /// `lifestealDamageBasedOnCurrentHitpoints` percent of the target's hit
   /// points before the hit ([targetHp]). `disableLifesteal` turns it off.
@@ -1024,9 +1051,11 @@ class CombatCalculator {
     CombatType attackType,
     int damage, {
     required int targetHp,
+    num attackLifesteal = 0,
   }) {
     if (modifiers.disableLifesteal > 0) return 0;
     var percent =
+        attackLifesteal +
         modifiers.lifesteal +
         switch (attackType) {
           CombatType.melee => modifiers.meleeLifesteal,
@@ -1060,16 +1089,22 @@ class CombatCalculator {
   }
 
   /// Damage an enemy's hit of [rolledDamage] deals to the player: the
-  /// enemy's [damageDealtPercent], then the player's [resistance] scaled
-  /// by the combat [triangle], then the player's damageTaken modifier.
+  /// enemy's [damageDealtPercent], then for dragonbreath the player's
+  /// [dragonBreathDamage] percent, then the player's [resistance] scaled
+  /// by the combat [triangle], then the player's damageTaken modifier
+  /// (Character.modifyAttackDamage).
   static int enemyHitDamage(
     int rolledDamage, {
     required num damageDealtPercent,
     required double resistance,
     required CombatTriangleModifiers triangle,
     required ModifierAccessors defender,
+    num dragonBreathDamage = 0,
   }) {
-    final damage = (rolledDamage * (1 + damageDealtPercent / 100)).floor();
+    var damage = (rolledDamage * (1 + damageDealtPercent / 100)).floor();
+    if (dragonBreathDamage != 0) {
+      damage = max(0, (damage * (1 + dragonBreathDamage / 100)).floor());
+    }
     return defender.applyDamageTakenModifier(
       CombatTriangle.applyDamageReduction(damage, resistance, triangle),
     );

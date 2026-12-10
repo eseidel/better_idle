@@ -59,6 +59,7 @@ class CombatRound extends EffectRound {
         state.enemyModifiers(player.conditionContext),
       ),
       areaPassives: areaPassives,
+      opponentType: state.attackStyle.combatType,
     );
     final battle = EffectBattle(
       registry: registry,
