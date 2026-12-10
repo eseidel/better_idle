@@ -1,5 +1,7 @@
 import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/astrology_state.dart';
+import 'package:logic/src/cartography.dart';
+import 'package:logic/src/cartography_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
@@ -10,6 +12,7 @@ import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/township.dart'
     show TownshipDeity, TownshipSeason;
+import 'package:logic/src/data/world_map.dart' show PointOfInterest;
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -136,6 +139,7 @@ class _Bucket {
 ///
 /// Those sources are shop purchases, claimed tokens, found pets, astrology
 /// constellations, the Archaeology museum's rewards, active agility pillars,
+/// Cartography's points of interest and travel events,
 /// equipped gear other than summoning tablets (its modifiers and equipment
 /// stats) and the item synergies that gear completes. The rest depend on the
 /// query or on live state and stay in the provider: mastery and the mastery
@@ -169,6 +173,8 @@ class ModifierTable {
     TownshipSeason? townshipSeason,
     TownshipDeity? townshipDeity,
     int townshipDeityCheckpoints = 0,
+    CartographyBonuses cartographyBonuses = CartographyBonuses.none,
+    PointOfInterest? standingOnPoi,
   }) => ModifierTable.fromSources(
     registries,
     modifiers: [
@@ -198,6 +204,12 @@ class ModifierTable {
       ...?townshipDeity?.globalModifiers(townshipDeityCheckpoints),
       for (final pillar in agility.activePillars(registries.agility))
         ...pillar.modifiers.modifiers,
+      ...cartographyModifiers(
+        registries.cartography,
+        cartographyBonuses,
+        standingOn: standingOnPoi,
+        doubleStandingOn: unlockedPets.contains(carthuluPetId),
+      ),
     ],
     enemyModifiers: [
       for (final petId in unlockedPets)
@@ -332,6 +344,8 @@ class ModifierTableCache {
     TownshipSeason? townshipSeason,
     TownshipDeity? townshipDeity,
     int townshipDeityCheckpoints = 0,
+    CartographyBonuses cartographyBonuses = CartographyBonuses.none,
+    PointOfInterest? standingOnPoi,
   }) {
     for (var i = 0; i < _entries.length; i++) {
       final e = _entries[i];
@@ -344,7 +358,9 @@ class ModifierTableCache {
           identical(e.museumDonations, museumDonations) &&
           identical(e.townshipSeason, townshipSeason) &&
           identical(e.townshipDeity, townshipDeity) &&
-          e.townshipDeityCheckpoints == townshipDeityCheckpoints) {
+          e.townshipDeityCheckpoints == townshipDeityCheckpoints &&
+          identical(e.cartographyBonuses, cartographyBonuses) &&
+          identical(e.standingOnPoi, standingOnPoi)) {
         if (i != 0) _entries.insert(0, _entries.removeAt(i));
         return e.table;
       }
@@ -361,6 +377,8 @@ class ModifierTableCache {
       townshipSeason: townshipSeason,
       townshipDeity: townshipDeity,
       townshipDeityCheckpoints: townshipDeityCheckpoints,
+      cartographyBonuses: cartographyBonuses,
+      standingOnPoi: standingOnPoi,
     );
     _entries.insert(
       0,
@@ -375,6 +393,8 @@ class ModifierTableCache {
         townshipSeason,
         townshipDeity,
         townshipDeityCheckpoints,
+        cartographyBonuses,
+        standingOnPoi,
         table,
       ),
     );
@@ -395,6 +415,8 @@ class _CacheEntry {
     this.townshipSeason,
     this.townshipDeity,
     this.townshipDeityCheckpoints,
+    this.cartographyBonuses,
+    this.standingOnPoi,
     this.table,
   );
 
@@ -408,5 +430,7 @@ class _CacheEntry {
   final TownshipSeason? townshipSeason;
   final TownshipDeity? townshipDeity;
   final int townshipDeityCheckpoints;
+  final CartographyBonuses cartographyBonuses;
+  final PointOfInterest? standingOnPoi;
   final ModifierTable table;
 }

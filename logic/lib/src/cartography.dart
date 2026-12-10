@@ -8,6 +8,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 import 'package:meta/meta.dart';
 
@@ -90,6 +91,34 @@ class WorldMapProgress {
   }
 }
 
+/// The pet that doubles the modifiers of the point of interest the player
+/// stands on (`PetIDs.Carthulu`).
+const carthuluPetId = MelvorId('melvorAoD:MapMasteryPet');
+
+/// The modifiers Cartography gives the player
+/// (`Cartography.addProvidedStats`): the point of interest they stand on
+/// ([standingOn]; twice over with [doubleStandingOn], Carthulu's effect),
+/// discovery modifiers with moves left, and the last travel event's
+/// bonuses.
+Iterable<ModifierData> cartographyModifiers(
+  CartographyRegistry registry,
+  CartographyBonuses bonuses, {
+  required PointOfInterest? standingOn,
+  required bool doubleStandingOn,
+}) sync* {
+  if (standingOn != null) {
+    for (final modifier in standingOn.activeModifiers.modifiers) {
+      yield modifier.times(doubleStandingOn ? 2 : 1);
+    }
+  }
+  for (final poiId in bonuses.discoveryMovesLeft.keys) {
+    yield* registry.poiById(poiId)?.discoveryModifiers.modifiers ?? const [];
+  }
+  if (bonuses.travelEventId case final id?) {
+    yield* registry.travelEventById(id)?.tempModifiers.modifiers ?? const [];
+  }
+}
+
 /// Cartography's world map: surveying hexes.
 extension CartographyActions on GlobalState {
   /// The world map the player is on, or null without Cartography's maps.
@@ -99,6 +128,14 @@ extension CartographyActions on GlobalState {
     final id = cartography.activeMapId;
     return (id == null ? null : cartographyData.worldMapById(id)) ??
         cartographyData.worldMaps.first;
+  }
+
+  /// The point of interest the player stands on, whose modifiers apply
+  /// while they stay (`PointOfInterest.activeStats`).
+  PointOfInterest? get standingOnPoi {
+    final map = activeWorldMap;
+    if (map == null) return null;
+    return map.poiAt(cartography.map(map.id).position ?? map.startingLocation);
   }
 
   /// The player's progress on [map].
@@ -341,13 +378,15 @@ extension CartographyTravel on GlobalState {
   }
 
   /// This state with [poi] on [map] discovered (`Cartography.discoverPOI`):
-  /// its rewards given, and a dig site's first map, free.
+  /// its rewards given, its discovery modifiers started, and a dig site's
+  /// first map, free.
   GlobalState discoveringPoi(WorldMap map, PointOfInterest poi) {
     var state = copyWith(
-      cartography: cartography.withMap(
-        map.id,
-        cartography.map(map.id).discovering(poi.id),
-      ),
+      cartography: cartography
+          .withMap(map.id, cartography.map(map.id).discovering(poi.id))
+          .withBonuses(
+            cartography.bonuses.discovering(poi.id, poi.discoveryModifierMoves),
+          ),
     ).receiving(poi.discoveryRewards);
     if (poi.digSiteId case final siteId?) {
       final site = state.archaeology.digSite(siteId);
@@ -375,11 +414,13 @@ extension CartographyTravel on GlobalState {
     if (event != null) {
       state = state._withTravelEvent(event);
     }
+    // The last event's bonuses give way to this one's, and discovery
+    // modifiers count the move before anything is discovered on arrival.
+    final cartography = state.cartography;
     state = state.copyWith(
-      cartography: state.cartography.withMap(
-        map.id,
-        state.cartography.map(map.id).movedTo(goal.coord),
-      ),
+      cartography: cartography
+          .withMap(map.id, cartography.map(map.id).movedTo(goal.coord))
+          .withBonuses(cartography.bonuses.afterJourney(event?.id)),
     );
     final poi = map.poiAt(goal.coord);
     final arrived = state.worldMapProgress(map);
@@ -399,7 +440,10 @@ extension CartographyTravel on GlobalState {
   TravelEvent? rollTravelEvent(List<MapHex> path, Random random) {
     final water = path.where((hex) => hex.isWater).length;
     if (water == 0) return null;
-    final chance = 1 - pow(1 - travelEventChancePerWaterHex, water);
+    final perHex =
+        travelEventChancePerWaterHex *
+        (1 + _surveyModifiers.travelEventChance / 100);
+    final chance = 1 - pow(1 - perHex, water);
     if (random.nextDouble() >= chance) return null;
     final events = [
       for (final event in registries.cartography.travelEvents)
@@ -418,8 +462,8 @@ extension CartographyTravel on GlobalState {
   }
 
   /// This state having met [event]: its items spent and rewards given
-  /// (`Cartography.processTravelEvent`).
-  // TODO(eseidel): Apply the event's temporary modifiers (#613).
+  /// (`Cartography.processTravelEvent`). Its bonuses last until the next
+  /// journey ([CartographyBonuses.travelEventId]).
   GlobalState _withTravelEvent(TravelEvent event) => paying(
     ItemCurrencyCosts(items: event.itemsRequired),
   ).receiving(event.rewards);

@@ -408,6 +408,132 @@ void main() {
         isNull,
       );
     });
+
+    test("the Captain's Logbook doubles the chance of an event", () {
+      // Cartography.rollForTravelEvent: BASE_TRAVEL_EVENT_CHANCE times
+      // 1 + travelEventChance%.
+      final water = [melvor().hexes.firstWhere((hex) => hex.isWater)];
+      final plain = GlobalState.test(aod);
+      expect(plain.rollTravelEvent(water, _ZeroRandom(roll: 0.03)), isNull);
+      final logbook = GlobalState.test(
+        aod,
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {
+            EquipmentSlot.shield: aod.items.byId(
+              const MelvorId('melvorAoD:Captains_Logbook'),
+            ),
+          },
+        ),
+      );
+      expect(
+        logbook.rollTravelEvent(water, _ZeroRandom(roll: 0.03)),
+        isNotNull,
+      );
+    });
+  });
+
+  group('journey bonuses', () {
+    WorldMap melvor() => aod.cartography.worldMaps.first;
+    MapHex hexAt(int q, int r) => melvor().hexAt(HexCoord(q, r))!;
+    num cookingInterval(GlobalState state) => state.modifierTable.sum(
+      'flatSkillInterval',
+      ModifierQuery(skillId: Skill.cooking.id),
+    );
+
+    GlobalState standingAt(HexCoord coord, {Set<MelvorId> pets = const {}}) =>
+        GlobalState.test(
+          aod,
+          unlockedPets: pets,
+          cartography: CartographyState(
+            maps: {melvor().id: WorldMapState(position: coord)},
+          ),
+        );
+
+    test('a point of interest gives its modifiers while the player stays, '
+        'twice with Carthulu', () {
+      // Cartography.addProvidedStats: the player's POI's activeStats, with
+      // twice over for the Carthulu pet.
+      const ruins = HexCoord(29, -2); // Ragnar Dungeon Ruins.
+      expect(melvor().poiAt(ruins)!.name, 'Ragnar Dungeon Ruins');
+      expect(cookingInterval(GlobalState.test(aod)), 0);
+      expect(cookingInterval(standingAt(ruins)), -100);
+      expect(cookingInterval(standingAt(ruins, pets: {carthuluPetId})), -200);
+      expect(cookingInterval(standingAt(const HexCoord(14, 10))), 0);
+    });
+
+    test('discovery modifiers last ten moves', () {
+      // Cartography.discoverPOI sets movesLeft = moves; movePlayer counts
+      // each move down before discovering what is on arrival.
+      final willowshire = melvor().poiById(
+        const MelvorId('melvorAoD:Willowshire'),
+      )!;
+      expect(willowshire.discoveryModifierMoves, 10);
+      var state = GlobalState.test(aod).discoveringPoi(melvor(), willowshire);
+      expect(state.cartography.bonuses.discoveryMovesLeft, {
+        willowshire.id: 10,
+      });
+      expect(state.travelCostMultiplier, closeTo(0.95, 1e-9));
+
+      var bonuses = state.cartography.bonuses;
+      for (var move = 0; move < 9; move++) {
+        bonuses = bonuses.afterJourney(null);
+      }
+      expect(bonuses.discoveryMovesLeft, {willowshire.id: 1});
+      expect(bonuses.afterJourney(null).discoveryMovesLeft, isEmpty);
+
+      // A journey counts one move.
+      final start = hexAt(14, 10);
+      state = state.copyWith(
+        currencies: {Currency.gp: 1000},
+        cartography: state.cartography.withMap(
+          melvor().id,
+          state.cartography
+              .map(melvor().id)
+              .withSurveyXp(
+                start.index,
+                surveyXpForLevel[start.maxSurveyLevel],
+              ),
+        ),
+      );
+      final after = state.travelTo(start, random: Random(0)).state;
+      expect(after.cartography.bonuses.discoveryMovesLeft, {willowshire.id: 9});
+    });
+
+    test("a travel event's bonuses last until the next journey", () {
+      final clearDay = aod.cartography.travelEventById(
+        const MelvorId('melvorAoD:Event22'),
+      )!;
+      expect(clearDay.tempModifiers.modifiers, hasLength(2));
+      final state = GlobalState.test(
+        aod,
+        cartography: CartographyState(
+          bonuses: CartographyBonuses(travelEventId: clearDay.id),
+        ),
+      );
+      expect(state.sightRange, 3);
+      expect(state.surveyRange, 2);
+      expect(
+        state.cartography.bonuses.afterJourney(null).travelEventId,
+        isNull,
+      );
+    });
+
+    test('bonuses save and load back', () {
+      final state = CartographyState(
+        bonuses: CartographyBonuses(
+          travelEventId: const MelvorId('melvorAoD:Event22'),
+          discoveryMovesLeft: {const MelvorId('melvorAoD:Willowshire'): 4},
+        ),
+      );
+      final json = state.toJson();
+      expect(json, {
+        'travelEventId': 'melvorAoD:Event22',
+        'discoveryMovesLeft': {'melvorAoD:Willowshire': 4},
+      });
+      expect(CartographyState.fromJson(json), state);
+    });
   });
 }
 

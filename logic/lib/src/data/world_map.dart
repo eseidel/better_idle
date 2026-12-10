@@ -468,8 +468,9 @@ class TravelEvent {
     Map<String, dynamic> json, {
     required String namespace,
   }) {
-    final temp = json['tempBonuses'] as Map<String, dynamic>?;
-    final tempModifiers = temp?['modifiers'] as Map<String, dynamic>?;
+    // Unlike other modifier sets, tempBonuses holds the modifiers directly
+    // (`RandomTravelEvent.registerSoftDependencies`).
+    final tempModifiers = json['tempBonuses'] as Map<String, dynamic>?;
     return TravelEvent(
       id: MelvorId.fromJsonWithNamespace(
         json['id'] as String,
@@ -501,7 +502,7 @@ class TravelEvent {
   /// Items the event needs (and takes) to happen at all.
   final Map<MelvorId, int> itemsRequired;
 
-  /// Modifiers the event grants for a while.
+  /// Modifiers the event grants until the next journey.
   final ModifierDataSet tempModifiers;
 }
 

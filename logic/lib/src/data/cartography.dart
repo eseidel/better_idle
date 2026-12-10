@@ -175,6 +175,22 @@ class CartographyRegistry {
     return null;
   }
 
+  /// The point of interest with [id] on any map, or null.
+  PointOfInterest? poiById(MelvorId id) {
+    for (final map in worldMaps) {
+      if (map.poiById(id) case final poi?) return poi;
+    }
+    return null;
+  }
+
+  /// The travel event with [id], or null.
+  TravelEvent? travelEventById(MelvorId id) {
+    for (final event in travelEvents) {
+      if (event.id == id) return event;
+    }
+    return null;
+  }
+
   /// The point of interest that reveals the dig site [digSiteId], and its
   /// map, if any.
   ({WorldMap map, PointOfInterest poi})? digSitePoi(MelvorId digSiteId) {

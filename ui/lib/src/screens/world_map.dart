@@ -155,6 +155,10 @@ class _HexDetails extends StatelessWidget {
     final discoverReason = poi == null || !here
         ? null
         : state.cannotDiscoverReason(progress, poi);
+    final metadata = state.registries.modifierMetadata;
+    String describe(ModifierDataSet modifiers) =>
+        metadata.describeModifiers(modifiers).join(', ');
+    final muted = TextStyle(color: Style.textColorMuted);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -172,6 +176,14 @@ class _HexDetails extends StatelessWidget {
             ),
           ],
         ),
+        if (showPoi && poi.activeModifiers.modifiers.isNotEmpty)
+          Text('While here: ${describe(poi.activeModifiers)}'),
+        if (showPoi && poi.discoveryModifierMoves > 0)
+          Text(
+            'On discovery, for ${poi.discoveryModifierMoves} moves: '
+            '${describe(poi.discoveryModifiers)}',
+            style: discovered ? muted : null,
+          ),
         if (unmet.isNotEmpty)
           UnmetRequirements(requirements: unmet, registries: state.registries),
         const SizedBox(height: 8),
@@ -215,9 +227,8 @@ class _HexDetails extends StatelessWidget {
           ],
         ),
         if (!progress.isMaxLevel(hex) && surveyReason != null && !queued)
-          Text(surveyReason, style: TextStyle(color: Style.textColorMuted)),
-        if (discoverReason != null)
-          Text(discoverReason, style: TextStyle(color: Style.textColorMuted)),
+          Text(surveyReason, style: muted),
+        if (discoverReason != null) Text(discoverReason, style: muted),
       ],
     );
   }
@@ -230,6 +241,12 @@ void _showJourney(BuildContext context, Journey journey) {
   if (event == null && discovered == null) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!context.mounted) return;
+    String describe(ModifierDataSet modifiers) => context
+        .state
+        .registries
+        .modifierMetadata
+        .describeModifiers(modifiers)
+        .join(', ');
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -242,6 +259,12 @@ void _showJourney(BuildContext context, Journey journey) {
             if (event != null) ...[
               if (discovered != null) const SizedBox(height: 12),
               Text(event.description),
+              if (event.tempModifiers.modifiers.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Until your next journey: ${describe(event.tempModifiers)}',
+                ),
+              ],
             ],
           ],
         ),
