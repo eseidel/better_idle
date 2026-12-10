@@ -38,6 +38,7 @@ class TownshipModifiers {
     this.repairCostPercent = 0,
     this.resourceProductionPercent = const {},
     this.minimumEfficiency = 0,
+    this.rareSeasonOrders = const [],
   });
 
   /// No modifiers.
@@ -66,6 +67,11 @@ class TownshipModifiers {
   /// Percentage change to a resource's production, by resource
   /// (`townshipResourceProduction`). It adds to education.
   final Map<MelvorId, int> resourceProductionPercent;
+
+  /// The rare seasons the player's `enable*Season` modifiers allow, by
+  /// season order: 4 Nightfall, 5 Solar Eclipse, 6 Lemon, 7 Eternal
+  /// Darkness (Melvor: `Township.tickSeason`).
+  final List<int> rareSeasonOrders;
 
   /// Points added to the 20% floor that decay cannot take a building below
   /// (`minimumTownshipBuildingEfficiency`).
@@ -111,8 +117,9 @@ class TownshipStats {
       buildingStorage += built.provides.storage * scale;
     }
 
-    happiness += state.season.happinessModifier + modifiers.flatHappiness;
-    education += state.season.educationModifier + modifiers.flatEducation;
+    // The season's happiness and education arrive through [modifiers].
+    happiness += modifiers.flatHappiness;
+    education += modifiers.flatEducation;
     education = max(0, education.floorToDouble());
 
     // Happiness scales the population, and can shrink it when negative.
@@ -282,12 +289,10 @@ TownshipUpdateResult processTownUpdate(
     );
   }
 
-  // 7. Create updated state
-  final newState = state.copyWith(
-    biomes: newBiomes,
-    resources: newResources,
-    health: newHealth,
-  );
+  // 7. Create updated state; the season ticks last (Melvor: `tick`).
+  final newState = state
+      .copyWith(biomes: newBiomes, resources: newResources, health: newHealth)
+      .tickSeason(random, rareSeasonOrders: modifiers.rareSeasonOrders);
 
   return TownshipUpdateResult(
     state: newState,

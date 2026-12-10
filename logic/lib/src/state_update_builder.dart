@@ -1537,7 +1537,6 @@ class StateUpdateBuilder {
 
     // 6. Township timers (active once a deity is chosen)
     if (_state.township.worshipId != null) {
-      updateMin(_state.township.seasonTicksRemaining);
       updateMin(_state.township.ticksUntilUpdate);
       updateMin(_state.township.casualTaskTicksRemaining);
     }

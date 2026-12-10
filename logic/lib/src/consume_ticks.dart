@@ -567,28 +567,13 @@ void _applyTownshipTicks(
   var township = builder.state.township;
   final registry = builder.registries.township;
 
+  // Process town update timer; each update also ticks the season.
   var remainingTicks = ticks;
-
-  // Process season timer
-  while (remainingTicks > 0 &&
-      township.seasonTicksRemaining <= remainingTicks) {
-    remainingTicks -= township.seasonTicksRemaining;
-    township = township.advanceSeason();
-  }
-  if (remainingTicks > 0) {
-    township = township.copyWith(
-      seasonTicksRemaining: township.seasonTicksRemaining - remainingTicks,
-    );
-  }
-
-  // Reset for update timer processing
-  remainingTicks = ticks;
-
-  // Process town update timer
   final townshipLevel = builder.state.skillState(Skill.town).skillLevel;
-  final townshipModifiers = builder.state.townshipModifiers;
+  var townshipModifiers = builder.state.townshipModifiers;
   while (remainingTicks > 0 && township.ticksUntilUpdate <= remainingTicks) {
     remainingTicks -= township.ticksUntilUpdate;
+    final seasonBefore = township.season;
 
     // Process the town update
     final result = processTownUpdate(
@@ -599,6 +584,12 @@ void _applyTownshipTicks(
       modifiers: townshipModifiers,
     );
     township = result.state.copyWith(ticksUntilUpdate: ticksPerHour);
+    // A new season brings new modifiers for the next update.
+    if (!identical(township.season, seasonBefore)) {
+      townshipModifiers = builder.state
+          .copyWith(township: township)
+          .townshipModifiers;
+    }
 
     // Add GP and XP from the update
     if (result.gpProduced > 0) {

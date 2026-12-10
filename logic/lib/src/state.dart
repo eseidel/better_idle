@@ -1853,6 +1853,8 @@ class GlobalState {
   /// Modifiers from shop purchases, pets, astrology and gear, indexed by
   /// name; rebuilt only when one of those changes.
   ModifierTable get modifierTable => registries.modifierTables.tableFor(
+    // The town's season applies once a deity is chosen.
+    townshipSeason: township.worshipId == null ? null : township.season,
     shop: shop,
     unlockedPets: unlockedPets,
     astrology: astrology,
@@ -3726,6 +3728,12 @@ class GlobalState {
       gpProductionPercent: modifiers.townshipGPProduction,
       taxPerCitizen: modifiers.townshipTaxPerCitizen,
       minimumEfficiency: modifiers.minimumTownshipBuildingEfficiency,
+      rareSeasonOrders: [
+        if (modifiers.enableNightfallSeason > 0) 4,
+        if (modifiers.enableSolarEclipseSeason > 0) 5,
+        if (modifiers.enableLemonSeason > 0) 6,
+        if (modifiers.enableEternalDarknessSeason > 0) 7,
+      ],
       repairCostPercent: modifiers.townshipRepairCost,
       resourceProductionPercent: {
         for (final resource in registries.township.resources)
@@ -4010,8 +4018,17 @@ class GlobalState {
 
   /// Selects a deity for worship.
   /// Resets worship points if changing to a different deity.
-  GlobalState selectWorship(MelvorId deityId) =>
-      copyWith(township: township.selectWorship(deityId));
+  GlobalState selectWorship(MelvorId deityId) {
+    final current = township.worshipId;
+    if (current != null &&
+        current != deityId &&
+        (township.season?.disableWorshipChange ?? false)) {
+      throw StateError(
+        'The deity cannot change during ${township.season!.name}',
+      );
+    }
+    return copyWith(township: township.selectWorship(deityId));
+  }
 
   /// Clears worship selection.
   GlobalState clearWorship() => copyWith(township: township.clearWorship());
