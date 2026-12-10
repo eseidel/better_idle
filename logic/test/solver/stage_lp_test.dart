@@ -159,4 +159,22 @@ void main() {
       containsAll([thief.name, 'Bronze Dagger']),
     );
   });
+
+  test('itemsNeeded makes items to hold, counting the bank (#889)', () {
+    final oak = testItems.byName('Oak Logs');
+    final chopper = fresh.addSkillXp(Skill.woodcutting, startXpForLevel(10));
+    final solution = solveStageLp(chopper, itemsNeeded: {oak.id: 250})!;
+    expect(solution.ticksByAction.keys.map((a) => a.name), ['Oak Tree']);
+    final tree = solution.ticksByAction.keys.single;
+    final perTick = oracle.ratesFor(chopper, tree).itemFlowsPerTick[oak.id]!;
+    expect(solution.ticks, closeTo(250 / perTick, 1));
+    // With 200 banked, it makes the other 50.
+    final banked = chopper.copyWith(
+      inventory: chopper.inventory.adding(ItemStack(oak, count: 200)),
+    );
+    final rest = solveStageLp(banked, itemsNeeded: {oak.id: 250})!;
+    expect(rest.ticks, closeTo(50 / perTick, 1));
+    // Nothing unlocked makes Oak Logs at Woodcutting 1.
+    expect(solveStageLp(fresh, itemsNeeded: {oak.id: 250}), isNull);
+  });
 }

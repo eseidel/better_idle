@@ -4,6 +4,7 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
+import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
 import 'package:logic/src/solver/strategy/unlocks.dart';
@@ -19,8 +20,8 @@ void main() {
     fresh = GlobalState.empty(testRegistries);
   });
 
-  ShopPurchase purchase(String name) =>
-      testRegistries.shop.all.firstWhere((p) => p.name == name);
+  ShopInvestment purchase(String name) =>
+      ShopInvestment(testRegistries.shop.all.firstWhere((p) => p.name == name));
 
   group('projectGoal', () {
     test('with no unlock on the way, it is the stage LP', () {
@@ -160,7 +161,10 @@ void main() {
         run.plan!.purchases.map((p) => p.purchase.name),
       );
       for (final p in run.purchased) {
-        expect(run.state.shop.purchaseCount(p.id), 1);
+        expect(
+          run.state.shop.purchaseCount((p as ShopInvestment).purchase.id),
+          1,
+        );
       }
       // The engine lands near the projection.
       expect(
@@ -184,7 +188,7 @@ void main() {
       final run = runStrategy(fresh, goal, random: Random(1));
       expect(run.goalReached, isTrue, reason: run.failure);
       final leather = purchase('Leather');
-      expect(run.state.shop.purchaseCount(leather.id), greaterThan(0));
+      expect(run.state.shop.purchaseCount(leather.purchase.id), greaterThan(0));
       // Short runs drift: the first Leather waits on GP, and much of the
       // LP's GP is the expected value of rare thieving drops.
       expect(run.ticks, lessThan(run.plan!.projection.ticks * 2));
@@ -233,5 +237,109 @@ void main() {
       expect(run.goalReached, isFalse);
       expect(run.plan, isNull);
     });
+  });
+
+  group('course investments (#889)', () {
+    AgilityObstacle obstacle(String name) =>
+        testRegistries.agility.obstacles.firstWhere((o) => o.name == name);
+
+    test('an obstacle comes with fillers for the slots before it', () {
+      final options = courseInvestments(fresh, {Skill.firemaking});
+      // Monkey Bars (slot 1) speeds Firemaking; slot 0 gets a filler.
+      final bars = options.firstWhere(
+        (o) => o.target == obstacle('Monkey Bars'),
+      );
+      expect(bars.firstSlot, 0);
+      expect(bars.obstacles, hasLength(2));
+      expect(bars.obstacles.first.category, 0);
+      expect(bars.itemCost(fresh), {testItems.byName('Oak Logs').id: 250});
+      expect(bars.gpCost(fresh), 10000 + 50000);
+      // Obstacles that cost slayer coins aren't planned; nor are those
+      // that touch no skill the goal trains (Pipe Climb's melee bonuses).
+      expect(options.map((o) => o.target.name), isNot(contains('Pipe Climb')));
+    });
+
+    test('is eligible only from the next empty slot', () {
+      final net = CourseInvestment(0, [obstacle('Cargo Net')]);
+      final beam = CourseInvestment(1, [obstacle('Balance Beam')]);
+      expect(net.isEligible(fresh), isTrue);
+      expect(beam.isEligible(fresh), isFalse);
+      final built = net.apply(fresh);
+      expect(built.agility.course(Realm.melvor).activeObstacleCount, 1);
+      expect(beam.isEligible(built), isFalse, reason: 'needs Agility 10');
+      expect(
+        beam.isEligible(built.addSkillXp(Skill.agility, startXpForLevel(10))),
+        isTrue,
+      );
+    });
+
+    test("the projection makes an obstacle's items before building it", () {
+      const goal = ReachSkillLevelGoal(Skill.woodcutting, 40);
+      final start = fresh
+          .addSkillXp(Skill.agility, startXpForLevel(10))
+          .addSkillXp(Skill.firemaking, startXpForLevel(15))
+          .addCurrency(Currency.gp, 100000);
+      final bars = CourseInvestment(0, [
+        obstacle('Cargo Net'),
+        obstacle('Monkey Bars'),
+      ]);
+      final projection = projectGoal(start, goal, purchases: [bars])!;
+      final ends = projection.stages.map((s) => s.end).toList();
+      final made = ends.indexWhere((e) => e is ItemsMade);
+      final bought = ends.indexWhere((e) => e is PurchaseMade);
+      expect(made, greaterThanOrEqualTo(0));
+      expect(bought, made + 1);
+      // Making 250 Oak Logs is a stage of oak chopping.
+      final making = projection.stages[made];
+      expect(making.shares.keys.single.name, 'Oak Tree');
+      expect(making.ticks, greaterThan(0));
+      final course = projection.end.agility.course(Realm.melvor);
+      expect(course.activeObstacleCount, 2);
+    });
+
+    test('the controller makes the items and builds on the engine', () {
+      const goal = ReachSkillLevelGoal(Skill.woodcutting, 40);
+      final start = fresh
+          .addSkillXp(Skill.agility, startXpForLevel(10))
+          .addSkillXp(Skill.firemaking, startXpForLevel(15))
+          .addCurrency(Currency.gp, 100000);
+      final bars = CourseInvestment(0, [
+        obstacle('Cargo Net'),
+        obstacle('Monkey Bars'),
+      ]);
+      final projection = projectGoal(start, goal, purchases: [bars])!;
+      final run = runStrategy(
+        start,
+        goal,
+        random: Random(1),
+        given: StrategicPlan(
+          goal: goal,
+          purchases: [ScoredInvestment(bars, 0)],
+          rejected: const [],
+          projection: projection,
+          baselineTicks: projection.ticks,
+        ),
+      );
+      expect(run.goalReached, isTrue, reason: run.failure);
+      expect(run.purchased, [bars]);
+      final course = run.state.agility.course(Realm.melvor);
+      expect(course.builtObstacles, [
+        obstacle('Cargo Net').id,
+        obstacle('Monkey Bars').id,
+      ]);
+      // It paid for them: 60k GP and 250 Oak Logs it chopped.
+      expect(run.state.agility.buildCount(obstacle('Monkey Bars').id), 1);
+    });
+  });
+
+  test('an investment must beat its placebo', () {
+    // Nothing Thieving 30 buys spends GP, so Cargo Net's +3% GP saves
+    // nothing; its purchase only splits a stage, which the placebo matches.
+    final plan = planInvestments(
+      fresh,
+      const ReachSkillLevelGoal(Skill.thieving, 30),
+    )!;
+    expect(plan.purchases, isEmpty);
+    expect(plan.rejected.map((r) => r.purchase.name), contains('Cargo Net'));
   });
 }

@@ -5,9 +5,11 @@
 /// current state and plays its actions in turn on the engine, each for its
 /// time share of a round (producers before the actions that use their
 /// output). A round ends early at an event that changes rates: a trained
-/// skill reaching an unlock level, or the next planned purchase becoming
+/// skill reaching an unlock level, or the next planned investment becoming
 /// affordable once the surplus is sold. Then the controller sells, buys and
-/// solves again. Inventory pressure and deaths are handled by the policy (sell
+/// solves again. An investment that costs items (agility obstacles) gets a
+/// round of its own that makes them, from the stage LP for those items.
+/// Inventory pressure and deaths are handled by the policy (sell
 /// the surplus, restart the action), not by replanning.
 library;
 
@@ -20,6 +22,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
+import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
 import 'package:logic/src/solver/strategy/unlocks.dart';
@@ -53,8 +56,8 @@ class StrategicRun {
   /// Stage LP solves (one per round).
   final int solves;
 
-  /// The purchases made, in order.
-  final List<ShopPurchase> purchased;
+  /// The investments made, in order.
+  final List<Investment> purchased;
 
   /// Why the run stopped short of the goal, if it did.
   final String? failure;
@@ -64,6 +67,7 @@ class StrategicRun {
 
 /// Plans [goal] from [state] with [planInvestments] and runs the plan on
 /// the engine until the goal is reached or [maxTicks] pass.
+/// A [given] plan is run instead of planning one.
 ///
 /// [roundTicks] caps a round: multi-skill goals alternate their actions
 /// within each round, so a shorter round tracks the LP's shares closer at
@@ -76,8 +80,9 @@ StrategicRun runStrategy(
   int maxTicks = 200000000,
   int roundTicks = 36000,
   int minRoundTicks = 600,
+  StrategicPlan? given,
 }) {
-  final plan = planInvestments(state, goal);
+  final plan = given ?? planInvestments(state, goal);
   if (plan == null) {
     return StrategicRun(
       plan: null,
@@ -89,7 +94,7 @@ StrategicRun runStrategy(
     );
   }
   final pending = [for (final p in plan.purchases) p.purchase];
-  final purchased = <ShopPurchase>[];
+  final purchased = <Investment>[];
   var s = state;
   var ticks = 0;
   var solves = 0;
@@ -117,13 +122,39 @@ StrategicRun runStrategy(
     final lpState = idleRounds == 0
         ? s
         : s.copyWith(inventory: Inventory.empty(s.registries.items));
-    var solution = solveStageLp(
-      lpState,
-      xpNeeded: xpNeededFor(s, goal),
-      exclude: refused,
-      noBuy: plan.noBuy,
-    );
-    solves++;
+    // The next investment, once the GP covers it, may need items made
+    // first: then this round makes them.
+    var next = cheapestEligible(s, pending);
+    var making = const <MelvorId, int>{};
+    StageLpSolution? solution;
+    // An investment whose items nothing unlocked makes yet waits; the
+    // round trains on.
+    Investment? waiting;
+    if (next != null &&
+        s.gp + _surplusValue(s, const {}) >= next.cost &&
+        !_holds(s, next.purchase.itemCost(s))) {
+      making = next.purchase.itemCost(s);
+      solution = solveStageLp(
+        s,
+        itemsNeeded: making,
+        exclude: refused,
+        noBuy: plan.noBuy,
+      );
+      solves++;
+      if (solution == null) {
+        making = const {};
+        waiting = next.purchase;
+      }
+    }
+    if (making.isEmpty) {
+      solution = solveStageLp(
+        lpState,
+        xpNeeded: xpNeededFor(s, goal),
+        exclude: refused,
+        noBuy: plan.noBuy,
+      );
+      solves++;
+    }
     if (solution == null) {
       // A goal skill can't start yet: train what unlocks its inputs.
       final unblocked = unblockedXpNeeded(lpState, goal);
@@ -157,7 +188,10 @@ StrategicRun runStrategy(
         solution = capital;
       }
     }
-    final keep = _inputsOf(s, solution);
+    final keep = {
+      ..._inputsOf(s, solution),
+      if (next != null) ...next.purchase.itemCost(s).keys,
+    };
     s = _buyAffordable(s, pending, purchased, keep);
 
     // A round ends where the projection's stage would: at the first level
@@ -170,12 +204,16 @@ StrategicRun runStrategy(
       if (untilLevel != null) max(untilLevel.ticks, minRoundTicks),
     ].reduce(min);
     final boundaries = _boundaries(s, goal, solution, pending);
-    final next = cheapestEligible(s, pending);
+    next = cheapestEligible(s, pending);
     bool stop(GlobalState now) =>
         boundaries.entries.any(
           (b) => now.skillState(b.key).skillLevel >= b.value,
         ) ||
-        (next != null && now.gp + _surplusValue(now, keep) >= next.cost);
+        (making.isNotEmpty
+            ? _holds(now, making)
+            : next != null &&
+                  next.purchase != waiting &&
+                  now.gp + _surplusValue(now, keep) >= next.cost);
 
     var progressed = false;
     for (final MapEntry(key: action, value: share) in _producersFirst(
@@ -313,31 +351,38 @@ Map<Skill, int> _boundaries(
   GlobalState state,
   Goal goal,
   StageLpSolution solution,
-  List<ShopPurchase> pending,
+  List<Investment> pending,
 ) => {
   for (final skill in {for (final a in solution.ticksByAction.keys) a.skill})
     skill: ?nextRateBoundary(state, skill, goal, pending),
 };
 
-/// Sells the surplus and buys every planned purchase it then affords,
-/// cheapest first.
+/// Sells the surplus and makes every planned investment it then affords,
+/// cheapest first, as long as the bank holds the items each costs.
 GlobalState _buyAffordable(
   GlobalState state,
-  List<ShopPurchase> pending,
-  List<ShopPurchase> purchased,
+  List<Investment> pending,
+  List<Investment> purchased,
   Set<MelvorId> keep,
 ) {
   var s = state;
   while (true) {
     final next = cheapestEligible(s, pending);
-    if (next == null || s.gp + _surplusValue(s, keep) < next.cost) return s;
+    if (next == null ||
+        s.gp + _surplusValue(s, keep) < next.cost ||
+        !_holds(s, next.purchase.itemCost(s))) {
+      return s;
+    }
     if (s.gp < next.cost) s = _sell(s, keep);
-    s = s.addCurrency(Currency.gp, -next.cost);
-    s = s.copyWith(shop: s.shop.withPurchase(next.purchase.id));
+    s = next.purchase.buy(s);
     pending.remove(next.purchase);
     purchased.add(next.purchase);
   }
 }
+
+/// Whether [state]'s bank holds [items].
+bool _holds(GlobalState state, Map<MelvorId, int> items) =>
+    items.entries.every((e) => state.inventory.countById(e.key) >= e.value);
 
 /// Buys from the shop the inputs of [action] that [bought] says to buy,
 /// enough for [ticks] of it beyond what the bank holds, as far as the GP

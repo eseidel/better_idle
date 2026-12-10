@@ -11,9 +11,11 @@
 /// from selling what training makes, so an expensive tool arrives late and
 /// saves time only on what is left of the goal. The planner is greedy: it
 /// adds the investment with the best payback, re-scores, and stops when
-/// none pays back. Investments today are the shop's skill upgrades (tools
-/// and other interval upgrades) for the skills the goal trains; each tier
-/// becomes a candidate once the tier before it is planned.
+/// none pays back. Investments ([Investment]) are the shop's skill upgrades
+/// (tools and other interval upgrades) for the skills the goal trains, each
+/// tier a candidate once the tier before it is planned, and agility
+/// obstacles whose modifiers touch those skills, each with fillers for the
+/// course slots before it (#889).
 ///
 /// Before investing, the planner decides which inputs to buy rather than
 /// make. Each stage LP sees only its own stage, so it buys whatever is
@@ -25,8 +27,8 @@ library;
 
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
-import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/solver/core/goal.dart';
+import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
 import 'package:logic/src/state.dart';
 import 'package:meta/meta.dart';
@@ -37,7 +39,7 @@ import 'package:meta/meta.dart';
 class ScoredInvestment {
   const ScoredInvestment(this.purchase, this.paybackTicks);
 
-  final ShopPurchase purchase;
+  final Investment purchase;
 
   /// Ticks the goal finishes sooner with it (negative: it costs more time
   /// than it saves).
@@ -135,8 +137,8 @@ StrategicPlan? planInvestments(
   for (var i = 0; i < maxPurchases; i++) {
     final plan = [for (final c in chosen) c.purchase];
     final scored = <ScoredInvestment>[];
-    Projection? bestWith;
-    for (final candidate in _candidates(state, skills, plan)) {
+    final projections = <Investment, Projection>{};
+    for (final candidate in _candidates(state, best.end, skills, plan)) {
       final projection = projectGoal(
         state,
         goal,
@@ -144,20 +146,38 @@ StrategicPlan? planInvestments(
         noBuy: noBuy,
       );
       if (projection == null) continue;
-      final payback = best.ticks - projection.ticks;
+      // One the goal is reached before affording saves nothing, though
+      // its level requirements split stages and move the total a little.
+      final payback = projection.purchaseTicks.containsKey(candidate)
+          ? best.ticks - projection.ticks
+          : 0.0;
       scored.add(ScoredInvestment(candidate, payback));
-      if (payback > 0 &&
-          (bestWith == null || projection.ticks < bestWith.ticks)) {
-        bestWith = projection;
-      }
+      projections[candidate] = projection;
     }
     scored.sort((a, b) => b.paybackTicks.compareTo(a.paybackTicks));
-    if (bestWith == null) {
+    // The best that pays back and beats its placebo: one whose payback is
+    // only the stage it splits is no investment.
+    ScoredInvestment? pick;
+    for (var k = 0; k < scored.length && scored[k].paybackTicks > 0; k++) {
+      final candidate = scored[k].purchase;
+      final control = projectGoal(
+        state,
+        goal,
+        purchases: [...plan, PlaceboInvestment(candidate)],
+        noBuy: noBuy,
+      );
+      if (control == null || control.ticks > projections[candidate]!.ticks) {
+        pick = scored[k];
+        break;
+      }
+      scored[k] = ScoredInvestment(candidate, 0);
+    }
+    if (pick == null) {
       rejected = scored;
       break;
     }
-    chosen.add(scored.first);
-    best = bestWith;
+    chosen.add(pick);
+    best = projections[pick.purchase]!;
   }
   return StrategicPlan(
     goal: goal,
@@ -169,29 +189,35 @@ StrategicPlan? planInvestments(
   );
 }
 
-/// The skill upgrades visible once [plan] is bought, for [skills]: those
-/// the goal trains, its own and those whose actions make its inputs.
-Iterable<ShopPurchase> _candidates(
+/// The investments open once [plan] is made, for [skills]: those the goal
+/// trains, its own and those whose actions make its inputs. Skill upgrades
+/// the shop shows next, and course investments from the next empty slot.
+/// One that needs a level the plan so far never reaches ([reached], where
+/// its projection ends) is left out.
+Iterable<Investment> _candidates(
   GlobalState state,
+  GlobalState reached,
   Set<Skill> skills,
-  List<ShopPurchase> plan,
+  List<Investment> plan,
 ) {
-  var shop = state.shop;
-  for (final p in plan) {
-    shop = shop.withPurchase(p.id);
-  }
+  final planned = plan.fold(state, (s, investment) => investment.apply(s));
+  bool reachable(Investment investment) => investment
+      .levelRequirements(state)
+      .every((r) => reached.skillState(r.skill).skillLevel >= r.level);
   return [
     for (final (purchase, _) in state.registries.shop.availableSkillUpgrades(
-      shop.purchaseCounts,
+      planned.shop.purchaseCounts,
       gameMode: state.gameMode,
     ))
-      // An upgrade may speed several skills (Master of Nature); any one the
-      // goal trains makes it a candidate.
-      if (purchase.contains.modifiers.skillIntervalSkillIds.any(
-            (id) => skills.any((s) => s.id == id),
-          ) &&
-          !plan.contains(purchase) &&
-          gpCostOf(state, purchase) != null)
-        purchase,
-  ];
+      ShopInvestment(purchase),
+    ...courseInvestments(planned, skills),
+  ].where(
+    (candidate) =>
+        // An upgrade may speed several skills (Master of Nature); any one
+        // the goal trains makes it a candidate.
+        skills.any(candidate.touches) &&
+        !plan.contains(candidate) &&
+        candidate.gpCost(state) != null &&
+        reachable(candidate),
+  );
 }
