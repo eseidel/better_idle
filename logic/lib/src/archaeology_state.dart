@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:logic/src/data/archaeology.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/json.dart';
@@ -65,13 +66,15 @@ abstract final class DigSiteMapRolls {
 /// Archaeology.
 ///
 /// Lower artefact values make artefacts of that size likelier to be found;
-/// upgrading the map's tier lowers them and adds charges.
+/// upgrading the map's tier lowers them and adds charges, and refining it
+/// adds a chosen modifier per slot.
 @immutable
 class DigSiteMap {
   const DigSiteMap({
     required this.charges,
     required this.artefactValues,
     this.upgradeActions = 0,
+    this.refinements = const [],
   });
 
   /// A newly made map: a roll of charges and base artefact values.
@@ -95,6 +98,8 @@ class DigSiteMap {
       artefactValues: {
         for (final size in ArtefactSize.values) size: values[size.index],
       },
+      refinements:
+          (json['refinements'] as List<dynamic>?)?.cast<int>() ?? const [],
     );
   }
 
@@ -107,6 +112,10 @@ class DigSiteMap {
   /// Each artefact size's value on this map; at least 1.
   final Map<ArtefactSize, int> artefactValues;
 
+  /// The refinement chosen in each filled slot, as an index into that
+  /// slot's `CartographyRegistry.refinementChoices`.
+  final List<int> refinements;
+
   MapTier get tier => MapTier.forUpgradeActions(upgradeActions);
 
   bool get atMaxTier => tier.next == null;
@@ -114,12 +123,23 @@ class DigSiteMap {
   /// Upgrade actions needed for the next tier (the current tier's at max).
   int get nextTierUpgradeActions => (tier.next ?? tier).upgradeActions;
 
-  /// The map with one fewer charge.
-  DigSiteMap usingCharge() => DigSiteMap(
-    charges: charges - 1,
-    upgradeActions: upgradeActions,
-    artefactValues: artefactValues,
+  /// Whether the map's tier has an empty refinement slot.
+  bool get hasOpenRefinementSlot => refinements.length < tier.refinementSlots;
+
+  DigSiteMap _copyWith({
+    int? charges,
+    int? upgradeActions,
+    Map<ArtefactSize, int>? artefactValues,
+    List<int>? refinements,
+  }) => DigSiteMap(
+    charges: charges ?? this.charges,
+    upgradeActions: upgradeActions ?? this.upgradeActions,
+    artefactValues: artefactValues ?? this.artefactValues,
+    refinements: refinements ?? this.refinements,
   );
+
+  /// The map with one fewer charge.
+  DigSiteMap usingCharge() => _copyWith(charges: charges - 1);
 
   /// The map after one more upgrade action (`DigSiteMap.addUpgradeAction`).
   /// Reaching a new tier adds charges and lowers every artefact value.
@@ -127,13 +147,9 @@ class DigSiteMap {
     if (atMaxTier) return this;
     final actions = upgradeActions + 1;
     if (actions < tier.next!.upgradeActions) {
-      return DigSiteMap(
-        charges: charges,
-        upgradeActions: actions,
-        artefactValues: artefactValues,
-      );
+      return _copyWith(upgradeActions: actions);
     }
-    return DigSiteMap(
+    return _copyWith(
       charges:
           charges +
           DigSiteMapRolls.rollCharges(
@@ -148,12 +164,29 @@ class DigSiteMap {
     );
   }
 
+  /// The map with [choice] in its next refinement slot, plus the charges
+  /// and artefact value changes the refinement makes at once
+  /// (`selectRefinementOnClick`).
+  DigSiteMap refined(
+    int choice, {
+    int addedCharges = 0,
+    Map<ArtefactSize, int> valueChanges = const {},
+  }) => _copyWith(
+    charges: charges + addedCharges,
+    artefactValues: {
+      for (final MapEntry(:key, :value) in artefactValues.entries)
+        key: max(1, value + (valueChanges[key] ?? 0)),
+    },
+    refinements: [...refinements, choice],
+  );
+
   Map<String, dynamic> toJson() => {
     'charges': charges,
     if (upgradeActions > 0) 'upgradeActions': upgradeActions,
     'artefactValues': [
       for (final size in ArtefactSize.values) artefactValues[size],
     ],
+    if (refinements.isNotEmpty) 'refinements': refinements,
   };
 
   @override
@@ -163,13 +196,15 @@ class DigSiteMap {
       other.upgradeActions == upgradeActions &&
       ArtefactSize.values.every(
         (s) => other.artefactValues[s] == artefactValues[s],
-      );
+      ) &&
+      const ListEquality<int>().equals(other.refinements, refinements);
 
   @override
   int get hashCode => Object.hash(
     charges,
     upgradeActions,
     Object.hashAll(ArtefactSize.values.map((s) => artefactValues[s])),
+    Object.hashAll(refinements),
   );
 }
 
@@ -180,6 +215,7 @@ class DigSiteState {
     this.maps = const [],
     this.selectedMapIndex,
     this.selectedTools = const {},
+    this.upgradeMapIndex,
   });
 
   factory DigSiteState.fromJson(Map<String, dynamic> json) {
@@ -187,12 +223,15 @@ class DigSiteState {
       for (final map in json['maps'] as List<dynamic>? ?? const [])
         DigSiteMap.fromJson(map as Map<String, dynamic>),
     ];
-    final selected = json['selectedMapIndex'] as int?;
+    int? index(String key) {
+      final value = json[key] as int?;
+      return value != null && value < maps.length ? value : null;
+    }
+
     return DigSiteState(
       maps: maps,
-      selectedMapIndex: selected != null && selected < maps.length
-          ? selected
-          : null,
+      selectedMapIndex: index('selectedMapIndex'),
+      upgradeMapIndex: index('upgradeMapIndex'),
       selectedTools: {
         for (final name in json['selectedTools'] as List<dynamic>? ?? const [])
           ArtefactSize.fromJson(name as String),
@@ -211,69 +250,89 @@ class DigSiteState {
   /// The tools excavations pick from. Remembered across sessions.
   final Set<ArtefactSize> selectedTools;
 
+  /// The map Cartography upgrades when chosen apart from [selectedMapIndex]
+  /// (Melvor's `selectedUpgradeIndex`); see [upgradeMap].
+  final int? upgradeMapIndex;
+
   DigSiteMap? get selectedMap =>
       selectedMapIndex == null ? null : maps[selectedMapIndex!];
 
+  /// Which map Cartography upgrades: the one chosen for upgrading, else the
+  /// one being excavated, so a player with one map never has to pick.
+  int? get effectiveUpgradeMapIndex => upgradeMapIndex ?? selectedMapIndex;
+
+  /// The map Cartography upgrades, or null with none.
+  DigSiteMap? get upgradeMap {
+    final index = effectiveUpgradeMapIndex;
+    return index == null ? null : maps[index];
+  }
+
   bool get isEmpty => maps.isEmpty && selectedTools.isEmpty;
 
+  DigSiteState _copyWith({
+    List<DigSiteMap>? maps,
+    int? Function()? selectedMapIndex,
+    Set<ArtefactSize>? selectedTools,
+    int? Function()? upgradeMapIndex,
+  }) => DigSiteState(
+    maps: maps ?? this.maps,
+    selectedMapIndex: selectedMapIndex != null
+        ? selectedMapIndex()
+        : this.selectedMapIndex,
+    selectedTools: selectedTools ?? this.selectedTools,
+    upgradeMapIndex: upgradeMapIndex != null
+        ? upgradeMapIndex()
+        : this.upgradeMapIndex,
+  );
+
   /// This state with [map] added; the first map is selected for use.
-  DigSiteState withMap(DigSiteMap map) => DigSiteState(
+  DigSiteState withMap(DigSiteMap map) => _copyWith(
     maps: [...maps, map],
-    selectedMapIndex: selectedMapIndex ?? maps.length,
-    selectedTools: selectedTools,
+    selectedMapIndex: () => selectedMapIndex ?? maps.length,
   );
 
   /// This state with [index] the map excavations spend.
   DigSiteState selectingMap(int index) {
     RangeError.checkValidIndex(index, maps, 'index');
-    return DigSiteState(
-      maps: maps,
-      selectedMapIndex: index,
-      selectedTools: selectedTools,
-    );
+    return _copyWith(selectedMapIndex: () => index);
+  }
+
+  /// This state with [index] the map Cartography upgrades.
+  DigSiteState selectingUpgradeMap(int index) {
+    RangeError.checkValidIndex(index, maps, 'index');
+    return _copyWith(upgradeMapIndex: () => index);
   }
 
   /// This state with [size]'s tool toggled.
-  DigSiteState togglingTool(ArtefactSize size) => DigSiteState(
-    maps: maps,
-    selectedMapIndex: selectedMapIndex,
+  DigSiteState togglingTool(ArtefactSize size) => _copyWith(
     selectedTools: selectedTools.contains(size)
         ? ({...selectedTools}..remove(size))
         : {...selectedTools, size},
   );
 
-  /// This state with the map at [index] replaced by [map]; a map with no
-  /// charges left is discarded (`destroyDigSiteMap`), the selection moving
-  /// to the first map left.
+  /// This state with the map at [index] replaced by [map]. A map with no
+  /// charges left is discarded (`destroyDigSiteMap`): the excavation choice
+  /// moves to the first map left and the upgrade choice is cleared.
   DigSiteState replacingMap(int index, DigSiteMap map) {
-    if (map.charges > 0) {
-      return DigSiteState(
-        maps: [...maps]..[index] = map,
-        selectedMapIndex: selectedMapIndex,
-        selectedTools: selectedTools,
-      );
-    }
+    if (map.charges > 0) return _copyWith(maps: [...maps]..[index] = map);
     final remaining = [...maps]..removeAt(index);
-    final int? selected;
-    if (selectedMapIndex == null || remaining.isEmpty) {
-      selected = remaining.isEmpty ? null : selectedMapIndex;
-    } else if (selectedMapIndex == index) {
-      selected = 0;
-    } else if (selectedMapIndex! > index) {
-      selected = selectedMapIndex! - 1;
-    } else {
-      selected = selectedMapIndex;
+    int? shifted(int? chosen, {required int? whenRemoved}) {
+      if (chosen == null || remaining.isEmpty) return null;
+      if (chosen == index) return whenRemoved;
+      return chosen > index ? chosen - 1 : chosen;
     }
-    return DigSiteState(
+
+    return _copyWith(
       maps: remaining,
-      selectedMapIndex: selected,
-      selectedTools: selectedTools,
+      selectedMapIndex: () => shifted(selectedMapIndex, whenRemoved: 0),
+      upgradeMapIndex: () => shifted(upgradeMapIndex, whenRemoved: null),
     );
   }
 
   Map<String, dynamic> toJson() => {
     if (maps.isNotEmpty) 'maps': [for (final map in maps) map.toJson()],
     if (selectedMapIndex != null) 'selectedMapIndex': selectedMapIndex,
+    if (upgradeMapIndex != null) 'upgradeMapIndex': upgradeMapIndex,
     if (selectedTools.isNotEmpty)
       'selectedTools': [
         for (final size in ArtefactSize.values)

@@ -719,11 +719,19 @@ extension GolbinRaid on GlobalState {
           history: history.sublist(
             max(0, history.length - GolbinRaidState.historyLength),
           ),
-          mostWavesCompleted: max(golbinRaid.mostWavesCompleted, run.wave),
         )
         .withRun(null);
     final paid = coins > 0 ? addCurrency(Currency.raidCoins, coins) : this;
-    return paid.copyWith(golbinRaid: raid);
+    return paid.copyWith(
+      golbinRaid: raid,
+      statistics: paid.statistics.recordingRaid(
+        kills: run.kills,
+        waves: run.wave,
+        ticks: run.ticks,
+        coins: coins,
+        died: died,
+      ),
+    );
   }
 
   /// Runs the next event of [run] within [ticks]: returns the new state and
@@ -905,6 +913,7 @@ extension GolbinRaid on GlobalState {
         golbin,
         triangle,
         random,
+        golbinHp: golbinHp,
       );
       current = current.copyWith(player: player);
       golbinHp -= reflected;
@@ -999,8 +1008,9 @@ extension GolbinRaid on GlobalState {
     RaidRun run,
     Golbin golbin,
     CombatTriangleModifiers triangle,
-    Random random,
-  ) {
+    Random random, {
+    required int golbinHp,
+  }) {
     final modifiers = raidModifiers;
     final stats = golbinStats(run, golbin);
     final playerStats = raidPlayerStats(run);
@@ -1027,7 +1037,13 @@ extension GolbinRaid on GlobalState {
       reflected = CombatCalculator.reflectDamage(
         modifiers,
         damageTaken: damage,
-        playerMaxHit: playerStats.maxHit,
+        triangle: triangle,
+        damageDealtPercent: modifiers.totalDamageDealtModifier(
+          isBoss: golbin.isBoss,
+          isFightingSlayerTask: false,
+        ),
+        resistance: playerStats.damageReductionAgainst(golbin.attackType),
+        enemyHp: golbinHp,
         random: random,
       );
     }

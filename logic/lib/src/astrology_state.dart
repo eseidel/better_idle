@@ -45,6 +45,22 @@ class ConstellationModifierState {
     return levels[index];
   }
 
+  /// How many of [constellation]'s modifiers are bought to their maximum
+  /// (`AstrologyRecipe.maxValueModifiers`).
+  int maxedCount(AstrologyAction constellation) {
+    var count = 0;
+    for (final type in AstrologyModifierType.values) {
+      final modifiers = switch (type) {
+        AstrologyModifierType.standard => constellation.standardModifiers,
+        AstrologyModifierType.unique => constellation.uniqueModifiers,
+      };
+      for (var i = 0; i < modifiers.length; i++) {
+        if (levelFor(type, i) >= modifiers[i].maxCount) count++;
+      }
+    }
+    return count;
+  }
+
   /// Yields all active modifier effects for a constellation.
   ///
   /// Each modifier that applies to multiple skills yields one entry per skill.

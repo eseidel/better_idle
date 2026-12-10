@@ -48,9 +48,13 @@ void main() {
     final phase = store.state.golbinRaid.run!.phase as RaidChoosingItem;
     expect(phase.offers, hasLength(3));
 
-    await t.tap(find.text(phase.offers.first.item.name));
+    // Offers are random and two can share a name, so tap the first match
+    // and check by name.
+    final name = phase.offers.first.item.name;
+    await t.tap(find.text(name).first);
     final after = store.state.golbinRaid.run!;
-    expect(after.player.weapon, phase.offers.first.item);
+    // Weapon offers include thrown weapons, which go in the quiver.
+    expect(after.player.gear.values.map((item) => item.name), contains(name));
     expect(after.phase, isA<RaidSpawning>());
   });
 

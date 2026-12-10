@@ -718,7 +718,7 @@ void main() {
         modifiers: ModifierDataSet([
           ModifierData(
             name: 'flatTownshipEducation',
-            entries: [ModifierEntry(value: 10)],
+            entries: [ModifierEntry(value: 15)],
           ),
         ]),
       );
@@ -762,10 +762,10 @@ void main() {
           HealTownshipAction(resource: HealingResource.herbs, amount: 5),
         );
 
-      // Base education makes 150/hr (15 per percent); +10 education makes
-      // it 160/hr (16 per percent).
+      // No education makes 100/hr (10 per percent); +15 education makes
+      // it 115/hr (12 per percent).
       final perPercent = 1000 - store.state.township.resourceAmount(herbsId);
-      expect(perPercent, 5 * 16);
+      expect(perPercent, 5 * 12);
     });
 
     test('heals township using potions', () {
@@ -3163,7 +3163,7 @@ void main() {
       var state = GlobalState.empty(registries);
       final (loot, _) = const LootState.empty().addItem(
         ItemStack(item, count: 5),
-        isBones: false,
+        merge: false,
       );
       state = state.copyWith(loot: loot);
       final store = Store<GlobalState>(initialState: state)
@@ -3785,7 +3785,7 @@ void main() {
       state = state.copyWith(
         inventory: state.inventory.adding(ItemStack(logItem, count: 20)),
       );
-      state = state.startBonfire(firemakingAction);
+      state = state.startBonfire(firemakingAction, Random(0));
       expect(state.bonfire.isActive, isTrue);
 
       final store = Store<GlobalState>(initialState: state)

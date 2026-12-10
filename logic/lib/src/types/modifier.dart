@@ -322,6 +322,18 @@ class ModifierData extends Equatable {
   /// Total value when no scope filtering (sum of all entries).
   num get totalValue => entries.fold<num>(0, (sum, e) => sum + e.value);
 
+  /// This modifier from [count] copies of its source, such as a shop
+  /// purchase bought [count] times.
+  ModifierData times(int count) => count == 1
+      ? this
+      : ModifierData(
+          name: name,
+          entries: [
+            for (final entry in entries)
+              ModifierEntry(value: entry.value * count, scope: entry.scope),
+          ],
+        );
+
   @override
   List<Object?> get props => [name, entries];
 }
@@ -420,7 +432,3 @@ extension ModifierPercentage on num {
   /// Example: `(-20).toPercent()` returns `-0.2`.
   double toPercent() => this / 100.0;
 }
-
-/// Maximum item cost reduction for agility obstacles (95%) when the
-/// `agilityItemCostReductionCanReach100` modifier is not active.
-const double maxAgilityItemCostReduction = 0.95;

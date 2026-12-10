@@ -142,7 +142,7 @@ void main() {
 
       expect(ticks, isNotNull);
       // Should be ticksUntilUpdate (36000) since that's smaller than
-      // seasonTicksRemaining (259200).
+      // the season, which changes only at a town update.
       expect(ticks, ticksPerHour);
     });
   });

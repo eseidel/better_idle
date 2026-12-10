@@ -172,7 +172,8 @@ void main() {
     });
 
     test('reflectDamage sums percent, rolled and flat reflection', () {
-      final random = Random(1);
+      // Melvor's Character.attack: 5 from the percent, 10 x 3 flat, and a
+      // roll of 0 to 10 x 10.
       final reflected = CombatCalculator.reflectDamage(
         StubModifierProvider({
           'reflectDamage': 10,
@@ -180,20 +181,13 @@ void main() {
           'flatReflectDamage': 3,
         }),
         damageTaken: 50,
-        playerMaxHit: 100,
-        random: random,
+        triangle: CombatTriangleModifiers.neutral,
+        damageDealtPercent: 0,
+        resistance: 0,
+        enemyHp: 1000,
+        random: Random(1),
       );
-      // 5 from the percent, 3 flat, 1-10 rolled.
-      expect(reflected, inInclusiveRange(9, 18));
-      expect(
-        CombatCalculator.reflectDamage(
-          StubModifierProvider(),
-          damageTaken: 50,
-          playerMaxHit: 100,
-          random: random,
-        ),
-        0,
-      );
+      expect(reflected, inInclusiveRange(35, 135));
     });
   });
 

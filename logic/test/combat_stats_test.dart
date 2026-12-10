@@ -60,6 +60,69 @@ void main() {
     });
   });
 
+  group('CombatCalculator.reflectDamage', () {
+    // Melvor: the reflect step of Character.attack (character.js).
+    int reflect(
+      Map<String, num> modifiers, {
+      int damageTaken = 100,
+      CombatTriangleModifiers triangle = CombatTriangleModifiers.neutral,
+      num damageDealtPercent = 0,
+      double resistance = 0,
+      int enemyHp = 10000,
+      Random? random,
+    }) => CombatCalculator.reflectDamage(
+      StubModifierProvider(modifiers),
+      damageTaken: damageTaken,
+      triangle: triangle,
+      damageDealtPercent: damageDealtPercent,
+      resistance: resistance,
+      enemyHp: enemyHp,
+      random: random ?? Random(0),
+    );
+
+    test('reflectDamage is a percent of the damage taken', () {
+      expect(reflect({'reflectDamage': 25}, damageTaken: 80), 20);
+    });
+
+    test('flatReflectDamage is in displayed HP, so times 10', () {
+      expect(reflect({'flatReflectDamage': 3}), 30);
+    });
+
+    test('rolledReflectDamage rolls 0 to 10 times the value', () {
+      final rolls = {
+        for (var seed = 0; seed < 300; seed++)
+          reflect({'rolledReflectDamage': 2}, random: Random(seed)),
+      };
+      expect(rolls, containsAll(<int>[0, 20]));
+      expect(rolls.every((r) => r >= 0 && r <= 20), isTrue);
+    });
+
+    test('applies damage modifiers, then resistance, then floors', () {
+      // 30 * 1.1 (triangle) * 1.5 (damage dealt) * 0.8 = 39.6
+      expect(
+        reflect(
+          {'flatReflectDamage': 3},
+          triangle: const CombatTriangleModifiers(
+            damageModifier: 1.1,
+            damageReductionModifier: 1,
+          ),
+          damageDealtPercent: 50,
+          resistance: 0.2,
+        ),
+        39,
+      );
+    });
+
+    test('never kills: capped at enemy HP - 1', () {
+      expect(reflect({'flatReflectDamage': 100}, enemyHp: 50), 49);
+      expect(reflect({'flatReflectDamage': 100}, enemyHp: 1), 0);
+    });
+
+    test('nothing to reflect uses no randomness', () {
+      expect(reflect(const {}), 0);
+    });
+  });
+
   group('PlayerCombatStats', () {
     test('fromState computes stats from skill levels', () {
       // Player with level 10 attack and strength
@@ -403,10 +466,10 @@ void main() {
       // Use 100 damage for clearer numbers
       final grant = CombatXpGrant.fromDamage(100, AttackStyle.stab);
 
-      // Hitpoints: floor(100 * 0.133) = 13
-      expect(grant.xpGrants[Skill.hitpoints], equals(13));
-      // Attack: floor(100 * 0.4) = 40
-      expect(grant.xpGrants[Skill.attack], equals(40));
+      // Hitpoints: 100 / 10 * 1.33 = 13.3
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
+      // Attack: 100 / 10 * 4 = 40
+      expect(grant.xpGrants[Skill.attack], closeTo(40, 1e-9));
       // No Strength or Defence XP
       expect(grant.xpGrants[Skill.strength], isNull);
       expect(grant.xpGrants[Skill.defence], isNull);
@@ -415,10 +478,10 @@ void main() {
     test('slash style grants Strength XP and Hitpoints XP', () {
       final grant = CombatXpGrant.fromDamage(100, AttackStyle.slash);
 
-      // Hitpoints: floor(100 * 0.133) = 13
-      expect(grant.xpGrants[Skill.hitpoints], equals(13));
-      // Strength: floor(100 * 0.4) = 40
-      expect(grant.xpGrants[Skill.strength], equals(40));
+      // Hitpoints: 100 / 10 * 1.33 = 13.3
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
+      // Strength: 100 / 10 * 4 = 40
+      expect(grant.xpGrants[Skill.strength], closeTo(40, 1e-9));
       // No Attack or Defence XP
       expect(grant.xpGrants[Skill.attack], isNull);
       expect(grant.xpGrants[Skill.defence], isNull);
@@ -427,19 +490,13 @@ void main() {
     test('block style grants Defence XP and Hitpoints XP', () {
       final grant = CombatXpGrant.fromDamage(100, AttackStyle.block);
 
-      // Hitpoints: floor(100 * 0.133) = 13
-      expect(grant.xpGrants[Skill.hitpoints], equals(13));
-      // Defence: floor(100 * 0.4) = 40
-      expect(grant.xpGrants[Skill.defence], equals(40));
+      // Hitpoints: 100 / 10 * 1.33 = 13.3
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
+      // Defence: 100 / 10 * 4 = 40
+      expect(grant.xpGrants[Skill.defence], closeTo(40, 1e-9));
       // No Attack or Strength XP
       expect(grant.xpGrants[Skill.attack], isNull);
       expect(grant.xpGrants[Skill.strength], isNull);
-    });
-
-    test('totalXp returns sum of all XP grants', () {
-      final grant = CombatXpGrant.fromDamage(100, AttackStyle.stab);
-      // Hitpoints: 13, Attack: 40, total = 53
-      expect(grant.totalXp, equals(53));
     });
 
     test('isEmpty returns false when XP is granted', () {
@@ -452,18 +509,75 @@ void main() {
       expect(grant.xpGrants, isEmpty);
     });
 
-    test('low damage grants minimum 1 XP per skill', () {
-      // 1 damage: floor(1 * 0.4) = 0, clamped to minimum 1
+    test('low damage grants fractional XP, not a minimum of 1', () {
+      // Player.rewardXPAndPetsForDamage passes the fractional amount on.
       final grant = CombatXpGrant.fromDamage(1, AttackStyle.stab);
-      expect(grant.xpGrants[Skill.hitpoints], equals(1));
-      expect(grant.xpGrants[Skill.attack], equals(1));
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(0.133, 1e-9));
+      expect(grant.xpGrants[Skill.attack], closeTo(0.4, 1e-9));
     });
 
     test('matches live Melvor: 10 damage → 4 attack XP, 1 HP XP', () {
       // Verified against live Melvor Idle (level 1 attack, stab style).
       final grant = CombatXpGrant.fromDamage(10, AttackStyle.stab);
-      expect(grant.xpGrants[Skill.attack], equals(4));
-      expect(grant.xpGrants[Skill.hitpoints], equals(1));
+      expect(grant.xpGrants[Skill.attack], closeTo(4, 1e-9));
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(1.33, 1e-9));
+    });
+  });
+
+  // Melvor: Player.rewardXPAndPetsForDamage passes each amount through
+  // Skill.addXP, whose modifyXP applies Skill.getXPModifier.
+  group('combat XP modifiers', () {
+    test('skillXpModifierPercent adds nonCombatSkillXP outside combat', () {
+      final modifiers = StubModifierProvider({
+        'skillXP': 10,
+        'nonCombatSkillXP': 5,
+      });
+      expect(skillXpModifierPercent(modifiers, Skill.attack), 10);
+      expect(skillXpModifierPercent(modifiers, Skill.slayer), 10);
+      expect(skillXpModifierPercent(modifiers, Skill.woodcutting), 15);
+    });
+
+    test('addModifiedSkillXp scales, then rounds', () {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries))
+        ..addModifiedSkillXp(
+          Skill.hitpoints,
+          13.3,
+          StubModifierProvider({'skillXP': 50}),
+        );
+      // 13.3 * 1.5 = 19.95.
+      expect(builder.state.skillState(Skill.hitpoints).xp, 20);
+    });
+
+    test('skillXP raises the XP earned in a fight', () {
+      int attackXp({required bool withBonus}) {
+        final ring = Item.test(
+          'XP Ring',
+          gp: 0,
+          modifiers: ModifierDataSet([
+            if (withBonus)
+              const ModifierData(
+                name: 'skillXP',
+                entries: [ModifierEntry(value: 100)],
+              ),
+          ]),
+        );
+        final state = GlobalState.test(
+          testRegistries,
+          attackStyle: AttackStyle.stab,
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {EquipmentSlot.ring: ring},
+          ),
+        ).startAction(testRegistries.combatAction('Plant'), random: Random(3));
+        final builder = StateUpdateBuilder(state);
+        consumeTicks(builder, 3000, random: Random(3));
+        return builder.state.skillState(Skill.attack).xp;
+      }
+
+      final base = attackXp(withBonus: false);
+      expect(base, greaterThan(0));
+      expect(attackXp(withBonus: true), closeTo(2 * base, base * 0.1));
     });
   });
 
@@ -586,6 +700,39 @@ void main() {
       // floor(124 * (1 + 100 * 6 / 5500)) = 137 bonus; Ranged 1 is (1 + 9).
       expect(inFight - outOfFight, 10 * 137);
     });
+    // Character.modifyEvasion.
+    test('globalEvasionHPScaling scales evasion by current HP', () {
+      PlayerCombatStats stats({required int lostHp, num scaling = 0}) {
+        final state = GlobalState.test(
+          testRegistries,
+          skillStates: const {
+            Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
+          },
+          health: HealthState(lostHp: lostHp),
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {
+              if (scaling != 0)
+                EquipmentSlot.ring: ring({'globalEvasionHPScaling': scaling}),
+            },
+          ),
+        );
+        return PlayerCombatStats.fromState(
+          state,
+          conditionContext: ConditionContext.empty,
+        );
+      }
+
+      final base = stats(lostHp: 0);
+      // 990 max HP: full HP is 1.75x, half HP (495 lost) is 0.875x.
+      final full = stats(lostHp: 0, scaling: 1.75);
+      final half = stats(lostHp: 495, scaling: 1.75);
+      expect(full.meleeEvasion, (base.meleeEvasion * 1.75).floor());
+      expect(full.magicEvasion, (base.magicEvasion * 1.75).floor());
+      expect(half.rangedEvasion, (base.rangedEvasion * 0.875).floor());
+      expect(stats(lostHp: 495).meleeEvasion, base.meleeEvasion);
+    });
   });
 
   group('AttackStyle', () {
@@ -656,10 +803,10 @@ void main() {
     test('accurate style grants Ranged XP and Hitpoints XP', () {
       final grant = CombatXpGrant.fromDamage(100, AttackStyle.accurate);
 
-      // Hitpoints: floor(100 * 0.133) = 13
-      expect(grant.xpGrants[Skill.hitpoints], equals(13));
-      // Ranged: floor(100 * 0.4) = 40
-      expect(grant.xpGrants[Skill.ranged], equals(40));
+      // Hitpoints: 100 / 10 * 1.33 = 13.3
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
+      // Ranged: 100 / 10 * 4 = 40
+      expect(grant.xpGrants[Skill.ranged], closeTo(40, 1e-9));
       // No melee XP
       expect(grant.xpGrants[Skill.attack], isNull);
       expect(grant.xpGrants[Skill.strength], isNull);
@@ -669,18 +816,18 @@ void main() {
     test('rapid style grants Ranged XP and Hitpoints XP', () {
       final grant = CombatXpGrant.fromDamage(100, AttackStyle.rapid);
 
-      expect(grant.xpGrants[Skill.hitpoints], equals(13));
-      expect(grant.xpGrants[Skill.ranged], equals(40));
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
+      expect(grant.xpGrants[Skill.ranged], closeTo(40, 1e-9));
     });
 
     test('longRange style splits XP between Ranged and Defence', () {
       final grant = CombatXpGrant.fromDamage(100, AttackStyle.longRange);
 
-      // Hitpoints: floor(100 * 0.133) = 13
-      expect(grant.xpGrants[Skill.hitpoints], equals(13));
-      // Each skill: floor(100 * 0.2) = 20
-      expect(grant.xpGrants[Skill.ranged], equals(20));
-      expect(grant.xpGrants[Skill.defence], equals(20));
+      // Hitpoints: 100 / 10 * 1.33 = 13.3
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
+      // Each skill: 100 / 10 * 2 = 20
+      expect(grant.xpGrants[Skill.ranged], closeTo(20, 1e-9));
+      expect(grant.xpGrants[Skill.defence], closeTo(20, 1e-9));
       // No attack/strength XP
       expect(grant.xpGrants[Skill.attack], isNull);
       expect(grant.xpGrants[Skill.strength], isNull);
@@ -788,10 +935,10 @@ void main() {
     test('standard style grants Magic XP and Hitpoints XP', () {
       final grant = CombatXpGrant.fromDamage(100, AttackStyle.standard);
 
-      // Hitpoints: floor(100 * 0.133) = 13
-      expect(grant.xpGrants[Skill.hitpoints], equals(13));
-      // Magic: floor(100 * 0.4) = 40
-      expect(grant.xpGrants[Skill.magic], equals(40));
+      // Hitpoints: 100 / 10 * 1.33 = 13.3
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
+      // Magic: 100 / 10 * 4 = 40
+      expect(grant.xpGrants[Skill.magic], closeTo(40, 1e-9));
       // No melee or ranged XP
       expect(grant.xpGrants[Skill.attack], isNull);
       expect(grant.xpGrants[Skill.strength], isNull);
@@ -802,11 +949,11 @@ void main() {
     test('defensive style splits XP between Magic and Defence', () {
       final grant = CombatXpGrant.fromDamage(100, AttackStyle.defensive);
 
-      // Hitpoints: floor(100 * 0.133) = 13
-      expect(grant.xpGrants[Skill.hitpoints], equals(13));
-      // Each skill: floor(100 * 0.2) = 20
-      expect(grant.xpGrants[Skill.magic], equals(20));
-      expect(grant.xpGrants[Skill.defence], equals(20));
+      // Hitpoints: 100 / 10 * 1.33 = 13.3
+      expect(grant.xpGrants[Skill.hitpoints], closeTo(13.3, 1e-9));
+      // Each skill: 100 / 10 * 2 = 20
+      expect(grant.xpGrants[Skill.magic], closeTo(20, 1e-9));
+      expect(grant.xpGrants[Skill.defence], closeTo(20, 1e-9));
       // No attack/strength/ranged XP
       expect(grant.xpGrants[Skill.attack], isNull);
       expect(grant.xpGrants[Skill.strength], isNull);

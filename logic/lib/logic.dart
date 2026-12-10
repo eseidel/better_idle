@@ -73,6 +73,7 @@ export 'src/township_update.dart';
 export 'src/types/bank_tabs.dart';
 export 'src/types/drop.dart';
 export 'src/types/equipment.dart';
+export 'src/types/enemy_modifiers.dart';
 export 'src/types/equipment_sets.dart';
 export 'src/types/equipment_slot.dart';
 export 'src/types/gameplay_settings.dart';

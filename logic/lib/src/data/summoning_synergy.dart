@@ -1,4 +1,6 @@
 import 'package:logic/src/data/actions.dart' show Skill, SkillAction;
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/items.dart' show ConsumesOn, ConsumesOnType;
 import 'package:logic/src/data/melvor_data.dart' show SkillDataEntry;
 import 'package:logic/src/data/melvor_id.dart';
@@ -38,8 +40,10 @@ class SummoningSynergy {
   const SummoningSynergy({
     required this.summonIds,
     required this.modifiers,
+    this.enemyModifiers = const ModifierDataSet([]),
     this.conditionalModifiers = const [],
     this.consumesOn = const [],
+    this.combatEffects = const [],
   });
 
   factory SummoningSynergy.fromJson(
@@ -82,8 +86,16 @@ class SummoningSynergy {
     return SummoningSynergy(
       summonIds: summonIds,
       modifiers: modifiers,
+      enemyModifiers: ModifierDataSet.fromJson(
+        json['enemyModifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
       conditionalModifiers: conditionalModifiers,
       consumesOn: consumesOn,
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
+        namespace: namespace,
+      ),
     );
   }
 
@@ -94,12 +106,20 @@ class SummoningSynergy {
   /// The modifiers provided when this synergy is active.
   final ModifierDataSet modifiers;
 
+  /// Modifiers this gives the enemy the player fights (Melvor's
+  /// `enemyModifiers`), such as lowering its resistance.
+  final ModifierDataSet enemyModifiers;
+
   /// Conditional modifiers that apply when their conditions are met.
   final List<ConditionalModifier> conditionalModifiers;
 
   /// When synergy charges are consumed. Each entry describes an action
   /// context (skill or combat) and optional narrowing conditions.
   final List<ConsumesOn> consumesOn;
+
+  /// Effects the synergy may apply in combat while active, such as the
+  /// Dragon and Ranger's burn.
+  final List<EffectApplicator> combatEffects;
 
   /// Whether this synergy applies to the given [type].
   bool appliesTo(ConsumesOnType type) => consumesOn.any((e) => e.type == type);

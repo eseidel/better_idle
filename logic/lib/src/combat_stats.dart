@@ -8,6 +8,7 @@ import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/enemy_modifiers.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -129,6 +130,9 @@ class CombatTriangle {
   }
 }
 
+/// Melvor's scale between displayed and internal hit points.
+const int _numberMultiplier = 10;
+
 /// Computes accuracy or evasion rating using Melvor formula.
 ///
 /// Formula: floor((effectiveLevel + 9) * (bonus + 64) * (1 + modifier/100))
@@ -201,6 +205,17 @@ const _stormsnap = MelvorId('melvorF:Stormsnap');
 int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
     (defenceLevel * 0.3 + magicLevel * 0.7).floor();
 
+/// [level] plus the hidden levels modifiers grant [skill]: the flat
+/// `flatHiddenSkillLevel` and one third of the level per
+/// `flatHiddenSkillLevelPer3Levels` (`ModifierTable.getHiddenSkillLevels`,
+/// added by `Player.computeLevels`).
+int withHiddenSkillLevels(ModifierAccessors modifiers, Skill skill, int level) {
+  final per3 = modifiers.flatHiddenSkillLevelPer3Levels(skillId: skill.id);
+  return level +
+      (level * (per3 / 3)).floor() +
+      modifiers.flatHiddenSkillLevel(skillId: skill.id);
+}
+
 /// Computed player combat stats based on skill levels and equipment.
 ///
 /// Uses Melvor-style formulas to calculate max hit, accuracy, evasion, etc.
@@ -240,7 +255,11 @@ class PlayerCombatStats extends Stats {
     final bonuses = state.createCombatModifierProvider(
       conditionContext: conditionContext,
     );
-    int level(Skill skill) => state.skillState(skill).skillLevel;
+    int level(Skill skill) => withHiddenSkillLevels(
+      bonuses,
+      skill,
+      state.skillState(skill).skillLevel,
+    );
     final isMagic = state.attackStyle.combatType == CombatType.magic;
     return PlayerCombatStats.compute(
       levels: MonsterLevels(
@@ -265,6 +284,7 @@ class PlayerCombatStats extends Stats {
       isFightingSlayerTask: conditionContext.isFightingSlayerTask,
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
       enemyMagicLevel: conditionContext.enemyMagicLevel,
+      hitpointsPercent: state.playerHp * 100 / state.maxPlayerHp,
     );
   }
 
@@ -278,7 +298,8 @@ class PlayerCombatStats extends Stats {
   /// [attackIntervalScale] multiplies the finished attack interval (the
   /// raid halves it, RaidPlayer.modifyAttackInterval). [weapon] and
   /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
-  /// depend on them.
+  /// depend on them. [hitpointsPercent] (0 to 100) scales evasion under
+  /// `globalEvasionHPScaling`.
   factory PlayerCombatStats.compute({
     required MonsterLevels levels,
     required AttackStyle attackStyle,
@@ -290,6 +311,7 @@ class PlayerCombatStats extends Stats {
     double attackIntervalScale = 1,
     Item? weapon,
     int? enemyMagicLevel,
+    double hitpointsPercent = 100,
   }) {
     final attackLevel = levels.attack;
     final strengthLevel = levels.strength;
@@ -342,7 +364,7 @@ class PlayerCombatStats extends Stats {
     }
 
     // Character.modifyMaxHit: percentage modifiers, then flat ones (already
-    // scaled by numberMultiplier when parsed).
+    // scaled by _numberMultiplier when parsed).
     var maxHit = baseMaxHit;
     if (allowDamageModifiers) {
       maxHit = (maxHit * (1 + maxHitPercent / 100)).floor();
@@ -498,15 +520,23 @@ class PlayerCombatStats extends Stats {
       modifier: evasion + bonuses.magicEvasion,
     );
 
+    // Character.modifyEvasion: globalEvasionHPScaling times the current
+    // HP percent scales every evasion (the Adaptive Defence potion: up to
+    // 1.75x at full HP, less as HP drops).
+    final hpScaling = bonuses.globalEvasionHPScaling;
+    int scaled(int evasion) => hpScaling > 0
+        ? (evasion * hpScaling * hitpointsPercent / 100).floor()
+        : evasion;
+
     return PlayerCombatStats(
       minHit: minHit,
       maxHit: maxHit,
       damageReduction: damageReduction,
       attackSpeed: attackSpeed,
       accuracy: accuracy,
-      meleeEvasion: meleeEvasion,
-      rangedEvasion: rangedEvasion,
-      magicEvasion: magicEvasion,
+      meleeEvasion: scaled(meleeEvasion),
+      rangedEvasion: scaled(rangedEvasion),
+      magicEvasion: scaled(magicEvasion),
       flatResistanceAgainstMelee: bonuses.flatResistanceAgainstMelee,
       flatResistanceAgainstRanged: bonuses.flatResistanceAgainstRanged,
       flatResistanceAgainstMagic: bonuses.flatResistanceAgainstMagic,
@@ -630,21 +660,45 @@ class MonsterCombatStats extends Stats {
   ///
   /// Cached per [effects] instance, which changes only when the monster's
   /// effects do, so stats are not recomputed every attack.
+  ///
+  /// [fromPlayer] adds the modifiers the player's side gives the monster
+  /// (`GlobalState.enemyModifiers`); stats are cached per distinct set.
   factory MonsterCombatStats.withEffects(
     CombatAction action,
     EffectContributions effects, {
     List<CombatPassive> areaPassives = const [],
+    EnemyModifiers? fromPlayer,
   }) {
-    if (effects.modifiers.isEmpty) {
-      return MonsterCombatStats.fromAction(action, areaPassives: areaPassives);
+    final passives = areaPassives.isEmpty
+        ? action.passives
+        : [...action.passives, ...areaPassives];
+    if (fromPlayer == null || fromPlayer.isEmpty) {
+      if (effects.modifiers.isEmpty) {
+        return MonsterCombatStats.fromAction(
+          action,
+          areaPassives: areaPassives,
+        );
+      }
+      final byMonster = _effectCache[effects] ??= {};
+      return byMonster[_MonsterKey(
+        action,
+        areaPassives,
+      )] ??= MonsterCombatStats._compute(
+        action,
+        MonsterModifiers(passives, effects).call,
+      );
     }
-    final byMonster = _effectCache[effects] ??= {};
+    // A handful of distinct sets exist at a time (one per loadout); drop
+    // them all if gear churn ever piles up more.
+    if (_playerCache.length > 32) _playerCache.clear();
+    final byEffects = _playerCache[fromPlayer] ??= Expando();
+    final byMonster = byEffects[effects] ??= {};
     return byMonster[_MonsterKey(
       action,
       areaPassives,
     )] ??= MonsterCombatStats._compute(
       action,
-      MonsterModifiers([...action.passives, ...areaPassives], effects).call,
+      MonsterModifiers(passives, effects, fromPlayer).call,
     );
   }
 
@@ -795,6 +849,8 @@ class MonsterCombatStats extends Stats {
   static final _effectCache = Expando<Map<_MonsterKey, MonsterCombatStats>>(
     'MonsterCombatStats.withEffects',
   );
+  static final _playerCache =
+      <EnemyModifiers, Expando<Map<_MonsterKey, MonsterCombatStats>>>{};
 
   /// Reduces [damage] by this monster's damage reduction.
   ///
@@ -849,22 +905,25 @@ class _MonsterKey {
   );
 }
 
-/// A monster's modifiers: its passives' plus its active effects'.
+/// A monster's modifiers: its passives', its active effects' and those the
+/// player's side gives it.
 @immutable
 class MonsterModifiers {
-  const MonsterModifiers(
+  MonsterModifiers(
     this.passives, [
     this.effects = EffectContributions.none,
-  ]);
+    EnemyModifiers? fromPlayer,
+  ]) : fromPlayer = fromPlayer ?? EnemyModifiers.none;
 
   final List<CombatPassive> passives;
   final EffectContributions effects;
+  final EnemyModifiers fromPlayer;
 
   /// Total of modifier [name], counting entries scoped to [effectGroups]:
   /// by default, the groups of the monster's own active effects.
   num call(String name, {Set<MelvorId>? effectGroups}) {
     final groups = effectGroups ?? effects.groups;
-    var total = effects.modifier(name, effectGroups: groups);
+    var total = effects.modifier(name, effectGroups: groups) + fromPlayer(name);
     for (final passive in passives) {
       total += sumModifier(
         passive.modifiers.modifiers,
@@ -1000,26 +1059,36 @@ class CombatCalculator {
     );
   }
 
-  /// Damage the player reflects on being hit for [damageTaken]:
-  /// reflectDamage (a percentage of the hit), rolledReflectDamage (1 to
-  /// that percentage of [playerMaxHit]) and flatReflectDamage.
+  /// Damage the player reflects when an enemy's first hit of an attack lands
+  /// for [damageTaken] (Melvor: the reflect step of `Character.attack`):
+  ///
+  /// - `reflectDamage` percent of [damageTaken],
+  /// - plus 10 x `flatReflectDamage`,
+  /// - plus a roll of 0 to 10 x `rolledReflectDamage`,
+  /// - scaled by the combat [triangle]'s damage modifier and by
+  ///   [damageDealtPercent] (the player's damage modifiers),
+  /// - reduced by [resistance], the player's resistance against the enemy,
+  /// - floored, and capped at [enemyHp] - 1, so reflect never kills.
+  ///
+  /// The roll uses [random] only when `rolledReflectDamage` is positive.
   static int reflectDamage(
     ModifierAccessors defender, {
     required int damageTaken,
-    required int playerMaxHit,
+    required CombatTriangleModifiers triangle,
+    required num damageDealtPercent,
+    required double resistance,
+    required int enemyHp,
     required Random random,
   }) {
-    var total = defender.flatReflectDamage;
-    final reflectPercent = defender.reflectDamage;
-    if (reflectPercent > 0) {
-      total += (damageTaken * reflectPercent / 100).floor();
-    }
-    final rolledPercent = defender.rolledReflectDamage;
-    if (rolledPercent > 0) {
-      final maxReflect = (playerMaxHit * rolledPercent / 100).floor();
-      if (maxReflect > 0) total += random.nextInt(maxReflect) + 1;
-    }
-    return total;
+    var reflect = damageTaken * max(0, defender.reflectDamage) / 100.0;
+    reflect += _numberMultiplier * max(0, defender.flatReflectDamage);
+    final rolled = defender.rolledReflectDamage;
+    if (rolled > 0) reflect += random.nextInt(_numberMultiplier * rolled + 1);
+    if (reflect <= 0) return 0;
+    reflect *= triangle.damageModifier;
+    reflect *= 1 + damageDealtPercent / 100;
+    reflect *= 1 - resistance;
+    return min(reflect.floor(), enemyHp - 1).clamp(0, enemyHp);
   }
 }
 
@@ -1034,47 +1103,26 @@ PlayerCombatStats computePlayerStats(
   return PlayerCombatStats.fromState(state, conditionContext: conditionContext);
 }
 
-/// XP grants from combat damage.
-///
-/// Melvor's source divides wiki XP rates by numberMultiplier (10):
-///   HP: 1.33 / 10 = 0.133,  Combat: 4 / 10 = 0.4,  Hybrid: 2 / 10 = 0.2
-///
-/// Verified against live Melvor: 10 damage → 4 attack XP, 1 HP XP.
-///
-/// Hitpoints XP is always granted: 0.133 XP per damage.
-/// Combat style XP depends on the selected [AttackStyle]:
-///
-/// Melee styles:
-/// - Stab: 0.4 XP per damage to Attack
-/// - Slash: 0.4 XP per damage to Strength
-/// - Block: 0.4 XP per damage to Defence
-///
-/// Ranged styles:
-/// - Accurate: 0.4 XP per damage to Ranged
-/// - Rapid: 0.4 XP per damage to Ranged
-/// - Longrange: 0.2 XP per damage to Ranged and Defence each
+/// The base combat XP an attack earns, before XP modifiers
+/// (Melvor: `Player.rewardXPAndPetsForDamage`).
 @immutable
 class CombatXpGrant {
   const CombatXpGrant(this.xpGrants);
 
-  /// Creates XP grants based on damage dealt and attack style.
+  /// XP for [damage] (internal HP, 10 per displayed point) dealt with
+  /// [style]: 1.33 Hitpoints XP per displayed damage, plus 4 XP per displayed
+  /// damage for the style's skill, or 2 each for a hybrid style's two.
   ///
-  /// Uses Melvor Idle formulas (wiki rates / numberMultiplier):
-  /// - Hitpoints: 0.133 XP per damage
-  /// - Single skill style: 0.4 XP per damage
-  /// - Hybrid style: 0.2 XP per damage per skill
-  ///
-  /// Minimum 1 XP is granted per skill when any damage is dealt.
+  /// Amounts are fractional, as in Melvor; the XP modifiers apply before
+  /// they are rounded.
   factory CombatXpGrant.fromDamage(int damage, AttackStyle style) {
     if (damage <= 0) {
       return const CombatXpGrant({});
     }
-    // Minimum 1 XP per skill when damage is dealt
-    final hitpointsXp = (damage * 0.133).floor().clamp(1, damage);
-    // Single skill: 0.4 XP per damage
-    final singleSkillXp = (damage * 0.4).floor().clamp(1, damage);
-    // Hybrid: 0.2 XP per damage per skill
-    final hybridXp = (damage * 0.2).floor().clamp(1, damage);
+    final displayed = damage / _numberMultiplier;
+    final hitpointsXp = displayed * 1.33;
+    final singleSkillXp = displayed * 4;
+    final hybridXp = displayed * 2;
 
     return switch (style) {
       // Melee styles
@@ -1095,7 +1143,7 @@ class CombatXpGrant {
         Skill.hitpoints: hitpointsXp,
         Skill.ranged: singleSkillXp,
       }),
-      // Longrange splits XP between Ranged and Defence // cspell:ignore longrange
+      // Long range splits XP between Ranged and Defence.
       AttackStyle.longRange => CombatXpGrant({
         Skill.hitpoints: hitpointsXp,
         Skill.ranged: hybridXp,
@@ -1115,14 +1163,11 @@ class CombatXpGrant {
     };
   }
 
-  /// Map of skill to XP amount to grant.
-  final Map<Skill, int> xpGrants;
+  /// Base XP for each skill, before XP modifiers.
+  final Map<Skill, double> xpGrants;
 
   /// Returns true if no XP would be granted.
   bool get isEmpty => xpGrants.isEmpty;
-
-  /// Total XP across all skills.
-  int get totalXp => xpGrants.values.fold(0, (a, b) => a + b);
 }
 
 /// Extension on [ModifierAccessors] for combat damage modifier helpers.

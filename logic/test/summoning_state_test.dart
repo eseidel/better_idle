@@ -7,9 +7,21 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
+/// Sale prices for the fromJson tests: logs sell under the 20 GP floor.
+int _sellsFor(MelvorId itemId) =>
+    const {
+      'melvorD:Normal_Logs': 1,
+      'melvorD:Oak_Logs': 1,
+      'melvorD:Mithril_Bar': 30,
+      'melvorD:Dragon_Bar': 2000,
+    }[itemId.fullId] ??
+    20;
+
 void main() {
   group('SummoningAction.fromJson', () {
-    test('non-shard item quantity is tier * 6 for tier 1', () {
+    // Melvor summoning.js addNonShardCosts: 1000 GP worth of the item,
+    // valuing it at no less than 20 GP, rounded up.
+    test('non-shard quantity is 1000 / max(20, sellsFor): cheap logs', () {
       final json = {
         'id': 'TestFamiliar',
         'level': 1,
@@ -24,19 +36,22 @@ void main() {
         'skillIDs': ['melvorD:Woodcutting'],
       };
 
-      final action = SummoningAction.fromJson(json, namespace: 'melvorF');
+      final action = SummoningAction.fromJson(
+        json,
+        namespace: 'melvorF',
+        sellsFor: _sellsFor,
+      );
 
-      // Tier 1 should have non-shard quantity of 6
       expect(action.recipe.alternatives, isNotNull);
       expect(action.recipe.alternatives!.length, 2);
 
-      // Check first alternative has correct quantity
+      // Logs sell for 1 GP, floored at 20: 1000 / 20 = 50.
       final firstRecipe = action.recipe.alternatives!.first;
       const logsId = MelvorId('melvorD:Normal_Logs');
-      expect(firstRecipe.inputs[logsId], 6);
+      expect(firstRecipe.inputs[logsId], 50);
     });
 
-    test('non-shard item quantity is tier * 6 for tier 2', () {
+    test('non-shard quantity rounds up: 1000 / 30', () {
       final json = {
         'id': 'TestFamiliar2',
         'level': 45,
@@ -51,16 +66,19 @@ void main() {
         'skillIDs': ['melvorD:Smithing'],
       };
 
-      final action = SummoningAction.fromJson(json, namespace: 'melvorF');
+      final action = SummoningAction.fromJson(
+        json,
+        namespace: 'melvorF',
+        sellsFor: _sellsFor,
+      );
 
-      // Tier 2 should have non-shard quantity of 12
       expect(action.recipe.alternatives, isNotNull);
       final recipe = action.recipe.alternatives!.first;
       const barId = MelvorId('melvorD:Mithril_Bar');
-      expect(recipe.inputs[barId], 12);
+      expect(recipe.inputs[barId], 34);
     });
 
-    test('non-shard item quantity is tier * 6 for tier 3', () {
+    test('a valuable non-shard item costs at least 1', () {
       final json = {
         'id': 'TestFamiliar3',
         'level': 85,
@@ -75,13 +93,16 @@ void main() {
         'skillIDs': ['melvorD:Smithing'],
       };
 
-      final action = SummoningAction.fromJson(json, namespace: 'melvorF');
+      final action = SummoningAction.fromJson(
+        json,
+        namespace: 'melvorF',
+        sellsFor: _sellsFor,
+      );
 
-      // Tier 3 should have non-shard quantity of 18
       expect(action.recipe.alternatives, isNotNull);
       final recipe = action.recipe.alternatives!.first;
       const barId = MelvorId('melvorD:Dragon_Bar');
-      expect(recipe.inputs[barId], 18);
+      expect(recipe.inputs[barId], 1);
     });
 
     test('default tier is 1 when not specified', () {
@@ -99,12 +120,12 @@ void main() {
         'skillIDs': ['melvorD:Woodcutting'],
       };
 
-      final action = SummoningAction.fromJson(json, namespace: 'melvorF');
+      final action = SummoningAction.fromJson(
+        json,
+        namespace: 'melvorF',
+        sellsFor: _sellsFor,
+      );
 
-      // Default tier 1 should have non-shard quantity of 6
-      final recipe = action.recipe.alternatives!.first;
-      const logsId = MelvorId('melvorD:Normal_Logs');
-      expect(recipe.inputs[logsId], 6);
       expect(action.tier, 1);
     });
 
@@ -126,7 +147,11 @@ void main() {
         ],
       };
 
-      final action = SummoningAction.fromJson(json, namespace: 'melvorF');
+      final action = SummoningAction.fromJson(
+        json,
+        namespace: 'melvorF',
+        sellsFor: _sellsFor,
+      );
 
       expect(action.recipe.currencyCosts.gpCost, 1000);
       expect(action.recipe.currencyCosts.costs, hasLength(1));
@@ -148,7 +173,11 @@ void main() {
         'skillIDs': ['melvorD:Woodcutting'],
       };
 
-      final action = SummoningAction.fromJson(json, namespace: 'melvorF');
+      final action = SummoningAction.fromJson(
+        json,
+        namespace: 'melvorF',
+        sellsFor: _sellsFor,
+      );
 
       expect(action.recipe.currencyCosts.isEmpty, isTrue);
     });
@@ -1306,10 +1335,10 @@ void main() {
         10,
       );
 
-      // Only mark level 2 for each (need level 3)
+      // Tier 1 familiars need mark level 2 (6 marks); 5 is level 1.
       final summoningState = const SummoningState.empty()
-          .withMarks(golbinThiefAction.productId, 15) // Mark level 2
-          .withMarks(occultistAction.productId, 15); // Mark level 2
+          .withMarks(golbinThiefAction.productId, 5)
+          .withMarks(occultistAction.productId, 6);
 
       final state = GlobalState.test(
         testRegistries,
@@ -1320,7 +1349,7 @@ void main() {
       expect(state.getActiveSynergy(), isNull);
     });
 
-    test('synergy activates with mark level 3 for both familiars', () {
+    test('tier 1 pair activates at mark level 2 for both familiars', () {
       const equipment = Equipment.empty();
       final (equipped1, _) = equipment.equipSummonTablet(
         golbinThiefTablet,
@@ -1333,10 +1362,10 @@ void main() {
         10,
       );
 
-      // Mark level 3 for both (16 marks = level 3)
+      // Mark level 2 for both (6 marks = level 2).
       final summoningState = const SummoningState.empty()
-          .withMarks(golbinThiefAction.productId, 16)
-          .withMarks(occultistAction.productId, 16);
+          .withMarks(golbinThiefAction.productId, 6)
+          .withMarks(occultistAction.productId, 6);
 
       final state = GlobalState.test(
         testRegistries,
@@ -1348,6 +1377,42 @@ void main() {
       expect(synergy, isNotNull);
       // Golbin Thief + Occultist has currencyGainOnMonsterKillBasedOnEvasion
       expect(synergy!.modifiers.modifiers, isNotEmpty);
+    });
+
+    // Melvor summoning.js isSynergyUnlocked: mark1.tier < markLevel(mark2)
+    // && mark2.tier < markLevel(mark1).
+    group('isSynergyUnlocked', () {
+      SummoningAction familiar(String id) =>
+          testRegistries.summoning.byId(MelvorId('melvorF:$id'))!;
+
+      GlobalState withMarks(Map<SummoningAction, int> marks) {
+        var summoning = const SummoningState.empty();
+        for (final entry in marks.entries) {
+          summoning = summoning.withMarks(entry.key.productId, entry.value);
+        }
+        return GlobalState.test(testRegistries, summoning: summoning);
+      }
+
+      test('a tier 3 partner needs mark level 4 on the other familiar', () {
+        final ent = familiar('Ent'); // tier 1
+        final bear = familiar('Bear'); // tier 3
+        expect(ent.tier, 1);
+        expect(bear.tier, 3);
+        // Ent level 3 (16 marks) is not above Bear's tier 3.
+        expect(
+          withMarks({ent: 16, bear: 6}).isSynergyUnlocked(ent, bear),
+          isFalse,
+        );
+        // Ent level 4 (31 marks), Bear level 2 (above Ent's tier 1).
+        final state = withMarks({ent: 31, bear: 6});
+        expect(state.isSynergyUnlocked(ent, bear), isTrue);
+        expect(state.isSynergyUnlocked(bear, ent), isTrue);
+        // Bear level 1 is not above Ent's tier 1.
+        expect(
+          withMarks({ent: 31, bear: 5}).isSynergyUnlocked(ent, bear),
+          isFalse,
+        );
+      });
     });
 
     test('synergy modifiers are included in resolved modifiers', () {
@@ -1568,7 +1633,7 @@ void main() {
       );
 
       final summoningState = const SummoningState.empty()
-          .withMarks(entAction.productId, 16)
+          .withMarks(entAction.productId, 31)
           .withMarks(golbinThiefAction.productId, 16);
 
       final state = GlobalState.test(
@@ -1631,7 +1696,7 @@ void main() {
       );
 
       final summoningState = const SummoningState.empty()
-          .withMarks(entAction.productId, 16)
+          .withMarks(entAction.productId, 31)
           .withMarks(partnerAction.productId, 16);
 
       final state = GlobalState.test(
@@ -1695,8 +1760,8 @@ void main() {
 
       // Activate synergy: mark level >= 3 for both.
       final summoningState = const SummoningState.empty()
-          .withMarks(entAction.productId, 16)
-          .withMarks(bearAction.productId, 16);
+          .withMarks(entAction.productId, 31)
+          .withMarks(bearAction.productId, 31);
 
       var inventory = Inventory.empty(testItems);
       for (final input in woodcuttingAction.recipe.inputs.entries) {
@@ -1824,52 +1889,112 @@ void main() {
       expect(identical(result, inputs), isTrue);
     });
   });
-  group('SummoningRegistry.applyNonShardCostReduction', () {
-    test('reduces non-shard cost by percentage', () {
-      const shardId = MelvorId('melvorF:Summoning_Shard_Green');
-      const nonShardId = MelvorId('melvorD:Normal_Logs');
-      final inputs = {shardId: 6, nonShardId: 10};
-      final result = SummoningRegistry.applyNonShardCostReduction(inputs, {
-        shardId,
-      }, 50);
-      expect(result[shardId], 6);
-      expect(result[nonShardId], 5);
+
+  // Melvor summoning.js addNonShardCosts and modifyCurrencyCost, on the real
+  // data.
+  group('summoning costs in game data', () {
+    setUpAll(loadTestRegistries);
+
+    SummoningAction familiar(String id) =>
+        testRegistries.summoning.byId(MelvorId('melvorF:$id'))!;
+
+    test('Golbin Thief costs 50 Bronze Daggers', () {
+      final inputs = familiar('GolbinThief').recipe.alternatives!.first.inputs;
+      expect(inputs[const MelvorId('melvorD:Bronze_Dagger')], 50);
     });
-    test('clamps non-shard cost to minimum of 1', () {
-      const shardId = MelvorId('melvorF:Summoning_Shard_Green');
-      const nonShardId = MelvorId('melvorD:Normal_Logs');
-      final result = SummoningRegistry.applyNonShardCostReduction(
-        {shardId: 6, nonShardId: 2},
-        {shardId},
-        100,
+
+    test('the non-shard reduction lowers GP costs too, capped at 80%', () {
+      final leprechaun = familiar('Leprechaun');
+      expect(leprechaun.recipe.currencyCosts.gpCost, 1000);
+      GlobalState withReduction(int percent) => GlobalState.test(
+        testRegistries,
+        equipment: ringWithModifier('nonShardSummoningCostReduction', percent),
       );
-      expect(result[nonShardId], 1);
+      expect(withReduction(10).effectiveCurrencyCosts(leprechaun).gpCost, 900);
+      expect(withReduction(95).effectiveCurrencyCosts(leprechaun).gpCost, 200);
     });
+  });
+
+  // Melvor summoning.js modifyNonShardItemCost: the unrounded base is
+  // reduced, then rounded up, never below 1.
+  group('SummoningRegistry.applyNonShardCostReduction', () {
+    const shardId = MelvorId('melvorF:Summoning_Shard_Green');
+    const logsId = MelvorId('melvorD:Normal_Logs');
+    const barId = MelvorId('melvorD:Mithril_Bar');
+    late SummoningAction action;
+
+    setUpAll(() {
+      action = SummoningAction.fromJson(
+        const {
+          'id': 'TestFamiliar',
+          'level': 1,
+          'productID': 'melvorF:Test_Familiar',
+          'baseExperience': 5,
+          'itemCosts': [
+            {'id': 'melvorF:Summoning_Shard_Green', 'quantity': 6},
+          ],
+          'nonShardItemCosts': ['melvorD:Normal_Logs', 'melvorD:Mithril_Bar'],
+          'skillIDs': ['melvorD:Woodcutting'],
+        },
+        namespace: 'melvorF',
+        sellsFor: _sellsFor,
+      );
+    });
+
+    test('reduces the unrounded base, then rounds up', () {
+      // Mithril: 1000 / 30 = 33.3; 25% off is exactly 25.
+      final result = SummoningRegistry.applyNonShardCostReduction(
+        {shardId: 6, barId: 34},
+        action,
+        25,
+      );
+      expect(result[shardId], 6);
+      expect(result[barId], 25);
+      // Logs: 50 at 50% off is 25.
+      expect(
+        SummoningRegistry.applyNonShardCostReduction(
+          {logsId: 50},
+          action,
+          50,
+        )[logsId],
+        25,
+      );
+    });
+
     test('returns unchanged when reduction is zero', () {
-      const shardId = MelvorId('melvorF:Summoning_Shard_Green');
-      final inputs = {shardId: 6};
-      final result = SummoningRegistry.applyNonShardCostReduction(inputs, {
-        shardId,
-      }, 0);
+      final inputs = {shardId: 6, logsId: 50};
+      final result = SummoningRegistry.applyNonShardCostReduction(
+        inputs,
+        action,
+        0,
+      );
       expect(identical(result, inputs), isTrue);
+    });
+
+    test('never goes below 1', () {
+      expect(reducedSummoningCost(1, 80), 1);
     });
   });
   group('SummoningAction.shardItemIds', () {
     test('tracks shard item IDs from itemCosts', () {
-      final action = SummoningAction.fromJson(const {
-        'id': 'TestFamiliar',
-        'level': 1,
-        'productID': 'melvorF:Test_Familiar',
-        'baseQuantity': 25,
-        'baseExperience': 5,
-        'itemCosts': [
-          {'id': 'melvorF:Summoning_Shard_Green', 'quantity': 6},
-          {'id': 'melvorF:Summoning_Shard_Blue', 'quantity': 3},
-        ],
-        'nonShardItemCosts': ['melvorD:Normal_Logs'],
-        'tier': 1,
-        'skillIDs': ['melvorD:Woodcutting'],
-      }, namespace: 'melvorF');
+      final action = SummoningAction.fromJson(
+        const {
+          'id': 'TestFamiliar',
+          'level': 1,
+          'productID': 'melvorF:Test_Familiar',
+          'baseQuantity': 25,
+          'baseExperience': 5,
+          'itemCosts': [
+            {'id': 'melvorF:Summoning_Shard_Green', 'quantity': 6},
+            {'id': 'melvorF:Summoning_Shard_Blue', 'quantity': 3},
+          ],
+          'nonShardItemCosts': ['melvorD:Normal_Logs'],
+          'tier': 1,
+          'skillIDs': ['melvorD:Woodcutting'],
+        },
+        namespace: 'melvorF',
+        sellsFor: _sellsFor,
+      );
       expect(action.shardItemIds, {
         const MelvorId('melvorF:Summoning_Shard_Green'),
         const MelvorId('melvorF:Summoning_Shard_Blue'),

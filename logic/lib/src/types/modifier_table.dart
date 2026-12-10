@@ -1,9 +1,14 @@
+import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/astrology_state.dart';
+import 'package:logic/src/combat_effects/merged_applicator.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
+import 'package:logic/src/data/township.dart' show TownshipSeason;
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -20,6 +25,7 @@ class ModifierQuery {
     this.actionId,
     this.itemId,
     this.categoryId,
+    this.subcategoryIds = const {},
     this.effectGroups = const {},
     this.realm = Realm.melvor,
   });
@@ -28,6 +34,10 @@ class ModifierQuery {
   final MelvorId? actionId;
   final MelvorId? itemId;
   final MelvorId? categoryId;
+
+  /// The subcategories of the action: an entry scoped to a subcategory
+  /// applies only when it is one of these.
+  final Set<MelvorId> subcategoryIds;
 
   /// Combat effect groups the query is for: an entry scoped to an effect
   /// group applies only when its group is one of these.
@@ -54,6 +64,10 @@ class ModifierQuery {
     if (scope.categoryId != null && scope.categoryId != categoryId) {
       return false;
     }
+    final subcategory = scope.subcategoryId;
+    if (subcategory != null && !subcategoryIds.contains(subcategory)) {
+      return false;
+    }
 
     return true;
   }
@@ -74,6 +88,10 @@ class ModifierQuery {
 
     // itemId scope still applies (e.g., for item-specific bonuses)
     if (scope.itemId != null && scope.itemId != itemId) return false;
+    final subcategory = scope.subcategoryId;
+    if (subcategory != null && !subcategoryIds.contains(subcategory)) {
+      return false;
+    }
 
     return true;
   }
@@ -105,13 +123,13 @@ class _Bucket {
 /// The modifiers from every source whose contribution does not depend on
 /// what is being asked, flattened into an index by modifier name.
 ///
-/// Those sources are shop purchases, found pets, astrology constellations,
-/// the Archaeology museum's rewards, equipped gear other than summoning
-/// tablets (its modifiers and equipment stats) and the item synergies that
-/// gear completes. The rest depend on the query or on live state and stay in
-/// the provider: mastery and the mastery pool (which action, and its level),
-/// the potion for the skill, summoning tablets and synergies (relevance to
-/// the skill or combat style), agility
+/// Those sources are shop purchases, claimed tokens, found pets, astrology
+/// constellations, the Archaeology museum's rewards, active agility pillars,
+/// equipped gear other than summoning tablets (its modifiers and equipment
+/// stats) and the item synergies that gear completes. The rest depend on the
+/// query or on live state and stay in the provider: mastery and the mastery
+/// pool (which action, and its level), the potion for the skill, summoning
+/// tablets and synergies (relevance to the skill or combat style), agility
 /// obstacles (halving their negatives depends on obstacle mastery), prayers,
 /// auras, the slayer area effect, and every conditional modifier, gear's
 /// included, so HP% and enemy HP% conditions are evaluated on each lookup.
@@ -123,6 +141,8 @@ class ModifierTable {
     this._buckets,
     this.gearConditionalModifiers,
     this.itemSynergies,
+    this.enemyModifiers,
+    this.gearApplicators,
   );
 
   /// Builds the table from the given sources.
@@ -132,16 +152,25 @@ class ModifierTable {
     required Set<MelvorId> unlockedPets,
     required AstrologyState astrology,
     required Map<EquipmentSlot, Item> gearSlots,
+    AgilityState agility = const AgilityState.empty(),
+    Map<MelvorId, int> claimedTokens = const {},
     Set<MelvorId> museumDonations = const {},
+    TownshipSeason? townshipSeason,
   }) => ModifierTable.fromSources(
     registries,
     modifiers: [
+      // Each purchase counts once per time it was bought (Melvor: shop.js
+      // computeProvidedStats), so 50 bank slots give bankSpace 50.
       for (final MapEntry(key: id, value: count) in shop.purchaseCounts.entries)
         if (count > 0)
           if (registries.shop.byId(id) case final purchase?
               // Raid upgrades belong to the raid player only.
               when !registries.shop.isGolbinRaidPurchase(purchase))
-            ...purchase.contains.modifiers.modifiers,
+            for (final modifier in purchase.contains.modifiers.modifiers)
+              modifier.times(count),
+      for (final MapEntry(key: id, value: count) in claimedTokens.entries)
+        for (final modifier in registries.items.byId(id).modifiers.modifiers)
+          modifier.times(count),
       for (final petId in unlockedPets)
         ...registries.pets.byId(petId).modifiers.modifiers,
       for (final MapEntry(key: id, value: constellationState)
@@ -152,18 +181,27 @@ class ModifierTable {
         museumDonations.length,
       ))
         ...reward.modifiers.modifiers,
+      ...?townshipSeason?.modifiers.modifiers,
+      for (final pillar in agility.activePillars(registries.agility))
+        ...pillar.modifiers.modifiers,
+    ],
+    enemyModifiers: [
+      for (final petId in unlockedPets)
+        ...registries.pets.byId(petId).enemyModifiers.modifiers,
     ],
     gearSlots: gearSlots,
   );
 
-  /// Builds a table from [modifiers] and the gear in [gearSlots]: its
-  /// modifiers, equipment stats and completed item synergies. The main
+  /// Builds a table from [modifiers] (and [enemyModifiers], those the
+  /// sources give the enemy) and the gear in [gearSlots]: its modifiers,
+  /// equipment stats and completed item synergies. The main
   /// player's table is [ModifierTable.build]; Golbin Raid's player builds
   /// its own from raid sources.
   factory ModifierTable.fromSources(
     Registries registries, {
     required Iterable<ModifierData> modifiers,
     required Map<EquipmentSlot, Item> gearSlots,
+    Iterable<ModifierData> enemyModifiers = const [],
   }) {
     final buckets = <String, _Bucket>{};
     void addAll(Iterable<ModifierData> modifiers) {
@@ -175,6 +213,8 @@ class ModifierTable {
 
     addAll(modifiers);
 
+    final enemy = <ModifierData>[...enemyModifiers];
+
     void addStats(EquipmentStats stats) {
       for (final stat in EquipmentStatModifier.values) {
         final value = stats.getAsModifier(stat);
@@ -184,11 +224,18 @@ class ModifierTable {
     }
 
     final conditionals = <ConditionalModifier>[];
+    final applicators = <EffectApplicator>[];
     for (final MapEntry(key: slot, value: item) in gearSlots.entries) {
-      if (slot.isSummonSlot && item.isSummonTablet) continue;
-      addAll(item.modifiers.modifiers);
       final providesStats =
           registries.equipmentSlots[slot]?.providesEquipStats ?? true;
+      // Familiars' enemy modifiers count like any gear's
+      // (Enemy.addPlayerEquipmentModifiers).
+      if (providesStats) enemy.addAll(item.enemyModifiers.modifiers);
+      // Familiars' effects apply in every fight (Player.mergeInherited-
+      // EffectApplicators walks all equipment that provides stats).
+      if (providesStats) applicators.addAll(item.combatEffects);
+      if (slot.isSummonSlot && item.isSummonTablet) continue;
+      addAll(item.modifiers.modifiers);
       if (providesStats) addStats(item.equipmentStats);
       conditionals.addAll(item.conditionalModifiers);
     }
@@ -199,9 +246,17 @@ class ModifierTable {
       addAll(synergy.modifiers.modifiers);
       addStats(synergy.equipmentStats);
       conditionals.addAll(synergy.conditionalModifiers);
+      enemy.addAll(synergy.enemyModifiers.modifiers);
+      applicators.addAll(synergy.combatEffects);
     }
 
-    return ModifierTable._(buckets, List.unmodifiable(conditionals), synergies);
+    return ModifierTable._(
+      buckets,
+      List.unmodifiable(conditionals),
+      synergies,
+      List.unmodifiable(enemy),
+      MergedApplicator.mergeAll(applicators),
+    );
   }
 
   final Map<String, _Bucket> _buckets;
@@ -213,6 +268,14 @@ class ModifierTable {
 
   /// The item synergies the equipped gear completes.
   final List<ItemSynergy> itemSynergies;
+
+  /// Unconditional modifiers these sources give the enemy: worn gear
+  /// (familiars included), pets and item synergies.
+  final List<ModifierData> enemyModifiers;
+
+  /// The effect applicators of the equipped gear and the item synergies
+  /// it completes, merged, for the player in combat.
+  final List<MergedApplicator> gearApplicators;
 
   /// The total of modifier [name] that applies to [query].
   num sum(String name, ModifierQuery query) => _buckets[name]?.sum(query) ?? 0;
@@ -242,15 +305,21 @@ class ModifierTableCache {
     required Set<MelvorId> unlockedPets,
     required AstrologyState astrology,
     required Map<EquipmentSlot, Item> gearSlots,
+    AgilityState agility = const AgilityState.empty(),
+    Map<MelvorId, int> claimedTokens = const {},
     Set<MelvorId> museumDonations = const {},
+    TownshipSeason? townshipSeason,
   }) {
     for (var i = 0; i < _entries.length; i++) {
       final e = _entries[i];
       if (identical(e.shop, shop) &&
+          identical(e.agility, agility) &&
+          identical(e.claimedTokens, claimedTokens) &&
           identical(e.unlockedPets, unlockedPets) &&
           identical(e.astrology, astrology) &&
           identical(e.gearSlots, gearSlots) &&
-          identical(e.museumDonations, museumDonations)) {
+          identical(e.museumDonations, museumDonations) &&
+          identical(e.townshipSeason, townshipSeason)) {
         if (i != 0) _entries.insert(0, _entries.removeAt(i));
         return e.table;
       }
@@ -258,19 +327,25 @@ class ModifierTableCache {
     final table = ModifierTable.build(
       _registries,
       shop: shop,
+      agility: agility,
+      claimedTokens: claimedTokens,
       unlockedPets: unlockedPets,
       astrology: astrology,
       gearSlots: gearSlots,
       museumDonations: museumDonations,
+      townshipSeason: townshipSeason,
     );
     _entries.insert(
       0,
       _CacheEntry(
         shop,
+        agility,
+        claimedTokens,
         unlockedPets,
         astrology,
         gearSlots,
         museumDonations,
+        townshipSeason,
         table,
       ),
     );
@@ -282,17 +357,23 @@ class ModifierTableCache {
 class _CacheEntry {
   _CacheEntry(
     this.shop,
+    this.agility,
+    this.claimedTokens,
     this.unlockedPets,
     this.astrology,
     this.gearSlots,
     this.museumDonations,
+    this.townshipSeason,
     this.table,
   );
 
   final ShopState shop;
+  final AgilityState agility;
+  final Map<MelvorId, int> claimedTokens;
   final Set<MelvorId> unlockedPets;
   final AstrologyState astrology;
   final Map<EquipmentSlot, Item> gearSlots;
   final Set<MelvorId> museumDonations;
+  final TownshipSeason? townshipSeason;
   final ModifierTable table;
 }

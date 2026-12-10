@@ -1,13 +1,16 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
-import 'package:logic/src/passive_cooking.dart';
 import 'package:logic/src/thieving_modifiers.dart';
 import 'package:meta/meta.dart';
+
+/// What `convertBoneDropsIntoCake` turns every bone drop into.
+const _birthdayCakeSliceId = MelvorId('melvorF:Birthday_Cake_Slice');
 
 /// Returns the percentage increase in the global mastery XP multiplier
 /// from adding [levelsAdded] total mastery levels to a skill.
@@ -22,14 +25,18 @@ double masteryXpGlobalPercentIncrease(
   return levelsAdded / currentTotal * 100;
 }
 
-/// Returns the amount of mastery XP gained per action.
+/// Returns the base amount of mastery XP gained per action, before modifiers.
 /// For hot-path usage during tick processing, use the builder overload
 /// which caches totalMasteryLevel and unlockedActionsCount.
 int masteryXpPerAction(GlobalState state, SkillAction action) =>
     state.masteryXpPerAction(action);
 
 /// Cached version of [masteryXpPerAction] using the builder's caches.
-int _masteryXpPerActionCached(StateUpdateBuilder builder, SkillAction action) {
+int _masteryXpPerActionCached(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  ModifierAccessors modifiers,
+) {
   final realm = action.placement.realm;
   return calculateMasteryXpPerAction(
     registries: builder.registries,
@@ -40,7 +47,7 @@ int _masteryXpPerActionCached(StateUpdateBuilder builder, SkillAction action) {
       realm: realm,
     ),
     itemMasteryLevel: builder.state.actionState(action.id).masteryLevel,
-    bonus: 0,
+    bonus: builder.state.masteryXpBonusPercent(action, modifiers) / 100,
   );
 }
 
@@ -436,9 +443,11 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     conditionContext: conditionContext,
   );
   final pStats = computePlayerStats(state, conditionContext: conditionContext);
-  final mStats = MonsterCombatStats.fromAction(
+  final mStats = MonsterCombatStats.withEffects(
     action,
+    EffectContributions.none,
     areaPassives: state.enemyAreaPassives(action),
+    fromPlayer: state.enemyModifiers(conditionContext),
   );
 
   return HpRegenParams.fromModifiers(
@@ -480,8 +489,15 @@ void _applyBackgroundTicks(
     // Prayers like Rapid Heal are paid for on every regeneration
     // (Player.regen). Their regen bonus applies to the whole batch even if
     // the points run out partway through it.
-    for (var i = 0; i < result.heals && builder.state.prayer.hasActive; i++) {
-      builder.drainPrayer(PrayerTrigger.regen, random);
+    for (var i = 0; i < result.heals; i++) {
+      if (builder.state.prayer.hasActive) {
+        builder.drainPrayer(PrayerTrigger.regen, random);
+      }
+      // Player.regen fires PlayerHitpointRegeneration on each heal.
+      builder.consumeCombatPotionCharge(
+        ConsumesOnType.playerHitpointRegeneration,
+        random,
+      );
     }
   }
 
@@ -542,7 +558,7 @@ void _applyBackgroundTicks(
         final bonfireAction = builder.registries.firemaking.byId(
           bonfire.actionId!.localId,
         )!;
-        builder.restartBonfire(bonfireAction);
+        builder.restartBonfire(bonfireAction, random);
       }
     }
   }
@@ -557,28 +573,13 @@ void _applyTownshipTicks(
   var township = builder.state.township;
   final registry = builder.registries.township;
 
+  // Process town update timer; each update also ticks the season.
   var remainingTicks = ticks;
-
-  // Process season timer
-  while (remainingTicks > 0 &&
-      township.seasonTicksRemaining <= remainingTicks) {
-    remainingTicks -= township.seasonTicksRemaining;
-    township = township.advanceSeason();
-  }
-  if (remainingTicks > 0) {
-    township = township.copyWith(
-      seasonTicksRemaining: township.seasonTicksRemaining - remainingTicks,
-    );
-  }
-
-  // Reset for update timer processing
-  remainingTicks = ticks;
-
-  // Process town update timer
   final townshipLevel = builder.state.skillState(Skill.town).skillLevel;
-  final townshipModifiers = builder.state.townshipModifiers;
+  var townshipModifiers = builder.state.townshipModifiers;
   while (remainingTicks > 0 && township.ticksUntilUpdate <= remainingTicks) {
     remainingTicks -= township.ticksUntilUpdate;
+    final seasonBefore = township.season;
 
     // Process the town update
     final result = processTownUpdate(
@@ -589,6 +590,12 @@ void _applyTownshipTicks(
       modifiers: townshipModifiers,
     );
     township = result.state.copyWith(ticksUntilUpdate: ticksPerHour);
+    // A new season brings new modifiers for the next update.
+    if (!identical(township.season, seasonBefore)) {
+      townshipModifiers = builder.state
+          .copyWith(township: township)
+          .townshipModifiers;
+    }
 
     // Add GP and XP from the update
     if (result.gpProduced > 0) {
@@ -661,15 +668,10 @@ void _applyPassiveCookingTicks(
     // Check if we have inputs to cook
     if (!builder.state.canStartAction(action)) continue;
 
-    final recipeDuration = ticksFromDuration(action.maxDuration);
+    final recipeDuration = builder.state.passiveCookingTicks(action);
 
-    // Passive cooking is 5x slower: effective ticks = ticks / 5
-    final effectiveTicks = ticks ~/ passiveCookingMultiplier;
-    if (effectiveTicks <= 0) continue;
-
-    // Apply effective ticks, looping to handle multiple completions and
-    // carrying over excess ticks rather than discarding them.
-    var ticksLeft = effectiveTicks;
+    // Loop to handle multiple completions, carrying excess ticks over.
+    var ticksLeft = ticks;
     var currentRemaining = progress.ticksRemaining;
 
     while (ticksLeft >= currentRemaining) {
@@ -717,7 +719,7 @@ XpPerAction xpPerAction(
     state,
     action,
     modifiers,
-    masteryXp: masteryXpPerAction(state, action),
+    masteryXp: state.masteryXpPerAction(action, modifiers: modifiers),
   );
 }
 
@@ -732,7 +734,7 @@ XpPerAction _xpPerActionCached(
     builder.state,
     action,
     modifiers,
-    masteryXp: _masteryXpPerActionCached(builder, action),
+    masteryXp: _masteryXpPerActionCached(builder, action, modifiers),
     baseXp: baseXp,
   );
 }
@@ -744,18 +746,7 @@ XpPerAction _xpPerAction(
   required int masteryXp,
   int? baseXp,
 }) {
-  // Apply skillXP modifier (percentage points, e.g., -10 = 10% reduction)
-  var xpModifier = modifiers.skillXP(skillId: action.skill.id);
-
-  // nonCombatSkillXP: percentage XP bonus for all non-combat skills.
-  if (!action.skill.isCombatSkill) {
-    xpModifier += modifiers.nonCombatSkillXP;
-  }
-
-  // altMagicSkillXP: percentage XP bonus for alt magic specifically.
-  if (action.skill == Skill.altMagic) {
-    xpModifier += modifiers.altMagicSkillXP;
-  }
+  var xpModifier = skillXpModifierPercent(modifiers, action.skill);
 
   // Apply bonfire XP bonus for firemaking actions
   if (action.skill == Skill.firemaking && state.bonfire.isActive) {
@@ -927,6 +918,7 @@ bool rollAndCollectDrops(
         totalMastery: totalMastery,
         hasRequiredItem: hasRequiredItem,
         chanceMultiplier: offItemMultiplier,
+        useAltItem: modifiers.allowSignetDrops > 0,
       );
     } else if (drop is FishingJunkDrop) {
       // cannotFishJunk modifier suppresses junk drops entirely.
@@ -968,6 +960,10 @@ bool rollAndCollectDrops(
       itemStack = applyNestJewelry(builder, itemStack, modifiers, random);
     }
 
+    if (itemStack != null && action is FishingAction) {
+      itemStack = _rollFishingEasterEgg(builder, action, itemStack, random);
+    }
+
     if (itemStack != null) {
       // fishingCookedChance: chance to receive cooked fish instead of raw.
       // Only applies to the primary fishing product (the raw fish).
@@ -993,6 +989,13 @@ bool rollAndCollectDrops(
           count: primaryQuantity.afterDoubling(itemStack.count, random),
         );
         totalPrimary += itemStack.count;
+        if (action is FletchingAction) {
+          final gold = fletchingSaleGold(modifiers, action, itemStack, random);
+          if (gold != null) {
+            builder.addCurrency(Currency.gp, gold);
+            continue;
+          }
+        }
       }
       final success = builder.addInventory(itemStack);
       if (success) {
@@ -1023,31 +1026,15 @@ bool rollAndCollectDrops(
 
   // Roll mastery token drop (separate from other drops, not affected by
   // doubling chance). Mastery tokens drop from non-combat skills only.
-  final masteryTokenDrop = registries.drops.masteryTokenForSkill(action.skill);
-  if (masteryTokenDrop != null) {
-    final unlockedActions = builder.unlockedActionsCount(action.skill);
-    var tokenStack = masteryTokenDrop.rollWithContext(
-      registries.items,
-      random,
-      unlockedActions: unlockedActions,
-      chanceMultiplier: offItemMultiplier,
-    );
-
-    // flatMasteryTokens: flat bonus tokens added when a token drops.
-    final flatBonus = modifiers.flatMasteryTokens;
-    if (tokenStack != null && flatBonus > 0) {
-      tokenStack = ItemStack(
-        tokenStack.item,
-        count: tokenStack.count + flatBonus,
-      );
-    }
-
-    if (tokenStack != null) {
-      final success = builder.addInventory(tokenStack);
-      if (!success) {
-        allItemsAdded = false;
-      }
-    }
+  final tokenStack = rollMasteryToken(
+    registries,
+    action.skill,
+    unlockedActions: builder.unlockedActionsCount(action.skill),
+    modifiers: modifiers,
+    random: random,
+  );
+  if (tokenStack != null && !builder.addInventory(tokenStack)) {
+    allItemsAdded = false;
   }
 
   return allItemsAdded;
@@ -1148,57 +1135,61 @@ bool completeThievingAction(
   }
 }
 
-/// Completes a cooking action with success/fail mechanics.
+/// Completes a cooking action with success/fail mechanics, returning
+/// whether the food was cooked rather than burnt.
 ///
-/// Cooking has unique mechanics compared to other skills:
-/// - Base 70% success rate, +0.6% per mastery level (capped at level 50)
-/// - On failure: consumes inputs, awards only 1 XP, no output produced
-/// - On success: normal XP/mastery, roll for perfect cook output
-/// - Passive cooking (from non-active areas) skips XP, mastery, and bonuses
-void completeCookingAction(
+/// Active cooks follow Melvor's `CraftingSkill.action` and
+/// `Cooking.actionRewards` (cooking.js): a preservation roll keeps the
+/// ingredients; a burnt cook gives no XP, mastery or product (only the
+/// `flatCoalGainedOnCookingFailure` coal). Passive cooks
+/// (`Cooking.passiveCookingAction`) never burn, never preserve and give only
+/// the base product.
+bool completeCookingAction(
   StateUpdateBuilder builder,
   CookingAction action,
   Random random, {
   required bool isPassive,
 }) {
   final registries = builder.registries;
-  final masteryLevel = builder.currentMasteryLevel(action);
   final modifiers = builder.state.createActionModifierProvider(
     action,
     conditionContext: ConditionContext.empty, // Skill action, no combat.
     consumesOnType: null,
   );
 
-  // Calculate success chance: 70% base + 0.6% per mastery level (capped at 50)
-  // Total possible from mastery: 70% + 30% = 100% at level 50
-  final masteryBonus = masteryLevel.clamp(0, 50) * 0.6;
-  // successfulCookChance adds percentage points
-  // (Cooking.getRecipeSuccessChance).
-  final baseSuccessChance =
-      70.0 +
-      masteryBonus +
-      modifiers.successfulCookChance(actionId: action.id.localId);
-  // cookingSuccessCap modifier can increase the cap above 100%
-  final successCap = 100.0 + modifiers.cookingSuccessCap;
-  final successChance = baseSuccessChance.clamp(0.0, successCap) / 100.0;
-
-  final success = random.nextDouble() < successChance;
-
-  // Always consume inputs (preservation doesn't apply to cooking failures)
+  final preserved = !isPassive && _rollPreservation(action, modifiers, random);
   final inputs = builder.state.effectiveInputs(action);
   for (final requirement in inputs.entries) {
     final item = registries.items.byId(requirement.key);
-    builder
-      ..removeInventory(ItemStack(item, count: requirement.value))
-      ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
+    if (preserved) {
+      builder.stats.addSkill(
+        action.skill,
+        SkillStat.itemsPreserved,
+        requirement.value,
+      );
+    } else {
+      builder
+        ..removeInventory(ItemStack(item, count: requirement.value))
+        ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
+    }
   }
 
-  if (!success) {
-    // Failed cook: award only 1 XP, no mastery, no output
-    // Note: Burnt items are NOT received in Melvor Idle
+  if (isPassive) {
+    final product = registries.items.byId(action.productId);
     builder
-      ..addSkillXp(Skill.cooking, 1)
-      ..stats.addSkill(action.skill, SkillStat.failures, 1);
+      ..addInventory(ItemStack(product, count: action.baseQuantity))
+      ..stats.addSkill(
+        action.skill,
+        SkillStat.itemsGained,
+        action.baseQuantity,
+      );
+    return true;
+  }
+
+  final successChance = builder.state.cookingSuccessChance(action) / 100;
+  if (random.nextDouble() >= successChance) {
+    // Burnt: Melvor gives no XP and no burnt item.
+    builder.stats.addSkill(action.skill, SkillStat.failures, 1);
     // flatCoalGainedOnCookingFailure: coal for a burnt meal.
     final coal = modifiers.flatCoalGainedOnCookingFailure;
     if (coal > 0) {
@@ -1206,46 +1197,43 @@ void completeCookingAction(
         ItemStack(registries.items.byId(smithingCoalId), count: coal),
       );
     }
-    return;
+    return false;
   }
 
-  // Success path
-  // Passive cooking gets NO XP, mastery, preservation, doubling, or perfect
-  if (!isPassive) {
-    final perAction = _xpPerActionCached(builder, action, modifiers);
-    builder.addActionXp(action, perAction);
+  builder.addActionXp(action, _xpPerActionCached(builder, action, modifiers));
+
+  final perfectCookId = action.perfectCookId;
+  final isPerfect =
+      perfectCookId != null &&
+      random.nextDouble() < builder.state.cookingPerfectChance(action) / 100;
+  final outputItem = registries.items.byId(
+    isPerfect ? perfectCookId : action.productId,
+  );
+
+  // The whole primary product pipeline; a perfect cook may add one more
+  // (Cooking.getRandomFlatAdditionalPrimaryProductQuantity).
+  final primaryQuantity = PrimaryQuantityModifiers(
+    modifiers,
+    action,
+    extraAdditionalChances: [
+      if (isPerfect) (1, modifiers.additionalPerfectItemChance),
+    ],
+  );
+  var quantity = primaryQuantity.beforeDoubling(action.baseQuantity, random);
+  final doublingChance = action.doublingChance(modifiers);
+  if (doublingChance > 0 && random.nextDouble() < doublingChance) {
+    quantity *= 2;
   }
+  quantity = primaryQuantity.afterDoubling(quantity, random);
 
-  // Determine output item (perfect cook or normal)
-  MelvorId outputId;
-  if (!isPassive && action.perfectCookId != null) {
-    // Roll for perfect cook using perfectCookChance modifier
-    final perfectChance =
-        modifiers.perfectCookChance(
-          actionId: action.id.localId,
-          categoryId: action.categoryId,
-        ) /
-        100.0;
-    final isPerfect = random.nextDouble() < perfectChance;
-    outputId = isPerfect ? action.perfectCookId! : action.productId;
-  } else {
-    outputId = action.productId;
-  }
-
-  final outputItem = registries.items.byId(outputId);
-  var quantity = action.baseQuantity;
-
-  // Apply doubling for active cooking only
-  if (!isPassive) {
-    final doublingChance = action.doublingChance(modifiers);
-    if (doublingChance > 0 && random.nextDouble() < doublingChance) {
-      quantity *= 2;
-    }
-  }
-
-  builder
-    ..addInventory(ItemStack(outputItem, count: quantity))
-    ..stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
+  final product = ItemStack(outputItem, count: quantity);
+  // With the unlock, new food goes to the food slots rather than the bank
+  // (Cooking.actionRewards).
+  final autoEquipped =
+      modifiers.autoEquipFoodUnlocked > 0 && builder.autoEquipFood(product);
+  if (!autoEquipped) builder.addInventory(product);
+  builder.stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
+  return true;
 }
 
 /// Rolls for the skill's pets after completing a skill action.
@@ -1268,17 +1256,28 @@ void _rollSkillPets(
 }
 
 /// Everything that happens once a skill action completes whatever its
-/// outcome: item charges are spent and pets are rolled for.
+/// outcome: item and potion charges are spent and, unless the action gave
+/// no rewards (a burnt cook), pets are rolled for.
 void _onActionCompleted(
   StateUpdateBuilder builder,
   SkillAction action,
-  Random random,
-) {
-  builder.consumeItemChargesForAction(
-    action,
-    successful: !builder.state.isStunned,
-  );
-  _rollSkillPets(builder, action, random);
+  Random random, {
+  ModifierProvider? modifiers,
+  bool rewarded = true,
+}) {
+  final successful = !builder.state.isStunned;
+  builder.consumeItemChargesForAction(action, successful: successful);
+  final event = consumesOnTypeForSkill(action.skill);
+  if (event != null) {
+    builder.consumePotionCharge(
+      event,
+      action,
+      random,
+      successful: successful,
+      modifiers: modifiers,
+    );
+  }
+  if (rewarded) _rollSkillPets(builder, action, random);
 }
 
 /// Rolls for summoning mark discovery after completing a skill action.
@@ -1295,37 +1294,44 @@ void _rollMarkDiscovery(
   SkillAction action,
   Random random,
 ) {
-  final state = builder.state;
-  final registries = builder.registries;
-
-  // Get familiars that can be discovered in this skill
-  final familiars = registries.summoning.familiarsForSkill(action.skill);
-  if (familiars.isEmpty) return;
-
-  // Get player's summoning level
-  final summoningLevel = state.skillState(Skill.summoning).skillLevel;
-
   // Melvor rolls marks with the skill's masteryModifiedInterval, the same
   // interval the mastery XP formula charges (skill.js addCommonRewards).
-  final actionTimeSeconds = action.masteryActionTime;
+  _rollMarksForSkill(
+    builder,
+    action.skill,
+    intervalSeconds: action.masteryActionTime,
+    random: random,
+  );
+}
 
+/// Rolls once for each familiar whose mark [skill] can find, over an action
+/// of [intervalSeconds] (Melvor: `Summoning.rollForMark`). A familiar at its
+/// highest mark level rolls no more.
+void _rollMarksForSkill(
+  StateUpdateBuilder builder,
+  Skill skill, {
+  required double intervalSeconds,
+  required Random random,
+}) {
+  final familiars = builder.registries.summoning.familiarsForSkill(skill);
+  if (familiars.isEmpty) return;
+
+  final state = builder.state;
+  final summoningLevel = state.skillState(Skill.summoning).skillLevel;
   for (final familiar in familiars) {
-    // Check if player has required summoning level
     if (summoningLevel < familiar.unlockLevel) continue;
-
-    // Check if mark discovery is blocked for this familiar
-    if (state.summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
+    final summoning = builder.state.summoning;
+    if (summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
+    if (summoning.markLevel(familiar.productId) >= maxMarkLevel) continue;
 
     final chance = markDiscoveryChance(
-      actionTimeSeconds: actionTimeSeconds,
+      actionTimeSeconds: intervalSeconds,
       tier: familiar.tier,
       equipmentModifier: familiarMarkChanceModifier(
         familiarEquipped: state.equipment.hasItemEquipped(familiar.productId),
-        skillHasMastery: action.skill.hasMastery,
+        skillHasMastery: skill.hasMastery,
       ),
     );
-
-    // Roll for discovery
     if (random.nextDouble() < chance) {
       builder.addSummoningMark(familiar.productId);
     }
@@ -1341,6 +1347,8 @@ bool _rollPreservation(
   ModifierAccessors modifiers,
   Random random,
 ) {
+  // Alt. Magic never preserves its items (AltMagic.getPreservationChance).
+  if (action is AltMagicAction) return false;
   final chance = modifiers.skillPreservationChance(
     skillId: action.skill.id,
     actionId: action.id.localId,
@@ -1378,15 +1386,14 @@ bool completeAction(
       builder.stats.addSkill(action.skill, SkillStat.itemsPreserved, count);
     }
   } else {
-    // An Alt. Magic spell's inputs are exactly its rune cost
-    // (effectiveInputs), which rune preservation keeps as a whole.
-    final runePreserved =
-        action is AltMagicAction &&
-        rollRunePreservation(modifierProvider, random, altMagic: true);
-
-    final inputs = runePreserved
-        ? const <MelvorId, int>{}
-        : builder.state.effectiveInputs(action);
+    // Rune preservation keeps an Alt. Magic spell's runes, never the items
+    // it converts (AltMagic.action).
+    final inputs = switch (action) {
+      AltMagicAction()
+          when rollRunePreservation(modifierProvider, random, altMagic: true) =>
+        builder.state.altMagicItemCosts(action),
+      _ => builder.state.effectiveInputs(action),
+    };
     for (final requirement in inputs.entries) {
       final item = registries.items.byId(requirement.key);
       builder
@@ -1401,20 +1408,30 @@ bool completeAction(
   }
 
   // Roll drops with doubling applied (using recipe for output multiplier)
-  final canRepeatAction = rollAndCollectDrops(
+  var canRepeatAction = rollAndCollectDrops(
     builder,
     action,
     modifierProvider,
     random,
     selection,
   );
+  if (action is AltMagicAction &&
+      !addAltMagicProduct(builder, action, modifierProvider, random)) {
+    canRepeatAction = false;
+  }
 
-  final perAction = _xpPerActionCached(builder, action, modifierProvider);
+  final perAction = _xpPerActionCached(
+    builder,
+    action,
+    modifierProvider,
+    baseXp: action is AltMagicAction
+        ? builder.state.altMagicBaseXp(action)
+        : null,
+  );
 
   builder
     ..addActionXp(action, perAction)
-    ..consumeSummonChargesForSkill(action, random)
-    ..consumePotionCharge(action, random);
+    ..consumeSummonChargesForSkill(action, random);
 
   // woodcuttingXPAddedAsFiremakingXP: percentage of WC XP as FM XP.
   if (action.skill == Skill.woodcutting) {
@@ -1441,7 +1458,7 @@ bool completeAction(
 
   // Roll for summoning mark discovery
   _rollMarkDiscovery(builder, action, random);
-  _onActionCompleted(builder, action, random);
+  _onActionCompleted(builder, action, random, modifiers: modifierProvider);
 
   // Mark tablet as crafted when completing a summoning action
   // This unblocks further mark discovery for that familiar.
@@ -1482,6 +1499,11 @@ ForegroundResult _completeSkillAction(
   return switch (action) {
     ThievingAction() => _completeThievingForeground(builder, action, random),
     DigSite() => _completeExcavationForeground(builder, action, random),
+    MapUpgradeAction() => _completeMapUpgradeForeground(
+      builder,
+      action,
+      random,
+    ),
     CookingAction() => _completeCookingForeground(builder, action, random),
     _ => _completeGenericSkillAction(builder, action, random),
   };
@@ -1509,6 +1531,51 @@ ForegroundResult _completeThievingForeground(
     return ForegroundResult.continued;
   }
   return _restartOrStop(builder, action, true, random);
+}
+
+/// Handles a Cartography map upgrade: paid, preserved and rewarded like any
+/// action (its cost is the map's tier's, see `effectiveInputs`), then the
+/// map gains an upgrade action. It stops when no map is left to improve.
+ForegroundResult _completeMapUpgradeForeground(
+  StateUpdateBuilder builder,
+  MapUpgradeAction action,
+  Random random,
+) {
+  final canRepeat = completeAction(builder, action, random: random);
+  completeMapUpgrade(builder, action, random);
+  return _restartOrStop(builder, action, canRepeat, random);
+}
+
+/// Adds one upgrade action to the map [action] upgrades
+/// (`DigSiteMap.addUpgradeAction`). A map reaching its best tier hands the
+/// upgrades to the site's first map that can still improve
+/// (`Cartography.mapUpgradeAction`).
+void completeMapUpgrade(
+  StateUpdateBuilder builder,
+  MapUpgradeAction action,
+  Random random,
+) {
+  final site = action.site;
+  final siteId = site.id.localId;
+  final siteState = builder.state.archaeology.digSite(siteId);
+  final index = siteState.effectiveUpgradeMapIndex!;
+  final modifiers = builder.state.createActionModifierProvider(
+    action,
+    conditionContext: ConditionContext.empty,
+    consumesOnType: null,
+  );
+  final upgraded = siteState.maps[index].upgraded(
+    random,
+    chargeBonusPercent: modifiers.mapUpgradeActions,
+  );
+  var updated = siteState.replacingMap(index, upgraded);
+  if (upgraded.atMaxTier) {
+    final next = updated.maps.indexWhere((map) => !map.atMaxTier);
+    if (next != -1) updated = updated.selectingUpgradeMap(next);
+  }
+  builder.setArchaeology(
+    builder.state.archaeology.withDigSite(siteId, updated),
+  );
 }
 
 /// Handles an Archaeology excavation, which spends a map charge and may
@@ -1627,11 +1694,16 @@ ForegroundResult _completeCookingForeground(
   CookingAction action,
   Random random,
 ) {
-  completeCookingAction(builder, action, random, isPassive: false);
+  final cooked = completeCookingAction(
+    builder,
+    action,
+    random,
+    isPassive: false,
+  );
 
-  // Roll for summoning mark discovery.
-  _rollMarkDiscovery(builder, action, random);
-  _onActionCompleted(builder, action, random);
+  // Melvor's addCommonRewards (marks, pets) runs only for a successful cook.
+  if (cooked) _rollMarkDiscovery(builder, action, random);
+  _onActionCompleted(builder, action, random, rewarded: cooked);
 
   return _restartOrStop(builder, action, true, random);
 }
@@ -1730,6 +1802,7 @@ void _completeSecondaryWoodcutting(
         skillLevel: skillLevel,
         totalMastery: totalMastery,
         hasRequiredItem: hasRequiredItem,
+        useAltItem: modifiers.allowSignetDrops > 0,
       );
     } else {
       itemStack = drop.roll(builder.registries.items, random);
@@ -1941,11 +2014,11 @@ double monsterHitChanceAgainstPlayer(
   return notDodged * evasionHitChance();
 }
 
-/// Rolls the pets of every skill a damaging player attack trains
-/// (Player.rewardXPAndPetsForDamage): the attack style's skills and
-/// Hitpoints, Prayer while a prayer is active, and Slayer on a slayer task,
-/// each with the player's attack interval.
-void _rollCombatPets(
+/// Rolls the summoning marks and pets of every skill a damaging player
+/// attack trains (Player.rewardXPAndPetsForDamage): the attack style's
+/// skills and Hitpoints, Prayer while a prayer is active, and Slayer on a
+/// slayer task, each with the player's attack interval.
+void _rollCombatMarksAndPets(
   StateUpdateBuilder builder,
   int damage, {
   required double intervalSeconds,
@@ -1959,6 +2032,12 @@ void _rollCombatPets(
     if (onSlayerTask) Skill.slayer,
   ];
   for (final skill in skills) {
+    _rollMarksForSkill(
+      builder,
+      skill,
+      intervalSeconds: intervalSeconds,
+      random: random,
+    );
     if (builder.state.lockedSkillPets(skill).isEmpty) continue;
     builder.rollSkillPets(
       skill,
@@ -2145,10 +2224,18 @@ int _adjustedCombatCurrency(
 
     // Consume consumable if equipped with PlayerAttack trigger
     final playerCombatType = builder.state.attackStyle.combatType;
-    builder.consumeConsumable(
-      ConsumesOnType.playerAttack,
-      attackType: playerCombatType,
-    );
+    builder
+      ..consumeConsumable(
+        ConsumesOnType.playerAttack,
+        modifiers: combatModifiers,
+        random: random,
+        attackType: playerCombatType,
+      )
+      ..consumeCombatPotionCharge(
+        ConsumesOnType.playerAttack,
+        random,
+        modifiers: combatModifiers,
+      );
 
     // cantAttack modifier: skip the attack entirely (no hit roll, no damage)
     if (combatModifiers.cantAttack <= 0) {
@@ -2178,14 +2265,17 @@ int _adjustedCombatCurrency(
 
       final hitChance = _playerHitChance(round, pStats, playerCombatType);
 
-      // attackRolls are extra chances for this one attack to hit.
-      final hit = CombatCalculator.rollHit(
-        random,
-        CombatCalculator.withAttackRolls(
-          hitChance,
-          combatModifiers.attackRolls,
-        ),
-      );
+      // attackRolls are extra chances for this one attack to hit. Every
+      // attack misses while the area's requirements are unmet.
+      final hit =
+          builder.state.fightAreaRequirementsMet &&
+          CombatCalculator.rollHit(
+            random,
+            CombatCalculator.withAttackRolls(
+              hitChance,
+              combatModifiers.attackRolls,
+            ),
+          );
       var totalDamage = 0;
       // disableAttackDamage: the attack hits but deals no damage, so no XP.
       if (hit && combatModifiers.disableAttackDamage <= 0) {
@@ -2234,13 +2324,13 @@ int _adjustedCombatCurrency(
           builder.state.attackStyle,
         );
         for (final entry in xpGrant.xpGrants.entries) {
-          builder.addSkillXp(entry.key, entry.value);
+          builder.addModifiedSkillXp(entry.key, entry.value, combatModifiers);
         }
-        final prayerXp = builder.state.prayer.xpForDamage(
-          damage,
-          builder.registries.prayers,
+        builder.addModifiedSkillXp(
+          Skill.prayer,
+          builder.state.prayer.xpForDamage(damage, builder.registries.prayers),
+          combatModifiers,
         );
-        if (prayerXp > 0) builder.addSkillXp(Skill.prayer, prayerXp);
       } else if (!hit) {
         // Miss: no damage dealt, no XP granted
         builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
@@ -2252,7 +2342,7 @@ int _adjustedCombatCurrency(
         damage: totalDamage,
       );
       if (totalDamage > 0) {
-        _rollCombatPets(
+        _rollCombatMarksAndPets(
           builder,
           totalDamage,
           intervalSeconds: pStats.attackSpeed,
@@ -2314,21 +2404,30 @@ int _adjustedCombatCurrency(
     final isOnSlayerTask =
         slayerTask != null && slayerTask.monsterId == action.id.localId;
 
-    // Grant GP drop with combat currency modifiers applied.
-    final baseGpDrop = action.rollGpDrop(random);
-    final adjustedGp = _adjustedCombatCurrency(
-      baseGpDrop,
-      combatModifiers,
-      isOnSlayerTask: isOnSlayerTask,
-    );
-    // Add flat GP bonus per monster kill.
-    final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops;
-    builder.addCurrency(Currency.gp, adjustedGp + flatGp);
+    // Grant GP drop with combat currency modifiers applied. A dungeon pays
+    // only its last monster's drop, on completion (Melvor: a Dungeon's
+    // dropsCurrency is false; increaseDungeonProgress calls
+    // dropEnemyCurrency).
+    if (!isDungeon || seqContext!.isLastMonster) {
+      final baseGpDrop = action.rollGpDrop(random);
+      final adjustedGp = _adjustedCombatCurrency(
+        baseGpDrop,
+        combatModifiers,
+        isOnSlayerTask: isOnSlayerTask,
+      );
+      // Add flat GP bonus per monster kill.
+      final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops;
+      builder.addCurrency(Currency.gp, adjustedGp + flatGp);
+    }
 
     // Check if the player has the Amulet of Looting equipped.
     // When active, drops go directly to inventory instead of loot.
     // If inventory is full, items fall back to the loot container.
     final hasAutoLooting = combatModifiers.autoLooting > 0;
+
+    // Ordinary drops share a loot slot only with this modifier
+    // (CombatManager.dropEnemyLoot).
+    final stackLoot = combatModifiers.allowLootContainerStacking > 0;
 
     final combatDoublingChance =
         combatLootDoublingPercent(combatModifiers) / 100.0;
@@ -2346,7 +2445,13 @@ int _adjustedCombatCurrency(
     // In dungeons, bones only drop when the dungeon's dropBones flag is true.
     final bones = action.bones;
     if (bones != null && (dungeon?.dropBones ?? true)) {
-      final item = builder.registries.items.byId(bones.itemId);
+      // convertBoneDropsIntoCake swaps the bones for cake before they are
+      // buried or looted (CombatManager.dropEnemyBones).
+      final item = builder.registries.items.byId(
+        combatModifiers.convertBoneDropsIntoCake > 0
+            ? _birthdayCakeSliceId
+            : bones.itemId,
+      );
       var stack = ItemStack(item, count: bones.quantity);
       stack = applyLootDoubling(stack);
       final autoBurying = combatModifiers.autoBurying;
@@ -2358,10 +2463,10 @@ int _adjustedCombatCurrency(
         );
       } else if (hasAutoLooting) {
         if (!builder.tryAddToInventory(stack)) {
-          builder.addToLoot(stack, isBones: true);
+          builder.addToLoot(stack, merge: true);
         }
       } else {
-        builder.addToLoot(stack, isBones: true);
+        builder.addToLoot(stack, merge: true);
       }
     }
 
@@ -2372,6 +2477,15 @@ int _adjustedCombatCurrency(
       if (lootTable != null) {
         var loot = lootTable.roll(builder.registries.items, random);
         if (loot != null) {
+          // CombatManager.dropEnemyLoot fires MonsterDrop, noting whether
+          // the drop was a herb seed.
+          builder.consumeCombatPotionCharge(
+            ConsumesOnType.monsterDrop,
+            random,
+            herbSeedDrop:
+                builder.registries.farming.herbForSeed(loot.item.id) != null,
+            modifiers: combatModifiers,
+          );
           loot = applySeedConversion(
             builder.registries,
             loot,
@@ -2381,10 +2495,10 @@ int _adjustedCombatCurrency(
           loot = applyLootDoubling(loot);
           if (hasAutoLooting) {
             if (!builder.tryAddToInventory(loot)) {
-              builder.addToLoot(loot, isBones: false);
+              builder.addToLoot(loot, merge: stackLoot);
             }
           } else {
-            builder.addToLoot(loot, isBones: false);
+            builder.addToLoot(loot, merge: stackLoot);
           }
         }
       }
@@ -2477,8 +2591,11 @@ int _adjustedCombatCurrency(
     //   Off-task, outside area:   0% XP,  0% SC
     if (isOnSlayerTask || isInSlayerArea) {
       final xpPercent = (isOnSlayerTask ? 10 : 0) + (isInSlayerArea ? 5 : 0);
-      final slayerXp = action.maxHp * xpPercent ~/ 100;
-      builder.addSkillXp(Skill.slayer, slayerXp);
+      builder.addModifiedSkillXp(
+        Skill.slayer,
+        action.maxHp * xpPercent / 100,
+        combatModifiers,
+      );
     }
     if (isOnSlayerTask) {
       // SC = 10% of monster max HP per on-task kill, with currency modifiers.
@@ -2568,10 +2685,18 @@ int _adjustedCombatCurrency(
 
     // Consume consumable if equipped with EnemyAttack trigger
     // Monster attack type is the same as its combat type
-    builder.consumeConsumable(
-      ConsumesOnType.enemyAttack,
-      attackType: action.attackType.combatType,
-    );
+    builder
+      ..consumeConsumable(
+        ConsumesOnType.enemyAttack,
+        modifiers: defenceModifiers,
+        random: random,
+        attackType: action.attackType.combatType,
+      )
+      ..consumeCombatPotionCharge(
+        ConsumesOnType.enemyAttack,
+        random,
+        modifiers: defenceModifiers,
+      );
 
     // Get combat triangle modifiers for damage reduction calculation
     final playerCombatType = builder.state.attackStyle.combatType;
@@ -2614,15 +2739,20 @@ int _adjustedCombatCurrency(
         ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage);
 
       // Reflect damage back to the monster when hit.
-      final totalReflect = CombatCalculator.reflectDamage(
+      monsterHp -= CombatCalculator.reflectDamage(
         defenceModifiers,
         damageTaken: reducedDamage,
-        playerMaxHit: pStats.maxHit,
+        triangle: triangleModifiers,
+        damageDealtPercent:
+            defenceModifiers.totalDamageDealtModifier(
+              isBoss: action.isBoss,
+              isFightingSlayerTask: combatCtx.isFightingSlayerTask,
+            ) +
+            round.monster.modifier('damageTaken'),
+        resistance: pStats.damageReductionAgainst(action.attackType),
+        enemyHp: monsterHp,
         random: random,
       );
-      if (totalReflect > 0) {
-        monsterHp -= totalReflect;
-      }
       monsterDamage = reducedDamage;
       monsterHp = round.onHit(
         CombatSide.monster,
@@ -2755,6 +2885,7 @@ Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
 
   var hpLeft = monsterHp;
   if (maxHit > 0 &&
+      state.fightAreaRequirementsMet &&
       CombatCalculator.rollHit(
         random,
         _playerHitChance(round, pStats, combatType),
@@ -3233,3 +3364,32 @@ const _intoTheMist = MelvorId('melvorF:Into_the_Mist');
 /// (CombatManager.onEnemyDeath).
 bool sequenceRestarts(GameplaySettings settings, MelvorId sequenceId) =>
     settings[GameplaySetting.autoRestartDungeon] && sequenceId != _intoTheMist;
+
+/// Swaps [catch_] for the easter egg's reward 0.01% of the time when it is
+/// the egg's fish, its item is equipped, the Fishing mastery pool is full
+/// and the fish is at mastery 99 (Melvor: fishing.js `easterEgg`). Rolls
+/// only when the rest holds, so other rolls keep their sequence.
+ItemStack _rollFishingEasterEgg(
+  StateUpdateBuilder builder,
+  FishingAction action,
+  ItemStack catch_,
+  Random random,
+) {
+  final state = builder.state;
+  final egg = state.registries.fishing.easterEgg;
+  if (egg == null ||
+      catch_.item.id != egg.originalId ||
+      !state.equipment.hasItemEquipped(egg.equippedId) ||
+      state.actionState(action.id).masteryLevel < 99 ||
+      state
+              .skillState(Skill.fishing)
+              .masteryPoolPercent(state.registries, Skill.fishing) <
+          100 ||
+      random.nextDouble() >= FishingEasterEgg.chance) {
+    return catch_;
+  }
+  return ItemStack(
+    state.registries.items.byId(egg.rewardId),
+    count: catch_.count,
+  );
+}

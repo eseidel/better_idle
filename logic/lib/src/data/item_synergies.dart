@@ -1,3 +1,5 @@
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/json.dart';
@@ -78,8 +80,10 @@ class ItemSynergy {
   const ItemSynergy({
     required this.requirements,
     this.modifiers = const ModifierDataSet([]),
+    this.enemyModifiers = const ModifierDataSet([]),
     this.conditionalModifiers = const [],
     this.equipmentStats = EquipmentStats.empty,
+    this.combatEffects = const [],
   });
 
   factory ItemSynergy.fromJson(
@@ -95,6 +99,10 @@ class ItemSynergy {
       modifiers: modifiersJson != null
           ? ModifierDataSet.fromJson(modifiersJson, namespace: namespace)
           : const ModifierDataSet([]),
+      enemyModifiers: ModifierDataSet.fromJson(
+        json['enemyModifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
       conditionalModifiers:
           maybeList<ConditionalModifier>(
             json['conditionalModifiers'],
@@ -104,6 +112,10 @@ class ItemSynergy {
       equipmentStats: EquipmentStats.fromJson(
         json['equipmentStats'] as List<dynamic>?,
       ),
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
+        namespace: namespace,
+      ),
     );
   }
 
@@ -112,11 +124,18 @@ class ItemSynergy {
   /// Modifiers applied while the synergy is active.
   final ModifierDataSet modifiers;
 
+  /// Modifiers this gives the enemy the player fights (Melvor's
+  /// `enemyModifiers`), such as lowering its resistance.
+  final ModifierDataSet enemyModifiers;
+
   /// Modifiers applied while the synergy is active and a condition holds.
   final List<ConditionalModifier> conditionalModifiers;
 
   /// Combat stats added while the synergy is active.
   final EquipmentStats equipmentStats;
+
+  /// Effects the synergy may apply in combat while active.
+  final List<EffectApplicator> combatEffects;
 
   /// Whether the items in [gear] satisfy every requirement.
   bool isMetBy(Iterable<Item> gear) =>

@@ -1,6 +1,10 @@
+import 'dart:math';
+
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/types/modifier.dart';
+import 'package:logic/src/types/modifier_metadata.dart';
 import 'package:meta/meta.dart';
 
 /// How long making one batch of paper takes
@@ -68,14 +72,125 @@ class PaperRecipe extends SkillAction {
   final int baseQuantity;
 }
 
+/// How long one map upgrade action takes
+/// (`Cartography.BASE_MAP_UPGRADE_INTERVAL`).
+const mapUpgradeDuration = Duration(seconds: 5);
+
+/// Upgrading one of [site]'s maps (`Cartography.mapUpgradeAction`): each
+/// action costs the map's current tier's [DigSite.mapUpgradeCosts] and moves
+/// it toward its next tier (see `DigSiteMap.upgraded`).
+///
+/// Its local id is the dig site's, as in Melvor, where the dig site itself is
+/// Cartography's action, so per-site modifiers reach it. Which map is upgraded
+/// is the site's `DigSiteState.upgradeMap`.
+@immutable
+class MapUpgradeAction extends SkillAction {
+  MapUpgradeAction(this.site)
+    : super(
+        id: ActionId(Skill.cartography.id, site.id.localId),
+        name: site.name,
+        skill: Skill.cartography,
+        duration: mapUpgradeDuration,
+        xp: site.unlockLevel * 2, // getMapUpgradeBaseXP
+        unlockLevel: 1,
+      );
+
+  /// The dig site whose maps this upgrades.
+  final DigSite site;
+}
+
+/// Parses one of Melvor's older `{key, value, skillID}` modifier entries,
+/// as refinement choices still use, into a [ModifierData]: an alias such as
+/// `decreasedTinyArtefactValue` becomes its modifier with the value negated.
+ModifierData parseLegacyModifier(
+  Map<String, dynamic> json, {
+  required String namespace,
+  required ModifierMetadataRegistry metadata,
+}) {
+  final key = json['key'] as String;
+  final alias = metadata.resolveAlias(key);
+  final value = json['value'] as num;
+  return ModifierData.fromJson(alias?.modifierId ?? key, [
+    {...json, 'value': (alias?.isNegative ?? false) ? -value : value},
+  ], namespace: namespace);
+}
+
 /// Cartography's data.
-// TODO(eseidel): Add world maps, points of interest and travel (#295).
 @immutable
 class CartographyRegistry {
-  const CartographyRegistry({required this.paperRecipes});
+  CartographyRegistry({
+    required this.paperRecipes,
+    Iterable<DigSite> digSites = const [],
+    this.refinementSlotCosts = const [],
+    this.refinementChoices = const [],
+    this.worldMaps = const [],
+    this.travelEvents = const [],
+  }) : mapUpgrades = [for (final site in digSites) MapUpgradeAction(site)];
 
-  const CartographyRegistry.empty() : paperRecipes = const [];
+  const CartographyRegistry.empty()
+    : paperRecipes = const [],
+      mapUpgrades = const [],
+      refinementSlotCosts = const [],
+      refinementChoices = const [],
+      worldMaps = const [],
+      travelEvents = const [];
 
   /// Paper recipes in data order.
   final List<PaperRecipe> paperRecipes;
+
+  /// The world maps, the first being where a new player starts.
+  final List<WorldMap> worldMaps;
+
+  /// What may happen on a journey, weighted.
+  final List<TravelEvent> travelEvents;
+
+  /// The world map with [id], or null.
+  WorldMap? worldMapById(MelvorId id) {
+    for (final map in worldMaps) {
+      if (map.id == id) return map;
+    }
+    return null;
+  }
+
+  /// The point of interest that reveals the dig site [digSiteId], if any.
+  PointOfInterest? poiForDigSite(MelvorId digSiteId) {
+    for (final map in worldMaps) {
+      if (map.poiForDigSite(digSiteId) case final poi?) return poi;
+    }
+    return null;
+  }
+
+  /// What a map's refinement in each slot costs, the last one repeating
+  /// for any slot past it (`refinementSlotCosts`).
+  final List<ItemCurrencyCosts> refinementSlotCosts;
+
+  /// The modifiers a map can take in each refinement slot, one chosen per
+  /// slot (`refinementModifiers`). Each choice is a single modifier.
+  final List<List<ModifierData>> refinementChoices;
+
+  /// The cost of refinement slot [slot] before the mapRefinementCost
+  /// modifier (`getNextRefinementSlotCost`).
+  ItemCurrencyCosts refinementSlotCost(int slot) =>
+      refinementSlotCosts[min(slot, refinementSlotCosts.length - 1)];
+
+  /// The modifiers of [refinements], a map's choice per slot.
+  ModifierDataSet refinementModifiers(List<int> refinements) =>
+      ModifierDataSet([
+        for (final (slot, choice) in refinements.indexed)
+          refinementChoices[slot][choice],
+      ]);
+
+  /// One map upgrade action per dig site, in dig site order.
+  final List<MapUpgradeAction> mapUpgrades;
+
+  /// The action upgrading maps of the dig site with local id [siteId].
+  MapUpgradeAction? mapUpgradeFor(MelvorId siteId) {
+    for (final action in mapUpgrades) {
+      if (action.site.id.localId == siteId) return action;
+    }
+    return null;
+  }
+
+  /// Every Cartography action.
+  List<SkillAction> get actions => [...paperRecipes, ...mapUpgrades];
 }

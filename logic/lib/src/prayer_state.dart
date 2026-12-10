@@ -215,13 +215,13 @@ class PrayerState {
   /// per-attack cost per point of damage. Damage here is in Melvor's
   /// internal units, so this divides by its numberMultiplier (10), as
   /// `CombatXpGrant` does. At least 1 XP when any is due.
-  int xpForDamage(int damage, PrayerRegistry prayers) {
+  double xpForDamage(int damage, PrayerRegistry prayers) {
     if (damage <= 0) return 0;
     final perAttack = _resolve(
       prayers,
     ).fold(0, (sum, prayer) => sum + prayer.pointsPerPlayer);
     if (perAttack <= 0) return 0;
-    return max(1, (damage * perAttack / 3 / 10).floor());
+    return damage * perAttack / 3 / 10;
   }
 
   /// The active prayers that exist in [prayers]. A save can name a prayer

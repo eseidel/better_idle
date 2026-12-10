@@ -2,13 +2,22 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
-import 'package:logic/src/passive_cooking.dart';
 
 /// Percent chance that a stack of combat loot doubles: the
 /// `globalItemDoublingChance` that skills also get plus
 /// `combatLootDoublingChance` (Melvor: `CombatManager.getLootDoublingChance`).
 int combatLootDoublingPercent(ModifierAccessors modifiers) =>
     modifiers.globalItemDoublingChance + modifiers.combatLootDoublingChance;
+
+/// The percentage XP modifier for [skill]: `skillXP` scoped to it, plus
+/// `nonCombatSkillXP` outside combat skills and `altMagicSkillXP` for Alt.
+/// Magic (Melvor: `Skill.getXPModifier`).
+num skillXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
+  var percent = modifiers.skillXP(skillId: skill.id);
+  if (!skill.isCombatSkill) percent += modifiers.nonCombatSkillXP;
+  if (skill == Skill.altMagic) percent += modifiers.altMagicSkillXP;
+  return percent;
+}
 
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
@@ -270,6 +279,22 @@ class StateUpdateBuilder {
     return true;
   }
 
+  /// Equips freshly made food straight into a food slot, so it never takes a
+  /// bank slot (`Player.autoEquipFood`). The slot is the one already holding
+  /// that food, else the first empty one. Returns false, changing nothing,
+  /// when there is none.
+  bool autoEquipFood(ItemStack stack) {
+    final equipment = _state.equipment;
+    if (!equipment.canEquipFood(stack.item)) return false;
+    // Passing through the inventory counts the food as found.
+    _inventory
+      ..add(stack)
+      ..remove(stack);
+    _state = _state.copyWith(equipment: equipment.equipFood(stack));
+    _changes = _changes.adding(stack);
+    return true;
+  }
+
   void removeInventory(ItemStack stack) {
     _inventory.remove(stack);
     _changes = _changes.removing(stack);
@@ -291,8 +316,8 @@ class StateUpdateBuilder {
 
   /// Adds an item to the loot container.
   /// Items lost due to overflow are tracked in Changes.
-  void addToLoot(ItemStack stack, {required bool isBones}) {
-    final (newLoot, lostItems) = _state.loot.addItem(stack, isBones: isBones);
+  void addToLoot(ItemStack stack, {required bool merge}) {
+    final (newLoot, lostItems) = _state.loot.addItem(stack, merge: merge);
     _state = _state.copyWith(loot: newLoot);
 
     // Track any lost items due to overflow
@@ -348,6 +373,21 @@ class StateUpdateBuilder {
 
     // Track task progress for skillXP goals
     _updateTaskProgressForSkillXP(skill, earned);
+  }
+
+  /// Adds [baseXp] to [skill] after its XP modifiers
+  /// ([skillXpModifierPercent]), rounded to whole XP (Melvor: `Skill.addXP`,
+  /// `Skill.modifyXP`). For XP that comes as a fractional amount, like
+  /// combat XP per damage.
+  void addModifiedSkillXp(
+    Skill skill,
+    double baseXp,
+    ModifierAccessors modifiers,
+  ) {
+    if (baseXp <= 0) return;
+    final percent = skillXpModifierPercent(modifiers, skill);
+    final xp = (baseXp * (1 + percent / 100)).round();
+    if (xp > 0) addSkillXp(skill, xp);
   }
 
   /// Updates task progress for all uncompleted tasks with skillXP goals.
@@ -558,47 +598,13 @@ class StateUpdateBuilder {
     _state = _state.copyWith(archaeology: archaeology);
   }
 
-  /// Restarts the current bonfire by consuming logs and resetting the timer.
-  /// Returns true if restart was successful, false if not enough logs.
-  bool restartBonfire(FiremakingAction bonfireAction) {
-    final modifiers = _state.createActionModifierProvider(
-      bonfireAction,
-      conditionContext: ConditionContext.empty,
-      consumesOnType: null,
-    );
-    // freeBonfires comes from potions, so pass skillId explicitly.
-    final isFree =
-        modifiers.getModifier('freeBonfires', skillId: Skill.firemaking.id) > 0;
-    final logItem = registries.items.byId(bonfireAction.logId);
-
-    if (!isFree) {
-      final logCount = _state.inventory.countOfItem(logItem);
-      if (logCount < GlobalState.bonfireLogCost) return false;
-    }
-
-    // firemakingBonfireInterval: percentage modifier on bonfire duration.
-    final intervalMod = modifiers
-        .getModifier('firemakingBonfireInterval', skillId: Skill.firemaking.id)
-        .toInt();
-    final baseTicks = ticksFromDuration(bonfireAction.bonfireInterval);
-    final bonfireTicks = (baseTicks * (1.0 + intervalMod / 100.0))
-        .round()
-        .clamp(1, baseTicks * 10);
-
-    final newInventory = isFree
-        ? _state.inventory
-        : _state.inventory.removing(
-            ItemStack(logItem, count: GlobalState.bonfireLogCost),
-          );
-    _state = _state.copyWith(
-      inventory: newInventory,
-      bonfire: BonfireState(
-        actionId: bonfireAction.id,
-        ticksRemaining: bonfireTicks,
-        totalTicks: bonfireTicks,
-        xpBonus: bonfireAction.bonfireXPBonus,
-      ),
-    );
+  /// Relights the bonfire of [bonfireAction]'s logs once it burns out.
+  /// Returns false, changing nothing, when it can't be lit.
+  bool restartBonfire(FiremakingAction bonfireAction, Random random) {
+    if (!_state.canLightBonfire(bonfireAction)) return false;
+    final (state, usedUp) = _state.lightBonfire(bonfireAction, random);
+    _state = state;
+    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
     return true;
   }
 
@@ -625,6 +631,10 @@ class StateUpdateBuilder {
     );
     if (!identical(drained, prayer)) {
       _state = _state.copyWith(prayer: drained);
+    }
+    // Player.consumePrayerPoints fires PrayerPointConsumption when it pays.
+    if (drained.points < prayer.points) {
+      consumeCombatPotionCharge(ConsumesOnType.prayerPointConsumption, random);
     }
   }
 
@@ -868,6 +878,10 @@ class StateUpdateBuilder {
       _stats
         ..addGeneral(GeneralStat.foodEaten, 1)
         ..addGeneral(GeneralStat.hpFromFood, effectiveHeal);
+      // Player.eatFood fires FoodEaten, preserved or not.
+      if (random != null) {
+        consumeCombatPotionCharge(ConsumesOnType.foodEaten, random);
+      }
 
       // Apply the heal (whether food was consumed or preserved)
       _state = _state.copyWith(health: _state.health.heal(effectiveHeal));
@@ -890,11 +904,17 @@ class StateUpdateBuilder {
 
   /// Adds a summoning mark for a familiar.
   void addSummoningMark(MelvorId familiarId) {
+    final levelBefore = _state.summoning.markLevel(familiarId);
     _state = _state.copyWith(
       summoning: _state.summoning.withMarks(familiarId, 1),
     );
     // Track for welcome back dialog
     _changes = _changes.recordingMarkFound(familiarId);
+    if (_state.summoning.markLevel(familiarId) > levelBefore &&
+        !_state.unlockedPets.contains(markPetId) &&
+        _state.qualifiesForMarkPet) {
+      _unlockPet(markPetId);
+    }
   }
 
   /// Increments the completion count for a dungeon or stronghold.
@@ -921,21 +941,44 @@ class StateUpdateBuilder {
     incrementSequenceCompletion(run.sequenceType, run.sequenceId);
     switch (run.sequenceType) {
       case SequenceType.dungeon:
-        final dungeon = registries.combat.dungeons.byId(run.sequenceId);
-        for (final rewardId in dungeon.rewardItemIds) {
-          addInventory(ItemStack(registries.items.byId(rewardId), count: 1));
-        }
-        _rollAreaPet(dungeon.pet, random);
-        rollDungeonCoal(
-          this,
-          _state.createCombatModifierProvider(
-            conditionContext: ConditionContext.empty,
-          ),
-          random,
-        );
+        _grantDungeonRewards(run, random);
       case SequenceType.stronghold:
         _grantStrongholdRewards(run, random);
     }
+  }
+
+  /// A dungeon completion: the reward items (doubled by combat loot
+  /// doubling), the one-time reward if never found, the pet, and the
+  /// coal bonus. The last monster's currency drop is paid by the kill.
+  ///
+  /// Melvor: `CombatManager.increaseDungeonProgress`.
+  void _grantDungeonRewards(SequenceCombatContext run, Random random) {
+    final dungeon = registries.combat.dungeons.byId(run.sequenceId);
+    final modifiers = _state.createCombatModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    final lootMultiplier =
+        _rollPercent(combatLootDoublingPercent(modifiers), random) ? 2 : 1;
+    for (final rewardId in dungeon.rewardItemIds) {
+      addInventory(
+        ItemStack(registries.items.byId(rewardId), count: lootMultiplier),
+      );
+    }
+    final oneTimeRewardId = dungeon.oneTimeRewardId;
+    if (oneTimeRewardId != null && !_state.hasFoundItem(oneTimeRewardId)) {
+      addInventory(ItemStack(registries.items.byId(oneTimeRewardId), count: 1));
+    }
+    final pet = dungeon.pet;
+    if (dungeon.fixedPetClears && pet != null) {
+      final completions = _state.dungeonCompletions[dungeon.id] ?? 0;
+      if (completions >= pet.weight &&
+          !_state.unlockedPets.contains(pet.petId)) {
+        _unlockPet(pet.petId);
+      }
+    } else {
+      _rollAreaPet(pet, random);
+    }
+    rollDungeonCoal(this, modifiers, random);
   }
 
   /// A stronghold completion: the tier's reward items (doubled by combat
@@ -1131,7 +1174,7 @@ class StateUpdateBuilder {
         consumesOnType != null &&
         synergy.appliesTo(consumesOnType);
 
-    for (final slot in [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
+    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
       final tablet = equipment.gearInSlot(slot);
       if (tablet == null) continue;
 
@@ -1200,7 +1243,15 @@ class StateUpdateBuilder {
   ///
   /// [attackType] is only used for PlayerAttack/EnemyAttack to filter by
   /// melee/ranged/magic.
-  void consumeConsumable(ConsumesOnType triggerType, {CombatType? attackType}) {
+  ///
+  /// `consumablePreservationChance` (capped at 80%) may save the use
+  /// (`Player.consumeItemQuantities`).
+  void consumeConsumable(
+    ConsumesOnType triggerType, {
+    required ModifierAccessors modifiers,
+    required Random random,
+    CombatType? attackType,
+  }) {
     final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
     if (consumable == null) return;
 
@@ -1209,6 +1260,9 @@ class StateUpdateBuilder {
     );
 
     if (!shouldConsume) return;
+
+    final preserved = modifiers.consumablePreservationChance.clamp(0, 80);
+    if (preserved > 0 && random.nextDouble() * 100 < preserved) return;
 
     // Consume one from the stack
     final equipment = _state.equipment.consumeStackSlotCharges(
@@ -1332,67 +1386,45 @@ class StateUpdateBuilder {
     _state = _state.copyWith(equipment: equipment);
   }
 
-  /// Consumes one charge from the selected potion for the skill.
-  ///
-  /// When charges reach the potion's max charges, consumes one potion from
-  /// inventory and resets charges. Clears selection when inventory is depleted.
-  void consumePotionCharge(SkillAction action, Random random) {
-    final skill = action.skill;
-    final skillId = skill.id;
-    final potionId = _state.selectedPotions[skillId];
-    if (potionId == null) return;
-
-    final potion = registries.items.byId(potionId);
-
-    // Check charge preservation chance
-    final modifiers = _state.createActionModifierProvider(
+  /// Spends a charge of the potion selected for [action]'s skill if its
+  /// `consumesOn` matches [event] (see [GlobalState.spendPotionCharge]).
+  /// [modifiers], a provider the caller already has, saves building one.
+  void consumePotionCharge(
+    ConsumesOnType event,
+    Masterable action,
+    Random random, {
+    bool successful = true,
+    ModifierProvider? modifiers,
+  }) {
+    final (state, usedUp) = _state.spendPotionCharge(
+      event,
       action,
-      conditionContext: ConditionContext.empty, // Skill action, no combat.
-      consumesOnType: null,
+      random,
+      successful: successful,
+      modifiers: modifiers,
     );
-    final maxCharges = _state.potionMaxCharges(potion, modifiers);
-    final preserveChance = modifiers.potionChargePreservationChance;
-    if (preserveChance > 0 && random.nextDouble() * 100 < preserveChance) {
-      return; // Charge preserved, don't consume
-    }
+    _state = state;
+    // Track potion usage for the welcome back dialog.
+    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
+  }
 
-    // Increment charges used for this skill
-    final usedCharges = _state.potionChargesUsedForSkill(skillId) + 1;
-
-    if (usedCharges >= maxCharges) {
-      // This potion is fully used - consume one from inventory
-      final potionStack = ItemStack(potion, count: 1);
-      final newInventory = _state.inventory.removing(potionStack);
-      final newChargesUsed = Map<MelvorId, int>.from(_state.potionChargesUsed)
-        ..remove(skillId);
-
-      // Track potion usage for welcome back dialog
-      _changes = _changes.recordingPotionUsed(potionId);
-
-      // Check if we still have potions in inventory
-      final remainingCount = newInventory.countOfItem(potion);
-      if (remainingCount <= 0) {
-        // No more potions - clear selection
-        final newSelectedPotions = Map<MelvorId, MelvorId>.from(
-          _state.selectedPotions,
-        )..remove(skillId);
-        _state = _state.copyWith(
-          inventory: newInventory,
-          selectedPotions: newSelectedPotions,
-          potionChargesUsed: newChargesUsed,
-        );
-      } else {
-        _state = _state.copyWith(
-          inventory: newInventory,
-          potionChargesUsed: newChargesUsed,
-        );
-      }
-    } else {
-      // Just update charges used
-      final newChargesUsed = Map<MelvorId, int>.from(_state.potionChargesUsed)
-        ..[skillId] = usedCharges;
-      _state = _state.copyWith(potionChargesUsed: newChargesUsed);
-    }
+  /// Spends a charge of the Combat potion if its `consumesOn` matches
+  /// [event] (see [GlobalState.spendCombatPotionCharge]).
+  void consumeCombatPotionCharge(
+    ConsumesOnType event,
+    Random random, {
+    bool herbSeedDrop = false,
+    ModifierProvider? modifiers,
+  }) {
+    if (!_state.selectedPotions.containsKey(Skill.combat.id)) return;
+    final (state, usedUp) = _state.spendCombatPotionCharge(
+      event,
+      random,
+      herbSeedDrop: herbSeedDrop,
+      modifiers: modifiers,
+    );
+    _state = state;
+    if (usedUp != null) _changes = _changes.recordingPotionUsed(usedUp);
   }
 
   /// Returns the updated state, with this batch's statistics folded in.
@@ -1473,7 +1505,6 @@ class StateUpdateBuilder {
 
     // 6. Township timers (active once a deity is chosen)
     if (_state.township.worshipId != null) {
-      updateMin(_state.township.seasonTicksRemaining);
       updateMin(_state.township.ticksUntilUpdate);
       updateMin(_state.township.casualTaskTicksRemaining);
     }
@@ -1489,10 +1520,7 @@ class StateUpdateBuilder {
         if (area == activity.activeArea) continue;
 
         // Check for passive cooking progress
-        if (progress.ticksRemaining > 0) {
-          // Passive cooking runs at 5x slower rate
-          updateMin(progress.ticksRemaining * passiveCookingMultiplier);
-        }
+        if (progress.ticksRemaining > 0) updateMin(progress.ticksRemaining);
       }
     }
 

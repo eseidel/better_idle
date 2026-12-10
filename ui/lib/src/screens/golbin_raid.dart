@@ -90,6 +90,7 @@ class _RaidLobby extends StatelessWidget {
     final state = context.state;
     final raid = state.golbinRaid;
     final difficulty = raid.selectedDifficulty;
+    final mostWaves = state.statistics.raidStat(RaidStat.mostWavesCompleted);
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -106,7 +107,7 @@ class _RaidLobby extends StatelessWidget {
                       amount: state.currency(Currency.raidCoins),
                     ),
                     const Spacer(),
-                    Text('Most waves: ${raid.mostWavesCompleted}'),
+                    Text('Most waves: $mostWaves'),
                   ],
                 ),
                 const SizedBox(height: 12),

@@ -109,8 +109,8 @@ void main() {
       expect(state.resources, isEmpty);
       expect(state.worshipId, isNull);
       expect(state.worship, 0);
-      expect(state.season, Season.spring);
-      expect(state.seasonTicksRemaining, ticksPerSeasonCycle);
+      expect(state.seasonId, isNull);
+      expect(state.seasonUpdatesRemaining, TownshipState.defaultSeasonLength);
       expect(state.ticksUntilUpdate, ticksPerHour);
       expect(state.tasks, isEmpty);
       expect(state.completedMainTasks, isEmpty);
@@ -438,9 +438,9 @@ void main() {
         );
 
         final rates = state.productionRatesPerHour();
-        // 100 base × 2 buildings × 1.0 efficiency × 1.5 education multiplier
-        // (50% from spring)
-        expect(rates[woodId], 300);
+        // 100 base × 2 buildings × 1.0 efficiency, with no education or
+        // season.
+        expect(rates[woodId], 200);
       });
 
       test('applies efficiency modifier', () {
@@ -477,8 +477,8 @@ void main() {
         );
 
         final rates = state.productionRatesPerHour();
-        // 100 base × 1 building × 0.5 efficiency × 1.5 education
-        expect(rates[woodId], 75);
+        // 100 base × 1 building × 0.5 efficiency
+        expect(rates[woodId], 50);
       });
 
       test('applies deity production modifier', () {
@@ -526,8 +526,8 @@ void main() {
         );
 
         final rates = state.productionRatesPerHour();
-        // 100 base × 1 building × 1.0 efficiency × 1.5 education × 1.5 deity
-        expect(rates[woodId], 225);
+        // 100 base × 1 building × 1.0 efficiency × 1.5 deity
+        expect(rates[woodId], 150);
       });
 
       test('sums production across multiple buildings and biomes', () {
@@ -574,10 +574,10 @@ void main() {
         );
 
         final rates = state.productionRatesPerHour();
-        // Biome 1: 100 × 2 × 1.0 × 1.5 = 300
-        // Biome 2: 50 × 3 × 1.0 × 1.5 = 225
-        // Total: 525
-        expect(rates[woodId], 525);
+        // Biome 1: 100 × 2 × 1.0 = 200
+        // Biome 2: 50 × 3 × 1.0 = 150
+        // Total: 350
+        expect(rates[woodId], 350);
       });
     });
 
@@ -586,14 +586,14 @@ void main() {
       const biomeId = MelvorId('melvorD:Grasslands');
       const buildingId = MelvorId('melvorD:Test_Building');
 
-      // One building makes 100 herbs/hr at the base education of 50%
-      // (x1.5), so 150/hr unmodified.
+      // One building makes 100 herbs/hr with no education.
       TownshipState herbTown() {
         final building = testBuilding(
           id: buildingId,
           name: 'Test Building',
           validBiomes: {biomeId},
           production: {herbsId: 100},
+          population: 10,
         );
         final registry = TownshipRegistry(
           buildings: [building],
@@ -616,28 +616,28 @@ void main() {
         );
       }
 
-      const education = TownshipModifiers(flatEducation: 10);
+      const education = TownshipModifiers(flatEducation: 15);
 
       test('flat education raises production rates', () {
         final state = herbTown();
-        expect(state.productionRatesPerHour()[herbsId], 150);
-        // Education 60% -> x1.6, the multiplier processTownUpdate applies.
+        expect(state.productionRatesPerHour()[herbsId], 100);
+        // Education 15% -> x1.15, the multiplier processTownUpdate applies.
         expect(
           state.productionRatesPerHour(modifiers: education)[herbsId],
-          closeTo(160, 1e-9),
+          closeTo(115, 1e-9),
         );
       });
 
       test('healing cost follows the modified production rate', () {
         final state = herbTown();
-        expect(state.costPerHealthPercent(HealingResource.herbs), 15);
-        // ceil(160 * 0.1) = 16
+        expect(state.costPerHealthPercent(HealingResource.herbs), 10);
+        // ceil(115 * 0.1) = 12
         expect(
           state.costPerHealthPercent(
             HealingResource.herbs,
             modifiers: education,
           ),
-          16,
+          12,
         );
         expect(
           state.maxHealableWith(HealingResource.herbs, modifiers: education),
@@ -651,7 +651,7 @@ void main() {
           10,
           modifiers: education,
         );
-        expect(healed.resourceAmount(herbsId), 1000 - 16 * 10);
+        expect(healed.resourceAmount(herbsId), 1000 - 12 * 10);
         expect(healed.health, 60);
       });
 
@@ -662,17 +662,17 @@ void main() {
         final herbs = TownshipModifiers(
           resourceProductionPercent: {herbsId: 25},
         );
-        // Education 50% + 25% -> x1.75.
+        // Education 0% + 25% -> x1.25.
         expect(
           state.productionRatesPerHour(modifiers: herbs)[herbsId],
-          closeTo(175, 1e-9),
+          closeTo(125, 1e-9),
         );
         final other = TownshipModifiers(
           resourceProductionPercent: {const MelvorId('melvorF:Wood'): 25},
         );
         expect(
           state.productionRatesPerHour(modifiers: other)[herbsId],
-          closeTo(150, 1e-9),
+          closeTo(100, 1e-9),
         );
       });
 
@@ -680,7 +680,7 @@ void main() {
         final state = herbTown();
         final registry = state.registry;
         const tax = TownshipModifiers(taxPerCitizen: 10);
-        final stats = TownshipStats.calculate(state, registry, modifiers: tax);
+        final stats = TownshipStats.calculate(state, modifiers: tax);
         final result = processTownUpdate(
           state,
           registry,
@@ -809,9 +809,8 @@ void main() {
           },
         );
 
-        // costPerHealthPercent = ceil(150 * 0.1) = 15 (100 base * 1.5 edu)
-        // 100 herbs / 15 cost = 6 max from resources, need 20% to max
-        expect(state.maxHealableWith(HealingResource.herbs), 6);
+        // 100 herbs / 10 cost = 10 max from resources, need 20% to max
+        expect(state.maxHealableWith(HealingResource.herbs), 10);
       });
 
       test('limits healable amount by health needed', () {
@@ -897,8 +896,7 @@ void main() {
         const biomeId = MelvorId('melvorD:Grasslands');
         const buildingId = MelvorId('melvorD:Test_Building');
 
-        // Production of 100/hr with 1.5 education = 150/hr
-        // costPerHealthPercent = ceil(150 * 0.1) = 15
+        // Production of 100/hr, so costPerHealthPercent = ceil(100 * 0.1) = 10
         final building = testBuilding(
           id: buildingId,
           name: 'Test Building',
@@ -930,8 +928,8 @@ void main() {
         final newState = state.healWith(HealingResource.herbs, 5);
 
         expect(newState.health, 85);
-        // Cost = 5% × 15 per percent = 75 herbs
-        expect(newState.resourceAmount(herbsId), 25);
+        // Cost = 5% × 10 per percent = 50 herbs
+        expect(newState.resourceAmount(herbsId), 50);
       });
 
       test('clamps health at max', () {
@@ -1008,8 +1006,9 @@ void main() {
           const MelvorId('melvorD:Wood'): 500,
         },
         worshipId: const MelvorId('melvorD:Bane'),
-        season: Season.summer,
-        seasonTicksRemaining: 100000,
+        seasonId: const MelvorId('melvorF:Nightfall'),
+        previousSeasonId: const MelvorId('melvorF:Summer'),
+        seasonUpdatesRemaining: 30,
         ticksUntilUpdate: 5000,
       );
 
@@ -1021,8 +1020,9 @@ void main() {
       expect(restored.biomes[biomeId]!.buildings[buildingId]!.efficiency, 85);
       expect(restored.resources[const MelvorId('melvorD:Food')], 1000);
       expect(restored.worshipId, const MelvorId('melvorD:Bane'));
-      expect(restored.season, Season.summer);
-      expect(restored.seasonTicksRemaining, 100000);
+      expect(restored.seasonId, const MelvorId('melvorF:Nightfall'));
+      expect(restored.previousSeasonId, const MelvorId('melvorF:Summer'));
+      expect(restored.seasonUpdatesRemaining, 30);
       expect(restored.ticksUntilUpdate, 5000);
     });
 
@@ -1079,15 +1079,16 @@ void main() {
 
   group('TownshipStats', () {
     test('empty state has zero stats', () {
-      const registry = TownshipRegistry.empty();
       const state = TownshipState.empty();
 
-      final stats = TownshipStats.calculate(state, registry);
+      final stats = TownshipStats.calculate(state);
 
-      expect(stats.population, TownshipStats.basePopulation);
-      // Spring provides +50 happiness and +50 education by default
-      expect(stats.happiness, 50);
-      expect(stats.education, 50);
+      // computeTownPopulation starts from 0: a town houses no one until
+      // it builds.
+      expect(stats.population, 0);
+      // The season's happiness and education come with the modifiers.
+      expect(stats.happiness, 0);
+      expect(stats.education, 0);
       expect(stats.health, TownshipStats.maxHealth);
       expect(stats.storage, TownshipState.baseStorage);
       expect(stats.worship, 0);
@@ -1121,25 +1122,24 @@ void main() {
         },
       );
 
-      final stats = TownshipStats.calculate(state, registry);
+      final stats = TownshipStats.calculate(state);
 
-      // base 7 + 2 buildings * 10 population each
-      expect(stats.population, TownshipStats.basePopulation + 20);
-      // 2 buildings * 5 happiness + 50 from spring
-      expect(stats.happiness, 60);
-      // 2 buildings * 3 education + 50 from spring
-      expect(stats.education, 56);
+      // 2 buildings * 5 happiness
+      expect(stats.happiness, 10);
+      // 2 buildings * 10 population, then +10% happiness
+      // (computeTownPopulation: applyModifier(population, happiness)).
+      expect(stats.population, 22);
+      // 2 buildings * 3 education
+      expect(stats.education, 6);
       // base 50000 + 2 buildings * 100
       expect(stats.storage, 50200);
     });
 
     test('modifiers adjust happiness, education and storage', () {
-      const registry = TownshipRegistry.empty();
       const state = TownshipState.empty();
-      final base = TownshipStats.calculate(state, registry);
+      final base = TownshipStats.calculate(state);
       final modified = TownshipStats.calculate(
         state,
-        registry,
         modifiers: const TownshipModifiers(
           flatHappiness: 10,
           flatEducation: 5,
@@ -1179,6 +1179,8 @@ void main() {
             id: hallId,
             name: 'Town Hall',
             validBiomes: {biomeId, otherBiomeId},
+            // Housing too, so the town has citizens to tax.
+            population: 10,
             modifiers: _townHallTax,
           ),
         ],
@@ -1201,7 +1203,7 @@ void main() {
               key: BiomeState(buildings: {hallId: value}),
           },
         );
-        return TownshipStats.calculate(state, registry, modifiers: modifiers);
+        return TownshipStats.calculate(state, modifiers: modifiers);
       }
 
       test('no Town Hall means no tax and no GP', () {
@@ -1213,8 +1215,8 @@ void main() {
       test('each Town Hall adds 10% tax', () {
         final stats = statsWith({biomeId: const BuildingState(count: 3)});
         expect(stats.taxRate, 30);
-        // 7 citizens * 15 GP * 30% = 31.5, floored.
-        expect(stats.gpPerUpdate, 31);
+        // 30 citizens; 30 * 15 * 30%.
+        expect(stats.gpPerUpdate, 135);
       });
 
       test('efficiency scales tax, but a biome counts at least once', () {
@@ -1255,14 +1257,14 @@ void main() {
       });
 
       test('GP follows health and the GP production modifier', () {
-        // 7 citizens at 50% health is 3 (applyModifier type 3 floors).
+        // 80 housed, 40 at 50% health.
         final stats = statsWith(
           {biomeId: const BuildingState(count: 8)},
           health: 50,
           modifiers: const TownshipModifiers(gpProductionPercent: 25),
         );
-        // 3 * 15 * 80% = 36, then +25% = 45.
-        expect(stats.gpPerUpdate, 45);
+        // 40 * 15 * 80% = 480, then +25% = 600.
+        expect(stats.gpPerUpdate, 600);
       });
     });
 
@@ -1317,7 +1319,7 @@ void main() {
       test('comes from buildings, scaled by efficiency', () {
         // computeWorship: count * getWorshipProvidesForBiome (efficiency).
         expect(town.worship, 150);
-        expect(TownshipStats.calculate(town, registry).worship, 150);
+        expect(TownshipStats.calculate(town).worship, 150);
         expect(town.worshipPercent, 7.5);
       });
 
@@ -1376,10 +1378,9 @@ void main() {
     test('health cannot fall below 20%', () {
       // Currently health starts at 100% and nothing decreases it,
       // but the constraint ensures it can never go below 20%.
-      const registry = TownshipRegistry.empty();
       const state = TownshipState.empty();
 
-      final stats = TownshipStats.calculate(state, registry);
+      final stats = TownshipStats.calculate(state);
 
       // Verify the minimum health constant exists and is 20
       expect(TownshipStats.minHealth, 20);
@@ -1389,43 +1390,86 @@ void main() {
       expect(stats.health, lessThanOrEqualTo(TownshipStats.maxHealth));
     });
 
-    test('efficiency affects bonuses but not population or storage', () {
+    group('efficiency and happiness', () {
       const biomeId = MelvorId('melvorD:Grasslands');
-      const buildingId = MelvorId('melvorD:Test_Building');
+      const hutId = MelvorId('melvorD:Hut');
+      const houseId = MelvorId('melvorD:House');
 
-      final building = testBuilding(
-        id: buildingId,
-        name: 'Test Building',
+      final hut = testBuilding(
+        id: hutId,
+        name: 'Hut',
         validBiomes: {biomeId},
         population: 10,
         happiness: 10,
         storage: 100,
+        maxUpgrades: 2,
       );
-
+      final house = testBuilding(
+        id: houseId,
+        name: 'House',
+        validBiomes: {biomeId},
+        population: 20,
+        upgradesFrom: hutId,
+      );
       final registry = TownshipRegistry(
-        buildings: [building],
+        buildings: [hut, house],
         biomes: const [TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1)],
+        upgradesTo: {hutId: houseId},
       );
 
-      final state = TownshipState(
-        registry: registry,
-        biomes: {
-          biomeId: BiomeState(
-            buildings: {
-              buildingId: const BuildingState(count: 1, efficiency: 50),
-            },
-          ),
-        },
-      );
+      TownshipState town(Map<MelvorId, BuildingState> buildings) =>
+          TownshipState(
+            registry: registry,
+            biomes: {biomeId: BiomeState(buildings: buildings)},
+          );
 
-      final stats = TownshipStats.calculate(state, registry);
+      test('efficiency scales everything a building provides', () {
+        // getPopulationProvidesForBiome and friends apply efficiency.
+        final stats = TownshipStats.calculate(
+          town({hutId: const BuildingState(count: 1, efficiency: 50)}),
+        );
+        // 10 * 50%.
+        expect(stats.happiness, 5);
+        // 10 * 50% = 5, then +5% happiness = 5.25, floored.
+        expect(stats.population, 5);
+        expect(stats.storage, 50050);
+      });
 
-      // Population is NOT affected by efficiency (base 7 + 10 from building)
-      expect(stats.population, TownshipStats.basePopulation + 10);
-      // Happiness IS affected: 10 * 0.5 + 50 from spring
-      expect(stats.happiness, 55);
-      // Storage is NOT affected by efficiency
-      expect(stats.storage, 50100);
+      test('negative happiness shrinks the population', () {
+        final stats = TownshipStats.calculate(
+          town({hutId: const BuildingState(count: 2)}),
+          modifiers: const TownshipModifiers(flatHappiness: -70),
+        );
+        // 2 * 10 - 70 = -50 happiness: 20 citizens become 10.
+        expect(stats.happiness, -50);
+        expect(stats.population, 10);
+      });
+
+      test('an upgrade lends its efficiency to the buildings under it', () {
+        // getCurrentBuildingInUpgradeChain: the maxed Huts provide at the
+        // House's efficiency.
+        final state = town({
+          hutId: const BuildingState(count: 2),
+          houseId: const BuildingState(count: 1, efficiency: 50),
+        });
+        expect(state.providedEfficiency(biomeId, hut), 50);
+        expect(state.providedEfficiency(biomeId, house), 50);
+        expect(state.hasBeenUpgraded(biomeId, hutId), isTrue);
+        expect(state.hasBeenUpgraded(biomeId, houseId), isFalse);
+        // (2 * 10 + 20) * 50% = 20 people, +10% happiness.
+        expect(TownshipStats.calculate(state).population, 22);
+      });
+
+      test("XP and taxes count citizens at the town's health", () {
+        final state = town({
+          hutId: const BuildingState(count: 2),
+        }).copyWith(health: 50);
+        final stats = TownshipStats.calculate(state);
+        // 20 * 1.2 = 24 citizens, 12 at 50% health (currentPopulation).
+        expect(stats.population, 24);
+        expect(stats.effectivePopulation, 12);
+        expect(townshipIncomePerUpdate(state, registry).xp, 12);
+      });
     });
   });
 
@@ -1477,8 +1521,8 @@ void main() {
         townshipLevel: 1,
       );
 
-      // getGPGainRate: population (7 + 93) * GP_PER_CITIZEN (15) * 10%.
-      expect(result.gpProduced, 150);
+      // 93 citizens; getGPGainRate: 93 * GP_PER_CITIZEN (15) * 10% = 139.5.
+      expect(result.gpProduced, 139);
       expect(result.state.resourceAmount(gpId), 0);
 
       // The planner's income estimate matches what the update gives.
@@ -1526,6 +1570,80 @@ void main() {
 
       // Wood should be produced and stored
       expect(result.state.resourceAmount(woodId), greaterThan(0));
+    });
+
+    group('decay', () {
+      const biomeId = MelvorId('melvorD:Grasslands');
+      const hutId = MelvorId('melvorD:Hut');
+      const houseId = MelvorId('melvorD:House');
+      final registry = TownshipRegistry(
+        buildings: [
+          testBuilding(
+            id: hutId,
+            name: 'Hut',
+            validBiomes: {biomeId},
+            maxUpgrades: 100,
+          ),
+          testBuilding(
+            id: houseId,
+            name: 'House',
+            validBiomes: {biomeId},
+            upgradesFrom: hutId,
+          ),
+        ],
+        biomes: const [TownshipBiome(id: biomeId, name: 'Grasslands', tier: 1)],
+        upgradesTo: {hutId: houseId},
+      );
+
+      TownshipState decayed(
+        Map<MelvorId, BuildingState> buildings, {
+        int updates = 1,
+        TownshipModifiers modifiers = TownshipModifiers.none,
+      }) {
+        var state = TownshipState(
+          registry: registry,
+          biomes: {biomeId: BiomeState(buildings: buildings)},
+        );
+        final random = Random(7);
+        for (var i = 0; i < updates; i++) {
+          state = processTownUpdate(
+            state,
+            registry,
+            random,
+            townshipLevel: 1,
+            modifiers: modifiers,
+          ).state;
+        }
+        return state;
+      }
+
+      test('each building type loses at most 1% per update', () {
+        // reduceAllBuildingEfficiency rolls once per building type, however
+        // many copies stand.
+        final hut = decayed({
+          hutId: const BuildingState(count: 99),
+        }, updates: 40).buildingState(biomeId, hutId);
+        expect(hut.efficiency, lessThan(100));
+        expect(hut.efficiency, greaterThanOrEqualTo(60));
+      });
+
+      test('a building its upgrade has taken over does not decay', () {
+        final state = decayed({
+          hutId: const BuildingState(count: 100),
+          houseId: const BuildingState(count: 1),
+        }, updates: 40);
+        expect(state.buildingState(biomeId, hutId).efficiency, 100);
+        expect(state.buildingState(biomeId, houseId).efficiency, lessThan(100));
+      });
+
+      test('stops at 20% plus minimumTownshipBuildingEfficiency', () {
+        final state = decayed(
+          {hutId: const BuildingState(count: 1, efficiency: 62)},
+          updates: 40,
+          modifiers: const TownshipModifiers(minimumEfficiency: 40),
+        );
+        expect(state.buildingState(biomeId, hutId).efficiency, 60);
+      });
     });
 
     test('buildings degrade over time', () {
@@ -1662,11 +1780,10 @@ void main() {
         townshipLevel: 1,
       );
 
-      // Population: 7 base + 10 from building = 17
-      // Health: 100% (base), so effective population = 17
-      // Happiness: 50 from spring + 50 from building = 100 (2x XP multiplier)
-      // XP = 17 * 2.0 = 34
-      expect(result.xpGained, 34);
+      // Happiness: 50 from the building makes the 10 housed citizens 15
+      // (computeTownPopulation). At full health each gives 1 XP
+      // (Township.baseXPRate).
+      expect(result.xpGained, 15);
     });
 
     test('health does not decrease below level 15', () {

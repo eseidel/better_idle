@@ -74,6 +74,7 @@ class SmithingAction extends SkillAction with ArtisanMasteryTime {
     required this.productId,
     required this.baseQuantity,
     required this.categoryId,
+    super.subcategoryIds,
   }) : super(skill: Skill.smithing, duration: _smithingDuration);
 
   factory SmithingAction.fromJson(
@@ -111,6 +112,7 @@ class SmithingAction extends SkillAction with ArtisanMasteryTime {
       recipe: Recipe(inputs: inputs, outputs: {productId: baseQuantity}),
       productId: productId,
       baseQuantity: baseQuantity,
+      subcategoryIds: parseSubcategoryIds(json, namespace: namespace),
       categoryId: json['categoryID'] != null
           ? MelvorId.fromJsonWithNamespace(
               json['categoryID'] as String,
@@ -172,11 +174,25 @@ class SmithingRegistry {
   /// All smithing categories.
   List<SmithingCategory> get categories => _categories;
 
+  /// The recipes smelting the bars (not abyssal bars), in recipe order.
+  /// Superheat spells make these bars (Melvor: `AltMagic.smithingBarRecipes`).
+  late final List<SmithingAction> barRecipes = [
+    for (final action in _actions)
+      if (action.categoryId == _barsCategory) action,
+  ];
+
   /// The bars smithing smelts (not abyssal bars), in recipe order.
   late final List<MelvorId> bars = [
-    for (final action in _actions)
-      if (action.categoryId == _barsCategory) action.productId,
+    for (final action in barRecipes) action.productId,
   ];
+
+  /// The recipe smelting [barId], or null if it is not one of [bars].
+  SmithingAction? barRecipe(MelvorId barId) {
+    for (final recipe in barRecipes) {
+      if (recipe.productId == barId) return recipe;
+    }
+    return null;
+  }
 
   /// Look up a smithing action by its local ID.
   SmithingAction? byId(MelvorId localId) => _byId[localId];

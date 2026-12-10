@@ -8,14 +8,14 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
-/// The statistics overview that is not a skill.
+/// A statistics page that is not a skill.
 ///
 /// Shares the selection preference with [Skill] (Combat is [Skill.combat]):
 /// their names don't collide, so one key remembers either.
-enum StatisticsOverview { general }
+enum StatisticsOverview { general, golbinRaid }
 
-/// A page of the Statistics screen: [StatisticsOverview.general] or a
-/// [Skill] (with [Skill.combat] for combat).
+/// A page of the Statistics screen: a [StatisticsOverview] or a [Skill]
+/// (with [Skill.combat] for combat).
 typedef StatisticsCategory = Enum;
 
 /// [UiPreferences] key the selected category is remembered under.
@@ -25,6 +25,7 @@ const statisticsCategoryKey = 'statisticsCategory';
 final List<StatisticsCategory> statisticsCategories = [
   StatisticsOverview.general,
   Skill.combat,
+  StatisticsOverview.golbinRaid,
   ...Skill.values.where((s) => s != Skill.combat),
 ];
 
@@ -74,6 +75,7 @@ String _time(int ticks) => compactDurationFromTicks(ticks);
 /// The lines shown for [category] in [state].
 List<StatLine> statLinesFor(GlobalState state, StatisticsCategory category) {
   if (category == StatisticsOverview.general) return _generalLines(state);
+  if (category == StatisticsOverview.golbinRaid) return _raidLines(state);
   final skill = category as Skill;
   if (skill == Skill.combat) return _combatLines(state);
   return _skillLines(state, skill);
@@ -135,6 +137,19 @@ List<StatLine> _combatLines(GlobalState state) {
   ];
 }
 
+List<StatLine> _raidLines(GlobalState state) {
+  int raid(RaidStat stat) => state.statistics.raidStat(stat);
+  return [
+    StatLine('Golbins killed', _count(raid(RaidStat.golbinsKilled))),
+    StatLine('Waves completed', _count(raid(RaidStat.wavesCompleted))),
+    StatLine('Most waves in a raid', _count(raid(RaidStat.mostWavesCompleted))),
+    StatLine('Deaths', _count(raid(RaidStat.deaths))),
+    StatLine('Raid Coins earned', _count(raid(RaidStat.raidCoinsEarned))),
+    StatLine('Time raiding', _time(raid(RaidStat.ticksSpent))),
+    StatLine('Longest raid', _time(raid(RaidStat.longestRaidTicks))),
+  ];
+}
+
 /// What a failed action is called in [skill], or null if it can't fail.
 String? _failureLabel(Skill skill) => switch (skill) {
   Skill.cooking => 'Food burnt',
@@ -167,6 +182,7 @@ List<StatLine> _skillLines(GlobalState state, Skill skill) {
 
 String _categoryLabel(StatisticsCategory category) => switch (category) {
   StatisticsOverview.general => 'General',
+  StatisticsOverview.golbinRaid => 'Golbin Raid',
   final Skill skill => skill.name,
   _ => category.name,
 };
@@ -259,7 +275,10 @@ class _CategorySelectorState extends State<_CategorySelector> {
               child: ChoiceChip(
                 avatar: category is Skill
                     ? SkillImage(skill: category, size: 20)
-                    : const Icon(Icons.bar_chart, size: 20),
+                    : Icon(switch (category) {
+                        StatisticsOverview.golbinRaid => Icons.groups,
+                        _ => Icons.bar_chart,
+                      }, size: 20),
                 label: Text(_categoryLabel(category)),
                 selected: category == widget.selected,
                 onSelected: (_) => widget.onSelected(category),

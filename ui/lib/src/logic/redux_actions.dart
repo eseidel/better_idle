@@ -126,6 +126,16 @@ class SetRecipeAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Picks the item an Alt. Magic spell works on.
+class SelectAltMagicItemAction extends ReduxAction<GlobalState> {
+  SelectAltMagicItemAction(this.spell, this.itemId);
+  final AltMagicAction spell;
+  final MelvorId itemId;
+
+  @override
+  GlobalState reduce() => state.selectAltMagicItem(spell, itemId);
+}
+
 /// Sets the last selected action for a skill screen.
 class SetSelectedSkillAction extends ReduxAction<GlobalState> {
   SetSelectedSkillAction({required this.skill, required this.actionId});
@@ -531,6 +541,16 @@ class ReadItemAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Claims token items, such as Bank Slot Tokens, for their bonus.
+class ClaimTokensAction extends ReduxAction<GlobalState> {
+  ClaimTokensAction({required this.item, required this.count});
+  final Item item;
+  final int count;
+
+  @override
+  GlobalState reduce() => state.claimTokens(item, count);
+}
+
 /// Opens openable items and receives the drops.
 class OpenItemAction extends ReduxAction<GlobalState> {
   OpenItemAction({
@@ -751,6 +771,28 @@ class DestroyAgilityObstacleAction extends ReduxAction<GlobalState> {
   GlobalState reduce() {
     return state.destroyAgilityObstacle(slot);
   }
+}
+
+/// Builds an agility pillar in its pillar slot.
+class BuildAgilityPillarAction extends ReduxAction<GlobalState> {
+  BuildAgilityPillarAction({required this.pillarId});
+  final MelvorId pillarId;
+
+  @override
+  GlobalState reduce() {
+    final pillar = state.registries.agility.pillarById(pillarId);
+    if (pillar == null) throw StateError('Unknown pillar: $pillarId');
+    return state.buildAgilityPillar(pillar);
+  }
+}
+
+/// Destroys the agility pillar in a pillar slot.
+class DestroyAgilityPillarAction extends ReduxAction<GlobalState> {
+  DestroyAgilityPillarAction({required this.slot});
+  final int slot;
+
+  @override
+  GlobalState reduce() => state.destroyAgilityPillar(slot);
 }
 
 /// Starts running the agility course.
@@ -1249,18 +1291,15 @@ class ClearPotionSelectionAction extends ReduxAction<GlobalState> {
 
 /// Starts a bonfire from a firemaking action.
 class StartBonfireAction extends ReduxAction<GlobalState> {
-  StartBonfireAction(this.action);
+  StartBonfireAction(this.action, {Random? random})
+    : random = random ?? Random();
   final FiremakingAction action;
+  final Random random;
 
   @override
   GlobalState? reduce() {
-    // Check that we have enough logs
-    final logItem = state.registries.items.byId(action.logId);
-    final logCount = state.inventory.countOfItem(logItem);
-    if (logCount < GlobalState.bonfireLogCost) {
-      return null; // Can't start without enough logs
-    }
-    return state.startBonfire(action);
+    if (!state.canLightBonfire(action)) return null;
+    return state.startBonfire(action, random);
   }
 }
 
@@ -1390,4 +1429,90 @@ class ClaimMasteryTokensAction extends ReduxAction<GlobalState> {
     if (actual < 1) return null;
     return state.claimMasteryTokens(skill, actual);
   }
+}
+
+/// Makes a new map of [site] for its cost.
+class CreateDigSiteMapAction extends ReduxAction<GlobalState> {
+  CreateDigSiteMapAction({required this.site, Random? random})
+    : random = random ?? Random();
+  final DigSite site;
+  final Random random;
+
+  @override
+  GlobalState reduce() => state.createDigSiteMap(site, random: random);
+}
+
+/// Chooses which of [site]'s maps excavations spend.
+class SelectDigSiteMapAction extends ReduxAction<GlobalState> {
+  SelectDigSiteMapAction({required this.site, required this.index});
+  final DigSite site;
+  final int index;
+
+  @override
+  GlobalState reduce() => state.selectDigSiteMap(site, index);
+}
+
+/// Turns one of [site]'s excavation tools on or off.
+class ToggleArchaeologyToolAction extends ReduxAction<GlobalState> {
+  ToggleArchaeologyToolAction({required this.site, required this.size});
+  final DigSite site;
+  final ArtefactSize size;
+
+  @override
+  GlobalState reduce() => state.toggleArchaeologyTool(site, size);
+}
+
+/// Starts or stops excavating [site]. A site with no tools chosen yet
+/// starts with every tool, saving the player a tap per tool.
+class ToggleExcavationAction extends ReduxAction<GlobalState> {
+  ToggleExcavationAction({required this.site, Random? random})
+    : random = random ?? Random();
+  final DigSite site;
+  final Random random;
+
+  @override
+  GlobalState? reduce() {
+    if (state.isStunned) return null;
+    if (state.isActionActive(site)) return state.clearAction();
+    return withDefaultArchaeologyTools(
+      state,
+      site,
+    ).startAction(site, random: random);
+  }
+}
+
+/// [state] with every tool chosen at [site] if none is yet.
+GlobalState withDefaultArchaeologyTools(GlobalState state, DigSite site) {
+  if (state.archaeology.digSite(site.id.localId).selectedTools.isNotEmpty) {
+    return state;
+  }
+  var next = state;
+  for (final size in ArtefactSize.values) {
+    next = next.toggleArchaeologyTool(site, size);
+  }
+  return next;
+}
+
+/// Donates one of each of [itemIds] to the museum.
+class DonateArtefactsAction extends ReduxAction<GlobalState> {
+  DonateArtefactsAction(this.itemIds);
+  final List<MelvorId> itemIds;
+
+  @override
+  GlobalState reduce() {
+    var next = state;
+    for (final id in itemIds) {
+      next = next.donateArtefact(id);
+    }
+    return next;
+  }
+}
+
+/// Donates the bank's generic artefacts for Museum Tokens.
+class DonateGenericArtefactsAction extends ReduxAction<GlobalState> {
+  DonateGenericArtefactsAction({required this.keepOne});
+  final bool keepOne;
+
+  @override
+  GlobalState reduce() => state.donateGenericArtefacts(keepOne: keepOne);
 }

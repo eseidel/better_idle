@@ -453,29 +453,21 @@ class _EmptyPlotContent extends StatelessWidget {
   }
 }
 
+/// A growth time as hours and minutes, e.g. "1h 48m".
+String _formatGrowthTime(int ticks) {
+  final totalMinutes = (durationFromTicks(ticks).inSeconds / 60).round();
+  if (totalMinutes < 1) return '< 1 min';
+  if (totalMinutes < 60) return '$totalMinutes min';
+  final hours = totalMinutes ~/ 60;
+  final minutes = totalMinutes % 60;
+  return minutes == 0 ? '${hours}h' : '${hours}h ${minutes}m';
+}
+
 class _GrowingPlotContent extends StatelessWidget {
   const _GrowingPlotContent({required this.plot, required this.plotState});
 
   final FarmingPlot plot;
   final PlotState plotState;
-
-  String _formatTimeRemaining(int ticks) {
-    final duration = durationFromTicks(ticks);
-    final totalMinutes = (duration.inSeconds / 60).round();
-
-    if (totalMinutes < 1) {
-      return '< 1 min';
-    } else if (totalMinutes < 60) {
-      return '$totalMinutes min';
-    } else {
-      final hours = totalMinutes ~/ 60;
-      final minutes = totalMinutes % 60;
-      if (minutes == 0) {
-        return '${hours}h';
-      }
-      return '${hours}h ${minutes}m';
-    }
-  }
 
   int _getSuccessChance(int compostValue) {
     // Base success chance is 50%, compost value is already in percent
@@ -520,7 +512,7 @@ class _GrowingPlotContent extends StatelessWidget {
 
     final product = state.registries.items.byId(crop.productId);
     final ticks = plotState.growthTicksRemaining ?? 0;
-    final timeRemaining = _formatTimeRemaining(ticks);
+    final timeRemaining = _formatGrowthTime(ticks);
     final successChance = _getSuccessChance(plotState.compostApplied);
     final masteryXp = state.actionState(crop.id).masteryXp;
 
@@ -773,13 +765,17 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog> {
                         );
 
                         final canPlant = selectedCompost.hasEnough;
+                        final growth = _formatGrowthTime(
+                          widget.state.cropGrowthTicks(crop),
+                        );
 
                         return _CropListTile(
                           crop: crop,
                           detail:
                               'Level ${crop.unlockLevel} · '
                               '${crop.seedCost} ${seed.name} '
-                              '(have $seedCount)',
+                              '(have $seedCount) · '
+                              '$growth',
                           enabled: canPlant,
                           onTap: canPlant
                               ? () => _plantCrop(crop, selectedCompost)

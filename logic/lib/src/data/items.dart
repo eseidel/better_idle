@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:equatable/equatable.dart';
 import 'package:logic/src/data/combat.dart' show AttackType;
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectApplicator;
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
@@ -201,7 +203,11 @@ enum ConsumesOnType {
   fletchingAction('FletchingAction'),
   agilityAction('AgilityAction'),
   summoningAction('SummoningAction'),
-  astrologyAction('AstrologyAction');
+  astrologyAction('AstrologyAction'),
+  bonfireLit('BonfireLit'),
+  playerHitpointRegeneration('PlayerHitpointRegeneration'),
+  foodEaten('FoodEaten'),
+  monsterDrop('MonsterDrop');
 
   const ConsumesOnType(this.jsonName);
 
@@ -245,6 +251,7 @@ class ConsumesOn extends Equatable {
     this.smithedVersionExists,
     this.cookedVersionExists,
     this.actionGivesGems,
+    this.herbSeed,
   });
 
   factory ConsumesOn.fromJson(
@@ -285,6 +292,7 @@ class ConsumesOn extends Equatable {
       smithedVersionExists: json['smithedVersionExists'] as bool?,
       cookedVersionExists: json['cookedVersionExists'] as bool?,
       actionGivesGems: json['actionGivesGems'] as bool?,
+      herbSeed: json['herbSeed'] as bool?,
     );
   }
 
@@ -316,17 +324,25 @@ class ConsumesOn extends Equatable {
   final bool? cookedVersionExists;
   final bool? actionGivesGems;
 
+  /// For MonsterDrop: whether only herb seed drops (true) or only other
+  /// drops (false) trigger consumption. Null means every drop.
+  final bool? herbSeed;
+
   /// Whether an event of [trigger] type fires this entry.
   ///
   /// [attackType] is the combat type of a PlayerAttack/EnemyAttack event;
-  /// [wasSuccessful] is whether a skill action succeeded (e.g. not stunned).
+  /// [wasSuccessful] is whether a skill action succeeded (e.g. not stunned);
+  /// [herbSeedDrop] is whether a MonsterDrop event dropped a herb seed
+  /// (Melvor: `MonsterDropEventMatcher`).
   bool matches(
     ConsumesOnType trigger, {
     CombatType? attackType,
     bool wasSuccessful = true,
+    bool herbSeedDrop = false,
   }) {
     if (type != trigger) return false;
     if (successful != null && successful != wasSuccessful) return false;
+    if (herbSeed != null && herbSeed != herbSeedDrop) return false;
     if (trigger == ConsumesOnType.playerAttack ||
         trigger == ConsumesOnType.enemyAttack) {
       // No filter on the entry means every attack type; an attack of unknown
@@ -374,6 +390,7 @@ class ConsumesOn extends Equatable {
     smithedVersionExists,
     cookedVersionExists,
     actionGivesGems,
+    herbSeed,
   ];
 }
 
@@ -399,6 +416,7 @@ class Item {
     this.media,
     this.validSlots = const <EquipmentSlot>[],
     this.modifiers = const ModifierDataSet([]),
+    this.enemyModifiers = const ModifierDataSet([]),
     this.conditionalModifiers = const <ConditionalModifier>[],
     this.equipmentStats = EquipmentStats.empty,
     this.attackType,
@@ -418,6 +436,7 @@ class Item {
     this.golbinRaidExclusive = false,
     this.isGenericArtefact = false,
     this.specialAttacks = const [],
+    this.combatEffects = const [],
   });
 
   /// Creates a simple test item with minimal required fields.
@@ -439,6 +458,7 @@ class Item {
     this.consumesOn = const [],
     this.dropTable,
     this.modifiers = const ModifierDataSet([]),
+    this.enemyModifiers = const ModifierDataSet([]),
     this.ignoreCompletion = false,
     this.prayerPoints,
     this.providedRunes = const {},
@@ -446,6 +466,7 @@ class Item {
     this.golbinRaidExclusive = false,
     this.isGenericArtefact = false,
     this.specialAttacks = const [],
+    this.combatEffects = const [],
   }) : id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
        itemType = potionCharges != null ? 'Potion' : 'Item',
        sellsFor = gp,
@@ -576,6 +597,10 @@ class Item {
       validSlots: validSlots,
       description: json['customDescription'] as String?,
       modifiers: modifiers,
+      enemyModifiers: ModifierDataSet.fromJson(
+        json['enemyModifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
       conditionalModifiers: conditionalModifiers,
       equipmentStats: equipmentStats,
       attackType: json['attackType'] != null
@@ -616,6 +641,10 @@ class Item {
       ammoType: json['ammoType'] as String?,
       golbinRaidExclusive: json['golbinRaidExclusive'] as bool? ?? false,
       specialAttacks: _specialAttacks(json, namespace: namespace),
+      combatEffects: EffectApplicator.listFromJson(
+        json['combatEffects'],
+        namespace: namespace,
+      ),
     );
   }
 
@@ -696,6 +725,10 @@ class Item {
   /// Empty set means no modifiers.
   final ModifierDataSet modifiers;
 
+  /// Modifiers this gives the enemy the player fights (Melvor's
+  /// `enemyModifiers`), such as lowering its resistance.
+  final ModifierDataSet enemyModifiers;
+
   /// Conditional modifiers that apply only when certain conditions are met.
   /// For example, extra defense when fighting specific enemy types.
   final List<ConditionalModifier> conditionalModifiers;
@@ -755,6 +788,10 @@ class Item {
   /// if the item overrides the attack's default.
   final List<ItemSpecialAttack> specialAttacks;
 
+  /// Effects this item may apply in combat while equipped (the item's
+  /// `combatEffects`), such as the Poison Virulence Ring's poison.
+  final List<EffectApplicator> combatEffects;
+
   /// Whether this item is a bone, which can be buried for prayer points.
   bool get isBone => prayerPoints != null;
 
@@ -790,6 +827,10 @@ class Item {
   /// Whether this item is readable (e.g., Message in a Bottle).
   /// Reading certain items unlocks game content.
   bool get isReadable => itemType == 'Readable';
+
+  /// Whether this item is claimed for its modifiers, like the Bank Slot
+  /// Token (Melvor: `TokenItem`).
+  bool get isToken => itemType == 'Token';
 
   /// Returns true if this item can be equipped in the given slot.
   bool canEquipInSlot(EquipmentSlot slot) => validSlots.contains(slot);

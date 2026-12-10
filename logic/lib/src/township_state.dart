@@ -6,44 +6,15 @@ import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_update.dart';
 import 'package:meta/meta.dart';
 
-/// The four seasons in Township, rotating every 3 days.
-enum Season {
-  spring,
-  summer,
-  fall,
-  winter;
-
-  factory Season.fromJson(String value) {
-    return Season.values.firstWhere((e) => e.name == value);
-  }
-
-  String toJson() => name;
-
-  /// Returns the next season in the cycle.
-  Season get next {
-    return Season.values[(index + 1) % Season.values.length];
-  }
-
-  /// Season modifiers for happiness (percentage points).
-  double get happinessModifier {
-    return switch (this) {
-      Season.spring => 50,
-      Season.summer => 0,
-      Season.fall => 0,
-      Season.winter => -50,
-    };
-  }
-
-  /// Season modifiers for education (percentage points).
-  double get educationModifier {
-    return switch (this) {
-      Season.spring => 50,
-      Season.summer => 0,
-      Season.fall => 0,
-      Season.winter => 0,
-    };
-  }
-}
+/// A building the town has built in one biome: what it provides there,
+/// how many copies stand and the efficiency that scales them.
+typedef BuiltBuilding = ({
+  MelvorId biomeId,
+  TownshipBuilding building,
+  BuildingBiomeData provides,
+  int count,
+  double efficiency,
+});
 
 /// Resources that can be used for healing township health.
 enum HealingResource {
@@ -58,9 +29,6 @@ enum HealingResource {
 
 /// Ticks per hour (3600 seconds * 10 ticks/second).
 const int ticksPerHour = 36000;
-
-/// Ticks per season cycle (3 days).
-const int ticksPerSeasonCycle = ticksPerHour * 24 * 3;
 
 /// Ticks between casual task assignments (5 hours).
 const int ticksPerCasualTask = ticksPerHour * 5;
@@ -215,8 +183,9 @@ class TownshipState {
     this.resources = const {},
     this.worshipId,
     this.health = 100.0,
-    this.season = Season.spring,
-    this.seasonTicksRemaining = ticksPerSeasonCycle,
+    this.seasonId,
+    this.previousSeasonId,
+    this.seasonUpdatesRemaining = defaultSeasonLength,
     this.ticksUntilUpdate = ticksPerHour,
     this.tasks = const {},
     this.completedMainTasks = const {},
@@ -286,11 +255,12 @@ class TownshipState {
           ? MelvorId.fromJson(json['worshipId'] as String)
           : null,
       health: (json['health'] as num?)?.toDouble() ?? 100.0,
-      season: json['season'] != null
-          ? Season.fromJson(json['season'] as String)
-          : Season.spring,
-      seasonTicksRemaining:
-          json['seasonTicksRemaining'] as int? ?? ticksPerSeasonCycle,
+      seasonId: MelvorId.maybeFromJson(json['season'] as String?),
+      previousSeasonId: MelvorId.maybeFromJson(
+        json['previousSeason'] as String?,
+      ),
+      seasonUpdatesRemaining:
+          json['seasonUpdatesRemaining'] as int? ?? defaultSeasonLength,
       ticksUntilUpdate: json['ticksUntilUpdate'] as int? ?? ticksPerHour,
       tasks: tasks,
       completedMainTasks: completedMainTasks,
@@ -322,11 +292,31 @@ class TownshipState {
   /// by converting Herbs or Potions.
   final double health;
 
-  /// Current season.
-  final Season season;
+  /// Town updates a season lasts when the data doesn't say (Melvor: 72).
+  static const int defaultSeasonLength = 72;
 
-  /// Ticks remaining until the season changes.
-  final Tick seasonTicksRemaining;
+  /// Chance in percent that an enabled rare season replaces the next one
+  /// (Melvor: `RARE_SEASON_CHANCE`).
+  static const int rareSeasonChance = 20;
+
+  /// The current season's ID; null means the first season.
+  final MelvorId? seasonId;
+
+  /// The season before a rare one, which the cycle resumes from.
+  final MelvorId? previousSeasonId;
+
+  /// Town updates left in the current season.
+  final int seasonUpdatesRemaining;
+
+  /// The current season, or null without season data.
+  TownshipSeason? get season =>
+      (seasonId == null ? null : registry.seasonById(seasonId!)) ??
+      registry.seasonByOrder(0);
+
+  /// Ticks until the season changes: the updates left after this one, plus
+  /// the time to the next update (Melvor: `Township.seasonTimeRemaining`).
+  Tick get seasonTicksRemaining =>
+      (seasonUpdatesRemaining - 1) * ticksPerHour + ticksUntilUpdate;
 
   /// Ticks remaining until the next town update.
   final Tick ticksUntilUpdate;
@@ -406,6 +396,60 @@ class TownshipState {
     }).toList();
   }
 
+  /// Every building the town has built, by biome, with what it provides
+  /// there and the efficiency that scales it.
+  Iterable<BuiltBuilding> get builtBuildings sync* {
+    for (final MapEntry(key: biomeId, value: biome) in biomes.entries) {
+      for (final MapEntry(key: id, value: state) in biome.buildings.entries) {
+        if (state.count <= 0) continue;
+        final building = registry.buildingById(id);
+        final provides = building?.dataForBiome(biomeId);
+        if (building == null || provides == null) continue;
+        yield (
+          biomeId: biomeId,
+          building: building,
+          provides: provides,
+          count: state.count,
+          efficiency: providedEfficiency(biomeId, building),
+        );
+      }
+    }
+  }
+
+  /// The efficiency that scales what [building] provides in [biomeId]: that
+  /// of the building its upgrade chain has reached there, so damage to an
+  /// upgrade also lowers what the buildings under it provide (Melvor:
+  /// `getCurrentBuildingInUpgradeChain`).
+  double providedEfficiency(MelvorId biomeId, TownshipBuilding building) {
+    var root = building;
+    while (root.upgradesFrom != null) {
+      final from = registry.buildingById(root.upgradesFrom!);
+      if (from == null) break;
+      root = from;
+    }
+    final biome = biomeState(biomeId);
+    var current = root;
+    var previous = root;
+    while (true) {
+      final nextId = registry.upgradesTo[previous.id];
+      final next = nextId == null ? null : registry.buildingById(nextId);
+      if (next == null) break;
+      if (biome.buildingCount(next.id) > 0 ||
+          biome.buildingCount(previous.id) == previous.maxUpgrades) {
+        current = next;
+      }
+      previous = next;
+    }
+    return biome.buildingState(current.id).efficiency;
+  }
+
+  /// Whether [buildingId] has been built to its maximum in [biomeId] and has
+  /// an upgrade, so its upgrade has taken over (Melvor:
+  /// `hasBuildingBeenUpgraded`).
+  bool hasBeenUpgraded(MelvorId biomeId, MelvorId buildingId) =>
+      registry.upgradesTo[buildingId] != null &&
+      isBuildingMaxed(biomeId, buildingId);
+
   /// Returns true if a building has reached its max upgrades in a biome.
   bool isBuildingMaxed(MelvorId biomeId, MelvorId buildingId) {
     final building = registry.buildingById(buildingId);
@@ -433,7 +477,7 @@ class TownshipState {
   /// Township stats from buildings and season alone, ignoring player
   /// modifiers. Prefer `GlobalState.townshipStats` for anything displayed or
   /// applied to the game.
-  TownshipStats get unmodifiedStats => TownshipStats.calculate(this, registry);
+  TownshipStats get unmodifiedStats => TownshipStats.calculate(this);
 
   /// Returns true if a biome is unlocked based on current population.
   bool isBiomeUnlocked(TownshipBiome biome) {
@@ -467,55 +511,30 @@ class TownshipState {
   Map<MelvorId, double> productionRatesPerHour({
     TownshipModifiers modifiers = TownshipModifiers.none,
   }) {
-    final currentStats = TownshipStats.calculate(
-      this,
-      registry,
-      modifiers: modifiers,
-    );
+    final currentStats = TownshipStats.calculate(this, modifiers: modifiers);
     final production = <MelvorId, double>{};
+    final deityMultipliers = <MelvorId, double>{};
 
-    for (final biomeEntry in biomes.entries) {
-      final biomeId = biomeEntry.key;
-      final biomeState = biomeEntry.value;
+    for (final built in builtBuildings) {
+      // The selected deity's production bonus for the biome (25 = +25%).
+      final deityMultiplier = deityMultipliers[built.biomeId] ??=
+          1 + getProductionModifierForBiome(built.biomeId) / 100;
 
-      // Get deity production modifier for this biome (e.g., 25 = +25%)
-      final deityModifier = getProductionModifierForBiome(biomeId);
-      final deityMultiplier = 1.0 + (deityModifier / 100.0);
-
-      for (final buildingEntry in biomeState.buildings.entries) {
-        final building = registry.buildingById(buildingEntry.key);
-        if (building == null) continue;
-
-        // Get biome-specific data for this building
-        final biomeData = building.dataForBiome(biomeId);
-        if (biomeData == null) continue;
-
-        final buildingState = buildingEntry.value;
-        final count = buildingState.count;
-        final efficiencyMultiplier = buildingState.efficiency / 100.0;
-
-        // Calculate production for each resource this building produces
-        for (final prodEntry in biomeData.production.entries) {
-          final resourceId = prodEntry.key;
-          final baseAmount = prodEntry.value;
-
-          // Production is scaled by:
-          // - Building count
-          // - Building efficiency
-          // - Education bonus
-          // - Deity worship bonus (per-biome)
-          final amount =
-              baseAmount *
-              count *
-              efficiencyMultiplier *
-              modifiers.productionMultiplier(
-                resourceId,
-                currentStats.education,
-              ) *
-              deityMultiplier;
-
-          production[resourceId] = (production[resourceId] ?? 0) + amount;
-        }
+      for (final MapEntry(key: resourceId, value: baseAmount)
+          in built.provides.production.entries) {
+        // Currencies (GP) are never produced; the town pays GP in taxes.
+        if (registry.resourceById(resourceId).depositsToBank) continue;
+        // Melvor: getSingleResourceGainAmountInBiome. Education and the
+        // resource's own modifier, the deity, then efficiency.
+        final amount =
+            baseAmount *
+            built.count *
+            modifiers.productionMultiplier(resourceId, currentStats.education) *
+            deityMultiplier *
+            built.efficiency /
+            100;
+        if (amount <= 0) continue;
+        production[resourceId] = (production[resourceId] ?? 0) + amount;
       }
     }
 
@@ -624,12 +643,8 @@ class TownshipState {
   /// its efficiency, from 0 to [maxWorship] (Melvor: `computeWorship`).
   int get worship {
     var total = 0.0;
-    for (final MapEntry(key: biomeId, value: biome) in biomes.entries) {
-      for (final MapEntry(key: id, value: state) in biome.buildings.entries) {
-        final provides = registry.buildingById(id)?.dataForBiome(biomeId);
-        if (provides == null || provides.worship == 0) continue;
-        total += state.count * provides.worship * state.efficiency / 100;
-      }
+    for (final built in builtBuildings) {
+      total += built.count * built.provides.worship * built.efficiency / 100;
     }
     return total.floor().clamp(0, maxWorship);
   }
@@ -647,7 +662,11 @@ class TownshipState {
     final deity = registry.deityById(deityId);
     if (deity == null) return 0;
 
-    return deity.productionModifierForBiome(biomeId, worshipPercent);
+    return deity.productionModifierForBiome(
+      biomeId,
+      worshipPercent,
+      seasonId: season?.id,
+    );
   }
 
   /// Gets the building cost modifier from the selected deity.
@@ -660,7 +679,7 @@ class TownshipState {
     final deity = registry.deityById(deityId);
     if (deity == null) return 0;
 
-    return deity.buildingCostModifier(worshipPercent);
+    return deity.buildingCostModifier(worshipPercent, seasonId: season?.id);
   }
 
   /// The total of modifier [name] that the town's buildings provide, such
@@ -797,8 +816,9 @@ class TownshipState {
     Map<MelvorId, int>? resources,
     MelvorId? worshipId,
     double? health,
-    Season? season,
-    Tick? seasonTicksRemaining,
+    MelvorId? seasonId,
+    MelvorId? previousSeasonId,
+    int? seasonUpdatesRemaining,
     Tick? ticksUntilUpdate,
     Map<MelvorId, TownshipTaskState>? tasks,
     Set<MelvorId>? completedMainTasks,
@@ -811,8 +831,10 @@ class TownshipState {
       resources: resources ?? this.resources,
       worshipId: worshipId ?? this.worshipId,
       health: health ?? this.health,
-      season: season ?? this.season,
-      seasonTicksRemaining: seasonTicksRemaining ?? this.seasonTicksRemaining,
+      seasonId: seasonId ?? this.seasonId,
+      previousSeasonId: previousSeasonId ?? this.previousSeasonId,
+      seasonUpdatesRemaining:
+          seasonUpdatesRemaining ?? this.seasonUpdatesRemaining,
       ticksUntilUpdate: ticksUntilUpdate ?? this.ticksUntilUpdate,
       tasks: tasks ?? this.tasks,
       completedMainTasks: completedMainTasks ?? this.completedMainTasks,
@@ -853,11 +875,42 @@ class TownshipState {
     return copyWith(resources: newResources);
   }
 
-  /// Advances to the next season.
-  TownshipState advanceSeason() {
+  /// Counts down one town update of the season and, when it ends, moves to
+  /// the next. Each rare season in [rareSeasonOrders] (enabled by an
+  /// `enable*Season` modifier) rolls [rareSeasonChance]% to come next
+  /// instead, the last success winning; after a rare season the cycle
+  /// resumes from the season before it (Melvor: `Township.tickSeason`).
+  TownshipState tickSeason(
+    Random random, {
+    List<int> rareSeasonOrders = const [],
+  }) {
+    if (seasonUpdatesRemaining > 1) {
+      return copyWith(seasonUpdatesRemaining: seasonUpdatesRemaining - 1);
+    }
+    final current = season;
+    var order = current?.order ?? 0;
+    var previous = previousSeasonId;
+    var rare = false;
+    for (final rareOrder in rareSeasonOrders) {
+      if (random.nextDouble() * 100 < rareSeasonChance) {
+        order = rareOrder;
+        previous = current?.id;
+        rare = true;
+      }
+    }
+    if (!rare) {
+      if (order > 3) {
+        order =
+            (previous == null ? null : registry.seasonById(previous))?.order ??
+            0;
+      }
+      order = order < 3 ? order + 1 : 0;
+    }
+    final next = registry.seasonByOrder(order);
     return copyWith(
-      season: season.next,
-      seasonTicksRemaining: ticksPerSeasonCycle,
+      seasonId: next?.id,
+      previousSeasonId: previous,
+      seasonUpdatesRemaining: next?.seasonLength ?? defaultSeasonLength,
     );
   }
 
@@ -931,8 +984,9 @@ class TownshipState {
       biomes: biomes,
       resources: resources,
       health: health,
-      season: season,
-      seasonTicksRemaining: seasonTicksRemaining,
+      seasonId: seasonId,
+      previousSeasonId: previousSeasonId,
+      seasonUpdatesRemaining: seasonUpdatesRemaining,
       ticksUntilUpdate: ticksUntilUpdate,
       tasks: tasks,
       completedMainTasks: completedMainTasks,
@@ -953,9 +1007,11 @@ class TownshipState {
         ),
       if (worshipId != null) 'worshipId': worshipId!.toJson(),
       if (health != 100.0) 'health': health,
-      if (season != Season.spring) 'season': season.toJson(),
-      if (seasonTicksRemaining != ticksPerSeasonCycle)
-        'seasonTicksRemaining': seasonTicksRemaining,
+      if (seasonId != null) 'season': seasonId!.toJson(),
+      if (previousSeasonId != null)
+        'previousSeason': previousSeasonId!.toJson(),
+      if (seasonUpdatesRemaining != defaultSeasonLength)
+        'seasonUpdatesRemaining': seasonUpdatesRemaining,
       if (ticksUntilUpdate != ticksPerHour)
         'ticksUntilUpdate': ticksUntilUpdate,
       if (tasks.isNotEmpty)
