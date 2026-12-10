@@ -158,6 +158,27 @@ void main() {
       expect(stats.generalStat(GeneralStat.hpFromFood), shrimp.healsFor);
     });
 
+    test('prayer points count when earned and when spent', () {
+      final thickSkin = testRegistries.prayers.byId(
+        const MelvorId('melvorF:Thick_Skin'),
+      );
+      final builder =
+          StateUpdateBuilder(
+              GlobalState.test(
+                testRegistries,
+                prayer: PrayerState(active: {thickSkin.id}),
+              ),
+            )
+            ..addPrayerPoints(10)
+            ..drainPrayer(PrayerTrigger.playerAttack, Random(0));
+      final stats = builder.build().statistics;
+      expect(stats.generalStat(GeneralStat.prayerPointsEarned), 10);
+      expect(
+        stats.generalStat(GeneralStat.prayerPointsSpent),
+        thickSkin.pointsPerPlayer,
+      );
+    });
+
     test('dying counts deaths', () {
       final builder = StateUpdateBuilder(GlobalState.test(testRegistries))
         ..killPlayer(Random(0), killedBy: 'Plant')
@@ -181,6 +202,20 @@ void main() {
       expect(stats.generalStat(GeneralStat.itemsSold), 5);
       expect(stats.generalStat(GeneralStat.gpFromSales), state.gp);
       expect(stats.generalStat(GeneralStat.gpEarned), state.gp);
+    });
+
+    test('burying bones counts prayer points earned', () {
+      final bones = testRegistries.items.byName('Bones');
+      final state = GlobalState.test(
+        testRegistries,
+        inventory: Inventory.fromItems(testRegistries.items, [
+          ItemStack(bones, count: 4),
+        ]),
+      ).buryBones(bones, 3);
+      expect(
+        state.statistics.generalStat(GeneralStat.prayerPointsEarned),
+        state.prayer.points,
+      );
     });
 
     test('shop purchases count purchases and GP spent', () {

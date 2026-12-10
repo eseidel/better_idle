@@ -92,6 +92,12 @@ void main() {
       final used = 100 - chargesLeft(builder.state);
       // 60 s of fighting, with respawn pauses: at most 20 familiar attacks.
       expect(used, inInclusiveRange(1, 20));
+      expect(
+        builder.build().statistics.generalStat(
+          GeneralStat.summoningTabletsUsed,
+        ),
+        used,
+      );
       expect(builder.state.skillState(Skill.summoning).xp, greaterThan(0));
     });
 

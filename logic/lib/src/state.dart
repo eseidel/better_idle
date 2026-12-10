@@ -6142,6 +6142,10 @@ class GlobalState {
     return copyWith(
       inventory: inventory.removing(ItemStack(bone, count: buried)),
       prayer: prayer.addPoints(perBone * buried),
+      statistics: statistics.addingGeneral(
+        GeneralStat.prayerPointsEarned,
+        perBone * buried,
+      ),
     );
   }
 

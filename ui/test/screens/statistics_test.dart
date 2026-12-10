@@ -78,6 +78,29 @@ void main() {
     expect(find.text('Most waves in a raid'), findsOneWidget);
   });
 
+  test('skill pages show their skill-specific counters', () {
+    final state = GlobalState.test(
+      Registries.test(),
+      statistics: const Statistics.empty().adding(
+        StatisticsTally()
+          ..addGeneral(GeneralStat.slayerCoinsEarned, 321)
+          ..addGeneral(GeneralStat.agilityCoursesCompleted, 4),
+      ),
+    );
+    expect(
+      statLinesFor(state, Skill.slayer),
+      contains(const StatLine('Slayer Coins earned', '321')),
+    );
+    expect(
+      statLinesFor(state, Skill.agility),
+      contains(const StatLine('Courses completed', '4')),
+    );
+    expect(
+      statLinesFor(state, Skill.woodcutting).map((l) => l.label),
+      isNot(contains('Courses completed')),
+    );
+  });
+
   testScreen('remembers the selected page across navigation', (t) async {
     await t.pumpRoute('/statistics', t.state());
     await t.tap(find.widgetWithText(ChoiceChip, 'Thieving'));
