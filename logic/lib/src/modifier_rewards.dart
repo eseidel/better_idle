@@ -43,6 +43,7 @@ bool rollModifierRewards(
 
   if (action is MiningAction) {
     give(_miningBar(builder, action, modifiers, random));
+    give(_bonusCoal(builder, action, modifiers));
   }
 
   return allAdded;
@@ -61,6 +62,37 @@ ItemStack? _miningBar(
   if (barId == null) return null;
   if (!_rollPercent(random, modifiers.miningBarChance)) return null;
   return ItemStack(registries.items.byId(barId), count: 1);
+}
+
+const _coalOre = MelvorId('melvorD:Coal_Ore');
+const _oreCategory = MelvorId('melvorD:Ore');
+
+/// bonusCoalMining: Coal Ore on top of each ore mined, never from essence
+/// (Melvor: `Mining.actionRewards`, the Pig + Mole synergy).
+ItemStack? _bonusCoal(
+  StateUpdateBuilder builder,
+  MiningAction action,
+  ModifierAccessors modifiers,
+) {
+  final count = modifiers.bonusCoalMining;
+  if (count <= 0 || action.categoryId != _oreCategory) return null;
+  return ItemStack(builder.registries.items.byId(_coalOre), count: count);
+}
+
+/// bonusCoalOnDungeonCompletion: a 1% chance for that much Coal Ore when a
+/// dungeon is completed (Melvor: `CombatManager.onDungeonCompletion`). Gives
+/// nothing, and draws no randomness, without the modifier.
+///
+/// Returns false if the coal was lost to a full inventory.
+bool rollDungeonCoal(
+  StateUpdateBuilder builder,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final count = modifiers.bonusCoalOnDungeonCompletion;
+  if (count <= 0 || !_rollPercent(random, 1)) return true;
+  final coal = builder.registries.items.byId(_coalOre);
+  return builder.addInventory(ItemStack(coal, count: count));
 }
 
 /// Rolls a chance given in percent. Skips the random draw when it is not

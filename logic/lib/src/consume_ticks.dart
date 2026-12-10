@@ -2633,7 +2633,12 @@ void _completeMiningSwing(
   final newMiningState = miningState.copyWith(totalHpLost: newTotalHpLost);
 
   if (newMiningState.currentHp(action, modifiers) <= 0) {
-    builder.depleteResourceNode(action.id, action, newTotalHpLost);
+    builder.depleteResourceNode(
+      action.id,
+      action,
+      newTotalHpLost,
+      respawnIntervalPercent: modifiers.miningNodeRespawnInterval,
+    );
     return;
   }
   builder.damageResourceNode(action.id, newTotalHpLost);

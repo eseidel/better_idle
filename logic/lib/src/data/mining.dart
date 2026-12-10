@@ -115,6 +115,15 @@ class MiningAction extends SkillAction {
   /// Number of ticks for the rock to respawn.
   int get respawnTicks => ticksFromDuration(respawnTime);
 
+  /// Ticks for the rock to respawn when the `miningNodeRespawnInterval`
+  /// modifier changes the interval by [intervalPercent], never under 250ms
+  /// (Melvor: `Mining.startRespawningRock`).
+  int respawnTicksWith({required int intervalPercent}) {
+    if (intervalPercent == 0) return respawnTicks;
+    final ms = respawnTime.inMilliseconds * (100 + intervalPercent) ~/ 100;
+    return (max(ms, 250) + msPerTick - 1) ~/ msPerTick;
+  }
+
   /// Rock HP before modifiers (Melvor: `Mining.baseRockHP`).
   static const int baseHp = 5;
 
