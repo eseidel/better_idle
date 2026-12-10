@@ -68,4 +68,17 @@ void main() {
     final fought = builder.build();
     expect(chargesUsed(fought), greaterThan(0));
   });
+
+  // #647: Player.eatFood fires FoodEaten on every eat, by hand too.
+  test('eating from the food button spends a Famished Potion charge', () {
+    final shrimp = testItems.byName('Shrimp');
+    final state = drinking(potion('Famished_Potion_I')).copyWith(
+      equipment: Equipment(
+        foodSlots: [ItemStack(shrimp, count: 5), null, null],
+        selectedFoodSlot: 0,
+      ),
+      health: const HealthState(lostHp: 5),
+    );
+    expect(chargesUsed(state.eatSelectedFood(Random(0))!), 1);
+  });
 }

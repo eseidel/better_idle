@@ -190,10 +190,13 @@ class CookingRegistry {
     _categoryById = {for (final c in _categories) c.id: c};
     // Build reverse lookup: raw ingredient -> cooked product.
     _cookedForRaw = {};
+    _byFood = {};
     for (final action in _actions) {
       for (final inputId in action.recipe.inputs.keys) {
         _cookedForRaw[inputId] = action.productId;
       }
+      _byFood[action.productId] = action;
+      if (action.perfectCookId case final perfect?) _byFood[perfect] = action;
     }
   }
 
@@ -202,6 +205,7 @@ class CookingRegistry {
   late final Map<MelvorId, CookingAction> _byId;
   late final Map<MelvorId, CookingCategory> _categoryById;
   late final Map<MelvorId, MelvorId> _cookedForRaw;
+  late final Map<MelvorId, CookingAction> _byFood;
 
   /// All cooking actions.
   List<CookingAction> get actions => _actions;
@@ -218,4 +222,8 @@ class CookingRegistry {
   /// Returns the cooked product ID for a raw ingredient, or null if no
   /// cooking recipe uses this item as input.
   MelvorId? cookedForRaw(MelvorId rawItemId) => _cookedForRaw[rawItemId];
+
+  /// The recipe that cooks [foodItemId], as its normal or perfect product,
+  /// or null if no recipe makes it (Melvor: `Cooking.getActionForFood`).
+  CookingAction? actionForFood(MelvorId foodItemId) => _byFood[foodItemId];
 }

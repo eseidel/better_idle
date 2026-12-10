@@ -20,6 +20,7 @@ import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/registries.dart';
+import 'package:logic/src/food_healing.dart';
 import 'package:logic/src/golbin_raid/raid_data.dart';
 import 'package:logic/src/golbin_raid/raid_rules.dart';
 import 'package:logic/src/golbin_raid/raid_state.dart';
@@ -1087,13 +1088,14 @@ extension GolbinRaid on GlobalState {
     final target = (maxHp * modifiers.autoEatHPLimit / 100).ceil();
     while (hp() < target) {
       final food = player.food;
-      final heals = food?.item.healsFor;
-      if (food == null || heals == null || heals <= 0) break;
-      final heal =
-          ((heals + modifiers.foodHealingValue(actionId: food.item.id)) *
-                  modifiers.autoEatEfficiency /
-                  100)
-              .ceil();
+      if (food == null) break;
+      final heal = foodHealAmount(
+        food.item,
+        modifiers,
+        registries.cooking,
+        efficiency: modifiers.autoEatEfficiency,
+      );
+      if (heal <= 0) break;
       player = player.eatingOne().withHealth(player.health.heal(heal));
     }
     return player;

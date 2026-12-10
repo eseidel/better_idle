@@ -860,49 +860,59 @@ class StateUpdateBuilder {
 
       if (food == null) break;
 
-      final baseHeal = food.item.healsFor;
-      if (baseHeal == null || baseHeal <= 0) break;
-
-      // Add foodHealingValue modifier (flat HP bonus per food item).
-      final foodBonus = modifiers.foodHealingValue(actionId: food.item.id);
-      final healAmount = baseHeal + foodBonus;
-
-      // Apply efficiency to heal amount
-      final effectiveHeal = (healAmount * efficiency / 100).ceil();
-
-      // Roll food preservation chance (chance to heal without consuming food)
-      final preserved =
-          random != null && _rollFoodPreservation(modifiers, random);
-
-      if (!preserved) {
-        // Consume the food
-        final newEquipment = _state.equipment.consumeSelectedFood();
-        if (newEquipment == null) break;
-
-        // Track the consumption in changes
-        _changes
-          ..removing(ItemStack(food.item, count: 1))
-          ..recordingFoodEaten(food.item.id, 1);
-
-        _state = _state.copyWith(equipment: newEquipment);
+      if (!eatSelectedFood(modifiers, random: random, efficiency: efficiency)) {
+        break;
       }
-
-      _stats
-        ..addGeneral(GeneralStat.foodEaten, 1)
-        ..addGeneral(GeneralStat.hpFromFood, effectiveHeal);
-      // Player.eatFood fires FoodEaten, preserved or not.
-      if (random != null) {
-        consumeCombatPotionCharge(ConsumesOnType.foodEaten, random);
-      }
-
-      // Apply the heal (whether food was consumed or preserved)
-      _state = _state.copyWith(health: _state.health.heal(effectiveHeal));
 
       hp = _state.playerHp;
       foodConsumed++;
     }
 
     return foodConsumed;
+  }
+
+  /// Eats one of the selected food, as the eat button and auto-eat do
+  /// (Melvor: `Player.eatFood`): heals by [foodHealAmount] at
+  /// [efficiency], keeps the food on a `foodPreservationChance` roll, and
+  /// fires FoodEaten for the Combat potion. Without a [random] nothing is
+  /// preserved and no potion charge is spent.
+  ///
+  /// Returns false, changing nothing, if no food is selected.
+  bool eatSelectedFood(
+    ModifierAccessors modifiers, {
+    Random? random,
+    int efficiency = 100,
+  }) {
+    final food = _state.equipment.selectedFood;
+    if (food == null) return false;
+    final heal = foodHealAmount(
+      food.item,
+      modifiers,
+      _state.registries.cooking,
+      efficiency: efficiency,
+    );
+    if (heal <= 0) return false;
+
+    final preserved =
+        random != null && _rollFoodPreservation(modifiers, random);
+    if (!preserved) {
+      final newEquipment = _state.equipment.consumeSelectedFood();
+      if (newEquipment == null) return false;
+      _changes
+        ..removing(ItemStack(food.item, count: 1))
+        ..recordingFoodEaten(food.item.id, 1);
+      _state = _state.copyWith(equipment: newEquipment);
+    }
+
+    _stats
+      ..addGeneral(GeneralStat.foodEaten, 1)
+      ..addGeneral(GeneralStat.hpFromFood, heal);
+    // Player.eatFood fires FoodEaten, preserved or not.
+    if (random != null) {
+      consumeCombatPotionCharge(ConsumesOnType.foodEaten, random);
+    }
+    _state = _state.copyWith(health: _state.health.heal(heal));
+    return true;
   }
 
   /// Rolls the food preservation chance. Returns true if food should be

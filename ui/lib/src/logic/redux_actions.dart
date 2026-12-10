@@ -504,7 +504,7 @@ bool _rejected(String? error) {
 class EatFoodAction extends ReduxAction<GlobalState> {
   @override
   GlobalState? reduce() {
-    return state.eatSelectedFood();
+    return state.eatSelectedFood(Random());
   }
 }
 
