@@ -7177,6 +7177,17 @@ class GlobalState {
   /// Sells every unlocked item in bank tab [tab].
   GlobalState sellUnlockedInTab(int tab) => sellItems(unlockedStacksInTab(tab));
 
+  /// The unlocked stacks, in any tab, whose item is of [type] ([Item.type],
+  /// such as "Logs" or "Ore"): what selling all of a type sells.
+  List<ItemStack> unlockedStacksOfType(String type) => [
+    for (final stack in inventory.items)
+      if (stack.item.type == type && !bankTabs.isLocked(stack.item.id)) stack,
+  ];
+
+  /// Sells every unlocked item of [type] (see [unlockedStacksOfType]).
+  GlobalState sellUnlockedOfType(String type) =>
+      sellItems(unlockedStacksOfType(type));
+
   /// Remembers which bank tab is being viewed.
   GlobalState selectBankTab(int tab) =>
       copyWith(bankTabs: bankTabs.select(tab));
