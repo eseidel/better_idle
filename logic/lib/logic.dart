@@ -2,6 +2,7 @@
 library;
 
 // Core types
+export 'src/achievement_tracking.dart';
 export 'src/action_state.dart';
 // Activity (new model)
 export 'src/activity/active_activity.dart';
@@ -15,6 +16,7 @@ export 'src/combat_stats.dart';
 export 'src/completion.dart';
 export 'src/consume_ticks.dart';
 export 'src/cooking_state.dart';
+export 'src/data/achievements.dart';
 export 'src/data/action_id.dart';
 // Data
 export 'src/data/actions.dart';

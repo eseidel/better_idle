@@ -86,6 +86,10 @@ class Inventory {
   /// Returns true if this item has ever been acquired.
   bool hasEverAcquired(MelvorId itemId) => _totalAcquired.containsKey(itemId);
 
+  /// How many distinct items have ever been acquired (the item log's
+  /// found count).
+  int get foundItemCount => _totalAcquired.length;
+
   /// Returns total count of this item ever acquired.
   int totalAcquiredCount(MelvorId itemId) => _totalAcquired[itemId] ?? 0;
 

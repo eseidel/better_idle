@@ -1,4 +1,5 @@
 import 'package:collection/collection.dart';
+import 'package:logic/src/data/achievements.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
@@ -246,6 +247,14 @@ class MelvorData {
     _itemSynergies = parseItemSynergies(dataFiles);
 
     _combatEffects = parseCombatEffects(dataFiles);
+    _achievements = parseAchievements(
+      dataFiles,
+      names: (
+        item: (id) => _items.maybeById(id)?.name ?? id.localId,
+        monster: (id) => _combat.monsterById(id).name,
+        gameMode: (id) => _gameModes.byId(id).name,
+      ),
+    );
   }
 
   /// Loads MelvorData from an existing cache instance.
@@ -310,6 +319,7 @@ class MelvorData {
   late final GameModeRegistry _gameModes;
   late final ItemSynergyRegistry _itemSynergies;
   late final CombatEffectRegistry _combatEffects;
+  late final AchievementRegistry _achievements;
 
   /// Creates a Registries instance from this MelvorData.
   Registries toRegistries() {
@@ -351,6 +361,7 @@ class MelvorData {
       itemSynergies: _itemSynergies,
       combatEffects: _combatEffects,
       expansions: _expansions,
+      achievements: _achievements,
     );
   }
 }
@@ -1780,6 +1791,30 @@ List<SlayerTaskCategory> parseSlayerTaskCategories(
         (json) => SlayerTaskCategory.fromJson(json, namespace: namespace),
       ) ??
       [];
+}
+
+/// Parses every achievement (`steamAchievements`) from the data files.
+AchievementRegistry parseAchievements(
+  List<Map<String, dynamic>> dataFiles, {
+  required AchievementNames names,
+}) {
+  final achievements = <Achievement>[];
+  for (final json in dataFiles) {
+    final namespace = json['namespace'] as String;
+    final data = json['data'] as Map<String, dynamic>?;
+    if (data == null) continue;
+    for (final achievementJson
+        in data['steamAchievements'] as List<dynamic>? ?? const []) {
+      achievements.add(
+        parseAchievement(
+          achievementJson as Map<String, dynamic>,
+          namespace: namespace,
+          names: names,
+        ),
+      );
+    }
+  }
+  return AchievementRegistry(achievements);
 }
 
 /// Parses every game mode from the data files.
