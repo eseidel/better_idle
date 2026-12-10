@@ -140,7 +140,7 @@ class PotionSelector extends StatelessWidget {
                 // Available potions
                 ...availablePotions.map((potion) {
                   final count = state.inventory.countOfItem(potion);
-                  final charges = potion.potionCharges ?? 1;
+                  final charges = state.potionDisplayCharges(potion);
                   final isSelected = selectedPotionId == potion.id;
 
                   return ListTile(

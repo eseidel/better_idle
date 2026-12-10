@@ -160,7 +160,7 @@ class _PotionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.state;
     final count = state.inventory.countOfItem(potion);
-    final charges = potion.potionCharges ?? 1;
+    final charges = state.potionDisplayCharges(potion);
 
     return ListTile(
       dense: true,

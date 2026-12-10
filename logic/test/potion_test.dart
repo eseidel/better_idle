@@ -194,6 +194,29 @@ void main() {
       expect(longer.potionChargesUsed[Skill.woodcutting.id], charges);
     });
 
+    test(
+      'the displayed charges follow flatPotionCharges and potionCharges',
+      () {
+        final base = birdNestPotionI.potionCharges!;
+        expect(
+          GlobalState.test(
+            testRegistries,
+          ).potionDisplayCharges(birdNestPotionI),
+          base,
+        );
+        final longer = GlobalState.test(
+          testRegistries,
+          equipment: ringWithModifier('flatPotionCharges', 5),
+        );
+        expect(longer.potionDisplayCharges(birdNestPotionI), base + 5);
+        final percent = GlobalState.test(
+          testRegistries,
+          equipment: ringWithModifier('potionCharges', 100),
+        );
+        expect(percent.potionDisplayCharges(birdNestPotionI), base * 2);
+      },
+    );
+
     test('consumePotionCharge increments charges used', () {
       final state = GlobalState.test(
         testRegistries,

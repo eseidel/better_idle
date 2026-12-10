@@ -6431,6 +6431,34 @@ class GlobalState {
     return registries.items.byId(potionId);
   }
 
+  /// How many charges one [potion] lasts given [modifiers]: its base charges
+  /// changed by `flatPotionCharges` and `potionCharges`, the latter scoped to
+  /// the potion's own Herblore recipe.
+  int potionMaxCharges(Item potion, ModifierAccessors modifiers) =>
+      modifiedPotionCharges(
+        potion.potionCharges ?? 1,
+        flat: modifiers.flatPotionCharges,
+        percent: modifiers.potionCharges(
+          actionId: registries.herblore.recipeIdForPotionItem(potion.id),
+        ),
+      );
+
+  /// [potionMaxCharges] for display, where no skill action is being
+  /// performed: the modifiers are those of the potion's own Herblore recipe.
+  int potionDisplayCharges(Item potion) {
+    final recipeId = registries.herblore.recipeIdForPotionItem(potion.id);
+    final recipe = recipeId == null ? null : registries.herblore.byId(recipeId);
+    if (recipe == null) return potion.potionCharges ?? 1;
+    return potionMaxCharges(
+      potion,
+      createActionModifierProvider(
+        recipe,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      ),
+    );
+  }
+
   /// Returns the number of charges used on the current potion for a skill.
   int potionChargesUsedForSkill(MelvorId skillId) {
     return potionChargesUsed[skillId] ?? 0;
@@ -6538,13 +6566,7 @@ class GlobalState {
     }
 
     final usedCharges = potionChargesUsedForSkill(skillId) + 1;
-    final maxCharges = modifiedPotionCharges(
-      potion.potionCharges ?? 1,
-      flat: modifiers.flatPotionCharges,
-      percent: modifiers.potionCharges(
-        actionId: registries.herblore.recipeIdForPotionItem(potionId),
-      ),
-    );
+    final maxCharges = potionMaxCharges(potion, modifiers);
     if (usedCharges < maxCharges) {
       return (
         copyWith(
