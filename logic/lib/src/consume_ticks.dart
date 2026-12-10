@@ -145,91 +145,96 @@ typedef PlayerHpRegenResult = ({
   int heals,
 });
 
-/// Pre-computed HP regen parameters from modifiers.
+/// How much and how often the player regenerates hit points
+/// (Player.regen and Character.hpRegenInterval in Melvor).
 ///
 /// Computed once per background tick batch to avoid repeated modifier lookups.
 @immutable
 class HpRegenParams {
   const HpRegenParams({
-    this.hitpointRegeneration = 0,
-    this.flatHPRegen = 0,
+    this.flatHeal = 0,
+    this.healPercent = 0,
     this.flatRegenerationInterval = 0,
-    this.flatHPRegenBasedOnMaxHit = 0,
-    this.hpRegenWhenEnemyHasMoreEvasion = 0,
-    this.hitpointRegenerationAgainstSlayerTasks = 0,
   });
 
-  /// Builds regen parameters from modifier accessors and combat state.
+  /// Builds regen parameters from modifiers and the fight in progress.
+  ///
+  /// [attackType] and [maxHit] are the player's; Melvor applies only the
+  /// `flatHPRegenBasedOn*MaxHit` modifier for the attack type in use.
+  /// [enemyHasMoreEvasion] compares average evasions (Player.regen).
   factory HpRegenParams.fromModifiers(
     ModifierAccessors modifiers, {
-    required int currentMaxHit,
-    required CombatType? currentCombatType,
-    required bool enemyHasMoreEvasion,
-    required bool isFightingSlayerTask,
+    required CombatType attackType,
+    required int maxHit,
+    bool enemyHasMoreEvasion = false,
+    bool isFightingSlayerTask = false,
   }) {
-    final flatRegenFromMaxHit = _flatHpRegenFromMaxHit(
-      modifiers,
-      currentMaxHit: currentMaxHit,
-      combatType: currentCombatType,
-    );
-
+    final maxHitPercent = switch (attackType) {
+      CombatType.melee => modifiers.flatHPRegenBasedOnMeleeMaxHit,
+      CombatType.ranged => modifiers.flatHPRegenBasedOnRangedMaxHit,
+      CombatType.magic => modifiers.flatHPRegenBasedOnMagicMaxHit,
+    };
     return HpRegenParams(
-      hitpointRegeneration: modifiers.hitpointRegeneration,
-      flatHPRegen: modifiers.flatHPRegen,
+      flatHeal:
+          numberMultiplier * modifiers.flatHPRegen +
+          maxHitPercent * maxHit / 100,
+      healPercent:
+          modifiers.hitpointRegeneration +
+          (enemyHasMoreEvasion ? modifiers.hpRegenWhenEnemyHasMoreEvasion : 0) +
+          (isFightingSlayerTask
+              ? modifiers.hitpointRegenerationAgainstSlayerTasks
+              : 0),
       flatRegenerationInterval: modifiers.flatRegenerationInterval,
-      flatHPRegenBasedOnMaxHit: flatRegenFromMaxHit,
-      hpRegenWhenEnemyHasMoreEvasion: enemyHasMoreEvasion
-          ? modifiers.hpRegenWhenEnemyHasMoreEvasion
-          : 0,
-      hitpointRegenerationAgainstSlayerTasks: isFightingSlayerTask
-          ? modifiers.hitpointRegenerationAgainstSlayerTasks
-          : 0,
     );
   }
 
   /// No modifiers applied (default regen behavior).
   static const none = HpRegenParams();
 
-  /// Percentage modifier to HP regen amount (e.g. 10 = +10%).
-  final double hitpointRegeneration;
+  /// Melvor's scale between displayed and internal hit points.
+  static const numberMultiplier = 10;
 
-  /// Flat bonus HP per regen tick.
-  final double flatHPRegen;
+  /// Time between regenerations without modifiers, in milliseconds.
+  static const baseIntervalMs = 10000;
 
-  /// Flat modifier to regen interval in milliseconds.
+  /// The shortest time between regenerations, in milliseconds.
+  static const minIntervalMs = 2500;
+
+  /// Hit points added to each regeneration before [healPercent] applies:
+  /// `flatHPRegen` (in displayed HP, so times [numberMultiplier]) plus the
+  /// `flatHPRegenBasedOn*MaxHit` share of max hit.
+  final double flatHeal;
+
+  /// Percentage change to each regeneration: `hitpointRegeneration`, plus
+  /// `hpRegenWhenEnemyHasMoreEvasion` and
+  /// `hitpointRegenerationAgainstSlayerTasks` when they apply.
+  final num healPercent;
+
+  /// `flatRegenerationInterval`, in milliseconds.
   final int flatRegenerationInterval;
 
-  /// Flat HP regen from max-hit-based modifiers (already resolved).
-  final int flatHPRegenBasedOnMaxHit;
+  /// Hit points one regeneration heals for a player with [maxHp]:
+  /// floor((maxHp / 100 + [flatHeal]) * (1 + [healPercent] / 100)).
+  int healAmount(int maxHp) =>
+      max(0, ((maxHp / 100 + flatHeal) * (1 + healPercent / 100)).floor());
 
-  /// Extra flat regen when enemy has higher evasion than player accuracy.
-  final int hpRegenWhenEnemyHasMoreEvasion;
-
-  /// Extra percentage regen against slayer task monsters.
-  final int hitpointRegenerationAgainstSlayerTasks;
-
-  /// Computes the flat HP regen contribution from max-hit-based modifiers.
-  static int _flatHpRegenFromMaxHit(
-    ModifierAccessors modifiers, {
-    required int currentMaxHit,
-    required CombatType? combatType,
-  }) {
-    if (combatType == null || currentMaxHit <= 0) return 0;
-    final percent = switch (combatType) {
-      CombatType.melee => modifiers.flatHPRegenBasedOnMeleeMaxHit,
-      CombatType.ranged => modifiers.flatHPRegenBasedOnRangedMaxHit,
-      CombatType.magic => modifiers.flatHPRegenBasedOnMagicMaxHit,
-    };
-    if (percent <= 0) return 0;
-    return (currentMaxHit * percent / 100).floor();
-  }
+  /// Ticks between regenerations.
+  Tick get interval => max(
+    1,
+    ticksFromDuration(
+      Duration(
+        milliseconds: max(
+          baseIntervalMs + flatRegenerationInterval,
+          minIntervalMs,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Applies HP regeneration ticks to player health.
 ///
-/// Base regen: 1% of max HP every 10 seconds (100 ticks).
-/// Modifiers in [params] adjust the heal amount, regen interval,
-/// and add flat bonuses.
+/// Heals [HpRegenParams.healAmount] every [HpRegenParams.interval] ticks.
 PlayerHpRegenResult _applyPlayerHpRegenTicks(
   HealthState health,
   int maxPlayerHp,
@@ -241,12 +246,7 @@ PlayerHpRegenResult _applyPlayerHpRegenTicks(
   }
 
   var lostHp = health.lostHp;
-  // Effective regen interval: base 10s + flatRegenerationInterval (ms).
-  final effectiveIntervalMs = 10000 + params.flatRegenerationInterval;
-  final effectiveInterval = max(
-    1,
-    ticksFromDuration(Duration(milliseconds: effectiveIntervalMs)),
-  );
+  final effectiveInterval = params.interval;
   var ticksUntilNextHeal = health.hpRegenTicksRemaining;
 
   // If regen timer not started, start it.
@@ -255,25 +255,7 @@ PlayerHpRegenResult _applyPlayerHpRegenTicks(
   }
 
   var ticksRemaining = ticksAvailable;
-
-  // Base heal: 1% of max HP, minimum 1.
-  var baseHeal = max(1, (maxPlayerHp * 0.01).round());
-
-  // Apply percentage modifiers (hitpointRegeneration +
-  // hitpointRegenerationAgainstSlayerTasks).
-  final totalPercent =
-      params.hitpointRegeneration +
-      params.hitpointRegenerationAgainstSlayerTasks;
-  if (totalPercent != 0) {
-    baseHeal = max(1, (baseHeal * (1 + totalPercent / 100)).round());
-  }
-
-  // Add flat bonuses.
-  final flatBonus =
-      params.flatHPRegen.round() +
-      params.flatHPRegenBasedOnMaxHit +
-      params.hpRegenWhenEnemyHasMoreEvasion;
-  final healPerTick = max(1, baseHeal + flatBonus);
+  final healPerTick = params.healAmount(maxPlayerHp);
 
   // Apply heals while we have HP to regen and enough ticks.
   var heals = 0;
@@ -394,64 +376,59 @@ List<BackgroundTickConsumer> _getBackgroundActions(
 
 /// Builds [HpRegenParams] from the current game state and active combat.
 ///
-/// When the player is in combat, reads combat modifiers, player stats, and
-/// monster stats to populate context-sensitive regen bonuses. Outside combat,
-/// returns [HpRegenParams.none] (standard regen only).
+/// In a fight, the regen bonuses that depend on the enemy (more evasion,
+/// slayer task) apply too.
 HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
-  // Only compute combat-aware regen when in combat.
-  final activity = state.activeActivity;
-  if (activity is! CombatActivity || activeActionId == null) {
-    // Outside combat, still check for non-combat regen modifiers.
+  final attackType = state.attackStyle.combatType;
+  final combatState = state.combatState;
+  final inFight =
+      state.activeActivity is CombatActivity &&
+      activeActionId != null &&
+      combatState != null;
+  if (!inFight) {
     final modifiers = state.createGlobalModifierProvider(
       conditionContext: ConditionContext.empty,
     );
-    return HpRegenParams(
-      hitpointRegeneration: modifiers.hitpointRegeneration,
-      flatHPRegen: modifiers.flatHPRegen,
-      flatRegenerationInterval: modifiers.flatRegenerationInterval,
+    final usesMaxHit =
+        switch (attackType) {
+          CombatType.melee => modifiers.flatHPRegenBasedOnMeleeMaxHit,
+          CombatType.ranged => modifiers.flatHPRegenBasedOnRangedMaxHit,
+          CombatType.magic => modifiers.flatHPRegenBasedOnMagicMaxHit,
+        } !=
+        0;
+    return HpRegenParams.fromModifiers(
+      modifiers,
+      attackType: attackType,
+      maxHit: usesMaxHit
+          ? computePlayerStats(
+              state,
+              conditionContext: ConditionContext.empty,
+            ).maxHit
+          : 0,
     );
   }
-
-  final combatState = state.combatState;
-  if (combatState == null) return HpRegenParams.none;
 
   final action = state.registries.combat.monsterById(
     combatState.monsterId.localId,
   );
-  final monsterHp = combatState.monsterHp;
-
   final conditionContext = state.buildCombatConditionContext(
     enemyAction: action,
-    enemyCurrentHp: monsterHp,
+    enemyCurrentHp: combatState.monsterHp,
   );
   final modifiers = state.createCombatModifierProvider(
     conditionContext: conditionContext,
   );
-
   final pStats = computePlayerStats(state, conditionContext: conditionContext);
   final mStats = MonsterCombatStats.fromAction(action);
 
-  // Determine if enemy has more evasion than player accuracy.
-  // Compare monster evasion (for the player's attack type) vs player accuracy.
-  final playerCombatType = state.attackStyle.combatType;
-  final playerAttackType = switch (playerCombatType) {
-    CombatType.melee => AttackType.melee,
-    CombatType.ranged => AttackType.ranged,
-    CombatType.magic => AttackType.magic,
-  };
-  final monsterEvasion = switch (playerAttackType) {
-    AttackType.melee => mStats.meleeEvasion,
-    AttackType.ranged => mStats.rangedEvasion,
-    AttackType.magic => mStats.magicEvasion,
-    AttackType.random => mStats.meleeEvasion,
-  };
-  final enemyHasMoreEvasion = monsterEvasion > pStats.accuracy;
-
   return HpRegenParams.fromModifiers(
     modifiers,
-    currentMaxHit: pStats.maxHit,
-    currentCombatType: state.attackStyle.combatType,
-    enemyHasMoreEvasion: enemyHasMoreEvasion,
+    attackType: attackType,
+    maxHit: pStats.maxHit,
+    // Only while the monster is up (Melvor's fightInProgress).
+    enemyHasMoreEvasion:
+        combatState.spawnTicksRemaining == null &&
+        pStats.averageEvasion < mStats.averageEvasion,
     isFightingSlayerTask: conditionContext.isFightingSlayerTask,
   );
 }
