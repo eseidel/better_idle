@@ -231,6 +231,10 @@ sealed class ShopRequirement extends Equatable {
       'TownshipBuilding' => TownshipBuildingRequirement.fromJson(json),
       'AllSkillLevels' => AllSkillLevelsRequirement.fromJson(json),
       'ItemFound' => ItemFoundRequirement.fromJson(json, namespace: namespace),
+      'MonsterKilled' => MonsterKilledRequirement.maybeFromJson(
+        json,
+        namespace: namespace,
+      ),
       _ => null, // Ignore unsupported requirement types
     };
   }
@@ -349,6 +353,44 @@ class ItemFoundRequirement extends ShopRequirement {
   List<Object?> get props => [itemId];
 }
 
+/// Requires having killed a monster a number of times (Melvor's
+/// `MonsterKilledRequirement`, which reads `MonsterStats.KilledByPlayer`).
+@immutable
+class MonsterKilledRequirement extends ShopRequirement {
+  const MonsterKilledRequirement({
+    required this.monsterId,
+    required this.count,
+  });
+
+  /// Parses the `{monsterID, count}` form. Returns null for the
+  /// `{monsterIDs, killedWithType}` form, which describes a kill condition
+  /// rather than a lifetime count.
+  static MonsterKilledRequirement? maybeFromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    final monsterId = json['monsterID'] as String?;
+    if (monsterId == null) return null;
+    return MonsterKilledRequirement(
+      monsterId: MelvorId.fromJsonWithNamespace(
+        monsterId,
+        defaultNamespace: namespace,
+      ),
+      count: json['count'] as int? ?? 1,
+    );
+  }
+
+  final MelvorId monsterId;
+  final int count;
+
+  @override
+  bool isMet(GlobalState state) =>
+      state.statistics.monsterKillCount(monsterId) >= count;
+
+  @override
+  List<Object?> get props => [monsterId, count];
+}
+
 /// Requires completing a certain number of Township tasks.
 @immutable
 class TownshipTaskRequirement extends ShopRequirement {
@@ -448,15 +490,9 @@ class AllSkillLevelsRequirement extends ShopRequirement {
   final int level;
 
   @override
-  bool isMet(GlobalState state) {
-    // Check all skills in the Skill enum
-    for (final skill in Skill.values) {
-      if (state.skillState(skill).skillLevel < level) {
-        return false;
-      }
-    }
-    return true;
-  }
+  bool isMet(GlobalState state) => Skill.leveled.every(
+    (skill) => state.skillState(skill).skillLevel >= level,
+  );
 
   @override
   List<Object?> get props => [level];

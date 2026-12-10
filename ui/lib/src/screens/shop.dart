@@ -637,6 +637,18 @@ class _ShopItemRow extends StatelessWidget {
             'Requires all skills at level ${req.level}',
             style: TextStyle(color: color, fontSize: 12),
           );
+        } else if (req is ItemFoundRequirement) {
+          return Text(
+            'Requires finding ${req.itemId.name}',
+            style: TextStyle(color: color, fontSize: 12),
+          );
+        } else if (req is MonsterKilledRequirement) {
+          final times = req.count == 1 ? '' : ' ${req.count} times';
+          return Text(
+            'Requires killing ${req.monsterId.name}'
+            '$times',
+            style: TextStyle(color: color, fontSize: 12),
+          );
         }
         // Unknown requirement type, skip it
         return const SizedBox.shrink();

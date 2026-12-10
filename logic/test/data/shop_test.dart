@@ -300,6 +300,63 @@ void main() {
     });
   });
 
+  group('MonsterKilledRequirement', () {
+    const chicken = MelvorId('melvorD:Chicken');
+
+    test('parses the monsterID and count form', () {
+      final req = ShopRequirement.fromJson(const {
+        'type': 'MonsterKilled',
+        'monsterID': 'melvorD:Chicken',
+        'count': 3,
+      }, namespace: 'melvorD');
+      expect(req, const MonsterKilledRequirement(monsterId: chicken, count: 3));
+    });
+
+    test('ignores the monsterIDs kill-condition form', () {
+      final req = ShopRequirement.fromJson(const {
+        'type': 'MonsterKilled',
+        'monsterIDs': ['melvorD:Chicken'],
+        'killedWithType': 'ranged',
+      }, namespace: 'melvorD');
+      expect(req, isNull);
+    });
+
+    test('is met once the lifetime kill count reaches count', () {
+      final registries = Registries.test();
+      const req = MonsterKilledRequirement(monsterId: chicken, count: 2);
+      var statistics = const Statistics.empty().recordingMonsterKill(chicken);
+      expect(
+        req.isMet(GlobalState.test(registries, statistics: statistics)),
+        isFalse,
+      );
+      statistics = statistics.recordingMonsterKill(chicken);
+      expect(
+        req.isMet(GlobalState.test(registries, statistics: statistics)),
+        isTrue,
+      );
+    });
+  });
+
+  group('AllSkillLevelsRequirement', () {
+    test('checks leveled skills only, not Combat or Alt. Magic', () {
+      final registries = Registries.test();
+      final maxed = {
+        for (final skill in Skill.leveled)
+          skill: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+      };
+      const req = AllSkillLevelsRequirement(level: 99);
+      expect(
+        req.isMet(GlobalState.test(registries, skillStates: maxed)),
+        isTrue,
+      );
+      final oneShort = {...maxed}..remove(Skill.astrology);
+      expect(
+        req.isMet(GlobalState.test(registries, skillStates: oneShort)),
+        isFalse,
+      );
+    });
+  });
+
   group('ShopPurchaseRequirement', () {
     test('fromJson parses correctly', () {
       final json = {
