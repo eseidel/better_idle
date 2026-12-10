@@ -1880,33 +1880,43 @@ ForegroundResult _restartOrStop(
   return (ForegroundResult.continued, ticksToApply);
 }
 
-/// The chance (0 to 1) that an enemy attack of [attackType] hits the player.
+/// The chance (0 to 1) that an attack of [attackType] lands on a defender
+/// whose modifiers are [defender] (Character.isImmuneTo, rollToHit and
+/// computeHitchance). Null [attackType] is a monster's random style, whose
+/// per-attack type isn't modelled, so type-specific modifiers don't apply.
 ///
-/// Follows Melvor's `Character.computeHitchance` and `rollToHit`: full
-/// protection always blocks; then the player's `dodgeChance` avoids the
-/// attack; otherwise `cantEvade` always hits; otherwise a
-/// protection modifier (`meleeProtection` and the like, from the protection
-/// prayers) replaces the accuracy-against-evasion chance from
-/// [evasionHitChance] with a flat `100 - protection` percent.
+/// An immune defender (`meleeImmunity` and the like, or
+/// `otherStyleImmunity` against a style other than [defenderType]) and full
+/// protection always block. Then `dodgeChance` avoids the attack; otherwise
+/// `cantEvade` always hits; otherwise a protection modifier
+/// (`meleeProtection` and the like) replaces the accuracy-against-evasion
+/// chance from [evasionHitChance] with a flat `100 - protection` percent.
+/// [attackRolls] are extra chances to pass that roll, after the dodge.
 @visibleForTesting
-double monsterHitChanceAgainstPlayer(
-  ModifierAccessors modifiers,
-  AttackType attackType, {
+double attackHitChance(
+  num Function(String name) defender,
+  CombatType? attackType, {
   required double Function() evasionHitChance,
+  CombatType? defenderType,
+  int attackRolls = 0,
 }) {
-  final protection = switch (attackType) {
-    AttackType.melee => modifiers.meleeProtection,
-    AttackType.ranged => modifiers.rangedProtection,
-    AttackType.magic => modifiers.magicProtection,
-    // Melvor picks a concrete type per attack; random isn't modelled.
-    AttackType.random => 0,
-  };
+  if (attackType != null) {
+    final immune =
+        defender('${attackType.name}Immunity') > 0 ||
+        (defender('otherStyleImmunity') > 0 && attackType != defenderType);
+    if (immune) return 0;
+  }
+  final protection = attackType == null
+      ? 0
+      : defender('${attackType.name}Protection').clamp(0, 100);
   if (protection >= 100) return 0;
   // A dodge is rolled before anything else can force a hit.
-  final notDodged = 1 - modifiers.dodgeChance.clamp(0, 100) / 100;
-  if (modifiers.cantEvade > 0) return notDodged;
-  if (protection > 0) return notDodged * (100 - protection) / 100;
-  return notDodged * evasionHitChance();
+  final notDodged = 1 - defender('dodgeChance').clamp(0, 100) / 100;
+  if (defender('cantEvade') > 0) return notDodged;
+  final hitChance = protection > 0
+      ? (100 - protection) / 100
+      : evasionHitChance();
+  return notDodged * CombatCalculator.withAttackRolls(hitChance, attackRolls);
 }
 
 /// Rolls the pets of every skill a damaging player attack trains
@@ -2134,14 +2144,14 @@ int _adjustedCombatCurrency(
         type: builder.state.gameMode.combatTriangle,
       );
 
-      final hitChance = _playerHitChance(round, pStats, playerCombatType);
-
       // attackRolls are extra chances for this one attack to hit.
       final hit = CombatCalculator.rollHit(
         random,
-        CombatCalculator.withAttackRolls(
-          hitChance,
-          combatModifiers.attackRolls,
+        _playerHitChance(
+          round,
+          pStats,
+          playerCombatType,
+          attackRolls: combatModifiers.attackRolls,
         ),
       );
       var totalDamage = 0;
@@ -2519,9 +2529,12 @@ int _adjustedCombatCurrency(
     );
 
     // Calculate hit chance and roll to see if monster hits.
-    final hitChance = monsterHitChanceAgainstPlayer(
-      defenceModifiers,
-      action.attackType,
+    final hitChance = attackHitChance(
+      defenceModifiers.getModifier,
+      action.attackType == AttackType.random
+          ? null
+          : action.attackType.combatType,
+      defenderType: playerCombatType,
       evasionHitChance: () =>
           CombatCalculator.monsterHitChance(mStats, pStats, action.attackType),
     );
@@ -2631,20 +2644,23 @@ int _adjustedCombatCurrency(
 double _playerHitChance(
   CombatRound round,
   PlayerCombatStats pStats,
-  CombatType playerCombatType,
-) {
-  if (round.monster.modifier('cantEvade') > 0) return 1;
-  final monsterDefenceType = switch (playerCombatType) {
-    CombatType.melee => AttackType.melee,
-    CombatType.ranged => AttackType.ranged,
-    CombatType.magic => AttackType.magic,
-  };
-  return CombatCalculator.playerHitChance(
+  CombatType playerCombatType, {
+  int attackRolls = 0,
+}) => attackHitChance(
+  round.monster.modifier,
+  playerCombatType,
+  defenderType: round.action.attackType.combatType,
+  attackRolls: attackRolls,
+  evasionHitChance: () => CombatCalculator.playerHitChance(
     pStats,
     round.monster.stats,
-    monsterDefenceType,
-  );
-}
+    switch (playerCombatType) {
+      CombatType.melee => AttackType.melee,
+      CombatType.ranged => AttackType.ranged,
+      CombatType.magic => AttackType.magic,
+    },
+  ),
+);
 
 /// Ticks until the familiar attacks, or null when no familiar attacks.
 ///

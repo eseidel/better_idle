@@ -129,9 +129,9 @@ void main() {
       // Character.computeHitchance: hitChance = 100 - protection, used even
       // when the evasion roll would have been lower.
       double chance(Map<String, num> modifiers, {double evasion = 0.5}) =>
-          monsterHitChanceAgainstPlayer(
-            TestModifiers(modifiers),
-            AttackType.melee,
+          attackHitChance(
+            TestModifiers(modifiers).getModifier,
+            CombatType.melee,
             evasionHitChance: () => evasion,
           );
       expect(chance({}), 0.5);
@@ -149,6 +149,70 @@ void main() {
         chance({'dodgeChance': 20, 'meleeProtection': 80}),
         closeTo(0.16, 1e-9),
       );
+    });
+
+    test('immunity blocks every attack of the type (isImmuneTo)', () {
+      double chance(
+        Map<String, num> modifiers, {
+        CombatType attack = CombatType.melee,
+        int attackRolls = 0,
+      }) => attackHitChance(
+        TestModifiers(modifiers).getModifier,
+        attack,
+        defenderType: CombatType.ranged,
+        attackRolls: attackRolls,
+        evasionHitChance: () => 0.5,
+      );
+      expect(chance({'meleeImmunity': 1}), 0);
+      expect(chance({'meleeImmunity': 1, 'cantEvade': 1}), 0);
+      expect(chance({'magicImmunity': 1}), 0.5);
+      // otherStyleImmunity: immune to every style but the defender's own.
+      expect(chance({'otherStyleImmunity': 1}), 0);
+      expect(chance({'otherStyleImmunity': 1}, attack: CombatType.ranged), 0.5);
+      // Extra attack rolls retry the hit roll, not the dodge.
+      expect(
+        chance({'dodgeChance': 50}, attackRolls: 1),
+        closeTo(0.5 * 0.75, 1e-9),
+      );
+    });
+
+    test('a monster immune to melee takes no melee damage', () {
+      // Mysterious Figure - Phase 2 has Ranged Proficiency: immune to
+      // melee and magic.
+      final monster = testRegistries.combatAction(
+        'Mysterious Figure - Phase 2',
+      );
+      final state = GlobalState.test(
+        testRegistries,
+        skillStates: const {
+          Skill.attack: _maxed,
+          Skill.strength: _maxed,
+          Skill.hitpoints: _maxed,
+          Skill.defence: _maxed,
+        },
+        // Accurate enough that every attack would otherwise hit.
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {
+            EquipmentSlot.ring: Item.test(
+              'Accuracy Ring',
+              gp: 0,
+              modifiers: const ModifierDataSet([
+                ModifierData(
+                  name: 'accuracyRating',
+                  entries: [ModifierEntry(value: 100000)],
+                ),
+              ]),
+            ),
+          },
+        ),
+      ).startAction(monster, random: Random(0));
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 200, random: Random(1));
+      final stats = builder.build().statistics;
+      expect(stats.generalStat(GeneralStat.damageDealt), 0);
+      expect(stats.generalStat(GeneralStat.attacksMissed), greaterThan(0));
     });
 
     test('the protection prayers provide 80% protection', () {
