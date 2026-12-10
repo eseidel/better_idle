@@ -143,4 +143,23 @@ void main() {
     await t.goTo('/golbin_raid');
     expect(positionIn(t, find.byType(ListView).last).pixels, offset);
   }, size: const Size(800, 500));
+
+  testScreen('the combat area picker reopens where it was scrolled', (t) async {
+    await t.pumpRoute('/combat', t.state());
+    Finder dialogScroll() => find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(SingleChildScrollView),
+    );
+
+    await t.tap(find.text('Combat Area'));
+    final offset = await scrollDown(t, dialogScroll());
+    await t.tester.tapAt(const Offset(5, 5)); // Dismiss the dialog.
+    await t.settle();
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await t.goTo('/bank');
+    await t.goTo('/combat');
+    await t.tap(find.text('Combat Area'));
+    expect(positionIn(t, dialogScroll()).pixels, offset);
+  }, size: const Size(800, 500));
 }

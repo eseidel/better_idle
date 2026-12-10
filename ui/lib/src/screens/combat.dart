@@ -17,6 +17,7 @@ import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/monster_drops_dialog.dart';
 import 'package:ui/src/widgets/prayer_selector.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skills.dart';
@@ -47,237 +48,249 @@ class CombatPage extends StatelessWidget {
 
     return GameScaffold(
       title: const Text('Combat'),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            PermadeathBanner(mode: state.gameMode),
-            // Select Combat Area, Dungeon, and Slayer Task buttons
-            SizedBox(
-              width: double.infinity,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: combatLocked
-                          ? null
-                          : () => showDialog<void>(
-                              context: context,
-                              builder: (_) => const CombatAreaSelectionDialog(),
-                            ),
-                      icon: const CachedImage(
-                        assetPath: 'assets/media/skills/combat/combat.png',
-                        size: 20,
-                      ),
-                      label: const Text('Combat Area'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: combatLocked
-                          ? null
-                          : () => showDialog<void>(
-                              context: context,
-                              builder: (_) => const DungeonSelectionDialog(),
-                            ),
-                      icon: const CachedImage(
-                        assetPath: 'assets/media/skills/combat/dungeon.png',
-                        size: 20,
-                      ),
-                      label: const Text('Dungeon'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              width: double.infinity,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: combatLocked
-                          ? null
-                          : () => showDialog<void>(
-                              context: context,
-                              builder: (_) => const StrongholdSelectionDialog(),
-                            ),
-                      icon: const CachedImage(
-                        assetPath: 'assets/media/skills/combat/strongholds.png',
-                        size: 20,
-                      ),
-                      label: const Text('Stronghold'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: combatLocked
-                          ? null
-                          : () => showDialog<void>(
-                              context: context,
-                              builder: (_) => const SlayerAreaSelectionDialog(),
-                            ),
-                      icon: const CachedImage(
-                        assetPath: 'assets/media/skills/slayer/slayer.png',
-                        size: 20,
-                      ),
-                      label: const Text('Slayer Area'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (activeMonster == null)
-              const SizedBox(
+      body: RememberedScroll(
+        preferenceKey: 'combatScroll',
+        builder: (context, controller) => SingleChildScrollView(
+          controller: controller,
+          padding: const EdgeInsets.all(16),
+          child: Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [
+              PermadeathBanner(mode: state.gameMode),
+              // Select Combat Area, Dungeon, and Slayer Task buttons
+              SizedBox(
                 width: double.infinity,
-                child: _FightAgainButton(),
-              ),
-            if (state.combatEvent case final eventState?)
-              SizedBox(
-                width: _cardMaxWidth,
-                child: CombatEventCard(eventState: eventState),
-              ),
-            const SizedBox(width: _cardMaxWidth, child: _SlayerTaskCard()),
-
-            // Player stats card with food
-            SizedBox(
-              width: _cardMaxWidth,
-              child: _PlayerStatsCard(
-                playerHp: state.playerHp,
-                maxPlayerHp: state.maxPlayerHp,
-                equipment: state.equipment,
-                animateAttack: state.isPlayerActive,
-                attackTicksRemaining: combatState?.playerAttackTicksRemaining,
-                familiarAttack: state.hasAttackingFamiliar
-                    ? (
-                        ticksRemaining: combatState?.summonAttackTicksRemaining,
-                        totalTicks: state.familiarAttackTicks(
-                          state.createCombatModifierProvider(
-                            // UI display only.
-                            conditionContext: ConditionContext.empty,
-                          ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: combatLocked
+                            ? null
+                            : () => showDialog<void>(
+                                context: context,
+                                builder: (_) =>
+                                    const CombatAreaSelectionDialog(),
+                              ),
+                        icon: const CachedImage(
+                          assetPath: 'assets/media/skills/combat/combat.png',
+                          size: 20,
                         ),
-                      )
-                    : null,
-                totalAttackTicks: activeMonster != null
-                    ? attackIntervalTicks(
-                        computePlayerStats(
-                          state,
-                          // UI display only, no live combat state.
-                          conditionContext: ConditionContext.empty,
-                        ).attackSpeed,
-                      )
-                    : null,
-                showAutoEat: state.hasAutoEat,
-                autoEatThresholdPercent: state
-                    .createCombatModifierProvider(
-                      conditionContext: ConditionContext.empty,
-                    )
-                    .autoEatThreshold,
-                effects: combatState?.effects.player ?? CombatantEffects.none,
-                specialAttack: combatState?.attacks.player,
-              ),
-            ),
-
-            // Attack style selector
-            const SizedBox(width: _cardMaxWidth, child: AttackStyleSelector()),
-
-            // Spells: attacking with magic, or gear that lets other styles
-            // use auras and curses.
-            if (state.attackStyle.combatType == CombatType.magic ||
-                state.canAura ||
-                state.canCurse)
-              const SizedBox(width: _cardMaxWidth, child: SpellSelector()),
-            // Prayer toggles
-            const SizedBox(width: _cardMaxWidth, child: PrayerSelector()),
-
-            // Player combat stats card
-            SizedBox(
-              width: _cardMaxWidth,
-              child: _PlayerCombatStatsCard(activeMonster: activeMonster),
-            ),
-
-            // Active combat section
-            if (activeMonster != null) ...[
-              // Sequence (dungeon/stronghold) progress indicator
-              if (state.activeActivity case CombatActivity(
-                :final context,
-              ) when context is SequenceCombatContext)
-                SizedBox(
-                  width: _cardMaxWidth,
-                  child: _SequenceProgressCard(
-                    name: switch (context.sequenceType) {
-                      SequenceType.dungeon =>
-                        state.registries.combat.dungeons
-                            .byId(context.sequenceId)
-                            .name,
-                      SequenceType.stronghold =>
-                        state.registries.combat.strongholds
-                            .byId(context.sequenceId)
-                            .nameAt(context.strongholdTier),
-                      SequenceType.event =>
-                        state.registries.slayer.areas
-                                .byId(context.sequenceId)
-                                ?.name ??
-                            context.sequenceId.name,
-                    },
-                    assetPath: switch (context.sequenceType) {
-                      SequenceType.dungeon =>
-                        'assets/media/skills/combat/dungeon.png',
-                      SequenceType.stronghold =>
-                        'assets/media/skills/combat/strongholds.png',
-                      SequenceType.event =>
-                        'assets/media/skills/combat/impending_darkness.png',
-                    },
-                    currentMonsterIndex: context.currentMonsterIndex,
-                    totalMonsters: context.monsterIds.length,
-                  ),
+                        label: const Text('Combat Area'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: combatLocked
+                            ? null
+                            : () => showDialog<void>(
+                                context: context,
+                                builder: (_) => const DungeonSelectionDialog(),
+                              ),
+                        icon: const CachedImage(
+                          assetPath: 'assets/media/skills/combat/dungeon.png',
+                          size: 20,
+                        ),
+                        label: const Text('Dungeon'),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
               SizedBox(
-                width: _cardMaxWidth,
-                child: _MonsterCard(
-                  action: activeMonster,
-                  combatState: combatState,
-                  isInCombat: true,
+                width: double.infinity,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: combatLocked
+                            ? null
+                            : () => showDialog<void>(
+                                context: context,
+                                builder: (_) =>
+                                    const StrongholdSelectionDialog(),
+                              ),
+                        icon: const CachedImage(
+                          assetPath:
+                              'assets/media/skills/combat/strongholds.png',
+                          size: 20,
+                        ),
+                        label: const Text('Stronghold'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: combatLocked
+                            ? null
+                            : () => showDialog<void>(
+                                context: context,
+                                builder: (_) =>
+                                    const SlayerAreaSelectionDialog(),
+                              ),
+                        icon: const CachedImage(
+                          assetPath: 'assets/media/skills/slayer/slayer.png',
+                          size: 20,
+                        ),
+                        label: const Text('Slayer Area'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              if (combatState?.paused ?? false)
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => context.dispatch(ResumeDungeonAction()),
-                    child: Text('Fight ${activeMonster.name}'),
-                  ),
-                ),
-              if (state.isStunned)
+              if (activeMonster == null)
                 const SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: null,
-                    child: Text('Stunned'),
-                  ),
-                )
-              else
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => context.dispatch(StopCombatAction()),
-                    child: const Text('Run Away'),
-                  ),
+                  child: _FightAgainButton(),
                 ),
-            ],
+              if (state.combatEvent case final eventState?)
+                SizedBox(
+                  width: _cardMaxWidth,
+                  child: CombatEventCard(eventState: eventState),
+                ),
+              const SizedBox(width: _cardMaxWidth, child: _SlayerTaskCard()),
 
-            // Loot container (shown when there's loot)
-            if (state.hasLoot)
+              // Player stats card with food
               SizedBox(
                 width: _cardMaxWidth,
-                child: _LootContainerCard(loot: state.loot),
+                child: _PlayerStatsCard(
+                  playerHp: state.playerHp,
+                  maxPlayerHp: state.maxPlayerHp,
+                  equipment: state.equipment,
+                  animateAttack: state.isPlayerActive,
+                  attackTicksRemaining: combatState?.playerAttackTicksRemaining,
+                  familiarAttack: state.hasAttackingFamiliar
+                      ? (
+                          ticksRemaining:
+                              combatState?.summonAttackTicksRemaining,
+                          totalTicks: state.familiarAttackTicks(
+                            state.createCombatModifierProvider(
+                              // UI display only.
+                              conditionContext: ConditionContext.empty,
+                            ),
+                          ),
+                        )
+                      : null,
+                  totalAttackTicks: activeMonster != null
+                      ? attackIntervalTicks(
+                          computePlayerStats(
+                            state,
+                            // UI display only, no live combat state.
+                            conditionContext: ConditionContext.empty,
+                          ).attackSpeed,
+                        )
+                      : null,
+                  showAutoEat: state.hasAutoEat,
+                  autoEatThresholdPercent: state
+                      .createCombatModifierProvider(
+                        conditionContext: ConditionContext.empty,
+                      )
+                      .autoEatThreshold,
+                  effects: combatState?.effects.player ?? CombatantEffects.none,
+                  specialAttack: combatState?.attacks.player,
+                ),
               ),
-          ],
+
+              // Attack style selector
+              const SizedBox(
+                width: _cardMaxWidth,
+                child: AttackStyleSelector(),
+              ),
+
+              // Spells: attacking with magic, or gear that lets other styles
+              // use auras and curses.
+              if (state.attackStyle.combatType == CombatType.magic ||
+                  state.canAura ||
+                  state.canCurse)
+                const SizedBox(width: _cardMaxWidth, child: SpellSelector()),
+              // Prayer toggles
+              const SizedBox(width: _cardMaxWidth, child: PrayerSelector()),
+
+              // Player combat stats card
+              SizedBox(
+                width: _cardMaxWidth,
+                child: _PlayerCombatStatsCard(activeMonster: activeMonster),
+              ),
+
+              // Active combat section
+              if (activeMonster != null) ...[
+                // Sequence (dungeon/stronghold) progress indicator
+                if (state.activeActivity case CombatActivity(
+                  :final context,
+                ) when context is SequenceCombatContext)
+                  SizedBox(
+                    width: _cardMaxWidth,
+                    child: _SequenceProgressCard(
+                      name: switch (context.sequenceType) {
+                        SequenceType.dungeon =>
+                          state.registries.combat.dungeons
+                              .byId(context.sequenceId)
+                              .name,
+                        SequenceType.stronghold =>
+                          state.registries.combat.strongholds
+                              .byId(context.sequenceId)
+                              .nameAt(context.strongholdTier),
+                        SequenceType.event =>
+                          state.registries.slayer.areas
+                                  .byId(context.sequenceId)
+                                  ?.name ??
+                              context.sequenceId.name,
+                      },
+                      assetPath: switch (context.sequenceType) {
+                        SequenceType.dungeon =>
+                          'assets/media/skills/combat/dungeon.png',
+                        SequenceType.stronghold =>
+                          'assets/media/skills/combat/strongholds.png',
+                        SequenceType.event =>
+                          'assets/media/skills/combat/impending_darkness.png',
+                      },
+                      currentMonsterIndex: context.currentMonsterIndex,
+                      totalMonsters: context.monsterIds.length,
+                    ),
+                  ),
+                SizedBox(
+                  width: _cardMaxWidth,
+                  child: _MonsterCard(
+                    action: activeMonster,
+                    combatState: combatState,
+                    isInCombat: true,
+                  ),
+                ),
+                if (combatState?.paused ?? false)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => context.dispatch(ResumeDungeonAction()),
+                      child: Text('Fight ${activeMonster.name}'),
+                    ),
+                  ),
+                if (state.isStunned)
+                  const SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: null,
+                      child: Text('Stunned'),
+                    ),
+                  )
+                else
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () => context.dispatch(StopCombatAction()),
+                      child: const Text('Run Away'),
+                    ),
+                  ),
+              ],
+
+              // Loot container (shown when there's loot)
+              if (state.hasLoot)
+                SizedBox(
+                  width: _cardMaxWidth,
+                  child: _LootContainerCard(loot: state.loot),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -423,17 +436,21 @@ class CombatAreaSelectionDialog extends StatelessWidget {
       title: const Text('Select Combat Area'),
       content: SizedBox(
         width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final area in areas)
-                _CombatAreaTile(
-                  area: area,
-                  activeMonster: activeMonster,
-                  isStunned: state.isStunned,
-                ),
-            ],
+        child: RememberedScroll(
+          preferenceKey: 'combatAreaPickerScroll',
+          builder: (context, controller) => SingleChildScrollView(
+            controller: controller,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final area in areas)
+                  _CombatAreaTile(
+                    area: area,
+                    activeMonster: activeMonster,
+                    isStunned: state.isStunned,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -518,18 +535,22 @@ class StrongholdSelectionDialog extends StatelessWidget {
       title: const Text('Select Stronghold'),
       content: SizedBox(
         width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final stronghold in strongholds)
-                _StrongholdTile(
-                  stronghold: stronghold,
-                  activeTier: activeRun?.sequenceId == stronghold.id
-                      ? activeRun!.strongholdTier
-                      : null,
-                ),
-            ],
+        child: RememberedScroll(
+          preferenceKey: 'combatStrongholdPickerScroll',
+          builder: (context, controller) => SingleChildScrollView(
+            controller: controller,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final stronghold in strongholds)
+                  _StrongholdTile(
+                    stronghold: stronghold,
+                    activeTier: activeRun?.sequenceId == stronghold.id
+                        ? activeRun!.strongholdTier
+                        : null,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -731,13 +752,17 @@ class _SequenceSelectionDialog extends StatelessWidget {
       title: Text(title),
       content: SizedBox(
         width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final entry in entries)
-                _SequenceTile(entry: entry, isStunned: isStunned),
-            ],
+        child: RememberedScroll(
+          preferenceKey: 'combatSequencePickerScroll.$title',
+          builder: (context, controller) => SingleChildScrollView(
+            controller: controller,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final entry in entries)
+                  _SequenceTile(entry: entry, isStunned: isStunned),
+              ],
+            ),
           ),
         ),
       ),
@@ -1754,17 +1779,21 @@ class SlayerAreaSelectionDialog extends StatelessWidget {
       title: const Text('Select Slayer Area'),
       content: SizedBox(
         width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final area in areas)
-                _SlayerAreaTile(
-                  area: area,
-                  activeMonster: activeMonster,
-                  isStunned: state.isStunned,
-                ),
-            ],
+        child: RememberedScroll(
+          preferenceKey: 'combatSlayerAreaPickerScroll',
+          builder: (context, controller) => SingleChildScrollView(
+            controller: controller,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final area in areas)
+                  _SlayerAreaTile(
+                    area: area,
+                    activeMonster: activeMonster,
+                    isStunned: state.isStunned,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1865,17 +1894,21 @@ class SlayerTaskSelectionDialog extends StatelessWidget {
       title: const Text('Select Slayer Task'),
       content: SizedBox(
         width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final category in categories)
-                _SlayerTaskCategoryTile(
-                  category: category,
-                  slayerLevel: slayerLevel,
-                  isStunned: state.isStunned,
-                ),
-            ],
+        child: RememberedScroll(
+          preferenceKey: 'combatSlayerTaskPickerScroll',
+          builder: (context, controller) => SingleChildScrollView(
+            controller: controller,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final category in categories)
+                  _SlayerTaskCategoryTile(
+                    category: category,
+                    slayerLevel: slayerLevel,
+                    isStunned: state.isStunned,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
