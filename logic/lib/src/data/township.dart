@@ -1369,6 +1369,14 @@ class TownshipTask {
   bool get isCasual => category == TaskCategory.casual;
 }
 
+/// The Township tasks with a goal of killing one monster
+/// ([TownshipRegistry.tasksKilling]): the main ones in order, and the
+/// casual ones by id.
+typedef TasksKilling = ({
+  List<TownshipTask> main,
+  Map<MelvorId, TownshipTask> casual,
+});
+
 /// Registry containing all Township data.
 @immutable
 class TownshipRegistry {
@@ -1543,6 +1551,39 @@ class TownshipRegistry {
   // ---------------------------------------------------------------------------
   // Task lookups
   // ---------------------------------------------------------------------------
+
+  /// The tasks with a goal of killing [monsterId]. Indexed once per
+  /// registry: every kill asks.
+  TasksKilling tasksKilling(MelvorId monsterId) =>
+      (_tasksKilling[this] ??= _indexTasksKilling())[monsterId] ??
+      (main: const [], casual: const {});
+
+  static final _tasksKilling = Expando<Map<MelvorId, TasksKilling>>(
+    'TownshipRegistry.tasksKilling',
+  );
+
+  Map<MelvorId, TasksKilling> _indexTasksKilling() {
+    Iterable<MelvorId> monstersOf(TownshipTask task) => {
+      for (final goal in task.goals)
+        if (goal.type == TaskGoalType.monsters ||
+            goal.type == TaskGoalType.monsterWithItems)
+          goal.id,
+    };
+    final index = <MelvorId, TasksKilling>{};
+    TasksKilling entry(MelvorId monster) =>
+        index[monster] ??= (main: [], casual: {});
+    for (final task in tasks) {
+      for (final monster in monstersOf(task)) {
+        entry(monster).main.add(task);
+      }
+    }
+    for (final task in casualTasks) {
+      for (final monster in monstersOf(task)) {
+        entry(monster).casual[task.id] = task;
+      }
+    }
+    return index;
+  }
 
   /// Returns a main or casual task by ID, or throws if not found.
   TownshipTask taskById(MelvorId id) {

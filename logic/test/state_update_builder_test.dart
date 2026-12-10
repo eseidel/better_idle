@@ -169,6 +169,43 @@ void main() {
       expect(statistics.monsterKillCount(cow), 1);
       expect(statistics.monsterKillCount(const MelvorId('melvorD:Golbin')), 0);
     });
+
+    test('counts toward the main tasks not yet completed', () {
+      const golbin = MelvorId('melvorD:Golbin');
+      const goal = TaskGoal(
+        type: TaskGoalType.monsters,
+        id: golbin,
+        quantity: 25,
+      );
+      const open = TownshipTask(
+        id: MelvorId('melvorD:Open'),
+        category: TaskCategory.normal,
+        goals: [goal],
+      );
+      const done = TownshipTask(
+        id: MelvorId('melvorD:Done'),
+        category: TaskCategory.normal,
+        goals: [goal],
+      );
+      final registries = Registries.test(
+        township: const TownshipRegistry(tasks: [open, done]),
+      );
+      final state = GlobalState.test(
+        registries,
+        township: TownshipState(
+          registry: registries.township,
+          completedMainTasks: {done.id},
+        ),
+      );
+      final township =
+          (StateUpdateBuilder(state)
+                ..trackMonsterKill(golbin)
+                ..trackMonsterKill(const MelvorId('melvorD:Chicken')))
+              .build()
+              .township;
+      expect(township.getGoalProgress(open.id, goal), 1);
+      expect(township.getGoalProgress(done.id, goal), 0);
+    });
   });
 
   group('markTabletCrafted', () {
