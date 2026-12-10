@@ -221,6 +221,27 @@ void main() {
       expect(chosen.gp, 0);
     });
 
+    // Melvor: Township.addStartingBuildings, when the town is created.
+    test('the first deity founds the town with its starting buildings', () {
+      final fresh = GlobalState.test(
+        testRegistries,
+        township: TownshipState(registry: registry),
+      );
+      final town = fresh.selectWorship(_aeris).township;
+      for (final (:biome, :building) in TownshipState.startingBuildings) {
+        expect(registry.buildingById(building), isNotNull);
+        expect(town.buildingState(biome, building).count, 1);
+      }
+      expect(town.unmodifiedStats.population, greaterThan(0));
+
+      // Changing deity later doesn't add them again.
+      final rich = fresh
+          .copyWith(township: fresh.township.copyWith(worshipId: _aeris))
+          .addCurrency(Currency.gp, GlobalState.worshipChangeCost);
+      final changed = rich.selectWorship(glacia).township;
+      expect(changed.builtBuildings, isEmpty);
+    });
+
     test('re-selecting the current deity is free', () {
       expect(town().cannotSelectWorshipReason(_aeris), isNull);
       expect(town().selectWorship(_aeris).gp, 0);

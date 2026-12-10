@@ -600,17 +600,32 @@ class TownshipState {
   // Worship Methods
   // ---------------------------------------------------------------------------
 
+  /// The buildings a new town starts with, one each, by biome (Melvor:
+  /// `Township.addStartingBuildings`).
+  static const List<({MelvorId biome, MelvorId building})> startingBuildings = [
+    (biome: MelvorId('melvorF:Grasslands'), building: _basicShelter),
+    (biome: MelvorId('melvorF:Grasslands'), building: _farmland),
+    (biome: MelvorId('melvorF:Forest'), building: _woodcuttersCamp),
+    (biome: MelvorId('melvorF:Mountains'), building: _minersPit),
+  ];
+  static const _basicShelter = MelvorId('melvorF:Basic_Shelter');
+  static const _farmland = MelvorId('melvorF:Farmland');
+  static const _woodcuttersCamp = MelvorId('melvorF:Woodcutters_Camp');
+  static const _minersPit = MelvorId('melvorF:Miners_Pit');
+
   /// Selects a deity for worship.
   ///
+  /// The first choice founds the town with its [startingBuildings].
   /// Changing from one deity to another tears down every building that
   /// provides worship and drops all other buildings to at most 50%
   /// efficiency (Melvor: `confirmChangeOfWorship`).
   TownshipState selectWorship(MelvorId deityId) {
     final deity = registry.deityById(deityId);
     if (deity == null) throw StateError('Unknown deity: $deityId');
-    if (worshipId == null || worshipId == deityId) {
-      return copyWith(worshipId: deityId);
+    if (worshipId == null) {
+      return _withStartingBuildings().copyWith(worshipId: deityId);
     }
+    if (worshipId == deityId) return this;
     return copyWith(
       worshipId: deityId,
       biomes: {
@@ -630,6 +645,24 @@ class TownshipState {
           ),
       },
     );
+  }
+
+  /// Adds each of [startingBuildings] the town doesn't have yet. A registry
+  /// without one (a test fixture) skips it.
+  TownshipState _withStartingBuildings() {
+    var town = this;
+    for (final (:biome, :building) in startingBuildings) {
+      if (registry.biomeById(biome) == null) continue;
+      if (registry.buildingById(building) == null) continue;
+      if (town.buildingState(biome, building).count > 0) continue;
+      town = town.withBiomeState(
+        biome,
+        town
+            .biomeState(biome)
+            .withBuildingState(building, const BuildingState(count: 1)),
+      );
+    }
+    return town;
   }
 
   /// Most worship a town can have.
