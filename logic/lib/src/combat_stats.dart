@@ -246,6 +246,8 @@ class PlayerCombatStats extends Stats {
           ? playerMagicDamageBonus(state.equipment, bonuses)
           : 0,
       isFightingSlayerTask: conditionContext.isFightingSlayerTask,
+      weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
+      enemyMagicLevel: conditionContext.enemyMagicLevel,
     );
   }
 
@@ -257,7 +259,9 @@ class PlayerCombatStats extends Stats {
   /// [attackSpell] is the spell magic attacks cast and [magicDamageBonus]
   /// its gear bonus ([playerMagicDamageBonus]); both only matter for magic.
   /// [attackIntervalScale] multiplies the finished attack interval (the
-  /// raid halves it, RaidPlayer.modifyAttackInterval).
+  /// raid halves it, RaidPlayer.modifyAttackInterval). [weapon] and
+  /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
+  /// depend on them.
   factory PlayerCombatStats.compute({
     required MonsterLevels levels,
     required AttackStyle attackStyle,
@@ -267,6 +271,8 @@ class PlayerCombatStats extends Stats {
     int magicDamageBonus = 0,
     bool isFightingSlayerTask = false,
     double attackIntervalScale = 1,
+    Item? weapon,
+    int? enemyMagicLevel,
   }) {
     final attackLevel = levels.attack;
     final strengthLevel = levels.strength;
@@ -396,7 +402,6 @@ class PlayerCombatStats extends Stats {
     final num accuracyModifier;
     // Player.getAccuracyValues: the per-attack-interval bonuses count each
     // 100ms of attack interval, twice over for a two-handed weapon.
-    final weapon = state.equipment.gearInSlot(EquipmentSlot.weapon);
     final intervalSteps =
         (attackSpeed * 1000).round() ~/
         100 *
@@ -428,9 +433,8 @@ class PlayerCombatStats extends Stats {
             bonuses.flatRangedAttackBonus +
             bonuses.flatRangedAccuracyBonusPerAttackInterval * intervalSteps;
         // Stormsnap's accuracy grows with the target's Magic level.
-        final enemyMagic = conditionContext.enemyMagicLevel;
-        if (enemyMagic != null && weapon?.id == _stormsnap) {
-          accuracyBonus += (124 * (1 + enemyMagic * 6 / 5500)).floor();
+        if (enemyMagicLevel != null && weapon?.id == _stormsnap) {
+          accuracyBonus += (124 * (1 + enemyMagicLevel * 6 / 5500)).floor();
         }
         accuracyModifier = bonuses.rangedAccuracyRating;
       case CombatType.magic:
