@@ -162,4 +162,32 @@ void main() {
       );
     });
   });
+
+  // Crafting.recipeRewards: crafting30CurrencyGainChance also pays 30% of the
+  // product's sale price.
+  group('crafting30CurrencyGainChance', () {
+    int gold(Map<String, num> modifiers) {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      rollAndCollectDrops(
+        builder,
+        leatherRecipe,
+        StubModifierProvider(modifiers),
+        Random(0),
+        const NoSelectedRecipe(),
+      );
+      return builder.state.gp;
+    }
+
+    test('pays 30% of the sale price on a successful roll', () {
+      final price = testItems.byId(leatherRecipe.productId).sellsFor;
+      expect(
+        gold({'crafting30CurrencyGainChance': 100}) - gold({}),
+        (price * 0.3).floor(),
+      );
+    });
+
+    test('pays nothing without the modifier', () {
+      expect(gold({}), 0);
+    });
+  });
 }
