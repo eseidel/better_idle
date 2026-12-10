@@ -782,15 +782,24 @@ XpPerAction _xpPerAction(
       masteryXp,
       skillLevel: state.skillState(action.skill).skillLevel,
     ),
-    abyssalXp: _abyssalXpPerAction(action, modifiers),
+    abyssalXp: _abyssalXpPerAction(state, action, modifiers),
   );
 }
 
-/// The abyssal XP one completion of [action] grants: its base abyssal XP
-/// raised by abyssalSkillXP (`Skill.modifyAbyssalXP`).
-int _abyssalXpPerAction(SkillAction action, ModifierAccessors modifiers) {
-  final base = action.placement.abyssalXp;
+/// The abyssal XP one completion of [action] grants: its base abyssal XP,
+/// raised by a burning bonfire's abyssal XP bonus for Firemaking
+/// (`Firemaking.actionRewards`: `baseAbyssalExperience * (1 +
+/// bonfireBonusAXP / 100)`), then by abyssalSkillXP (`Skill.modifyAbyssalXP`).
+int _abyssalXpPerAction(
+  GlobalState state,
+  SkillAction action,
+  ModifierAccessors modifiers,
+) {
+  var base = action.placement.abyssalXp.toDouble();
   if (base == 0) return 0;
+  if (action.skill == Skill.firemaking && state.bonfire.isActive) {
+    base *= 1 + state.bonfire.abyssalXpBonus / 100;
+  }
   final modifier = modifiers.abyssalSkillXP(skillId: action.skill.id);
   return max(0, (base * (1 + modifier / 100)).round());
 }

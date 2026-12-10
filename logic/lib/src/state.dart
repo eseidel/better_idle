@@ -6499,6 +6499,7 @@ class GlobalState {
       ticksRemaining: bonfireTicks,
       totalTicks: bonfireTicks,
       xpBonus: action.bonfireXPBonus,
+      abyssalXpBonus: action.bonfireAbyssalXPBonus,
     );
 
     return copyWith(

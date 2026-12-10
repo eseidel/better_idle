@@ -68,6 +68,7 @@ const _realmScopedLists = {
 const _realmAwareSkills = {
   'melvorD:Cooking',
   'melvorD:Crafting',
+  'melvorD:Firemaking',
   'melvorD:Fishing',
   'melvorD:Fletching',
   'melvorD:Herblore',

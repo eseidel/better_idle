@@ -1,0 +1,103 @@
+// cspell:words Brumia Voidia
+import 'dart:math';
+
+import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
+import 'package:test/test.dart';
+
+import 'test_helper.dart';
+
+/// Into the Abyss's abyssal logs (firemakingTicks.js): realm-scoped, gated
+/// on level 99 and an abyssal level, granting abyssal XP, with products
+/// that scale with the log's abyssal level and bonfires that raise abyssal
+/// XP.
+void main() {
+  late Registries abyss;
+  late FiremakingAction brumia;
+  late FiremakingAction voidia;
+
+  setUpAll(() async {
+    await loadTestRegistries();
+    abyss = await loadCachedRegistries(expansions: {Expansion.intoTheAbyss});
+    FiremakingAction log(String id) =>
+        abyss.firemaking.byId(MelvorId('melvorItA:$id'))!;
+    brumia = log('Brumia_Logs');
+    voidia = log('Voidia');
+  });
+
+  /// A level 99 player in Firemaking with the Abyssal realm open.
+  GlobalState abyssalBurner() => GlobalState.test(
+    abyss,
+    skillStates: {
+      Skill.firemaking: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+    },
+    dungeonCompletions: {const MelvorId('melvorItA:Into_The_Abyss'): 1},
+  );
+
+  test('abyssal logs load with Into the Abyss only', () {
+    expect(
+      testRegistries.firemaking.actions.where(
+        (a) => a.placement.realm != Realm.melvor,
+      ),
+      isEmpty,
+    );
+    expect(brumia.placement.realm, Realm.abyssal);
+    expect(brumia.placement.abyssalLevel, 10);
+    expect(brumia.placement.abyssalXp, 9710);
+    expect(brumia.xp, 0);
+    expect(brumia.bonfireXPBonus, 0);
+    expect(brumia.bonfireAbyssalXPBonus, 9);
+    expect(abyssalBurner().realmsForSkill(Skill.firemaking), [
+      Realm.melvor,
+      Realm.abyssal,
+    ]);
+  });
+
+  // Firemaking.computeProductInfo: Withered Ash's quantity is
+  // floor(1 * 0.1 * the log's abyssal level), at least 1.
+  test("Withered Ash scales with the log's abyssal level", () {
+    Drop ash(FiremakingAction log) => log.products.firstWhere(
+      (d) => d.itemId == const MelvorId('melvorItA:Withered_Ash'),
+    );
+    expect(ash(brumia).count, 1);
+    expect(ash(voidia).count, 5);
+    expect(ash(voidia).rate, closeTo(0.2, 1e-9));
+  });
+
+  // Firemaking.actionRewards: baseAbyssalExperience * (1 + bonfireBonusAXP
+  // / 100), the bonus of whichever bonfire burns.
+  test("an abyssal bonfire raises the burn's abyssal XP", () {
+    final state = abyssalBurner();
+    int abyssalXp(GlobalState state) => xpPerAction(
+      state,
+      brumia,
+      state.createActionModifierProvider(
+        brumia,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      ),
+    ).abyssalXp;
+
+    final withoutBonfire = abyssalXp(state);
+    expect(withoutBonfire, 9710);
+
+    final logs = abyss.items.byId(brumia.logId);
+    final lit = state
+        .copyWith(inventory: state.inventory.adding(ItemStack(logs, count: 10)))
+        .startBonfire(brumia, Random(1));
+    expect(lit.bonfire.abyssalXpBonus, 9);
+    expect(lit.bonfire.xpBonus, 0);
+    expect(abyssalXp(lit), (9710 * 1.09).round());
+  });
+
+  test('the abyssal XP bonus survives a save', () {
+    final bonfire = BonfireState(
+      actionId: brumia.id,
+      ticksRemaining: 10,
+      totalTicks: 10,
+      xpBonus: 0,
+      abyssalXpBonus: 9,
+    );
+    expect(BonfireState.fromJson(bonfire.toJson()).abyssalXpBonus, 9);
+  });
+}

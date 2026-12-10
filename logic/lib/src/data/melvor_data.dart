@@ -680,9 +680,6 @@ CookingRegistry parseCooking(List<SkillDataEntry>? entries) {
 
 /// Collects a skill's [tableKey] product table and [defaultsKey] product
 /// list from every package in [entries] (see [SkillProductTable]).
-///
-/// Products that scale with abyssal level are skipped: only Into the Abyss's
-/// abyssal actions use them, and those are not loaded.
 SkillProductTable parseSkillProductTable(
   List<SkillDataEntry> entries, {
   required String tableKey,
@@ -697,8 +694,6 @@ SkillProductTable parseSkillProductTable(
     );
     final table = data[tableKey] as List<dynamic>? ?? const [];
     for (final product in table.cast<Map<String, dynamic>>()) {
-      final scaling = product['quantityScaling'] as Map<String, dynamic>?;
-      if (scaling?['type'] == 'AbyssalLevel') continue;
       products[id(product['itemID'])] = SkillProductInfo.fromJson(product);
     }
     final defaultIds = data[defaultsKey] as List<dynamic>? ?? const [];
