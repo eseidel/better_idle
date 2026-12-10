@@ -29,6 +29,32 @@ class CostRow extends StatelessWidget {
        canAffordCosts = resolved.canAffordCurrencyMap,
        itemCosts = resolved.itemCosts;
 
+  /// Creates a [CostRow] for Melvor's mixed item and currency [costs],
+  /// colored by what [state] can afford.
+  CostRow.fromItemCurrencyCosts(
+    ItemCurrencyCosts costs,
+    GlobalState state, {
+    super.key,
+    this.emptyText = 'Free',
+    this.showAffordability = true,
+    this.spacing = 12,
+    this.iconSize = 16,
+  }) : currencyCosts = [
+         for (final c in costs.currencies.costs) (c.currency, c.amount),
+       ],
+       canAffordCosts = {
+         for (final c in costs.currencies.costs)
+           c.currency: state.currency(c.currency) >= c.amount,
+       },
+       itemCosts = [
+         for (final MapEntry(key: id, value: count) in costs.items.entries)
+           (
+             state.registries.items.byId(id),
+             count,
+             state.inventory.countById(id) >= count,
+           ),
+       ];
+
   /// List of (currency, amount) pairs.
   final List<(Currency, int)> currencyCosts;
 
