@@ -87,6 +87,15 @@ class CombatRound extends EffectRound {
           condition,
         ),
       },
+      onDamage: (side, damage) {
+        if (side != CombatSide.player) return;
+        builder.addPrayerPoints(
+          CombatCalculator.prayerPointsForDamageTaken(
+            damage,
+            player.modifier('damageTakenAddedAsPrayerPoints'),
+          ),
+        );
+      },
     );
     return CombatRound._(
       builder,

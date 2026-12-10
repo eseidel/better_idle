@@ -88,6 +88,7 @@ class EffectBattle {
     required int monsterHp,
     bool Function(CombatSide holder, ModifierCondition condition)?
     conditionHolds,
+    this.onDamage,
   }) : _initial = state,
        _views = [player, monster],
        _hp = [playerHp, monsterHp],
@@ -102,6 +103,11 @@ class EffectBattle {
 
   final CombatEffectRegistry registry;
   final Random random;
+
+  /// Called with each instance of effect damage a side takes, after it is
+  /// taken (Character.damage's per-hit work, such as the player's
+  /// `damageTakenAddedAsPrayerPoints`).
+  final void Function(CombatSide side, int damage)? onDamage;
   final CombatEffectsState _initial;
   final List<CombatantView> _views;
   final List<int> _hp;
@@ -570,7 +576,10 @@ class EffectBattle {
       }
     }
     final amount = damage.floor();
-    if (amount > 0) _hp[holder.index] -= amount;
+    if (amount > 0) {
+      _hp[holder.index] -= amount;
+      onDamage?.call(holder, amount);
+    }
   }
 
   void _heal(CombatSide side, num amount) {

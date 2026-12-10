@@ -357,13 +357,19 @@ class ModifierProvider with ModifierAccessors {
   );
 
   /// Modifier [name] for [currency]: unscoped entries plus those scoped to
-  /// it (Melvor's `forEachCurrency`).
-  num currencyModifier(String name, Currency currency) => _total(
+  /// it (Melvor's `forEachCurrency`). Entries also scoped to a damage type
+  /// count for [damageType] only.
+  num currencyModifier(
+    String name,
+    Currency currency, {
+    DamageType damageType = DamageType.normal,
+  }) => _total(
     name,
     ModifierQuery(
       currencyId: currency.id,
       effectGroups: combatEffects.groups,
       realm: realm,
+      damageType: damageType,
     ),
   );
 
