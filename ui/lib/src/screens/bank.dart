@@ -2105,7 +2105,9 @@ class _UpgradeSection extends StatefulWidget {
 }
 
 class _UpgradeSectionState extends State<_UpgradeSection> {
-  double _upgradeCount = 1;
+  /// The quantity picked on the slider; null until the player moves it,
+  /// meaning as many as they can afford.
+  double? _upgradeCount;
 
   /// Where the upgrade last picked for this item is remembered, so an item
   /// with several upgrades reopens on the player's usual one.
@@ -2123,7 +2125,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
       _upgradeKey,
       upgrade?.upgradedItemId.toJson() ?? '',
     );
-    _upgradeCount = 1;
+    _upgradeCount = null;
   });
 
   @override
@@ -2147,7 +2149,10 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
     if (upgrade == null) return const SizedBox.shrink();
 
     final maxAffordable = state.maxAffordableUpgrades(upgrade);
-    final upgradeCountInt = _upgradeCount.round().clamp(0, maxAffordable);
+    final upgradeCountInt = (_upgradeCount?.round() ?? maxAffordable).clamp(
+      0,
+      maxAffordable,
+    );
     final outputItem = state.registries.items.byId(upgrade.upgradedItemId);
 
     return Column(
@@ -2182,7 +2187,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
           ),
           const SizedBox(height: 8),
           Slider(
-            value: _upgradeCount.clamp(1, maxAffordable.toDouble()),
+            value: upgradeCountInt.clamp(1, maxAffordable).toDouble(),
             min: 1,
             max: maxAffordable.toDouble(),
             divisions: maxAffordable > 1 ? maxAffordable - 1 : null,
