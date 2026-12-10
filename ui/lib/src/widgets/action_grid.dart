@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/constellation_detail.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
@@ -446,18 +447,43 @@ class AstrologyActionCell extends StatelessWidget {
     ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold);
     final actionState = state.actionState(action.id);
     final isRunning = state.isActionActive(action);
+    final canToggle =
+        (state.canStartAction(action) || isRunning) && !state.isStunned;
 
     // The stardust this constellation can find.
     final stardustDrops = state.registries.drops.astrologyDrops(action);
 
+    // Tapping studies, like every other skill's cell; the modifier shop
+    // is one tap away on the button beside the name.
     return UnlockedActionCell(
       action: action,
       hasBorder: false,
-      onTap: () => context.go('/astrology/${action.id.localId}'),
+      onTap: canToggle
+          ? () => context.dispatch(ToggleActionAction(action: action))
+          : null,
       child: Column(
         children: [
           const StunnedIndicator(),
-          Text(action.name, style: labelStyle),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  action.name,
+                  style: labelStyle,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.auto_awesome, size: 18),
+                tooltip: 'Modifiers',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                onPressed: () => context.go(constellationPath(action)),
+              ),
+            ],
+          ),
           const SizedBox(height: 4),
           CachedImage(assetPath: action.media, size: 48),
           const SizedBox(height: 4),
