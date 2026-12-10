@@ -82,7 +82,10 @@ void main() {
           GameMode.fromJson(json(extra), namespace: 'test');
 
       expect(parse({}).isSelectable, isTrue);
-      expect(parse({'levelCapIncreases': <String>[]}).isSelectable, isFalse);
+      expect(
+        parse({'levelCapCost': <String, dynamic>{}}).isSelectable,
+        isFalse,
+      );
       // Mode modifiers are applied, so they no longer block a mode.
       final speedy = parse({
         'playerModifiers': {'masteryXP': 800},

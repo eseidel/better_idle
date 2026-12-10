@@ -11,6 +11,7 @@ import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
+import 'package:logic/src/data/level_cap_increases.dart';
 import 'package:logic/src/data/melvor_data.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
@@ -93,6 +94,7 @@ class Registries {
     required this.golbinRaid,
     required Map<MelvorId, int> bankSortIndex,
     this.ancientRelics = const AncientRelicRegistry.empty(),
+    this.levelCapIncreases = const SkillLevelCapIncreaseRegistry.empty(),
     this.expansions = const {},
     RealmRegistry? realms,
     DamageTypeRegistry? damageTypes,
@@ -124,6 +126,7 @@ class Registries {
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
     AncientRelicRegistry? ancientRelics,
+    SkillLevelCapIncreaseRegistry? levelCapIncreases,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
     AttackStyleRegistry? attackStyles,
@@ -190,6 +193,7 @@ class Registries {
       itemUpgrades: itemUpgrades,
       gameModes: gameModes,
       ancientRelics: ancientRelics,
+      levelCapIncreases: levelCapIncreases,
       itemSynergies: itemSynergies,
       prayers: prayers,
       attackStyles: attackStyles,
@@ -228,6 +232,7 @@ class Registries {
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
     AncientRelicRegistry? ancientRelics,
+    SkillLevelCapIncreaseRegistry? levelCapIncreases,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
     AttackStyleRegistry? attackStyles,
@@ -256,6 +261,8 @@ class Registries {
        attackStyles = attackStyles ?? const AttackStyleRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
        ancientRelics = ancientRelics ?? const AncientRelicRegistry.empty(),
+       levelCapIncreases =
+           levelCapIncreases ?? const SkillLevelCapIncreaseRegistry.empty(),
        itemSynergies = itemSynergies ?? const ItemSynergyRegistry.empty(),
        readables = readables ?? const ReadableRegistry.empty(),
        combatEffects = combatEffects ?? CombatEffectRegistry.empty,
@@ -344,6 +351,9 @@ class Registries {
 
   /// Ancient Relics and each skill's relic sets (Ancient Relics mode).
   final AncientRelicRegistry ancientRelics;
+
+  /// Level cap raises game modes hand out (Ancient Relics mode).
+  final SkillLevelCapIncreaseRegistry levelCapIncreases;
   final ItemSynergyRegistry itemSynergies;
   final ReadableRegistry readables;
 

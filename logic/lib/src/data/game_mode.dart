@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/level_cap_increases.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -53,6 +54,9 @@ class GameMode {
     this.disabledModifiers = const {},
     this.disableItemDoubling = false,
     this.skillUnlockRequirements = const {},
+    this.defaultInitialLevelCap,
+    this.levelCapIncreases = const [],
+    this.allowXPOverLevelCap = true,
     this.media,
     this.isSupported = true,
     this.defaultInitialAbyssalLevelCap,
@@ -132,6 +136,15 @@ class GameMode {
       // preservation off through playerModifiers and disabledModifiers),
       // so it is not modelled.
       disableItemDoubling: json['disableItemDoubling'] as bool? ?? false,
+      defaultInitialLevelCap: json['defaultInitialLevelCap'] as int?,
+      levelCapIncreases: [
+        for (final id in json['levelCapIncreases'] as List<dynamic>? ?? [])
+          MelvorId.fromJsonWithNamespace(
+            id as String,
+            defaultNamespace: namespace,
+          ),
+      ],
+      allowXPOverLevelCap: json['allowXPOverLevelCap'] as bool? ?? true,
       skillUnlockRequirements: {
         for (final entry
             in (json['skillUnlockRequirements'] as List<dynamic>? ?? [])
@@ -152,11 +165,10 @@ class GameMode {
   }
 
   /// Data keys for rules that depend on systems this game does not have yet
-  /// (purchasable level caps, mode-wide combat effects).
+  /// (purchasable level caps, per-skill starting caps, mode-wide combat
+  /// effects).
   static const _unsupportedKeys = [
-    'levelCapIncreases',
     'levelCapCost',
-    'defaultInitialLevelCap',
     'initialLevelCaps',
     'enemyPassives',
     'enemySpecialAttacks',
@@ -249,6 +261,20 @@ class GameMode {
   /// (`Skill.autoUnlock`): Ancient Relics opens Fishing and Cooking with
   /// Impending Darkness.
   final Map<Skill, List<ShopRequirement>> skillUnlockRequirements;
+
+  /// Every skill's starting level cap, when the mode caps levels.
+  final int? defaultInitialLevelCap;
+
+  /// The [SkillLevelCapIncrease]s that raise this mode's caps.
+  final List<MelvorId> levelCapIncreases;
+
+  /// Whether skills keep earning XP at their level cap. When false, XP
+  /// stops at the cap (`Skill.capXPForGamemode`).
+  final bool allowXPOverLevelCap;
+
+  /// Whether the mode caps skill levels below the game's own caps. Abyssal
+  /// level caps are [initialAbyssalLevelCap].
+  bool get capsLevels => defaultInitialLevelCap != null;
 
   /// False when the mode's rules need a system this game does not have yet.
   final bool isSupported;
