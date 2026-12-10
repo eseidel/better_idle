@@ -3626,7 +3626,7 @@ class GlobalState {
   /// `damageDealtToMonstersInArea`. Null outside an area, as in Melvor,
   /// whose `BaseManager.areaModQuery` is empty with no selected area.
   MelvorId? get fightAreaCategoryId => switch (fightZone) {
-    final zone? => registries.combat.areaCategories.categoryOf(zone.id),
+    final zone? => registries.combat.areaCategories.categoryFor(zone.id),
     null => null,
   };
 
@@ -4798,9 +4798,9 @@ class GlobalState {
   // Township Methods
   // ---------------------------------------------------------------------------
 
-  /// Checks if [count] copies of a Township building can be built in a
-  /// biome. Returns null if valid, or an error message if not.
-  String? canBuildTownshipBuilding(
+  /// Why [count] copies of a Township building can't be built in a biome,
+  /// or null if they can.
+  String? cannotBuildTownshipBuildingReason(
     MelvorId biomeId,
     MelvorId buildingId, {
     int count = 1,
@@ -4884,7 +4884,11 @@ class GlobalState {
     required Random random,
     int count = 1,
   }) {
-    final error = canBuildTownshipBuilding(biomeId, buildingId, count: count);
+    final error = cannotBuildTownshipBuildingReason(
+      biomeId,
+      buildingId,
+      count: count,
+    );
     if (error != null) throw StateError(error);
 
     final biomeData = registries.township
@@ -5156,7 +5160,7 @@ class GlobalState {
   }
 
   /// Why [quantity] items of [conversion] can't be converted, or null.
-  String? canConvertToTownship(
+  String? cannotConvertToTownshipReason(
     TownshipConversion conversion, {
     required int quantity,
   }) {
@@ -5180,7 +5184,7 @@ class GlobalState {
     TownshipConversion conversion, {
     required int quantity,
   }) {
-    final error = canConvertToTownship(conversion, quantity: quantity);
+    final error = cannotConvertToTownshipReason(conversion, quantity: quantity);
     if (error != null) throw StateError(error);
     final item = registries.items.byId(conversion.itemId);
     return copyWith(
@@ -5199,9 +5203,12 @@ class GlobalState {
     return township.resourceAmount(trade.resourceId) ~/ cost;
   }
 
-  /// Checks if [quantity] of a Township trade can be bought.
-  /// Returns null if valid, or an error message if not.
-  String? canExecuteTownshipTrade(MelvorId tradeId, {int quantity = 1}) {
+  /// Why [quantity] of a Township trade can't be bought, or null if it
+  /// can.
+  String? cannotExecuteTownshipTradeReason(
+    MelvorId tradeId, {
+    int quantity = 1,
+  }) {
     final trade = registries.township.tradeById(tradeId);
     if (trade == null) return 'Unknown trade: $tradeId';
     if (quantity < 1) return 'Quantity must be at least 1';
@@ -5225,7 +5232,7 @@ class GlobalState {
   /// Buys [quantity] of a Township trade, spending township resources.
   /// Throws StateError if validation fails.
   GlobalState executeTownshipTrade(MelvorId tradeId, {int quantity = 1}) {
-    final error = canExecuteTownshipTrade(tradeId, quantity: quantity);
+    final error = cannotExecuteTownshipTradeReason(tradeId, quantity: quantity);
     if (error != null) throw StateError(error);
 
     final trade = registries.township.tradeById(tradeId)!;

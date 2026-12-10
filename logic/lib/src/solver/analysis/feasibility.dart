@@ -137,7 +137,7 @@ class Reachability {
       pending.removeWhere((action) {
         if (!_isUsable(action)) return false;
         _trainable.add(action.skill);
-        _obtainable.addAll(ItemSources.outputsOf(action));
+        _obtainable.addAll(ItemSources.outputsFor(action));
         changed = true;
         return true;
       });

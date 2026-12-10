@@ -32,7 +32,7 @@ String describeRequirement(ShopRequirement req, Registries registries) {
       'Complete ${plural(count, '${realm == Realm.melvor ? '' : 'abyssal '}'
       'Township task')}',
     TownshipBuildingRequirement(:final buildingId, :final count) =>
-      'Build ${plural(count, buildingId.name.replaceAll('_', ' '))}',
+      'Build ${plural(count, buildingId.name)}',
     CompletionRequirement(:final percent) => '$percent% game completion',
     DonationRequirement(:final count) =>
       'Donate ${plural(count, 'artefact')} to the museum',
@@ -54,7 +54,7 @@ String _dungeonName(Registries registries, MelvorId id) {
   for (final dungeon in registries.dungeons.all) {
     if (dungeon.id == id) return dungeon.name;
   }
-  return id.name.replaceAll('_', ' ');
+  return id.name;
 }
 
 /// The icon that best stands for [req], or null for a text-only line.

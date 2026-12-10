@@ -87,19 +87,21 @@ void main() {
     final state = town(resources: {_wood: 49000});
     expect(state.maxTownshipConversionQuantity(lavaFish), 21);
     expect(
-      state.canConvertToTownship(lavaFish, quantity: 22),
+      state.cannotConvertToTownshipReason(lavaFish, quantity: 22),
       'Not enough Township storage',
     );
-    expect(state.canConvertToTownship(lavaFish, quantity: 21), isNull);
+    expect(state.cannotConvertToTownshipReason(lavaFish, quantity: 21), isNull);
   });
 
   test('needs a Trading Post and the items', () {
     expect(
-      town(tradingPost: false).canConvertToTownship(lavaFish, quantity: 1),
+      town(
+        tradingPost: false,
+      ).cannotConvertToTownshipReason(lavaFish, quantity: 1),
       'Conversion is locked',
     );
     expect(
-      town(fish: 5).canConvertToTownship(lavaFish, quantity: 6),
+      town(fish: 5).cannotConvertToTownshipReason(lavaFish, quantity: 6),
       'Not enough Lava Fish',
     );
   });

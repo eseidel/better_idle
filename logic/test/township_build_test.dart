@@ -78,19 +78,25 @@ void main() {
     test('stops at the copies the biome has room for', () {
       final state = town(biomes: {grasslands: huts(15)});
       expect(
-        state.canBuildTownshipBuilding(grasslands, hutId, count: 6),
+        state.cannotBuildTownshipBuildingReason(grasslands, hutId, count: 6),
         contains('Only 5 more'),
       );
-      expect(state.canBuildTownshipBuilding(grasslands, hutId, count: 5), null);
+      expect(
+        state.cannotBuildTownshipBuildingReason(grasslands, hutId, count: 5),
+        null,
+      );
     });
 
     test('needs the costs of every copy', () {
       final state = town(wood: 89);
       expect(
-        state.canBuildTownshipBuilding(grasslands, hutId, count: 3),
+        state.cannotBuildTownshipBuildingReason(grasslands, hutId, count: 3),
         contains('Not enough Wood'),
       );
-      expect(state.canBuildTownshipBuilding(grasslands, hutId, count: 2), null);
+      expect(
+        state.cannotBuildTownshipBuildingReason(grasslands, hutId, count: 2),
+        null,
+      );
     });
 
     test('the most to build is limited by room and every cost', () {

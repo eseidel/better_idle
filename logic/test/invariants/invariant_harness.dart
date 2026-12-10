@@ -345,7 +345,8 @@ GlobalState? _buildTownship(
   var any = false;
   for (final building in registries.township.buildings) {
     for (final biomeId in building.validBiomes) {
-      if (built.canBuildTownshipBuilding(biomeId, building.id) != null) {
+      if (built.cannotBuildTownshipBuildingReason(biomeId, building.id) !=
+          null) {
         continue;
       }
       built = built.buildTownshipBuilding(biomeId, building.id, random: random);

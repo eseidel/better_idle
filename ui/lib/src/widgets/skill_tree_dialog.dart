@@ -109,7 +109,7 @@ class _NodeTile extends StatelessWidget {
       node.modifiers,
     );
     final parents = [
-      for (final id in node.parents) tree.node(id)?.name ?? id.localId,
+      for (final id in node.parents) tree.node(id)?.name ?? id.name,
     ];
     return Card(
       color: unlocked ? Style.selectedColorLight : null,

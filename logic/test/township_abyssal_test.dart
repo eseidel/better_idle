@@ -353,11 +353,11 @@ void main() {
     test('a building needs its requirements and pays Abyssal Pieces', () {
       final locked = town(abyssDone: false, ap: 5000);
       expect(
-        locked.canBuildTownshipBuilding(plains, gatewayId),
+        locked.cannotBuildTownshipBuildingReason(plains, gatewayId),
         'Requirements not met',
       );
       expect(
-        town().canBuildTownshipBuilding(plains, gatewayId),
+        town().cannotBuildTownshipBuildingReason(plains, gatewayId),
         'Not enough AP (need 1000)',
       );
       final built = town(
