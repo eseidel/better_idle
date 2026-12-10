@@ -20,6 +20,7 @@ import 'package:ui/src/widgets/monster_drops_dialog.dart';
 import 'package:ui/src/widgets/prayer_selector.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
+import 'package:ui/src/widgets/resume_button.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skills.dart';
@@ -47,6 +48,14 @@ class CombatPage extends StatelessWidget {
 
     // A combat event locks every fight outside its own areas.
     final combatLocked = state.isCombatLockedByEvent;
+    // The dungeon or stronghold the player was last in, to enter again.
+    final lastRun = switch (ResumeTarget.of(
+      state.registries,
+      state.lastActivity,
+    )) {
+      final target? when target.run != null => target,
+      _ => null,
+    };
 
     return GameScaffold(
       title: const Text('Combat'),
@@ -153,6 +162,11 @@ class CombatPage extends StatelessWidget {
                 const SizedBox(
                   width: double.infinity,
                   child: _FightAgainButton(),
+                ),
+              if (activeMonster == null && lastRun != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: _EnterAgainButton(target: lastRun),
                 ),
               if (state.combatEvent case final eventState?)
                 SizedBox(
@@ -420,6 +434,28 @@ class _FightAgainButton extends StatelessWidget {
           : () => context.dispatch(StartCombatAction(combatAction: monster)),
       icon: CachedImage(assetPath: monster.media, size: 24),
       label: Text('Fight ${monster.name}'),
+    );
+  }
+}
+
+/// One tap to enter the dungeon or stronghold the player was last in,
+/// instead of four (Dungeon, its tab, the dungeon, Start).
+class _EnterAgainButton extends StatelessWidget {
+  const _EnterAgainButton({required this.target});
+
+  final ResumeTarget target;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final run = target.run!;
+    final canEnter = state.unmetEntryRequirements(run).isEmpty;
+    return ElevatedButton.icon(
+      onPressed: state.isStunned || state.isCombatLockedByEvent || !canEnter
+          ? null
+          : () => context.dispatch(target.start()),
+      icon: CachedImage(assetPath: run.media, size: 24),
+      label: Text('Enter ${run.name} again'),
     );
   }
 }
