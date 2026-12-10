@@ -2,6 +2,8 @@
 /// main combat loop's ([CombatRound]) and the Golbin Raid's.
 library;
 
+import 'dart:math';
+
 import 'package:logic/src/combat_effects/combat_round.dart' show CombatRound;
 import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effect_engine.dart';
@@ -345,6 +347,24 @@ abstract class EffectRound {
       firstLanded: landedBefore == 0,
       firstMissed: hitIndex == landedBefore,
       startsAttack: hitIndex == 0,
+    );
+  }
+
+  /// The damage modifiers [attacker]'s hit takes from its own active effects
+  /// (`damageDealtPerEffect`) and its target's hit points lost
+  /// (`damageTakenBasedOnHP`), with the monster at [monsterHp]
+  /// ([CombatCalculator.situationalDamageModifier]).
+  num situationalDamageModifier(CombatSide attacker, {required int monsterHp}) {
+    final perEffect = battle.view(attacker).modifier('damageDealtPerEffect');
+    final target = battle.view(attacker.opponent);
+    final takenByHp = target.modifier('damageTakenBasedOnHP');
+    if (perEffect == 0 && takenByHp <= 0) return 0;
+    final targetHp = attacker == CombatSide.player ? monsterHp : playerHp;
+    return CombatCalculator.situationalDamageModifier(
+      damageDealtPerEffect: perEffect,
+      attackerEffects: battle.state[attacker].effects.length,
+      damageTakenBasedOnHP: takenByHp,
+      targetHpPercent: 100 * max(0, targetHp) / target.maxHitpoints,
     );
   }
 

@@ -19,63 +19,49 @@ Growth that night (lines added minus removed, `logic/lib` and `ui/lib`):
 | 14 data parsers each had their own `[{id, quantity}]` loop; they now share `parseItemQuantities` (`data/item_costs.dart`) | #957 |
 | The spell selector re-derived `canCastSpell` in the UI; logic now returns a typed `SpellBlocker` | #960 |
 | Dead code (`applyMiningTicks`, `ownedPurchasesAffectingSkill`, `resetPlayerHealth`); string modifier lookups that now have typed accessors | #962 |
+| Attack timers rounded to ticks two ways; now one `attackIntervalTicks` (#964) | #994 |
+| Batched skilling re-derived the mastery token odds and dropped the realm check (#965) | #1001 |
+| Requirement lists were parsed four ways and some dropped unknown types (#968); unknown requirements now fail closed | #1010 |
+| Golbin Raid's second combat engine (#963): the raid calls the shared `combat_rules.dart` (hit chance, crit, reflect, preservation rolls, auto-eat), `flatAttackDamageBonus`, `prayerPointsForDamageTaken`, `HpRegenParams` and `EffectRound.situationalDamageModifier`; all four combatant views share `CombatantStatsView` | #1022, #1069, #1073, #1062, #1083, this PR |
+| The player's attack interval skipped Melvor's 50 ms rounding and 250 ms floor that monsters used; both share `computeAttackIntervalMs` | #1056 |
 
 ## Open, in proposed order
 
 Bugs come first, because the duplication has already let the copies drift
 apart. Behavior-preserving refactors come next, cheapest first.
 
-1. **Batched skilling drops Melvor mastery tokens for abyssal actions**
-   (#965). `skill_batch.dart` re-derives the token odds and lacks
-   `rollMasteryToken`'s realm check. Fix: share one `masteryTokenOdds`
-   helper between the two paths.
-2. **Attack timers round to ticks two ways** (#964). Some sites use
-   `ticksFromDuration` (floor) and others `secondsToTicks` (nearest), so a
-   2.28 s attack is 22 or 23 ticks depending on which path resets it. Fix:
-   one `attackIntervalTicks`, matched to Melvor's timer.
-3. **One item-and-currency cost type** (#967). `AgilityBuildCosts` has the
+1. **One item-and-currency cost type** (#967). `AgilityBuildCosts` has the
    same shape as `ItemCurrencyCosts` but its own afford and pay code.
    `ItemCurrencyCosts` itself lives in `data/archaeology.dart`. Fix: move it
    to `data/item_costs.dart`, then have agility use it. #953 has already
    made the two payment paths agree.
-4. **Requirement parsing** (#968). There are four ways to parse a
-   requirement list. Some sites drop requirement types we don't implement,
-   which makes the gated thing free. Fix: route every site through
-   `parseEntryRequirements`. The behavior-preserving sites go first; the
-   sites that currently drop types get one PR each.
-5. **UI re-implements unlock checks** (#969). This covers level locks,
+2. **UI re-implements unlock checks** (#969). This covers level locks,
    alt-magic locks, farming plot unlock, agility slot unlock and hard-coded
    tick lengths. Fix: logic exposes the query and the UI words the answer,
    as #960 did for spells.
-6. **Combat round recomputation** (#966). The combat triangle is computed
+3. **Combat round recomputation** (#966). The combat triangle is computed
    three times per round, and damage-dealt percent twice. Fix: compute
    them once on `CombatRound`.
-7. **Golbin Raid's second combat engine** (#963). The raid copies hit
-   chance, damage-dealt percent, the combatant views, auto-eat and the ammo
-   roll, and its copies have lost rules (protection prayers, dodge, crit,
-   reflect, resistance cap). Fix: lift the pure helpers out of
-   `consume_ticks.dart` into a shared rules file (behavior-preserving),
-   then switch the raid to them one rule per PR, each with a test.
-8. **One provider helper** (#972). About 30 call sites build the same
+4. **One provider helper** (#972). About 30 call sites build the same
    `createActionModifierProvider(action, ConditionContext.empty, null)`.
    Fix: add `skillModifiers(action)`. It also becomes the single place to
    cache the provider for tick-loop performance.
-9. **Per-skill `is` chains and triplicated input checks** (#971). The
+5. **Per-skill `is` chains and triplicated input checks** (#971). The
    chains are in `completeAction`, `effectiveInputs` and
    `cannotStartReason`. This is the action/skill-state design problem in
    [action_capabilities.md](action_capabilities.md) showing up again. Fix:
    a start-blocker hook on `SkillAction`, and a shared input check.
-10. **Split `GlobalState`** (#970). Move feature groups into
-    `extension ... on GlobalState` in feature files, following the existing
-    archaeology, cartography and harvesting pattern. Start with agility,
-    then potions, farming, township and equipment, each when no open PR
-    touches that region. This is the main fix for the merge conflicts:
-    nearly every lane edits `state.dart`.
-11. **Naming** (#973). `can*` methods that return a reason should be
-    `cannot...Reason`; settle `xxxOf` vs `xxxFor`.
-12. **Small duplications** (#974). The tablet XP formula, the woodcutting
-    to firemaking XP, the "give item or mark bank full" sequence and
-    test-only public API.
+6. **Split `GlobalState`** (#970). Move feature groups into
+   `extension ... on GlobalState` in feature files, following the existing
+   archaeology, cartography and harvesting pattern. Start with agility,
+   then potions, farming, township and equipment, each when no open PR
+   touches that region. This is the main fix for the merge conflicts:
+   nearly every lane edits `state.dart`.
+7. **Naming** (#973). `can*` methods that return a reason should be
+   `cannot...Reason`; settle `xxxOf` vs `xxxFor`.
+8. **Small duplications** (#974). The tablet XP formula, the woodcutting
+   to firemaking XP, the "give item or mark bank full" sequence and
+   test-only public API.
 
 ## Patterns behind the debt
 
