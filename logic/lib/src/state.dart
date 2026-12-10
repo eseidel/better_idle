@@ -18,6 +18,7 @@ import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
+import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/slayer.dart';
@@ -26,6 +27,7 @@ import 'package:logic/src/data/township.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/json.dart';
 import 'package:logic/src/plot_state.dart';
+import 'package:logic/src/prayer_state.dart';
 import 'package:logic/src/summoning_state.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_state.dart';
@@ -359,6 +361,7 @@ class GlobalState {
     this.attackStyle = AttackStyle.stab,
     this.readItems = const <MelvorId>{},
     this.bankTabs = const BankTabs.empty(),
+    this.prayer = const PrayerState.empty(),
     this.agility = const AgilityState.empty(),
     this.cooking = const CookingState.empty(),
     this.summoning = const SummoningState.empty(),
@@ -454,6 +457,7 @@ class GlobalState {
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
     BankTabs bankTabs = const BankTabs.empty(),
+    PrayerState prayer = const PrayerState.empty(),
     GameMode? gameMode,
     Gravestone? gravestone,
     Set<Skill> purchasedSkills = const {},
@@ -495,6 +499,7 @@ class GlobalState {
       readItems: readItems,
       statistics: statistics,
       bankTabs: bankTabs,
+      prayer: prayer,
       gameMode: gameMode ?? registries.gameModes.standard,
       gravestone: gravestone,
       purchasedSkills: purchasedSkills,
@@ -592,6 +597,9 @@ class GlobalState {
           const Statistics.empty(),
       bankTabs =
           BankTabs.maybeFromJson(json['bankTabs']) ?? const BankTabs.empty(),
+      prayer =
+          PrayerState.maybeFromJson(json['prayer']) ??
+          const PrayerState.empty(),
       unlockedPets = _unlockedPetsFromJson(json);
 
   /// Parses activeActivity from JSON.
@@ -788,6 +796,7 @@ class GlobalState {
       'readItems': readItems.map((e) => e.toJson()).toList(),
       'statistics': statistics.toJson(),
       'bankTabs': bankTabs.toJson(),
+      'prayer': prayer.toJson(),
       'gameMode': gameMode.id.toJson(),
       'gravestone': gravestone?.toJson(),
       'purchasedSkills': purchasedSkills.map((s) => s.name).toList(),
@@ -997,6 +1006,9 @@ class GlobalState {
   /// Bank tab layout and item locks.
   final BankTabs bankTabs;
 
+  /// Prayer points and the prayers that are on.
+  final PrayerState prayer;
+
   /// The mode this save plays, fixed when the save is created.
   final GameMode gameMode;
 
@@ -1129,8 +1141,7 @@ class GlobalState {
   int get playerHp => (maxPlayerHp - health.lostHp).clamp(0, maxPlayerHp);
 
   /// The current prayer points.
-  // TODO(eseidel): Implement prayer points system.
-  int get prayerPoints => 0;
+  int get prayerPoints => prayer.points;
 
   /// The player's equipped items.
   final Equipment equipment;
@@ -1463,6 +1474,7 @@ class GlobalState {
       combatTypeSkills: attackStyle.combatType.skills,
       conditionContext: _withActivePotions(conditionContext),
       slayerAreaEffect: areaEffect,
+      activePrayers: activePrayers,
     );
   }
 
@@ -1492,8 +1504,13 @@ class GlobalState {
       astrology: astrology,
       unlockedPetIds: unlockedPets,
       conditionContext: _withActivePotions(conditionContext),
+      activePrayers: activePrayers,
     );
   }
+
+  /// The prayers the player has on.
+  List<Prayer> get activePrayers =>
+      prayer.active.map(registries.prayers.maybeById).nonNulls.toList();
 
   /// Computes the set of active herblore recipe IDs from selected potions.
   Set<MelvorId> _activePotionRecipeIds() {
@@ -4456,6 +4473,7 @@ class GlobalState {
     Set<MelvorId>? readItems,
     Statistics? statistics,
     BankTabs? bankTabs,
+    PrayerState? prayer,
     Gravestone? gravestone,
     Set<Skill>? purchasedSkills,
     DateTime? updatedAt,
@@ -4509,6 +4527,7 @@ class GlobalState {
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,
       bankTabs: bankTabs ?? this.bankTabs,
+      prayer: prayer ?? this.prayer,
       gameMode: gameMode,
       gravestone: gravestone ?? this.gravestone,
       purchasedSkills: purchasedSkills ?? this.purchasedSkills,
@@ -4557,6 +4576,98 @@ class GlobalState {
     }
     final newReadItems = Set<MelvorId>.from(readItems)..add(itemId);
     return copyWith(readItems: newReadItems);
+  }
+
+  // =========================================================================
+  // Prayer
+  // =========================================================================
+
+  /// The prayer cost modifiers in effect now.
+  PrayerCosts get prayerCosts => PrayerCosts.fromModifiers(
+    createCombatModifierProvider(conditionContext: ConditionContext.empty),
+  );
+
+  /// Why [prayer] can't be turned on, or null if it can (or is already on,
+  /// in which case it can always be turned off).
+  ///
+  /// Follows `Player.togglePrayer` and `Player.canEnablePrayer`: at most two
+  /// prayers, all from one book, and enough points for the dearest cost.
+  /// Melvor checks the level in its menu; this checks it here.
+  PrayerBlocker? prayerBlocker(Prayer prayer) {
+    if (this.prayer.isActive(prayer.id)) return null;
+    if (prayer.book != PrayerBook.standard) {
+      return PrayerBlocker.unsupportedBook;
+    }
+    if (skillState(Skill.prayer).skillLevel < prayer.level) {
+      return PrayerBlocker.levelTooLow;
+    }
+    final active = activePrayers;
+    if (active.any((p) => p.book != prayer.book)) {
+      return PrayerBlocker.mixedBooks;
+    }
+    if (this.prayer.active.length >= PrayerState.maxActive) {
+      return PrayerBlocker.tooManyActive;
+    }
+    if (prayerCosts.maxCost(prayer) > this.prayer.points) {
+      return PrayerBlocker.notEnoughPoints;
+    }
+    return null;
+  }
+
+  /// Turns [prayer] off if it's on, otherwise on. Throws if it can't be
+  /// turned on; check [prayerBlocker] first.
+  GlobalState togglePrayer(Prayer prayer) {
+    if (this.prayer.isActive(prayer.id)) {
+      return copyWith(prayer: this.prayer.deactivate(prayer.id));
+    }
+    final blocker = prayerBlocker(prayer);
+    if (blocker != null) {
+      throw StateError("Can't activate ${prayer.name}: ${blocker.message}");
+    }
+    return copyWith(prayer: this.prayer.activate(prayer.id));
+  }
+
+  /// Turns every prayer off.
+  GlobalState deactivatePrayers() => copyWith(prayer: prayer.deactivateAll());
+
+  /// Turns back on the prayers that were last on, as far as the rules
+  /// allow, replacing any that are on now.
+  GlobalState restorePrayers() {
+    var state = deactivatePrayers();
+    for (final id in prayer.lastActive) {
+      final candidate = registries.prayers.maybeById(id);
+      if (candidate == null || state.prayerBlocker(candidate) != null) {
+        continue;
+      }
+      state = state.togglePrayer(candidate);
+    }
+    // Restoring part of the set shouldn't forget the rest of it.
+    return state.copyWith(
+      prayer: state.prayer.copyWith(lastActive: prayer.lastActive),
+    );
+  }
+
+  /// Prayer points from burying one [bone] (`Bank.getPrayerPointsPerBone`).
+  ///
+  /// The burying modifiers (`flatPrayerPointsFromBurying`,
+  /// `prayerPointsFromBurying`) have no source in the base game, so only the
+  /// floor of 1 applies.
+  int prayerPointsPerBone(Item bone) {
+    final points = bone.prayerPoints;
+    if (points == null) throw ArgumentError('${bone.name} is not a bone');
+    return max(points, 1);
+  }
+
+  /// Buries [count] of [bone] from the bank for prayer points
+  /// (`Bank.buryItemOnClick`). Buries as many as are banked if fewer.
+  GlobalState buryBones(Item bone, int count) {
+    final perBone = prayerPointsPerBone(bone);
+    final buried = min(count, inventory.countOfItem(bone));
+    if (buried <= 0) return this;
+    return copyWith(
+      inventory: inventory.removing(ItemStack(bone, count: buried)),
+      prayer: prayer.addPoints(perBone * buried),
+    );
   }
 
   // =========================================================================

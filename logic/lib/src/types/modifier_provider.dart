@@ -5,6 +5,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
@@ -216,6 +217,7 @@ class ModifierProvider with ModifierAccessors {
     this.currentActionId,
     this.conditionContext = ConditionContext.empty,
     this.slayerAreaEffect,
+    this.activePrayers = const [],
   });
 
   final Registries registries;
@@ -248,6 +250,11 @@ class ModifierProvider with ModifierAccessors {
   /// Slayer area effect applied during combat in a slayer area.
   /// The effect magnitude is already reduced by flatSlayerAreaEffectNegation.
   final SlayerAreaEffect? slayerAreaEffect;
+
+  /// Prayers the player has on. Their modifiers apply to the player in and
+  /// out of combat but not to skilling: Melvor adds them to the combat
+  /// player's own modifier table.
+  final List<Prayer> activePrayers;
 
   /// The current action being performed, used for mastery bonus lookups.
   /// This is separate from the actionId scope parameter because mastery
@@ -534,6 +541,11 @@ class ModifierProvider with ModifierAccessors {
           }
         }
       }
+    }
+
+    // --- Prayer modifiers ---
+    for (final prayer in activePrayers) {
+      total += _sumModifiers(prayer.modifiers, name, scope);
     }
 
     // --- Slayer area effect modifiers ---
