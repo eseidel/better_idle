@@ -1,7 +1,17 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/skill_products.dart';
+import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
+
+List<Droppable> _woodcuttingRewards(
+  SkillAction action,
+  RecipeSelection selection,
+) => [
+  ...defaultRewards(action, selection),
+  ...(action as WoodcuttingTree).randomProducts,
+];
 
 /// A woodcutting tree action parsed from Melvor data.
 ///
@@ -17,11 +27,13 @@ class WoodcuttingTree extends SkillAction {
     required super.duration,
     required this.productId,
     required this.media,
-  }) : super(skill: Skill.woodcutting);
+    this.randomProducts = const [],
+  }) : super(skill: Skill.woodcutting, rewardsAtLevel: _woodcuttingRewards);
 
   factory WoodcuttingTree.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
+    SkillProductTable randomProducts = const SkillProductTable(),
   }) {
     final productId = MelvorId.fromJsonWithNamespace(
       json['productId'] as String,
@@ -42,6 +54,10 @@ class WoodcuttingTree extends SkillAction {
       outputs: {productId: 1},
       productId: productId,
       media: json['media'] as String,
+      randomProducts: randomProducts.dropsFor(
+        parseProductIds(json, 'randomProducts', namespace: namespace),
+        baseInterval: Duration(milliseconds: baseInterval),
+      ),
     );
   }
 
@@ -50,6 +66,10 @@ class WoodcuttingTree extends SkillAction {
 
   /// The media path for the tree icon.
   final String media;
+
+  /// Nests this tree can drop besides its logs (Bird Nest; Raven Nest from
+  /// Throne of the Herald's trees), rolled on every cut.
+  final List<Drop> randomProducts;
 
   /// Duration in seconds.
   int get durationSeconds => minDuration.inSeconds;

@@ -14,6 +14,7 @@ import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/readables.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
+import 'package:logic/src/data/skill_products.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
@@ -384,23 +385,27 @@ class MelvorData {
 }
 
 /// Parses all woodcutting data. Returns WoodcuttingRegistry.
+///
+/// As with Firemaking's products, a tree without its own `randomProducts`
+/// list gets the defaults (Bird Nest), and the odds come from the skill's
+/// table, so Throne of the Herald's Raven Nest drops only from its own trees.
 WoodcuttingRegistry parseWoodcutting(List<SkillDataEntry>? entries) {
   if (entries == null) return const WoodcuttingRegistry([]);
 
-  final actions = <WoodcuttingTree>[];
-  for (final entry in entries) {
-    final trees = entry.data['trees'] as List<dynamic>?;
-    if (trees != null) {
-      actions.addAll(
-        trees.map(
-          (json) => WoodcuttingTree.fromJson(
-            json as Map<String, dynamic>,
-            namespace: entry.namespace,
-          ),
+  final randomProducts = parseSkillProductTable(
+    entries,
+    tableKey: 'randomProducts',
+    defaultsKey: 'defaultRandomProducts',
+  );
+  final actions = <WoodcuttingTree>[
+    for (final entry in entries)
+      for (final json in entry.data['trees'] as List<dynamic>? ?? const [])
+        WoodcuttingTree.fromJson(
+          json as Map<String, dynamic>,
+          namespace: entry.namespace,
+          randomProducts: randomProducts,
         ),
-      );
-    }
-  }
+  ];
   return WoodcuttingRegistry(actions).withCache();
 }
 
@@ -590,6 +595,35 @@ CookingRegistry parseCooking(List<SkillDataEntry>? entries) {
   return CookingRegistry(actions: actions, categories: categories);
 }
 
+/// Collects a skill's [tableKey] product table and [defaultsKey] product
+/// list from every package in [entries] (see [SkillProductTable]).
+///
+/// Products that scale with abyssal level are skipped: only Into the Abyss's
+/// abyssal actions use them, and those are not loaded.
+SkillProductTable parseSkillProductTable(
+  List<SkillDataEntry> entries, {
+  required String tableKey,
+  required String defaultsKey,
+}) {
+  final products = <MelvorId, SkillProductInfo>{};
+  final defaults = <MelvorId>[];
+  for (final SkillDataEntry(:namespace, :data) in entries) {
+    MelvorId id(Object? json) => MelvorId.fromJsonWithNamespace(
+      json! as String,
+      defaultNamespace: namespace,
+    );
+    final table = data[tableKey] as List<dynamic>? ?? const [];
+    for (final product in table.cast<Map<String, dynamic>>()) {
+      final scaling = product['quantityScaling'] as Map<String, dynamic>?;
+      if (scaling?['type'] == 'AbyssalLevel') continue;
+      products[id(product['itemID'])] = SkillProductInfo.fromJson(product);
+    }
+    final defaultIds = data[defaultsKey] as List<dynamic>? ?? const [];
+    defaults.addAll(defaultIds.map(id));
+  }
+  return SkillProductTable(products: products, defaults: defaults);
+}
+
 /// Parses all firemaking data. Returns FiremakingRegistry.
 ///
 /// Every package's product tables and defaults are gathered before any log
@@ -599,39 +633,15 @@ CookingRegistry parseCooking(List<SkillDataEntry>? entries) {
 FiremakingRegistry parseFiremaking(List<SkillDataEntry>? entries) {
   if (entries == null) return const FiremakingRegistry([]);
 
-  final primary = <MelvorId, FiremakingProductInfo>{};
-  final secondary = <MelvorId, FiremakingProductInfo>{};
-  final defaultPrimary = <MelvorId>[];
-  final defaultSecondary = <MelvorId>[];
-  for (final SkillDataEntry(:namespace, :data) in entries) {
-    MelvorId id(Object? json) => MelvorId.fromJsonWithNamespace(
-      json! as String,
-      defaultNamespace: namespace,
-    );
-    void addTable(String key, Map<MelvorId, FiremakingProductInfo> table) {
-      final products = data[key] as List<dynamic>? ?? const [];
-      for (final product in products.cast<Map<String, dynamic>>()) {
-        // Into the Abyss's products are only used by its abyssal logs, which
-        // are not loaded, and some scale with abyssal level.
-        final scaling = product['quantityScaling'] as Map<String, dynamic>?;
-        if (scaling?['type'] == 'AbyssalLevel') continue;
-        table[id(product['itemID'])] = FiremakingProductInfo.fromJson(product);
-      }
-    }
-
-    addTable('primaryProducts', primary);
-    addTable('secondaryProducts', secondary);
-    final defaults = data['defaultPrimaryProducts'] as List<dynamic>? ?? [];
-    defaultPrimary.addAll(defaults.map(id));
-    final secondaryDefaults =
-        data['defaultSecondaryProducts'] as List<dynamic>? ?? [];
-    defaultSecondary.addAll(secondaryDefaults.map(id));
-  }
-  final products = FiremakingProductTables(
-    primary: primary,
-    secondary: secondary,
-    defaultPrimary: defaultPrimary,
-    defaultSecondary: defaultSecondary,
+  final primaryProducts = parseSkillProductTable(
+    entries,
+    tableKey: 'primaryProducts',
+    defaultsKey: 'defaultPrimaryProducts',
+  );
+  final secondaryProducts = parseSkillProductTable(
+    entries,
+    tableKey: 'secondaryProducts',
+    defaultsKey: 'defaultSecondaryProducts',
   );
 
   final actions = <FiremakingAction>[
@@ -640,7 +650,8 @@ FiremakingRegistry parseFiremaking(List<SkillDataEntry>? entries) {
         FiremakingAction.fromJson(
           json as Map<String, dynamic>,
           namespace: entry.namespace,
-          products: products,
+          primaryProducts: primaryProducts,
+          secondaryProducts: secondaryProducts,
         ),
   ];
   return FiremakingRegistry(actions).withCache();
@@ -954,6 +965,15 @@ ThievingRegistry parseThieving(List<SkillDataEntry>? entries) {
     throw StateError('Thieving NPC $npcId has no area');
   }
 
+  final generalRares = [
+    for (final SkillDataEntry(:namespace, :data) in entries)
+      for (final json in data['generalRareItems'] as List<dynamic>? ?? [])
+        ThievingGeneralRare.fromJson(
+          json as Map<String, dynamic>,
+          namespace: namespace,
+        ),
+  ];
+
   // Second pass: parse NPCs (need area lookup)
   final actions = <ThievingAction>[];
   for (final entry in entries) {
@@ -970,6 +990,10 @@ ThievingRegistry parseThieving(List<SkillDataEntry>? entries) {
             npcMap,
             namespace: entry.namespace,
             area: areaForNpc(npcId),
+            generalRareDrops: [
+              for (final rare in generalRares)
+                if (rare.appliesTo(npcId)) rare.drop,
+            ],
           );
         }),
       );
@@ -1652,39 +1676,6 @@ Map<Skill, List<Droppable>> parseSkillDrops(
     for (final dataEntry in dataEntries) {
       final namespace = dataEntry.namespace;
       final data = dataEntry.data;
-
-      // Parse randomProducts (e.g., Woodcutting's Bird Nest)
-      // Chance is in %, e.g., 0.5 means 0.5% = 0.005
-      final randomProducts = data['randomProducts'] as List<dynamic>?;
-      if (randomProducts != null) {
-        for (final product in randomProducts) {
-          final productMap = product as Map<String, dynamic>;
-          final itemId = MelvorId.fromJsonWithNamespace(
-            productMap['itemID'] as String,
-            defaultNamespace: namespace,
-          );
-          final chancePercent = (productMap['chance'] as num).toDouble();
-          final quantity = productMap['quantity'] as int? ?? 1;
-          drops.add(Drop(itemId, rate: chancePercent / 100, count: quantity));
-        }
-      }
-
-      // Parse generalRareItems (e.g., Thieving's Bobby's Pocket)
-      // Chance is already in 0-1 range (approximately), but represents %
-      // e.g., 0.833... means ~0.833% = 0.00833
-      final generalRareItems = data['generalRareItems'] as List<dynamic>?;
-      if (generalRareItems != null) {
-        for (final item in generalRareItems) {
-          final itemMap = item as Map<String, dynamic>;
-          final itemId = MelvorId.fromJsonWithNamespace(
-            itemMap['itemID'] as String,
-            defaultNamespace: namespace,
-          );
-          // Chance is percentage, divide by 100
-          final chancePercent = (itemMap['chance'] as num).toDouble();
-          drops.add(Drop(itemId, rate: chancePercent / 100));
-        }
-      }
 
       // Parse baseRandomItemChances (e.g., Astrology's Stardust).
       // Chance is in %, e.g., 5 means 5% = 0.05

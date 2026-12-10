@@ -1,103 +1,9 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/skill_products.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
-
-/// How one Firemaking product rolls, from the skill-level `primaryProducts`
-/// or `secondaryProducts` tables (`FiremakingProduct` in firemakingTicks.js).
-@immutable
-class FiremakingProductInfo {
-  const FiremakingProductInfo({
-    required this.chancePercent,
-    required this.quantity,
-    this.intervalScaling,
-  });
-
-  factory FiremakingProductInfo.fromJson(Map<String, dynamic> json) {
-    final scaling = json['quantityScaling'] as Map<String, dynamic>?;
-    double? intervalScaling;
-    if (scaling != null) {
-      final type = scaling['type'] as String;
-      if (type != 'BaseInterval') {
-        // AbyssalLevel scaling belongs to Into the Abyss's logs, which are
-        // not loaded until abyssal levels exist (#296).
-        throw UnsupportedError('Unsupported quantityScaling: $type');
-      }
-      intervalScaling = (scaling['factor'] as num).toDouble();
-    }
-    return FiremakingProductInfo(
-      chancePercent: (json['chance'] as num).toDouble(),
-      quantity: json['quantity'] as int,
-      intervalScaling: intervalScaling,
-    );
-  }
-
-  /// Percent chance to receive the product on each burn.
-  final double chancePercent;
-
-  /// Base quantity received.
-  final int quantity;
-
-  /// When set, the quantity is multiplied by this factor times the log's
-  /// base interval in milliseconds (Ash: 0.001, so 2 Ash from a 2s log).
-  final double? intervalScaling;
-
-  /// The drop this product gives when burning a log with [baseInterval].
-  ///
-  /// Mirrors `Firemaking.computeProductInfo`: the scaled quantity is floored
-  /// and never below 1.
-  Drop dropFor(MelvorId itemId, Duration baseInterval) {
-    final scaling = intervalScaling;
-    final scaled = scaling == null
-        ? quantity
-        : (quantity * scaling * baseInterval.inMilliseconds).floor();
-    return Drop(
-      itemId,
-      rate: chancePercent / 100,
-      count: scaled < 1 ? 1 : scaled,
-    );
-  }
-}
-
-/// The skill-level product tables every log draws from.
-///
-/// Each log names which products it can give (its own `primaryProducts` and
-/// `secondaryProducts` lists, or the skill's defaults); the tables say how
-/// likely each one is and how many it gives.
-@immutable
-class FiremakingProductTables {
-  const FiremakingProductTables({
-    this.primary = const {},
-    this.secondary = const {},
-    this.defaultPrimary = const [],
-    this.defaultSecondary = const [],
-  });
-
-  final Map<MelvorId, FiremakingProductInfo> primary;
-  final Map<MelvorId, FiremakingProductInfo> secondary;
-  final List<MelvorId> defaultPrimary;
-  final List<MelvorId> defaultSecondary;
-
-  /// The drops for a log listing [primaryIds] and [secondaryIds] (null means
-  /// the defaults). A product missing from its table has no base chance;
-  /// only `randomProductChance` modifiers can give it (the Firemaking
-  /// skillcape's Ash, for example).
-  List<Drop> dropsFor({
-    required List<MelvorId>? primaryIds,
-    required List<MelvorId>? secondaryIds,
-    required Duration baseInterval,
-  }) {
-    Drop drop(Map<MelvorId, FiremakingProductInfo> table, MelvorId id) =>
-        (table[id] ??
-                const FiremakingProductInfo(chancePercent: 0, quantity: 1))
-            .dropFor(id, baseInterval);
-    return [
-      for (final id in primaryIds ?? defaultPrimary) drop(primary, id),
-      for (final id in secondaryIds ?? defaultSecondary) drop(secondary, id),
-    ];
-  }
-}
 
 List<Droppable> _firemakingRewards(
   SkillAction action,
@@ -130,7 +36,8 @@ class FiremakingAction extends SkillAction {
   factory FiremakingAction.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
-    FiremakingProductTables products = const FiremakingProductTables(),
+    SkillProductTable primaryProducts = const SkillProductTable(),
+    SkillProductTable secondaryProducts = const SkillProductTable(),
   }) {
     final logId = MelvorId.fromJsonWithNamespace(
       json['logID'] as String,
@@ -139,15 +46,6 @@ class FiremakingAction extends SkillAction {
     final baseInterval = Duration(milliseconds: json['baseInterval'] as int);
     final baseBonfireInterval = json['baseBonfireInterval'] as int;
     final bonfireXPBonus = json['bonfireXPBonus'] as int;
-
-    List<MelvorId>? ids(String key) => (json[key] as List<dynamic>?)
-        ?.map(
-          (id) => MelvorId.fromJsonWithNamespace(
-            id as String,
-            defaultNamespace: namespace,
-          ),
-        )
-        .toList();
 
     // Action name is "Burn X Logs" based on the log name.
     final actionName = 'Burn ${logId.name}';
@@ -166,11 +64,16 @@ class FiremakingAction extends SkillAction {
       logId: logId,
       bonfireInterval: Duration(milliseconds: baseBonfireInterval),
       bonfireXPBonus: bonfireXPBonus,
-      products: products.dropsFor(
-        primaryIds: ids('primaryProducts'),
-        secondaryIds: ids('secondaryProducts'),
-        baseInterval: baseInterval,
-      ),
+      products: [
+        ...primaryProducts.dropsFor(
+          parseProductIds(json, 'primaryProducts', namespace: namespace),
+          baseInterval: baseInterval,
+        ),
+        ...secondaryProducts.dropsFor(
+          parseProductIds(json, 'secondaryProducts', namespace: namespace),
+          baseInterval: baseInterval,
+        ),
+      ],
     );
   }
 
