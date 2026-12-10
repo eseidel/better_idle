@@ -44,6 +44,36 @@ void main() {
     );
   });
 
+  // Melvor: CombatManager.isCurrentDamageTypeDisallowed.
+  testScreen('a dungeon refuses a damage type it does not allow', (t) async {
+    final coop = t.registries.dungeons.byId(
+      const MelvorId('melvorD:Chicken_Coop'),
+    );
+    const abyssalSword = Item(
+      id: MelvorId('melvorD:Test_Abyssal_Sword'),
+      name: 'Abyssal Sword',
+      itemType: 'Weapon',
+      sellsFor: 0,
+      validSlots: [EquipmentSlot.weapon],
+      attackType: AttackType.melee,
+      damageType: DamageType.abyssal,
+      equipmentStats: EquipmentStats({'attackSpeed': 2400}),
+    );
+    final state = t.state().copyWith(
+      equipment: const Equipment(
+        foodSlots: [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {EquipmentSlot.weapon: abyssalSword},
+      ),
+    );
+    final store = await t.pumpRoute('/combat', state);
+    await store.dispatchAndWait(StartDungeonAction(dungeon: coop));
+    await t.tester.pump();
+
+    expect(store.state.activeActivity, isNull);
+    expect(find.text('Chicken Coop only allows Normal Damage'), findsOneWidget);
+  });
+
   testScreen('a dungeon opens once its requirements are met', (t) async {
     final mist = t.registries.dungeons.byId(mistId);
     await openDungeons(t, t.state().meetingEntryRequirementsOf(mist));

@@ -47,6 +47,16 @@ enum DamageType {
     );
     return maybeFromId(id) ?? (throw ArgumentError('Unknown damage type: $id'));
   }
+
+  /// The damage types a data object's [value] list names (e.g. an area's
+  /// `allowedDamageTypeIDs`), empty when absent.
+  static Set<DamageType> setFromJson(
+    Object? value, {
+    required String namespace,
+  }) => {
+    for (final raw in value as List<dynamic>? ?? const [])
+      fromJsonField(raw, namespace: namespace),
+  };
 }
 
 /// A damage type as the loaded data defines it.
