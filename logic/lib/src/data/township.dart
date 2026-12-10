@@ -190,7 +190,8 @@ class TownshipBuilding {
   final MelvorId id;
   final String name;
 
-  /// Building tier (1-4), determines unlock requirements.
+  /// Building tier (1-7); building needs the tier's
+  /// [TownshipTierRequirement].
   final int tier;
 
   /// Biome-specific costs and provides.
@@ -267,24 +268,41 @@ class TownshipBiome {
   final MelvorId id;
   final String name;
 
-  /// Biome tier (1-3). Tier 1 biomes are available immediately.
-  /// Higher tiers require more population.
+  /// Biome tier (1-3); unlocks with the tier's [TownshipTierRequirement].
   final int tier;
+}
 
-  /// Returns the population required to unlock this biome.
-  /// Tier 1: 0, Tier 2: 100, Tier 3: 500 (approximate values).
-  int get populationRequired {
-    switch (tier) {
-      case 1:
-        return 0;
-      case 2:
-        return 100;
-      case 3:
-        return 500;
-      default:
-        return 0;
-    }
-  }
+/// The Township level and population a building or biome tier needs
+/// (Melvor: `Township.populationForTier`, checked by `checkTierReqs`).
+@immutable
+class TownshipTierRequirement {
+  const TownshipTierRequirement({
+    required this.level,
+    required this.population,
+  });
+
+  /// Township level needed.
+  final int level;
+
+  /// Current population (population scaled by health) needed.
+  final int population;
+
+  /// Each tier's requirement.
+  static const Map<int, TownshipTierRequirement> byTier = {
+    1: TownshipTierRequirement(level: 1, population: 0),
+    2: TownshipTierRequirement(level: 15, population: 0),
+    3: TownshipTierRequirement(level: 35, population: 2500),
+    4: TownshipTierRequirement(level: 60, population: 15000),
+    5: TownshipTierRequirement(level: 80, population: 40000),
+    6: TownshipTierRequirement(level: 100, population: 80000),
+    7: TownshipTierRequirement(level: 110, population: 175000),
+    8: TownshipTierRequirement(level: 99, population: 80000),
+  };
+
+  /// The requirement of [tier]; throws [ArgumentError] for a tier Melvor
+  /// doesn't define.
+  static TownshipTierRequirement of(int tier) =>
+      byTier[tier] ?? (throw ArgumentError.value(tier, 'tier', 'Unknown'));
 }
 
 /// A Township resource definition.
@@ -1116,26 +1134,6 @@ class TownshipRegistry {
   // Building lookups
   // ---------------------------------------------------------------------------
 
-  /// Converts building tier to required Township level.
-  static int tierToLevel(int tier) {
-    switch (tier) {
-      case 1:
-        return 1;
-      case 2:
-        return 15;
-      case 3:
-        return 35;
-      case 4:
-        return 60;
-      case 5:
-        return 80;
-      case 6:
-        return 100;
-      default:
-        throw UnimplementedError('Unknown building tier: $tier');
-    }
-  }
-
   /// Returns a building by ID, or null if not found.
   TownshipBuilding? buildingById(MelvorId id) {
     for (final building in buildings) {
@@ -1163,11 +1161,6 @@ class TownshipRegistry {
       if (biome.id == id) return biome;
     }
     return null;
-  }
-
-  /// Returns biomes available at the given population.
-  List<TownshipBiome> biomesAtPopulation(int population) {
-    return biomes.where((b) => b.populationRequired <= population).toList();
   }
 
   // ---------------------------------------------------------------------------

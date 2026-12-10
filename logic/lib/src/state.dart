@@ -3766,12 +3766,11 @@ class GlobalState {
       return '${building.name} has no data for ${biome.name}';
     }
 
-    // Check level requirement (tier 1 = level 1, tier 2 = level 30, etc.)
-    final townshipLevel = skillState(Skill.town).skillLevel;
-    final levelRequired = TownshipRegistry.tierToLevel(building.tier);
-    if (townshipLevel < levelRequired) {
-      return 'Requires Township level $levelRequired';
-    }
+    // Melvor: isBiomeUnlocked and canBuildTierOfBuilding.
+    final biomeLocked = townshipTierLockReason(biome.tier);
+    if (biomeLocked != null) return '${biome.name}: $biomeLocked';
+    final tierLocked = townshipTierLockReason(building.tier);
+    if (tierLocked != null) return tierLocked;
 
     // Check maxUpgrades limit (per-biome cap)
     if (township.isBuildingMaxed(biomeId, buildingId)) {
@@ -3896,6 +3895,28 @@ class GlobalState {
   /// Township stats with player modifiers applied.
   TownshipStats get townshipStats =>
       TownshipStats.calculate(township, modifiers: townshipModifiers);
+
+  /// Why the town hasn't reached building or biome [tier], or null if it
+  /// has: its Township level and current population (population scaled by
+  /// health) must both meet the tier's [TownshipTierRequirement] (Melvor:
+  /// `Township.checkTierReqs`).
+  String? townshipTierLockReason(int tier) {
+    final requirement = TownshipTierRequirement.of(tier);
+    final level = skillState(Skill.town).skillLevel;
+    if (level < requirement.level) {
+      return 'Requires Township level ${requirement.level}';
+    }
+    final population = township.unmodifiedStats.effectivePopulation;
+    if (population < requirement.population) {
+      return 'Requires ${requirement.population} population';
+    }
+    return null;
+  }
+
+  /// Whether the town can build in [biome] (Melvor:
+  /// `Township.isBiomeUnlocked`).
+  bool isTownshipBiomeUnlocked(TownshipBiome biome) =>
+      townshipTierLockReason(biome.tier) == null;
 
   // ---------------------------------------------------------------------------
   // Township Trading Methods

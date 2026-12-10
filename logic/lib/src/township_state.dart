@@ -479,11 +479,6 @@ class TownshipState {
   /// applied to the game.
   TownshipStats get unmodifiedStats => TownshipStats.calculate(this);
 
-  /// Returns true if a biome is unlocked based on current population.
-  bool isBiomeUnlocked(TownshipBiome biome) {
-    return unmodifiedStats.population >= biome.populationRequired;
-  }
-
   /// Returns the selected deity for worship, or null if none selected.
   TownshipDeity? get selectedDeity {
     final id = worshipId;

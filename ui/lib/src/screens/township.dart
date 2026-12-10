@@ -1456,7 +1456,7 @@ class _AffordableBuildingsGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final cards = <Widget>[];
     for (final biome in viewModel.township.registry.biomes) {
-      if (!viewModel.township.isBiomeUnlocked(biome)) continue;
+      if (!viewModel.state.isTownshipBiomeUnlocked(biome)) continue;
       for (final building in viewModel.buildingsForBiome(biome.id)) {
         if (_isAffordable(biome.id, building)) {
           cards.add(
@@ -1497,7 +1497,8 @@ class _BiomeSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isUnlocked = viewModel.township.isBiomeUnlocked(biome);
+    final lockReason = viewModel.state.townshipTierLockReason(biome.tier);
+    final isUnlocked = lockReason == null;
     final buildings = viewModel.buildingsForBiome(biome.id);
 
     return Column(
@@ -1534,9 +1535,9 @@ class _BiomeSection extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (!isUnlocked)
+                if (lockReason != null)
                   Text(
-                    'Requires ${biome.populationRequired} pop',
+                    lockReason,
                     style: TextStyle(
                       color: Style.unmetRequirementColor,
                       fontSize: 12,
