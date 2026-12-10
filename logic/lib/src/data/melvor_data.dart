@@ -471,6 +471,16 @@ MiningRegistry parseMining(List<SkillDataEntry>? entries) {
   }
   const pureEssence = MelvorId('melvorTotH:Pure_Essence');
 
+  final gemVeinCategories = <MelvorId>{
+    for (final SkillDataEntry(:namespace, :data) in entries)
+      for (final json in data['categories'] as List<dynamic>? ?? const [])
+        if ((json as Map<String, dynamic>)['givesGemVeins'] == true)
+          MelvorId.fromJsonWithNamespace(
+            json['id'] as String,
+            defaultNamespace: namespace,
+          ),
+  };
+
   final actions = <MiningAction>[
     for (final entry in entries)
       for (final json in entry.data['rockData'] as List<dynamic>? ?? const [])
@@ -485,6 +495,16 @@ MiningRegistry parseMining(List<SkillDataEntry>? entries) {
                   pureEssence
               ? runestoneId
               : null,
+          givesGemVeins: switch (json['category']) {
+            final String category when (json['level'] as int) >= 100 =>
+              gemVeinCategories.contains(
+                MelvorId.fromJsonWithNamespace(
+                  category,
+                  defaultNamespace: entry.namespace,
+                ),
+              ),
+            _ => false,
+          },
         ),
   ];
   return MiningRegistry(actions).withCache();

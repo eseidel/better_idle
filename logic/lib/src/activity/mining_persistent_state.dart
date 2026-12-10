@@ -58,6 +58,7 @@ class MiningState {
     this.totalHpLost = 0,
     this.respawnTicksRemaining,
     this.hpRegenTicksRemaining = 0,
+    this.veinHp = 0,
   });
 
   const MiningState.empty() : this();
@@ -67,6 +68,7 @@ class MiningState {
       totalHpLost: json['totalHpLost'] as int? ?? 0,
       respawnTicksRemaining: json['respawnTicksRemaining'] as int?,
       hpRegenTicksRemaining: json['hpRegenTicksRemaining'] as int? ?? 0,
+      veinHp: json['veinHp'] as int? ?? 0,
     );
   }
 
@@ -80,9 +82,14 @@ class MiningState {
   /// How many ticks until this mining rock regens 1 HP.
   final Tick hpRegenTicksRemaining;
 
+  /// The HP found for a vein ([MiningAction.isVein]): it starts empty,
+  /// grows each time a vein is found and shrinks as it's mined.
+  final int veinHp;
+
   /// Gets the current HP of a mining rock, given the modifiers that apply
-  /// to [action] (they set its max HP).
+  /// to [action] (they set its max HP). A vein has the HP found for it.
   int currentHp(MiningAction action, ModifierAccessors modifiers) {
+    if (action.isVein) return veinHp;
     return max(0, action.maxHp(modifiers) - totalHpLost);
   }
 
@@ -96,6 +103,7 @@ class MiningState {
     int? totalHpLost,
     Tick? respawnTicksRemaining,
     Tick? hpRegenTicksRemaining,
+    int? veinHp,
   }) {
     return MiningState(
       totalHpLost: totalHpLost ?? this.totalHpLost,
@@ -103,6 +111,7 @@ class MiningState {
           respawnTicksRemaining ?? this.respawnTicksRemaining,
       hpRegenTicksRemaining:
           hpRegenTicksRemaining ?? this.hpRegenTicksRemaining,
+      veinHp: veinHp ?? this.veinHp,
     );
   }
 
@@ -112,6 +121,7 @@ class MiningState {
       if (respawnTicksRemaining != null)
         'respawnTicksRemaining': respawnTicksRemaining,
       'hpRegenTicksRemaining': hpRegenTicksRemaining,
+      if (veinHp != 0) 'veinHp': veinHp,
     };
   }
 }

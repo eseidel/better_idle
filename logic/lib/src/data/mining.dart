@@ -21,6 +21,10 @@ RockType parseRockType(String? category) {
   return RockType.ore;
 }
 
+/// The rock Astrology locates meteorites for (Melvor:
+/// `Mining.addMeteoriteVein`).
+const meteoriteRockId = MelvorId('melvorTotH:Meteorite_Ore');
+
 /// A mining rock action parsed from Melvor data.
 ///
 /// Mining actions have rock HP and respawn mechanics.
@@ -42,6 +46,9 @@ class MiningAction extends SkillAction {
     this.superiorGemChancePercent,
     this.gemReplacementId,
     this.totalMasteryRequired = 0,
+    this.fixedMaxHp,
+    this.gemVeinWeight = 0,
+    this.givesGemVeins = false,
     super.placement,
   }) : respawnTime = Duration(seconds: respawnSeconds),
        super(skill: Skill.mining, duration: _miningSwingDuration);
@@ -50,6 +57,7 @@ class MiningAction extends SkillAction {
     Map<String, dynamic> json, {
     required String namespace,
     MelvorId? gemReplacementId,
+    bool givesGemVeins = false,
   }) {
     final productId = MelvorId.fromJsonWithNamespace(
       json['productId'] as String,
@@ -79,12 +87,32 @@ class MiningAction extends SkillAction {
       superiorGemChancePercent: (json['superiorGemChance'] as num?)?.toDouble(),
       gemReplacementId: gemReplacementId,
       totalMasteryRequired: json['totalMasteryRequired'] as int? ?? 0,
+      fixedMaxHp: json['fixedMaxHP'] as int?,
+      gemVeinWeight: json['gemVeinWeight'] as int? ?? 0,
+      givesGemVeins: givesGemVeins,
       placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
   }
 
   /// The type of rock (ore or essence).
   final RockType rockType;
+
+  /// Set for a vein: a rock with no HP of its own that has only the HP
+  /// found for it, never regenerates and never respawns. Throne of the
+  /// Herald's gem rocks (Onyx, Oricha, Cerulean) and Meteorite are veins
+  /// (Melvor: `MiningRock.fixedMaxHP`).
+  final int? fixedMaxHp;
+
+  /// Whether this rock is a vein (see [fixedMaxHp]).
+  bool get isVein => fixedMaxHp != null;
+
+  /// This gem vein's weight when a gem vein is found, or 0 if it isn't one
+  /// (Melvor: `Mining.getRandomGemVein`).
+  final int gemVeinWeight;
+
+  /// Whether mining this rock can find a gem vein: a level 100+ rock in a
+  /// category that gives gem veins, Ore (Melvor: `rollForRandomGemVein`).
+  final bool givesGemVeins;
 
   /// Time for the rock to respawn after being depleted.
   final Duration respawnTime;
@@ -179,6 +207,14 @@ class MiningRegistry {
 
   /// Look up a mining action by its local ID.
   MiningAction? byId(MelvorId localId) => _actionMap[localId];
+
+  /// The gem veins a mining swing can find, with their weights.
+  Iterable<MiningAction> get gemVeins =>
+      actions.where((a) => a.gemVeinWeight > 0);
+
+  /// The Meteorite vein Astrology can locate, if Throne of the Herald is
+  /// loaded.
+  MiningAction? get meteorite => byId(meteoriteRockId);
 
   /// Create a cached version for faster lookups.
   MiningRegistry withCache() {
