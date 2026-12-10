@@ -43,6 +43,7 @@ class ThievingLootResult {
 ///
 /// - `thievingAutoSellPrice` sells the drop for that many times its sell price
 ///   in gold, instead of giving the item.
+/// - Otherwise `flatAdditionalThievingCommonDropQuantity` adds to its count.
 /// - `thievingMinerRandomBarChance` adds a random bar to the Miner's drop.
 /// - `thievingFarmerHerbSackChance` adds a Herb Sack to Bob the Farmer's drop.
 ///
@@ -76,6 +77,11 @@ ThievingLootResult applyThievingLoot(
       ..addCurrency(Currency.gp, gold)
       ..stats.addSkill(action.skill, SkillStat.gpEarned, gold);
     item = null;
+  } else {
+    final extra = modifiers.flatAdditionalThievingCommonDropQuantity;
+    if (extra != 0) {
+      item = ItemStack(stack.item, count: max(1, stack.count + extra));
+    }
   }
 
   final id = action.id.localId;

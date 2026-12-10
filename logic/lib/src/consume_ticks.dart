@@ -1188,10 +1188,14 @@ bool completeThievingAction(
       return true;
     }
 
-    // ignoreThievingDamage: the failure still stuns, but deals no damage.
+    // ignoreThievingDamage, or a roll of ignoreThievingDamageChance: the
+    // failure still stuns, but deals no damage (Thieving.actionRewards).
     final damage = action.rollDamage(random);
+    final ignoreChance = modifierProvider.ignoreThievingDamageChance;
     final ignoresDamage =
-        modifierProvider.ignoreThievingDamage(actionId: action.id.localId) > 0;
+        modifierProvider.ignoreThievingDamage(actionId: action.id.localId) >
+            0 ||
+        (ignoreChance > 0 && random.nextDouble() * 100 < ignoreChance);
     if (!ignoresDamage) {
       builder.damagePlayer(damage);
 
