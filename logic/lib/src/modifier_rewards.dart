@@ -111,8 +111,13 @@ bool rollModifierRewards(
 
   if (action is MiningAction) {
     give(_rockAbyssalGem(builder, action, modifiers, random));
-    give(_miningBar(builder, action, modifiers, random));
-    give(_bonusCoal(builder, action, modifiers));
+    if (miningBarOdds(registries, action, modifiers) case (
+      final bar,
+      final percent,
+    ) when _rollPercent(random, percent)) {
+      give(ItemStack(bar, count: 1));
+    }
+    give(bonusCoal(registries, action, modifiers));
   }
 
   if (action is FishingAction) {
@@ -285,19 +290,17 @@ List<ItemStack> _bonusRunes(
     ?_pick(builder.registries, roll, random),
 ];
 
-/// miningBarChance: a chance to also receive the bar the mined ore smelts
-/// into (Melvor: the Mole + Salamander synergy in `Mining.actionRewards`).
-ItemStack? _miningBar(
-  StateUpdateBuilder builder,
+/// miningBarChance: the bar smelted from [action]'s ore and the percent
+/// chance a swing gives one, or null for an ore no bar is made from
+/// (Melvor: the Mole + Salamander synergy in `Mining.actionRewards`).
+(Item, num)? miningBarOdds(
+  Registries registries,
   MiningAction action,
   ModifierAccessors modifiers,
-  Random random,
 ) {
-  final registries = builder.registries;
   final barId = registries.smithing.barForOre(action.productId);
   if (barId == null) return null;
-  if (!_rollPercent(random, modifiers.miningBarChance)) return null;
-  return ItemStack(registries.items.byId(barId), count: 1);
+  return (registries.items.byId(barId), modifiers.miningBarChance);
 }
 
 /// fletchingItemToCurrencyChance: a chance for a fletched [product] to be
@@ -495,14 +498,14 @@ const _oreCategory = MelvorId('melvorD:Ore');
 
 /// bonusCoalMining: Coal Ore on top of each ore mined, never from essence
 /// (Melvor: `Mining.actionRewards`, the Pig + Mole synergy).
-ItemStack? _bonusCoal(
-  StateUpdateBuilder builder,
+ItemStack? bonusCoal(
+  Registries registries,
   MiningAction action,
   ModifierAccessors modifiers,
 ) {
   final count = modifiers.bonusCoalMining;
   if (count <= 0 || action.categoryId != _oreCategory) return null;
-  return ItemStack(builder.registries.items.byId(smithingCoalId), count: count);
+  return ItemStack(registries.items.byId(smithingCoalId), count: count);
 }
 
 /// bonusCoalOnDungeonCompletion: a 1% chance for that much Coal Ore when a

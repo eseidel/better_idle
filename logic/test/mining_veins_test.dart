@@ -75,6 +75,13 @@ void main() {
     expect(after.miningState.rockState(onyx.id.localId).isDepleted, isFalse);
   });
 
+  test('vein size odds add up to their total weight', () {
+    expect(
+      veinSizeOdds(gemVeinSizes).fold(0, (sum, size) => sum + size.$1),
+      veinSizeWeight,
+    );
+  });
+
   group('gem veins', () {
     test('chance is 200/375% raised by gemVeinChance', () {
       expect(gemVeinChance(StubModifierProvider()), closeTo(0.5333, 1e-4));

@@ -72,6 +72,16 @@ const batchedModifiers = {
   'randomHerblorePotionChance',
   'additionalSameAreaFishChance',
   'meteoriteLocationChance',
+  // Mining: the rock's HP and damage, gems, gem veins, bars, coal.
+  'flatMiningNodeHP',
+  'noMiningNodeDamageChance',
+  'miningNodeRespawnInterval',
+  'miningGemChance',
+  'qualitySuperiorGemChance',
+  'gemVeinChance',
+  'abyssalGemVeinChanceIncrease',
+  'miningBarChance',
+  'bonusCoalMining',
   // Inputs (effectiveInputs, fixed for the stretch).
   'skillCostReduction',
   'removeSmithingCoalCosts',
@@ -117,6 +127,7 @@ bool isBatchable(SkillAction action) => switch (action) {
   RunecraftingAction() ||
   SummoningAction() ||
   AstrologyAction() => true,
+  MiningAction(:final isVein) => !isVein,
   _ => false,
 };
 
@@ -260,6 +271,75 @@ Null _refuse(String reason) {
   return null;
 }
 
+/// The rock a batch of mining swings damages: walks the swings one by one,
+/// as cheap integer steps, so HP loss and regen land exactly where stepping
+/// puts them.
+class _RockPlan {
+  _RockPlan({
+    required this.rock,
+    required this.maxHp,
+    required this.noDamagePercent,
+    required this.firstTicks,
+    required this.interval,
+  });
+
+  final MiningAction rock;
+  final int maxHp;
+
+  /// noMiningNodeDamageChance: the percent chance a swing does no damage.
+  final num noDamagePercent;
+
+  final Tick firstTicks;
+  final Tick interval;
+
+  /// Whether the first swing could deplete the rock.
+  bool firstSwingCouldDeplete(MiningState state) =>
+      maxHp - state.totalHpLost <= 1;
+
+  /// Takes up to [cap] swings, drawing each one's damage, and stops before a
+  /// swing that could deplete the rock (that one is stepped). Leaves the
+  /// rock's HP and regen timer as stepping would and returns the swings
+  /// taken: at least one, as [firstSwingCouldDeplete] was checked.
+  ///
+  /// Stepping resolves a swing, then heals the rock for the swing's ticks if
+  /// it had already lost HP when the swing began (the tick loop's
+  /// background regen); a rock damaged from full starts its timer.
+  int swing(StateUpdateBuilder builder, int cap, Random random) {
+    final state = builder.state.miningState.rockState(rock.id.localId);
+    var lost = state.totalHpLost;
+    var timer = state.hpRegenTicksRemaining;
+    var taken = 0;
+    while (taken < cap && maxHp - lost > 1) {
+      final lostBefore = lost;
+      if (noDamagePercent <= 0 ||
+          random.nextDouble() * 100 >= noDamagePercent) {
+        if (timer == 0) timer = ticksPer1Hp;
+        lost++;
+      }
+      if (lostBefore > 0) {
+        // _applyRegenTicks over the swing's ticks.
+        var left = taken == 0 ? firstTicks : interval;
+        while (lost > 0 && left >= timer) {
+          left -= timer;
+          lost--;
+          timer = ticksPer1Hp;
+        }
+        timer = lost > 0 ? timer - left : 0;
+      }
+      taken++;
+    }
+    builder
+      ..updateMiningState(
+        rock.id,
+        state.copyWith(totalHpLost: lost, hpRegenTicksRemaining: timer),
+      )
+      // The ticks the swings took include this regen: the tick loop must
+      // not heal the rock again for them.
+      ..rockRegenApplied = rock.id;
+    return taken;
+  }
+}
+
 class _BatchPlan {
   _BatchPlan._({
     required this.action,
@@ -283,6 +363,8 @@ class _BatchPlan {
     required this.meteorite,
     required this.namedItems,
     required this.flatItems,
+    required this.rockPlan,
+    required this.veinRolls,
     required this.xp,
     required this.firemakingXp,
     required this.marks,
@@ -344,8 +426,15 @@ class _BatchPlan {
   /// doubled.
   final List<_ItemOdds> namedItems;
 
-  /// Items modifiers give every completion (flatAdditionalSkillItem).
+  /// Items modifiers give every completion (flatAdditionalSkillItem,
+  /// bonusCoalMining).
   final List<ItemStack> flatItems;
+
+  /// The rock mining swings damage, or null for any other skill.
+  final _RockPlan? rockPlan;
+
+  /// The vein rolls each swing makes.
+  final List<VeinRoll> veinRolls;
 
   final XpPerAction xp;
   final int firemakingXp;
@@ -373,7 +462,9 @@ class _BatchPlan {
     }
     // Background timers (Township's season, farming, ...) can change the
     // rates: the batch ends before the next one.
-    final background = builder.ticksUntilNextBackgroundEvent();
+    final background = builder.ticksUntilNextBackgroundEvent(
+      exceptRock: action is MiningAction ? action.id : null,
+    );
     final ticks = background == null
         ? ticksAvailable
         : min(ticksAvailable, background);
@@ -411,6 +502,25 @@ class _BatchPlan {
     var completions = 1 + (ticks - firstTicks) ~/ longest;
     if (completions < minBatchCompletions) {
       return _refuse('too few completions fit');
+    }
+
+    final rockPlan = action is MiningAction
+        ? _RockPlan(
+            rock: action,
+            maxHp: action.maxHp(modifiers),
+            noDamagePercent: modifiers.noMiningNodeDamageChance(
+              categoryId: action.categoryId,
+            ),
+            firstTicks: firstTicks,
+            interval: longest,
+          )
+        : null;
+    if (rockPlan != null &&
+        (!action.isFixedDuration ||
+            rockPlan.firstSwingCouldDeplete(
+              state.miningState.rockState(action.id.localId),
+            ))) {
+      return _refuse('the next swing could deplete the rock');
     }
 
     for (final name in zeroOnlyModifiers) {
@@ -543,6 +653,14 @@ class _BatchPlan {
           final odds = table(drop, fishingSpecialRate(drop, action, modifiers));
           if (odds == null) return _refuse('special table');
           tables.add(odds);
+        case MiningGemDrop():
+          final odds = table(drop, miningGemRate(drop, modifiers));
+          if (odds == null) return _refuse('gem table');
+          tables.add(odds);
+        case MiningSuperiorGemDrop():
+          final odds = table(drop, miningSuperiorGemRate(drop, modifiers));
+          if (odds == null) return _refuse('superior gem table');
+          tables.add(odds);
         default:
           return _refuse('unsupported drop');
       }
@@ -601,7 +719,37 @@ class _BatchPlan {
         if (percent > 0)
           _ItemOdds(item, chance: (percent / 100).clamp(0.0, 1.0), count: 1),
     ];
-    final flatItems = flatNamedItems(registries, action, modifiers);
+    final flatItems = [
+      ...flatNamedItems(registries, action, modifiers),
+      if (action is MiningAction) ?bonusCoal(registries, action, modifiers),
+    ];
+    if (action is MiningAction) {
+      if (miningBarOdds(registries, action, modifiers) case (
+        final bar,
+        final percent,
+      ) when percent > 0) {
+        namedItems.add(
+          _ItemOdds(bar, chance: (percent / 100).clamp(0.0, 1.0), count: 1),
+        );
+      }
+    }
+    // The bench saves cannot reach the abyssal realm, so the batched-vs-
+    // stepped tests do not cover abyssal gem veins yet: step those rocks.
+    if (action is MiningAction &&
+        (action.givesAbyssalGemVeins ||
+            action.abyssalGemChancePercent != null)) {
+      return _refuse('abyssal gem veins are not tested batched');
+    }
+    final veinRolls = action is MiningAction
+        ? [
+            for (final roll in gemVeinRolls(
+              registries.mining,
+              action,
+              modifiers,
+            ))
+              if (roll.chance > 0 && roll.veins.isNotEmpty) roll,
+          ]
+        : const <VeinRoll>[];
 
     final meteoriteRock = registries.mining.meteorite;
     final meteoriteOdds = action is AstrologyAction
@@ -731,6 +879,8 @@ class _BatchPlan {
       meteorite: meteorite,
       namedItems: namedItems,
       flatItems: flatItems,
+      rockPlan: rockPlan,
+      veinRolls: veinRolls,
       xp: xp,
       firemakingXp: firemakingXp,
       marks: markDiscoveryChances(
@@ -767,6 +917,36 @@ class _BatchPlan {
       if (value != 0) return true;
     }
     return false;
+  }
+
+  /// The veins [n] swings find for [roll]: how many, then each one's size
+  /// and vein together, then the HP each (size, vein) pair adds.
+  void _findVeins(
+    StateUpdateBuilder builder,
+    Sampler sampler,
+    int n,
+    VeinRoll roll,
+  ) {
+    final found = sampler.binomial(n, (roll.chance / 100).clamp(0.0, 1.0));
+    if (found == 0) return;
+    final cells = [
+      for (final size in veinSizeOdds(roll.sizes))
+        for (final vein in roll.veins) (size, vein),
+    ];
+    final counts = sampler.multinomial(found, [
+      for (final ((sizeWeight, _, _), (_, veinWeight)) in cells)
+        (sizeWeight * veinWeight).toDouble(),
+    ]);
+    for (var i = 0; i < cells.length; i++) {
+      if (counts[i] == 0) continue;
+      final ((_, low, high), (vein, _)) = cells[i];
+      builder.findVein(
+        vein,
+        sampler.sumOfUniformInts(counts[i], low, high),
+        skill: Skill.mining,
+        count: counts[i],
+      );
+    }
   }
 
   /// How many of [completions] can run before one changes the rates: a
@@ -896,6 +1076,8 @@ class _BatchPlan {
     for (final (_, _, at) in firsts) {
       n = min(n, at);
     }
+    // Mining stops before a swing that could deplete the rock.
+    n = rockPlan?.swing(builder, n, sampler.random) ?? n;
     for (final (id, isMark, at) in firsts) {
       if (at == n && at <= completions) found.add((id, isMark));
     }
@@ -1005,6 +1187,9 @@ class _BatchPlan {
     }
     for (final stack in flatItems) {
       builder.addInventory(ItemStack(stack.item, count: stack.count * n));
+    }
+    for (final roll in veinRolls) {
+      _findVeins(builder, sampler, n, roll);
     }
     if (meteorite case (final rock, final chance)) {
       final found = sampler.binomial(n, chance);

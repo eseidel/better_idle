@@ -52,6 +52,7 @@ void main() {
     // rounding.
     const shrimp = BenchCase('fishing', 'Raw Shrimp');
     const arrows = BenchCase('fletching', 'Bronze Arrows');
+    const copper = BenchCase('mining', 'Copper');
     for (final (name, value, c) in const [
       ('skillPreservationChance', 40, BenchCase('smithing', 'Bronze Bar')),
       ('flatBasePrimaryProductQuantityChance', 30, arrows),
@@ -68,6 +69,13 @@ void main() {
         30,
         BenchCase('herblore', 'Melee Accuracy Potion'),
       ),
+      // Mining: the rock takes less damage or has more HP, and swings give
+      // bars, coal and gems on top of the ore.
+      ('noMiningNodeDamageChance', 60, copper),
+      ('flatMiningNodeHP', 30, copper),
+      ('miningBarChance', 20, copper),
+      ('bonusCoalMining', 1, copper),
+      ('miningGemChance', 5, copper),
     ]) {
       test(name, () {
         final state = saveFor(

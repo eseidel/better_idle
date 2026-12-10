@@ -1,8 +1,8 @@
 # Batching completions in fast-forward
 
-Status: Woodcutting, Fishing, Smithing, Fletching, Crafting, Herblore,
-Runecrafting, Summoning and Astrology are batched (`lib/src/batching/`);
-the rest step. Builds on the cached modifier table (#383) and the tick loop
+Status: Woodcutting, Fishing, Mining, Smithing, Fletching, Crafting,
+Herblore, Runecrafting, Summoning and Astrology are batched
+(`lib/src/batching/`); the rest step. Builds on the cached modifier table (#383) and the tick loop
 updating its maps in place (#396).
 
 ## Problem
@@ -91,8 +91,8 @@ hit) at a time:
 - **Combat**, dungeons and strongholds: HP, enemy HP, auto-eat, death,
   respawn, slayer tasks and conditional modifiers change hit to hit.
 - **Thieving**: a failure stuns and damages; each attempt depends on HP.
-- **Mining**: rocks deplete after a number of swings and respawn; batching up
-  to the next depletion is possible later but rock HP couples completions.
+- **Mining** (batched since, see below): rocks deplete after a number of
+  swings and respawn; rock HP couples completions.
 - **Agility**: obstacles of a course differ and run in sequence.
 - **Cooking** with passive areas running, and **Firemaking** while a bonfire
   burns: background timers already end stretches; batch the active action
@@ -129,7 +129,7 @@ Per stretch the cost is a handful of binomial draws instead of n full
 completions. A late-game woodcutter has stretches of hundreds to thousands of
 completions between mastery levels and potion refills, so 50-200x on skilling
 resumes on top of #383 and #396, and a multi-day web resume in well under a
-second. Combat, thieving and mining gain nothing from this and rely on the
+second. Combat and thieving gain nothing from this and rely on the
 modifier table, combat stats caching and in-place state instead.
 
 ## Order of work
@@ -140,7 +140,7 @@ modifier table, combat stats caching and in-place state instead.
    against their distributions. Done: `lib/src/batching/sampler.dart`.
 3. Batch woodcutting and fishing first (fixed interval, simple drop tables),
    with the statistical tests; then the production skills limited by inputs.
-   Woodcutting done (below); fishing next.
+   Done for the skills below.
 4. Extend the event list as other systems land (Township tasks, item charges).
 
 ## As built
@@ -149,15 +149,25 @@ modifier table, combat stats caching and in-place state instead.
 `_processSkillForeground` when the builder allows batching
 (`consumeManyTicks(batch: true)`, the default for resumes; every other caller
 steps). It covers the skills `completeAction` completes with nothing of their
-own between completions: Woodcutting (one tree), Fishing, Smithing,
-Fletching, Crafting, Herblore, Runecrafting, Summoning and Astrology.
-Mining (rock HP), Thieving, Agility, Cooking (passive areas), Firemaking
-(the bonfire), Alt. Magic and Archaeology step.
+own between completions: Woodcutting (one tree), Fishing, Mining (rocks,
+not veins), Smithing, Fletching, Crafting, Herblore, Runecrafting,
+Summoning and Astrology. Thieving, Agility, Cooking (passive areas),
+Firemaking (the bonfire), Alt. Magic and Archaeology step.
+
+Mining walks its swings one by one as integer steps, drawing each swing's
+damage (`noMiningNodeDamageChance`), and stops before a swing that could
+deplete the rock; that swing and the respawn are stepped. A stepping
+iteration is one swing: the damage lands first, then the rock heals for the
+swing's ticks if it had already lost HP when the swing began. The walk
+follows that order exactly and tells the tick loop it already healed the
+rock (`StateUpdateBuilder.rockRegenApplied`). The active rock's regen timer
+does not end the stretch.
 
 The odds come from the same functions stepping rolls with
 (`itemDoublingChance`, `randomProductRate`, `fishingSpecialRate`,
 `preservationChance`, `intervalWithModifiers`, `bonusRuneRolls`,
-`namedItemChances`, `flatNamedItems`, `meteoriteChance`; #703).
+`namedItemChances`, `flatNamedItems`, `meteoriteChance`, `miningGemRate`,
+`miningBarOdds`, `bonusCoal`, `gemVeinChance` and `gemVeinSizes`; #703).
 Two guards catch a modifier the batch does not know:
 
 - Any modifier the batch does not model must be zero (`zeroOnlyModifiers`),
@@ -190,10 +200,15 @@ What one stretch of n completions draws:
   (`additionalRandomSkillItemChance`) and Astrology's meteorites (summed
   vein HP): binomials, never doubled. `flatAdditionalSkillItem` gives n
   times its count.
+- Gems (a table) and gem veins (the `gemVeinRolls` stepping makes): a
+  binomial, then a multinomial over size and vein together, and the
+  summed HP for each pair.
 - Fishing's random intervals: a multinomial over the base rolls, then a
   fresh roll for the next completion, as a restart rolls.
 
-Astrology's starfalls (no loaded constellation locates them yet), gear
+Astrology's starfalls (no loaded constellation locates them yet), ores
+that give abyssal gem veins (untested until the bench saves reach the
+abyssal realm, #892), the sale-price currency chances, gear
 that spends charges, a second tree, nest jewelry, random gems, items
 based on the primary quantity, and Fletching's sale gold step for now
 (#608).

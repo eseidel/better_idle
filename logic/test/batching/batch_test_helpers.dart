@@ -74,7 +74,7 @@ List<ResumeOutcome> resumes(
 
 /// Expects batched and stepped resumes of [state] to give the same
 /// distribution of every item, every skill's XP, the action's mastery XP,
-/// tablets, currencies and mining vein HP.
+/// tablets, currencies and every mining rock's state.
 void expectSameResumes(
   GlobalState state,
   SkillAction action,
@@ -114,10 +114,12 @@ void expectSameResumes(
     compare('$currency', (o) => o.after.currency(currency));
   }
   for (final rock in state.registries.mining.actions) {
-    compare(
-      '${rock.id} vein HP',
-      (o) => o.after.miningState.rockState(rock.id.localId).veinHp,
-    );
+    MiningState rockOf(ResumeOutcome o) =>
+        o.after.miningState.rockState(rock.id.localId);
+    compare('${rock.id} vein HP', (o) => rockOf(o).veinHp);
+    compare('${rock.id} HP lost', (o) => rockOf(o).totalHpLost);
+    compare('${rock.id} regen timer', (o) => rockOf(o).hpRegenTicksRemaining);
+    compare('${rock.id} respawn', (o) => rockOf(o).respawnTicksRemaining ?? 0);
   }
   // The action keeps running.
   for (final o in batched) {
@@ -131,6 +133,10 @@ const batchedCases = [
   BenchCase('woodcutting', 'Yew Tree'),
   BenchCase('fishing', 'Raw Shrimp'),
   BenchCase('fishing', 'Raw Lobster'),
+  BenchCase('mining', 'Copper'),
+  BenchCase('mining', 'Rune Essence'),
+  // A Throne of the Herald ore: its swings find gem veins.
+  BenchCase('mining', 'Corundumite'),
   BenchCase('smithing', 'Bronze Bar'),
   BenchCase('fletching', 'Bronze Arrows'),
   BenchCase('crafting', 'Leather Gloves'),
@@ -162,4 +168,4 @@ GlobalState saveFor(BenchCase c, BenchSave which) =>
 
 /// Whether [c] is a gathering skill (no inputs).
 bool isGathering(BenchCase c) =>
-    c.skill == 'woodcutting' || c.skill == 'fishing';
+    const {'woodcutting', 'fishing', 'mining'}.contains(c.skill);
