@@ -25,8 +25,7 @@ enum AstrologyModifierType {
 class AstrologyModifier {
   const AstrologyModifier({
     required this.type,
-    required this.modifierKey,
-    required this.skills,
+    required this.modifiers,
     required this.maxCount,
     required this.costs,
     required this.unlockMasteryLevel,
@@ -35,27 +34,14 @@ class AstrologyModifier {
 
   factory AstrologyModifier.fromJson(
     Map<String, dynamic> json,
-    AstrologyModifierType type,
-  ) {
-    // Parse the modifier key and affected skills. Throne of the Herald adds
-    // constellation modifiers that apply to the enemy instead.
+    AstrologyModifierType type, {
+    required String namespace,
+  }) {
+    // Throne of the Herald adds constellation modifiers that apply to the
+    // enemy instead.
     final playerModifiers = json['modifiers'] as Map<String, dynamic>?;
     final modifiers =
         playerModifiers ?? json['enemyModifiers'] as Map<String, dynamic>;
-    final modifierKey = modifiers.keys.first;
-    final modifierValue = modifiers[modifierKey];
-
-    // Extract skill IDs from the modifier values (if it's a list)
-    // Some modifiers have simple int values instead of skill-specific lists
-    final skills = <MelvorId>[];
-    if (modifierValue is List) {
-      for (final value in modifierValue) {
-        final valueMap = value as Map<String, dynamic>;
-        if (valueMap.containsKey('skillID')) {
-          skills.add(MelvorId.fromJson(valueMap['skillID'] as String));
-        }
-      }
-    }
 
     // Parse costs
     final costsJson = json['costs'] as List<dynamic>;
@@ -73,8 +59,7 @@ class AstrologyModifier {
 
     return AstrologyModifier(
       type: type,
-      modifierKey: modifierKey,
-      skills: skills,
+      modifiers: ModifierDataSet.fromJson(modifiers, namespace: namespace),
       maxCount: json['maxCount'] as int,
       costs: costs,
       unlockMasteryLevel: unlockMasteryLevel,
@@ -85,12 +70,9 @@ class AstrologyModifier {
   /// Whether this is a standard or unique modifier.
   final AstrologyModifierType type;
 
-  /// The modifier key (e.g., 'skillXP', 'masteryXP',
-  /// 'skillItemDoublingChance').
-  final String modifierKey;
-
-  /// The skills this modifier affects.
-  final List<MelvorId> skills;
+  /// What one purchase gives, every stat with its own value and scope; each
+  /// purchase adds this again (Melvor: `Astrology.addAstroModProvidedStats`).
+  final ModifierDataSet modifiers;
 
   /// Maximum number of times this modifier can be purchased.
   final int maxCount;
@@ -104,67 +86,31 @@ class AstrologyModifier {
   /// Whether this modifies the enemy in combat rather than the player.
   final bool targetsEnemy;
 
-  /// Returns human-readable descriptions of this modifier using the registry.
-  ///
-  /// For modifiers that affect specific skills, this returns one description
-  /// per skill rather than combining them.
-  ///
-  /// Shows the current total effect (e.g., "+3% Woodcutting Skill XP").
+  /// The modifiers [level] purchases give.
+  ModifierDataSet modifiersAt(int level) => modifiers.scaled(level);
+
+  /// One display line per stat and scope for the total effect at
+  /// [currentLevel] (e.g. "+3% Woodcutting Skill XP").
   List<String> formatDescriptionLines(
     ModifierMetadataRegistry registry, {
     required int currentLevel,
-  }) {
-    if (skills.isEmpty) {
-      return [
-        registry.formatDescription(name: modifierKey, value: currentLevel),
-      ];
-    }
+  }) => registry.describeModifiers(modifiersAt(currentLevel));
 
-    // Return one line per skill
-    return skills.map((skillId) {
-      final skillName = Skill.maybeFromId(skillId)?.name ?? skillId.name;
-      return registry.formatDescription(
-        name: modifierKey,
-        value: currentLevel,
-        skillName: skillName,
-      );
-    }).toList();
-  }
-
-  /// Returns a description of the per-level increment.
-  ///
-  /// Example: "(+1% per level)"
+  /// The values each purchase adds, e.g. "(+1% per level)" or, for a
+  /// modifier with several stats, "(-1%, +5 per level)".
   String formatIncrementDescription(ModifierMetadataRegistry registry) {
-    final valueStr = registry.formatValue(name: modifierKey, value: 1);
-    return '($valueStr per level)';
+    final values = {
+      for (final modifier in modifiers.modifiers)
+        for (final entry in modifier.entries)
+          registry.formatValue(name: modifier.name, value: entry.value),
+    };
+    return '(${values.join(', ')} per level)';
   }
 
   /// Returns the cost for the next purchase, or null if maxed out.
   int? costForLevel(int currentLevel) {
     if (currentLevel >= maxCount) return null;
     return costs[currentLevel];
-  }
-
-  /// Converts this modifier at the given level to a ModifierData.
-  ///
-  /// Creates one entry per skill, or a single global entry if no skills.
-  ModifierData toModifierData(int level) {
-    if (skills.isEmpty) {
-      return ModifierData(
-        name: modifierKey,
-        entries: [ModifierEntry(value: level)],
-      );
-    }
-    return ModifierData(
-      name: modifierKey,
-      entries: [
-        for (final skillId in skills)
-          ModifierEntry(
-            value: level,
-            scope: ModifierScope(skillId: skillId),
-          ),
-      ],
-    );
   }
 }
 
@@ -210,6 +156,7 @@ class AstrologyAction extends SkillAction {
           (m) => AstrologyModifier.fromJson(
             m as Map<String, dynamic>,
             AstrologyModifierType.standard,
+            namespace: namespace,
           ),
         )
         .toList();
@@ -221,6 +168,7 @@ class AstrologyAction extends SkillAction {
           (m) => AstrologyModifier.fromJson(
             m as Map<String, dynamic>,
             AstrologyModifierType.unique,
+            namespace: namespace,
           ),
         )
         .toList();

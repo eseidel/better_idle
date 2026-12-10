@@ -16,7 +16,7 @@ Set<String> _allModifierNames(Registries r) => {
   for (final o in r.agility.obstacles) ...o.modifiers.modifiers.map(_name),
   for (final c in r.astrology.actions)
     for (final m in [...c.standardModifiers, ...c.uniqueModifiers])
-      _name(m.toModifierData(1)),
+      ...m.modifiers.modifiers.map(_name),
   for (final p in r.prayers.all) ...p.modifiers.modifiers.map(_name),
   for (final y in r.itemSynergies.all) ...y.modifiers.modifiers.map(_name),
   for (final s in EquipmentStatModifier.values) s.name,
