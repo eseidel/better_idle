@@ -412,12 +412,13 @@ class ModifierProvider with ModifierAccessors {
     }
 
     // --- Agility obstacle modifiers ---
-    // Built obstacles provide passive modifiers while in the course. They stay
-    // out of the table because a negative one is halved by
-    // halveAgilityObstacleNegatives, which comes from the obstacle's mastery.
-    for (final slotState in agility.slots.values) {
-      final obstacleId = slotState.obstacleId;
-      if (obstacleId == null) continue;
+    // Obstacles built from the first slot on without a gap are active
+    // (Melvor: agility.js forEachActiveObstacle). They stay out of the table
+    // because a negative one is halved by halveAgilityObstacleNegatives,
+    // which comes from the obstacle's mastery. Pillars are in the table.
+    final activeObstacles = agility.activeObstacleCount;
+    for (var slot = 0; slot < activeObstacles; slot++) {
+      final obstacleId = agility.obstacleInSlot(slot)!;
       final obstacle = registries.agility.byId(obstacleId.localId);
       if (obstacle == null) continue;
       for (final mod in obstacle.modifiers.modifiers) {

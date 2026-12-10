@@ -763,6 +763,28 @@ class DestroyAgilityObstacleAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Builds an agility pillar in its pillar slot.
+class BuildAgilityPillarAction extends ReduxAction<GlobalState> {
+  BuildAgilityPillarAction({required this.pillarId});
+  final MelvorId pillarId;
+
+  @override
+  GlobalState reduce() {
+    final pillar = state.registries.agility.pillarById(pillarId);
+    if (pillar == null) throw StateError('Unknown pillar: $pillarId');
+    return state.buildAgilityPillar(pillar);
+  }
+}
+
+/// Destroys the agility pillar in a pillar slot.
+class DestroyAgilityPillarAction extends ReduxAction<GlobalState> {
+  DestroyAgilityPillarAction({required this.slot});
+  final int slot;
+
+  @override
+  GlobalState reduce() => state.destroyAgilityPillar(slot);
+}
+
 /// Starts running the agility course.
 /// Completes obstacles in sequence, looping when the course ends.
 class StartAgilityCourseAction extends ReduxAction<GlobalState> {

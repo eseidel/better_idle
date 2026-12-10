@@ -1,3 +1,4 @@
+import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/items.dart';
@@ -118,16 +119,16 @@ class _Bucket {
 /// The modifiers from every source whose contribution does not depend on
 /// what is being asked, flattened into an index by modifier name.
 ///
-/// Those sources are shop purchases, found pets, astrology constellations,
-/// the Archaeology museum's rewards, equipped gear other than summoning
-/// tablets (its modifiers and equipment stats) and the item synergies that
-/// gear completes. The rest depend on the query or on live state and stay in
-/// the provider: mastery and the mastery pool (which action, and its level),
-/// the potion for the skill, summoning tablets and synergies (relevance to
-/// the skill or combat style), agility
-/// obstacles (halving their negatives depends on obstacle mastery), prayers,
-/// auras, the slayer area effect, and every conditional modifier, gear's
-/// included, so HP% and enemy HP% conditions are evaluated on each lookup.
+/// Those sources are shop purchases, found pets, astrology constellations, the
+/// Archaeology museum's rewards, active agility pillars, equipped gear other
+/// than summoning tablets (its modifiers and equipment stats) and the item
+/// synergies that gear completes. The rest depend on the query or on live state
+/// and stay in the provider: mastery and the mastery pool (which action, and
+/// its level), the potion for the skill, summoning tablets and synergies
+/// (relevance to the skill or combat style), agility obstacles (halving their
+/// negatives depends on obstacle mastery), prayers, auras, the slayer area
+/// effect, and every conditional modifier, gear's included, so HP% and enemy
+/// HP% conditions are evaluated on each lookup.
 ///
 /// A table is built from the source objects themselves; [ModifierTableCache]
 /// reuses it while those objects are unchanged.
@@ -146,6 +147,7 @@ class ModifierTable {
     required Set<MelvorId> unlockedPets,
     required AstrologyState astrology,
     required Map<EquipmentSlot, Item> gearSlots,
+    AgilityState agility = const AgilityState.empty(),
     Set<MelvorId> museumDonations = const {},
   }) => ModifierTable.fromSources(
     registries,
@@ -166,6 +168,8 @@ class ModifierTable {
         museumDonations.length,
       ))
         ...reward.modifiers.modifiers,
+      for (final pillar in agility.activePillars(registries.agility))
+        ...pillar.modifiers.modifiers,
     ],
     enemyModifiers: [
       for (final petId in unlockedPets)
@@ -277,11 +281,13 @@ class ModifierTableCache {
     required Set<MelvorId> unlockedPets,
     required AstrologyState astrology,
     required Map<EquipmentSlot, Item> gearSlots,
+    AgilityState agility = const AgilityState.empty(),
     Set<MelvorId> museumDonations = const {},
   }) {
     for (var i = 0; i < _entries.length; i++) {
       final e = _entries[i];
       if (identical(e.shop, shop) &&
+          identical(e.agility, agility) &&
           identical(e.unlockedPets, unlockedPets) &&
           identical(e.astrology, astrology) &&
           identical(e.gearSlots, gearSlots) &&
@@ -293,6 +299,7 @@ class ModifierTableCache {
     final table = ModifierTable.build(
       _registries,
       shop: shop,
+      agility: agility,
       unlockedPets: unlockedPets,
       astrology: astrology,
       gearSlots: gearSlots,
@@ -302,6 +309,7 @@ class ModifierTableCache {
       0,
       _CacheEntry(
         shop,
+        agility,
         unlockedPets,
         astrology,
         gearSlots,
@@ -317,6 +325,7 @@ class ModifierTableCache {
 class _CacheEntry {
   _CacheEntry(
     this.shop,
+    this.agility,
     this.unlockedPets,
     this.astrology,
     this.gearSlots,
@@ -325,6 +334,7 @@ class _CacheEntry {
   );
 
   final ShopState shop;
+  final AgilityState agility;
   final Set<MelvorId> unlockedPets;
   final AstrologyState astrology;
   final Map<EquipmentSlot, Item> gearSlots;

@@ -1853,6 +1853,7 @@ class GlobalState {
   /// Modifiers from shop purchases, pets, astrology and gear, indexed by
   /// name; rebuilt only when one of those changes.
   ModifierTable get modifierTable => registries.modifierTables.tableFor(
+    agility: agility,
     shop: shop,
     unlockedPets: unlockedPets,
     astrology: astrology,
@@ -5454,6 +5455,71 @@ class GlobalState {
       costs.currencies.entries.every((e) => currency(e.key) >= e.value) &&
       costs.items.entries.every((e) => inventory.countById(e.key) >= e.value);
 
+  /// What building [pillar] costs now: every cost scaled by
+  /// agilityPillarCost and floored (Melvor: agility.js
+  /// `addSinglePillarBuildCost`).
+  AgilityBuildCosts agilityPillarBuildCosts(AgilityPillar pillar) {
+    final modifier = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    ).agilityPillarCost;
+    int scaled(int quantity) => (quantity * (1 + modifier / 100)).floor();
+    return AgilityBuildCosts(
+      currencies: {
+        for (final cost in pillar.currencyCosts.costs)
+          cost.currency: scaled(cost.amount),
+      },
+      items: {
+        for (final MapEntry(key: itemId, value: quantity)
+            in pillar.itemCosts.entries)
+          if (scaled(quantity) > 0) itemId: scaled(quantity),
+      },
+    );
+  }
+
+  /// Whether the pillar in [slot] gives its modifiers.
+  bool isAgilityPillarActive(int slot) =>
+      agility.isPillarActive(slot, registries.agility);
+
+  /// Builds [pillar] in its slot, replacing any pillar there. It needs the
+  /// slot's Agility level, not the obstacles; those only make it active
+  /// (Melvor: `buildPillarOnClick`).
+  GlobalState buildAgilityPillar(AgilityPillar pillar) {
+    _requireSkillUnlocked(Skill.agility);
+    final pillarSlot = registries.agility.pillarSlot(pillar.slot);
+    if (pillarSlot == null ||
+        skillState(Skill.agility).skillLevel < pillarSlot.level) {
+      throw StateError('${pillar.name} needs a pillar slot');
+    }
+    final costs = agilityPillarBuildCosts(pillar);
+    if (!canAffordAgilityBuild(costs)) {
+      throw StateError('Cannot afford ${pillar.name}');
+    }
+    final paid = _payAgilityBuild(costs);
+    return paid.copyWith(
+      agility: paid.agility.withPillar(pillar.slot, pillar.id),
+    );
+  }
+
+  /// Empties pillar slot [slot] without a refund.
+  GlobalState destroyAgilityPillar(int slot) =>
+      copyWith(agility: agility.withPillarDestroyed(slot));
+
+  GlobalState _payAgilityBuild(AgilityBuildCosts costs) {
+    var newState = this;
+    for (final MapEntry(key: currency, value: amount)
+        in costs.currencies.entries) {
+      newState = newState.addCurrency(currency, -amount);
+    }
+    for (final MapEntry(key: itemId, value: quantity) in costs.items.entries) {
+      newState = newState.copyWith(
+        inventory: newState.inventory.removing(
+          ItemStack(registries.items.byId(itemId), count: quantity),
+        ),
+      );
+    }
+    return newState;
+  }
+
   /// Builds an obstacle in the specified agility course slot.
   ///
   /// Charges [agilityObstacleBuildCosts], counts the build towards the
@@ -5472,18 +5538,7 @@ class GlobalState {
       throw StateError('Cannot afford ${obstacle.name}');
     }
 
-    var newState = _stopAgilityIfActive();
-    for (final MapEntry(key: currency, value: amount)
-        in costs.currencies.entries) {
-      newState = newState.addCurrency(currency, -amount);
-    }
-    for (final MapEntry(key: itemId, value: quantity) in costs.items.entries) {
-      newState = newState.copyWith(
-        inventory: newState.inventory.removing(
-          ItemStack(registries.items.byId(itemId), count: quantity),
-        ),
-      );
-    }
+    final newState = _stopAgilityIfActive()._payAgilityBuild(costs);
     return newState.copyWith(
       agility: newState.agility.withObstacle(slot, obstacleId),
     );
