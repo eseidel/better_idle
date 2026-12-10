@@ -2298,12 +2298,24 @@ class GlobalState {
   }
 
   /// The stats of the gear in slots that provide them
-  /// (`Player.equipmentStats`), without modifiers.
-  EquipmentStats get playerEquipmentStats => EquipmentStats.sum([
-    for (final MapEntry(key: slot, value: item) in equipment.gearSlots.entries)
-      if (registries.equipmentSlots[slot]?.providesEquipStats ?? true)
-        item.equipmentStats,
-  ]);
+  /// (`Player.equipmentStats`), without modifiers. Summed once per set of
+  /// gear: every combat condition context reads it.
+  EquipmentStats get playerEquipmentStats {
+    final gearSlots = equipment.gearSlots;
+    final cached = _equipmentStats[gearSlots];
+    if (cached != null && identical(cached.$1, registries)) return cached.$2;
+    final stats = EquipmentStats.sum([
+      for (final MapEntry(key: slot, value: item) in gearSlots.entries)
+        if (registries.equipmentSlots[slot]?.providesEquipStats ?? true)
+          item.equipmentStats,
+    ]);
+    _equipmentStats[gearSlots] = (registries, stats);
+    return stats;
+  }
+
+  static final _equipmentStats = Expando<(Registries, EquipmentStats)>(
+    'playerEquipmentStats',
+  );
 
   /// [ConditionContext.activeEffectGroups] keys for [effects].
   Set<String> activeEffectGroupKeys(CombatEffectsState effects) {
