@@ -117,6 +117,8 @@ void printTimeAway(TimeAway timeAway) {
       ActionStopReason.playerDied => 'Player died',
       ActionStopReason.slayerTaskComplete => 'Slayer task complete',
       ActionStopReason.outOfRunes => 'Ran out of runes',
+      ActionStopReason.stunned => 'Stunned while thieving',
+      ActionStopReason.sequenceComplete => 'Dungeon complete',
     };
     final stoppedAfter = timeAway.stoppedAfter;
     final whenText = stoppedAfter != null

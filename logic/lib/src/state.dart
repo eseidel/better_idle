@@ -47,6 +47,7 @@ import 'package:logic/src/types/drop.dart' show MasteryTokenDrop;
 import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_sets.dart';
 import 'package:logic/src/types/equipment_slot.dart';
+import 'package:logic/src/types/gameplay_settings.dart';
 import 'package:logic/src/types/gravestone.dart';
 import 'package:logic/src/types/health.dart';
 import 'package:logic/src/types/inventory.dart';
@@ -503,6 +504,7 @@ class GlobalState {
     this.archaeology = const ArchaeologyState.empty(),
     this.selectedSkillActions = const {},
     this.statistics = const Statistics.empty(),
+    this.settings = const GameplaySettings(),
     this.gameMode = GameMode.defaultStandard,
     this.gravestone,
     this.purchasedSkills = const {},
@@ -596,6 +598,7 @@ class GlobalState {
     Map<Skill, MelvorId> selectedSkillActions = const {},
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
+    GameplaySettings settings = const GameplaySettings(),
     BankTabs bankTabs = const BankTabs.empty(),
     GolbinRaidState golbinRaid = const GolbinRaidState(),
     PrayerState prayer = const PrayerState.empty(),
@@ -649,6 +652,7 @@ class GlobalState {
       selectedSkillActions: selectedSkillActions,
       readItems: readItems,
       statistics: statistics,
+      settings: settings,
       bankTabs: bankTabs,
       golbinRaid: golbinRaid,
       prayer: prayer,
@@ -774,6 +778,9 @@ class GlobalState {
       statistics =
           Statistics.maybeFromJson(json['statistics']) ??
           const Statistics.empty(),
+      settings =
+          GameplaySettings.maybeFromJson(json['settings']) ??
+          const GameplaySettings(),
       bankTabs =
           BankTabs.maybeFromJson(json['bankTabs']) ?? const BankTabs.empty(),
       golbinRaid =
@@ -1011,6 +1018,7 @@ class GlobalState {
       ),
       'readItems': readItems.map((e) => e.toJson()).toList(),
       'statistics': statistics.toJson(),
+      if (!settings.isDefault) 'settings': settings.toJson(),
       'bankTabs': bankTabs.toJson(),
       if (!golbinRaid.isEmpty) 'golbinRaid': golbinRaid.toJson(),
       'prayer': prayer.toJson(),
@@ -1230,6 +1238,16 @@ class GlobalState {
 
   /// Lifetime counters (monster kills, ...) read by the completion log.
   final Statistics statistics;
+
+  /// The player's gameplay toggles (thieving after a stun, dungeon
+  /// restart, Auto Slayer).
+  final GameplaySettings settings;
+
+  /// A copy with gameplay [setting] set to [value].
+  GlobalState withGameplaySetting(
+    GameplaySetting setting, {
+    required bool value,
+  }) => copyWith(settings: settings.withValue(setting, value: value));
 
   /// Whether the player has ever found [itemId] (Melvor's item log).
   bool hasFoundItem(MelvorId itemId) => inventory.hasEverAcquired(itemId);
@@ -5228,6 +5246,7 @@ class GlobalState {
     Map<Skill, MelvorId>? selectedSkillActions,
     Set<MelvorId>? readItems,
     Statistics? statistics,
+    GameplaySettings? settings,
     BankTabs? bankTabs,
     GolbinRaidState? golbinRaid,
     PrayerState? prayer,
@@ -5287,6 +5306,7 @@ class GlobalState {
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,
+      settings: settings ?? this.settings,
       bankTabs: bankTabs ?? this.bankTabs,
       golbinRaid: golbinRaid ?? this.golbinRaid,
       prayer: prayer ?? this.prayer,

@@ -315,6 +315,11 @@ class NavigationContent extends StatelessWidget {
             title: Text('Statistics'),
           ),
           const _NavTile(
+            routeName: 'settings',
+            leading: Icon(Icons.settings),
+            title: Text('Settings'),
+          ),
+          const _NavTile(
             routeName: 'save_slots',
             leading: Icon(Icons.save),
             title: Text('Save Slots'),
