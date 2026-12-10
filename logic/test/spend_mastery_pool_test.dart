@@ -264,4 +264,64 @@ void main() {
       }
     });
   });
+
+  // Melvor's levelUpMasteryWithPoolXP spends a whole increment or nothing;
+  // we buy as many of the levels as the pool covers.
+  group('spendMasteryPoolXpOnLevels', () {
+    test('buys as many levels as the pool covers', () {
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final threeLevels = startXpForLevel(4);
+      final state = GlobalState.empty(
+        testRegistries,
+      ).addSkillMasteryXp(Skill.woodcutting, threeLevels + 10);
+      expect(state.affordableMasteryLevels(Skill.woodcutting, tree.id, 5), 3);
+
+      final spent = state.spendMasteryPoolXpOnLevels(
+        Skill.woodcutting,
+        tree.id,
+        5,
+      )!;
+      expect(spent.actionState(tree.id).masteryLevel, 4);
+      expect(spent.skillState(Skill.woodcutting).masteryPoolXp, 10);
+    });
+
+    test('buys the whole increment when the pool covers it', () {
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final state = GlobalState.empty(
+        testRegistries,
+      ).addSkillMasteryXp(Skill.woodcutting, 1000000);
+      final spent = state.spendMasteryPoolXpOnLevels(
+        Skill.woodcutting,
+        tree.id,
+        5,
+      )!;
+      expect(spent.actionState(tree.id).masteryLevel, 6);
+    });
+
+    test('stops at 99', () {
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final state = GlobalState.empty(testRegistries)
+          .addActionMasteryXp(tree.id, startXpForLevel(97))
+          .addSkillMasteryXp(Skill.woodcutting, 100000000);
+      expect(state.affordableMasteryLevels(Skill.woodcutting, tree.id, 5), 2);
+      final spent = state.spendMasteryPoolXpOnLevels(
+        Skill.woodcutting,
+        tree.id,
+        5,
+      )!;
+      expect(spent.actionState(tree.id).masteryLevel, 99);
+    });
+
+    test('null when not even one level is affordable', () {
+      final tree = testRegistries.woodcuttingAction('Normal Tree');
+      final state = GlobalState.empty(
+        testRegistries,
+      ).addSkillMasteryXp(Skill.woodcutting, 10);
+      expect(state.affordableMasteryLevels(Skill.woodcutting, tree.id, 5), 0);
+      expect(
+        state.spendMasteryPoolXpOnLevels(Skill.woodcutting, tree.id, 5),
+        isNull,
+      );
+    });
+  });
 }
