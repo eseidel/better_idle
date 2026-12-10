@@ -172,7 +172,7 @@ void main() {
           .whereType<UnsupportedBehavior>()
           .map((b) => b.type)
           .toSet(),
-      {'UpdatePrayerModifiers', 'ApplyCorruption'},
+      {'ApplyCorruption'},
     );
   });
 
