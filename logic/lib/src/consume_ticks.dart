@@ -3110,13 +3110,13 @@ void _rollCombatMarksAndPets(
     if (state.activePrayers.isNotEmpty) Skill.prayer,
     if (onSlayerTask) Skill.slayer,
   ];
+  // Marks and relics roll in the fight's area realm (manager.areaRealm).
+  final realm = state.fightRealm;
   for (final skill in skills) {
-    // TODO(eseidel): roll the area's realm (Player.rewardXPAndPetsForDamage
-    // passes manager.areaRealm) once combat areas carry realms (#628).
     _rollMarksForSkill(
       builder,
       skill,
-      realm: Realm.melvor,
+      realm: realm,
       intervalSeconds: intervalSeconds,
       random: random,
     );
@@ -3128,11 +3128,9 @@ void _rollCombatMarksAndPets(
       );
     }
     if (!builder.state.findsAncientRelics) continue;
-    // Melvor rolls in the fight's area realm (manager.areaRealm); fights
-    // here have no realm yet, so they roll for Melvor's relics.
     builder.rollAncientRelic(
       skill,
-      Realm.melvor,
+      realm,
       level: builder.state.skillState(skill).skillLevel,
       modifiers: modifiers,
       random: random,
