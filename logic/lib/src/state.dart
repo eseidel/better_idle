@@ -2851,14 +2851,22 @@ class GlobalState {
       registries.realms.hasAbyssalLevels(skill) &&
       isRealmUnlocked(Realm.abyssal);
 
-  /// Whether [action]'s skill levels allow it: its level and, for an
-  /// abyssal action, its abyssal level (`Skill.isBasicSkillRecipeUnlocked`).
-  /// Whether its realm is open is [isRealmUnlocked]'s question.
+  /// Whether [action]'s skill levels allow it: its level, for an abyssal
+  /// action its abyssal level (`Skill.isBasicSkillRecipeUnlocked`), and for
+  /// a rock like Dragonite its total Mining mastery
+  /// (`Mining.isMasteryActionUnlocked`). Whether its realm is open is
+  /// [isRealmUnlocked]'s question.
   bool meetsLevelRequirements(Masterable action) {
     final state = skillState(action.skill);
     return state.skillLevel >= action.unlockLevel &&
-        state.abyssalLevel >= action.placement.abyssalLevel;
+        state.abyssalLevel >= action.placement.abyssalLevel &&
+        _meetsTotalMastery(action);
   }
+
+  bool _meetsTotalMastery(Masterable action) =>
+      action is! MiningAction ||
+      action.totalMasteryRequired <= 0 ||
+      totalMasteryLevelForSkill(Skill.mining) >= action.totalMasteryRequired;
 
   /// Returns the number of [realm]'s mastery actions in [skill] the
   /// player's levels unlock.
