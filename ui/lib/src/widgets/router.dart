@@ -20,6 +20,7 @@ import 'package:ui/src/screens/fishing.dart';
 import 'package:ui/src/screens/fletching.dart';
 import 'package:ui/src/screens/golbin_raid.dart';
 import 'package:ui/src/screens/gravestone.dart';
+import 'package:ui/src/screens/harvesting.dart';
 import 'package:ui/src/screens/herblore.dart';
 import 'package:ui/src/screens/mining.dart';
 import 'package:ui/src/screens/runecrafting.dart';
@@ -70,6 +71,7 @@ final GoRouter router = GoRouter(
         _route('fishing', const FishingPage()),
         _route('cooking', const CookingPage()),
         _route('mining', const MiningPage()),
+        _route('harvesting', const HarvestingPage()),
         _route('smithing', const SmithingPage()),
         _route('thieving', const ThievingPage()),
         _route('fletching', const FletchingPage()),

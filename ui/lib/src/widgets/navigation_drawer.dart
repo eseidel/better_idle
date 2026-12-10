@@ -203,7 +203,12 @@ class SkillTile extends StatelessWidget {
       visualDensity: VisualDensity.compact,
       leading: SkillImage(skill: skill, size: 24),
       title: titleWidget,
-      trailing: Text('$level / ${skillState.levelCap}'),
+      // Harvesting has only abyssal levels (#553).
+      trailing: Text(
+        skill == Skill.harvesting
+            ? '${skillState.abyssalLevel} / ${skillState.abyssalLevelCap}'
+            : '$level / ${skillState.levelCap}',
+      ),
       selected: isSelected,
       tileColor: isActiveSkill && !isSelected ? Style.activeColorLight : null,
       onTap: () => NavigationMode.navigateTo(context, routeName),
@@ -328,7 +333,11 @@ class NavigationContent extends StatelessWidget {
           const SkillTile(skill: Skill.astrology),
           const SkillTile(skill: Skill.altMagic),
           // Expansion skills, only in games with their expansion.
-          for (final skill in const [Skill.archaeology, Skill.cartography])
+          for (final skill in const [
+            Skill.archaeology,
+            Skill.cartography,
+            Skill.harvesting,
+          ])
             if (state.registries.hasSkill(skill)) SkillTile(skill: skill),
           const _SectionHeader(title: 'Other'),
           const _NavTile(

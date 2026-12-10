@@ -222,6 +222,12 @@ class MelvorData {
       skillDataById['melvorAoD:Archaeology'],
       items: _items,
     );
+    _harvesting = parseHarvesting([
+      for (final entry
+          in skillDataById['melvorItA:Harvesting'] ?? const <SkillDataEntry>[])
+        (namespace: entry.namespace, data: entry.data),
+    ]);
+
     // Spells come before monsters, whose magic max hit is their spell's.
     _spells = parseSpells(dataFiles);
     // Combat effects come before monsters, which hold their passives.
@@ -388,6 +394,7 @@ class MelvorData {
   late final AltMagicRegistry _altMagic;
   late final ArchaeologyRegistry _archaeology;
   late final CartographyRegistry _cartography;
+  late final HarvestingRegistry _harvesting;
   late final CombatRegistry _combat;
   late final SpellRegistry _spells;
 
@@ -441,6 +448,7 @@ class MelvorData {
       astrology: _astrology,
       altMagic: _altMagic,
       archaeology: _archaeology,
+      harvesting: _harvesting,
       cartography: _cartography,
       combat: _combat,
       spells: _spells,

@@ -639,6 +639,10 @@ class StateUpdateBuilder {
     _state = _state.copyWith(bonfire: bonfire);
   }
 
+  void setHarvesting(HarvestingState harvesting) {
+    _state = _state.copyWith(harvesting: harvesting);
+  }
+
   void setArchaeology(ArchaeologyState archaeology) {
     _state = _state.copyWith(archaeology: archaeology);
   }

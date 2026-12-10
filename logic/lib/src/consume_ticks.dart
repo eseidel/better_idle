@@ -599,6 +599,13 @@ void _applyBackgroundTicks(
     builder.updatePlotState(plotId, result.newState);
   }
 
+  // Idle Harvesting veins lose intensity over time.
+  if (!builder.state.harvesting.isEmpty) {
+    builder.setHarvesting(
+      decayHarvesting(builder.state, ticks, activeVein: activeActionId),
+    );
+  }
+
   // Apply township background processing (seasons and town updates)
   _applyTownshipTicks(builder, ticks, random);
 
@@ -1780,6 +1787,7 @@ ForegroundResult _completeSkillAction(
       random,
     ),
     SurveyAction() => _completeSurveyForeground(builder, action, random),
+    HarvestingVein() => _completeHarvestingForeground(builder, action, random),
     CookingAction() => _completeCookingForeground(builder, action, random),
     _ => _completeGenericSkillAction(builder, action, random),
   };
@@ -1960,6 +1968,77 @@ ForegroundResult _completeExcavationForeground(
   _rollMarkDiscovery(builder, site, random);
   _onActionCompleted(builder, site, random);
   return _restartOrStop(builder, site, canRepeat, random);
+}
+
+ForegroundResult _completeHarvestingForeground(
+  StateUpdateBuilder builder,
+  HarvestingVein vein,
+  Random random,
+) {
+  final canRepeat = completeHarvest(builder, vein, random);
+  _rollMarkDiscovery(builder, vein, random);
+  _onActionCompleted(builder, vein, random);
+  return _restartOrStop(builder, vein, canRepeat, random);
+}
+
+/// Completes one harvest of [vein] (`Harvesting.actionRewards`,
+/// `postAction`). A harvest whose product needs more intensity yields
+/// nothing and grants no XP, but still builds intensity. Returns false if
+/// an item did not fit in the bank.
+bool completeHarvest(
+  StateUpdateBuilder builder,
+  HarvestingVein vein,
+  Random random,
+) {
+  final state = builder.state;
+  final items = builder.registries.items;
+  final modifiers = state.harvestingModifiers(vein);
+  final maximum = state.veinMaxIntensity(vein);
+  final intensity = state.veinIntensity(vein);
+  final roll = rollHarvest(
+    vein,
+    intensity: intensity,
+    maximum: maximum,
+    modifiers: modifiers,
+    random: random,
+  );
+  var canRepeat = true;
+  if (roll.quantity > 0) {
+    canRepeat = builder.addInventory(
+      ItemStack(items.byId(roll.product.itemId), count: roll.quantity),
+    );
+    // Rare drops and mastery tokens (`addCommonRewards`).
+    canRepeat &= rollAndCollectDrops(
+      builder,
+      vein,
+      modifiers,
+      random,
+      const NoSelectedRecipe(),
+    );
+    builder
+      ..addActionXp(vein, _xpPerActionCached(builder, vein, modifiers))
+      ..consumeSummonChargesForSkill(vein, random);
+  }
+  if (roll.unique) {
+    canRepeat &= builder.addInventory(
+      ItemStack(
+        items.byId(vein.uniqueProductId),
+        count: vein.uniqueProductQuantity,
+      ),
+    );
+  }
+  builder.setHarvesting(
+    builder.state.harvesting.withIntensity(
+      vein.id.localId,
+      intensityAfterHarvest(
+        intensity,
+        maximum: maximum,
+        modifiers: modifiers,
+        random: random,
+      ),
+    ),
+  );
+  return canRepeat;
 }
 
 /// Completes one excavation of [site] (`Archaeology.actionRewards`,

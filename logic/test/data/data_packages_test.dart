@@ -580,7 +580,7 @@ void main() {
         _package(
           'melvorItA',
           skillData: [
-            _skill('melvorItA:Harvesting', {'veins': <dynamic>[]}),
+            _skill('melvorItA:Corruption', {'corruptionEffects': <dynamic>[]}),
             _skill('melvorD:Woodcutting', {'trees': <dynamic>[]}),
           ],
         ),

@@ -69,6 +69,8 @@ export 'src/golbin_raid/raid_data.dart';
 export 'src/golbin_raid/raid_engine.dart';
 export 'src/golbin_raid/raid_rules.dart';
 export 'src/golbin_raid/raid_state.dart';
+export 'src/harvesting.dart';
+export 'src/harvesting_state.dart';
 export 'src/mining_veins.dart';
 export 'src/plot_state.dart';
 export 'src/prayer_state.dart';
