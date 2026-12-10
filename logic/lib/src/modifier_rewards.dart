@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier_names.dart';
@@ -86,4 +87,20 @@ ItemStack applyNestJewelry(
   if (!_rollPercent(random, modifiers.woodcuttingJewelryChance)) return stack;
   final replacement = jewelry.roll(builder.registries.items, random);
   return ItemStack(replacement.item, count: stack.count);
+}
+
+/// seedDropConversionChance: a herb seed dropped by a monster may become its
+/// herb, with 3 extra (Melvor: `CombatManager.dropEnemyLoot`, Lucky Herb
+/// Potion). Applied before loot doubling. Returns [stack] unchanged for any
+/// other item.
+ItemStack applySeedConversion(
+  Registries registries,
+  ItemStack stack,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final herb = registries.farming.herbForSeed(stack.item.id);
+  if (herb == null) return stack;
+  if (!_rollPercent(random, modifiers.seedDropConversionChance)) return stack;
+  return ItemStack(registries.items.byId(herb), count: stack.count + 3);
 }

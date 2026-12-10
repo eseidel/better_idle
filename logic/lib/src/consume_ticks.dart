@@ -2001,6 +2001,12 @@ int _adjustedCombatCurrency(
       if (lootTable != null) {
         var loot = lootTable.roll(builder.registries.items, random);
         if (loot != null) {
+          loot = applySeedConversion(
+            builder.registries,
+            loot,
+            combatModifiers,
+            random,
+          );
           loot = applyLootDoubling(loot);
           if (hasAutoLooting) {
             if (!builder.tryAddToInventory(loot)) {

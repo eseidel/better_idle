@@ -255,7 +255,20 @@ class FarmingRegistry {
     _cropById = {for (final crop in _crops) crop.id: crop};
     _categoryById = {for (final cat in _categories) cat.id: cat};
     _plotById = {for (final plot in _plots) plot.id: plot};
+    _herbForSeed = {
+      for (final crop in _crops)
+        if (crop.categoryId == herbCategory) crop.seedId: crop.productId,
+    };
   }
+
+  /// The herb crops' category.
+  static const herbCategory = MelvorId('melvorD:Herb');
+
+  late final Map<MelvorId, MelvorId> _herbForSeed;
+
+  /// The herb a herb seed grows into, or null for any other item
+  /// (Farming.getHerbFromSeed).
+  MelvorId? herbForSeed(MelvorId seedId) => _herbForSeed[seedId];
 
   final List<FarmingCrop> _crops;
   final List<FarmingCategory> _categories;
