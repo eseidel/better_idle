@@ -1115,7 +1115,14 @@ ThievingRegistry parseThieving(List<SkillDataEntry>? entries) {
     }
   }
 
-  return ThievingRegistry(actions: actions, areas: areas);
+  ThievingEasterEgg? easterEgg;
+  for (final entry in entries) {
+    if (entry.data['easterEgg'] case final Map<String, dynamic> json) {
+      easterEgg = ThievingEasterEgg.fromJson(json, namespace: entry.namespace);
+    }
+  }
+
+  return ThievingRegistry(actions: actions, areas: areas, easterEgg: easterEgg);
 }
 
 List<CombatAction> parseCombatActions(
