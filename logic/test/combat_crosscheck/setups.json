@@ -6,7 +6,7 @@
     "monster": "melvorD:Chicken"
   },
   {
-    "id": "melee_bronze_slash_vs_cow",
+    "id": "melee_bronze_slash_vs_cow", "rollHits": 5000,
     "levels": { "Attack": 10, "Strength": 10, "Defence": 10, "Hitpoints": 15 },
     "equipment": {
       "Weapon": "melvorD:Bronze_Sword",
@@ -17,7 +17,7 @@
     "monster": "melvorD:Cow"
   },
   {
-    "id": "melee_mithril_block_prayers_vs_ranged_golbin",
+    "id": "melee_mithril_block_prayers_vs_ranged_golbin", "rollHits": 5000,
     "levels": { "Attack": 40, "Strength": 40, "Defence": 40, "Hitpoints": 40, "Prayer": 40 },
     "equipment": {
       "Weapon": "melvorD:Mithril_Scimitar",
@@ -47,7 +47,7 @@
     "monster": "melvorD:TheEye"
   },
   {
-    "id": "melee_2h_vs_black_knight",
+    "id": "melee_2h_vs_black_knight", "rollHits": 5000,
     "levels": { "Attack": 60, "Strength": 75, "Defence": 50, "Hitpoints": 60 },
     "equipment": {
       "Weapon": "melvorD:Dragon_2H_Sword",

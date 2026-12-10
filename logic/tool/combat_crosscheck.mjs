@@ -96,6 +96,7 @@ const player = readArchive('player.js');
 const enemy = readArchive('enemy.js');
 const triangle = readArchive('combatTriangle.js');
 const conditionals = readArchive('conditionalModifiers.js');
+const attacks = readArchive('attacks.js');
 
 const context = vm.createContext({
   console,
@@ -120,6 +121,11 @@ vm.runInContext(
     extract(utils, 'function', 'applyModifier'),
     extract(utils, 'function', 'clampValue'),
     extract(utils, 'function', 'roundToTickInterval'),
+    extract(utils, 'function', 'rollPercentage'),
+    extract(utils, 'function', 'rollInteger'),
+    extract(attacks, 'class', 'NormalDamage'),
+    extract(attacks, 'function', 'damageReducer'),
+    extract(attacks, 'function', 'getDamageRoll'),
     extract(character, 'class', 'Character'),
     extract(character, 'class', 'EquipmentStats'),
     extract(character, 'class', 'CharacterCombatStats'),
@@ -129,7 +135,7 @@ vm.runInContext(
     extract(triangle, 'class', 'CombatTriangleSet'),
     triangle.match(/^CombatTriangleSet\.normalSetData = \{[\s\S]*?^\};/m)[0],
     conditionals,
-    'globalThis.melvor = { Character, Player, Enemy, EquipmentStats, CharacterCombatStats, PlayerCombatStats, CombatTriangleSet, ConditionalModifier };',
+    'globalThis.melvor = { NormalDamage, Character, Player, Enemy, EquipmentStats, CharacterCombatStats, PlayerCombatStats, CombatTriangleSet, ConditionalModifier };',
   ].join('\n'),
   context,
 );
@@ -520,7 +526,54 @@ function evaluate(setup) {
     id: setup.id,
     player: { ...side(p), resistance: resistance(p, e.damageType) },
     monster: { ...side(e), resistance: resistance(e, p.damageType) },
+    ...(setup.rollHits === undefined ? {} : { playerHits: sampleHitDamage(p, e, 200000) }),
   };
+}
+
+/** A seeded Math.random (mulberry32), so the sampled rolls are stable. */
+function seededRandom(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * The mean and standard deviation of the damage [p]'s hits on [e] do with
+ * the normal attack, from [samples] seeded rolls of Melvor's own code
+ * (Character.attack once the attack hits: the damage roll, the flat bonus,
+ * the crit and Character.modifyAttackDamage), before the target's hit
+ * points cap it.
+ */
+function sampleHitDamage(p, e, samples) {
+  const attack = { damage: [new melvor.NormalDamage(100)], isDragonbreath: false };
+  // ModifierTable.getCritChance.
+  const critChance =
+    p.modifiers.critChance + p.modifiers[`${p.attackType}CritChance`];
+  // Neither side has an effect on it (the setups that roll have none).
+  for (const c of [p, e]) own(c, { activeEffects: new Map() });
+  const random = Math.random;
+  Math.random = seededRandom(1);
+  let sum = 0;
+  let sumSquares = 0;
+  try {
+    for (let i = 0; i < samples; i++) {
+      let damage = p.reduceDamage(attack.damage);
+      damage += p.getFlatAttackDamageBonus(e);
+      if (context.rollPercentage(critChance)) damage *= (150 + p.modifiers.critMultiplier) / 100;
+      damage = p.modifyAttackDamage(e, attack, damage);
+      sum += damage;
+      sumSquares += damage * damage;
+    }
+  } finally {
+    Math.random = random;
+  }
+  const mean = sum / samples;
+  const round = (v) => Math.round(v * 1e6) / 1e6;
+  return { meanDamage: round(mean), sdDamage: round(Math.sqrt(sumSquares / samples - mean * mean)) };
 }
 
 const setups = JSON.parse(fs.readFileSync(path.join(fixtureDir, 'setups.json'), 'utf8'));
