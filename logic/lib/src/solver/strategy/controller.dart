@@ -118,6 +118,7 @@ StrategicRun runStrategy(
 
   while (!goal.isSatisfied(s)) {
     if (ticks >= maxTicks) return finish('ran out of ticks ($maxTicks)');
+    final active = activeGoal(s, goal, plan.milestones);
 
     // The LP is fractional: it may plan to finish on a partial batch the
     // bank can't start (2 bars where a platebody takes 5). After a round
@@ -153,7 +154,7 @@ StrategicRun runStrategy(
     if (making.isEmpty) {
       solution = solveStageLp(
         lpState,
-        xpNeeded: xpNeededFor(s, goal),
+        xpNeeded: xpNeededFor(s, active),
         exclude: refused,
         noBuy: plan.noBuy,
       );
@@ -161,7 +162,7 @@ StrategicRun runStrategy(
     }
     if (solution == null) {
       // A goal skill can't start yet: train what unlocks its inputs.
-      final unblocked = unblockedXpNeeded(lpState, goal);
+      final unblocked = unblockedXpNeeded(lpState, active);
       if (unblocked != null) {
         solution = solveStageLp(
           lpState,
@@ -221,13 +222,13 @@ StrategicRun runStrategy(
     // A round ends where the projection's stage would: at the first level
     // that changes rates. Making a later stage's inputs now would bank the
     // wrong ones (Normal Logs where Oak will be burnt).
-    final untilLevel = StageFlows(s, solution).untilLevel(goal, pending);
+    final untilLevel = StageFlows(s, solution).untilLevel(active, pending);
     final round = [
       solution.ticks,
       roundTicks.toDouble(),
       if (untilLevel != null) max(untilLevel.ticks, minRoundTicks),
     ].reduce(min);
-    final boundaries = _boundaries(s, goal, solution, pending);
+    final boundaries = _boundaries(s, active, solution, pending);
     next = cheapestEligible(s, pending);
     // A level that changes a skill's rates stops that skill's actions; the
     // rest still run their shares. Ending the round there instead starved

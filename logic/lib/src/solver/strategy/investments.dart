@@ -68,6 +68,7 @@ class StrategicPlan {
     required this.projection,
     required this.baselineTicks,
     this.noBuy = const {},
+    this.milestones = const [],
   });
 
   final Goal goal;
@@ -88,6 +89,9 @@ class StrategicPlan {
 
   /// Inputs the plan makes rather than buys from the shop.
   final Set<MelvorId> noBuy;
+
+  /// Milestones the plan reaches, in order, before the goal.
+  final List<Goal> milestones;
 }
 
 /// The inputs to make rather than buy for [goal] from [state]: projects
@@ -100,8 +104,14 @@ class StrategicPlan {
   GlobalState state,
   Goal goal, {
   List<Investment> purchases = const [],
+  List<Goal> milestones = const [],
 }) {
-  var best = projectGoal(state, goal, purchases: purchases);
+  var best = projectGoal(
+    state,
+    goal,
+    purchases: purchases,
+    milestones: milestones,
+  );
   if (best == null) return null;
   final noBuy = <MelvorId>{};
   final tried = <MelvorId>{};
@@ -117,6 +127,7 @@ class StrategicPlan {
       state,
       goal,
       purchases: purchases,
+      milestones: milestones,
       noBuy: {...noBuy, item},
     );
     if (without != null && without.ticks < best.ticks) {
@@ -127,15 +138,22 @@ class StrategicPlan {
   return (noBuy: noBuy, projection: best);
 }
 
-/// Plans investments for [goal] from [state], or returns null when even
-/// the baseline projection can't reach it.
+/// Plans investments for [goal] from [state], reaching [milestones] in
+/// order first, or returns null when even the baseline projection can't
+/// reach it.
 StrategicPlan? planInvestments(
   GlobalState state,
   Goal goal, {
+  List<Goal> milestones = const [],
   int maxPurchases = 30,
 }) {
   final required = enablingInvestments(state, goal);
-  final inputs = shopInputsToSkip(state, goal, purchases: required);
+  final inputs = shopInputsToSkip(
+    state,
+    goal,
+    purchases: required,
+    milestones: milestones,
+  );
   if (inputs == null) return null;
   final noBuy = inputs.noBuy;
   final baseline = inputs.projection;
@@ -178,6 +196,7 @@ StrategicPlan? planInvestments(
           state,
           goal,
           purchases: [...plan, candidate],
+          milestones: milestones,
           noBuy: noBuy,
         );
         // One the goal is reached before affording saves nothing, though
@@ -198,6 +217,7 @@ StrategicPlan? planInvestments(
         state,
         goal,
         purchases: [...plan, PlaceboInvestment(top)],
+        milestones: milestones,
         noBuy: noBuy,
       );
       if (control == null || control.ticks > projections[top]!.ticks) {
@@ -223,6 +243,7 @@ StrategicPlan? planInvestments(
     projection: best,
     baselineTicks: baseline.ticks,
     noBuy: noBuy,
+    milestones: milestones,
   );
 }
 

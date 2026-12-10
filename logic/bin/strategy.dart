@@ -6,6 +6,8 @@
 //   dart run bin/strategy.dart --all 99 [--plan-only] [--stages]
 //
 // --all takes every skill the strategic layer trains to the given level.
+// --order searches for a milestone order before planning
+// investments (lib/src/solver/strategy/milestones.dart).
 // --plan-only skips the run. --stages prints the projection's stages.
 // ignore_for_file: avoid_print
 
@@ -17,6 +19,7 @@ import 'package:logic/src/data/registries_io.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
+import 'package:logic/src/solver/strategy/milestones.dart';
 
 /// The skills `--all` trains: every non-combat skill the stage LP covers.
 const List<Skill> allSkills = [
@@ -40,7 +43,8 @@ Future<void> main(List<String> args) async {
     ..addOption('seed', defaultsTo: '1', help: 'Random seed for the run')
     ..addOption('all', help: 'Train every skill in allSkills to this level')
     ..addFlag('plan-only', help: 'Plan without running the plan')
-    ..addFlag('stages', help: "Print the projection's stages");
+    ..addFlag('stages', help: "Print the projection's stages")
+    ..addFlag('order', help: 'Search for a milestone order first');
   final results = parser.parse(args);
   final all = results['all'] as String?;
   final goal = MultiSkillGoal.fromMap({
@@ -57,21 +61,55 @@ Future<void> main(List<String> args) async {
   final registries = await loadRegistries();
   final state = GlobalState.empty(registries);
   final stopwatch = Stopwatch()..start();
-  final StrategicPlan? plan;
-  StrategicRun? run;
-  if (results['plan-only'] as bool) {
-    plan = planInvestments(state, goal);
+  StrategicPlan? plan;
+  StrategicPlan? joint;
+  if (results['order'] as bool) {
+    final ordered = planWithMilestones(state, goal);
+    if (ordered != null) {
+      final search = ordered.search;
+      joint = ordered.joint;
+      plan = ordered.plan;
+      print(
+        'joint plan=${joint.projection.ticks.round()} '
+        'orders=${search.scored.length} '
+        'wall=${stopwatch.elapsedMilliseconds}ms',
+      );
+      final ranked = [...search.scored]
+        ..sort(
+          (a, b) => (a.ticks ?? double.infinity).compareTo(
+            b.ticks ?? double.infinity,
+          ),
+        );
+      for (final order in ranked.take(8)) {
+        print('  $order');
+      }
+      print('best order: ${search.best}');
+      print('chosen: ${plan.milestones.map((m) => m.describe()).join(' -> ')}');
+    }
   } else {
-    run = runStrategy(
-      state,
-      goal,
-      random: Random(int.parse(results['seed'] as String)),
-    );
-    plan = run.plan;
+    plan = planInvestments(state, goal);
   }
   if (plan == null) {
     print('no plan: the stage LP cannot reach the goal');
     return;
+  }
+  final planWall = stopwatch.elapsedMilliseconds;
+  StrategicRun? run;
+  final seed = int.parse(results['seed'] as String);
+  if (!(results['plan-only'] as bool)) {
+    if (joint != null && !identical(joint, plan)) {
+      final jointRun = runStrategy(
+        state,
+        goal,
+        random: Random(seed),
+        given: joint,
+      );
+      print(
+        'joint actual=${jointRun.ticks} '
+        '${jointRun.goalReached ? 'reached' : 'failed: ${jointRun.failure}'}',
+      );
+    }
+    run = runStrategy(state, goal, random: Random(seed), given: plan);
   }
   final planned = plan.projection.ticks.round();
   print('goal: ${goal.describe()}');
@@ -87,7 +125,7 @@ Future<void> main(List<String> args) async {
       'solves=${run.solves}',
     );
   }
-  print('wall=${stopwatch.elapsedMilliseconds}ms');
+  print('wall=${stopwatch.elapsedMilliseconds}ms (plan ${planWall}ms)');
   for (final p in plan.purchases) {
     print('  $p at ${plan.projection.purchaseTicks[p.purchase]?.round()}');
   }
