@@ -235,7 +235,7 @@ void main() {
       );
     });
 
-    test("does not apply the base packages' own modifications", () {
+    test("applies the base packages' own modifications", () {
       final demo = _package(
         'melvorD',
         skillData: [
@@ -270,8 +270,198 @@ void main() {
       final files = resolveDataPackages([demo, full]);
       expect(
         _objects(files, 'melvorD:Firemaking', 'logs').single['primaryProducts'],
-        ['melvorD:Coal_Ore'],
+        ['melvorD:Coal_Ore', 'melvorF:Ash'],
       );
+    });
+
+    test('adds modifiers to items and to pets that had none', () {
+      final demo = _package(
+        'melvorD',
+        extraData: {
+          'items': [
+            {
+              'id': 'Firemaking_Skillcape',
+              'modifiers': {
+                'skillXP': 5,
+                'randomProductChance': [
+                  {'itemID': 'melvorD:Coal_Ore', 'value': 100},
+                ],
+              },
+            },
+          ],
+          'pets': [
+            <String, dynamic>{'id': 'Mac'},
+          ],
+        },
+      );
+      final full = _package(
+        'melvorF',
+        modifications: {
+          'items': [
+            {
+              'id': 'melvorD:Firemaking_Skillcape',
+              'modifiers': {
+                'add': {
+                  'randomProductChance': [
+                    {'itemID': 'melvorF:Ash', 'value': 100},
+                  ],
+                },
+              },
+            },
+          ],
+          'pets': [
+            {
+              'id': 'melvorD:Mac',
+              'modifiers': {
+                'add': {
+                  'damageDealtToMonstersInArea': [
+                    {'categoryID': 'melvorF:SlayerAreas', 'value': 1},
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      );
+
+      final files = resolveDataPackages([demo, full]);
+      final data = files.first['data'] as Map<String, dynamic>;
+      final cape = (data['items'] as List).single as Map<String, dynamic>;
+      expect(cape['modifiers'], {
+        'skillXP': 5,
+        'randomProductChance': [
+          {'itemID': 'melvorD:Coal_Ore', 'value': 100},
+          {'itemID': 'melvorF:Ash', 'value': 100},
+        ],
+      });
+      final mac = (data['pets'] as List).single as Map<String, dynamic>;
+      expect(mac['modifiers'], {
+        'damageDealtToMonstersInArea': [
+          {'categoryID': 'melvorF:SlayerAreas', 'value': 1},
+        ],
+      });
+    });
+
+    test('removes equipment slot requirements by type', () {
+      final demo = _package(
+        'melvorD',
+        extraData: {
+          'equipmentSlots': [
+            {
+              'id': 'Passive',
+              'requirements': [
+                {'type': 'SkillLevel', 'level': 1000},
+              ],
+            },
+          ],
+        },
+      );
+      const intoTheMist = {
+        'type': 'DungeonCompletion',
+        'dungeonID': 'melvorF:Into_the_Mist',
+        'count': 1,
+      };
+      final full = _package(
+        'melvorF',
+        modifications: {
+          'equipmentSlots': [
+            {
+              'id': 'melvorD:Passive',
+              'requirements': {
+                'remove': ['SkillLevel'],
+                'add': [intoTheMist],
+              },
+            },
+          ],
+        },
+      );
+
+      final files = resolveDataPackages([demo, full]);
+      final data = files.first['data'] as Map<String, dynamic>;
+      final slot = (data['equipmentSlots'] as List).single as Map;
+      expect(slot['requirements'], [intoTheMist]);
+    });
+
+    test('records per-gamemode shop overrides apart from the defaults', () {
+      final demo = _package(
+        'melvorD',
+        extraData: {
+          'shopPurchases': [
+            {
+              'id': 'Extra_Bank_Slot',
+              'cost': {'items': <dynamic>[]},
+              'purchaseRequirements': <dynamic>[],
+              'buyLimitOverrides': <dynamic>[],
+            },
+          ],
+        },
+      );
+      const hardcoreLimit = {'gamemodeID': 'melvorF:Hardcore', 'maximum': 88};
+      const relicCost = {'gamemodeID': 'melvorAoD:AncientRelics'};
+      final full = _package(
+        'melvorF',
+        modifications: {
+          'shopPurchases': [
+            {
+              'id': 'melvorD:Extra_Bank_Slot',
+              'buyLimitOverrides': [hardcoreLimit],
+              'cost': [relicCost],
+            },
+          ],
+        },
+      );
+
+      final files = resolveDataPackages([demo, full]);
+      final data = files.first['data'] as Map<String, dynamic>;
+      final purchase = (data['shopPurchases'] as List).single as Map;
+      expect(purchase['buyLimitOverrides'], [hardcoreLimit]);
+      expect(purchase['gamemodeCosts'], [relicCost]);
+      // The default cost is untouched.
+      expect(purchase['cost'], {'items': <dynamic>[]});
+    });
+
+    test('inserts areas into a combat area category', () {
+      final demo = _package(
+        'melvorD',
+        extraData: {
+          'combatAreaCategories': [
+            {
+              'id': 'Dungeons',
+              'areas': ['melvorD:A', 'melvorD:B', 'melvorD:C'],
+            },
+          ],
+        },
+      );
+      final full = _package(
+        'melvorF',
+        modifications: {
+          'combatAreaCategories': [
+            {
+              'id': 'melvorD:Dungeons',
+              'areas': {
+                'remove': ['melvorD:C'],
+                'add': [
+                  {
+                    'insertAt': 'After',
+                    'afterID': 'melvorD:A',
+                    'ids': ['melvorF:X', 'melvorF:Y'],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      );
+
+      final files = resolveDataPackages([demo, full]);
+      final data = files.first['data'] as Map<String, dynamic>;
+      final category = (data['combatAreaCategories'] as List).single as Map;
+      expect(category['areas'], [
+        'melvorD:A',
+        'melvorF:X',
+        'melvorF:Y',
+        'melvorD:B',
+      ]);
     });
 
     test('throws when a modification names an unknown object', () {
@@ -321,6 +511,66 @@ void main() {
       ]);
       // Melvor registers dependent data under the depending package.
       expect(with_.last['namespace'], 'melvorAoD');
+    });
+  });
+
+  group('insertOrderedIds', () {
+    // NamespacedArray.registerData in namespaceRegistry.js.
+    test('inserts at the start, the end, before and after an anchor', () {
+      expect(
+        insertOrderedIds(
+          ['b', 'd'],
+          insertions: [
+            {
+              'insertAt': 'Start',
+              'ids': ['a'],
+            },
+            {
+              'insertAt': 'End',
+              'ids': ['e'],
+            },
+            {
+              'insertAt': 'Before',
+              'beforeID': 'd',
+              'ids': ['c'],
+            },
+            {
+              'insertAt': 'After',
+              'afterID': 'e',
+              'ids': ['f', 'g'],
+            },
+          ],
+        ),
+        ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+      );
+    });
+
+    test('throws for a missing anchor or an unknown position', () {
+      expect(
+        () => insertOrderedIds(
+          ['a'],
+          insertions: [
+            {
+              'insertAt': 'After',
+              'afterID': 'missing',
+              'ids': ['b'],
+            },
+          ],
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => insertOrderedIds(
+          ['a'],
+          insertions: [
+            {
+              'insertAt': 'Middle',
+              'ids': ['b'],
+            },
+          ],
+        ),
+        throwsStateError,
+      );
     });
   });
 

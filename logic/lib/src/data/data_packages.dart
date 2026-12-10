@@ -1,13 +1,6 @@
 import 'package:logic/src/data/actions.dart' show Skill;
 import 'package:logic/src/data/melvor_id.dart';
-
-/// Namespaces whose `modifications` are not applied yet.
-///
-/// The base packages patch each other too (melvorFull adds Ash to the
-/// Firemaking skillcape, for example), but the game has always been built
-/// without those patches and applying them changes base-game behavior.
-// TODO(eseidel): Apply base-game modifications, see #293.
-const _baseNamespaces = {'melvorD', 'melvorF'};
+import 'package:meta/meta.dart';
 
 /// Turns Melvor data packages into the flat list of data files `MelvorData`
 /// parses, the way `Game.registerDataPackage` in game.js does.
@@ -19,7 +12,9 @@ const _baseNamespaces = {'melvorD', 'melvorF'};
 /// - adds each `dependentData` block whose namespace is one of [packages]',
 ///   registered under the depending package's namespace, as Melvor does;
 /// - applies its `modifications` (and those of the dependent data) to the
-///   objects earlier packages defined;
+///   objects earlier packages defined. The base game patches itself this way
+///   too: melvorFull adds Ash to the Firemaking skillcape and locks the
+///   Passive slot behind Into the Mist;
 /// - drops content this game cannot represent yet, see
 ///   [withoutUnsupportedContent].
 ///
@@ -47,7 +42,7 @@ List<Map<String, dynamic>> resolveDataPackages(
     }
 
     final modifications = package['modifications'] as Map<String, dynamic>?;
-    if (modifications != null && !_baseNamespaces.contains(namespace)) {
+    if (modifications != null) {
       applyDataModifications(resolved, modifications);
     }
   }
@@ -120,9 +115,8 @@ Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
 ///
 /// Kinds not applied yet, because nothing here models them: `modifiers`
 /// (aliases and scoped descriptions), `gamemodes`, `pages`, `damageTypes`,
-/// `combatAreaCategories`, `shopUpgradeChains`, `skillLevelCapIncreases`,
-/// and gamemode-only patches to `items`, `dungeons`, `slayerAreas` and
-/// `shopPurchases`.
+/// `shopUpgradeChains`, `skillLevelCapIncreases`, and gamemode-only patches
+/// to `dungeons` and `slayerAreas`.
 // TODO(eseidel): Apply the remaining kinds as their systems land
 // (#294, #295, #296).
 void applyDataModifications(
@@ -177,6 +171,122 @@ void applyDataModifications(
     final added = patch['shopUpgradeIDs'] as List<dynamic>;
     category['shopUpgradeIDs'] = [...added.reversed, ...upgrades];
   }
+
+  // Item, Pet and EquipmentSlot.applyDataModification edit fields in place:
+  // modifier maps merge, `consumesOn` and `requirements` lists grow or
+  // shrink.
+  for (final listKey in const ['items', 'pets', 'equipmentSlots']) {
+    final patches = modifications[listKey] as List<dynamic>? ?? const [];
+    for (final patch in patches.cast<Map<String, dynamic>>()) {
+      final target = _findDataObject(
+        dataFiles,
+        listKey: listKey,
+        id: patch['id'] as String,
+      );
+      _patchObject(target, patch);
+    }
+  }
+
+  // ShopPurchase.applyDataModification records per-gamemode overrides. They
+  // are kept as lists of `{gamemodeID, ...}` entries, a later entry for a
+  // gamemode winning, under keys that don't collide with the purchase's own
+  // `purchaseRequirements` and `cost`.
+  const shopOverrideKeys = {
+    'buyLimitOverrides': 'buyLimitOverrides',
+    'purchaseRequirements': 'gamemodePurchaseRequirements',
+    'cost': 'gamemodeCosts',
+  };
+  final shop = modifications['shopPurchases'] as List<dynamic>?;
+  for (final patch in (shop ?? const []).cast<Map<String, dynamic>>()) {
+    final purchase = _findDataObject(
+      dataFiles,
+      listKey: 'shopPurchases',
+      id: patch['id'] as String,
+    );
+    for (final MapEntry(:key, :value) in patch.entries) {
+      if (key == 'id') continue;
+      final field = shopOverrideKeys[key];
+      if (field == null) throw StateError('Unknown shopPurchases patch: $key');
+      final existing = purchase[field] as List<dynamic>? ?? const [];
+      purchase[field] = [...existing, ...value as List<dynamic>];
+    }
+  }
+
+  // CombatAreaCategory.applyDataModification removes areas, then inserts
+  // each added run of ids at its anchor.
+  final categories = modifications['combatAreaCategories'] as List<dynamic>?;
+  for (final patch in (categories ?? const []).cast<Map<String, dynamic>>()) {
+    final category = _findDataObject(
+      dataFiles,
+      listKey: 'combatAreaCategories',
+      id: patch['id'] as String,
+    );
+    final areasPatch = patch['areas'] as Map<String, dynamic>;
+    category['areas'] = insertOrderedIds(
+      (category['areas'] as List<dynamic>).cast<String>(),
+      remove: (areasPatch['remove'] as List<dynamic>? ?? const [])
+          .cast<String>(),
+      insertions: (areasPatch['add'] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>(),
+    );
+  }
+}
+
+/// Returns [ids] without [remove], then with each of [insertions] applied in
+/// turn, the way `NamespacedArray.registerData` in namespaceRegistry.js
+/// inserts: `{insertAt: Start | End | Before | After, ids, beforeID,
+/// afterID}`.
+@visibleForTesting
+List<String> insertOrderedIds(
+  List<String> ids, {
+  List<String> remove = const [],
+  List<Map<String, dynamic>> insertions = const [],
+}) {
+  final result = ids.where((id) => !remove.contains(id)).toList();
+  for (final insertion in insertions) {
+    final added = (insertion['ids'] as List<dynamic>).cast<String>();
+    int anchorIndex(String key) {
+      final anchor = insertion[key] as String;
+      final index = result.indexOf(anchor);
+      if (index == -1) {
+        throw StateError('Cannot insert relative to missing id $anchor');
+      }
+      return index;
+    }
+
+    final index = switch (insertion['insertAt']) {
+      'Start' => 0,
+      'End' => result.length,
+      'Before' => anchorIndex('beforeID'),
+      'After' => anchorIndex('afterID') + 1,
+      final other => throw StateError('Unknown insertAt: $other'),
+    };
+    result.insertAll(index, added);
+  }
+  return result;
+}
+
+/// Finds the object with namespaced [id] in the top-level [listKey] data list
+/// across [dataFiles].
+Map<String, dynamic> _findDataObject(
+  List<Map<String, dynamic>> dataFiles, {
+  required String listKey,
+  required String id,
+}) {
+  final targetId = MelvorId(id);
+  for (final file in dataFiles) {
+    final namespace = file['namespace'] as String;
+    final data = file['data'] as Map<String, dynamic>?;
+    final objects = data?[listKey] as List<dynamic>? ?? const [];
+    for (final object in objects.cast<Map<String, dynamic>>()) {
+      final objectId = MelvorId.fromJsonWithNamespace(
+        object['id'] as String,
+        defaultNamespace: namespace,
+      );
+      if (objectId == targetId) return object;
+    }
+  }
+  throw StateError('Cannot modify unregistered $listKey: $id');
 }
 
 /// Finds the object with namespaced [id] in the [listKey] list of
@@ -229,16 +339,21 @@ Object _patchCollection(
 }) {
   final add = patch['add'];
   final remove = patch['remove'] as List<dynamic>? ?? const [];
-  if (existing == null || existing is List) {
-    // A list of ids: drop the removed ones, append the added ones.
+  if (existing is List || (existing == null && add is! Map)) {
+    // A list of ids or of typed entries (requirements, consumesOn): drop the
+    // removed ids or types, append the added entries.
+    bool removed(Object? entry) =>
+        remove.contains(entry) ||
+        (entry is Map<String, dynamic> && remove.contains(entry['type']));
     return [
-      ...?(existing as List<dynamic>?)?.where((e) => !remove.contains(e)),
+      ...?(existing as List<dynamic>?)?.where((e) => !removed(e)),
       ...?add as List<dynamic>?,
     ];
   }
-  if (existing is Map<String, dynamic>) {
+  if (existing == null || existing is Map<String, dynamic>) {
     // A modifier map: remove whole keys, then merge added values.
-    final result = {...existing}..removeWhere((k, _) => remove.contains(k));
+    final result = {...?existing as Map<String, dynamic>?}
+      ..removeWhere((k, _) => remove.contains(k));
     final added = add as Map<String, dynamic>? ?? const {};
     for (final MapEntry(:key, :value) in added.entries) {
       final current = result[key];

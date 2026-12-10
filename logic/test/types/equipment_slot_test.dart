@@ -22,37 +22,9 @@ void main() {
 
         expect(slot.slot, EquipmentSlot.passive);
         expect(slot.id.toJson(), 'melvorD:Passive');
-        // SkillLevel requirements are ignored (demo-only lock)
+        // Only DungeonCompletion requirements are modelled; melvorFull's
+        // patch replaces this lock before parsing.
         expect(slot.unlockDungeonId, isNull);
-      });
-
-      test('parses object-style requirements with add (full game patch)', () {
-        // This is how melvorFull.json patches the Passive slot
-        final json = <String, dynamic>{
-          'id': 'Passive',
-          'allowQuantity': false,
-          'emptyMedia': 'assets/media/bank/passive_slot.png',
-          'emptyName': 'Passive',
-          'providesEquipStats': false,
-          'gridPosition': {'col': 1, 'row': 0},
-          'requirements': {
-            'remove': ['SkillLevel'],
-            'add': [
-              {
-                'type': 'DungeonCompletion',
-                'dungeonID': 'melvorF:Into_the_Mist',
-                'count': 1,
-              },
-            ],
-          },
-        };
-
-        final slot = EquipmentSlotDef.fromJson(json, namespace: 'melvorD');
-
-        expect(slot.slot, EquipmentSlot.passive);
-        expect(slot.unlockDungeonId, isNotNull);
-        expect(slot.unlockDungeonId!.toJson(), 'melvorF:Into_the_Mist');
-        expect(slot.requiresUnlock, isTrue);
       });
 
       test('parses DungeonCompletion in array-style requirements', () {
@@ -79,45 +51,6 @@ void main() {
         expect(slot.unlockDungeonId!.toJson(), 'melvorF:Into_the_Mist');
       });
 
-      test('handles empty add array in patch format', () {
-        final json = <String, dynamic>{
-          'id': 'Helmet',
-          'allowQuantity': false,
-          'emptyMedia': 'assets/media/bank/armour_helmet.png',
-          'emptyName': 'Head',
-          'providesEquipStats': true,
-          'gridPosition': {'col': 2, 'row': 0},
-          'requirements': {
-            'remove': ['SomeRequirement'],
-            'add': <Map<String, dynamic>>[],
-          },
-        };
-
-        final slot = EquipmentSlotDef.fromJson(json, namespace: 'melvorD');
-
-        expect(slot.slot, EquipmentSlot.helmet);
-        expect(slot.unlockDungeonId, isNull);
-      });
-
-      test('handles patch format with no add key', () {
-        final json = <String, dynamic>{
-          'id': 'Helmet',
-          'allowQuantity': false,
-          'emptyMedia': 'assets/media/bank/armour_helmet.png',
-          'emptyName': 'Head',
-          'providesEquipStats': true,
-          'gridPosition': {'col': 2, 'row': 0},
-          'requirements': {
-            'remove': ['SomeRequirement'],
-          },
-        };
-
-        final slot = EquipmentSlotDef.fromJson(json, namespace: 'melvorD');
-
-        expect(slot.slot, EquipmentSlot.helmet);
-        expect(slot.unlockDungeonId, isNull);
-      });
-
       test('handles no requirements', () {
         final json = <String, dynamic>{
           'id': 'Helmet',
@@ -138,10 +71,7 @@ void main() {
 
     group('id parsing', () {
       test('parses namespaced id and ignores namespace parameter', () {
-        // When MelvorData merges a patch, it passes the existing slot's
-        // namespaced ID (e.g., 'melvorD:Passive') in the merged JSON.
-        // The fromJson should use MelvorId.fromJson for these, ignoring the
-        // namespace parameter entirely.
+        // An already namespaced ID keeps its own namespace.
         final json = <String, dynamic>{
           'id': 'melvorD:Passive',
           'allowQuantity': false,
