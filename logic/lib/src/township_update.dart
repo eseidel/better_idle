@@ -120,7 +120,8 @@ class TownshipStats {
     // The season's happiness and education arrive through [modifiers].
     happiness += modifiers.flatHappiness;
     education += modifiers.flatEducation;
-    education = max(0, education.floorToDouble());
+    // Education can go negative (Winter) and then slows production.
+    education = education.floorToDouble();
 
     // Happiness scales the population, and can shrink it when negative.
     final population = max(0, (basePopulation * (1 + happiness / 100)).floor());
