@@ -12,9 +12,9 @@ small, behavior-preserving PR.
 | 2 | activities stop copying the recipe choice | landed ([#323](https://github.com/eseidel/better_idle/pull/323)) |
 | 3 | `Masterable` interface; mastery queries return it | landed ([#336](https://github.com/eseidel/better_idle/pull/336)) |
 | 4 | `FarmingCrop` leaves `SkillAction`; `canBeActiveAction` dies | landed ([#339](https://github.com/eseidel/better_idle/pull/339)) |
-| 5 | combat state lives only on `CombatActivity` | landed |
-| 5b | tick loop works on `CombatProgressState` directly | proposed |
-| 6 | `Recipe` extracted from `SkillAction` | deferred |
+| 5 | combat state lives only on `CombatActivity` | landed ([#349](https://github.com/eseidel/better_idle/pull/349)) |
+| 5b | tick loop works on `CombatProgressState` directly | proposed ([#350](https://github.com/eseidel/better_idle/issues/350)) |
+| 6 | `Recipe` extracted from `SkillAction` | deferred ([#351](https://github.com/eseidel/better_idle/issues/351)) |
 
 ## Problems
 
