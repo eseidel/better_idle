@@ -242,5 +242,24 @@
     "attackStyle": "melvorD:Slash",
     "prayers": ["melvorF:Battleheart"],
     "monster": "melvorF:Pegasus"
+  },
+  {
+    "id": "melee_obsidian_cape_protect_melee_vs_spiked_red_claw",
+    "levels": { "Attack": 80, "Strength": 80, "Defence": 85, "Hitpoints": 80, "Prayer": 70 },
+    "equipment": {
+      "Weapon": "melvorD:Dragon_Scimitar",
+      "Cape": "melvorD:Obsidian_Cape",
+      "Shield": "melvorD:Dragonfire_Shield"
+    },
+    "attackStyle": "melvorD:Block",
+    "prayers": ["melvorF:Protect_from_Melee"],
+    "monster": "melvorF:SpikedRedClaw"
+  },
+  {
+    "id": "ranged_stormsnap_vs_mistral",
+    "levels": { "Ranged": 85, "Defence": 70, "Hitpoints": 75 },
+    "equipment": { "Weapon": "melvorF:Stormsnap" },
+    "attackStyle": "melvorD:Rapid",
+    "monster": "melvorF:Mistral"
   }
 ]
