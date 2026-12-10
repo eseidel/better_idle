@@ -44,6 +44,100 @@ void main() {
       expect(stats.attackSpeed, 2.4);
     });
 
+    // Player.modifyResistance and Character.modifyResistance: flat points,
+    // then the percent `resistance` modifier, halved by halveResistance.
+    group('resistance', () {
+      PlayerCombatStats stats(
+        Map<String, num> values, {
+        MonsterLevels levels = _levels,
+        AttackStyle style = AttackStyle.stab,
+        Item? weapon,
+        bool boss = false,
+        bool prayer = false,
+      }) => PlayerCombatStats.compute(
+        levels: levels,
+        attackStyle: style,
+        bonuses: StubModifierProvider(values),
+        weapon: weapon,
+        isFightingBoss: boss,
+        hasActivePrayer: prayer,
+      );
+
+      test('the percent resistance modifier scales flat resistance', () {
+        expect(stats({'flatResistance': 40}).damageReduction, 0.40);
+        // Mark of Death's -50% halves it, not -50 points.
+        expect(
+          stats({'flatResistance': 40, 'resistance': -50}).damageReduction,
+          0.20,
+        );
+        // halveResistance halves on any nonzero value.
+        expect(
+          stats({'flatResistance': 40, 'halveResistance': -1}).damageReduction,
+          0.20,
+        );
+      });
+
+      test('the multiplier also scales per-attack-type resistance', () {
+        final scaled = stats({
+          'flatResistance': 40,
+          'flatResistanceAgainstMelee': 20,
+          'resistance': -50,
+        });
+        expect(
+          scaled.damageReductionAgainst(AttackType.melee),
+          closeTo(0.30, 1e-9),
+        );
+        expect(scaled.damageReductionAgainst(AttackType.ranged), 0.20);
+      });
+
+      test('flatResistancePer30Defence counts each 30 Defence levels', () {
+        const defence99 = MonsterLevels(
+          hitpoints: 10,
+          attack: 1,
+          strength: 1,
+          defense: 99,
+          ranged: 1,
+          magic: 1,
+        );
+        expect(
+          stats({
+            'flatResistancePer30Defence': 1,
+          }, levels: defence99).damageReduction,
+          0.03,
+        );
+      });
+
+      test('bonuses gated on a boss, a prayer, or magic with a 2H weapon', () {
+        expect(stats({'flatResistanceAgainstBosses': 4}).damageReduction, 0);
+        expect(
+          stats({'flatResistanceAgainstBosses': 4}, boss: true).damageReduction,
+          0.04,
+        );
+        expect(stats({'flatResistanceWithActivePrayer': 4}).damageReduction, 0);
+        expect(
+          stats({
+            'flatResistanceWithActivePrayer': 4,
+          }, prayer: true).damageReduction,
+          0.04,
+        );
+        final staff = Item.test(
+          'Two Handed Staff',
+          gp: 1,
+          occupiesSlots: const [EquipmentSlot.shield],
+        );
+        const values = {'flatResistanceWithMagic2HWeapon': 8};
+        expect(stats(values, weapon: staff).damageReduction, 0);
+        expect(
+          stats(
+            values,
+            style: AttackStyle.standard,
+            weapon: staff,
+          ).damageReduction,
+          0.08,
+        );
+      });
+    });
+
     test('attackIntervalScale halves the raid player interval', () {
       // RaidPlayer.modifyAttackInterval halves the interval.
       final stats = PlayerCombatStats.compute(

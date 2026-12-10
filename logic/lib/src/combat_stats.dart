@@ -251,6 +251,7 @@ class PlayerCombatStats extends Stats {
     this.flatResistanceAgainstSlayerTasks = 0,
     this.isFightingSlayerTask = false,
     this.resistanceCap = 95,
+    this.resistanceMultiplier = 1,
   });
 
   /// Computes player stats from current game state.
@@ -294,6 +295,8 @@ class PlayerCombatStats extends Stats {
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
       enemyMagicLevel: conditionContext.enemyMagicLevel,
       hitpointsPercent: state.playerHp * 100 / state.maxPlayerHp,
+      isFightingBoss: conditionContext.isFightingBoss,
+      hasActivePrayer: state.activePrayers.isNotEmpty,
       enemyDamageType: enemyDamageType == null
           ? null
           : damageTypes[enemyDamageType],
@@ -317,7 +320,8 @@ class PlayerCombatStats extends Stats {
   /// raid halves it, RaidPlayer.modifyAttackInterval). [weapon] and
   /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
   /// depend on them. [hitpointsPercent] (0 to 100) scales evasion under
-  /// `globalEvasionHPScaling`.
+  /// `globalEvasionHPScaling`. [isFightingBoss] and [hasActivePrayer] gate
+  /// flat resistance bonuses.
   ///
   /// [damageReduction] is resistance to [enemyDamageType], the damage the
   /// enemy deals (Normal out of a fight), or all of it when the player's
@@ -334,6 +338,8 @@ class PlayerCombatStats extends Stats {
     Item? weapon,
     int? enemyMagicLevel,
     double hitpointsPercent = 100,
+    bool isFightingBoss = false,
+    bool hasActivePrayer = false,
     DamageTypeDefinition? enemyDamageType,
     bool immuneToEnemy = false,
   }) {
@@ -473,16 +479,34 @@ class PlayerCombatStats extends Stats {
 
     // --- Damage Reduction ---
     // Character.computeResistance for the enemy's damage type: flat
-    // resistance (gear included) scaled by the percent modifier, halved by
-    // halveResistance, capped at the type's cap. A player immune to the
-    // enemy's damage type resists all of it.
+    // resistance (gear included, plus Player.modifyResistance's gated
+    // bonuses) scaled by the percent modifier, halved by halveResistance,
+    // capped at the type's cap. A player immune to the enemy's damage type
+    // resists all of it. The per-attack-type and slayer task flat bonuses
+    // join in damageReductionAgainst.
     final against = enemyDamageType ?? DamageTypeDefinition.normal;
     num resistanceModifier(String name) =>
         bonuses.damageTypeModifier(name, against.type);
-    var resistance =
-        resistanceModifier('flatResistance') *
-        (1 + resistanceModifier('resistance') / 100);
-    if (resistanceModifier('halveResistance') > 0) resistance *= 0.5;
+    final isTwoHanded = weapon?.isTwoHanded ?? false;
+    final flatResistance =
+        resistanceModifier('flatResistance') +
+        resistanceModifier('flatResistancePer30Defence') *
+            (defenceLevel ~/ 30) +
+        (isFightingBoss
+            ? resistanceModifier('flatResistanceAgainstBosses')
+            : 0) +
+        (attackStyle.combatType == CombatType.magic && isTwoHanded
+            ? resistanceModifier('flatResistanceWithMagic2HWeapon')
+            : 0) +
+        (hasActivePrayer
+            ? resistanceModifier('flatResistanceWithActivePrayer')
+            : 0);
+    // Melvor halves on any nonzero value (the Palladium Zephyte Ring's is
+    // -1).
+    final resistanceMultiplier =
+        (1 + resistanceModifier('resistance') / 100) *
+        (resistanceModifier('halveResistance') != 0 ? 0.5 : 1);
+    final resistance = flatResistance * resistanceMultiplier;
     final damageReduction = immuneToEnemy
         ? 1.0
         : against.reductionFor(resistance);
@@ -495,9 +519,7 @@ class PlayerCombatStats extends Stats {
     // Player.getAccuracyValues: the per-attack-interval bonuses count each
     // 100ms of attack interval, twice over for a two-handed weapon.
     final intervalSteps =
-        (attackSpeed * 1000).round() ~/
-        100 *
-        (weapon?.isTwoHanded ?? false ? 2 : 1);
+        (attackSpeed * 1000).round() ~/ 100 * (isTwoHanded ? 2 : 1);
 
     switch (attackStyle.combatType) {
       case CombatType.melee:
@@ -609,6 +631,7 @@ class PlayerCombatStats extends Stats {
       ).toInt(),
       isFightingSlayerTask: isFightingSlayerTask,
       resistanceCap: immuneToEnemy ? 100 : against.resistanceCap,
+      resistanceMultiplier: resistanceMultiplier,
     );
   }
 
@@ -647,6 +670,10 @@ class PlayerCombatStats extends Stats {
   /// damage type's cap (95 for Normal), or 100 when immune to it.
   final int resistanceCap;
 
+  /// What flat resistance points are multiplied by: the percent
+  /// `resistance` modifier, halved under `halveResistance`.
+  final double resistanceMultiplier;
+
   /// Gets the evasion rating for a specific attack type.
   int evasionForAttackType(AttackType attackType) {
     return switch (attackType) {
@@ -660,8 +687,10 @@ class PlayerCombatStats extends Stats {
   /// Computes effective damage reduction against a specific attack type.
   ///
   /// Adds attack-type-specific and slayer-task-specific flat resistance
-  /// bonuses on top of the base damage reduction. Each resistance point
-  /// is 1% DR. The result is clamped to 0 and [resistanceCap].
+  /// bonuses, scaled by [resistanceMultiplier] like the rest of the flat
+  /// resistance (Character.modifyResistance adds them before multiplying),
+  /// on top of the base damage reduction. Each resistance point is 1% DR.
+  /// The result is clamped to 0 and [resistanceCap].
   double damageReductionAgainst(AttackType attackType) {
     var extraResistance = switch (attackType) {
       AttackType.melee => flatResistanceAgainstMelee,
@@ -673,10 +702,8 @@ class PlayerCombatStats extends Stats {
       extraResistance += flatResistanceAgainstSlayerTasks;
     }
     if (extraResistance == 0) return damageReduction;
-    return (damageReduction + extraResistance / 100).clamp(
-      0.0,
-      resistanceCap / 100,
-    );
+    return (damageReduction + extraResistance * resistanceMultiplier / 100)
+        .clamp(0.0, resistanceCap / 100);
   }
 }
 
@@ -941,7 +968,7 @@ class MonsterCombatStats extends Stats {
         (equipment.resistance(damageType.type) +
             resistanceModifier('flatResistance')) *
         (1 + resistanceModifier('resistance') / 100);
-    if (resistanceModifier('halveResistance') > 0) resistance *= 0.5;
+    if (resistanceModifier('halveResistance') != 0) resistance *= 0.5;
     final damageReduction = damageType.reductionFor(resistance);
 
     // Character.modifyMinHit: a share of max hit plus flat min hit, between
