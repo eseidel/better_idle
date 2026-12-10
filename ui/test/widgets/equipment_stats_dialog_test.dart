@@ -39,7 +39,7 @@ void main() {
     expect(change(EquipmentStatModifier.flatMagicAttackBonus), findsNothing);
   });
 
-  testScreen('a slower two-handed sword shows the lost shield and speed in red', (
+  testScreen('a slower two-handed sword shows lost defence and speed in red', (
     t,
   ) async {
     final items = t.registries.items;
@@ -62,7 +62,7 @@ void main() {
     await t.tap(find.byTooltip('Bronze 2H Sword'));
     await t.tap(find.text('Show Item Stats'));
 
-    // The shield comes off: its melee defence is lost though the two-handed sword
+    // The shield comes off: its melee defence is lost though the sword
     // has none of its own.
     expect(changeText(t, EquipmentStatModifier.flatMeleeDefenceBonus), '-5');
     expect(changeText(t, EquipmentStatModifier.equipmentAttackSpeed), '+1.2s');
