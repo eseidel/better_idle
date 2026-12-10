@@ -964,16 +964,15 @@ void main() {
             .adding(ItemStack(potion1, count: 1))
             .adding(ItemStack(potion2, count: 1)),
         selectedPotions: {Skill.woodcutting.id: potion1.id},
-        potionChargesUsed: {Skill.woodcutting.id: 10},
+        potionChargesLeft: {Skill.woodcutting.id: 10},
       );
-      final store = Store<GlobalState>(initialState: initialState);
+      final store = Store<GlobalState>(initialState: initialState)
+        ..dispatch(SelectPotionAction(Skill.woodcutting.id, potion2.id));
 
-      expect(store.state.potionChargesUsed[Skill.woodcutting.id], 10);
-
-      store.dispatch(SelectPotionAction(Skill.woodcutting.id, potion2.id));
-
+      // The new potion is drunk from the bank, full.
       expect(store.state.selectedPotions[Skill.woodcutting.id], potion2.id);
-      expect(store.state.potionChargesUsed[Skill.woodcutting.id], isNull);
+      expect(store.state.potionChargesLeft[Skill.woodcutting.id], 30);
+      expect(store.state.inventory.countOfItem(potion2), 0);
     });
 
     test('can select potions for different skills', () {
@@ -1047,15 +1046,24 @@ void main() {
       initialState = initialState.copyWith(
         inventory: initialState.inventory.adding(ItemStack(potion, count: 1)),
         selectedPotions: {Skill.woodcutting.id: potion.id},
-        potionChargesUsed: {Skill.woodcutting.id: 15},
+        potionChargesLeft: {Skill.woodcutting.id: 15},
       );
-      final store = Store<GlobalState>(initialState: initialState);
+      final store = Store<GlobalState>(initialState: initialState)
+        ..dispatch(ClearPotionSelectionAction(Skill.woodcutting.id));
 
-      expect(store.state.potionChargesUsed[Skill.woodcutting.id], 15);
+      expect(store.state.potionChargesLeft[Skill.woodcutting.id], isNull);
+    });
 
-      store.dispatch(ClearPotionSelectionAction(Skill.woodcutting.id));
-
-      expect(store.state.potionChargesUsed[Skill.woodcutting.id], isNull);
+    test('SetPotionAutoReuseAction remembers the choice per skill', () {
+      final store = Store<GlobalState>(
+        initialState: GlobalState.empty(Registries.test()),
+      )..dispatch(SetPotionAutoReuseAction(Skill.woodcutting.id, reuse: false));
+      expect(store.state.potionAutoReuses(Skill.woodcutting.id), isFalse);
+      expect(store.state.potionAutoReuses(Skill.fishing.id), isTrue);
+      store.dispatch(
+        SetPotionAutoReuseAction(Skill.woodcutting.id, reuse: true),
+      );
+      expect(store.state.potionAutoReuses(Skill.woodcutting.id), isTrue);
     });
 
     test('does nothing when no potion selected', () {

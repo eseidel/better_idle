@@ -16,7 +16,6 @@ import 'package:logic/src/state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
-import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/mastery.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
@@ -269,8 +268,6 @@ class ModifierProvider with ModifierAccessors {
     required this.table,
     required this.equipment,
     required this.selectedPotions,
-    required this.potionChargesUsed,
-    required this.inventory,
     required this.actionStateGetter,
     required this.activeSynergy,
     required this.agility,
@@ -298,8 +295,6 @@ class ModifierProvider with ModifierAccessors {
   /// read here, the rest is in [table].
   final Equipment equipment;
   final Map<MelvorId, MelvorId> selectedPotions;
-  final Map<MelvorId, int> potionChargesUsed;
-  final Inventory inventory;
   final ActionState Function(ActionId) actionStateGetter;
   final SummoningSynergy? activeSynergy;
 
@@ -742,14 +737,10 @@ class ModifierProvider with ModifierAccessors {
     return _tablets = tablets;
   }
 
-  /// The modifiers of every selected potion that still has charges or
-  /// bottles left, resolved once per provider.
+  /// The modifiers of every potion in use, resolved once per provider.
   late final List<ModifierDataSet> _activePotionModifiers = [
-    for (final MapEntry(key: skillId, value: potionId)
-        in selectedPotions.entries)
-      if (inventory.countById(potionId) > 0 ||
-          (potionChargesUsed[skillId] ?? 0) > 0)
-        registries.items.byId(potionId).modifiers,
+    for (final potionId in selectedPotions.values)
+      registries.items.byId(potionId).modifiers,
   ];
 
   /// Halves a negative modifier value if halveAgilityObstacleNegatives is

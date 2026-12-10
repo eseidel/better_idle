@@ -118,8 +118,10 @@ void main() {
             ]),
           )
           .selectPotion(Skill.harvesting.id, potion.id);
+      // Using it drank one bottle; each one-charge bottle runs out on a
+      // harvest and the next is drunk.
       final after = harvestTimes(start, 5);
-      expect(after.inventory.countOfItem(potion), 5);
+      expect(after.inventory.countOfItem(potion), 4);
     });
 
     test('a full vein yields four times the base quantity', () {

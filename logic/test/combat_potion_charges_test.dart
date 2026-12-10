@@ -15,8 +15,13 @@ void main() {
     inventory: Inventory.fromItems(testItems, [ItemStack(item, count: 2)]),
   ).selectPotion(Skill.combat.id, item.id);
 
-  int chargesUsed(GlobalState state) =>
-      state.potionChargesUsed[Skill.combat.id] ?? 0;
+  // Charges spent from the bottle in use, which starts full.
+  int chargesUsed(GlobalState state) {
+    final potion = state.selectedPotionForSkill(Skill.combat.id);
+    if (potion == null) return 0;
+    return state.potionDisplayCharges(potion) -
+        state.potionChargesLeftForSkill(Skill.combat.id);
+  }
 
   /// [state] after one combat event of [event] (`consumeChargeForAction`).
   GlobalState after(

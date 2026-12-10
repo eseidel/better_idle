@@ -44,110 +44,128 @@ void main() {
     });
   });
 
+  // PotionManager.usePotion takes a bottle out of the bank and starts the
+  // potion with all its charges; removePotion drops it, charges and all.
   group('Potion selection state', () {
-    test('selectPotion adds potion to selectedPotions', () {
-      final state = GlobalState.test(testRegistries);
-      final newState = state.selectPotion(
-        Skill.woodcutting.id,
-        birdNestPotionI.id,
-      );
+    final woodcutting = Skill.woodcutting.id;
+    GlobalState withBottles(int count) => GlobalState.test(
+      testRegistries,
+      inventory: Inventory.fromItems(testItems, [
+        ItemStack(birdNestPotionI, count: count),
+      ]),
+    );
 
+    test('using a potion drinks a bottle from the bank', () {
+      final state = withBottles(
+        2,
+      ).selectPotion(woodcutting, birdNestPotionI.id);
+      expect(state.selectedPotions[woodcutting], birdNestPotionI.id);
+      expect(state.inventory.countOfItem(birdNestPotionI), 1);
       expect(
-        newState.selectedPotions[Skill.woodcutting.id],
-        birdNestPotionI.id,
+        state.potionChargesLeftForSkill(woodcutting),
+        birdNestPotionI.potionCharges,
       );
     });
 
-    test('clearSelectedPotion removes potion from selectedPotions', () {
-      final state = GlobalState.test(
-        testRegistries,
-      ).selectPotion(Skill.woodcutting.id, birdNestPotionI.id);
-      expect(state.selectedPotions[Skill.woodcutting.id], isNotNull);
-
-      final newState = state.clearSelectedPotion(Skill.woodcutting.id);
-      expect(newState.selectedPotions[Skill.woodcutting.id], isNull);
+    test('a potion with no bottle in the bank cannot be used', () {
+      expect(
+        () => withBottles(0).selectPotion(woodcutting, birdNestPotionI.id),
+        throwsStateError,
+      );
     });
 
-    test('selectedPotionForSkill returns correct potion', () {
-      final state = GlobalState.test(
-        testRegistries,
-        inventory: Inventory.fromItems(testItems, [
-          ItemStack(birdNestPotionI, count: 1),
-        ]),
-      ).selectPotion(Skill.woodcutting.id, birdNestPotionI.id);
-
-      final potion = state.selectedPotionForSkill(Skill.woodcutting.id);
-      expect(potion, birdNestPotionI);
+    test('using the same potion again refills it from a new bottle', () {
+      final state = withBottles(2)
+          .selectPotion(woodcutting, birdNestPotionI.id)
+          .copyWith(potionChargesLeft: {woodcutting: 3})
+          .selectPotion(woodcutting, birdNestPotionI.id);
+      expect(state.inventory.countOfItem(birdNestPotionI), 0);
+      expect(
+        state.potionChargesLeftForSkill(woodcutting),
+        birdNestPotionI.potionCharges,
+      );
     });
 
-    test('selectedPotionForSkill returns null when no potion selected', () {
-      final state = GlobalState.test(testRegistries);
-      final potion = state.selectedPotionForSkill(Skill.woodcutting.id);
-      expect(potion, isNull);
+    test('clearSelectedPotion stops the potion, losing its charges', () {
+      final state = withBottles(
+        1,
+      ).selectPotion(woodcutting, birdNestPotionI.id);
+      final cleared = state.clearSelectedPotion(woodcutting);
+      expect(cleared.selectedPotions[woodcutting], isNull);
+      expect(cleared.potionChargesLeftForSkill(woodcutting), 0);
+      expect(cleared.inventory.countOfItem(birdNestPotionI), 0);
+    });
+
+    test('selectedPotionForSkill returns the potion in use', () {
+      final state = withBottles(
+        1,
+      ).selectPotion(woodcutting, birdNestPotionI.id);
+      expect(state.selectedPotionForSkill(woodcutting), birdNestPotionI);
+      expect(state.activePotionForSkill(woodcutting), birdNestPotionI);
+      expect(
+        GlobalState.test(testRegistries).selectedPotionForSkill(woodcutting),
+        isNull,
+      );
     });
   });
 
   group('Potion uses remaining', () {
-    test('potionUsesRemaining counts inventory correctly', () {
+    final woodcutting = Skill.woodcutting.id;
+
+    test('counts the potion in use and the bottles in the bank', () {
       final charges = birdNestPotionI.potionCharges!;
       final state = GlobalState.test(
         testRegistries,
         inventory: Inventory.fromItems(testItems, [
           ItemStack(birdNestPotionI, count: 2),
         ]),
-      ).selectPotion(Skill.woodcutting.id, birdNestPotionI.id);
-
-      expect(state.potionUsesRemaining(Skill.woodcutting.id), charges * 2);
-    });
-
-    test('potionUsesRemaining accounts for used charges', () {
-      final charges = birdNestPotionI.potionCharges!;
-      // Set selectedPotions directly to avoid selectPotion resetting charges
-      final state = GlobalState.test(
-        testRegistries,
-        inventory: Inventory.fromItems(testItems, [
-          ItemStack(birdNestPotionI, count: 2),
-        ]),
-        selectedPotions: {Skill.woodcutting.id: birdNestPotionI.id},
-        potionChargesUsed: {Skill.woodcutting.id: 5},
+        selectedPotions: {woodcutting: birdNestPotionI.id},
+        potionChargesLeft: {woodcutting: 5},
       );
-
-      // 2 potions * charges - 5 used
-      expect(state.potionUsesRemaining(Skill.woodcutting.id), charges * 2 - 5);
+      expect(state.potionUsesRemaining(woodcutting), 5 + charges * 2);
+      expect(state.currentPotionChargesRemaining(woodcutting), 5);
     });
 
-    test('potionUsesRemaining returns 0 when no potion selected', () {
+    test('without auto-reuse counts only the potion in use', () {
+      final state = GlobalState.test(
+        testRegistries,
+        inventory: Inventory.fromItems(testItems, [
+          ItemStack(birdNestPotionI, count: 2),
+        ]),
+        selectedPotions: {woodcutting: birdNestPotionI.id},
+        potionChargesLeft: {woodcutting: 5},
+      ).setPotionAutoReuse(woodcutting, reuse: false);
+      expect(state.potionUsesRemaining(woodcutting), 5);
+    });
+
+    test('is 0 when no potion is in use', () {
       final state = GlobalState.test(testRegistries);
-      expect(state.potionUsesRemaining(Skill.woodcutting.id), 0);
+      expect(state.potionUsesRemaining(woodcutting), 0);
     });
   });
 
   group('Potion state serialization', () {
-    test('selectedPotions round-trips through JSON', () {
+    final woodcutting = Skill.woodcutting.id;
+
+    test('the potion in use, its charges and auto-reuse round-trip', () {
       final state = GlobalState.test(
         testRegistries,
-      ).selectPotion(Skill.woodcutting.id, birdNestPotionI.id);
+        selectedPotions: {woodcutting: birdNestPotionI.id},
+        potionChargesLeft: {woodcutting: 10},
+      ).setPotionAutoReuse(woodcutting, reuse: false);
 
-      final json = state.toJson();
-      final loaded = GlobalState.fromJson(testRegistries, json);
+      final loaded = GlobalState.fromJson(testRegistries, state.toJson());
 
-      expect(loaded.selectedPotions[Skill.woodcutting.id], birdNestPotionI.id);
-    });
-
-    test('potionChargesUsed round-trips through JSON', () {
-      final state = GlobalState.test(
-        testRegistries,
-        potionChargesUsed: {Skill.woodcutting.id: 10},
-      );
-
-      final json = state.toJson();
-      final loaded = GlobalState.fromJson(testRegistries, json);
-
-      expect(loaded.potionChargesUsed[Skill.woodcutting.id], 10);
+      expect(loaded.selectedPotions[woodcutting], birdNestPotionI.id);
+      expect(loaded.potionChargesLeftForSkill(woodcutting), 10);
+      expect(loaded.potionAutoReuses(woodcutting), isFalse);
+      expect(loaded.potionAutoReuses(Skill.fishing.id), isTrue);
     });
   });
 
   group('Potion charge consumption', () {
+    final woodcutting = Skill.woodcutting.id;
+
     // Melvor (`PotionManager.getPotionCharges`): (charges + flat) scaled by
     // potionCharges percent, floored, at least 1.
     test('modifiedPotionCharges applies flat then percent', () {
@@ -158,40 +176,75 @@ void main() {
       expect(modifiedPotionCharges(1, flat: 0, percent: -90), 1);
     });
 
-    test('flatPotionCharges lengthens how long a potion lasts', () {
-      final charges = birdNestPotionI.potionCharges!;
-      GlobalState potionState(Equipment equipment) => GlobalState.test(
-        testRegistries,
-        equipment: equipment,
-        inventory: Inventory.fromItems(testItems, [
-          ItemStack(birdNestPotionI, count: 2),
-        ]),
-        selectedPotions: {Skill.woodcutting.id: birdNestPotionI.id},
-        potionChargesUsed: {Skill.woodcutting.id: charges - 1},
-      );
-      GlobalState consume(GlobalState state) {
-        final builder = StateUpdateBuilder(state)
-          ..consumePotionCharge(
-            ConsumesOnType.woodcuttingAction,
-            normalTree as SkillAction,
-            Random(42),
-          );
-        return builder.build();
-      }
+    GlobalState inUse({
+      required int left,
+      required int bottles,
+      Equipment equipment = const Equipment.empty(),
+    }) => GlobalState.test(
+      testRegistries,
+      equipment: equipment,
+      inventory: Inventory.fromItems(testItems, [
+        if (bottles > 0) ItemStack(birdNestPotionI, count: bottles),
+      ]),
+      selectedPotions: {woodcutting: birdNestPotionI.id},
+      potionChargesLeft: {woodcutting: left},
+    );
 
-      // Unmodified, the last charge uses the potion up.
+    GlobalState consume(GlobalState state) {
+      final builder = StateUpdateBuilder(state)
+        ..consumePotionCharge(
+          ConsumesOnType.woodcuttingAction,
+          normalTree as SkillAction,
+          Random(42),
+        );
+      return builder.build();
+    }
+
+    test('a charge spent comes off the potion in use', () {
+      final state = consume(inUse(left: 5, bottles: 2));
+      expect(state.potionChargesLeftForSkill(woodcutting), 4);
+      expect(state.inventory.countOfItem(birdNestPotionI), 2);
+    });
+
+    test('the last charge drinks another bottle from the bank', () {
+      final state = consume(inUse(left: 1, bottles: 2));
+      expect(state.inventory.countOfItem(birdNestPotionI), 1);
       expect(
-        consume(
-          potionState(const Equipment.empty()),
-        ).inventory.countOfItem(birdNestPotionI),
-        1,
+        state.potionChargesLeftForSkill(woodcutting),
+        birdNestPotionI.potionCharges,
       );
-      // With 5 more charges per potion it has charges left.
-      final longer = consume(
-        potionState(ringWithModifier('flatPotionCharges', 5)),
+      expect(state.selectedPotions[woodcutting], birdNestPotionI.id);
+    });
+
+    test('the refill gets flatPotionCharges', () {
+      final state = consume(
+        inUse(
+          left: 1,
+          bottles: 1,
+          equipment: ringWithModifier('flatPotionCharges', 5),
+        ),
       );
-      expect(longer.inventory.countOfItem(birdNestPotionI), 2);
-      expect(longer.potionChargesUsed[Skill.woodcutting.id], charges);
+      expect(
+        state.potionChargesLeftForSkill(woodcutting),
+        birdNestPotionI.potionCharges! + 5,
+      );
+    });
+
+    test('the last charge with no bottle left stops the potion', () {
+      final state = consume(inUse(left: 1, bottles: 0));
+      expect(state.selectedPotions[woodcutting], isNull);
+      expect(state.potionChargesLeftForSkill(woodcutting), 0);
+    });
+
+    test('without auto-reuse the last charge stops the potion', () {
+      final state = consume(
+        inUse(
+          left: 1,
+          bottles: 2,
+        ).setPotionAutoReuse(woodcutting, reuse: false),
+      );
+      expect(state.selectedPotions[woodcutting], isNull);
+      expect(state.inventory.countOfItem(birdNestPotionI), 2);
     });
 
     test(
@@ -217,81 +270,6 @@ void main() {
       },
     );
 
-    test('consumePotionCharge increments charges used', () {
-      final state = GlobalState.test(
-        testRegistries,
-        inventory: Inventory.fromItems(testItems, [
-          ItemStack(birdNestPotionI, count: 2),
-        ]),
-      ).selectPotion(Skill.woodcutting.id, birdNestPotionI.id);
-
-      final random = Random(42);
-      final builder = StateUpdateBuilder(state)
-        ..consumePotionCharge(
-          ConsumesOnType.woodcuttingAction,
-          normalTree as SkillAction,
-          random,
-        );
-      final newState = builder.build();
-
-      expect(newState.potionChargesUsed[Skill.woodcutting.id], 1);
-    });
-
-    test(
-      'consumePotionCharge consumes from inventory when charges depleted',
-      () {
-        final charges = birdNestPotionI.potionCharges!;
-        // Set selectedPotions directly to avoid selectPotion resetting charges
-        final state = GlobalState.test(
-          testRegistries,
-          inventory: Inventory.fromItems(testItems, [
-            ItemStack(birdNestPotionI, count: 2),
-          ]),
-          selectedPotions: {Skill.woodcutting.id: birdNestPotionI.id},
-          potionChargesUsed: {Skill.woodcutting.id: charges - 1},
-        );
-
-        final random = Random(42);
-        final builder = StateUpdateBuilder(state)
-          ..consumePotionCharge(
-            ConsumesOnType.woodcuttingAction,
-            normalTree as SkillAction,
-            random,
-          );
-        final newState = builder.build();
-
-        // One potion consumed, charges reset
-        expect(newState.inventory.countOfItem(birdNestPotionI), 1);
-        expect(newState.potionChargesUsed[Skill.woodcutting.id], isNull);
-      },
-    );
-
-    test('consumePotionCharge clears selection when last potion consumed', () {
-      final charges = birdNestPotionI.potionCharges!;
-      // Set selectedPotions directly to avoid selectPotion resetting charges
-      final state = GlobalState.test(
-        testRegistries,
-        inventory: Inventory.fromItems(testItems, [
-          ItemStack(birdNestPotionI, count: 1),
-        ]),
-        selectedPotions: {Skill.woodcutting.id: birdNestPotionI.id},
-        potionChargesUsed: {Skill.woodcutting.id: charges - 1},
-      );
-
-      final random = Random(42);
-      final builder = StateUpdateBuilder(state)
-        ..consumePotionCharge(
-          ConsumesOnType.woodcuttingAction,
-          normalTree as SkillAction,
-          random,
-        );
-      final newState = builder.build();
-
-      // Last potion consumed, selection cleared
-      expect(newState.inventory.countOfItem(birdNestPotionI), 0);
-      expect(newState.selectedPotions[Skill.woodcutting.id], isNull);
-    });
-
     test('consumePotionCharge does nothing when no potion selected', () {
       final state = GlobalState.test(
         testRegistries,
@@ -299,19 +277,9 @@ void main() {
           ItemStack(birdNestPotionI, count: 2),
         ]),
       );
-
-      final random = Random(42);
-      final builder = StateUpdateBuilder(state)
-        ..consumePotionCharge(
-          ConsumesOnType.woodcuttingAction,
-          normalTree as SkillAction,
-          random,
-        );
-      final newState = builder.build();
-
-      // Nothing changed
+      final newState = consume(state);
       expect(newState.inventory.countOfItem(birdNestPotionI), 2);
-      expect(newState.potionChargesUsed[Skill.woodcutting.id], isNull);
+      expect(newState.potionChargesLeft, isEmpty);
     });
   });
 
@@ -367,7 +335,9 @@ void main() {
     test('createModifierProvider works when no potions in inventory', () {
       final state = GlobalState.test(
         testRegistries,
-      ).selectPotion(Skill.woodcutting.id, birdNestPotionI.id);
+        selectedPotions: {Skill.woodcutting.id: birdNestPotionI.id},
+        potionChargesLeft: {Skill.woodcutting.id: 3},
+      );
 
       // No potions in inventory
       expect(state.inventory.countOfItem(birdNestPotionI), 0);

@@ -507,7 +507,8 @@ class GlobalState {
     this.slayerTask,
     this.itemCharges = const {},
     this.selectedPotions = const {},
-    this.potionChargesUsed = const {},
+    this.potionChargesLeft = const {},
+    this.potionAutoReuseOff = const {},
     this.timeAway,
     this.stunned = const StunnedState.fresh(),
     this.attackStyle = AttackStyle.stab,
@@ -587,7 +588,8 @@ class GlobalState {
         strongholdCompletions: const {},
         itemCharges: const {},
         selectedPotions: const {},
-        potionChargesUsed: const {},
+        potionChargesLeft: const {},
+        potionAutoReuseOff: const {},
         // Unlock all free starter plots (level 1, 0 GP cost)
         unlockedPlots: registries.farming.initialPlots(),
         // Initialize township resources with starting amounts
@@ -615,7 +617,8 @@ class GlobalState {
     SlayerTask? slayerTask,
     Map<MelvorId, int> itemCharges = const {},
     Map<MelvorId, MelvorId> selectedPotions = const {},
-    Map<MelvorId, int> potionChargesUsed = const {},
+    Map<MelvorId, int> potionChargesLeft = const {},
+    Set<MelvorId> potionAutoReuseOff = const {},
     DateTime? updatedAt,
     int gp = 0,
     Map<Currency, int>? currencies,
@@ -685,7 +688,8 @@ class GlobalState {
       slayerTask: slayerTask,
       itemCharges: itemCharges,
       selectedPotions: selectedPotions,
-      potionChargesUsed: potionChargesUsed,
+      potionChargesLeft: potionChargesLeft,
+      potionAutoReuseOff: potionAutoReuseOff,
       updatedAt: updatedAt ?? DateTime.timestamp(),
       currencies: currenciesMap,
       timeAway: timeAway,
@@ -790,7 +794,11 @@ class GlobalState {
       slayerTask = _slayerTaskFromJson(json),
       itemCharges = _itemChargesFromJson(json),
       selectedPotions = _selectedPotionsFromJson(json),
-      potionChargesUsed = _potionChargesUsedFromJson(json),
+      potionChargesLeft = _potionChargesLeftFromJson(json),
+      potionAutoReuseOff = {
+        for (final id in json['potionAutoReuseOff'] as List<dynamic>? ?? [])
+          MelvorId.fromJson(id as String),
+      },
       currencies = _currenciesFromJson(json),
       timeAway = TimeAway.maybeFromJson(registries, json['timeAway']),
       shop = ShopState.maybeFromJson(json['shop']) ?? const ShopState.empty(),
@@ -943,11 +951,11 @@ class GlobalState {
     });
   }
 
-  static Map<MelvorId, int> _potionChargesUsedFromJson(
+  static Map<MelvorId, int> _potionChargesLeftFromJson(
     Map<String, dynamic> json,
   ) {
     final chargesJson =
-        json['potionChargesUsed'] as Map<String, dynamic>? ?? {};
+        json['potionChargesLeft'] as Map<String, dynamic>? ?? {};
     return chargesJson.map((key, value) {
       return MapEntry(MelvorId.fromJson(key), value as int);
     });
@@ -1119,9 +1127,10 @@ class GlobalState {
       'selectedPotions': selectedPotions.map(
         (key, value) => MapEntry(key.toJson(), value.toJson()),
       ),
-      'potionChargesUsed': potionChargesUsed.map(
+      'potionChargesLeft': potionChargesLeft.map(
         (key, value) => MapEntry(key.toJson(), value),
       ),
+      'potionAutoReuseOff': [for (final id in potionAutoReuseOff) id.toJson()],
       'currencies': currencies.map(
         (key, value) => MapEntry(key.id.toJson(), value),
       ),
@@ -1300,16 +1309,19 @@ class GlobalState {
   /// Returns the number of charges for an item.
   int itemChargeCount(MelvorId itemId) => itemCharges[itemId] ?? 0;
 
-  /// Selected potion per skill.
-  /// Key is skill MelvorId (e.g. melvorD:Woodcutting), value is potion item
-  /// MelvorId (e.g. melvorF:Bird_Nest_Potion_I). Potions remain in inventory
-  /// and are consumed from there.
+  /// The potion in use per skill: skill id (e.g. melvorD:Woodcutting) to
+  /// potion item id (e.g. melvorF:Bird_Nest_Potion_I). Using a potion takes
+  /// a bottle out of the bank (Melvor: `PotionManager.activePotions`).
   final Map<MelvorId, MelvorId> selectedPotions;
 
-  /// Charges consumed from current potion per skill. Key is skill MelvorId.
-  /// When this reaches potion.potionCharges, one potion is removed from
-  /// inventory and this resets to 0.
-  final Map<MelvorId, int> potionChargesUsed;
+  /// Charges left on the potion in use per skill. Absent is none left: the
+  /// next charge spent drinks another bottle, if auto-reuse allows.
+  final Map<MelvorId, int> potionChargesLeft;
+
+  /// Skills whose potion is not drunk again from the bank when it runs out
+  /// (Melvor: `PotionManager.autoReuseActions`, inverted so re-use is the
+  /// default).
+  final Set<MelvorId> potionAutoReuseOff;
 
   /// The player's progress through the completion log.
   Completion get completion => Completion.of(this);
@@ -2275,8 +2287,6 @@ class GlobalState {
       table: modifierTable,
       equipment: equipment,
       selectedPotions: selectedPotions,
-      potionChargesUsed: potionChargesUsed,
-      inventory: inventory,
       actionStateGetter: actionState,
       agility: agility,
       activeSynergy: synergy,
@@ -2498,8 +2508,6 @@ class GlobalState {
       table: modifierTable,
       equipment: equipment,
       selectedPotions: selectedPotions,
-      potionChargesUsed: potionChargesUsed,
-      inventory: inventory,
       actionStateGetter: actionState,
       agility: agility,
       activeSynergy: applicableSynergy,
@@ -2561,8 +2569,6 @@ class GlobalState {
       table: modifierTable,
       equipment: equipment,
       selectedPotions: selectedPotions,
-      potionChargesUsed: potionChargesUsed,
-      inventory: inventory,
       actionStateGetter: actionState,
       agility: agility,
       activeSynergy: _getActiveSynergy(),
@@ -2665,8 +2671,6 @@ class GlobalState {
     table: modifierTable,
     equipment: equipment,
     selectedPotions: selectedPotions,
-    potionChargesUsed: potionChargesUsed,
-    inventory: inventory,
     actionStateGetter: actionState,
     agility: agility,
     activeSynergy: null,
@@ -7464,7 +7468,8 @@ class GlobalState {
     bool clearSlayerTask = false,
     Map<MelvorId, int>? itemCharges,
     Map<MelvorId, MelvorId>? selectedPotions,
-    Map<MelvorId, int>? potionChargesUsed,
+    Map<MelvorId, int>? potionChargesLeft,
+    Set<MelvorId>? potionAutoReuseOff,
     Map<Currency, int>? currencies,
     TimeAway? timeAway,
     bool clearTimeAway = false,
@@ -7537,7 +7542,8 @@ class GlobalState {
       slayerTask: clearSlayerTask ? null : (slayerTask ?? this.slayerTask),
       itemCharges: itemCharges ?? this.itemCharges,
       selectedPotions: selectedPotions ?? this.selectedPotions,
-      potionChargesUsed: potionChargesUsed ?? this.potionChargesUsed,
+      potionChargesLeft: potionChargesLeft ?? this.potionChargesLeft,
+      potionAutoReuseOff: potionAutoReuseOff ?? this.potionAutoReuseOff,
       updatedAt: updatedAt ?? this.updatedAt,
       currencies: currencies ?? this.currencies,
       timeAway: clearTimeAway ? null : (timeAway ?? this.timeAway),
@@ -7942,7 +7948,7 @@ class GlobalState {
       lightBonfire(action, random).$1;
 
   /// Lights a bonfire of [action]'s logs, as [startBonfire] does, and also
-  /// returns the id of a potion bottle used up, if any: lighting it spends
+  /// returns the id of a potion drunk again, if any: lighting it spends
   /// a charge of a `BonfireLit` potion (firemakingTicks.js BonfireLitEvent).
   (GlobalState, MelvorId?) lightBonfire(
     FiremakingAction action,
@@ -8098,48 +8104,53 @@ class GlobalState {
     );
   }
 
-  /// The potion selected for [skillId] while it is in effect: it has
-  /// charges left, or bottles in the bank to drink (as the modifier
-  /// provider counts potions).
-  Item? activePotionForSkill(MelvorId skillId) {
-    final potionId = selectedPotions[skillId];
-    if (potionId == null) return null;
-    if (inventory.countById(potionId) == 0 &&
-        potionChargesUsedForSkill(skillId) == 0) {
-      return null;
-    }
-    return registries.items.byId(potionId);
-  }
+  /// The potion in use for [skillId], or null (Melvor:
+  /// `PotionManager.getActivePotionForAction`).
+  Item? activePotionForSkill(MelvorId skillId) =>
+      selectedPotionForSkill(skillId);
 
-  /// Returns the number of charges used on the current potion for a skill.
-  int potionChargesUsedForSkill(MelvorId skillId) {
-    return potionChargesUsed[skillId] ?? 0;
-  }
+  /// Charges left on the potion in use for [skillId].
+  int potionChargesLeftForSkill(MelvorId skillId) =>
+      potionChargesLeft[skillId] ?? 0;
 
-  /// Selects a potion for a skill. The potion must be in inventory.
+  /// Whether [skillId]'s potion is drunk again from the bank when it runs
+  /// out (Melvor: `PotionManager.autoReusePotionsForAction`).
+  bool potionAutoReuses(MelvorId skillId) =>
+      !potionAutoReuseOff.contains(skillId);
+
+  /// Turns [skillId]'s potion auto-reuse on or off (Melvor:
+  /// `PotionManager.toggleAutoReusePotion`).
+  GlobalState setPotionAutoReuse(MelvorId skillId, {required bool reuse}) =>
+      copyWith(
+        potionAutoReuseOff: reuse
+            ? ({...potionAutoReuseOff}..remove(skillId))
+            : {...potionAutoReuseOff, skillId},
+      );
+
+  /// Drinks a [potionId] from the bank for [skillId]: one bottle leaves the
+  /// bank and the potion starts with all its charges, replacing any potion
+  /// in use, whose charges are lost (Melvor: `PotionManager.usePotion`).
   GlobalState selectPotion(MelvorId skillId, MelvorId potionId) {
-    final newSelectedPotions = Map<MelvorId, MelvorId>.from(selectedPotions)
-      ..[skillId] = potionId;
-    // Reset charges used when selecting a new potion
-    final newChargesUsed = Map<MelvorId, int>.from(potionChargesUsed)
-      ..remove(skillId);
+    final potion = registries.items.byId(potionId);
+    if (inventory.countOfItem(potion) == 0) {
+      throw StateError('No ${potion.name} in the bank to drink');
+    }
     return copyWith(
-      selectedPotions: newSelectedPotions,
-      potionChargesUsed: newChargesUsed,
+      inventory: inventory.removing(ItemStack(potion, count: 1)),
+      selectedPotions: {...selectedPotions, skillId: potionId},
+      potionChargesLeft: {
+        ...potionChargesLeft,
+        skillId: potionDisplayCharges(potion),
+      },
     );
   }
 
-  /// Clears the potion selection for a skill.
-  GlobalState clearSelectedPotion(MelvorId skillId) {
-    final newSelectedPotions = Map<MelvorId, MelvorId>.from(selectedPotions)
-      ..remove(skillId);
-    final newChargesUsed = Map<MelvorId, int>.from(potionChargesUsed)
-      ..remove(skillId);
-    return copyWith(
-      selectedPotions: newSelectedPotions,
-      potionChargesUsed: newChargesUsed,
-    );
-  }
+  /// Stops using [skillId]'s potion; its charges are lost (Melvor:
+  /// `PotionManager.removePotion`).
+  GlobalState clearSelectedPotion(MelvorId skillId) => copyWith(
+    selectedPotions: {...selectedPotions}..remove(skillId),
+    potionChargesLeft: {...potionChargesLeft}..remove(skillId),
+  );
 
   /// Spends one charge of the potion selected for [action]'s skill when the
   /// potion's `consumesOn` matches [event] for [action] (Melvor:
@@ -8147,9 +8158,9 @@ class GlobalState {
   /// matchers). `potionChargePreservationChance`, capped at 80%, keeps the
   /// charge.
   ///
-  /// When the bottle's last charge goes, one potion leaves the inventory and
-  /// the next bottle starts full; the selection clears once none remain.
-  /// Returns the new state and the id of a potion bottle used up, if any.
+  /// When the potion's last charge goes, another bottle is drunk from the
+  /// bank if auto-reuse is on and one is left; otherwise the potion stops.
+  /// Returns the new state and the id of the potion drunk again, if any.
   ///
   /// [modifiers], a provider the caller already has, saves building one.
   (GlobalState, MelvorId?) spendPotionCharge(
@@ -8174,9 +8185,7 @@ class GlobalState {
   /// charges preservation keeps are one binomial draw rather than a roll
   /// each (batched completions, logic/doc/batching.md). One completion rolls
   /// exactly as [spendPotionCharge] does. Returns the new state and how many
-  /// bottles were used up.
-  ///
-  /// The caller makes sure the bank holds the bottles [completions] can use.
+  /// bottles were drunk.
   (GlobalState, int) spendPotionCharges(
     ConsumesOnType event,
     Masterable action,
@@ -8233,9 +8242,9 @@ class GlobalState {
 
   /// Spends a charge of [potion], selected for [skillId], for each of
   /// [completions] events that fired: `potionChargePreservationChance`,
-  /// capped at 80%, keeps a charge, and a bottle's last charge drinks the
-  /// next one. One event rolls once; many draw a binomial. Returns the new
-  /// state and how many bottles were used up.
+  /// capped at 80%, keeps a charge, and the last charge drinks another
+  /// bottle as [spendPotionCharge] says. One event rolls once; many draw a
+  /// binomial. Returns the new state and how many bottles were drunk.
   (GlobalState, int) _spendPotionCharges(
     MelvorId skillId,
     Item potion,
@@ -8257,58 +8266,53 @@ class GlobalState {
     }
     if (spent == 0) return (this, 0);
 
-    final totalCharges = potionChargesUsedForSkill(skillId) + spent;
+    // A potion that runs out is drunk again from the bank if auto-reuse is
+    // on and a bottle is left, else it stops (consumeChargeForAction).
+    var left = potionChargesLeftForSkill(skillId) - spent;
+    if (left > 0) {
+      return (
+        copyWith(potionChargesLeft: {...potionChargesLeft, skillId: left}),
+        0,
+      );
+    }
+    final inBank = inventory.countOfItem(potion);
     final maxCharges = potionMaxCharges(potion, modifiers);
-    final bottles = totalCharges ~/ maxCharges;
-    final usedCharges = totalCharges % maxCharges;
-    final newChargesUsed = {...potionChargesUsed};
-    if (usedCharges == 0) {
-      newChargesUsed.remove(skillId);
-    } else {
-      newChargesUsed[skillId] = usedCharges;
+    final wanted = potionAutoReuses(skillId) ? 1 + -left ~/ maxCharges : 0;
+    final bottles = min(wanted, inBank);
+    left += bottles * maxCharges;
+    if (left <= 0) {
+      return (
+        copyWith(
+          inventory: inventory.removing(ItemStack(potion, count: bottles)),
+          selectedPotions: {...selectedPotions}..remove(skillId),
+          potionChargesLeft: {...potionChargesLeft}..remove(skillId),
+        ),
+        bottles,
+      );
     }
-    if (bottles == 0) {
-      return (copyWith(potionChargesUsed: newChargesUsed), 0);
-    }
-
-    // Bottles emptied: drink the next ones from the bank.
-    final newInventory = inventory.removing(ItemStack(potion, count: bottles));
-    final emptied = copyWith(
-      inventory: newInventory,
-      potionChargesUsed: newChargesUsed,
-      selectedPotions: newInventory.countOfItem(potion) > 0
-          ? selectedPotions
-          : ({...selectedPotions}..remove(skillId)),
+    return (
+      copyWith(
+        inventory: inventory.removing(ItemStack(potion, count: bottles)),
+        potionChargesLeft: {...potionChargesLeft, skillId: left},
+      ),
+      bottles,
     );
-    return (emptied, bottles);
   }
 
-  /// Returns the remaining charges on the current potion bottle for a skill.
-  /// This counts down from [Item.potionCharges] (e.g. 10 → 0), not total uses.
-  int currentPotionChargesRemaining(MelvorId skillId) {
-    final potionId = selectedPotions[skillId];
-    if (potionId == null) return 0;
+  /// Charges left on [skillId]'s potion in use.
+  int currentPotionChargesRemaining(MelvorId skillId) =>
+      potionChargesLeftForSkill(skillId);
 
-    final potion = registries.items.byId(potionId);
-    final chargesPerPotion = potion.potionCharges ?? 1;
-    final chargesUsed = potionChargesUsedForSkill(skillId);
-    return chargesPerPotion - chargesUsed;
-  }
-
-  /// Returns the total remaining uses for a potion (charges left on current
-  /// potion plus inventory count times charges per potion).
+  /// The charges [skillId]'s potion has left in all: those of the potion in
+  /// use, plus every bottle in the bank when auto-reuse is on.
   int potionUsesRemaining(MelvorId skillId) {
-    final potionId = selectedPotions[skillId];
-    if (potionId == null) return 0;
-
-    final potion = registries.items.byId(potionId);
-    final chargesPerPotion = potion.potionCharges ?? 1;
-    final chargesUsed = potionChargesUsedForSkill(skillId);
-    final chargesLeft = chargesPerPotion - chargesUsed;
-    final inventoryCount = inventory.countById(potionId);
-
-    // Current potion charges + remaining inventory potions worth of charges
-    return chargesLeft + (inventoryCount - 1) * chargesPerPotion;
+    final potion = selectedPotionForSkill(skillId);
+    if (potion == null) return 0;
+    final bottles = potionAutoReuses(skillId)
+        ? inventory.countOfItem(potion)
+        : 0;
+    return potionChargesLeftForSkill(skillId) +
+        bottles * potionDisplayCharges(potion);
   }
 }
 

@@ -158,13 +158,8 @@ void main() {
                     ),
                 },
               ),
-              inventory: Inventory.fromItems(r.items, [
-                ItemStack(potion, count: 1),
-              ]),
               selectedPotions: {Skill.woodcutting.id: potion.id},
-              potionChargesUsed: {
-                Skill.woodcutting.id: (potion.potionCharges ?? 1) - 1,
-              },
+              potionChargesLeft: {Skill.woodcutting.id: 1},
               skillStates: {
                 for (final skill in Skill.values)
                   skill: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
