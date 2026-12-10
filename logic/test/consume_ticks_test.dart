@@ -1105,10 +1105,9 @@ void main() {
       // Verify the active action name is "Plant", not "Combat"
       expect(state.currentActionId, plantAction.id);
 
-      // Verify combat state is stored under "Plant"
-      final actionState = state.actionState(plantAction.id);
-      expect(actionState.combat, isNotNull);
-      expect(actionState.combat!.monsterId, plantAction.id);
+      // Verify the fight in progress is against "Plant"
+      expect(state.combatState, isNotNull);
+      expect(state.combatState!.monsterId, plantAction.id);
 
       // Process some ticks - should not throw
       final builder = StateUpdateBuilder(state);
@@ -2273,7 +2272,7 @@ void main() {
       expect(state.activeActivity, isNotNull);
 
       // Combat state should have dungeon info
-      final combatState = state.actionState(state.currentActionId!).combat;
+      final combatState = state.combatState;
       expect(combatState, isNotNull);
       expect(combatState!.dungeonId, chickenCoopDungeon.id);
       expect(combatState.dungeonMonsterIndex, 0);
@@ -2296,7 +2295,7 @@ void main() {
       final random = Random(42);
 
       // First monster should be at index 0
-      final combatState = state.actionState(state.currentActionId!).combat!;
+      final combatState = state.combatState!;
       expect(combatState.dungeonMonsterIndex, 0);
 
       // Process enough ticks to kill a couple chickens
@@ -2348,7 +2347,7 @@ void main() {
       expect(builder.stopReason, ActionStopReason.stillRunning);
 
       // Should still be in the dungeon
-      final combatState = state.actionState(state.currentActionId!).combat;
+      final combatState = state.combatState;
       expect(combatState?.isInDungeon, isTrue);
       expect(combatState?.dungeonId, chickenCoopDungeon.id);
     });

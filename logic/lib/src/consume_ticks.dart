@@ -402,7 +402,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     );
   }
 
-  final combatState = state.actionState(activeActionId).combat;
+  final combatState = state.combatState;
   if (combatState == null) return HpRegenParams.none;
 
   final action = state.registries.combat.monsterById(
@@ -1665,7 +1665,7 @@ int _adjustedCombatCurrency(
     return (ForegroundResult.stopped, 0);
   }
 
-  final combatState = builder.state.actionState(activeActionId).combat;
+  final combatState = builder.state.combatState;
   if (combatState == null) {
     return (ForegroundResult.stopped, 0);
   }

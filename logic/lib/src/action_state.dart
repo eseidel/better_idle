@@ -1,3 +1,5 @@
+import 'package:logic/src/activity/active_activity.dart';
+import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -25,6 +27,10 @@ Tick calculateMonsterSpawnTicks(int flatModifierMs) {
 }
 
 /// Combat-specific state for fighting a monster.
+///
+/// A working view of the in-flight fight used by the tick loop. It is not
+/// stored: [CombatActivity] holds it (its `progress` and `context`), and
+/// [CombatActionState.fromActivity] reads it back out.
 @immutable
 class CombatActionState {
   const CombatActionState({
@@ -80,25 +86,20 @@ class CombatActionState {
     );
   }
 
-  factory CombatActionState.fromJson(Map<String, dynamic> json) {
+  /// Reads the fight in progress out of [activity].
+  factory CombatActionState.fromActivity(CombatActivity activity) {
+    final context = activity.context;
+    final progress = activity.progress;
+    final sequence = context is SequenceCombatContext ? context : null;
     return CombatActionState(
-      monsterId: ActionId.fromJson(json['monsterId'] as String),
-      monsterHp: json['monsterHp'] as int,
-      playerAttackTicksRemaining: json['playerAttackTicksRemaining'] as int,
-      monsterAttackTicksRemaining: json['monsterAttackTicksRemaining'] as int,
-      spawnTicksRemaining: json['spawnTicksRemaining'] as int?,
-      dungeonId: json['dungeonId'] != null
-          ? MelvorId.fromJson(json['dungeonId'] as String)
-          : null,
-      dungeonMonsterIndex: json['dungeonMonsterIndex'] as int?,
+      monsterId: ActionId(Skill.combat.id, context.currentMonsterId),
+      monsterHp: progress.monsterHp,
+      playerAttackTicksRemaining: progress.playerAttackTicksRemaining,
+      monsterAttackTicksRemaining: progress.monsterAttackTicksRemaining,
+      spawnTicksRemaining: progress.spawnTicksRemaining,
+      dungeonId: sequence?.sequenceId,
+      dungeonMonsterIndex: sequence?.currentMonsterIndex,
     );
-  }
-
-  /// Deserializes a [CombatActionState] from a dynamic JSON value.
-  /// Returns null if [json] is null.
-  static CombatActionState? maybeFromJson(dynamic json) {
-    if (json == null) return null;
-    return CombatActionState.fromJson(json as Map<String, dynamic>);
   }
 
   /// The ID of the monster being fought.
@@ -140,19 +141,6 @@ class CombatActionState {
       dungeonMonsterIndex: dungeonMonsterIndex ?? this.dungeonMonsterIndex,
     );
   }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'monsterId': monsterId.toJson(),
-      'monsterHp': monsterHp,
-      'playerAttackTicksRemaining': playerAttackTicksRemaining,
-      'monsterAttackTicksRemaining': monsterAttackTicksRemaining,
-      'spawnTicksRemaining': spawnTicksRemaining,
-      if (dungeonId != null) 'dungeonId': dungeonId!.toJson(),
-      if (dungeonMonsterIndex != null)
-        'dungeonMonsterIndex': dungeonMonsterIndex,
-    };
-  }
 }
 
 @immutable
@@ -180,7 +168,6 @@ class ActionState {
   ActionState({
     required this.masteryXp,
     this.cumulativeTicks = 0,
-    this.combat,
     this.selectedRecipeIndex,
   }) : masteryLevel = levelForXp(masteryXp).clamp(1, 99);
 
@@ -189,7 +176,6 @@ class ActionState {
   ActionState._empty()
     : masteryXp = 0,
       cumulativeTicks = 0,
-      combat = null,
       selectedRecipeIndex = null,
       masteryLevel = 1;
 
@@ -200,7 +186,6 @@ class ActionState {
     return ActionState(
       masteryXp: json['masteryXp'] as int,
       cumulativeTicks: json['cumulativeTicks'] as int? ?? 0,
-      combat: CombatActionState.maybeFromJson(json['combat']),
       selectedRecipeIndex: json['selectedRecipeIndex'] as int?,
     );
   }
@@ -210,9 +195,6 @@ class ActionState {
 
   /// Cumulative ticks spent performing this action.
   final int cumulativeTicks;
-
-  /// Combat-specific state (null for non-combat actions).
-  final CombatActionState? combat;
 
   /// The selected recipe index for actions with alternativeCosts.
   /// Null means no recipe has been selected, which can either be that
@@ -244,13 +226,11 @@ class ActionState {
   ActionState copyWith({
     int? masteryXp,
     int? cumulativeTicks,
-    CombatActionState? combat,
     int? selectedRecipeIndex,
   }) {
     return ActionState(
       masteryXp: masteryXp ?? this.masteryXp,
       cumulativeTicks: cumulativeTicks ?? this.cumulativeTicks,
-      combat: combat ?? this.combat,
       selectedRecipeIndex: selectedRecipeIndex ?? this.selectedRecipeIndex,
     );
   }
@@ -259,7 +239,6 @@ class ActionState {
     return {
       'masteryXp': masteryXp,
       'cumulativeTicks': cumulativeTicks,
-      if (combat != null) 'combat': combat!.toJson(),
       if (selectedRecipeIndex != null)
         'selectedRecipeIndex': selectedRecipeIndex,
     };

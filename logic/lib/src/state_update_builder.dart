@@ -529,16 +529,9 @@ class StateUpdateBuilder {
     return result;
   }
 
-  /// Updates the combat state for an action.
-  ///
-  /// This updates both the legacy `actionStates[...].combat` and the new
-  /// `activeActivity` (when it's a `CombatActivity`) to keep them in sync.
+  /// Writes [newCombat] into the active `CombatActivity`, the only place
+  /// in-flight combat state is stored.
   void updateCombatState(ActionId actionId, CombatActionState newCombat) {
-    // Update legacy actionStates
-    final actionState = _state.actionState(actionId);
-    _updateActionState(actionId, actionState.copyWith(combat: newCombat));
-
-    // Also update activeActivity if it's a CombatActivity
     final activity = _state.activeActivity;
     if (activity is CombatActivity) {
       final newProgress = CombatProgressState(
@@ -1096,12 +1089,11 @@ class StateUpdateBuilder {
 
     // 1. Foreground action completion
     final activeActivity = _state.activeActivity;
-    final activeActionId = _state.currentActionId;
     if (activeActivity != null) {
       updateMin(activeActivity.remainingTicks);
 
       // Combat timers (if in combat)
-      final combatState = _state.actionState(activeActionId!).combat;
+      final combatState = _state.combatState;
       if (combatState != null) {
         updateMin(combatState.spawnTicksRemaining);
         if (!combatState.isSpawning) {

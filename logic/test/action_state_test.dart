@@ -4,119 +4,89 @@ import 'package:test/test.dart';
 void main() {
   group('ActionState', () {
     group('toJson/fromJson', () {
-      test('round-trips with CombatActionState', () {
-        final monsterId = ActionId.test(Skill.combat, 'Cow');
-        final original = ActionState(
-          masteryXp: 100,
-          combat: CombatActionState(
-            monsterId: monsterId,
-            monsterHp: 50,
-            playerAttackTicksRemaining: 24,
-            monsterAttackTicksRemaining: 30,
-          ),
-        );
-
-        final json = original.toJson();
-        final restored = ActionState.fromJson(json);
-
-        expect(restored.masteryXp, original.masteryXp);
-        expect(restored.combat, isNotNull);
-        expect(restored.combat!.monsterId, monsterId);
-        expect(restored.combat!.monsterHp, 50);
-        expect(restored.combat!.playerAttackTicksRemaining, 24);
-        expect(restored.combat!.monsterAttackTicksRemaining, 30);
-        expect(restored.combat!.spawnTicksRemaining, isNull);
-      });
-
-      test(
-        'round-trips with CombatActionState including respawnTicksRemaining',
-        () {
-          final monsterId = ActionId.test(Skill.combat, 'Cow');
-          final original = ActionState(
-            masteryXp: 250,
-            combat: CombatActionState(
-              monsterId: monsterId,
-              monsterHp: 0,
-              playerAttackTicksRemaining: 20,
-              monsterAttackTicksRemaining: 25,
-              spawnTicksRemaining: 30,
-            ),
-          );
-
-          final json = original.toJson();
-          final restored = ActionState.fromJson(json);
-
-          expect(restored.masteryXp, original.masteryXp);
-          expect(restored.combat, isNotNull);
-          expect(restored.combat!.monsterId, monsterId);
-          expect(restored.combat!.monsterHp, 0);
-          expect(restored.combat!.playerAttackTicksRemaining, 20);
-          expect(restored.combat!.monsterAttackTicksRemaining, 25);
-          expect(restored.combat!.spawnTicksRemaining, 30);
-        },
-      );
-
       test('round-trips empty ActionState', () {
-        final original = ActionState.empty;
-
-        final json = original.toJson();
-        final restored = ActionState.fromJson(json);
-
+        final restored = ActionState.fromJson(ActionState.empty.toJson());
         expect(restored.masteryXp, 0);
-        expect(restored.combat, isNull);
       });
 
       test('round-trips ActionState with only masteryXp', () {
-        final original = ActionState(masteryXp: 500);
-
-        final json = original.toJson();
-        final restored = ActionState.fromJson(json);
-
+        final restored = ActionState.fromJson(
+          ActionState(masteryXp: 500).toJson(),
+        );
         expect(restored.masteryXp, 500);
-        expect(restored.combat, isNull);
+      });
+
+      test('ignores a saved combat entry', () {
+        // Older saves kept a copy of the fight on the monster's ActionState.
+        // The fight lives on CombatActivity, so the key is dropped on load.
+        final restored = ActionState.fromJson(const {
+          'masteryXp': 100,
+          'cumulativeTicks': 0,
+          'combat': {
+            'monsterId': 'melvorD:Combat/melvorD:Cow',
+            'monsterHp': 50,
+            'playerAttackTicksRemaining': 24,
+            'monsterAttackTicksRemaining': 30,
+          },
+        });
+        expect(restored.masteryXp, 100);
+        expect(restored.toJson().containsKey('combat'), isFalse);
       });
     });
   });
 
   group('CombatActionState', () {
-    group('toJson/fromJson', () {
-      test('round-trips correctly', () {
-        final monsterId = ActionId.test(Skill.combat, 'Goblin');
-        final original = CombatActionState(
-          monsterId: monsterId,
-          monsterHp: 100,
-          playerAttackTicksRemaining: 24,
-          monsterAttackTicksRemaining: 28,
+    group('fromActivity', () {
+      test('reads a single-monster fight', () {
+        const activity = CombatActivity(
+          context: MonsterCombatContext(monsterId: MelvorId('melvorD:Cow')),
+          progress: CombatProgressState(
+            monsterHp: 50,
+            playerAttackTicksRemaining: 24,
+            monsterAttackTicksRemaining: 30,
+            spawnTicksRemaining: 7,
+          ),
+          progressTicks: 0,
+          totalTicks: 24,
         );
 
-        final json = original.toJson();
-        final restored = CombatActionState.fromJson(json);
+        final combat = CombatActionState.fromActivity(activity);
 
-        expect(restored.monsterId, monsterId);
-        expect(restored.monsterHp, 100);
-        expect(restored.playerAttackTicksRemaining, 24);
-        expect(restored.monsterAttackTicksRemaining, 28);
-        expect(restored.spawnTicksRemaining, isNull);
+        expect(
+          combat.monsterId,
+          ActionId(Skill.combat.id, const MelvorId('melvorD:Cow')),
+        );
+        expect(combat.monsterHp, 50);
+        expect(combat.playerAttackTicksRemaining, 24);
+        expect(combat.monsterAttackTicksRemaining, 30);
+        expect(combat.spawnTicksRemaining, 7);
+        expect(combat.isInDungeon, isFalse);
+        expect(combat.dungeonMonsterIndex, isNull);
       });
 
-      test('round-trips with respawnTicksRemaining', () {
-        final monsterId = ActionId.test(Skill.combat, 'Goblin');
-        final original = CombatActionState(
-          monsterId: monsterId,
-          monsterHp: 0,
-          playerAttackTicksRemaining: 24,
-          monsterAttackTicksRemaining: 28,
-          spawnTicksRemaining: 30,
+      test('reads the dungeon and monster index from the context', () {
+        const activity = CombatActivity(
+          context: SequenceCombatContext(
+            sequenceType: SequenceType.dungeon,
+            sequenceId: MelvorId('melvorD:Chicken_Coop'),
+            currentMonsterIndex: 1,
+            monsterIds: [MelvorId('melvorD:Chicken'), MelvorId('melvorD:Cow')],
+          ),
+          progress: CombatProgressState(
+            monsterHp: 10,
+            playerAttackTicksRemaining: 5,
+            monsterAttackTicksRemaining: 6,
+          ),
+          progressTicks: 0,
+          totalTicks: 24,
         );
 
-        final json = original.toJson();
-        final restored = CombatActionState.fromJson(json);
+        final combat = CombatActionState.fromActivity(activity);
 
-        expect(restored.monsterId, monsterId);
-        expect(restored.monsterHp, 0);
-        expect(restored.playerAttackTicksRemaining, 24);
-        expect(restored.monsterAttackTicksRemaining, 28);
-        expect(restored.spawnTicksRemaining, 30);
+        expect(combat.monsterId.localId, const MelvorId('melvorD:Cow'));
+        expect(combat.dungeonId, const MelvorId('melvorD:Chicken_Coop'));
+        expect(combat.dungeonMonsterIndex, 1);
+        expect(combat.isSpawning, isFalse);
       });
     });
 

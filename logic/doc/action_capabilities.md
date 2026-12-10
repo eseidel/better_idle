@@ -11,8 +11,9 @@ small, behavior-preserving PR.
 | 1 | `masteryActionTime` supplied by each action | landed ([#277](https://github.com/eseidel/better_idle/pull/277)) |
 | 2 | activities stop copying the recipe choice | landed ([#323](https://github.com/eseidel/better_idle/pull/323)) |
 | 3 | `Masterable` interface; mastery queries return it | landed ([#336](https://github.com/eseidel/better_idle/pull/336)) |
-| 4 | `FarmingCrop` leaves `SkillAction`; `canBeActiveAction` dies | landed |
-| 5 | combat state lives only on `CombatActivity` | proposed |
+| 4 | `FarmingCrop` leaves `SkillAction`; `canBeActiveAction` dies | landed ([#339](https://github.com/eseidel/better_idle/pull/339)) |
+| 5 | combat state lives only on `CombatActivity` | landed |
+| 5b | tick loop works on `CombatProgressState` directly | proposed |
 | 6 | `Recipe` extracted from `SkillAction` | deferred |
 
 ## Problems
@@ -191,6 +192,13 @@ stage waits for open combat PRs to land.
    screen read `CombatActivity.progress`/`context`. The activity is already
    serialized with all of it, so in-flight combat survives a save round trip;
    the stale per-monster copies simply stop being written. No migration.
+   Landed by keeping `CombatActionState` as an unpersisted view built from
+   the activity (`GlobalState.combatState`), so the combat tick code did
+   not move while the combat lane is editing it.
+5b. **Fold `CombatActionState` away.** The tick loop reads and writes
+   `CombatProgressState` and the context directly; the view's
+   `dungeonId`/`dungeonMonsterIndex` duplicates of the context go. Wait
+   for combat work in `consume_ticks.dart` to settle.
 6. **Extract `Recipe`** (deferred; see above).
 
 No stage needs a save migration. Stages 2 and 5 drop keys that are either
