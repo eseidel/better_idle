@@ -4029,7 +4029,8 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         );
         builder.incrementSlayerTaskCompletion(category.id);
 
-        // Auto Slayer shop upgrade: auto-roll a new task (free).
+        // A finished task always rolls the next one from its category, free
+        // (SlayerTask.addKill). Auto Slayer also moves the fight to it.
         final taskModifiers = builder.state.createCombatModifierProvider(
           conditionContext: ConditionContext.empty,
         );
@@ -4040,7 +4041,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           builder.autoRollSlayerTask(category: category, random: random);
           return (ForegroundResult.continued, ticksConsumed);
         } else {
-          builder.clearSlayerTask();
+          builder.rollNextSlayerTask(category: category, random: random);
         }
       } else {
         builder.updateSlayerTask(updatedTask);

@@ -851,7 +851,7 @@ void main() {
       final doubled = fight(doubler, 3);
       // Two kills finish a 3-kill task (2 + 2 would be 4): the task ends
       // after the second kill without a fourth count.
-      expect(doubled.slayerTask, isNull);
+      expect(doubled.slayerTaskCompletions[const MelvorId('melvorF:Easy')], 1);
       expect(
         doubled.statistics.monsterKillCount(plant.id.localId),
         greaterThan(1),
