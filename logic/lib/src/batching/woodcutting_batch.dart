@@ -25,6 +25,12 @@ const zeroOnlyWoodcuttingModifiers = {
   'additionalItemBasedOnPrimaryQuantityChance',
   'woodcuttingJewelryChance',
   'woodcuttingDrakeNestJewelryChance',
+  'currencyGainBasedOnProduct',
+  'additionalRandomAbyssalGemChance',
+  'additionalRandomAbyssalGemChancePerInterval',
+  'additionalRandomFragmentChance',
+  'additionalRandomFiremakingOilChance',
+  'woodcuttingAXPAddedAsFiremakingAXP',
 };
 
 /// Modifiers a woodcutting completion reads that the batch models.
@@ -192,12 +198,17 @@ class _WoodcuttingPlan {
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
+    // currencyGainBasedOnProduct is scoped to the logs' sale currency.
+    final logCurrency = registries.items
+        .byId(action.productId)
+        .sellsForCurrency;
     for (final name in zeroOnlyWoodcuttingModifiers) {
       if (modifiers.actionModifier(
             name,
             skillId: action.skill.id,
             actionId: action.id.localId,
             categoryId: action.categoryId,
+            currency: logCurrency,
           ) !=
           0) {
         return null;
