@@ -83,8 +83,7 @@ List<BuyShopItem> _availableShopPurchases(GlobalState state) {
 
   for (final purchase in registry.all) {
     // Check if already at buy limit
-    final currentCount = state.shop.purchaseCount(purchase.id);
-    if (!purchase.isUnlimited && currentCount >= purchase.buyLimit) continue;
+    if (state.shopPurchasesRemaining(purchase) == 0) continue;
 
     // Check unlock requirements (must own prerequisites)
     if (!_meetsUnlockRequirements(state, purchase)) continue;

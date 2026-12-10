@@ -483,6 +483,21 @@ class StateUpdateBuilder {
     _state = _state.copyWith(health: const HealthState.full());
   }
 
+  /// Handles the player's hit points reaching zero.
+  ///
+  /// In a permadeath mode the character is gone: a [Gravestone] naming
+  /// [killedBy] ends the game. Otherwise the normal death penalty applies.
+  /// Either way the player is back at full health.
+  void killPlayer(Random random, {required String killedBy}) {
+    if (_state.gameMode.isPermadeath) {
+      _state = _state.copyWith(gravestone: Gravestone(killedBy: killedBy));
+      _changes = _changes.recordingDeath();
+    } else {
+      applyDeathPenalty(random);
+    }
+    resetPlayerHealth();
+  }
+
   /// Applies the death penalty: randomly selects an equipment slot and
   /// removes any item in it. Tracks the lost item and death in changes.
   /// Returns the result indicating what was lost (if anything).
@@ -1087,7 +1102,7 @@ class StateUpdateBuilder {
     }
 
     // 3. Player HP regen
-    if (!_state.health.isFullHealth) {
+    if (_state.isRegeneratingHp) {
       updateMin(_state.health.hpRegenTicksRemaining);
     }
 

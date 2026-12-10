@@ -48,6 +48,9 @@ enum ConsumeTicksStopReason {
 
   /// No progress could be made (no action, no background tasks, full health).
   noProgressPossible,
+
+  /// The character died in a permadeath mode; the save will never advance.
+  gameOver,
 }
 
 /// Result of applying ticks to mining state.
@@ -458,7 +461,7 @@ void _applyBackgroundTicks(
 
   // Apply player HP regeneration with modifier support.
   final health = builder.state.health;
-  if (!health.isFullHealth) {
+  if (builder.state.isRegeneratingHp) {
     final regenParams = _buildHpRegenParams(builder.state, activeActionId);
     final result = _applyPlayerHpRegenTicks(
       health,
@@ -1001,9 +1004,7 @@ bool completeThievingAction(
 
     // Check if player died (after auto-eat attempt)
     if (builder.state.playerHp <= 0) {
-      builder
-        ..applyDeathPenalty(random)
-        ..resetPlayerHealth();
+      builder.killPlayer(random, killedBy: Skill.thieving.name);
       return false;
     }
 
@@ -1772,6 +1773,7 @@ int _adjustedCombatCurrency(
       final triangleModifiers = CombatTriangle.getModifiers(
         playerCombatType,
         action.attackType,
+        type: builder.state.gameMode.combatTriangle,
       );
 
       // Calculate hit chance and roll to see if attack hits
@@ -2120,6 +2122,7 @@ int _adjustedCombatCurrency(
     final triangleModifiers = CombatTriangle.getModifiers(
       playerCombatType,
       action.attackType,
+      type: builder.state.gameMode.combatTriangle,
     );
 
     // Calculate hit chance and roll to see if monster hits.
@@ -2182,8 +2185,7 @@ int _adjustedCombatCurrency(
   // This happens AFTER auto-eat, so player can survive if food available
   if (builder.state.playerHp <= 0) {
     builder
-      ..applyDeathPenalty(random)
-      ..resetPlayerHealth()
+      ..killPlayer(random, killedBy: action.name)
       ..stopAction(ActionStopReason.playerDied);
     return (ForegroundResult.stopped, ticksConsumed);
   }
@@ -2420,6 +2422,11 @@ ConsumeTicksStopReason _consumeTicksCore(
     if (stopCondition != null && stopCondition(builder.state)) {
       return ConsumeTicksStopReason.conditionSatisfied;
     }
+    // A character that died for good stops the world: no background
+    // timers, no growing crops.
+    if (builder.state.isGameOver) {
+      return ConsumeTicksStopReason.gameOver;
+    }
 
     final activeActionId = builder.state.currentActionId;
 
@@ -2446,6 +2453,7 @@ ConsumeTicksStopReason _consumeTicksCore(
 
       // Handle foreground result
       if (foregroundResult == ForegroundResult.stopped) {
+        if (builder.state.isGameOver) return ConsumeTicksStopReason.gameOver;
         // Apply remaining ticks to background before exiting
         // Note: activeAction is now null after stopped, so pass null
         _applyBackgroundTicks(
@@ -2476,7 +2484,7 @@ ConsumeTicksStopReason _consumeTicksCore(
 
     // If no foreground action, no mining background actions, and player is
     // fully healed, we're done
-    final hasPlayerHpRegen = !builder.state.health.isFullHealth;
+    final hasPlayerHpRegen = builder.state.isRegeneratingHp;
     if (activeActionId == null &&
         backgroundActions.isEmpty &&
         !hasPlayerHpRegen) {

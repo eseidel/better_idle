@@ -27,8 +27,7 @@ class ShardPurchaseDialog extends StatelessWidget {
     // Filter to visible purchases only
     final visiblePurchases = purchases.where((p) {
       // Check buy limit
-      final owned = state.shop.purchaseCount(p.id);
-      if (!p.isUnlimited && owned >= p.buyLimit) return false;
+      if (state.shopPurchasesRemaining(p) == 0) return false;
 
       // Check unlock requirements
       for (final req in p.unlockRequirements) {
