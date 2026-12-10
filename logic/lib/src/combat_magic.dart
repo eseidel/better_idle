@@ -2,7 +2,9 @@ import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
@@ -90,6 +92,42 @@ RuneCost spellRuneCost(
   };
 }
 
+/// What keeps the player from casting a spell ([CombatMagic.spellBlocker]).
+sealed class SpellBlocker {
+  const SpellBlocker();
+}
+
+/// The spell needs Magic level [level].
+class SpellLevelBlocker extends SpellBlocker {
+  const SpellLevelBlocker(this.level);
+  final int level;
+}
+
+/// The spell needs abyssal Magic level [level].
+class SpellAbyssalLevelBlocker extends SpellBlocker {
+  const SpellAbyssalLevelBlocker(this.level);
+  final int level;
+}
+
+/// The attack spell's spellbook can't be cast with [damageType], the damage
+/// the player's weapon deals.
+class SpellDamageTypeBlocker extends SpellBlocker {
+  const SpellDamageTypeBlocker(this.damageType);
+  final DamageType damageType;
+}
+
+/// The spell needs [itemId] equipped.
+class SpellItemBlocker extends SpellBlocker {
+  const SpellItemBlocker(this.itemId);
+  final MelvorId itemId;
+}
+
+/// The spell's [requirement] is unmet.
+class SpellRequirementBlocker extends SpellBlocker {
+  const SpellRequirementBlocker(this.requirement);
+  final ShopRequirement requirement;
+}
+
 /// Combat magic rules: which spells can be cast, which are in effect, and
 /// what each cast costs in runes.
 ///
@@ -100,13 +138,35 @@ extension CombatMagic on GlobalState {
   /// Whether the player meets [spell]'s level, abyssal level, item and
   /// other requirements (Player.canUseCombatSpell). For an attack spell
   /// see also [canUseSpellbook].
-  bool canCastSpell(CombatSpell spell) {
+  bool canCastSpell(CombatSpell spell) =>
+      spellBlocker(spell, checkSpellbook: false) == null;
+
+  /// The first thing keeping the player from casting [spell], or null if
+  /// nothing does: its Magic level, abyssal Magic level, then (for an
+  /// attack spell, unless [checkSpellbook] is false) its spellbook's
+  /// damage type ([canUseSpellbook]), its required item and its other
+  /// requirements.
+  SpellBlocker? spellBlocker(CombatSpell spell, {bool checkSpellbook = true}) {
     final magic = skillState(Skill.magic);
-    if (magic.skillLevel < spell.level) return false;
-    if (magic.abyssalLevel < spell.abyssalLevel) return false;
+    if (magic.skillLevel < spell.level) {
+      return SpellLevelBlocker(spell.level);
+    }
+    if (magic.abyssalLevel < spell.abyssalLevel) {
+      return SpellAbyssalLevelBlocker(spell.abyssalLevel);
+    }
+    if (checkSpellbook &&
+        spell is AttackSpell &&
+        !canUseSpellbook(registries.spells.spellbookOf(spell))) {
+      return SpellDamageTypeBlocker(playerDamageType);
+    }
     final requiredItem = spell.requiredItemId;
-    if (requiredItem != null && !_hasEquipped(requiredItem)) return false;
-    return spell.requirements.every((req) => req.isMet(this));
+    if (requiredItem != null && !_hasEquipped(requiredItem)) {
+      return SpellItemBlocker(requiredItem);
+    }
+    for (final requirement in spell.requirements) {
+      if (!requirement.isMet(this)) return SpellRequirementBlocker(requirement);
+    }
+    return null;
   }
 
   bool _hasEquipped(MelvorId itemId) =>
