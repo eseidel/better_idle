@@ -4,6 +4,7 @@ import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
+import 'package:logic/src/skill_tree_state.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -133,6 +134,7 @@ class ModifierTable {
     required AstrologyState astrology,
     required Map<EquipmentSlot, Item> gearSlots,
     Set<MelvorId> museumDonations = const {},
+    SkillTreeState skillTrees = const SkillTreeState.empty(),
   }) {
     final buckets = <String, _Bucket>{};
     void addAll(Iterable<ModifierData> modifiers) {
@@ -167,6 +169,16 @@ class ModifierTable {
       addAll(reward.modifiers.modifiers);
     }
 
+    final conditionals = <ConditionalModifier>[];
+    for (final unlocked in skillTrees.all) {
+      final node = registries.skillTrees
+          .tree(unlocked.skill, unlocked.treeId)
+          ?.node(unlocked.nodeId);
+      if (node == null) continue;
+      addAll(node.modifiers.modifiers);
+      conditionals.addAll(node.conditionalModifiers);
+    }
+
     void addStats(EquipmentStats stats) {
       for (final stat in EquipmentStatModifier.values) {
         final value = stats.getAsModifier(stat);
@@ -175,7 +187,6 @@ class ModifierTable {
       }
     }
 
-    final conditionals = <ConditionalModifier>[];
     for (final MapEntry(key: slot, value: item) in gearSlots.entries) {
       if (slot.isSummonSlot && item.isSummonTablet) continue;
       addAll(item.modifiers.modifiers);
@@ -198,9 +209,9 @@ class ModifierTable {
 
   final Map<String, _Bucket> _buckets;
 
-  /// Conditional modifiers on equipped gear (not tablets) and the item
-  /// synergies it completes, for the provider to evaluate against the live
-  /// condition context.
+  /// Conditional modifiers on equipped gear (not tablets), the item
+  /// synergies it completes and unlocked skill tree nodes, for the provider
+  /// to evaluate against the live condition context.
   final List<ConditionalModifier> gearConditionalModifiers;
 
   /// The item synergies the equipped gear completes.
@@ -235,6 +246,7 @@ class ModifierTableCache {
     required AstrologyState astrology,
     required Map<EquipmentSlot, Item> gearSlots,
     Set<MelvorId> museumDonations = const {},
+    SkillTreeState skillTrees = const SkillTreeState.empty(),
   }) {
     for (var i = 0; i < _entries.length; i++) {
       final e = _entries[i];
@@ -242,7 +254,8 @@ class ModifierTableCache {
           identical(e.unlockedPets, unlockedPets) &&
           identical(e.astrology, astrology) &&
           identical(e.gearSlots, gearSlots) &&
-          identical(e.museumDonations, museumDonations)) {
+          identical(e.museumDonations, museumDonations) &&
+          identical(e.skillTrees, skillTrees)) {
         if (i != 0) _entries.insert(0, _entries.removeAt(i));
         return e.table;
       }
@@ -254,6 +267,7 @@ class ModifierTableCache {
       astrology: astrology,
       gearSlots: gearSlots,
       museumDonations: museumDonations,
+      skillTrees: skillTrees,
     );
     _entries.insert(
       0,
@@ -263,6 +277,7 @@ class ModifierTableCache {
         astrology,
         gearSlots,
         museumDonations,
+        skillTrees,
         table,
       ),
     );
@@ -278,6 +293,7 @@ class _CacheEntry {
     this.astrology,
     this.gearSlots,
     this.museumDonations,
+    this.skillTrees,
     this.table,
   );
 
@@ -286,5 +302,6 @@ class _CacheEntry {
   final AstrologyState astrology;
   final Map<EquipmentSlot, Item> gearSlots;
   final Set<MelvorId> museumDonations;
+  final SkillTreeState skillTrees;
   final ModifierTable table;
 }

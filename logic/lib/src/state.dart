@@ -35,6 +35,7 @@ import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/json.dart';
 import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
+import 'package:logic/src/skill_tree_state.dart';
 import 'package:logic/src/summoning_state.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_state.dart';
@@ -497,6 +498,7 @@ class GlobalState {
     this.loot = const LootState.empty(),
     this.astrology = const AstrologyState.empty(),
     this.archaeology = const ArchaeologyState.empty(),
+    this.skillTrees = const SkillTreeState.empty(),
     this.selectedSkillActions = const {},
     this.statistics = const Statistics.empty(),
     this.gameMode = GameMode.defaultStandard,
@@ -589,6 +591,7 @@ class GlobalState {
     LootState loot = const LootState.empty(),
     AstrologyState astrology = const AstrologyState.empty(),
     ArchaeologyState archaeology = const ArchaeologyState.empty(),
+    SkillTreeState skillTrees = const SkillTreeState.empty(),
     Map<Skill, MelvorId> selectedSkillActions = const {},
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
@@ -641,6 +644,7 @@ class GlobalState {
       loot: loot,
       astrology: astrology,
       archaeology: archaeology,
+      skillTrees: skillTrees,
       selectedSkillActions: selectedSkillActions,
       readItems: readItems,
       statistics: statistics,
@@ -763,6 +767,9 @@ class GlobalState {
       archaeology =
           ArchaeologyState.maybeFromJson(json['archaeology']) ??
           const ArchaeologyState.empty(),
+      skillTrees =
+          SkillTreeState.maybeFromJson(json['skillTrees']) ??
+          const SkillTreeState.empty(),
       selectedSkillActions = _selectedSkillActionsFromJson(json),
       readItems = _readItemsFromJson(json),
       statistics =
@@ -997,6 +1004,7 @@ class GlobalState {
       'loot': loot.toJson(),
       'astrology': astrology.toJson(),
       if (!archaeology.isEmpty) 'archaeology': archaeology.toJson(),
+      if (!skillTrees.isEmpty) 'skillTrees': skillTrees.toJson(),
       'selectedSkillActions': selectedSkillActions.map(
         (key, value) => MapEntry(key.name, value.toJson()),
       ),
@@ -1198,6 +1206,9 @@ class GlobalState {
 
   /// Archaeology's maps, tool choices and museum donations.
   final ArchaeologyState archaeology;
+
+  /// The skill tree nodes unlocked (Into the Abyss).
+  final SkillTreeState skillTrees;
 
   /// The last selected action per skill for UI navigation.
   /// Used to remember which action (e.g., which log type in firemaking) the
@@ -1643,6 +1654,7 @@ class GlobalState {
     astrology: astrology,
     gearSlots: equipment.gearSlots,
     museumDonations: archaeology.donatedArtefacts,
+    skillTrees: skillTrees,
   );
 
   /// Creates a ModifierProvider for a skill action.
@@ -5089,6 +5101,7 @@ class GlobalState {
     LootState? loot,
     AstrologyState? astrology,
     ArchaeologyState? archaeology,
+    SkillTreeState? skillTrees,
     Map<Skill, MelvorId>? selectedSkillActions,
     Set<MelvorId>? readItems,
     Statistics? statistics,
@@ -5147,6 +5160,7 @@ class GlobalState {
       loot: loot ?? this.loot,
       astrology: astrology ?? this.astrology,
       archaeology: archaeology ?? this.archaeology,
+      skillTrees: skillTrees ?? this.skillTrees,
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,

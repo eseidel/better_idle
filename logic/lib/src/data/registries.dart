@@ -14,6 +14,7 @@ import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/readables.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/shop.dart';
+import 'package:logic/src/data/skill_tree.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
@@ -86,6 +87,7 @@ class Registries {
     required Map<MelvorId, int> bankSortIndex,
     this.expansions = const {},
     RealmRegistry? realms,
+    this.skillTrees = const SkillTreeRegistry.empty(),
   }) : _bankSortIndex = bankSortIndex,
        realms = realms ?? RealmRegistry.base,
        _testActions = null;
@@ -118,6 +120,7 @@ class Registries {
     Map<MelvorId, int>? bankSortIndex,
     Set<Expansion> expansions = const {},
     RealmRegistry? realms,
+    SkillTreeRegistry skillTrees = const SkillTreeRegistry.empty(),
   }) {
     // For tests, we store actions in a separate list that overrides
     // the allActions getter. This allows tests to use generic SkillAction
@@ -175,6 +178,7 @@ class Registries {
       achievements: achievements,
       readables: readables,
       realms: realms,
+      skillTrees: skillTrees,
       golbinRaid: golbinRaid,
     );
   }
@@ -208,6 +212,7 @@ class Registries {
     AchievementRegistry? achievements,
     ReadableRegistry? readables,
     RealmRegistry? realms,
+    this.skillTrees = const SkillTreeRegistry.empty(),
     GolbinRaidRegistry? golbinRaid,
     ArchaeologyRegistry? archaeology,
     CartographyRegistry? cartography,
@@ -332,6 +337,9 @@ class Registries {
 
   /// The realms the data defines and the skills with abyssal levels.
   final RealmRegistry realms;
+
+  /// Every skill's skill trees (Into the Abyss).
+  final SkillTreeRegistry skillTrees;
 
   /// The highest abyssal level any skill can reach: 1, or 60 with Into the
   /// Abyss (`Skill.maxAbyssalLevelCap` in skill.js).
