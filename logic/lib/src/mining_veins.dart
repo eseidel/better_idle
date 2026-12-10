@@ -41,6 +41,18 @@ double abyssalGemVeinChance(ModifierAccessors modifiers) =>
 double _veinChance(int increasePercent) =>
     (200 / 375) * (1 + increasePercent / 100);
 
+/// A found vein is small 5 times in 8, medium 2 in 8 and large 1 in 8
+/// (Melvor: `Mining.rollRandomHPForGemVein`): each size of [sizes] with its
+/// weight out of [veinSizeWeight] and its HP range.
+List<(int weight, int min, int max)> veinSizeOdds(VeinSizes sizes) => [
+  (5, sizes.small.$1, sizes.small.$2),
+  (2, sizes.medium.$1, sizes.medium.$2),
+  (1, sizes.large.$1, sizes.large.$2),
+];
+
+/// The total weight of [veinSizeOdds].
+const veinSizeWeight = 8;
+
 /// Rolls for a gem vein after a swing at [rock]; a found vein adds HP to a
 /// gem vein picked by weight (Melvor: `Mining.rollForRandomGemVein`).
 /// Rocks of Into the Abyss's abyssal ores roll for an abyssal gem vein
@@ -54,54 +66,61 @@ void rollForGemVein(
   ModifierAccessors modifiers,
   Random random,
 ) {
-  final mining = builder.registries.mining;
-  if (rock.givesGemVeins) {
-    _rollForVein(
-      builder,
-      random,
-      chance: gemVeinChance(modifiers),
-      sizes: gemVeinSizes,
-      veins: mining.gemVeins,
-      weightOf: (vein) => vein.gemVeinWeight,
-    );
-  }
-  if (rock.givesAbyssalGemVeins) {
-    _rollForVein(
-      builder,
-      random,
-      chance: abyssalGemVeinChance(modifiers),
-      sizes: abyssalGemVeinSizes,
-      veins: mining.abyssalGemVeins,
-      weightOf: (vein) => vein.abyssalGemVeinWeight,
-    );
+  for (final roll in gemVeinRolls(builder.registries.mining, rock, modifiers)) {
+    _rollForVein(builder, random, roll);
   }
 }
 
-void _rollForVein(
-  StateUpdateBuilder builder,
-  Random random, {
-  required double chance,
-  required VeinSizes sizes,
-  required Iterable<MiningAction> veins,
-  required int Function(MiningAction vein) weightOf,
-}) {
-  if (random.nextDouble() * 100 >= chance) return;
-  final candidates = veins.toList();
+/// One roll a mining swing makes for a vein: its percent `chance`, the
+/// `sizes` it can be and the `veins` it may be, each with its weight.
+typedef VeinRoll = ({
+  double chance,
+  VeinSizes sizes,
+  List<(MiningAction vein, int weight)> veins,
+});
+
+/// The vein rolls a swing at [rock] makes, in order: a gem vein, then an
+/// abyssal gem vein, for the rocks that give each.
+List<VeinRoll> gemVeinRolls(
+  MiningRegistry mining,
+  MiningAction rock,
+  ModifierAccessors modifiers,
+) => [
+  if (rock.givesGemVeins)
+    (
+      chance: gemVeinChance(modifiers),
+      sizes: gemVeinSizes,
+      veins: [for (final v in mining.gemVeins) (v, v.gemVeinWeight)],
+    ),
+  if (rock.givesAbyssalGemVeins)
+    (
+      chance: abyssalGemVeinChance(modifiers),
+      sizes: abyssalGemVeinSizes,
+      veins: [
+        for (final v in mining.abyssalGemVeins) (v, v.abyssalGemVeinWeight),
+      ],
+    ),
+];
+
+void _rollForVein(StateUpdateBuilder builder, Random random, VeinRoll vein) {
+  if (random.nextDouble() * 100 >= vein.chance) return;
+  final candidates = vein.veins;
   if (candidates.isEmpty) return;
 
-  final (low, high) = switch (random.nextInt(8)) {
-    < 5 => sizes.small,
-    < 7 => sizes.medium,
-    _ => sizes.large,
+  // The weights of veinSizeOdds.
+  final (low, high) = switch (random.nextInt(veinSizeWeight)) {
+    < 5 => vein.sizes.small,
+    < 7 => vein.sizes.medium,
+    _ => vein.sizes.large,
   };
   final hp = low + random.nextInt(high - low + 1);
 
-  final totalWeight = candidates.fold(0, (sum, v) => sum + weightOf(v));
+  final totalWeight = candidates.fold(0, (sum, v) => sum + v.$2);
   var roll = random.nextInt(totalWeight);
-  for (final vein in candidates) {
-    roll -= weightOf(vein);
+  for (final (rock, weight) in candidates) {
+    roll -= weight;
     if (roll < 0) {
-      builder.findVein(vein, hp, skill: Skill.mining);
+      builder.findVein(rock, hp, skill: Skill.mining);
       return;
     }
   }

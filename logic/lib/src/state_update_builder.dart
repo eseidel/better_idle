@@ -45,6 +45,19 @@ class StateUpdateBuilder {
   /// one step (logic/doc/batching.md). Stepping is the reference behavior.
   final bool batchCompletions;
 
+  /// The rock whose HP regen a batch of mining completions already applied
+  /// for the ticks it used, so the tick loop must not heal it again (see
+  /// [takeRockRegenApplied]).
+  ActionId? rockRegenApplied;
+
+  /// Whether a batch already applied [rock]'s HP regen this iteration;
+  /// clears the record.
+  bool takeRockRegenApplied(ActionId rock) {
+    final applied = rockRegenApplied == rock;
+    rockRegenApplied = null;
+    return applied;
+  }
+
   GlobalState _state;
   final ChangesTally _changes = ChangesTally();
   ActionStopReason _stopReason = ActionStopReason.stillRunning;
@@ -1729,8 +1742,9 @@ class StateUpdateBuilder {
   /// Ticks until the next timer outside the foreground action fires: HP
   /// regen, mining rocks, farming plots, Township, passive cooking. Null if
   /// none is running. A batch of completions ends here, since these can
-  /// change the action's rates (logic/doc/batching.md).
-  Tick? ticksUntilNextBackgroundEvent() {
+  /// change the action's rates (logic/doc/batching.md). A batch that models
+  /// a rock's timers itself leaves it out with [exceptRock].
+  Tick? ticksUntilNextBackgroundEvent({ActionId? exceptRock}) {
     Tick? minTicks;
 
     void updateMin(Tick? ticks) {
@@ -1746,7 +1760,9 @@ class StateUpdateBuilder {
     }
 
     // 4. Mining node timers (all nodes, not just active)
-    for (final mining in _state.miningState.rockStates.values) {
+    for (final MapEntry(key: localId, value: mining)
+        in _state.miningState.rockStates.entries) {
+      if (exceptRock != null && exceptRock.localId == localId) continue;
       // Respawn timer
       updateMin(mining.respawnTicksRemaining);
 

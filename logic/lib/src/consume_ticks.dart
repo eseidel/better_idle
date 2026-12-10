@@ -567,6 +567,8 @@ void _applyBackgroundTicks(
   }
 
   // Apply mining node background actions
+  final batchHealedActiveRock =
+      activeActionId != null && builder.takeRockRegenApplied(activeActionId);
   for (final bg in backgrounds) {
     // Re-read the current mining state from builder to get any updates
     // that the foreground action may have made
@@ -575,9 +577,12 @@ void _applyBackgroundTicks(
     );
 
     // For the active action, only apply healing (not respawn)
-    // because foreground handles respawn synchronously
+    // because foreground handles respawn synchronously. A batch of
+    // completions may have healed it already.
     if (bg.actionId == activeActionId) {
-      if (currentMining.isDepleted || currentMining.totalHpLost == 0) {
+      if (currentMining.isDepleted ||
+          currentMining.totalHpLost == 0 ||
+          batchHealedActiveRock) {
         continue;
       }
     }
@@ -979,6 +984,23 @@ bool rollFishingCookedExtra(
   );
 }
 
+/// The chance a mining swing gives a random gem: 1% plus miningGemChance
+/// (for rocks it raises), times offItemChance (Melvor:
+/// `Mining.getRockGemChance`).
+double miningGemRate(MiningGemDrop drop, ModifierAccessors modifiers) {
+  final bonus = drop.usesGemChanceModifier
+      ? modifiers.miningGemChance / 100.0
+      : 0;
+  return (drop.rate + bonus) * offItemMultiplier(modifiers);
+}
+
+/// The chance a Throne of the Herald gem rock gives a superior gem, raised
+/// by qualitySuperiorGemChance (`Mining.getRockSuperiorGemChance`).
+double miningSuperiorGemRate(
+  MiningSuperiorGemDrop drop,
+  ModifierAccessors modifiers,
+) => drop.rate + modifiers.qualitySuperiorGemChance / 100;
+
 /// Rolls all drops for an action and adds them to inventory.
 /// Applies skillItemDoublingChance from modifiers to double items.
 /// For Drop items, applies randomProductChance modifier bonus based on
@@ -1151,18 +1173,11 @@ bool rollAndCollectDrops(
         }
       }
     } else if (drop is MiningGemDrop) {
-      // miningGemChance adds percentage points to the 1% gem chance.
-      final bonus = drop.usesGemChanceModifier
-          ? modifiers.miningGemChance / 100.0
-          : 0;
-      final gemRate = (drop.rate + bonus) * offItem;
-      if (random.nextDouble() < gemRate) {
+      if (random.nextDouble() < miningGemRate(drop, modifiers)) {
         itemStack = drop.child.roll(registries.items, random);
       }
     } else if (drop is MiningSuperiorGemDrop) {
-      // qualitySuperiorGemChance adds percentage points.
-      final superiorRate = drop.rate + modifiers.qualitySuperiorGemChance / 100;
-      if (random.nextDouble() < superiorRate) {
+      if (random.nextDouble() < miningSuperiorGemRate(drop, modifiers)) {
         itemStack = drop.child.roll(registries.items, random);
       }
     } else {

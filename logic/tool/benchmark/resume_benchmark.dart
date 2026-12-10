@@ -67,14 +67,18 @@ GlobalState buildSave(Registries registries, Action action, BenchSave save) {
   var state = GlobalState.empty(registries);
   if (save == BenchSave.lateGame) {
     state = _lateGame(registries, state, action);
-  } else if (action is SkillAction && action.unlockLevel > 1) {
-    // Just high enough to start the action.
+  }
+  if (action is SkillAction &&
+      state.skillState(action.skill).skillLevel < action.unlockLevel) {
+    // Just high enough to start the action, past 99 for an expansion's.
+    final skill = state.skillState(action.skill);
     state = state.copyWith(
       skillStates: {
         ...state.skillStates,
         action.skill: SkillState(
           xp: startXpForLevel(action.unlockLevel),
-          masteryPoolXp: 0,
+          masteryPoolXp: skill.masteryPoolXp,
+          levelCap: max(skill.levelCap, action.unlockLevel),
         ),
       },
     );
