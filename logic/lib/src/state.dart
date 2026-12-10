@@ -33,6 +33,7 @@ import 'package:logic/src/types/bank_tabs.dart';
 import 'package:logic/src/types/drop.dart' show MasteryTokenDrop;
 import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
+import 'package:logic/src/types/gravestone.dart';
 import 'package:logic/src/types/health.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/loot_state.dart';
@@ -365,6 +366,7 @@ class GlobalState {
     this.selectedSkillActions = const {},
     this.statistics = const Statistics.empty(),
     this.gameMode = GameMode.defaultStandard,
+    this.gravestone,
   });
 
   /// A brand new save playing [gameMode] (Standard if omitted), with the
@@ -449,6 +451,7 @@ class GlobalState {
     Statistics statistics = const Statistics.empty(),
     BankTabs bankTabs = const BankTabs.empty(),
     GameMode? gameMode,
+    Gravestone? gravestone,
   }) {
     // Support both gp parameter (for existing tests) and currencies map
     final currenciesMap = currencies ?? (gp > 0 ? {Currency.gp: gp} : const {});
@@ -488,11 +491,13 @@ class GlobalState {
       statistics: statistics,
       bankTabs: bankTabs,
       gameMode: gameMode ?? registries.gameModes.standard,
+      gravestone: gravestone,
     );
   }
 
   GlobalState.fromJson(this.registries, Map<String, dynamic> json)
     : gameMode = _gameModeFromJson(registries, json['gameMode']),
+      gravestone = Gravestone.maybeFromJson(json['gravestone']),
       updatedAt = DateTime.parse(json['updatedAt'] as String),
       inventory = Inventory.fromJson(
         registries.items,
@@ -772,6 +777,7 @@ class GlobalState {
       'statistics': statistics.toJson(),
       'bankTabs': bankTabs.toJson(),
       'gameMode': gameMode.id.toJson(),
+      'gravestone': gravestone?.toJson(),
     };
   }
 
@@ -971,6 +977,16 @@ class GlobalState {
   /// The mode this save plays, fixed when the save is created.
   final GameMode gameMode;
 
+  /// Set when the character died in a permadeath mode. The game is over.
+  final Gravestone? gravestone;
+
+  /// Whether the character died for good: nothing more can happen in this
+  /// save.
+  bool get isGameOver => gravestone != null;
+
+  /// Whether hit points are regenerating right now.
+  bool get isRegeneratingHp => gameMode.hasRegen && !health.isFullHealth;
+
   /// The player's health state.
   final HealthState health;
 
@@ -1079,7 +1095,7 @@ class GlobalState {
     }
 
     // Check player HP regeneration
-    if (health.lostHp > 0) {
+    if (isRegeneratingHp) {
       return true;
     }
 
@@ -1612,9 +1628,7 @@ class GlobalState {
     WoodcuttingTree tree2, {
     required Random random,
   }) {
-    if (isStunned) {
-      throw const StunnedException('Cannot start action while stunned');
-    }
+    _checkCanStartAction();
 
     final prepared = _prepareForActivitySwitch(stayingInCooking: false);
 
@@ -1662,13 +1676,21 @@ class GlobalState {
     return _startActionImpl(action, skillDuration: meanDurationWithModifiers);
   }
 
+  /// Throws if the player cannot start any action right now.
+  void _checkCanStartAction() {
+    if (isGameOver) {
+      throw StateError('Cannot start an action: the character has died');
+    }
+    if (isStunned) {
+      throw const StunnedException('Cannot start action while stunned');
+    }
+  }
+
   GlobalState _startActionImpl(
     Action action, {
     required int Function(SkillAction) skillDuration,
   }) {
-    if (isStunned) {
-      throw const StunnedException('Cannot start action while stunned');
-    }
+    _checkCanStartAction();
 
     // Prepare state for activity switch (handles cooking cleanup, etc.)
     final stayingInCooking = action is CookingAction;
@@ -3777,6 +3799,11 @@ class GlobalState {
     );
   }
 
+  /// How many more times [purchase] can be bought in this save's game mode,
+  /// or null if there is no limit.
+  int? shopPurchasesRemaining(ShopPurchase purchase) =>
+      purchase.remainingIn(gameMode, owned: shop.purchaseCount(purchase.id));
+
   /// Purchases a shop item, validating all requirements and costs.
   /// Throws [StateError] if:
   /// - The purchase ID is unknown
@@ -3793,9 +3820,7 @@ class GlobalState {
       throw StateError('Unknown shop purchase: $purchaseId');
     }
 
-    // Check buy limit
-    final currentCount = shop.purchaseCount(purchaseId);
-    if (!purchase.isUnlimited && currentCount >= purchase.buyLimit) {
+    if (shopPurchasesRemaining(purchase) == 0) {
       throw StateError('Already purchased maximum of ${purchase.name}');
     }
 
@@ -4323,6 +4348,7 @@ class GlobalState {
     Set<MelvorId>? readItems,
     Statistics? statistics,
     BankTabs? bankTabs,
+    Gravestone? gravestone,
     DateTime? updatedAt,
   }) {
     if (clearActiveActivity && activeActivity != null) {
@@ -4375,6 +4401,7 @@ class GlobalState {
       statistics: statistics ?? this.statistics,
       bankTabs: bankTabs ?? this.bankTabs,
       gameMode: gameMode,
+      gravestone: gravestone ?? this.gravestone,
     );
   }
 

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -40,62 +41,64 @@ class CombatTriangleModifiers {
 
 /// Combat triangle system from Melvor Idle.
 ///
-/// In Normal mode:
-/// - Melee beats Ranged (player deals 1.10x damage, takes 0.80x damage)
-/// - Ranged beats Magic (player deals 1.10x damage, takes 0.80x damage)
-/// - Magic beats Melee (player deals 1.10x damage, takes 0.80x damage)
+/// Melee beats ranged, ranged beats magic, magic beats melee. The winning
+/// side deals more damage and its damage reduction counts for more; the
+/// losing side deals less and its reduction counts for less. How much
+/// depends on the game mode's [CombatTriangleType].
 ///
-/// When at a disadvantage:
-/// - Player deals 0.85x damage
-/// - Player's damage reduction is less effective (0.75x to 0.95x)
+/// Values are Melvor's `CombatTriangleSet.normalSetData`.
 class CombatTriangle {
   CombatTriangle._();
+
+  /// (player damage, player reduction) multipliers per triangle type, keyed
+  /// by (player type, monster type). Same-type pairs are neutral and absent.
+  static const _tables =
+      <CombatTriangleType, Map<(CombatType, CombatType), (double, double)>>{
+        CombatTriangleType.standard: {
+          (CombatType.melee, CombatType.ranged): (1.1, 1.25),
+          (CombatType.melee, CombatType.magic): (0.85, 0.75),
+          (CombatType.ranged, CombatType.melee): (0.85, 0.95),
+          (CombatType.ranged, CombatType.magic): (1.1, 1.25),
+          (CombatType.magic, CombatType.melee): (1.1, 1.25),
+          (CombatType.magic, CombatType.ranged): (0.85, 0.85),
+        },
+        CombatTriangleType.hardcore: {
+          (CombatType.melee, CombatType.ranged): (1.1, 1.25),
+          (CombatType.melee, CombatType.magic): (0.75, 0.5),
+          (CombatType.ranged, CombatType.melee): (0.75, 0.75),
+          (CombatType.ranged, CombatType.magic): (1.1, 1.25),
+          (CombatType.magic, CombatType.melee): (1.1, 1.25),
+          (CombatType.magic, CombatType.ranged): (0.75, 0.75),
+        },
+        CombatTriangleType.invertedHardcore: {
+          (CombatType.melee, CombatType.ranged): (0.75, 0.75),
+          (CombatType.melee, CombatType.magic): (1.1, 1.25),
+          (CombatType.ranged, CombatType.melee): (1.1, 1.25),
+          (CombatType.ranged, CombatType.magic): (0.75, 0.75),
+          (CombatType.magic, CombatType.melee): (0.75, 0.5),
+          (CombatType.magic, CombatType.ranged): (1.1, 1.25),
+        },
+      };
 
   /// Gets combat triangle modifiers for a player vs monster matchup.
   ///
   /// [playerCombatType] is the player's current combat style.
   /// [monsterAttackType] is the monster's attack type.
+  /// [type] is the game mode's triangle.
   ///
   /// Returns modifiers that affect player damage dealt and damage taken.
   static CombatTriangleModifiers getModifiers(
     CombatType playerCombatType,
-    AttackType monsterAttackType,
-  ) {
-    final monsterCombatType = monsterAttackType.combatType;
-
-    // Same type = neutral
-    if (playerCombatType == monsterCombatType) {
-      return CombatTriangleModifiers.neutral;
-    }
-
-    // Check if player has advantage (player type beats monster type)
-    final hasAdvantage = switch ((playerCombatType, monsterCombatType)) {
-      (CombatType.melee, CombatType.ranged) => true,
-      (CombatType.ranged, CombatType.magic) => true,
-      (CombatType.magic, CombatType.melee) => true,
-      _ => false,
-    };
-
-    if (hasAdvantage) {
-      // Player has advantage: deal more damage, take less damage
-      return const CombatTriangleModifiers(
-        damageModifier: 1.10,
-        damageReductionModifier: 1.25,
-      );
-    } else {
-      // Player has disadvantage: deal less damage, take more damage
-      // Damage reduction modifier varies by matchup in Melvor
-      final drModifier = switch ((playerCombatType, monsterCombatType)) {
-        (CombatType.melee, CombatType.magic) => 0.75,
-        (CombatType.ranged, CombatType.melee) => 0.95,
-        (CombatType.magic, CombatType.ranged) => 0.85,
-        _ => 1.0, // Shouldn't happen
-      };
-      return CombatTriangleModifiers(
-        damageModifier: 0.85,
-        damageReductionModifier: drModifier,
-      );
-    }
+    AttackType monsterAttackType, {
+    CombatTriangleType type = CombatTriangleType.standard,
+  }) {
+    final entry =
+        _tables[type]![(playerCombatType, monsterAttackType.combatType)];
+    if (entry == null) return CombatTriangleModifiers.neutral;
+    return CombatTriangleModifiers(
+      damageModifier: entry.$1,
+      damageReductionModifier: entry.$2,
+    );
   }
 
   /// Applies damage modifier from combat triangle to player damage.

@@ -2483,7 +2483,7 @@ void main() {
 
     test('can purchase bank slot multiple times (unlimited)', () {
       final purchase = testRegistries.shop.byId(bankSlotId)!;
-      expect(purchase.isUnlimited, isTrue);
+      expect(purchase.buyLimitIn(GameMode.defaultStandard), isNull);
       var state = GlobalState.test(testRegistries, gp: 10000000);
       state = state.purchaseShopItem(bankSlotId);
       state = state.purchaseShopItem(bankSlotId);
@@ -2492,7 +2492,7 @@ void main() {
 
     test('throws when buy limit reached', () {
       final purchase = testRegistries.shop.byId(ironAxeId)!;
-      expect(purchase.buyLimit, 1);
+      expect(purchase.buyLimitIn(GameMode.defaultStandard), 1);
       // Pre-set the purchase count to the limit.
       final state = GlobalState.test(
         testRegistries,

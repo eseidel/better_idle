@@ -1788,6 +1788,7 @@ _UpgradeResult _selectUpgradeCandidates(
   final shopRegistry = state.registries.shop;
   final availableUpgrades = shopRegistry.availableSkillUpgrades(
     state.shop.purchaseCounts,
+    gameMode: state.gameMode,
   );
 
   for (final (purchase, skill) in availableUpgrades) {

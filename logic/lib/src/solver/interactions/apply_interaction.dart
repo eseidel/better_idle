@@ -134,8 +134,7 @@ GlobalState _applyBuyShopItem(GlobalState state, MelvorId purchaseId) {
   }
 
   // Check buy limit
-  final currentCount = state.shop.purchaseCount(purchaseId);
-  if (!purchase.isUnlimited && currentCount >= purchase.buyLimit) {
+  if (state.shopPurchasesRemaining(purchase) == 0) {
     throw StateError('Already purchased maximum of ${purchase.name}');
   }
 

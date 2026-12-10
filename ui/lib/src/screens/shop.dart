@@ -373,8 +373,10 @@ class ShopViewModel {
   ShopRegistry get _shopRegistry => _state.registries.shop;
 
   /// Get all visible purchases that can be shown in the shop.
-  List<ShopPurchase> get visiblePurchases =>
-      _shopRegistry.visiblePurchases(_state.shop.purchaseCounts);
+  List<ShopPurchase> get visiblePurchases => _shopRegistry.visiblePurchases(
+    _state.shop.purchaseCounts,
+    gameMode: _state.gameMode,
+  );
 
   /// Get visible purchases grouped by category.
   /// Returns a map with categories as keys, preserving category order.
@@ -413,8 +415,7 @@ class ShopViewModel {
   /// Returns how many more times this purchase can be bought.
   /// Returns a large number for unlimited items.
   int remainingPurchases(ShopPurchase purchase) {
-    if (purchase.isUnlimited) return 99999;
-    return purchase.buyLimit - _state.shop.purchaseCount(purchase.id);
+    return _state.shopPurchasesRemaining(purchase) ?? 99999;
   }
 
   /// Calculate how many times the player can afford this purchase.

@@ -283,7 +283,7 @@ void main() {
             ),
           ]),
         ),
-        buyLimit: 1,
+        defaultBuyLimit: 1,
       );
 
       final registries = Registries.test(
@@ -341,7 +341,7 @@ void main() {
             ),
           ]),
         ),
-        buyLimit: 1,
+        defaultBuyLimit: 1,
       );
 
       final registries = Registries.test(
@@ -391,7 +391,7 @@ void main() {
             ),
           ]),
         ),
-        buyLimit: 1,
+        defaultBuyLimit: 1,
       );
 
       final masteryBonus = MasteryLevelBonus(
@@ -685,7 +685,7 @@ void main() {
             ),
           ]),
         ),
-        buyLimit: 1,
+        defaultBuyLimit: 1,
       );
 
       final masteryBonus = MasteryLevelBonus(
@@ -784,7 +784,7 @@ void main() {
             ),
           ]),
         ),
-        buyLimit: 1,
+        defaultBuyLimit: 1,
       );
 
       final registriesWithShop = Registries.test(
@@ -1246,7 +1246,7 @@ void main() {
             ),
           ]),
         ),
-        buyLimit: 1,
+        defaultBuyLimit: 1,
       );
 
       final action = createTestAction(skill: Skill.firemaking);

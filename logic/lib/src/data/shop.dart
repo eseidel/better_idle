@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:equatable/equatable.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -568,7 +569,8 @@ class ShopPurchase extends Equatable {
     required this.unlockRequirements,
     required this.purchaseRequirements,
     required this.contains,
-    required this.buyLimit,
+    required this.defaultBuyLimit,
+    this.buyLimitOverrides = const {},
     this.description,
     this.media,
   });
@@ -624,7 +626,13 @@ class ShopPurchase extends Equatable {
         json['contains'] as Map<String, dynamic>,
         namespace: namespace,
       ),
-      buyLimit: json['defaultBuyLimit'] as int,
+      defaultBuyLimit: json['defaultBuyLimit'] as int,
+      buyLimitOverrides: {
+        for (final o
+            in (json['buyLimitOverrides'] as List<dynamic>? ?? [])
+                .cast<Map<String, dynamic>>())
+          MelvorId(o['gamemodeID'] as String): o['maximum'] as int,
+      },
     );
   }
 
@@ -641,11 +649,26 @@ class ShopPurchase extends Equatable {
   final List<ShopRequirement> purchaseRequirements;
   final ShopContents contains;
 
-  /// The maximum number of times this can be purchased. 0 = unlimited.
-  final int buyLimit;
+  /// The maximum number of times this can be purchased in modes without an
+  /// override. 0 = unlimited.
+  final int defaultBuyLimit;
 
-  /// Whether this purchase has unlimited buy limit.
-  bool get isUnlimited => buyLimit == 0;
+  /// Buy limits for particular game modes, by mode id.
+  final Map<MelvorId, int> buyLimitOverrides;
+
+  /// The maximum number of times this can be bought in [mode], or null if
+  /// there is no limit.
+  int? buyLimitIn(GameMode mode) {
+    final limit = buyLimitOverrides[mode.id] ?? defaultBuyLimit;
+    return limit == 0 ? null : limit;
+  }
+
+  /// How many more times this can be bought in [mode] once [owned] have
+  /// been bought, or null if there is no limit.
+  int? remainingIn(GameMode mode, {required int owned}) {
+    final limit = buyLimitIn(mode);
+    return limit == null ? null : max(0, limit - owned);
+  }
 
   /// Whether this purchase has skill interval modifiers for the given skill.
   bool hasSkillIntervalFor(MelvorId skillId) =>
@@ -730,7 +753,8 @@ class ShopPurchase extends Equatable {
     unlockRequirements,
     purchaseRequirements,
     contains,
-    buyLimit,
+    defaultBuyLimit,
+    buyLimitOverrides,
   ];
 }
 
@@ -763,7 +787,7 @@ class ShopRegistry {
   void _buildUpgradeChains() {
     // Find all single-purchase upgrades in SkillUpgrades category
     final upgrades = _purchases.where(
-      (p) => p.category == _skillUpgradesCategory && p.buyLimit == 1,
+      (p) => p.category == _skillUpgradesCategory && p.defaultBuyLimit == 1,
     );
 
     // Build graph: prerequisite ID -> list of purchases that require it
@@ -904,6 +928,7 @@ class ShopRegistry {
   /// shown as disabled with requirements listed.
   List<ShopPurchase> visiblePurchases(
     Map<MelvorId, int> purchaseCounts, {
+    required GameMode gameMode,
     bool isGolbinRaid = false,
   }) {
     final result = <ShopPurchase>[];
@@ -914,7 +939,7 @@ class ShopRegistry {
 
       // Check buy limit
       final owned = purchaseCounts[purchase.id] ?? 0;
-      if (!purchase.isUnlimited && owned >= purchase.buyLimit) continue;
+      if (purchase.remainingIn(gameMode, owned: owned) == 0) continue;
 
       // Check unlock requirements (must own prerequisite purchases)
       // Only ShopPurchaseRequirement hides purchases, not SkillLevelRequirement
@@ -944,10 +969,14 @@ class ShopRegistry {
   /// Returns purchases paired with the first skill they affect.
   /// Only includes purchases that affect skills we support.
   List<(ShopPurchase, Skill)> availableSkillUpgrades(
-    Map<MelvorId, int> purchaseCounts,
-  ) {
+    Map<MelvorId, int> purchaseCounts, {
+    required GameMode gameMode,
+  }) {
     final result = <(ShopPurchase, Skill)>[];
-    for (final purchase in visiblePurchases(purchaseCounts)) {
+    for (final purchase in visiblePurchases(
+      purchaseCounts,
+      gameMode: gameMode,
+    )) {
       final skillIds = purchase.contains.modifiers.skillIntervalSkillIds;
       if (skillIds.isEmpty) continue;
 
