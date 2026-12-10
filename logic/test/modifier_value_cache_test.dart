@@ -84,4 +84,16 @@ void main() {
     expect(praying, isNot(a));
     expect(identical(cache.valuesFor(praying), cache.valuesFor(a)), isFalse);
   });
+
+  test('RecentResults keeps the most recently used results', () {
+    final recent = RecentResults<String, int>(capacity: 2)
+      ..store('a', 1)
+      ..store('b', 2);
+    expect(recent.lookup('a'), 1);
+    // 'b' is now the least recently used, so 'c' pushes it out.
+    recent.store('c', 3);
+    expect(recent.lookup('b'), isNull);
+    expect(recent.lookup('a'), 1);
+    expect(recent.lookup('c'), 3);
+  });
 }

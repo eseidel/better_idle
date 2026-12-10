@@ -18,6 +18,7 @@ import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
+import 'package:logic/src/types/modifier_value_cache.dart';
 import 'package:meta/meta.dart';
 
 /// The chance, in percent, that a ranged attack keeps its ammo:
@@ -396,8 +397,8 @@ class PlayerCombatStats extends Stats {
       bonuses,
       maxPlayerHp: maxPlayerHp,
     );
-    final cache = _statsCaches[bonuses.sharedValues] ??= {};
-    final cached = cache[inputs];
+    final cache = _statsCaches[bonuses.sharedValues] ??= RecentResults();
+    final cached = cache.lookup(inputs);
     if (cached != null) {
       assert(
         cached ==
@@ -413,10 +414,7 @@ class PlayerCombatStats extends Stats {
       );
       return cached;
     }
-    // A level-up or a fight's HP% (when it matters) makes new inputs;
-    // the old ones are rarely seen again.
-    if (cache.length >= _statsCacheCapacity) cache.clear();
-    return cache[inputs] = inputs.compute(bonuses);
+    return cache.store(inputs, inputs.compute(bonuses));
   }
 
   /// Computes a player's stats from their combat [levels], [attackStyle]
@@ -905,10 +903,9 @@ class PlayerCombatStats extends Stats {
   /// [PlayerCombatStats.fromState] reads. The values are replaced when one
   /// of their fixed sources changes, and what is cached here with them.
   static final _statsCaches =
-      Expando<Map<_PlayerStatsInputs, PlayerCombatStats>>(
+      Expando<RecentResults<_PlayerStatsInputs, PlayerCombatStats>>(
         'PlayerCombatStats.fromState',
       );
-  static const _statsCacheCapacity = 64;
 
   @override
   bool operator ==(Object other) =>

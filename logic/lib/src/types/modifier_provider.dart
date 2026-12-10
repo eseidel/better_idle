@@ -256,14 +256,21 @@ class LiveModifierInputs {
     required this.obstacleMasteryLevels,
   });
 
+  /// Nothing read live: no conditional modifiers, no harmful obstacles.
+  static const none = LiveModifierInputs(
+    conditionsHeld: [],
+    obstacleMasteryLevels: [],
+  );
+
   final List<bool> conditionsHeld;
   final List<int> obstacleMasteryLevels;
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is LiveModifierInputs &&
-      _sameList(other.conditionsHeld, conditionsHeld) &&
-      _sameList(other.obstacleMasteryLevels, obstacleMasteryLevels);
+          _sameList(other.conditionsHeld, conditionsHeld) &&
+          _sameList(other.obstacleMasteryLevels, obstacleMasteryLevels);
 
   @override
   int get hashCode => Object.hash(
@@ -566,30 +573,25 @@ class ModifierProvider with ModifierAccessors {
   /// providers with the same shared values and equal live inputs answer
   /// alike every lookup that reads no action's mastery (one with no
   /// current action, not scoped to an action of a skill).
-  LiveModifierInputs get liveInputs => LiveModifierInputs(
-    conditionsHeld: [
-      for (final conditional in _allConditionals)
-        conditionContext.evaluate(conditional.condition),
-    ],
-    obstacleMasteryLevels: [
-      for (final obstacleId in table.harmfulObstacleIds)
-        actionStateGetter(ActionId(Skill.agility.id, obstacleId)).masteryLevel,
-    ],
-  );
-
-  /// Every conditional modifier a lookup could evaluate: those of the
-  /// equipped summoning tablets unless a synergy replaces them, the
-  /// table's and the synergy's. Lookups evaluate those of the tablets
-  /// relevant to them only, a subset.
-  late final List<ConditionalModifier> _allConditionals = [
-    if (activeSynergy == null)
-      for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2])
-        if (equipment.gearInSlot(slot) case final item?
-            when item.isSummonTablet)
-          ...item.conditionalModifiers,
-    ...table.gearConditionalModifiers,
-    ...?activeSynergy?.conditionalModifiers,
-  ];
+  LiveModifierInputs get liveInputs {
+    final conditionals = _values.conditionals;
+    final obstacleIds = table.harmfulObstacleIds;
+    if (conditionals.isEmpty && obstacleIds.isEmpty) {
+      return LiveModifierInputs.none;
+    }
+    return LiveModifierInputs(
+      conditionsHeld: [
+        for (final conditional in conditionals)
+          conditionContext.evaluate(conditional.condition),
+      ],
+      obstacleMasteryLevels: [
+        for (final obstacleId in obstacleIds)
+          actionStateGetter(
+            ActionId(Skill.agility.id, obstacleId),
+          ).masteryLevel,
+      ],
+    );
+  }
 
   /// This provider with conditions evaluated against [context] instead:
   /// the same sources, so it shares [sharedValues] without looking them up.

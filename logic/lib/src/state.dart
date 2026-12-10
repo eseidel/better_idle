@@ -73,6 +73,7 @@ import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 import 'package:logic/src/types/modifier_table.dart';
+import 'package:logic/src/types/modifier_value_cache.dart';
 import 'package:logic/src/types/open_result.dart';
 import 'package:logic/src/types/potion_upgrade_result.dart';
 import 'package:logic/src/types/slayer_task.dart';
@@ -1604,14 +1605,14 @@ class GlobalState {
   /// shared modifier values: every combat event reads it.
   int maxPlayerHpFrom(ModifierProvider mods) {
     final hitpoints = skillState(Skill.hitpoints);
-    final inputs = (
+    final inputs = _MaxHpInputs(
       mods.liveInputs,
-      hitpoints.skillLevel,
-      hitpoints.abyssalLevel,
-      _fightingMonster?.damageType,
+      level: hitpoints.skillLevel,
+      abyssalLevel: hitpoints.abyssalLevel,
+      enemyDamageType: _fightingMonster?.damageType,
     );
-    final cache = _maxHpCaches[mods.sharedValues] ??= {};
-    final cached = cache[inputs];
+    final cache = _maxHpCaches[mods.sharedValues] ??= RecentResults();
+    final cached = cache.lookup(inputs);
     if (cached != null) {
       assert(
         cached == _computeMaxPlayerHp(mods),
@@ -1620,14 +1621,12 @@ class GlobalState {
       );
       return cached;
     }
-    if (cache.length >= 64) cache.clear();
-    return cache[inputs] = _computeMaxPlayerHp(mods);
+    return cache.store(inputs, _computeMaxPlayerHp(mods));
   }
 
-  static final _maxHpCaches =
-      Expando<Map<(LiveModifierInputs, int, int, DamageType?), int>>(
-        'maxPlayerHpFrom',
-      );
+  static final _maxHpCaches = Expando<RecentResults<_MaxHpInputs, int>>(
+    'maxPlayerHpFrom',
+  );
 
   int _computeMaxPlayerHp(ModifierProvider mods) {
     final hitpoints = skillState(Skill.hitpoints);
@@ -8276,6 +8275,33 @@ class GlobalState {
     // Current potion charges + remaining inventory potions worth of charges
     return chargesLeft + (inventoryCount - 1) * chargesPerPotion;
   }
+}
+
+/// What [GlobalState.maxPlayerHpFrom] reads besides the modifier values.
+@immutable
+class _MaxHpInputs {
+  const _MaxHpInputs(
+    this.live, {
+    required this.level,
+    required this.abyssalLevel,
+    required this.enemyDamageType,
+  });
+
+  final LiveModifierInputs live;
+  final int level;
+  final int abyssalLevel;
+  final DamageType? enemyDamageType;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _MaxHpInputs &&
+      other.level == level &&
+      other.abyssalLevel == abyssalLevel &&
+      other.enemyDamageType == enemyDamageType &&
+      other.live == live;
+
+  @override
+  int get hashCode => Object.hash(live, level, abyssalLevel, enemyDamageType);
 }
 
 /// Applies max-HP modifiers to a base value (Character.modifyMaxHP):
