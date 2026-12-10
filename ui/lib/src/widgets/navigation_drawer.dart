@@ -262,6 +262,23 @@ class NavigationContent extends StatelessWidget {
                   approximateCreditString(gp),
                   style: const TextStyle(color: Style.currencyValueColor),
                 ),
+                // Into the Abyss's shop and sales pay Abyssal Pieces.
+                if (state.registries.expansions.contains(
+                  Expansion.intoTheAbyss,
+                )) ...[
+                  const SizedBox(width: 6),
+                  CachedImage(
+                    assetPath: Currency.abyssalPieces.assetPath,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    approximateCreditString(
+                      state.currency(Currency.abyssalPieces),
+                    ),
+                    style: const TextStyle(color: Style.currencyValueColor),
+                  ),
+                ],
               ],
             ),
           ),
