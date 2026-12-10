@@ -2800,12 +2800,16 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         ? nextAttack(
             side: CombatSide.player,
             progress: attacks.player,
-            selection: playerAttackSelection(
-              equipment: builder.state.equipment,
-              combatType: playerCombatType,
-              spell: builder.state.attackSpell,
-              registry: builder.registries.combatEffects,
-            ),
+            // disabledSpecialAttacks leaves only the normal attack
+            // (Player.computeAttackSelection).
+            selection: combatModifiers.disabledSpecialAttacks > 0
+                ? AttackSelection.none
+                : playerAttackSelection(
+                    equipment: builder.state.equipment,
+                    combatType: playerCombatType,
+                    spell: builder.state.attackSpell,
+                    registry: builder.registries.combatEffects,
+                  ),
             cantSpecialAttack: combatModifiers.cantSpecialAttack > 0,
             effects: round.battle.state,
             registry: builder.registries.combatEffects,

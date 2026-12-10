@@ -339,6 +339,41 @@ void main() {
       expect(progress.attacks.player!.continues, isFalse);
       expect(progress.monsterHp, 50000 - 30);
     });
+
+    test('disabledSpecialAttacks leaves only the normal attack', () {
+      final barrage = _barrage();
+      final registry = _registry([barrage]);
+      Item sword({bool disabled = false}) => Item.test(
+        'Barrage Sword',
+        gp: 1,
+        specialAttacks: [(attackId: barrage.id, chance: 100)],
+        modifiers: disabled
+            ? ModifierDataSet.fromJson(const {
+                'disabledSpecialAttacks': 1,
+              }, namespace: 'melvorD')
+            : const ModifierDataSet([]),
+      );
+      MelvorId? playerAttack(Item weapon) {
+        final builder = StateUpdateBuilder(
+          _fighting(
+            _monster(SpecialAttack.normal),
+            registry,
+            monsterTicks: 1000,
+            playerTicks: 1,
+            equipment: Equipment(
+              foodSlots: const [null, null, null],
+              selectedFoodSlot: 0,
+              gearSlots: {EquipmentSlot.weapon: weapon},
+            ),
+          ),
+        );
+        consumeTicks(builder, 1, random: Random(0));
+        return _progress(builder).attacks.player?.attackId;
+      }
+
+      expect(playerAttack(sword()), barrage.id);
+      expect(playerAttack(sword(disabled: true)), isNot(barrage.id));
+    });
   });
 
   // Character.getAttackLifestealModifier: curseLifesteal counts while the
