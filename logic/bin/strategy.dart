@@ -23,6 +23,7 @@ import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
 import 'package:logic/src/solver/strategy/milestones.dart';
+import 'package:logic/src/solver/prof.dart';
 
 /// The skills `--all` trains: every non-combat skill the stage LP covers.
 const List<Skill> allSkills = [
@@ -116,6 +117,8 @@ Future<void> main(List<String> args) async {
     return;
   }
   final planWall = stopwatch.elapsedMilliseconds;
+  print(profReport());
+  print(profCounts);
   if (run == null && !(results['plan-only'] as bool)) {
     if (joint != null && !identical(joint, plan)) {
       final jointRun = runStrategy(

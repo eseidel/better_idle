@@ -41,6 +41,7 @@ import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/skill_goal_lp.dart' show SkillGoalLp;
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/lp/covering_lp.dart';
+import 'package:logic/src/solver/prof.dart';
 import 'package:logic/src/state.dart';
 import 'package:meta/meta.dart';
 
@@ -209,6 +210,15 @@ typedef _Column = ({double cost, Map<_Row, double> entries});
 /// unlocked action, or an input that nothing unlocked makes, the shop
 /// doesn't sell and the bank holds too little of.
 StageLpSolution? solveStageLp(
+  GlobalState state, {
+  Map<Skill, double> xpNeeded = const {},
+  int gpNeeded = 0,
+  Set<PlannedAction> exclude = const {},
+  Set<MelvorId> noBuy = const {},
+  Map<MelvorId, int> itemsNeeded = const {},
+}) => prof('stageLp', () => _solveStageLp(state, xpNeeded: xpNeeded, gpNeeded: gpNeeded, exclude: exclude, noBuy: noBuy, itemsNeeded: itemsNeeded));
+
+StageLpSolution? _solveStageLp(
   GlobalState state, {
   Map<Skill, double> xpNeeded = const {},
   int gpNeeded = 0,
@@ -430,7 +440,9 @@ StageLpSolution? solveStageLp(
   };
 
   final rowIndex = {for (var i = 0; i < rowList.length; i++) rowList[i]: i};
-  final result = solveSparseCoveringLp(
+  profCounts['cols'] = (profCounts['cols'] ?? 0) + columns.length;
+  profCounts['rows'] = (profCounts['rows'] ?? 0) + rowList.length;
+  final result = prof('simplex', () => solveSparseCoveringLp(
     costs: [for (final c in columns) c.cost],
     columns: [
       for (final c in columns)
@@ -441,7 +453,7 @@ StageLpSolution? solveStageLp(
         },
     ],
     demands: [for (final row in rowList) demand(row)],
-  );
+  ));
   final gpRowIndex = rowList.indexOf(_gpRow);
   final cropStart = actions.length + sellable.length + bought.length;
   final waitIndex = cropStart + crops.length;

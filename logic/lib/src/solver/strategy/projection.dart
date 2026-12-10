@@ -32,6 +32,7 @@ import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
+import 'package:logic/src/solver/prof.dart';
 import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:logic/src/solver/strategy/unlocks.dart';
 import 'package:logic/src/state.dart';
@@ -193,6 +194,15 @@ Projection? projectGoal(
   List<Goal> milestones = const [],
   Set<MelvorId> noBuy = const {},
   int maxStages = 400,
+}) => prof('project', () => _projectGoal(state, goal, purchases: purchases, milestones: milestones, noBuy: noBuy, maxStages: maxStages));
+
+Projection? _projectGoal(
+  GlobalState state,
+  Goal goal, {
+  List<Investment> purchases = const [],
+  List<Goal> milestones = const [],
+  Set<MelvorId> noBuy = const {},
+  int maxStages = 400,
 }) {
   var s = state;
   var gp = state.gp.toDouble();
@@ -285,7 +295,7 @@ Projection? projectGoal(
     }
     if (solution == null || solution.ticks <= 0) return null;
     final total = solution.ticks;
-    final flows = StageFlows(s, solution);
+    final flows = prof('flows', () => StageFlows(s, solution!));
     final shares = flows.shares;
     final gpPerTick = flows.gpPerTick;
 
@@ -295,7 +305,8 @@ Projection? projectGoal(
     var end = identical(active, goal)
         ? const GoalReached()
         : MilestoneReached(active);
-    if (flows.untilLevel(active, pending, everyLevel: true) case (
+    profCounts['stages'] = (profCounts['stages'] ?? 0) + 1;
+    if (prof('untilLevel', () => flows.untilLevel(active, pending, everyLevel: true)) case (
       :final skill,
       :final level,
       :final ticks,
@@ -320,7 +331,7 @@ Projection? projectGoal(
     }
     dt = max(dt, 1);
 
-    s = flows.advance(s, dt);
+    s = prof('advance', () => flows.advance(s, dt));
     gp += gpPerTick * dt;
     for (final MapEntry(key: purchase, value: count)
         in solution.bought.entries) {
