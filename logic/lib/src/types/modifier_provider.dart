@@ -4,6 +4,7 @@ import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/realm.dart';
@@ -311,6 +312,18 @@ class ModifierProvider with ModifierAccessors {
           : const {},
       // Entries scoped to an effect group apply while the player has an
       // effect in it (Ice Prison's damage taken while stunned).
+      effectGroups: combatEffects.groups,
+      realm: realm,
+    ),
+  );
+
+  /// Modifier [name] for [currency]: unscoped entries plus those scoped to
+  /// it (Melvor's `forEachCurrency`). The plain accessors total every
+  /// currency's entries.
+  num currencyModifier(String name, Currency currency) => _total(
+    name,
+    ModifierQuery(
+      currencyId: currency.id,
       effectGroups: combatEffects.groups,
       realm: realm,
     ),

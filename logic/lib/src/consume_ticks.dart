@@ -485,6 +485,7 @@ void _applyBackgroundTicks(
       params: regenParams,
     );
     builder.setHealth(result.state);
+    _rewardCurrencyForRegen(builder, health.lostHp - result.state.lostHp);
     // Prayers like Rapid Heal are paid for on every regeneration
     // (Player.regen). Their regen bonus applies to the whole batch even if
     // the points run out partway through it.
@@ -2046,6 +2047,85 @@ void _rollCombatMarksAndPets(
   }
 }
 
+/// Adds `amount(currency)`, floored, of each currency.
+void _payCurrencies(
+  StateUpdateBuilder builder,
+  num Function(Currency currency) amount,
+) {
+  for (final currency in Currency.values) {
+    final value = amount(currency).floor();
+    if (value > 0) builder.addCurrency(currency, value);
+  }
+}
+
+/// `currencyGainOnRegenBasedOnHPGained`: a percent of the displayed HP
+/// regeneration restored, as currency (Player.regen).
+void _rewardCurrencyForRegen(StateUpdateBuilder builder, int hpGained) {
+  if (hpGained <= 0) return;
+  final modifiers = builder.state.createGlobalModifierProvider(
+    conditionContext: ConditionContext.empty,
+  );
+  if (modifiers.currencyGainOnRegenBasedOnHPGained == 0) return;
+  _payCurrencies(
+    builder,
+    (currency) =>
+        hpGained /
+        HpRegenParams.numberMultiplier *
+        modifiers.currencyModifier(
+          'currencyGainOnRegenBasedOnHPGained',
+          currency,
+        ) /
+        100,
+  );
+}
+
+/// Currency for a hit that dealt [damage] (Player.rewardCurrencyForDamage):
+/// `currencyGainPerDamageDealt` and the attack type's, plus
+/// `currencyGainPerMagicDamageDealtOnSlayerTask` on a slayer task, plus
+/// `currencyGainPerDamageDealtBasedOnCurrencyAmount` per million held,
+/// clamped to `min`/`maxCurrencyMultiplierPerDamage`; each a percent of the
+/// displayed damage.
+void _rewardCurrencyForDamage(
+  StateUpdateBuilder builder,
+  ModifierProvider modifiers,
+  CombatType attackType,
+  int damage, {
+  required bool onSlayerTask,
+}) {
+  final typed = switch (attackType) {
+    CombatType.melee => 'currencyGainPerMeleeDamageDealt',
+    CombatType.ranged => 'currencyGainPerRangedDamageDealt',
+    CombatType.magic => 'currencyGainPerMagicDamageDealt',
+  };
+  final slayer = attackType == CombatType.magic && onSlayerTask;
+  // The plain accessors total every currency: skip the per-currency work
+  // when nothing applies, which is nearly always.
+  final any =
+      modifiers.currencyGainPerDamageDealt != 0 ||
+      modifiers.currencyGainPerDamageDealtBasedOnCurrencyAmount != 0 ||
+      switch (attackType) {
+            CombatType.melee => modifiers.currencyGainPerMeleeDamageDealt,
+            CombatType.ranged => modifiers.currencyGainPerRangedDamageDealt,
+            CombatType.magic => modifiers.currencyGainPerMagicDamageDealt,
+          } !=
+          0 ||
+      (slayer && modifiers.currencyGainPerMagicDamageDealtOnSlayerTask != 0);
+  if (!any || damage <= 0) return;
+  _payCurrencies(builder, (currency) {
+    num of(String name) => modifiers.currencyModifier(name, currency);
+    var percent = of('currencyGainPerDamageDealt') + of(typed);
+    if (slayer) percent += of('currencyGainPerMagicDamageDealtOnSlayerTask');
+    final perMillion = of('currencyGainPerDamageDealtBasedOnCurrencyAmount');
+    if (perMillion != 0) {
+      percent += (builder.state.currency(currency) / 1e6 * perMillion).clamp(
+        of('minCurrencyMultiplierPerDamage'),
+        of('maxCurrencyMultiplierPerDamage'),
+      );
+    }
+    return damage / HpRegenParams.numberMultiplier * percent / 100;
+  });
+}
+
 /// Calculates the adjusted currency amount from a monster kill, applying
 /// percentage modifiers: currencyGainFromCombat, currencyGainFromMonsterDrops,
 /// and currencyGainFromSlayerTaskMonsterDrops (when on-task).
@@ -2307,6 +2387,14 @@ int _adjustedCombatCurrency(
           first: true,
         );
 
+        _rewardCurrencyForDamage(
+          builder,
+          combatModifiers,
+          playerCombatType,
+          damage,
+          onSlayerTask: combatContext.isFightingSlayerTask,
+        );
+
         // flatCurrencyGainOnEnemyHit: flat GP per successful hit.
         final flatGpOnHit = combatModifiers.flatCurrencyGainOnEnemyHit;
         if (flatGpOnHit > 0) {
@@ -2409,6 +2497,24 @@ int _adjustedCombatCurrency(
       // Add flat GP bonus per monster kill.
       final flatGp = combatModifiers.flatCurrencyGainFromMonsterDrops;
       builder.addCurrency(Currency.gp, adjustedGp + flatGp);
+    }
+    // Player.rewardCurrencyForKill: a percent of the monster's best evasion.
+    if (combatModifiers.currencyGainOnMonsterKillBasedOnEvasion != 0) {
+      final stats = round.monster.stats;
+      final maxEvasion = max(
+        stats.meleeEvasion,
+        max(stats.rangedEvasion, stats.magicEvasion),
+      );
+      _payCurrencies(
+        builder,
+        (currency) =>
+            maxEvasion *
+            combatModifiers.currencyModifier(
+              'currencyGainOnMonsterKillBasedOnEvasion',
+              currency,
+            ) /
+            100,
+      );
     }
 
     // Check if the player has the Amulet of Looting equipped.
@@ -2728,6 +2834,19 @@ int _adjustedCombatCurrency(
       builder
         ..setHealth(health)
         ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage);
+      // Player.onBeingHit: currency per point of resistance.
+      if (defenceModifiers.flatCurrencyGainWhenHitBasedOnResistance != 0) {
+        final resistance = pStats.damageReduction * 100;
+        _payCurrencies(
+          builder,
+          (currency) =>
+              resistance *
+              defenceModifiers.currencyModifier(
+                'flatCurrencyGainWhenHitBasedOnResistance',
+                currency,
+              ),
+        );
+      }
 
       // Reflect damage back to the monster when hit.
       monsterHp -= CombatCalculator.reflectDamage(
