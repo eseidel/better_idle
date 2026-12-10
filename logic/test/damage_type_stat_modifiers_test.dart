@@ -80,7 +80,7 @@ void main() {
     final mods = _OnlyFor(DamageType.abyssal, const {
       'damageDealtToDamageTypeSlayerTasks': 10,
     });
-    int total({required bool task, required DamageType target}) =>
+    num total({required bool task, required DamageType target}) =>
         mods.targetDamageModifier(
           isBoss: false,
           isFightingSlayerTask: task,

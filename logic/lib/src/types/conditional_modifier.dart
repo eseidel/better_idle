@@ -565,10 +565,17 @@ class ConditionalModifier {
 
   /// This with every modifier value times [multiplier], as a source bought
   /// several times gives it (Melvor: `addStatObject`'s multiplier).
-  ConditionalModifier scaled(num multiplier) => ConditionalModifier(
-    condition: condition,
-    modifiers: modifiers.scaled(multiplier),
-    enemyModifiers: enemyModifiers?.scaled(multiplier),
-    descriptionLang: descriptionLang,
-  );
+  /// Negative values use [negative] instead when given (`addStatObject`'s
+  /// negative multiplier); for [enemyModifiers], which hurt the player
+  /// when positive, the two swap, as in `addStatObject`.
+  ConditionalModifier scaled(num multiplier, {num? negative}) =>
+      ConditionalModifier(
+        condition: condition,
+        modifiers: modifiers.scaled(multiplier, negative: negative),
+        enemyModifiers: enemyModifiers?.scaled(
+          negative ?? multiplier,
+          negative: multiplier,
+        ),
+        descriptionLang: descriptionLang,
+      );
 }

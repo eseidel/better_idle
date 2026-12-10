@@ -6,6 +6,7 @@ import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/township.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_update.dart';
+import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:meta/meta.dart';
 
 /// A building the town has built in one biome: what it provides there,
@@ -177,6 +178,34 @@ class TownshipTaskState {
     };
   }
 }
+
+/// How many times [building]'s modifiers apply with the copies built across
+/// [biomes] (see [TownshipBuilding.modifierScale]).
+({double positive, double negative}) buildingModifierScale(
+  TownshipBuilding building,
+  Map<MelvorId, BiomeState> biomes,
+) => TownshipBuilding.modifierScale(
+  biomes.values.map((biome) {
+    final state = biome.buildingState(building.id);
+    return (count: state.count, efficiency: state.efficiency);
+  }),
+);
+
+/// The conditional modifiers the buildings built across [biomes] give the
+/// player (the abyssal labs'), each scaled like the building's modifiers.
+/// Melvor adds them to the player's stats with the building's multipliers
+/// (township.js `computeProvidedStats`, statProvider.js `addStatObject`).
+List<ConditionalModifier> townshipConditionalModifiers(
+  TownshipRegistry registry,
+  Map<MelvorId, BiomeState> biomes,
+) => [
+  for (final building in registry.buildings)
+    if (building.conditionalModifiers.isNotEmpty)
+      if (buildingModifierScale(building, biomes) case final scale
+          when scale.negative > 0)
+        for (final conditional in building.conditionalModifiers)
+          conditional.scaled(scale.positive, negative: scale.negative),
+];
 
 /// Complete Township state.
 @immutable
@@ -835,12 +864,7 @@ class TownshipState {
     for (final building in registry.buildings) {
       final modifier = building.modifiers.byName(name);
       if (modifier == null) continue;
-      final scale = TownshipBuilding.modifierScale(
-        biomes.values.map((biome) {
-          final state = biome.buildingState(building.id);
-          return (count: state.count, efficiency: state.efficiency);
-        }),
-      );
+      final scale = modifierScale(building);
       for (final entry in modifier.entries) {
         final scope = entry.scope;
         if (scope != null && (actionId == null || scope.actionId != actionId)) {
@@ -852,6 +876,12 @@ class TownshipState {
     }
     return total;
   }
+
+  /// How many times [building]'s modifiers apply with the copies built
+  /// across the town's biomes.
+  ({double positive, double negative}) modifierScale(
+    TownshipBuilding building,
+  ) => buildingModifierScale(building, biomes);
 
   // ---------------------------------------------------------------------------
   // Building Cost Methods

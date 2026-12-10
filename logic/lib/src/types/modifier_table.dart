@@ -16,6 +16,8 @@ import 'package:logic/src/data/township.dart'
 import 'package:logic/src/data/world_map.dart' show PointOfInterest;
 import 'package:logic/src/skill_tree_state.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/township_state.dart'
+    show BiomeState, townshipConditionalModifiers;
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/global_mastery_bonuses.dart';
@@ -230,6 +232,7 @@ class ModifierTable {
       :townshipSeason,
       :townshipDeity,
       :townshipDeityCheckpoints,
+      :townshipBiomes,
       :cartographyBonuses,
       :standingOnPoi,
       :skillTrees,
@@ -293,6 +296,7 @@ class ModifierTable {
             ...constellationState.activeConditionalModifiers(constellation),
         for (final node in nodes) ...node.conditionalModifiers,
         ...?townshipSeason?.conditionalModifiers,
+        ...townshipConditionalModifiers(registries.township, townshipBiomes),
       ],
       enemyModifiers: [
         for (final petId in unlockedPets)
@@ -503,6 +507,7 @@ class ModifierSources {
     this.townshipSeason,
     this.townshipDeity,
     this.townshipDeityCheckpoints = 0,
+    this.townshipBiomes = const {},
     this.cartographyBonuses = CartographyBonuses.none,
     this.standingOnPoi,
     this.skillTrees = const SkillTreeState.empty(),
@@ -525,6 +530,11 @@ class ModifierSources {
 
   /// The worship checkpoints [townshipDeity] has reached.
   final int townshipDeityCheckpoints;
+
+  /// The town's buildings, for the conditional modifiers some give the
+  /// player (`townshipConditionalModifiers`). The map is replaced only when
+  /// a building is built, repaired or degrades, so identity is cheap.
+  final Map<MelvorId, BiomeState> townshipBiomes;
   final CartographyBonuses cartographyBonuses;
   final PointOfInterest? standingOnPoi;
 
@@ -548,6 +558,7 @@ class ModifierSources {
       identical(other.townshipSeason, townshipSeason) &&
       identical(other.townshipDeity, townshipDeity) &&
       other.townshipDeityCheckpoints == townshipDeityCheckpoints &&
+      identical(other.townshipBiomes, townshipBiomes) &&
       identical(other.cartographyBonuses, cartographyBonuses) &&
       identical(other.standingOnPoi, standingOnPoi) &&
       identical(other.skillTrees, skillTrees) &&
@@ -565,6 +576,7 @@ class ModifierSources {
     identityHashCode(townshipSeason),
     identityHashCode(townshipDeity),
     townshipDeityCheckpoints,
+    identityHashCode(townshipBiomes),
     identityHashCode(cartographyBonuses),
     identityHashCode(standingOnPoi),
     identityHashCode(skillTrees),

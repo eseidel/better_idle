@@ -3012,7 +3012,7 @@ int monsterCurrencyDrop(
   final base =
       roll + modifiers.flatCurrencyGainFromMonsterDrops(currency: currency);
   if (base <= 0) return 0;
-  var percent = modifiers.currencyGainFromMonsterDrops(currency: currency);
+  num percent = modifiers.currencyGainFromMonsterDrops(currency: currency);
   if (isOnSlayerTask) {
     percent += modifiers.currencyGainFromSlayerTaskMonsterDrops(
       currency: currency,

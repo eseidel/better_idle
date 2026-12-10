@@ -2178,6 +2178,7 @@ class GlobalState {
         townshipDeityCheckpoints: deity != null && deity.hasCheckpointOthers
             ? deity.checkpointsReachedAt(township.worshipPercent)
             : 0,
+        townshipBiomes: township.biomes,
         agility: agility,
         claimedTokens: claimedTokens,
         shop: shop,
