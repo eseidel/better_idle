@@ -199,6 +199,16 @@ class ModifierTable {
       :standingOnPoi,
       :skillTrees,
     ) = sources;
+    // Each purchase counts once per time it was bought (Melvor: shop.js
+    // computeProvidedStats), so 50 bank slots give bankSpace 50. Raid
+    // upgrades belong to the raid player only.
+    final purchases = [
+      for (final MapEntry(key: id, value: count) in shop.purchaseCounts.entries)
+        if (count > 0)
+          if (registries.shop.byId(id) case final purchase?
+              when !registries.shop.isGolbinRaidPurchase(purchase))
+            (purchase, count),
+    ];
     final nodes = [
       for (final unlocked in skillTrees.all)
         ?registries.skillTrees
@@ -208,16 +218,9 @@ class ModifierTable {
     return ModifierTable.fromSources(
       registries,
       modifiers: [
-        // Each purchase counts once per time it was bought (Melvor: shop.js
-        // computeProvidedStats), so 50 bank slots give bankSpace 50.
-        for (final MapEntry(key: id, value: count)
-            in shop.purchaseCounts.entries)
-          if (count > 0)
-            if (registries.shop.byId(id) case final purchase?
-                // Raid upgrades belong to the raid player only.
-                when !registries.shop.isGolbinRaidPurchase(purchase))
-              for (final modifier in purchase.contains.modifiers.modifiers)
-                modifier.times(count),
+        for (final (purchase, count) in purchases)
+          for (final modifier in purchase.contains.modifiers.modifiers)
+            modifier.times(count),
         for (final MapEntry(key: id, value: count) in claimedTokens.entries)
           for (final modifier in registries.items.byId(id).modifiers.modifiers)
             modifier.times(count),
@@ -244,6 +247,9 @@ class ModifierTable {
         for (final node in nodes) ...node.modifiers.modifiers,
       ],
       conditionalModifiers: [
+        // The purchases with conditional modifiers can be bought only once.
+        for (final (purchase, _) in purchases)
+          ...purchase.contains.conditionalModifiers,
         for (final node in nodes) ...node.conditionalModifiers,
       ],
       enemyModifiers: [

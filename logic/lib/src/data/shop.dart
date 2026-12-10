@@ -5,7 +5,9 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/json.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_metadata.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -164,6 +166,7 @@ class ResolvedShopCost {
 class ShopContents extends Equatable {
   const ShopContents({
     required this.modifiers,
+    this.conditionalModifiers = const [],
     this.items = const [],
     this.itemCharges,
     this.lootBox = false,
@@ -179,6 +182,12 @@ class ShopContents extends Equatable {
 
     return ShopContents(
       modifiers: ModifierDataSet.fromJson(modifiersJson, namespace: namespace),
+      conditionalModifiers:
+          maybeList<ConditionalModifier>(
+            json['conditionalModifiers'],
+            (e) => ConditionalModifier.fromJson(e, namespace: namespace),
+          ) ??
+          const [],
       items: itemsJson
           .map(
             (e) => ItemCost.fromJson(
@@ -197,6 +206,10 @@ class ShopContents extends Equatable {
 
   final ModifierDataSet modifiers;
 
+  /// Modifiers that apply only while their condition holds, such as Into
+  /// the Abyss's depth relics while dealing Abyssal damage.
+  final List<ConditionalModifier> conditionalModifiers;
+
   /// Items granted by this purchase.
   final List<ItemCost> items;
 
@@ -214,7 +227,13 @@ class ShopContents extends Equatable {
   int? get bankSpace => modifiers.byName('bankSpace')?.totalValue.toInt();
 
   @override
-  List<Object?> get props => [modifiers, items, itemCharges, lootBox];
+  List<Object?> get props => [
+    modifiers,
+    conditionalModifiers,
+    items,
+    itemCharges,
+    lootBox,
+  ];
 }
 
 /// Base class for shop requirements.
