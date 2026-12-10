@@ -1370,7 +1370,7 @@ bool completeThievingAction(
 
     // ignoreThievingDamage, or a roll of ignoreThievingDamageChance: the
     // failure still stuns, but deals no damage (Thieving.actionRewards).
-    final damage = action.rollDamage(random);
+    final damage = thievingStunDamage(builder.state, action, random);
     final ignoreChance = modifierProvider.ignoreThievingDamageChance;
     final ignoresDamage =
         modifierProvider.ignoreThievingDamage(actionId: action.id.localId) >
@@ -1659,6 +1659,24 @@ bool _rollPreservation(
 ) {
   final chance = preservationChance(action, modifiers);
   return chance > 0 && random.nextDouble() < chance;
+}
+
+/// The damage a failed pickpocket of [action] deals (Thieving.actionRewards):
+/// a roll up to the NPC's max hit, which the player's Normal damage
+/// reduction lowers for an NPC in the Melvor realm, rounded down.
+@visibleForTesting
+int thievingStunDamage(
+  GlobalState state,
+  ThievingAction action,
+  Random random,
+) {
+  final damage = action.rollDamage(random);
+  if (action.placement.realm != Realm.melvor) return damage;
+  final reduction = computePlayerStats(
+    state,
+    conditionContext: ConditionContext.empty,
+  ).damageReduction;
+  return (damage * (1 - reduction)).floor();
 }
 
 /// Completes a skill action, consuming inputs, adding outputs, and awarding XP.
