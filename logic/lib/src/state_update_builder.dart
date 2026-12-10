@@ -639,6 +639,11 @@ class StateUpdateBuilder {
     _state = _state.copyWith(prayer: _state.prayer.addPoints(amount));
   }
 
+  void addSoulPoints(int amount) {
+    if (amount == 0) return;
+    _state = _state.copyWith(prayer: _state.prayer.addSoulPoints(amount));
+  }
+
   /// Pays the active prayers' costs for one [trigger] event, turning them
   /// off if the points run out.
   void drainPrayer(PrayerTrigger trigger, Random random) {
