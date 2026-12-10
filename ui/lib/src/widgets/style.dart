@@ -122,6 +122,9 @@ class Style {
   // Monster HP bar color
   static const Color monsterHpBarColor = Colors.red;
 
+  // Monster barrier bar color
+  static const Color monsterBarrierBarColor = Colors.lightBlue;
+
   // Attack bar color
   static const Color attackBarColor = Colors.orange;
 

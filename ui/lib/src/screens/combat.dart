@@ -1309,6 +1309,8 @@ class _MonsterCard extends StatelessWidget {
     final state = context.state;
     final maxHp = state.enemyMaxHitpoints(action);
     final currentHp = combatState?.monsterHp ?? maxHp;
+    final maxBarrier = state.enemyMaxBarrier(action);
+    final currentBarrier = combatState?.monsterBarrier ?? maxBarrier;
     final effects = combatState?.effects.monster ?? CombatantEffects.none;
     final effectRegistry = state.registries.combatEffects;
     final rolled = combatState?.rolledAttackType;
@@ -1361,6 +1363,17 @@ class _MonsterCard extends StatelessWidget {
         MonsterPassivesRow(passives: action.passives),
         MonsterSpecialAttacksRow(attacks: action.attacks),
         const SizedBox(height: 8),
+        // Atlas of Discovery monsters spawn with a barrier that must
+        // break before their hit points take damage.
+        if (maxBarrier > 0) ...[
+          HpBar(
+            currentHp: currentBarrier,
+            maxHp: maxBarrier,
+            color: Style.monsterBarrierBarColor,
+          ),
+          Text('Barrier: $currentBarrier / $maxBarrier'),
+          const SizedBox(height: 4),
+        ],
         HpBar(
           currentHp: currentHp,
           maxHp: maxHp,
