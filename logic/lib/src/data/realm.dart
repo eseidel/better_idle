@@ -38,6 +38,13 @@ enum Realm {
     );
     return maybeFromId(id) ?? (throw ArgumentError('Unknown realm: $id'));
   }
+
+  /// Whether [entry], one object of a data list, lives in [melvor]: it has
+  /// no `realm` field or names the Melvor realm. Anything that isn't an
+  /// object counts as Melvor's, since it names no realm.
+  static bool isMelvorJson(Object? entry) =>
+      entry is! Map<String, dynamic> ||
+      (entry['realm'] as String? ?? melvor.id.fullId) == melvor.id.fullId;
 }
 
 /// A realm as the loaded data defines it: its name and what unlocks it.

@@ -39,6 +39,26 @@ class SkillDataEntry {
 
   final String namespace;
   final Map<String, dynamic> data;
+
+  /// This entry with only the Melvor realm's objects in each of its lists.
+  ///
+  /// A skill's parser reads its entries through this until it reads each
+  /// object's realm, abyssal level and abyssal XP, so the skill's Into the
+  /// Abyss content stays out until it is supported (#296). That makes
+  /// realm support a property of each parser, not of a shared list.
+  SkillDataEntry get melvorRealmOnly => SkillDataEntry(namespace, {
+    for (final MapEntry(:key, :value) in data.entries)
+      key: value is List<dynamic>
+          ? value.where(Realm.isMelvorJson).toList()
+          : value,
+  });
+}
+
+/// See [SkillDataEntry.melvorRealmOnly].
+extension MelvorRealmOnlyEntries on List<SkillDataEntry>? {
+  /// These entries with only the Melvor realm's objects.
+  List<SkillDataEntry>? get melvorRealmOnly =>
+      this?.map((entry) => entry.melvorRealmOnly).toList();
 }
 
 /// Parsed representation of the Melvor game data.
@@ -802,7 +822,9 @@ SmithingRegistry parseSmithing(List<SkillDataEntry>? entries) {
 }
 
 /// Parses all farming data. Returns FarmingRegistry.
-FarmingRegistry parseFarming(List<SkillDataEntry>? entries) {
+FarmingRegistry parseFarming(List<SkillDataEntry>? allEntries) {
+  // Abyssal crops wait for Into the Abyss support (#296).
+  final entries = allEntries.melvorRealmOnly;
   if (entries == null) {
     return FarmingRegistry(
       crops: const [],
@@ -1040,7 +1062,9 @@ RunecraftingRegistry parseRunecrafting(List<SkillDataEntry>? entries) {
 }
 
 /// Parses all thieving data. Returns ThievingRegistry.
-ThievingRegistry parseThieving(List<SkillDataEntry>? entries) {
+ThievingRegistry parseThieving(List<SkillDataEntry>? allEntries) {
+  // Abyssal NPCs wait for Into the Abyss support (#296).
+  final entries = allEntries.melvorRealmOnly;
   if (entries == null) {
     return ThievingRegistry(actions: const [], areas: const []);
   }
@@ -1389,7 +1413,9 @@ MasteryPoolBonusRegistry parseAllMasteryPoolBonuses(
 }
 
 /// Parses all agility data. Returns AgilityRegistry.
-AgilityRegistry parseAgility(List<SkillDataEntry>? entries) {
+AgilityRegistry parseAgility(List<SkillDataEntry>? allEntries) {
+  // The abyssal course waits for Into the Abyss support (#296).
+  final entries = allEntries.melvorRealmOnly;
   if (entries == null) {
     return AgilityRegistry(
       obstacles: const [],
@@ -1476,7 +1502,9 @@ SummoningRegistry parseSummoning(
 }
 
 /// Parses all astrology data. Returns AstrologyRegistry.
-AstrologyRegistry parseAstrology(List<SkillDataEntry>? entries) {
+AstrologyRegistry parseAstrology(List<SkillDataEntry>? allEntries) {
+  // Abyssal constellations wait for Into the Abyss support (#296).
+  final entries = allEntries.melvorRealmOnly;
   if (entries == null) return const AstrologyRegistry([]);
 
   final actions = <AstrologyAction>[];
@@ -1526,7 +1554,9 @@ AltMagicRegistry parseAltMagic(List<SkillDataEntry>? entries) {
 }
 
 /// Parses all township data. Returns TownshipRegistry.
-TownshipRegistry parseTownship(List<SkillDataEntry>? entries) {
+TownshipRegistry parseTownship(List<SkillDataEntry>? allEntries) {
+  // Abyssal Township content waits for Into the Abyss support (#296).
+  final entries = allEntries.melvorRealmOnly;
   if (entries == null) return const TownshipRegistry.empty();
 
   final buildings = <TownshipBuilding>[];

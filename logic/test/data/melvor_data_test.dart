@@ -276,4 +276,28 @@ void main() {
       );
     });
   });
+
+  group('SkillDataEntry.melvorRealmOnly', () {
+    test('keeps only Melvor realm objects in each list', () {
+      const entry = SkillDataEntry('melvorItA', {
+        'logs': [
+          {'id': 'Plain'},
+          {'id': 'Melvor', 'realm': 'melvorD:Melvor'},
+          {'id': 'Abyssal', 'realm': 'melvorItA:Abyssal'},
+        ],
+        'elementalRuneIDs': ['melvorD:Air_Rune'],
+        'hasAbyssalLevels': true,
+      });
+      final filtered = entry.melvorRealmOnly;
+      expect(filtered.namespace, 'melvorItA');
+      expect((filtered.data['logs'] as List).map((l) => (l as Map)['id']), [
+        'Plain',
+        'Melvor',
+      ]);
+      expect(filtered.data['elementalRuneIDs'], ['melvorD:Air_Rune']);
+      expect(filtered.data['hasAbyssalLevels'], isTrue);
+      expect(const <SkillDataEntry>[].melvorRealmOnly, isEmpty);
+      expect((null as List<SkillDataEntry>?).melvorRealmOnly, isNull);
+    });
+  });
 }

@@ -589,7 +589,7 @@ void main() {
       expect(skills.map((s) => (s as Map)['skillID']), ['melvorD:Woodcutting']);
     });
 
-    test('drops skill objects and areas outside the Melvor realm', () {
+    test('drops areas outside the Melvor realm but keeps skill objects', () {
       final file = withoutUnsupportedContent(
         _package(
           'melvorItA',
@@ -597,7 +597,6 @@ void main() {
             _skill('melvorD:Thieving', {
               'npcs': [
                 {'id': 'Plain'},
-                {'id': 'Melvor', 'realm': 'melvorD:Melvor'},
                 {'id': 'Abyssal', 'realm': 'melvorItA:Abyssal'},
               ],
               'hasAbyssalLevels': true,
@@ -605,6 +604,7 @@ void main() {
           ],
           extraData: {
             'combatAreas': [
+              {'id': 'Melvor_Area'},
               {'id': 'Abyssal_Area', 'realm': 'melvorItA:Abyssal'},
             ],
             'items': [
@@ -614,12 +614,15 @@ void main() {
         ),
       );
       final files = [file];
+      // Each skill's parser decides whether it reads abyssal objects.
       expect(_objects(files, 'melvorD:Thieving', 'npcs').map((t) => t['id']), [
         'Plain',
-        'Melvor',
+        'Abyssal',
       ]);
       final data = file['data'] as Map;
-      expect(data['combatAreas'], isEmpty);
+      expect((data['combatAreas'] as List).map((a) => (a as Map)['id']), [
+        'Melvor_Area',
+      ]);
       // Items exist whatever realm they come from.
       expect(data['items'], hasLength(1));
     });

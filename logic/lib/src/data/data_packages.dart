@@ -1,6 +1,7 @@
 import 'package:logic/src/data/actions.dart' show Skill;
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
 
 /// Turns Melvor data packages into the flat list of data files `MelvorData`
@@ -69,10 +70,6 @@ Map<String, dynamic> _withNormalDamage(Map<String, dynamic> package) {
   };
 }
 
-/// The realm every implemented system lives in. Into the Abyss adds the
-/// Abyssal and Eternal realms, whose content is gated on abyssal levels.
-const _melvorRealm = 'melvorD:Melvor';
-
 /// Data lists whose entries name a realm and only make sense inside it.
 /// Items and monsters are kept: they exist regardless of where they are
 /// found, and the bank must be able to hold them.
@@ -83,30 +80,14 @@ const _realmScopedLists = {
   'slayerTaskCategories',
 };
 
-/// Skills whose parsers read each object's realm, abyssal level and abyssal
-/// XP, so their abyssal and eternal content loads.
-const _realmAwareSkills = {
-  'melvorD:Cooking',
-  'melvorD:Crafting',
-  'melvorD:Firemaking',
-  'melvorD:Fishing',
-  'melvorD:Fletching',
-  'melvorD:Herblore',
-  'melvorD:Mining',
-  'melvorD:Runecrafting',
-  'melvorD:Smithing',
-  'melvorD:Summoning',
-  'melvorD:Woodcutting',
-};
-
 /// Returns [file] without the expansion content no system here implements:
 ///
 /// - skill data for skills missing from [Skill] (Into the Abyss's
 ///   Harvesting and Corruption), since nothing could train them;
-/// - skill objects and areas in a realm other than Melvor (Into the Abyss's
-///   abyssal recipes, mastery checkpoints and areas), except in the
-///   [_realmAwareSkills], since the other parsers don't read the abyssal
-///   level that gates them.
+/// - areas in a realm other than Melvor (Into the Abyss's abyssal areas).
+///
+/// A skill's abyssal objects are kept: each skill's parser drops them until
+/// it reads their realm and abyssal level (`SkillDataEntry.melvorRealmOnly`).
 ///
 /// Base-game files pass through unchanged.
 // TODO(eseidel): Load these as the new skills, abyssal levels and realms
@@ -115,35 +96,18 @@ Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
   final data = file['data'] as Map<String, dynamic>?;
   if (data == null) return file;
 
-  bool inMelvorRealm(Object? entry) =>
-      entry is! Map<String, dynamic> ||
-      (entry['realm'] as String? ?? _melvorRealm) == _melvorRealm;
-
-  List<dynamic> realmFiltered(List<dynamic> list) =>
-      list.where(inMelvorRealm).toList();
-
   final filtered = <String, dynamic>{...data};
   for (final key in _realmScopedLists) {
     final list = data[key] as List<dynamic>?;
-    if (list != null) filtered[key] = realmFiltered(list);
+    if (list != null) filtered[key] = list.where(Realm.isMelvorJson).toList();
   }
 
   final skillData = data['skillData'] as List<dynamic>?;
   if (skillData != null) {
     filtered['skillData'] = [
       for (final skill in skillData.cast<Map<String, dynamic>>())
-        if (_realmAwareSkills.contains(skill['skillID']))
-          skill
-        else if (Skill.maybeFromId(MelvorId(skill['skillID'] as String)) !=
-            null)
-          {
-            ...skill,
-            'data': {
-              for (final MapEntry(:key, :value)
-                  in (skill['data'] as Map<String, dynamic>).entries)
-                key: value is List ? realmFiltered(value) : value,
-            },
-          },
+        if (Skill.maybeFromId(MelvorId(skill['skillID'] as String)) != null)
+          skill,
     ];
   }
   return {...file, 'data': filtered};
