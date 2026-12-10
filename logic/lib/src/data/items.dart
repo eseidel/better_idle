@@ -314,6 +314,12 @@ enum ConsumesOnType {
   foodEaten('FoodEaten'),
   monsterDrop('MonsterDrop'),
 
+  /// A monster the player fought died (CombatManager.onEnemyDeath).
+  monsterKilled('MonsterKilled'),
+
+  /// A monster spawned to fight the player (CombatManager.spawnEnemy).
+  monsterSpawned('MonsterSpawned'),
+
   /// A summoning tablet's charge is used, whether or not it is preserved
   /// (Player.removeSummonCharge).
   summonTabletUsed('SummonTabletUsed');

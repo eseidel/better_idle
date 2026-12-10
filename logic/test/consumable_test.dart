@@ -406,5 +406,52 @@ void _skillActionConsumableTests() {
       );
       expect(left(builder.state), inInclusiveRange(900 - 75, 900 - 25));
     });
+
+    group('in combat', () {
+      // A player strong enough to kill a Chicken every attack.
+      GlobalState fighting(String id) {
+        final state = equipping(aod, id, 100).copyWith(
+          attackStyle: AttackStyle.stab,
+          skillStates: {
+            for (final skill in [
+              Skill.attack,
+              Skill.strength,
+              Skill.defence,
+              Skill.hitpoints,
+            ])
+              skill: const SkillState(xp: 14000000, masteryPoolXp: 0),
+          },
+        );
+        return state.startAction(
+          aod.combatAction('Chicken'),
+          random: Random(1),
+        );
+      }
+
+      test('the Impenetrable Idol is spent by each monster spawn', () {
+        // MonsterSpawned (CombatManager.spawnEnemy).
+        final builder = StateUpdateBuilder(
+          fighting('melvorAoD:Impenetrable_Idol'),
+        );
+        // The first spawn takes 3s.
+        consumeTicks(builder, 31, random: Random(1));
+        expect(left(builder.state), 99);
+      });
+
+      test('a Lesser Relic is spent by each kill', () {
+        // Thieving_Lesser_Relic consumes on MonsterKilled
+        // (CombatManager.onEnemyDeath).
+        final builder = StateUpdateBuilder(
+          fighting('melvorAoD:Thieving_Lesser_Relic'),
+        );
+        consumeTicks(builder, 600, random: Random(1));
+        final state = builder.build();
+        final kills = state.statistics.monsterKillCount(
+          const MelvorId('melvorD:Chicken'),
+        );
+        expect(kills, greaterThan(1));
+        expect(left(state), 100 - kills);
+      });
+    });
   });
 }

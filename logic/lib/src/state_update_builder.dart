@@ -1447,7 +1447,7 @@ class StateUpdateBuilder {
     // Consumables (Player.removeSummonCharge).
     if (modifiers != null) {
       for (var i = 0; i < tabletUses; i++) {
-        if (!_consumableFires(ConsumesOnType.summonTabletUsed)) break;
+        if (!consumableFires(ConsumesOnType.summonTabletUsed)) break;
         consumeConsumable(
           ConsumesOnType.summonTabletUsed,
           modifiers: modifiers,
@@ -1491,7 +1491,7 @@ class StateUpdateBuilder {
     required Random random,
     CombatType? attackType,
   }) {
-    if (!_consumableFires(triggerType, attackType: attackType)) return;
+    if (!consumableFires(triggerType, attackType: attackType)) return;
     _spendConsumable(modifiers, random);
   }
 
@@ -1580,7 +1580,7 @@ class StateUpdateBuilder {
   }
 
   /// Whether the equipped consumable is spent by [triggerType].
-  bool _consumableFires(ConsumesOnType triggerType, {CombatType? attackType}) {
+  bool consumableFires(ConsumesOnType triggerType, {CombatType? attackType}) {
     final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
     return consumable != null &&
         consumable.consumesOn.any(
