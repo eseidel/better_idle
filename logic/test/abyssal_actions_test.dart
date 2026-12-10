@@ -44,8 +44,10 @@ void main() {
         Realm.melvor,
         Realm.abyssal,
       ]);
-      // Cooking's abyssal recipes don't load yet.
-      expect(abyssalWoodcutter().realmsForSkill(Skill.cooking), [Realm.melvor]);
+      // Smithing's abyssal recipes don't load yet.
+      expect(abyssalWoodcutter().realmsForSkill(Skill.smithing), [
+        Realm.melvor,
+      ]);
     });
   });
 
