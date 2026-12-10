@@ -4671,6 +4671,11 @@ class GlobalState {
   Map<MelvorId, int> get totalTownshipRepairCosts =>
       township.totalRepairCosts(modifiers: townshipModifiers);
 
+  /// What repairing every building whose costs are all in [storage] (or
+  /// currencies) costs, with `townshipRepairCost`.
+  Map<MelvorId, int> townshipStorageRepairCosts(TownshipStorage storage) =>
+      township.storageRepairCosts(storage, modifiers: townshipModifiers);
+
   /// Township stats with player modifiers applied.
   TownshipStats get townshipStats =>
       TownshipStats.calculate(township, modifiers: townshipModifiers);
@@ -5206,10 +5211,37 @@ class GlobalState {
     if (!township.hasAnyBuildingNeedingRepair) {
       throw StateError('No buildings need repair');
     }
-    final paid = _payTownshipCosts(totalTownshipRepairCosts);
+    return _repairTownshipBuildings(
+      totalTownshipRepairCosts,
+      (biomeId, buildingId) => true,
+    );
+  }
+
+  /// Repairs every building whose costs are all in [storage] (or
+  /// currencies) for its [townshipStorageRepairCosts], so the town can mend
+  /// its abyssal buildings from soul storage without the base ones' costs
+  /// (Melvor: `repairAllBuildingsFromStorageType`). Throws if none need
+  /// repair or the player can't afford it.
+  GlobalState repairTownshipStorage(TownshipStorage storage) {
+    final costs = townshipStorageRepairCosts(storage);
+    if (costs.isEmpty) throw StateError('No buildings need repair');
+    return _repairTownshipBuildings(
+      costs,
+      (biomeId, buildingId) =>
+          township.repairsFromStorage(biomeId, buildingId, storage),
+    );
+  }
+
+  /// Pays [costs] and restores the buildings [repair] picks to full
+  /// efficiency in every biome.
+  GlobalState _repairTownshipBuildings(
+    Map<MelvorId, int> costs,
+    bool Function(MelvorId biomeId, MelvorId buildingId) repair,
+  ) {
+    final paid = _payTownshipCosts(costs);
     var repaired = paid.township;
     for (final biomeId in paid.township.biomes.keys) {
-      repaired = repaired.withRepairs(biomeId, (_) => true);
+      repaired = repaired.withRepairs(biomeId, (id) => repair(biomeId, id));
     }
     return paid.copyWith(township: repaired);
   }
