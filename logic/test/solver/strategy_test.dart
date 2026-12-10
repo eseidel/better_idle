@@ -427,6 +427,22 @@ void main() {
     });
   });
 
+  test('a goal it cannot plan fails at once, saying why', () {
+    const goal = ReachSkillLevelGoal(Skill.ranged, 10);
+    expect(
+      whyCannotPlan(fresh, goal),
+      'Ranged 10: the strategic layer has no actions that train Ranged',
+    );
+    final run = runStrategy(fresh, goal, random: Random(0));
+    expect(run.goalReached, isFalse);
+    expect(run.failure, contains('no actions that train Ranged'));
+    // A skill that starts once another trains is not blocked.
+    expect(
+      whyCannotPlan(fresh, const ReachSkillLevelGoal(Skill.herblore, 5)),
+      isNull,
+    );
+  });
+
   test('an investment must beat its placebo', () {
     // Nothing Thieving 30 buys spends GP, so Cargo Net's +3% GP saves
     // nothing; its purchase only splits a stage, which the placebo matches.

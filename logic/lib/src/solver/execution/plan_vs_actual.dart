@@ -193,6 +193,17 @@ final List<PlanVsActualCase> longPlanVsActualCases = [
   }, long: true),
 ];
 
+/// Goals only the strategic layer plans: the Agility course (#1002) and
+/// melee fights (#1047). `bin/solver_e2e.dart` runs them in its strategic
+/// table.
+final List<PlanVsActualCase> strategicOnlyCases = [
+  _skill('Agility 30', Skill.agility, 30),
+  _skill('Attack 20', Skill.attack, 20),
+  _skill('Strength 20', Skill.strength, 20),
+  _skill('Defence 20', Skill.defence, 20),
+  _skill('Hitpoints 15', Skill.hitpoints, 15),
+];
+
 /// Budgets for the long cases: enough ticks for months of game time.
 const _longTicks = 200000000;
 const _longReplans = 500;

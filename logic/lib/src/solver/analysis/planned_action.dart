@@ -14,8 +14,10 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
+import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
 import 'package:logic/src/solver/analysis/feasibility.dart';
+import 'package:logic/src/solver/analysis/fight_rates.dart';
 import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/state.dart';
 import 'package:meta/meta.dart';
@@ -150,12 +152,135 @@ class PlannedCourse extends PlannedAction {
   int get hashCode => (PlannedCourse).hashCode;
 }
 
+/// Fighting a monster in an attack style (#1047). The style picks the
+/// skill the damage trains; Hitpoints trains in every style.
+@immutable
+class PlannedFight extends PlannedAction {
+  const PlannedFight(this.monster, this.style);
+
+  final CombatAction monster;
+  final AttackStyle style;
+
+  @override
+  String get name => '${monster.name} (${style.name})';
+
+  @override
+  Skill get skill => switch (style) {
+    AttackStyle.stab => Skill.attack,
+    AttackStyle.slash => Skill.strength,
+    AttackStyle.block => Skill.defence,
+    AttackStyle.accurate || AttackStyle.rapid => Skill.ranged,
+    AttackStyle.longRange => Skill.ranged,
+    AttackStyle.standard || AttackStyle.defensive => Skill.magic,
+  };
+
+  /// Its area open to [state] (entry requirements, damage type) and no
+  /// event locking combat.
+  @override
+  bool isUnlocked(GlobalState state) {
+    final area = state.registries.monsterArea(monster.id.localId);
+    return area != null &&
+        !state.isCombatLockedByEvent &&
+        state.meetsEntryRequirements(area) &&
+        state.zoneDamageTypeError(area) == null;
+  }
+
+  @override
+  Map<MelvorId, int> inputs(GlobalState state) => const {};
+
+  /// About one exchange of blows: a fight has no completions.
+  @override
+  int meanTicks(GlobalState state) => 30;
+
+  @override
+  Rates rates(GlobalState state) =>
+      FightRateOracle.of(state.registries).ratesFor(state, monster, style);
+
+  @override
+  GlobalState start(GlobalState state, {required Random random}) =>
+      state.setAttackStyle(style).startAction(monster, random: random);
+
+  @override
+  bool isRunning(GlobalState state) =>
+      state.attackStyle == style && state.currentActionId == monster.id;
+
+  @override
+  ActionId? masteryAction(GlobalState state) => null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlannedFight && other.monster == monster && other.style == style;
+
+  @override
+  int get hashCode => Object.hash(monster, style);
+}
+
+/// The melee styles and the skill each trains.
+const Map<Skill, AttackStyle> _meleeStyles = {
+  Skill.attack: AttackStyle.stab,
+  Skill.strength: AttackStyle.slash,
+  Skill.defence: AttackStyle.block,
+};
+
+/// The style to train Hitpoints in: every style earns it in proportion to
+/// damage, so the one that trains the lower of Attack (accuracy) and
+/// Strength (max hit), which raises damage most.
+AttackStyle _hitpointsStyle(GlobalState state) =>
+    state.skillState(Skill.attack).skillLevel <
+        state.skillState(Skill.strength).skillLevel
+    ? AttackStyle.stab
+    : AttackStyle.slash;
+
+/// How far above the player's combat level a monster may be and still be
+/// worth measuring. Fights well above it mostly end in deaths.
+const _fightLevelMargin = 5;
+
+/// How many of the weakest monsters, and of the strongest under the cap,
+/// [monstersToFight] keeps. Each is a measurement at every level, so
+/// the list stays short.
+const _weakestFights = 3;
+const _strongestFights = 3;
+
+/// The monsters worth fighting from [state]: in plain combat areas (not
+/// slayer areas or dungeons), the weakest few (a fresh player's only
+/// fights) and the strongest few up to a little above the player's combat
+/// level (more HP per kill wastes less time on respawns).
+List<CombatAction> monstersToFight(GlobalState state) {
+  final monsters = _plainAreaMonsters(state.registries);
+  final cap = state.combatLevel + _fightLevelMargin;
+  final underCap = monsters.takeWhile((m) => m.combatLevel <= cap).toList();
+  return {
+    ...monsters.take(_weakestFights),
+    ...underCap.skip(max(0, underCap.length - _strongestFights)),
+  }.toList();
+}
+
+final _plainMonsters = Expando<List<CombatAction>>();
+
+/// The monsters of the plain combat areas, weakest first.
+List<CombatAction> _plainAreaMonsters(Registries registries) =>
+    _plainMonsters[registries] ??= <CombatAction>{
+      for (final area in registries.combatAreas.all)
+        for (final id in area.monsterIds) registries.combat.monsterById(id),
+    }.toList()..sort((a, b) => a.combatLevel.compareTo(b.combatLevel));
+
 /// The planned actions that train [skill] from [state], locked or not:
-/// the course for Agility once something is built, else [skill]'s actions.
+/// the course for Agility once something is built, melee fights for the
+/// melee skills and Hitpoints, else [skill]'s actions.
 Iterable<PlannedAction> plannedActionsFor(GlobalState state, Skill skill) {
   if (skill == Skill.agility) {
     const course = PlannedCourse();
     return [if (course.isUnlocked(state)) course];
+  }
+  final styles = switch (skill) {
+    Skill.hitpoints => [_hitpointsStyle(state)],
+    _ => [?_meleeStyles[skill]],
+  };
+  if (styles.isNotEmpty) {
+    return [
+      for (final monster in monstersToFight(state))
+        for (final style in styles) PlannedFight(monster, style),
+    ];
   }
   return state.registries.actionsForSkill(skill).map(PlannedSkillAction.new);
 }

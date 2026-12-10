@@ -24,6 +24,7 @@ import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
+import 'package:logic/src/solver/analysis/fight_rates.dart' show fightSkills;
 import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
@@ -477,6 +478,9 @@ int? nextRateBoundary(
       consider(crop.unlockLevel);
     }
   }
+  // Every level of a fight skill moves a fight's accuracy and damage, and
+  // the player's combat level opens stronger monsters (#1047).
+  if (fightSkills.contains(skill)) consider(level + 1);
   if (goal case ReachSkillLevelGoal(
     skill: final s,
     :final targetLevel,

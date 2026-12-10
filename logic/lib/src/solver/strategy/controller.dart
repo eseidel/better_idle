@@ -94,7 +94,9 @@ StrategicRun runStrategy(
       ticks: 0,
       solves: 0,
       purchased: const [],
-      failure: 'the stage LP cannot reach the goal from here',
+      failure:
+          whyCannotPlan(state, goal) ??
+          'the stage LP cannot reach the goal from here',
     );
   }
   final pending = [for (final p in plan.purchases) p.purchase];
@@ -278,6 +280,10 @@ StrategicRun runStrategy(
         continue;
       }
       s = ran.state;
+      // A fight's drops wait in the loot container; bank them to sell.
+      if (s.loot.isNotEmpty) {
+        s = (StateUpdateBuilder(s)..collectAllLoot()).build();
+      }
       ticks += ran.ticks;
       if (ran.ticks > 0) progressed = true;
       if (s.inventoryUsed >= s.inventoryCapacity - 1) s = _sell(s, keep);
