@@ -3209,6 +3209,17 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
   final spawnTicks = currentCombat.spawnTicksRemaining;
   if (spawnTicks != null) {
     if (remainingTicks >= spawnTicks) {
+      // CombatManager.spawnEnemy emits monsterSpawned before a boss pauses
+      // the dungeon: the Impenetrable Idol is spent.
+      if (builder.consumableFires(ConsumesOnType.monsterSpawned)) {
+        builder.consumeConsumable(
+          ConsumesOnType.monsterSpawned,
+          modifiers: builder.state.createCombatModifierProvider(
+            conditionContext: ConditionContext.empty,
+          ),
+          random: random,
+        );
+      }
       if (_pausesBeforeFight(builder.state, action)) {
         builder.updateCombatProgress(
           CombatProgressState(
@@ -3716,6 +3727,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           _ => null,
         },
       );
+
+    // The kill spends consumables that consume on MonsterKilled (the Lesser
+    // Relics; CombatManager.onEnemyDeath emits monsterKilled).
+    builder.consumeConsumable(
+      ConsumesOnType.monsterKilled,
+      modifiers: combatModifiers,
+      random: random,
+    );
 
     // Handle dungeon/stronghold/event area sequence progression
     if (seqContext != null) {
