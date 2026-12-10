@@ -736,10 +736,6 @@ class StateUpdateBuilder {
     _state = _state.copyWith(health: _state.health.takeDamage(damage));
   }
 
-  void resetPlayerHealth() {
-    _state = _state.copyWith(health: const HealthState.full());
-  }
-
   /// Handles the player's hit points reaching zero.
   ///
   /// In a permadeath mode the character is gone: a [Gravestone] naming

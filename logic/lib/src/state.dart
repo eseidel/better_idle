@@ -457,24 +457,6 @@ class ShopState {
     return registry.totalSkillIntervalModifier(skill, purchaseCounts);
   }
 
-  /// Owned purchases that affect the given skill via interval modifiers.
-  ///
-  /// More efficient than ShopRegistry.purchasesAffectingSkill when the player
-  /// owns few purchases, as it only iterates owned purchases.
-  Iterable<ShopPurchase> ownedPurchasesAffectingSkill(
-    Skill skill,
-    ShopRegistry registry,
-  ) sync* {
-    for (final entry in purchaseCounts.entries) {
-      if (entry.value <= 0) continue;
-      final purchase = registry.byId(entry.key);
-      if (purchase == null) continue;
-      if (purchase.hasSkillIntervalFor(skill.id)) {
-        yield purchase;
-      }
-    }
-  }
-
   /// Returns the cost for the next bank slot purchase.
   int nextBankSlotCost() => calculateBankSlotCost(bankSlotsPurchased);
 }
@@ -1778,7 +1760,7 @@ class GlobalState {
     ModifierProvider modifiers,
   ) {
     if (action.id.localId == const MelvorId('melvorF:Salamander') &&
-        modifiers.getModifier('disableSalamanderItemReduction') > 0) {
+        modifiers.disableSalamanderItemReduction > 0) {
       return 0;
     }
     return _summoningNonShardReduction(action, modifiers);
@@ -2498,10 +2480,7 @@ class GlobalState {
   /// tier 3 partner needs level 4. `unlockAllSummoningSynergies` unlocks
   /// every pair.
   bool isSynergyUnlocked(SummoningAction a, SummoningAction b) {
-    if (_baseModifierProvider().getModifier('unlockAllSummoningSynergies') >
-        0) {
-      return true;
-    }
+    if (_baseModifierProvider().unlockAllSummoningSynergies > 0) return true;
     return a.tier < summoning.markLevel(b.productId) &&
         b.tier < summoning.markLevel(a.productId);
   }
@@ -7298,10 +7277,8 @@ class GlobalState {
     final modifiers = createGlobalModifierProvider(
       conditionContext: ConditionContext.empty,
     );
-    // Neither burying modifier has a source in the base game, so neither has
-    // a generated accessor.
-    final flat = modifiers.getModifier('flatPrayerPointsFromBurying');
-    final percent = modifiers.getModifier('prayerPointsFromBurying');
+    final flat = modifiers.flatPrayerPointsFromBurying;
+    final percent = modifiers.prayerPointsFromBurying;
     return max(((points + flat) * (1 + percent / 100)).floor(), 1);
   }
 
