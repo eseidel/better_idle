@@ -1820,6 +1820,7 @@ class GlobalState {
       activePrayers: activePrayers,
       aura: activeAura,
       combatEffects: playerEffectContributions,
+      attackStyleModifiers: registries.attackStyles.modifiersFor(attackStyle),
     );
   }
 

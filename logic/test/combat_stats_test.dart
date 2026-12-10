@@ -486,7 +486,8 @@ void main() {
     // Player.getAccuracyValues uses only the bonus for the style in use:
     // (Attack 1 + 9) * (bonus + 64).
     test('stab uses the stab attack bonus', () {
-      expect(accuracyWith(AttackStyle.stab), 10 * (9 + 64));
+      // Stab's +6 hidden Attack levels: (1 + 6 + 9) * (9 + 64).
+      expect(accuracyWith(AttackStyle.stab), 16 * (9 + 64));
     });
 
     test('slash uses the slash attack bonus', () {
@@ -542,7 +543,8 @@ void main() {
         modifiers: {'flatMeleeAccuracyBonusPerAttackInterval': 1},
       );
       final steps = (stats.attackSpeed * 1000).round() ~/ 100;
-      expect(stats.accuracy, 10 * (9 + steps + 64));
+      // Attack 1 plus Stab's 6 hidden levels.
+      expect(stats.accuracy, 16 * (9 + steps + 64));
     });
 
     test('the interval bonus doubles for a two-handed weapon', () {
@@ -552,7 +554,7 @@ void main() {
         AttackStyle.stab,
         modifiers: {'flatMeleeAccuracyBonusPerAttackInterval': 1},
       );
-      expect(stats.accuracy, 10 * (-4 + 36 * 2 + 64));
+      expect(stats.accuracy, 16 * (-4 + 36 * 2 + 64));
     });
 
     test('slashAttackBonus scales the bonus with the Slash style only', () {
@@ -572,7 +574,7 @@ void main() {
           AttackStyle.stab,
           modifiers: modifiers,
         ).accuracy,
-        10 * (9 + 64),
+        16 * (9 + 64),
       );
     });
 
@@ -747,18 +749,16 @@ void main() {
       final accurateStats = testCombatStats(accurateState);
       final rapidStats = testCombatStats(rapidState);
 
-      // Rapid should be 20% faster (lower attack speed value)
-      expect(rapidStats.attackSpeed, lessThan(accurateStats.attackSpeed));
-      // Verify it's approximately 80% of the accurate speed
+      // Rapid's style data: flatAttackInterval -400 (not a 20% cut).
       expect(
         rapidStats.attackSpeed,
-        closeTo(accurateStats.attackSpeed * 0.8, 0.01),
+        closeTo(accurateStats.attackSpeed - 0.4, 0.001),
       );
     });
 
-    test('accurate style gives +3 effective ranged level', () {
+    test('accurate style gives +6 hidden ranged levels', () {
       // Both have same ranged level, but accurate should have better stats
-      // due to +3 effective level bonus
+      // due to its hidden levels
       final rapidState = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.rapid,
@@ -777,10 +777,52 @@ void main() {
       final rapidStats = testCombatStats(rapidState);
       final accurateStats = testCombatStats(accurateState);
 
-      // Accurate should have higher accuracy due to +3 effective level
+      // Accurate should have higher accuracy and max hit from Ranged 16.
       expect(accurateStats.accuracy, greaterThan(rapidStats.accuracy));
-      // Accurate should also have higher max hit due to +3 effective level
       expect(accurateStats.maxHit, greaterThan(rapidStats.maxHit));
+    });
+
+    // Melvor: Player.computeLevels adds getHiddenSkillLevels, which counts
+    // each style's flatHiddenSkillLevel (attackStyles data).
+    group('attack style hidden levels', () {
+      PlayerCombatStats statsFor(AttackStyle style) =>
+          testCombatStats(GlobalState.test(testRegistries, attackStyle: style));
+      // All levels 1, no gear: accuracy and evasion are (level + 9) * 64.
+      int rating(int level) => (level + 9) * 64;
+
+      test('Stab adds 6 Attack levels to accuracy', () {
+        expect(statsFor(AttackStyle.stab).accuracy, rating(7));
+        expect(statsFor(AttackStyle.slash).accuracy, rating(1));
+      });
+
+      test('Slash adds 6 Strength levels to max hit', () {
+        expect(
+          statsFor(AttackStyle.slash).maxHit,
+          greaterThan(statsFor(AttackStyle.stab).maxHit),
+        );
+      });
+
+      test('Block, Long Range and Defensive add Defence for evasion', () {
+        expect(statsFor(AttackStyle.block).meleeEvasion, rating(7));
+        expect(statsFor(AttackStyle.longRange).meleeEvasion, rating(4));
+        expect(statsFor(AttackStyle.defensive).meleeEvasion, rating(4));
+        expect(statsFor(AttackStyle.stab).meleeEvasion, rating(1));
+      });
+
+      test('Long Range adds 3 Ranged levels, Accurate 6', () {
+        expect(statsFor(AttackStyle.longRange).accuracy, rating(4));
+        expect(statsFor(AttackStyle.accurate).accuracy, rating(7));
+        expect(statsFor(AttackStyle.rapid).accuracy, rating(1));
+      });
+
+      test('hiddenSkillLevels sums the per-level and flat modifiers', () {
+        final modifiers = StubModifierProvider({
+          'flatHiddenSkillLevel': 2,
+          'flatHiddenSkillLevelPer3Levels': 1,
+        });
+        // 2 + floor(30 / 3).
+        expect(hiddenSkillLevels(modifiers, Skill.attack, 30), 12);
+      });
     });
   });
 

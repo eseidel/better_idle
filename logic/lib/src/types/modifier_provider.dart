@@ -222,6 +222,7 @@ class ModifierProvider with ModifierAccessors {
     this.activePrayers = const [],
     this.aura,
     this.combatEffects = EffectContributions.none,
+    this.attackStyleModifiers = const ModifierDataSet([]),
   });
 
   final Registries registries;
@@ -265,6 +266,10 @@ class ModifierProvider with ModifierAccessors {
 
   /// What the player's active combat effects add.
   final EffectContributions combatEffects;
+
+  /// The selected attack style's modifiers, in combat (hidden levels,
+  /// Rapid's attack interval).
+  final ModifierDataSet attackStyleModifiers;
 
   /// The current action being performed, used for mastery bonus lookups.
   /// This is separate from the actionId scope parameter because mastery
@@ -479,6 +484,9 @@ class ModifierProvider with ModifierAccessors {
     for (final prayer in activePrayers) {
       total += sumOf(prayer.modifiers);
     }
+
+    // --- Attack style modifiers ---
+    total += sumOf(attackStyleModifiers);
 
     // --- Aura modifiers ---
     final auraSpell = aura;

@@ -45,11 +45,13 @@ class RaidPlayerModifiers with ModifierAccessors {
     List<RaidModifier> picks = const [],
   }) {
     final gear = player?.gear ?? const <EquipmentSlot, Item>{};
+    final style = player?.attackStyle;
     final cached = _cache;
     if (cached != null &&
         identical(cached.registries, registries) &&
         identical(cached.shop, shop) &&
         identical(cached.gear, gear) &&
+        cached.style == style &&
         identical(cached.picks, picks)) {
       return cached.modifiers;
     }
@@ -66,6 +68,10 @@ class RaidPlayerModifiers with ModifierAccessors {
                   ...purchase.contains.modifiers.modifiers,
           ...registries.golbinRaid.playerModifiers.modifiers,
           for (final pick in picks) _modifierData(pick),
+          // The selected style's hidden levels and interval, as for the
+          // main player.
+          if (style != null)
+            ...registries.attackStyles.modifiersFor(style).modifiers,
         ],
         gearSlots: gear,
       ),
@@ -74,6 +80,7 @@ class RaidPlayerModifiers with ModifierAccessors {
       registries: registries,
       shop: shop,
       gear: gear,
+      style: style,
       picks: picks,
       modifiers: modifiers,
     );
@@ -85,6 +92,7 @@ class RaidPlayerModifiers with ModifierAccessors {
     Registries registries,
     ShopState shop,
     Map<EquipmentSlot, Item> gear,
+    AttackStyle? style,
     List<RaidModifier> picks,
     RaidPlayerModifiers modifiers,
   })?

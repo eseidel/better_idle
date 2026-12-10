@@ -1,6 +1,7 @@
 import 'package:logic/src/data/achievements.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/attack_styles.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_spells.dart';
@@ -77,6 +78,7 @@ class Registries {
     required this.slayer,
     required this.pets,
     required this.prayers,
+    required this.attackStyles,
     required this.gameModes,
     required this.itemSynergies,
     required this.combatEffects,
@@ -109,6 +111,7 @@ class Registries {
     GameModeRegistry? gameModes,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
+    AttackStyleRegistry? attackStyles,
     CombatEffectRegistry? combatEffects,
     AchievementRegistry? achievements,
     ReadableRegistry? readables,
@@ -170,6 +173,7 @@ class Registries {
       gameModes: gameModes,
       itemSynergies: itemSynergies,
       prayers: prayers,
+      attackStyles: attackStyles,
       combatEffects: combatEffects,
       expansions: expansions,
       achievements: achievements,
@@ -203,6 +207,7 @@ class Registries {
     GameModeRegistry? gameModes,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
+    AttackStyleRegistry? attackStyles,
     CombatEffectRegistry? combatEffects,
     this.expansions = const {},
     AchievementRegistry? achievements,
@@ -218,6 +223,7 @@ class Registries {
        cartography = cartography ?? const CartographyRegistry.empty(),
        achievements = achievements ?? const AchievementRegistry.empty(),
        prayers = prayers ?? const PrayerRegistry.empty(),
+       attackStyles = attackStyles ?? const AttackStyleRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
        itemSynergies = itemSynergies ?? const ItemSynergyRegistry.empty(),
        readables = readables ?? const ReadableRegistry.empty(),
@@ -297,6 +303,9 @@ class Registries {
   final SpellRegistry spells;
   final PetRegistry pets;
   final PrayerRegistry prayers;
+
+  /// What each attack style gives the player while selected.
+  final AttackStyleRegistry attackStyles;
   final GameModeRegistry gameModes;
   final ItemSynergyRegistry itemSynergies;
   final ReadableRegistry readables;
