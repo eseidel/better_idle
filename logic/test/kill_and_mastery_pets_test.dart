@@ -75,6 +75,44 @@ void main() {
       expect(petsAfterKillWith(42067), isNot(contains(goldenGolbin)));
     });
 
+    // BaseManager.onEnemyDeath adds RaidStats.GolbinsKilled.
+    test('raid golbins count toward it', () {
+      final stats = const Statistics.empty().recordingRaid(
+        kills: 42000,
+        waves: 0,
+        ticks: 0,
+        coins: 0,
+        died: true,
+      );
+      final state = GlobalState.test(
+        testRegistries,
+        statistics: Statistics(
+          monsterKills: {golbin.id.localId: 68},
+          raid: stats.raid,
+        ),
+      );
+      final builder = StateUpdateBuilder(state)
+        ..trackMonsterKill(golbin.id.localId)
+        ..rewardKillPets(golbin, Random(0));
+      expect(builder.state.unlockedPets, contains(goldenGolbin));
+    });
+
+    test('a raid kill can unlock it', () {
+      final stats = Statistics(monsterKills: {golbin.id.localId: 42068});
+      var state = GlobalState.test(
+        testRegistries,
+        statistics: stats,
+      ).selectRaidDifficulty(RaidDifficulty.easy).startRaid(Random(0));
+      final random = Random(0);
+      for (var i = 0; i < 5000; i++) {
+        final run = state.golbinRaid.run;
+        if (run == null || run.kills > 0) break;
+        state = state.advanceRaid(1, random);
+      }
+      expect(state.golbinRaid.run!.kills, 1);
+      expect(state.unlockedPets, contains(goldenGolbin));
+    });
+
     test('a fight kills the last Golbin and unlocks it', () {
       const level99 = SkillState(xp: 13034432, masteryPoolXp: 0);
       final state = GlobalState.test(
