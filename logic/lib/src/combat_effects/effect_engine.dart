@@ -238,6 +238,19 @@ class EffectBattle {
     }
   }
 
+  /// The player paid prayer points for one prayer, an unholy one if
+  /// [isUnholy]. Matching `PrayerPointUse` behaviors run on both sides
+  /// (the Unholy Mark, on the enemy, loses a stack).
+  void prayerPointsUsed({required bool isUnholy}) {
+    bool matches(EffectTrigger trigger) =>
+        trigger.isUnholy == null || trigger.isUnholy == isUnholy;
+    for (final side in CombatSide.values) {
+      for (final effect in [..._live[side.index]]) {
+        _dispatch(effect, EffectEvent.prayerPointUse, matches: matches);
+      }
+    }
+  }
+
   /// Ends the fight: `EndOfFight` behaviors run on both sides.
   void endFight() {
     raise(CombatSide.player, EffectEvent.endOfFight);

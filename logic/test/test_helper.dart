@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/combat_effects/effect_engine.dart' show CombatantView;
 import 'package:logic/testing.dart';
 
 /// Standard registries for tests. Must call [loadTestRegistries] first.
@@ -199,4 +200,26 @@ extension AgilityTestState on GlobalState {
       agility: course.withObstacle(realm, obstacle.category, obstacle.id),
     );
   }
+}
+
+/// A combatant with 1000 max HP and no modifiers, stats or resistance, for
+/// driving an `EffectBattle` directly.
+class NullCombatantView implements CombatantView {
+  const NullCombatantView();
+  @override
+  int get maxHitpoints => 1000;
+  @override
+  bool get isBoss => false;
+  @override
+  bool get isImmuneToOpponent => false;
+  @override
+  num modifier(String name, {Set<MelvorId> effectGroups = const {}}) => 0;
+  @override
+  num stat(String name) => 0;
+  @override
+  num level(String skill) => 1;
+  @override
+  num get resistance => 0;
+  @override
+  num applyDamageModifiers(num damage) => damage;
 }
