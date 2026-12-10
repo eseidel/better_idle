@@ -539,6 +539,7 @@ class GlobalState {
     this.cartography = const CartographyState.empty(),
     this.skillTrees = const SkillTreeState.empty(),
     this.selectedSkillActions = const {},
+    this.lastActivity,
     this.statistics = const Statistics.empty(),
     this.settings = const GameplaySettings(),
     this.gameMode = GameMode.defaultStandard,
@@ -652,6 +653,7 @@ class GlobalState {
     CartographyState cartography = const CartographyState.empty(),
     SkillTreeState skillTrees = const SkillTreeState.empty(),
     Map<Skill, MelvorId> selectedSkillActions = const {},
+    ActiveActivity? lastActivity,
     Set<MelvorId> readItems = const {},
     Set<MelvorId> readLoreBooks = const {},
     Statistics statistics = const Statistics.empty(),
@@ -722,6 +724,7 @@ class GlobalState {
       cartography: cartography,
       skillTrees: skillTrees,
       selectedSkillActions: selectedSkillActions,
+      lastActivity: lastActivity,
       readItems: readItems,
       readLoreBooks: readLoreBooks,
       statistics: statistics,
@@ -770,7 +773,8 @@ class GlobalState {
         json['inventory'] as Map<String, dynamic>,
       ),
       // Read new format first, fall back to old format for backward compat
-      activeActivity = _parseActiveActivity(json),
+      activeActivity = _activityFromJson(json['activeActivity']),
+      lastActivity = _activityFromJson(json['lastActivity']),
       skillStates = _skillStatesFromJson(registries, json),
       actionStates =
           maybeMap(
@@ -897,12 +901,11 @@ class GlobalState {
       ),
       earnedAchievements = _idSetFromJson(json['earnedAchievements']);
 
-  /// Parses activeActivity from JSON.
-  static ActiveActivity? _parseActiveActivity(Map<String, dynamic> json) {
-    final activityJson = json['activeActivity'] as Map<String, dynamic>?;
-    if (activityJson == null) return null;
-    return ActiveActivity.fromJson(activityJson);
-  }
+  /// Parses an activity from [json], or null if none is saved.
+  static ActiveActivity? _activityFromJson(Object? json) => switch (json) {
+    final Map<String, dynamic> activity => ActiveActivity.fromJson(activity),
+    _ => null,
+  };
 
   static Map<Currency, int> _currenciesFromJson(Map<String, dynamic> json) {
     final currenciesJson = json['currencies'] as Map<String, dynamic>? ?? {};
@@ -1175,6 +1178,7 @@ class GlobalState {
       'selectedSkillActions': selectedSkillActions.map(
         (key, value) => MapEntry(key.name, value.toJson()),
       ),
+      if (lastActivity case final last?) 'lastActivity': last.toJson(),
       'readItems': readItems.map((e) => e.toJson()).toList(),
       if (readLoreBooks.isNotEmpty)
         'readLoreBooks': [for (final id in readLoreBooks) id.toJson()],
@@ -1436,6 +1440,12 @@ class GlobalState {
   /// Used to remember which action (e.g., which log type in firemaking) the
   /// player was viewing when they navigate away and back to a skill screen.
   final Map<Skill, MelvorId> selectedSkillActions;
+
+  /// The activity that ran before the current one (or before the player
+  /// went idle), so the player can go back to it in one tap. Recorded each
+  /// time an activity stops or is replaced; only what it was doing matters,
+  /// not its progress.
+  final ActiveActivity? lastActivity;
 
   /// Set of item IDs that have been read (e.g., Message in a Bottle).
   /// Reading certain items unlocks content like secret fishing areas.
@@ -3026,17 +3036,34 @@ class GlobalState {
   ///
   /// Leaving a fight while the monster is alive counts as running away from
   /// it unless [fled] is false (CombatManager.stop: the player died).
+  ///
+  /// The activity being left is remembered as [lastActivity], unless
+  /// [restarting] says the same action is starting again (the tick loop
+  /// restarts a fight that way after each kill).
   GlobalState _prepareForActivitySwitch({
     required bool stayingInCooking,
     bool fled = true,
+    bool restarting = false,
   }) {
     final activity = activeActivity;
-    if (!fled || activity is! CombatActivity) return this;
-    final fight = activity.progress;
-    if (fight.isSpawning || fight.monsterHp <= 0) return this;
-    final ran = StatisticsTally()
-      ..addMonster(activity.context.currentMonsterId, MonsterStat.ranAway);
-    return copyWith(statistics: statistics.adding(ran));
+    if (activity == null) return this;
+    final ranAway =
+        fled &&
+        activity is CombatActivity &&
+        !activity.progress.isSpawning &&
+        activity.progress.monsterHp > 0;
+    if (restarting && !ranAway) return this;
+    return copyWith(
+      lastActivity: restarting ? null : activity,
+      statistics: ranAway
+          ? statistics.adding(
+              StatisticsTally()..addMonster(
+                activity.context.currentMonsterId,
+                MonsterStat.ranAway,
+              ),
+            )
+          : null,
+    );
   }
 
   GlobalState startAction(Action action, {required Random random}) {
@@ -3166,6 +3193,7 @@ class GlobalState {
     final stayingInCooking = action is CookingAction;
     final prepared = _prepareForActivitySwitch(
       stayingInCooking: stayingInCooking,
+      restarting: currentActionId == action.id,
     );
 
     final actionId = action.id;
@@ -7783,6 +7811,7 @@ class GlobalState {
     CartographyState? cartography,
     SkillTreeState? skillTrees,
     Map<Skill, MelvorId>? selectedSkillActions,
+    ActiveActivity? lastActivity,
     Set<MelvorId>? readItems,
     Set<MelvorId>? readLoreBooks,
     Statistics? statistics,
@@ -7858,6 +7887,7 @@ class GlobalState {
       cartography: cartography ?? this.cartography,
       skillTrees: skillTrees ?? this.skillTrees,
       selectedSkillActions: selectedSkillActions ?? this.selectedSkillActions,
+      lastActivity: lastActivity ?? this.lastActivity,
       readItems: readItems ?? this.readItems,
       readLoreBooks: readLoreBooks ?? this.readLoreBooks,
       statistics: statistics ?? this.statistics,
