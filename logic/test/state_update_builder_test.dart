@@ -12,24 +12,37 @@ void main() {
 
   group('updating in place', () {
     late SkillAction normalTree;
-    setUp(() => normalTree = testRegistries.woodcuttingAction('Normal Tree'));
+    late Item logs;
+    late Item oakLogs;
+    setUp(() {
+      normalTree = testRegistries.woodcuttingAction('Normal Tree');
+      logs = testRegistries.items.byName('Normal Logs');
+      oakLogs = testRegistries.items.byName('Oak Logs');
+    });
 
-    ({int xp, int pool, int mastery, int ticks, int gp}) snapshot(
-      GlobalState s,
-    ) => (
+    ({int xp, int pool, int mastery, int ticks, int gp, int logs, int slots})
+    snapshot(GlobalState s) => (
       xp: s.skillState(Skill.woodcutting).xp,
       pool: s.skillState(Skill.woodcutting).masteryPoolXp,
       mastery: s.actionState(normalTree.id).masteryXp,
       ticks: s.actionState(normalTree.id).cumulativeTicks,
       gp: s.currency(Currency.gp),
+      logs: s.inventory.countOfItem(logs),
+      slots: s.inventory.items.length,
     );
 
-    void update(StateUpdateBuilder b) => b
-      ..addSkillXp(Skill.woodcutting, 10)
-      ..addSkillMasteryXp(Skill.woodcutting, 5)
-      ..addActionMasteryXp(normalTree.id, 3)
-      ..addActionTicks(normalTree.id, 30)
-      ..addCurrency(Currency.gp, 7);
+    void update(StateUpdateBuilder b) {
+      b
+        ..addSkillXp(Skill.woodcutting, 10)
+        ..addSkillMasteryXp(Skill.woodcutting, 5)
+        ..addActionMasteryXp(normalTree.id, 3)
+        ..addActionTicks(normalTree.id, 30)
+        ..addCurrency(Currency.gp, 7)
+        ..addInventory(ItemStack(logs, count: 4))
+        ..addInventory(ItemStack(oakLogs, count: 1))
+        ..removeInventory(ItemStack(logs, count: 1))
+        ..removeInventory(ItemStack(oakLogs, count: 1));
+    }
 
     test('never changes the state it started from', () {
       final start = GlobalState.test(testRegistries, gp: 1);
@@ -44,6 +57,8 @@ void main() {
         mastery: 6,
         ticks: 60,
         gp: 15,
+        logs: 6,
+        slots: 1,
       ));
     });
 
@@ -55,6 +70,7 @@ void main() {
       update(builder);
       expect(snapshot(built), atBuild);
       expect(snapshot(builder.build()).xp, 20);
+      expect(snapshot(builder.build()).logs, 6);
     });
 
     test('keeps updating after a GlobalState method replaces a map', () {
