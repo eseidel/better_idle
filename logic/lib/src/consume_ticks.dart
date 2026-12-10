@@ -560,6 +560,7 @@ void _applyTownshipTicks(
 
   // Process town update timer
   final townshipLevel = builder.state.skillState(Skill.town).skillLevel;
+  final townshipModifiers = builder.state.townshipModifiers;
   while (remainingTicks > 0 && township.ticksUntilUpdate <= remainingTicks) {
     remainingTicks -= township.ticksUntilUpdate;
 
@@ -569,6 +570,7 @@ void _applyTownshipTicks(
       registry,
       random,
       townshipLevel: townshipLevel,
+      modifiers: townshipModifiers,
     );
     township = result.state.copyWith(ticksUntilUpdate: ticksPerHour);
 

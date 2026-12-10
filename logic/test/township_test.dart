@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
+import 'test_helper.dart';
+
 /// Helper to create a test building with biome-specific data.
 TownshipBuilding testBuilding({
   required MelvorId id,
@@ -952,6 +954,41 @@ void main() {
       expect(stats.education, 56);
       // base 50000 + 2 buildings * 100
       expect(stats.storage, 50200);
+    });
+
+    test('modifiers adjust happiness, education and storage', () {
+      const registry = TownshipRegistry.empty();
+      const state = TownshipState.empty();
+      final base = TownshipStats.calculate(state, registry);
+      final modified = TownshipStats.calculate(
+        state,
+        registry,
+        modifiers: const TownshipModifiers(
+          flatHappiness: 10,
+          flatEducation: 5,
+          maxStoragePercent: 10,
+        ),
+      );
+      expect(modified.happiness, base.happiness + 10);
+      expect(modified.education, base.education + 5);
+      expect(modified.storage, (base.storage * 1.1).floor());
+    });
+
+    test('GlobalState.townshipStats applies pet modifiers', () async {
+      await loadTestRegistries();
+      // Layla: +2 flat happiness (melvorFull.json pets).
+      final layla = testRegistries.pets.pets.firstWhere(
+        (pet) => pet.id.name == 'Layla',
+      );
+      final plain = GlobalState.test(testRegistries);
+      final withPet = GlobalState.test(
+        testRegistries,
+        unlockedPets: {layla.id},
+      );
+      expect(
+        withPet.townshipStats.happiness,
+        plain.townshipStats.happiness + 2,
+      );
     });
 
     test('health cannot fall below 20%', () {
