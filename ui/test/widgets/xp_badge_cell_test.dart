@@ -7,7 +7,7 @@ import 'package:ui/src/widgets/xp_badge_cell.dart';
 import '../helpers/ui_harness.dart';
 
 void main() {
-  testScreen('a wide XP amount shrinks to fit rather than ellipsizing', (
+  testScreen('a wide XP amount shrinks to fit rather than being cut off', (
     t,
   ) async {
     await t.pump(const Center(child: XpBadgeCell(xp: 1234567)), t.state());
