@@ -54,6 +54,33 @@ void main() {
     expect(after.phase, isA<RaidSpawning>());
   });
 
+  testScreen('raid prayers toggle in one tap once unlocked', (t) async {
+    final state = GlobalState.test(
+      t.registries,
+      shop: ShopState(
+        purchaseCounts: {
+          const MelvorId('melvorD:PrayerUnlock'): 1,
+          const MelvorId('melvorD:StartingPrayerPoints'): 1,
+        },
+      ),
+    ).selectRaidDifficulty(RaidDifficulty.easy).startRaid(Random(5));
+    final store = await t.pumpRoute('/golbin_raid', state);
+
+    await t.tap(find.byTooltip(RegExp('^Thick Skin')));
+    final prayer = store.state.golbinRaid.run!.player.prayer;
+    expect(prayer.active, {const MelvorId('melvorF:Thick_Skin')});
+    // The main player's prayers are separate.
+    expect(store.state.prayer.active, isEmpty);
+  });
+
+  testScreen('no prayer card until the raid shop unlocks it', (t) async {
+    final state = GlobalState.test(
+      t.registries,
+    ).selectRaidDifficulty(RaidDifficulty.easy).startRaid(Random(5));
+    await t.pumpRoute('/golbin_raid', state);
+    expect(find.text('Prayer'), findsNothing);
+  });
+
   testScreen('fleeing asks first, then pays out', (t) async {
     final state = GlobalState.test(
       t.registries,

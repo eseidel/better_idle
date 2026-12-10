@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/prayer_selector.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Golbin Raid: a wave-based mini-game with its own player.
@@ -318,6 +319,19 @@ class _RaidRunView extends StatelessWidget {
                   ),
                 ),
               },
+              if (state.raidPrayerUnlocked) ...[
+                const SizedBox(height: 8),
+                PrayerPanel(
+                  prayers: run.player.prayer,
+                  level: state.raidPrayerLevel,
+                  blocker: state.raidPrayerBlocker,
+                  onToggle: (prayer) =>
+                      context.dispatch(ToggleRaidPrayerAction(prayer)),
+                  onAllOff: () =>
+                      context.dispatch(DeactivateRaidPrayersAction()),
+                  onRestore: () => context.dispatch(RestoreRaidPrayersAction()),
+                ),
+              ],
             ],
           ),
         ),
