@@ -1200,7 +1200,15 @@ class StateUpdateBuilder {
   ///
   /// [attackType] is only used for PlayerAttack/EnemyAttack to filter by
   /// melee/ranged/magic.
-  void consumeConsumable(ConsumesOnType triggerType, {CombatType? attackType}) {
+  ///
+  /// `consumablePreservationChance` (capped at 80%) may save the use
+  /// (`Player.consumeItemQuantities`).
+  void consumeConsumable(
+    ConsumesOnType triggerType, {
+    required ModifierAccessors modifiers,
+    required Random random,
+    CombatType? attackType,
+  }) {
     final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
     if (consumable == null) return;
 
@@ -1209,6 +1217,9 @@ class StateUpdateBuilder {
     );
 
     if (!shouldConsume) return;
+
+    final preserved = modifiers.consumablePreservationChance.clamp(0, 80);
+    if (preserved > 0 && random.nextDouble() * 100 < preserved) return;
 
     // Consume one from the stack
     final equipment = _state.equipment.consumeStackSlotCharges(

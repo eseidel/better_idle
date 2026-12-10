@@ -4,12 +4,15 @@ import 'package:meta/meta.dart';
 /// Modifiers that name the item they give, and so need their items listed
 /// before they can be asked for.
 const additionalRandomSkillItemChanceName = 'additionalRandomSkillItemChance';
+const additionalRandomSkillItemChancePerIntervalName =
+    'additionalRandomSkillItemChancePerInterval';
 const flatAdditionalSkillItemName = 'flatAdditionalSkillItem';
 const additionalItemBasedOnPrimaryQuantityChanceName =
     'additionalItemBasedOnPrimaryQuantityChance';
 
 const Set<String> _itemModifiers = {
   additionalRandomSkillItemChanceName,
+  additionalRandomSkillItemChancePerIntervalName,
   flatAdditionalSkillItemName,
   additionalItemBasedOnPrimaryQuantityChanceName,
 };
