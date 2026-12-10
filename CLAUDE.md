@@ -13,6 +13,9 @@ Inspired by Melvor Idle, built with Flutter for mobile. Two packages:
 - `dart run tool/coverage.dart` - run tests with coverage summary (from logic/)
 - `dart run tool/coverage.dart --check` - same, fails if below 90%
 - `dart run bin/solver.dart` - run the A* solver CLI (from logic/)
+- `node tool/combat_crosscheck.mjs` - regenerate test/combat_crosscheck/expected.json
+  by running Melvor's own combat stat code (from logic/; reads the web archive
+  at ~/Code/personal/melvor_data/web_archive, or the path given)
 - `dart format .` and `dart fix --apply .` - run from repo root
 - `dart analyze --fatal-infos` - the bar for new code. CI currently enforces
   only `--fatal-warnings`; `logic` carries 45 pre-existing infos (see #283)

@@ -23,6 +23,7 @@ ignorePaths:
   - "logic/doc/proposals/**"
   - "logic/doc/solver/**"
   - "logic/*.json"
+  - "logic/test/combat_crosscheck/*.json"
   - "*.cmake"
   - "CMakeLists.txt"
   - "ui/windows/runner/Runner.rc"
