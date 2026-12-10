@@ -10,6 +10,9 @@ import 'package:meta/meta.dart';
 /// Number of food slots available for equipment.
 const int foodSlotCount = 3;
 
+/// Milliseconds between attacks with no weapon worn.
+const int unarmedAttackSpeed = 4000;
+
 /// Result of applying the death penalty.
 /// Contains the updated equipment and what was lost (if anything).
 @immutable
@@ -301,6 +304,54 @@ class Equipment {
             equipped.occupiesSlots.any(needed.contains))
           equippedSlot,
     ];
+  }
+
+  /// How each equipment stat would change if [item] went into [slot]: the
+  /// item's stats minus those of everything it displaces. Stats that don't
+  /// change are left out, so an item already worn in [slot] gives an empty
+  /// map.
+  ///
+  /// Attack speed is not additive: it is the weapon's, or [unarmedAttackSpeed]
+  /// with no weapon, so it is compared only when [item] takes the weapon
+  /// slot. A negative change is faster (Melvor: `viewItemStats`'s
+  /// `compareToSet`).
+  Map<EquipmentStatModifier, int> statChangesIfEquipped(
+    Item item,
+    EquipmentSlot slot,
+  ) {
+    final displaced = [
+      for (final s in slotsDisplacedBy(item, slot)) gearSlots[s]!,
+    ];
+    final changes = <EquipmentStatModifier, int>{};
+    for (final stat in EquipmentStatModifier.values) {
+      if (stat == EquipmentStatModifier.equipmentAttackSpeed) continue;
+      var change = item.equipmentStats.valueOf(stat);
+      for (final removed in displaced) {
+        change -= removed.equipmentStats.valueOf(stat);
+      }
+      if (change != 0) changes[stat] = change;
+    }
+    final takesWeaponSlot =
+        slot == EquipmentSlot.weapon ||
+        item.occupiesSlots.contains(EquipmentSlot.weapon);
+    if (takesWeaponSlot) {
+      final change =
+          _attackSpeedOf(item) -
+          _attackSpeedOf(gearSlots[EquipmentSlot.weapon]);
+      if (change != 0) {
+        changes[EquipmentStatModifier.equipmentAttackSpeed] = change;
+      }
+    }
+    return changes;
+  }
+
+  static int _attackSpeedOf(Item? weapon) {
+    final speed =
+        weapon?.equipmentStats.valueOf(
+          EquipmentStatModifier.equipmentAttackSpeed,
+        ) ??
+        0;
+    return speed > 0 ? speed : unarmedAttackSpeed;
   }
 
   /// Removes an item from the given slot, returning the item and updated
