@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
+import 'package:logic/src/batching/woodcutting_batch.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/combatants.dart' show MonsterCombatant;
 import 'package:logic/src/combat_effects/special_attacks.dart';
@@ -1554,14 +1555,6 @@ void _onActionCompleted(
 }
 
 /// Rolls for summoning mark discovery after completing a skill action.
-///
-/// Mark discovery follows this formula:
-/// Chance = (actionTimeSeconds / ((tier + 1)² × 200)) × equipmentModifier
-///
-/// Mark discovery is blocked if:
-/// - The skill doesn't have any associated familiars
-/// - The player doesn't have the required summoning level for the familiar
-/// - The player has found one mark but hasn't crafted a tablet yet
 void _rollMarkDiscovery(
   StateUpdateBuilder builder,
   SkillAction action,
@@ -1588,34 +1581,57 @@ void _rollMarksForSkill(
   required double intervalSeconds,
   required Random random,
 }) {
-  final familiars = builder.registries.summoning.familiarsForSkill(skill);
-  if (familiars.isEmpty) return;
-
-  final state = builder.state;
-  final summoningSkill = state.skillState(Skill.summoning);
-  for (final familiar in familiars) {
-    if (familiar.placement.realm != realm) continue;
-    // An abyssal mark needs only its abyssal level (rollForMark).
-    final levelTooLow = realm == Realm.abyssal
-        ? summoningSkill.abyssalLevel < familiar.placement.abyssalLevel
-        : summoningSkill.skillLevel < familiar.unlockLevel;
-    if (levelTooLow) continue;
-    final summoning = builder.state.summoning;
-    if (summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
-    if (summoning.markLevel(familiar.productId) >= maxMarkLevel) continue;
-
-    final chance = markDiscoveryChance(
-      actionTimeSeconds: intervalSeconds,
-      tier: familiar.tier,
-      equipmentModifier: familiarMarkChanceModifier(
-        familiarEquipped: state.equipment.hasItemEquipped(familiar.productId),
-        skillHasMastery: skill.hasMastery,
-      ),
-    );
-    if (random.nextDouble() < chance) {
-      builder.addSummoningMark(familiar.productId);
-    }
+  for (final (familiarId, chance) in markDiscoveryChances(
+    builder.state,
+    skill,
+    realm: realm,
+    intervalSeconds: intervalSeconds,
+  )) {
+    if (random.nextDouble() < chance) builder.addSummoningMark(familiarId);
   }
+}
+
+/// The summoning marks of [realm] one action of [skill] lasting
+/// [intervalSeconds] can find, with each one's chance:
+/// (intervalSeconds / ((tier + 1)² × 200)) × equipmentModifier.
+///
+/// A familiar rolls only while the player has its Summoning level (an
+/// abyssal mark needs only its abyssal level, `rollForMark`), its discovery
+/// is not blocked (a mark found but no tablet crafted yet), and it is below
+/// its highest mark level.
+List<(MelvorId familiarId, double chance)> markDiscoveryChances(
+  GlobalState state,
+  Skill skill, {
+  required Realm realm,
+  required double intervalSeconds,
+}) {
+  final familiars = state.registries.summoning.familiarsForSkill(skill);
+  if (familiars.isEmpty) return const [];
+  final summoningSkill = state.skillState(Skill.summoning);
+  final summoning = state.summoning;
+  bool levelTooLow(SummoningAction familiar) => realm == Realm.abyssal
+      ? summoningSkill.abyssalLevel < familiar.placement.abyssalLevel
+      : summoningSkill.skillLevel < familiar.unlockLevel;
+  return [
+    for (final familiar in familiars)
+      if (familiar.placement.realm == realm &&
+          !levelTooLow(familiar) &&
+          !summoning.isMarkDiscoveryBlocked(familiar.productId) &&
+          summoning.markLevel(familiar.productId) < maxMarkLevel)
+        (
+          familiar.productId,
+          markDiscoveryChance(
+            actionTimeSeconds: intervalSeconds,
+            tier: familiar.tier,
+            equipmentModifier: familiarMarkChanceModifier(
+              familiarEquipped: state.equipment.hasItemEquipped(
+                familiar.productId,
+              ),
+              skillHasMastery: skill.hasMastery,
+            ),
+          ),
+        ),
+  ];
 }
 
 /// The chance (0 to 1) a completion of [action] keeps its inputs. In
@@ -2412,6 +2428,13 @@ ForegroundResult _restartOrStop(
   }
   if (currentActivity == null) {
     throw StateError('Active activity is null');
+  }
+
+  // Resolve a stretch of identical completions in one step where the skill
+  // supports it (logic/doc/batching.md).
+  if (builder.batchCompletions && action is WoodcuttingTree) {
+    final ticksUsed = batchWoodcutting(builder, action, ticksAvailable, random);
+    if (ticksUsed > 0) return (ForegroundResult.continued, ticksUsed);
   }
 
   // Process action progress
@@ -4367,14 +4390,20 @@ ConsumeTicksStopReason consumeTicksUntil(
 }
 
 /// Consumes a specified number of ticks and returns the changes.
+///
+/// With [batch], stretches of identical completions of the skills that
+/// support it are resolved in one step (logic/doc/batching.md): the same
+/// distribution of outcomes, far faster, but a different random sequence
+/// than stepping each completion.
 (TimeAway, GlobalState) consumeManyTicks(
   GlobalState state,
   Tick ticks, {
   required Random random,
   DateTime? endTime,
+  bool batch = true,
 }) {
   final registries = state.registries;
-  final builder = StateUpdateBuilder(state);
+  final builder = StateUpdateBuilder(state, batchCompletions: batch);
   consumeTicks(builder, ticks, random: random);
 
   final startTime = state.updatedAt;
