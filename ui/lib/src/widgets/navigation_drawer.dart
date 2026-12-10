@@ -5,6 +5,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/page_image.dart';
+import 'package:ui/src/widgets/recent_skills.dart';
 import 'package:ui/src/widgets/router.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_unlock.dart';
@@ -244,6 +245,7 @@ class NavigationContent extends StatelessWidget {
               ],
             ),
           ),
+          const RecentSkillsRow(),
           _NavTile(
             routeName: 'shop',
             leading: const PageImage(
