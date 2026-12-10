@@ -3138,7 +3138,7 @@ void main() {
       var state = GlobalState.empty(registries);
       final (loot, _) = const LootState.empty().addItem(
         ItemStack(item, count: 5),
-        isBones: false,
+        merge: false,
       );
       state = state.copyWith(loot: loot);
       final store = Store<GlobalState>(initialState: state)

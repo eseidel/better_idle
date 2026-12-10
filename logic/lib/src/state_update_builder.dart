@@ -291,8 +291,8 @@ class StateUpdateBuilder {
 
   /// Adds an item to the loot container.
   /// Items lost due to overflow are tracked in Changes.
-  void addToLoot(ItemStack stack, {required bool isBones}) {
-    final (newLoot, lostItems) = _state.loot.addItem(stack, isBones: isBones);
+  void addToLoot(ItemStack stack, {required bool merge}) {
+    final (newLoot, lostItems) = _state.loot.addItem(stack, merge: merge);
     _state = _state.copyWith(loot: newLoot);
 
     // Track any lost items due to overflow
