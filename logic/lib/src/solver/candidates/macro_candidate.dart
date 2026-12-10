@@ -1429,25 +1429,15 @@ class TrainConsumingSkillUntil extends MacroCandidate {
       consumeAction.meanDuration,
     ).toDouble();
 
-    // Calculate total production time for ALL inputs
-    var totalProduceTicksPerCycle = 0.0;
-    for (final inputEntry in consumeAction.recipe.inputs.entries) {
-      final inputItemId = inputEntry.key;
-      final inputCount = inputEntry.value;
-      final producer = findProducerActionForItem(state, inputItemId);
-      if (producer == null) continue;
-      final produceAction = registries.actionById(producer) as SkillAction;
-      final outputsPerAction = produceAction.recipe.outputs[inputItemId] ?? 1;
-      final produceActionsNeeded = inputCount / outputsPerAction;
-      totalProduceTicksPerCycle +=
-          produceActionsNeeded *
-          ticksFromDuration(produceAction.meanDuration).toDouble();
-    }
-
-    final totalTicksPerCycle =
-        totalProduceTicksPerCycle + consumeTicksPerAction;
+    // One cycle: produce every input through its whole chain (ore -> bar),
+    // then consume. XP the chain earns in the consuming skill (smelting
+    // trains Smithing) speeds it up; the rest goes to producer skills.
+    final cycle = _ChainCost.ofInputs(state, consumeAction.recipe.inputs);
+    final totalTicksPerCycle = cycle.ticks + consumeTicksPerAction;
     final consumeXpPerAction = consumeAction.xp.toDouble();
-    final sustainableXpPerTick = consumeXpPerAction / totalTicksPerCycle;
+    final sustainableXpPerTick =
+        (consumeXpPerAction + (cycle.xp[consumingSkill] ?? 0)) /
+        totalTicksPerCycle;
 
     // Calculate ticks needed
     final currentXp = state.skillState(consumingSkill).xp;
@@ -1488,32 +1478,10 @@ class TrainConsumingSkillUntil extends MacroCandidate {
 
     // Calculate producer skill XP gains
     final numCycles = ticksUntilStop / totalTicksPerCycle;
-    final producerSkillXpGains = <Skill, int>{};
-
-    for (final inputEntry in consumeAction.recipe.inputs.entries) {
-      final inputItemId = inputEntry.key;
-      final inputCount = inputEntry.value;
-      final producer = findProducerActionForItem(state, inputItemId);
-      if (producer == null) continue;
-      final produceAction = registries.actionById(producer) as SkillAction;
-      final outputsPerAction = produceAction.recipe.outputs[inputItemId] ?? 1;
-      final produceActionsNeeded = inputCount / outputsPerAction;
-      final produceTicksPerAction = ticksFromDuration(
-        produceAction.meanDuration,
-      ).toDouble();
-
-      final ticksForThisProducerPerCycle =
-          produceActionsNeeded * produceTicksPerAction;
-      final totalTicksForThisProducer =
-          numCycles * ticksForThisProducerPerCycle;
-      final xpGained =
-          (totalTicksForThisProducer *
-                  (produceAction.xp / produceTicksPerAction))
-              .floor();
-
-      producerSkillXpGains[produceAction.skill] =
-          (producerSkillXpGains[produceAction.skill] ?? 0) + xpGained;
-    }
+    final producerSkillXpGains = <Skill, int>{
+      for (final MapEntry(key: skill, value: xp) in cycle.xp.entries)
+        if (skill != consumingSkill) skill: (numCycles * xp).floor(),
+    };
 
     // Build projected state
     final produceAction_ =
@@ -1912,4 +1880,47 @@ class MacroNeedsBoundary extends MacroPlanOutcome {
 
   /// Optional explanation for debugging.
   final String? message;
+}
+
+/// Ticks and XP to make a set of items from nothing, following each item's
+/// producer chain (ore -> bar) with the state's current producers.
+class _ChainCost {
+  const _ChainCost(this.ticks, this.xp);
+
+  factory _ChainCost.ofInputs(
+    GlobalState state,
+    Map<MelvorId, int> items, {
+    int depth = 0,
+  }) {
+    var ticks = 0.0;
+    final xp = <Skill, double>{};
+    if (depth >= _maxDepth) return _ChainCost(ticks, xp);
+    for (final MapEntry(key: itemId, value: count) in items.entries) {
+      final producerId = findProducerActionForItem(state, itemId);
+      if (producerId == null) continue;
+      final producer = state.registries.actionById(producerId);
+      if (producer is! SkillAction) continue;
+      final runs = count / (producer.recipe.outputs[itemId] ?? 1);
+      ticks += runs * ticksFromDuration(producer.meanDuration);
+      xp[producer.skill] = (xp[producer.skill] ?? 0) + runs * producer.xp;
+      final sub = _ChainCost.ofInputs(
+        state,
+        producer.recipe.inputs,
+        depth: depth + 1,
+      );
+      ticks += runs * sub.ticks;
+      for (final MapEntry(key: skill, value: x) in sub.xp.entries) {
+        xp[skill] = (xp[skill] ?? 0) + runs * x;
+      }
+    }
+    return _ChainCost(ticks, xp);
+  }
+
+  /// Mean ticks to make every item in the set.
+  final double ticks;
+
+  /// XP earned per skill while making them.
+  final Map<Skill, double> xp;
+
+  static const _maxDepth = 4;
 }
