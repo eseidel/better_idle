@@ -69,10 +69,7 @@ void main() {
           ),
         );
       }
-      stateWith = stateWith.buildAgilityObstacle(
-        cliffClimb.category,
-        cliffClimb.id,
-      );
+      stateWith = stateWith.withObstacleBuilt(cliffClimb);
 
       final taskWith = stateWith.rollSlayerTask(
         category: category,
@@ -247,7 +244,9 @@ void main() {
     // getObstacleCostModifier, so agilityObstacleCost also discounts items.
     test('equipment modifier reduces item costs when building', () {
       final obstacle = testRegistries.agility.obstacles.firstWhere(
-        (o) => o.recipe.inputs.values.any((q) => q >= 20),
+        (o) =>
+            o.requirements.isEmpty &&
+            o.recipe.inputs.values.any((q) => q >= 20),
       );
       final cape = _itemWithModifier('agilityObstacleCost');
       final slot = cape.validSlots.first;
@@ -355,7 +354,7 @@ void main() {
           ),
         );
       }
-      state = state.buildAgilityObstacle(obstacle.category, obstacle.id);
+      state = state.withObstacleBuilt(obstacle);
       return state
           .createGlobalModifierProvider(
             conditionContext: ConditionContext.empty,
