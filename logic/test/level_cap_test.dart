@@ -107,4 +107,31 @@ void main() {
     expect(masteryLevelCap, 99);
     expect(masteryProgressForXp(startXpForLevel(110)).level, 99);
   });
+
+  group('superior skillcapes', () {
+    GlobalState withEverySkillAt(int level) => GlobalState.test(
+      throneData,
+      skillStates: {
+        for (final skill in Skill.leveled)
+          skill: SkillState(xp: startXpForLevel(level), masteryPoolXp: 0),
+      },
+    );
+
+    bool canBuy(GlobalState state, String id) => throneData.shop
+        .byId(MelvorId('melvorTotH:$id'))!
+        .purchaseRequirements
+        .every((r) => r.isMet(state));
+
+    test('a skill at 120 can buy its superior skillcape', () {
+      final at99 = withEverySkillAt(99);
+      final at120 = withEverySkillAt(120);
+      expect(canBuy(at99, 'Superior_Woodcutting_Skillcape'), isFalse);
+      expect(canBuy(at120, 'Superior_Woodcutting_Skillcape'), isTrue);
+    });
+
+    test('every skill at 120 can buy the Superior Max Skillcape', () {
+      expect(canBuy(withEverySkillAt(119), 'Superior_Max_Skillcape'), isFalse);
+      expect(canBuy(withEverySkillAt(120), 'Superior_Max_Skillcape'), isTrue);
+    });
+  });
 }
