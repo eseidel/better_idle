@@ -36,10 +36,16 @@ void main() {
     farmer = testRegistries.thievingAction('Bob the Farmer');
   });
 
+  /// Thieving high enough to pickpocket the King.
+  const thieving99 = {
+    Skill.thieving: SkillState(xp: 13034431, masteryPoolXp: 0),
+  };
+
   GlobalState stateWith(Map<String, num> modifier) {
     final entry = modifier.entries.single;
     return GlobalState.test(
       testRegistries,
+      skillStates: thieving99,
       equipment: ringWithModifier(entry.key, entry.value),
     );
   }
@@ -79,7 +85,7 @@ void main() {
     test('adds gold to every successful pickpocket', () {
       final base = pickpocket(
         man,
-        GlobalState.test(testRegistries),
+        GlobalState.test(testRegistries, skillStates: thieving99),
         0,
       ).state.gp;
       final state = stateWith({'flatThievingCurrencyGain': 25});
@@ -99,7 +105,7 @@ void main() {
   // is still stunned.
   group('ignoreThievingDamage', () {
     test('a failure deals damage without the modifier', () {
-      final state = GlobalState.test(testRegistries);
+      final state = GlobalState.test(testRegistries, skillStates: thieving99);
       final builder = pickpocket(king, state, 0.99);
       expect(builder.state.playerHp, lessThan(state.playerHp));
       expect(builder.state.isStunned, isTrue);
@@ -162,7 +168,9 @@ void main() {
     setUpAll(() => golbin = testRegistries.thievingAction('Golbin'));
 
     int crates(Map<String, num> modifiers, double roll) {
-      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      final builder = StateUpdateBuilder(
+        GlobalState.test(testRegistries, skillStates: thieving99),
+      );
       rollAndCollectDrops(
         builder,
         golbin,
@@ -192,7 +200,9 @@ void main() {
 
   group('common drop modifiers', () {
     StateUpdateBuilder steal(ThievingAction action, Map<String, num> mods) {
-      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      final builder = StateUpdateBuilder(
+        GlobalState.test(testRegistries, skillStates: thieving99),
+      );
       rollAndCollectDrops(
         builder,
         action,

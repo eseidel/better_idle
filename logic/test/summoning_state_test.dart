@@ -452,6 +452,11 @@ void main() {
   group('Gated tablet creation', () {
     late SummoningAction summoningAction;
 
+    /// Summoning high enough for any familiar, so marks and costs gate.
+    const summoning99 = {
+      Skill.summoning: SkillState(xp: 13034431, masteryPoolXp: 0),
+    };
+
     setUpAll(() async {
       await loadTestRegistries();
       // Get a summoning action from the registry
@@ -522,6 +527,7 @@ void main() {
 
       final broke = GlobalState.test(
         testRegistries,
+        skillStates: summoning99,
         summoning: summoningState,
         inventory: inventory,
       );
@@ -529,6 +535,7 @@ void main() {
 
       final flush = GlobalState.test(
         testRegistries,
+        skillStates: summoning99,
         summoning: summoningState,
         inventory: inventory,
         gp: pricedAction.recipe.currencyCosts.gpCost,
@@ -556,6 +563,7 @@ void main() {
 
       final state = GlobalState.test(
         testRegistries,
+        skillStates: summoning99,
         summoning: summoningState,
         inventory: inventory,
         gp: cost * 10,
