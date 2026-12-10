@@ -7,6 +7,7 @@ import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
+import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/slayer.dart';
@@ -237,6 +238,8 @@ class MelvorData {
     // Parse pets (at data root, not skill-based)
     _pets = parsePets(dataFiles);
 
+    _prayers = parsePrayers(dataFiles);
+
     _gameModes = parseGameModes(dataFiles);
     // Parse item synergies (at data root)
     _itemSynergies = parseItemSynergies(dataFiles);
@@ -298,6 +301,7 @@ class MelvorData {
   late final ItemUpgradeRegistry _itemUpgrades;
   late final SlayerRegistry _slayer;
   late final PetRegistry _pets;
+  late final PrayerRegistry _prayers;
   late final GameModeRegistry _gameModes;
   late final ItemSynergyRegistry _itemSynergies;
 
@@ -335,6 +339,7 @@ class MelvorData {
       itemUpgrades: _itemUpgrades,
       slayer: _slayer,
       pets: _pets,
+      prayers: _prayers,
       gameModes: _gameModes,
       itemSynergies: _itemSynergies,
     );
@@ -1807,6 +1812,25 @@ GameModeRegistry parseGameModes(List<Map<String, dynamic>> dataFiles) {
     }
   }
   return GameModeRegistry(modes);
+}
+
+/// Parses every prayer from the data files.
+PrayerRegistry parsePrayers(List<Map<String, dynamic>> dataFiles) {
+  final prayers = <Prayer>[];
+  for (final json in dataFiles) {
+    final namespace = json['namespace'] as String;
+    final data = json['data'] as Map<String, dynamic>?;
+    if (data == null) continue;
+    for (final prayerJson in data['prayers'] as List<dynamic>? ?? const []) {
+      prayers.add(
+        Prayer.fromJson(
+          prayerJson as Map<String, dynamic>,
+          namespace: namespace,
+        ),
+      );
+    }
+  }
+  return PrayerRegistry(prayers);
 }
 
 /// Parses all pet data from multiple data files.

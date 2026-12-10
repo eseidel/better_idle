@@ -7,6 +7,7 @@ import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_data.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
+import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
@@ -64,6 +65,7 @@ class Registries {
     required this.itemUpgrades,
     required this.slayer,
     required this.pets,
+    required this.prayers,
     required this.gameModes,
     required this.itemSynergies,
     required Map<MelvorId, int> bankSortIndex,
@@ -87,6 +89,7 @@ class Registries {
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
     ItemSynergyRegistry? itemSynergies,
+    PrayerRegistry? prayers,
     Map<MelvorId, int>? bankSortIndex,
   }) {
     // For tests, we store actions in a separate list that overrides
@@ -131,6 +134,7 @@ class Registries {
       itemUpgrades: itemUpgrades,
       gameModes: gameModes,
       itemSynergies: itemSynergies,
+      prayers: prayers,
     );
   }
 
@@ -156,7 +160,9 @@ class Registries {
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
     ItemSynergyRegistry? itemSynergies,
+    PrayerRegistry? prayers,
   }) : pets = const PetRegistry.empty(),
+       prayers = prayers ?? const PrayerRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
        itemSynergies = itemSynergies ?? const ItemSynergyRegistry.empty(),
        _bankSortIndex = bankSortIndex,
@@ -224,6 +230,7 @@ class Registries {
   final AltMagicRegistry altMagic;
   final CombatRegistry combat;
   final PetRegistry pets;
+  final PrayerRegistry prayers;
   final GameModeRegistry gameModes;
   final ItemSynergyRegistry itemSynergies;
 
