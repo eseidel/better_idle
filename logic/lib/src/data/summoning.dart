@@ -8,6 +8,16 @@ import 'package:meta/meta.dart';
 
 const _summoningDuration = Duration(seconds: 5);
 
+/// GP worth of a non-shard item a tablet costs (Melvor:
+/// `Summoning.recipeGPCost`).
+const int summoningNonShardGpCost = 1000;
+
+/// How many of a non-shard item worth [sellsFor] GP a tablet costs before
+/// reductions (Melvor: `Summoning.addNonShardCosts`): 1000 GP worth, valuing
+/// the item at no less than 20 GP.
+double nonShardBaseQuantity(int sellsFor) =>
+    summoningNonShardGpCost / math.max(20, sellsFor);
+
 /// A summoning action parsed from Melvor data.
 ///
 /// Summoning actions consume shards and an item to produce familiar tablets.
@@ -26,11 +36,15 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
     required this.markMedia,
     required this.markSkillIds,
     required this.shardItemIds,
+    this.nonShardBaseQuantities = const {},
   }) : super(skill: Skill.summoning, duration: _summoningDuration);
 
+  /// [sellsFor] gives an item's sale price, which sets how many of each
+  /// non-shard item a tablet costs.
   factory SummoningAction.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
+    required int Function(MelvorId itemId) sellsFor,
   }) {
     final productId = MelvorId.fromJsonWithNamespace(
       json['productID'] as String,
@@ -56,23 +70,26 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
 
     // Parse nonShardItemCosts as alternative recipes.
     // Each non-shard item becomes an alternative recipe with shards + item.
-    // Non-shard item quantity = tier * 6 (per Melvor Idle mechanics).
     final nonShardItems = json['nonShardItemCosts'] as List<dynamic>? ?? [];
-    List<AlternativeRecipe>? alternativeRecipes;
-    final nonShardQuantity = tier * 6;
-
-    if (nonShardItems.isNotEmpty) {
-      alternativeRecipes = nonShardItems.map((itemIdJson) {
-        final itemId = MelvorId.fromJsonWithNamespace(
+    final nonShardBaseQuantities = <MelvorId, double>{
+      for (final itemIdJson in nonShardItems)
+        MelvorId.fromJsonWithNamespace(
           itemIdJson as String,
           defaultNamespace: namespace,
-        );
-        return AlternativeRecipe(
-          inputs: {...shardInputs, itemId: nonShardQuantity},
-          quantityMultiplier: 1,
-        );
-      }).toList();
+        ): 0,
+    };
+    for (final itemId in nonShardBaseQuantities.keys) {
+      nonShardBaseQuantities[itemId] = nonShardBaseQuantity(sellsFor(itemId));
     }
+    final alternativeRecipes = nonShardBaseQuantities.isEmpty
+        ? null
+        : [
+            for (final entry in nonShardBaseQuantities.entries)
+              AlternativeRecipe(
+                inputs: {...shardInputs, entry.key: entry.value.ceil()},
+                quantityMultiplier: 1,
+              ),
+          ];
 
     final localId = MelvorId.fromJsonWithNamespace(
       json['id'] as String,
@@ -114,6 +131,7 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
       markMedia: json['markMedia'] as String?,
       markSkillIds: markSkillIds,
       shardItemIds: shardInputs.keys.toSet(),
+      nonShardBaseQuantities: nonShardBaseQuantities,
     );
   }
 
@@ -132,6 +150,10 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
   final List<MelvorId> markSkillIds;
 
   final Set<MelvorId> shardItemIds;
+
+  /// Each non-shard item's unrounded cost before reductions
+  /// ([nonShardBaseQuantity]); reductions apply to it before rounding up.
+  final Map<MelvorId, double> nonShardBaseQuantities;
 
   /// The summon/recipe ID for this familiar (e.g., "melvorF:GolbinThief").
   /// This is used for synergy lookups.
@@ -233,21 +255,27 @@ class SummoningRegistry {
     return result;
   }
 
+  /// Applies the non-shard cost reduction [reductionPercent] (already capped)
+  /// to [action]'s non-shard items in [inputs] (Melvor:
+  /// `Summoning.modifyNonShardItemCost`): the unrounded base is reduced,
+  /// then rounded up, never below 1.
   static Map<MelvorId, int> applyNonShardCostReduction(
     Map<MelvorId, int> inputs,
-    Set<MelvorId> shardItemIds,
+    SummoningAction action,
     int reductionPercent,
   ) {
     if (reductionPercent <= 0) return inputs;
-    final result = <MelvorId, int>{};
-    for (final entry in inputs.entries) {
-      if (!shardItemIds.contains(entry.key)) {
-        final reduced = (entry.value * (1 - reductionPercent / 100)).floor();
-        result[entry.key] = math.max(1, reduced);
-      } else {
-        result[entry.key] = entry.value;
-      }
-    }
-    return result;
+    return {
+      for (final entry in inputs.entries)
+        entry.key: switch (action.nonShardBaseQuantities[entry.key]) {
+          null => entry.value,
+          final base => reducedSummoningCost(base, reductionPercent),
+        },
+    };
   }
 }
+
+/// [base] reduced by [reductionPercent], rounded up, at least 1 (Melvor:
+/// `Summoning.modifyNonShardItemCost` and `modifyCurrencyCost`).
+int reducedSummoningCost(num base, int reductionPercent) =>
+    math.max(1, (base * (1 - reductionPercent / 100)).ceil());
