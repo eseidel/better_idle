@@ -1,6 +1,10 @@
+import 'dart:math';
+
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/types/modifier.dart';
+import 'package:logic/src/types/modifier_metadata.dart';
 import 'package:meta/meta.dart';
 
 /// How long making one batch of paper takes
@@ -95,6 +99,22 @@ class MapUpgradeAction extends SkillAction {
   final DigSite site;
 }
 
+/// Parses one of Melvor's older `{key, value, skillID}` modifier entries,
+/// as refinement choices still use, into a [ModifierData]: an alias such as
+/// `decreasedTinyArtefactValue` becomes its modifier with the value negated.
+ModifierData parseLegacyModifier(
+  Map<String, dynamic> json, {
+  required String namespace,
+  required ModifierMetadataRegistry metadata,
+}) {
+  final key = json['key'] as String;
+  final alias = metadata.resolveAlias(key);
+  final value = json['value'] as num;
+  return ModifierData.fromJson(alias?.modifierId ?? key, [
+    {...json, 'value': (alias?.isNegative ?? false) ? -value : value},
+  ], namespace: namespace);
+}
+
 /// Cartography's data.
 // TODO(eseidel): Add world maps, points of interest and travel (#295).
 @immutable
@@ -102,14 +122,38 @@ class CartographyRegistry {
   CartographyRegistry({
     required this.paperRecipes,
     Iterable<DigSite> digSites = const [],
+    this.refinementSlotCosts = const [],
+    this.refinementChoices = const [],
   }) : mapUpgrades = [for (final site in digSites) MapUpgradeAction(site)];
 
   const CartographyRegistry.empty()
     : paperRecipes = const [],
-      mapUpgrades = const [];
+      mapUpgrades = const [],
+      refinementSlotCosts = const [],
+      refinementChoices = const [];
 
   /// Paper recipes in data order.
   final List<PaperRecipe> paperRecipes;
+
+  /// What a map's refinement in each slot costs, the last one repeating
+  /// for any slot past it (`refinementSlotCosts`).
+  final List<ItemCurrencyCosts> refinementSlotCosts;
+
+  /// The modifiers a map can take in each refinement slot, one chosen per
+  /// slot (`refinementModifiers`). Each choice is a single modifier.
+  final List<List<ModifierData>> refinementChoices;
+
+  /// The cost of refinement slot [slot] before the mapRefinementCost
+  /// modifier (`getNextRefinementSlotCost`).
+  ItemCurrencyCosts refinementSlotCost(int slot) =>
+      refinementSlotCosts[min(slot, refinementSlotCosts.length - 1)];
+
+  /// The modifiers of [refinements], a map's choice per slot.
+  ModifierDataSet refinementModifiers(List<int> refinements) =>
+      ModifierDataSet([
+        for (final (slot, choice) in refinements.indexed)
+          refinementChoices[slot][choice],
+      ]);
 
   /// One map upgrade action per dig site, in dig site order.
   final List<MapUpgradeAction> mapUpgrades;
