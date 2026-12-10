@@ -4,7 +4,6 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/batching/skill_batch.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
-import 'package:logic/src/combat_effects/combatants.dart' show MonsterCombatant;
 import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show ApplicatorTrigger, EffectGroupIds;
@@ -275,12 +274,15 @@ class HpRegenParams {
   /// `flatRegenerationInterval`, in milliseconds.
   final int flatRegenerationInterval;
 
-  /// Hit points one regeneration heals for a player with [maxHp]:
-  /// floor((maxHp * [maxHpPercent] / 100 + [flatHeal]) *
+  /// Hit points one regeneration heals for a player with [maxHp] and
+  /// [buffered] regen from damage taken (Player.regen):
+  /// floor((maxHp * [maxHpPercent] / 100 + [flatHeal] + buffered) *
   /// (1 + [healPercent] / 100)).
-  int healAmount(int maxHp) => max(
+  int healAmount(int maxHp, {int buffered = 0}) => max(
     0,
-    ((maxHp * maxHpPercent / 100 + flatHeal) * (1 + healPercent / 100)).floor(),
+    ((maxHp * maxHpPercent / 100 + flatHeal + buffered) *
+            (1 + healPercent / 100))
+        .floor(),
   );
 
   /// Ticks between regenerations.
@@ -342,12 +344,18 @@ PlayerHpRegenResult applyHpRegenTicks(
 
   var ticksRemaining = ticksAvailable;
   final healPerTick = params.healAmount(maxPlayerHp);
+  var buffered = health.bufferedRegen;
 
-  // Apply heals while we have HP to regen and enough ticks.
+  // Apply heals while we have HP to regen and enough ticks. The first heal
+  // spends the regen buffered from damage taken.
   var heals = 0;
   while (lostHp > 0 && ticksRemaining >= ticksUntilNextHeal) {
     ticksRemaining -= ticksUntilNextHeal;
-    lostHp = max(0, lostHp - healPerTick);
+    final heal = buffered == 0
+        ? healPerTick
+        : params.healAmount(maxPlayerHp, buffered: buffered);
+    buffered = 0;
+    lostHp = max(0, lostHp - heal);
     ticksUntilNextHeal = effectiveInterval;
     heals++;
   }
@@ -364,6 +372,7 @@ PlayerHpRegenResult applyHpRegenTicks(
     state: HealthState(
       lostHp: lostHp,
       hpRegenTicksRemaining: ticksUntilNextHeal,
+      bufferedRegen: lostHp > 0 ? buffered : 0,
     ),
     ticksConsumed: ticksAvailable - ticksRemaining,
     heals: heals,
@@ -543,12 +552,7 @@ void _applyBackgroundTicks(
     // No heal is due in this slice, so the heal amount and interval don't
     // matter: count the timer down without building them (in a fight that
     // is a full player and monster stats rebuild per attack).
-    builder.setHealth(
-      HealthState(
-        lostHp: health.lostHp,
-        hpRegenTicksRemaining: regenTicks - ticks,
-      ),
-    );
+    builder.setHealth(health.withRegenTicksRemaining(regenTicks - ticks));
   } else if (builder.state.isRegeneratingHp) {
     final regenParams = _buildHpRegenParams(builder.state, activeActionId);
     final result = applyHpRegenTicks(
@@ -3080,9 +3084,7 @@ void _startFight(
       effects: round.battle.state,
       rolledAttackType: rolledAttackType,
       // Enemy.setStatsFromMonster starts the regen timer as it spawns.
-      monsterRegen: MonsterRegenState(
-        ticksRemaining: _monsterRegenTicks(round.monster),
-      ),
+      monsterRegen: MonsterRegenState.start(round.monster.modifier),
     ),
   );
 }
@@ -3176,12 +3178,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           playerAttackTicksRemaining: playerTicks - remainingTicks,
           monsterAttackTicksRemaining: monsterTicks - remainingTicks,
           effects: effects.elapse(remainingTicks),
-          monsterRegen: monsterRegen == null
-              ? null
-              : MonsterRegenState(
-                  ticksRemaining: monsterRegen.ticksRemaining - remainingTicks,
-                  buffered: monsterRegen.buffered,
-                ),
+          monsterRegen: monsterRegen?.elapse(remainingTicks),
         )
         .withSummonAttackTicks(
           summonTicks == null ? null : summonTicks - remainingTicks,
@@ -3218,23 +3215,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
   }
 
   // The monster regenerates on its own timer (Enemy.regen).
-  var regenTicks = monsterRegen?.ticksRemaining;
-  var bufferedRegen = monsterRegen?.buffered ?? 0;
-  if (regenTicks != null) {
-    regenTicks -= nextEventTicks;
-    if (regenTicks <= 0 && monsterHp > 0) {
-      final heal = HpRegenParams.monsterHeal(
-        round.monster.modifier,
-        hp: monsterHp,
-        maxHp: builder.state.enemyMaxHitpoints(action),
-        buffered: bufferedRegen,
-      );
-      if (heal != null) {
-        monsterHp += heal;
-        bufferedRegen = 0;
-      }
-      regenTicks = _monsterRegenTicks(round.monster);
-    }
+  var regen = monsterRegen;
+  if (regen != null) {
+    (hp: monsterHp, :regen) = regen.advance(
+      nextEventTicks,
+      round.monster.modifier,
+      hp: monsterHp,
+      maxHp: builder.state.enemyMaxHitpoints(action),
+    );
   }
 
   // The familiar attacks on its own timer.
@@ -3433,9 +3421,10 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           attackLifesteal: attack.lifesteal,
         );
         // Character.attack buffers regen from the damage the hit dealt.
-        bufferedRegen +=
-            (damage * round.monster.modifier('regenPerDamageTaken') / 100)
-                .floor();
+        regen = regen?.afterHit(
+          damage,
+          round.monster.modifier('regenPerDamageTaken'),
+        );
         monsterHp -= damage;
         totalDamage += damage;
         builder.stats.recordPlayerHit(action.id.localId, damage);
@@ -3931,7 +3920,10 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       if (healing > 0) {
         monsterHp = min(round.monster.maxHitpoints, monsterHp + healing);
       }
-      health = health.takeDamage(reducedDamage);
+      health = health.takeDamage(
+        reducedDamage,
+        regenPerDamageTaken: defenceModifiers.regenPerDamageTaken,
+      );
       builder
         ..setHealth(health)
         ..stats.recordMonsterHit(action.id.localId, reducedDamage)
@@ -4082,21 +4074,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         monsterAttackTicksRemaining: resetMonsterTicks,
         effects: round.battle.state,
         attacks: attacks,
-        monsterRegen: regenTicks == null
-            ? null
-            : MonsterRegenState(
-                ticksRemaining: regenTicks,
-                buffered: bufferedRegen,
-              ),
+        monsterRegen: regen,
       )
       .withSummonAttackTicks(resetSummonTicks);
   builder.updateCombatProgress(currentCombat);
   return (ForegroundResult.continued, ticksConsumed);
 }
-
-/// Ticks until [monster] next regenerates (Character.hpRegenInterval).
-Tick _monsterRegenTicks(MonsterCombatant monster) =>
-    HpRegenParams.intervalTicks(monster.modifier('flatRegenerationInterval'));
 
 /// The chance the player's attacks (and familiar's, which use the same
 /// hit chance) land on the monster, by the player's combat type.

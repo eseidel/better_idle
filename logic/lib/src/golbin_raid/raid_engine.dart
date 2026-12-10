@@ -9,6 +9,7 @@ library;
 import 'dart:math';
 
 import 'package:logic/src/action_state.dart' show calculateMonsterSpawnTicks;
+import 'package:logic/src/activity/active_activity.dart' show MonsterRegenState;
 import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_effects/merged_applicator.dart';
@@ -903,6 +904,8 @@ extension GolbinRaid on GlobalState {
             golbinHp: golbinHp,
             playerTicks: secondsToTicks(round.player.stats.attackSpeed),
             golbinTicks: secondsToTicks(round.golbin.stats.attackSpeed),
+            // Enemy.setStatsFromMonster starts the regen timer on spawn.
+            regen: MonsterRegenState.start(round.golbin.modifier),
           ),
         ),
       ),
@@ -978,6 +981,8 @@ extension GolbinRaid on GlobalState {
     final effectTicks = run.effects.ticksUntilNextTimer;
     var next = min(fight.playerTicks, fight.golbinTicks);
     if (effectTicks != null) next = min(next, effectTicks);
+    var regen = fight.regen;
+    if (regen != null) next = min(next, regen.ticksRemaining);
     if (ticks < next) {
       return (
         _withRun(
@@ -988,6 +993,7 @@ extension GolbinRaid on GlobalState {
             phase: fight.copyWith(
               playerTicks: fight.playerTicks - ticks,
               golbinTicks: fight.golbinTicks - ticks,
+              regen: regen?.elapse(ticks),
             ),
           ),
         ),
@@ -1016,6 +1022,15 @@ extension GolbinRaid on GlobalState {
         always: true,
       );
     }
+    // The golbin regenerates on its own timer (Enemy.regen).
+    if (regen != null) {
+      (hp: golbinHp, :regen) = regen.advance(
+        next,
+        round.golbin.modifier,
+        hp: golbinHp,
+        maxHp: round.golbin.maxHitpoints,
+      );
+    }
     var playerTicks = fight.playerTicks - next;
     var golbinTicks = fight.golbinTicks - next;
     final triangle = CombatTriangle.getModifiers(
@@ -1029,6 +1044,10 @@ extension GolbinRaid on GlobalState {
       final turn = _playerTurn(round, triangle, random, golbinHp, attacks);
       golbinHp = turn.golbinHp;
       attacks = turn.attacks;
+      regen = regen?.afterHit(
+        turn.damage,
+        round.golbin.modifier('regenPerDamageTaken'),
+      );
       playerTicks = turn.continues
           ? hitIntervalTicks(turn.attack)
           : secondsToTicks(raidPlayerStats(round.raid).attackSpeed);
@@ -1080,6 +1099,7 @@ extension GolbinRaid on GlobalState {
             playerTicks: playerTicks,
             golbinTicks: golbinTicks,
             attacks: attacks,
+            regen: regen,
           ),
         ),
       ),
@@ -1111,6 +1131,7 @@ extension GolbinRaid on GlobalState {
     CombatAttacksState attacks,
     SpecialAttack attack,
     bool continues,
+    int damage,
   })
   _playerTurn(
     RaidRound round,
@@ -1123,6 +1144,7 @@ extension GolbinRaid on GlobalState {
     var hp = golbinHp;
     var nextAttacks = attacks;
     var continues = false;
+    var damage = 0;
     final canAttack = round.player.modifier('cantAttack') <= 0;
     final (:attack, hit: hitIndex) = canAttack
         ? nextAttack(
@@ -1149,6 +1171,7 @@ extension GolbinRaid on GlobalState {
         nextAttacks = attacks.withSide(player, null);
       } else {
         hp -= result.damage;
+        damage = result.damage;
         final first = hitIndex == 0 || (attacks.player?.hitsLanded ?? 0) == 0;
         hp = result.hit
             ? round.onHit(
@@ -1186,6 +1209,7 @@ extension GolbinRaid on GlobalState {
       attacks: nextAttacks,
       attack: attack,
       continues: continues,
+      damage: damage,
     );
   }
 
@@ -1414,7 +1438,12 @@ extension GolbinRaid on GlobalState {
       defender: modifiers,
     );
     round.raid = run.copyWith(
-      player: run.player.withHealth(run.player.health.takeDamage(damage)),
+      player: run.player.withHealth(
+        run.player.health.takeDamage(
+          damage,
+          regenPerDamageTaken: modifiers.regenPerDamageTaken,
+        ),
+      ),
     );
     final reflected = CombatCalculator.reflectDamage(
       modifiers,

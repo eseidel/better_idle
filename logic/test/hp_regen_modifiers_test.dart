@@ -146,6 +146,77 @@ void main() {
     });
   });
 
+  // Character.attack (character.js) buffers floor(damage *
+  // regenPerDamageTaken / 100) on the target; Player.regen (player.js) adds
+  // it to the next regen before hitpointRegeneration scales it, then clears
+  // it.
+  group('player regen buffered from damage taken', () {
+    test('a hit buffers regenPerDamageTaken percent of its damage', () {
+      final health = const HealthState(
+        lostHp: 0,
+      ).takeDamage(33, regenPerDamageTaken: 50);
+      expect(health.lostHp, 33);
+      // floor(33 * 50 / 100) = 16.
+      expect(health.bufferedRegen, 16);
+      expect(
+        health.takeDamage(10, regenPerDamageTaken: 50).bufferedRegen,
+        16 + 5,
+      );
+      expect(health.takeDamage(10).bufferedRegen, 16);
+    });
+
+    test('the next regen spends the buffer, scaled with the rest', () {
+      const health = HealthState(
+        lostHp: 500,
+        hpRegenTicksRemaining: 100,
+        bufferedRegen: 40,
+      );
+      final params = HpRegenParams.fromModifiers(
+        const TestModifiers({'hitpointRegeneration': 50}),
+        attackType: CombatType.melee,
+        maxHit: 0,
+      );
+      final result = applyHpRegenTicks(health, 1000, 200, params: params);
+      // First: floor((10 + 40) * 1.5) = 75; second: floor(10 * 1.5) = 15.
+      expect(result.heals, 2);
+      expect(result.state.lostHp, 500 - 75 - 15);
+      expect(result.state.bufferedRegen, 0);
+    });
+
+    test('the buffer waits for the regen timer', () {
+      const health = HealthState(
+        lostHp: 500,
+        hpRegenTicksRemaining: 100,
+        bufferedRegen: 40,
+      );
+      final result = applyHpRegenTicks(health, 1000, 50);
+      expect(result.state.bufferedRegen, 40);
+      expect(result.state.hpRegenTicksRemaining, 50);
+    });
+
+    test('full health clears the buffer with the timer', () {
+      const health = HealthState(
+        lostHp: 5,
+        hpRegenTicksRemaining: 100,
+        bufferedRegen: 40,
+      );
+      final healed = health.heal(5);
+      expect(healed.isFullHealth, isTrue);
+      expect(healed.hpRegenTicksRemaining, 0);
+      expect(healed.bufferedRegen, 0);
+      expect(health.heal(2).bufferedRegen, 40);
+    });
+
+    test('the buffer survives a save', () {
+      const health = HealthState(
+        lostHp: 5,
+        hpRegenTicksRemaining: 100,
+        bufferedRegen: 40,
+      );
+      expect(HealthState.fromJson(health.toJson()).bufferedRegen, 40);
+    });
+  });
+
   group('foodHealingValue modifier', () {
     late Item shrimp;
 
@@ -171,7 +242,7 @@ void main() {
     // Cooking.getActionForFood: a perfect cook belongs to its recipe, so
     // the recipe's mastery bonus covers it.
     test('a perfect cook heals with its recipe-scoped bonus', () {
-      final perfect = testItems.byId(MelvorId('melvorD:Shrimp_Perfect'));
+      final perfect = testItems.byId(const MelvorId('melvorD:Shrimp_Perfect'));
       final recipe = testRegistries.cooking.actionForFood(perfect.id);
       expect(recipe, isNotNull);
       expect(testRegistries.cooking.actionForFood(shrimp.id), same(recipe));
