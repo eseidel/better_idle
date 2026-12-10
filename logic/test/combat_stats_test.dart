@@ -701,6 +701,78 @@ void main() {
       // floor(124 * (1 + 100 * 6 / 5500)) = 137 bonus; Ranged 1 is (1 + 9).
       expect(inFight - outOfFight, 10 * 137);
     });
+
+    // Player.computeRangedMaxHit (player.js): in a fight, Stormsnap adds
+    // floor(129 + (1 + targetMagic * 6 / 33)) ranged strength, and the
+    // Slayer Crossbow +33% ranged strength on a slayer task or in a
+    // slayer area. Max hit at Ranged 1 (effective level 10) is
+    // floor(10 * (1.3 + 10/10 + bonus/80 + 10 * bonus/640)).
+    test("Stormsnap's strength grows with the target's Magic level", () {
+      expect(statsWith('Stormsnap', AttackStyle.rapid).maxHit, 23);
+      // floor(129 + 1 + 600 / 33) = 148.
+      final inFight = statsWith(
+        'Stormsnap',
+        AttackStyle.rapid,
+        context: const ConditionContext(enemyMagicLevel: 100),
+      );
+      expect(inFight.maxHit, 64);
+    });
+
+    test('the Slayer Crossbow adds 33% strength on a slayer task', () {
+      const fight = ConditionContext(enemyMagicLevel: 1);
+      // Ranged strength 102.
+      expect(
+        statsWith(
+          "Slayer's Crossbow",
+          AttackStyle.rapid,
+          context: fight,
+        ).maxHit,
+        51,
+      );
+      // floor(102 * 1.33) = 135.
+      expect(
+        statsWith(
+          "Slayer's Crossbow",
+          AttackStyle.rapid,
+          context: const ConditionContext(
+            enemyMagicLevel: 1,
+            isFightingSlayerTask: true,
+          ),
+        ).maxHit,
+        60,
+      );
+      final inSlayerArea = GlobalState.test(
+        testRegistries,
+        attackStyle: AttackStyle.rapid,
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {
+            EquipmentSlot.weapon: testItems.byName("Slayer's Crossbow"),
+          },
+        ),
+        activeActivity: const CombatActivity(
+          context: SlayerAreaCombatContext(
+            slayerAreaId: MelvorId('melvorF:Penumbra'),
+            monsterId: MelvorId('melvorF:Mummy'),
+          ),
+          progress: CombatProgressState(
+            monsterHp: 10,
+            playerAttackTicksRemaining: 10,
+            monsterAttackTicksRemaining: 10,
+          ),
+          progressTicks: 0,
+          totalTicks: 10,
+        ),
+      );
+      expect(
+        PlayerCombatStats.fromState(
+          inSlayerArea,
+          conditionContext: fight,
+        ).maxHit,
+        60,
+      );
+    });
     // Character.modifyEvasion.
     test('globalEvasionHPScaling scales evasion by current HP', () {
       PlayerCombatStats stats({required int lostHp, num scaling = 0}) {

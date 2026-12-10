@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:logic/src/activity/active_activity.dart';
+import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/data/actions.dart';
@@ -209,6 +211,10 @@ int playerMagicDamageBonus(Item? weapon, ModifierAccessors modifiers) {
 
 const _stormsnap = MelvorId('melvorF:Stormsnap');
 
+/// The Slayer Crossbow, +33% ranged strength on slayer tasks and in slayer
+/// areas (Player.computeRangedMaxHit).
+const _slayerCrossbow = MelvorId('melvorF:Slayer_Crossbow');
+
 /// The effective level for magic evasion: 30% Defence plus 70% Magic
 /// (Character.computeEvasion).
 int _magicEvasionLevel({required int defenceLevel, required int magicLevel}) =>
@@ -395,6 +401,10 @@ class PlayerCombatStats extends Stats {
             )
           : 0,
       isFightingSlayerTask: conditionContext.isFightingSlayerTask,
+      inSlayerArea: switch (state.activeActivity) {
+        CombatActivity(:final context) => context is SlayerAreaCombatContext,
+        _ => false,
+      },
       weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
       enemyMagicLevel: conditionContext.enemyMagicLevel,
       enemyAttackType: conditionContext.enemyAttackType,
@@ -434,9 +444,11 @@ class PlayerCombatStats extends Stats {
   /// its gear bonus ([playerMagicDamageBonus]); both only matter for magic.
   /// [attackIntervalScale] multiplies the finished attack interval (the
   /// raid halves it, RaidPlayer.modifyAttackInterval). [weapon] and
-  /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
-  /// depend on them; [enemyAttackType] (null out of a fight) the max hit
-  /// and evasion bonuses against a combat style (and evasion against
+  /// [enemyMagicLevel] (null out of a fight) feed the accuracy and ranged
+  /// strength bonuses that depend on them, the Slayer Crossbow's with
+  /// [isFightingSlayerTask] or [inSlayerArea]; [enemyAttackType] (null out
+  /// of a fight) the max hit and evasion bonuses against a combat style
+  /// (and evasion against
   /// [enemyDamageType]), and with it
   /// [enemyHpPercent] and the enemy's gear stats ([enemyEquipment]) the
   /// other in-fight max hit modifiers. [hitpointsPercent] (0 to 100) scales
@@ -464,6 +476,7 @@ class PlayerCombatStats extends Stats {
     bool spellAllowsDamageModifiers = true,
     int magicDamageBonus = 0,
     bool isFightingSlayerTask = false,
+    bool inSlayerArea = false,
     double attackIntervalScale = 1,
     Item? weapon,
     int? enemyMagicLevel,
@@ -601,17 +614,29 @@ class PlayerCombatStats extends Stats {
         flatMaxHit = bonuses.flatMaxHit;
       case CombatType.ranged:
         // Player.computeRangedMaxHit: rangedStrengthBonusPer8Ranged counts
-        // Ranged levels without the abyssal ones.
+        // Ranged levels without the abyssal ones. In a fight, the Slayer
+        // Crossbow adds 33% on a slayer task or in a slayer area, and
+        // Stormsnap's strength grows with the target's Magic level.
+        final inFight = enemyMagicLevel != null;
         final strengthPercent =
             bonuses.rangedStrengthBonusPer8Ranged *
                 (effective(Skill.ranged, levels.ranged) ~/ 8) +
-            (isTwoHanded ? bonuses.rangedStrengthBonusWith2HWeapon : 0);
+            (isTwoHanded ? bonuses.rangedStrengthBonusWith2HWeapon : 0) +
+            (inFight &&
+                    weapon?.id == _slayerCrossbow &&
+                    (isFightingSlayerTask || inSlayerArea)
+                ? 33
+                : 0);
+        final stormsnapStrength = inFight && weapon?.id == _stormsnap
+            ? (129 + (1 + enemyMagicLevel * 6 / 33)).floor()
+            : 0;
         baseMaxHit = _computeBaseMaxHit(
           effectiveLevel: rangedLevel,
           bonus: _applyModifier(
             bonuses.flatRangedStrengthBonus +
                 bonuses.flatRangedStrengthBonusPerAttackInterval *
-                    intervalSteps,
+                    intervalSteps +
+                stormsnapStrength,
             strengthPercent,
           ),
         );
