@@ -364,4 +364,99 @@ void main() {
       );
     });
   });
+
+  group('sale-price currency', () {
+    // Each asked in the product's sale currency (GP here), on a save that
+    // batches.
+    for (final (name, value, c) in const [
+      ('fishingCurrencyGainChance', 30, BenchCase('fishing', 'Raw Shrimp')),
+      (
+        'crafting30CurrencyGainChance',
+        30,
+        BenchCase('crafting', 'Leather Gloves'),
+      ),
+      ('currencyGainBasedOnProduct', 40, BenchCase('smithing', 'Bronze Bar')),
+      (
+        'currencyGainBasedOnProduct',
+        40,
+        BenchCase('herblore', 'Melee Accuracy Potion'),
+      ),
+      (
+        'fletchingItemToCurrencyChance',
+        30,
+        BenchCase('fletching', 'Bronze Arrows'),
+      ),
+    ]) {
+      test('$name on ${c.actionName}', () {
+        final state = saveFor(c, BenchSave.lateGame).copyWith(
+          equipment: ringWithModifier(
+            name,
+            value,
+            scope: ModifierScope(currencyId: Currency.gp.id),
+          ),
+        );
+        final refusals = <String>[];
+        debugOnBatchRefused = refusals.add;
+        addTearDown(() => debugOnBatchRefused = null);
+        expect(
+          batchCompletions(
+            StateUpdateBuilder(state, batchCompletions: true),
+            actionFor(c),
+            ticksFromDuration(const Duration(hours: 1)),
+            Random(1),
+          ),
+          greaterThan(0),
+          reason: '$refusals',
+        );
+        final stepped = resumes(
+          state,
+          const Duration(minutes: 30),
+          batch: false,
+          runs: 1,
+        );
+        expect(stepped.single.after.currency(Currency.gp), greaterThan(0));
+        expectSameResumes(state, actionFor(c), const Duration(hours: 2));
+      });
+    }
+
+    test('a sold fletched stack is priced after doubleItemsSkill', () {
+      const c = BenchCase('fletching', 'Bronze Arrows');
+      final ring = Item(
+        id: const MelvorId('test:selling_ring'),
+        name: 'selling ring',
+        itemType: 'Equipment',
+        sellsFor: 1,
+        validSlots: const [EquipmentSlot.ring],
+        modifiers: ModifierDataSet([
+          ModifierData(
+            name: 'fletchingItemToCurrencyChance',
+            entries: [
+              ModifierEntry(
+                value: 30,
+                scope: ModifierScope(currencyId: Currency.gp.id),
+              ),
+            ],
+          ),
+          const ModifierData(
+            name: 'doubleItemsSkill',
+            entries: [ModifierEntry(value: 1)],
+          ),
+        ]),
+      );
+      final save = saveFor(c, BenchSave.lateGame);
+      final state = save.copyWith(
+        equipment: save.equipment.equipGear(ring, EquipmentSlot.ring).$1,
+      );
+      expect(
+        batchCompletions(
+          StateUpdateBuilder(state, batchCompletions: true),
+          actionFor(c),
+          ticksFromDuration(const Duration(hours: 1)),
+          Random(1),
+        ),
+        greaterThan(0),
+      );
+      expectSameResumes(state, actionFor(c), const Duration(hours: 2));
+    });
+  });
 }

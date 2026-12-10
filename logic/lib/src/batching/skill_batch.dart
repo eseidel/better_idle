@@ -25,7 +25,6 @@ const zeroOnlyModifiers = {
   'additionalRandomAbyssalGemChancePerInterval',
   'additionalRandomFragmentChance',
   'additionalRandomFiremakingOilChance',
-  'fletchingItemToCurrencyChance',
   'summoningSynergy_4_5',
 };
 
@@ -57,10 +56,13 @@ const batchedModifiers = {
   'flatMasteryTokens',
   'allowSignetDrops',
   'skillPetLocationChance',
-  // Refused while positive, checked in the product's sale currency.
+  // A share of the product's sale price, asked in its sale currency.
   'crafting30CurrencyGainChance',
   'fishingCurrencyGainChance',
   'currencyGainBasedOnProduct',
+  'fletchingItemToCurrencyChance',
+  // Refused while positive, for an urn.
+  'craftingEnchantedUrnChance',
   'woodcuttingArrowShaftChance',
   'elementalRuneChance',
   'elementalRuneQuantity',
@@ -353,6 +355,118 @@ class _PrimaryQuantity {
     }
     return total;
   }
+
+  /// The odds of each size one primary stack of [count] can come to, as
+  /// [draw] makes it.
+  Map<int, double> stackOdds(
+    int count,
+    double doubling,
+    double doublingAgain, {
+    int multiplier = 1,
+  }) {
+    var odds = <int, double>{};
+    void add(Map<int, double> into, int size, double p) {
+      if (p > 0) into[size] = (into[size] ?? 0) + p;
+    }
+
+    for (final (base, p) in [
+      (_base(count), 1 - flatBaseChance),
+      (_base(count + 1), flatBaseChance),
+    ]) {
+      for (final (times, q) in [
+        (1, (1 - doubling) * (1 - doublingAgain)),
+        (2, doubling * (1 - doublingAgain) + (1 - doubling) * doublingAgain),
+        (4, doubling * doublingAgain),
+      ]) {
+        add(odds, base * multiplier * times + flatAdditional, p * q);
+      }
+    }
+    for (final (amount, chance) in additionalChances) {
+      if (chance <= 0) continue;
+      final next = <int, double>{};
+      for (final MapEntry(key: size, value: p) in odds.entries) {
+        add(next, size, p * (1 - chance));
+        add(next, size + amount, p * chance);
+      }
+      odds = next;
+    }
+    return odds;
+  }
+}
+
+/// What a primary product pays out of its sale price, on top of the item.
+class _ProductPayments {
+  _ProductPayments({this.fixed, this.byChance, this.sale});
+
+  /// Builds [product]'s payments; [stackOdds] is called only if a fletched
+  /// stack can be sold.
+  factory _ProductPayments.of(
+    ModifierAccessors modifiers,
+    SkillAction action,
+    Item product,
+    Map<int, double> Function() stackOdds,
+  ) {
+    final saleChance = action is FletchingAction
+        ? fletchingSaleChance(modifiers, product) / 100
+        : 0.0;
+    final odds = productCurrencyOdds(modifiers, action, product);
+    return _ProductPayments(
+      fixed: productBasedCurrency(modifiers, action, product),
+      byChance: odds == null
+          ? null
+          : ((odds.$1 / 100).clamp(0.0, 1.0), odds.$2),
+      sale: saleChance <= 0
+          ? null
+          : (
+              saleChance.clamp(0.0, 1.0),
+              [
+                for (final MapEntry(key: size, value: p) in stackOdds().entries)
+                  (
+                    p,
+                    fletchingSalePrice(
+                      modifiers,
+                      action as FletchingAction,
+                      ItemStack(product, count: size),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  /// currencyGainBasedOnProduct: paid for every stack.
+  final CurrencyStack? fixed;
+
+  /// crafting30CurrencyGainChance or fishingCurrencyGainChance: the chance
+  /// a stack pays, and what.
+  final (double, CurrencyStack)? byChance;
+
+  /// fletchingItemToCurrencyChance: the chance a stack is sold instead of
+  /// kept, and the price of each size it can come to, with its odds.
+  final (double, List<(double, CurrencyStack)>)? sale;
+
+  /// Pays for [stacks] stacks and returns how many are sold rather than
+  /// kept.
+  int pay(StateUpdateBuilder builder, Sampler sampler, int stacks) {
+    if (fixed case final paid?) {
+      builder.addCurrency(paid.currency, paid.amount * stacks);
+    }
+    if (byChance case (final chance, final paid)) {
+      final times = sampler.binomial(stacks, chance);
+      if (times > 0) builder.addCurrency(paid.currency, paid.amount * times);
+    }
+    final (chance, prices) = sale ?? (0.0, const <(double, CurrencyStack)>[]);
+    final sold = chance > 0 ? sampler.binomial(stacks, chance) : 0;
+    if (sold == 0) return 0;
+    final perSize = sampler.multinomial(sold, [for (final (p, _) in prices) p]);
+    for (var i = 0; i < prices.length; i++) {
+      final price = prices[i].$2;
+      if (perSize[i] > 0) {
+        builder.addCurrency(price.currency, price.amount * perSize[i]);
+      }
+    }
+    return sold;
+  }
 }
 
 /// Called with why a batch was refused, for tests and tools that need to
@@ -440,6 +554,7 @@ class _BatchPlan {
     required this.durations,
     required this.completions,
     required this.primaries,
+    required this.payments,
     required this.primaryQuantity,
     required this.cookedChance,
     required this.doubling,
@@ -484,6 +599,9 @@ class _BatchPlan {
   final int completions;
 
   final List<_PrimaryOdds> primaries;
+
+  /// What each of [primaries] pays out of its sale price.
+  final List<_ProductPayments> payments;
   final _PrimaryQuantity primaryQuantity;
 
   /// The chance a catch also gives one cooked fish.
@@ -669,22 +787,15 @@ class _BatchPlan {
         return _refuse('$name is not zero');
       }
     }
-    final saleProductId = switch (action) {
-      CraftingAction(:final productId) => productId,
-      FishingAction(:final productId) => productId,
-      _ => null,
-    };
-    if (saleProductId != null &&
-        productCurrencyChance(
-              modifiers,
-              action,
-              builder.registries.items.byId(saleProductId),
-            ) >
-            0) {
-      return _refuse('a sale-price currency chance is not zero');
-    }
     if (_namedItemsNonZero(builder, action, modifiers)) {
       return _refuse('a modifier names items');
+    }
+    // An urn may come out enchanted, which the batch does not model. Only
+    // an urn reads the chance, so the modifier guard cannot catch it.
+    if (action is CraftingAction &&
+        enchantedUrns.containsKey(action.productId) &&
+        modifiers.craftingEnchantedUrnChance > 0) {
+      return _refuse('an urn may come out enchanted');
     }
 
     final registries = builder.registries;
@@ -993,14 +1104,6 @@ class _BatchPlan {
       }
     }
 
-    // currencyGainBasedOnProduct pays per primary product; step while it
-    // pays.
-    if (primaries.any(
-      (p) => productBasedCurrency(modifiers, action, p.item) != null,
-    )) {
-      return _refuse('currencyGainBasedOnProduct pays');
-    }
-
     // Every item the batch can give must fit in the bank.
     final possible = {
       for (final roll in pickRolls)
@@ -1076,24 +1179,42 @@ class _BatchPlan {
       return _refuse('too few completions before a rate change');
     }
 
+    final primaryQuantity = _PrimaryQuantity(modifiers, action);
+    final itemMultiplier = action.itemMultiplier(modifiers);
+    final doubling = itemDoublingChance(action, modifiers);
+    final primaryDoublingAgain = action is FishingAction
+        ? (fishingMasteryDoublingChance(action, modifiers) / 100).clamp(
+            0.0,
+            1.0,
+          )
+        : 0.0;
     return _BatchPlan._(
       action: action,
       firstTicks: firstTicks,
       durations: durations,
       completions: completions,
       primaries: primaries,
-      primaryQuantity: _PrimaryQuantity(modifiers, action),
+      payments: [
+        for (final p in primaries)
+          _ProductPayments.of(
+            modifiers,
+            action,
+            p.item,
+            () => primaryQuantity.stackOdds(
+              p.count,
+              doubling,
+              primaryDoublingAgain,
+              multiplier: itemMultiplier,
+            ),
+          ),
+      ],
+      primaryQuantity: primaryQuantity,
       cookedChance: action is FishingAction
           ? (modifiers.fishingCookedChance / 100).clamp(0.0, 1.0)
           : 0,
-      doubling: itemDoublingChance(action, modifiers),
-      primaryDoublingAgain: action is FishingAction
-          ? (fishingMasteryDoublingChance(action, modifiers) / 100).clamp(
-              0.0,
-              1.0,
-            )
-          : 0,
-      itemMultiplier: action.itemMultiplier(modifiers),
+      doubling: doubling,
+      primaryDoublingAgain: primaryDoublingAgain,
+      itemMultiplier: itemMultiplier,
       drops: drops,
       tables: tables,
       fishingCatch: fishingCatch,
@@ -1385,14 +1506,17 @@ class _BatchPlan {
       _applyCooks(builder, sampler, cook, rewarded, n);
     }
 
-    // Primary products, and one cooked fish on top of some catches.
-    for (final primary in primaries) {
+    // Primary products, what they pay of their sale price, and one cooked
+    // fish on top of some catches.
+    for (var i = 0; i < primaries.length; i++) {
+      final primary = primaries[i];
+      final sold = payments[i].pay(builder, sampler, primaryTimes);
       _give(
         builder,
         primary.item,
         primaryQuantity.draw(
           sampler,
-          primaryTimes,
+          primaryTimes - sold,
           primary.count,
           doubling,
           primaryDoublingAgain,

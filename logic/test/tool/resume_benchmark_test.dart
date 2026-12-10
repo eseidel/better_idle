@@ -25,4 +25,30 @@ void main() {
       });
     }
   }
+
+  test('--modifier puts a ring with that modifier on the save', () {
+    final options = SuiteOptions.parse([
+      '--modifier=fletchingItemToCurrencyChance=30@gp',
+      '--modifier=skillXP=5',
+    ], (_) {})!;
+    final action = findAction(
+      testRegistries,
+      const BenchCase('fletching', 'Bronze Arrows'),
+    );
+    final state = wearBenchRing(
+      buildSave(testRegistries, action, BenchSave.empty),
+      options.modifiers,
+    );
+    final modifiers = state.createActionModifierProvider(
+      action as SkillAction,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    );
+    expect(modifiers.fletchingItemToCurrencyChance(currency: Currency.gp), 30);
+    expect(modifiers.skillXP(skillId: Skill.fletching.id), 5);
+    expect(
+      () => SuiteOptions.parse(['--modifier=bad'], (_) {}),
+      throwsFormatException,
+    );
+  });
 }

@@ -211,13 +211,18 @@ What one stretch of n completions draws:
   summed HP for each pair.
 - Fishing's random intervals: a multinomial over the base rolls, then a
   fresh roll for the next completion, as a restart rolls.
+- A primary product's share of its sale price: `currencyGainBasedOnProduct`
+  pays for every stack; Crafting's and Fishing's chances are binomials of
+  a fixed payment. A fletched stack sold on the spot is a binomial, and
+  its price a multinomial over the sizes the stack can come to (doubling,
+  mastery doubling and the primary quantity modifiers), so a sold stack
+  is not kept. An urn that may come out enchanted steps.
 
 Astrology's starfalls (no loaded constellation locates them yet), ores
 that give abyssal gem veins (untested until the bench saves reach the
-abyssal realm, #892), the sale-price currency chances, gear
-that spends charges, a second tree, nest jewelry, random gems, items
-based on the primary quantity, and Fletching's sale gold step for now
-(#608).
+abyssal realm, #892), gear that spends charges, a second tree, nest
+jewelry, random gems, and items based on the primary quantity step for
+now (#608).
 
 The batching tests load every expansion, so the modifier guard and the
 batched-vs-stepped comparisons reach code only an expansion enables

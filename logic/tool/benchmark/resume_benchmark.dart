@@ -264,6 +264,57 @@ class BenchResult {
   };
 }
 
+/// A modifier the benchmark puts on a ring in place of the save's, to
+/// measure a code path only some gear reaches.
+class BenchModifier {
+  const BenchModifier(this.name, this.value, {this.currency});
+
+  /// Parses `name=value`, or `name=value@currency` for a modifier asked for
+  /// a currency, e.g. `fletchingItemToCurrencyChance=30@gp`.
+  factory BenchModifier.parse(String spec) {
+    final match = RegExp(r'^(\w+)=(-?[\d.]+)(?:@(\w+))?$').firstMatch(spec);
+    if (match == null) {
+      throw FormatException('Expected name=value[@currency]', spec);
+    }
+    return BenchModifier(
+      match[1]!,
+      num.parse(match[2]!),
+      currency: match[3] == null ? null : Currency.values.byName(match[3]!),
+    );
+  }
+
+  final String name;
+  final num value;
+  final Currency? currency;
+}
+
+/// [state] wearing a ring with [modifiers] in place of its own.
+GlobalState wearBenchRing(GlobalState state, List<BenchModifier> modifiers) {
+  if (modifiers.isEmpty) return state;
+  final ring = Item(
+    id: const MelvorId('bench:Ring'),
+    name: 'Benchmark ring',
+    itemType: 'Equipment',
+    sellsFor: 1,
+    validSlots: const [EquipmentSlot.ring],
+    modifiers: ModifierDataSet([
+      for (final m in modifiers)
+        ModifierData(
+          name: m.name,
+          entries: [
+            ModifierEntry(
+              value: m.value,
+              scope: ModifierScope(currencyId: m.currency?.id),
+            ),
+          ],
+        ),
+    ]),
+  );
+  return state.copyWith(
+    equipment: state.equipment.equipGear(ring, EquipmentSlot.ring).$1,
+  );
+}
+
 /// Resumes [benchCase] on [save] after [away], with a fixed seed.
 BenchResult runResume(
   Registries registries,
@@ -271,9 +322,10 @@ BenchResult runResume(
   BenchSave save,
   Duration away, {
   bool digest = false,
+  List<BenchModifier> modifiers = const [],
 }) {
   final action = findAction(registries, benchCase);
-  final state = buildSave(registries, action, save);
+  final state = wearBenchRing(buildSave(registries, action, save), modifiers);
   final ticks = ticksFromDuration(away);
   final stopwatch = Stopwatch()..start();
   final (_, resumed) = consumeManyTicks(
@@ -315,6 +367,7 @@ class SuiteOptions {
     this.repeat = 1,
     this.json = false,
     this.digest = false,
+    this.modifiers = const [],
   });
 
   /// Parses the shared command-line options. Returns null and logs [usage]
@@ -326,6 +379,7 @@ class SuiteOptions {
     var repeat = 1;
     var json = false;
     var digest = false;
+    final modifiers = <BenchModifier>[];
     for (final arg in args) {
       if (arg == '--json') {
         json = true;
@@ -345,6 +399,8 @@ class SuiteOptions {
             .toList();
       } else if (arg.startsWith('--repeat=')) {
         repeat = int.parse(arg.substring(9));
+      } else if (arg.startsWith('--modifier=')) {
+        modifiers.add(BenchModifier.parse(arg.substring(11)));
       } else if (arg.startsWith('--')) {
         log(usage);
         return null;
@@ -359,6 +415,7 @@ class SuiteOptions {
       repeat: repeat,
       json: json,
       digest: digest,
+      modifiers: modifiers,
     );
   }
 
@@ -375,6 +432,9 @@ class SuiteOptions {
 
   /// Report a digest of each resumed state ([BenchResult.digest]).
   final bool digest;
+
+  /// Modifiers worn on a ring in place of the save's ([wearBenchRing]).
+  final List<BenchModifier> modifiers;
 }
 
 /// Runs every combination of cases, saves and durations in [options],
@@ -399,7 +459,14 @@ List<BenchResult> runSuite(
       for (final away in options.durations) {
         final result = List.generate(
           options.repeat,
-          (_) => runResume(registries, c, save, away, digest: options.digest),
+          (_) => runResume(
+            registries,
+            c,
+            save,
+            away,
+            digest: options.digest,
+            modifiers: options.modifiers,
+          ),
         ).reduce((a, b) => a.elapsed <= b.elapsed ? a : b);
         results.add(result);
         log(options.json ? jsonEncode(result.toJson()) : result.format());
@@ -418,4 +485,8 @@ Options:
   --repeat=N                run each case N times and report the fastest
   --json                    one JSON object per result
   --digest                  print a digest of each resumed state, to check
-                            that a change keeps the simulation the same''';
+                            that a change keeps the simulation the same
+  --modifier=name=value[@currency]
+                            wear a ring with this modifier (asked for that
+                            currency, e.g. gp) in place of the save's ring;
+                            repeat for more''';
