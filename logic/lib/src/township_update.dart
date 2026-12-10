@@ -43,6 +43,7 @@ class TownshipModifiers {
     this.maxSoulStoragePercent = 0,
     this.healthBonus = 0,
     this.disableHealthDegradation = false,
+    this.xpPercent = 0,
   });
 
   /// No modifiers.
@@ -97,6 +98,11 @@ class TownshipModifiers {
   /// Whether the town's health never decays
   /// (`disableTownshipHealthDegradation`, Township.applyPreTickTownUpdates).
   final bool disableHealthDegradation;
+
+  /// Township's XP modifier percent: skillXP scoped to it plus
+  /// nonCombatSkillXP (Skill.getXPModifier). The hourly XP goes through
+  /// Skill.modifyXP (`Township.tick` calls `this.addXP`).
+  final num xpPercent;
 
   /// The town's maximum health percentage: 100 plus [healthBonus].
   double get maxHealth => TownshipState.maxHealth + healthBonus;
@@ -373,8 +379,8 @@ TownshipUpdateResult processTownUpdate(
     used[resource.storage] = used[resource.storage]! + after - before;
   }
 
-  // 5. One XP per current citizen (Melvor: `baseXPRate`).
-  final xpGained = stats.effectivePopulation.toDouble();
+  // 5. Township XP.
+  final xpGained = _xpPerUpdate(stats, modifiers);
 
   // 6. Health decrease chance (25% chance to lose 1% at level 15+), unless
   // disableTownshipHealthDegradation (Township.applyPreTickTownUpdates).
@@ -411,5 +417,11 @@ TownshipUpdateResult processTownUpdate(
   TownshipModifiers modifiers = TownshipModifiers.none,
 }) {
   final stats = TownshipStats.calculate(state, modifiers: modifiers);
-  return (gp: stats.gpPerUpdate, xp: stats.effectivePopulation.toDouble());
+  return (gp: stats.gpPerUpdate, xp: _xpPerUpdate(stats, modifiers));
 }
+
+/// One XP per current citizen (Melvor: `baseXPRate`), after Township's XP
+/// modifiers: `Township.tick` grants it through `this.addXP`, so
+/// Skill.modifyXP applies.
+double _xpPerUpdate(TownshipStats stats, TownshipModifiers modifiers) =>
+    stats.effectivePopulation * (1 + modifiers.xpPercent / 100);
