@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/controller.dart';
 import 'package:logic/src/solver/strategy/investment.dart';
@@ -73,7 +74,7 @@ void main() {
       final projection = projectGoal(fresh, goal, purchases: [deedreeXp(1)])!;
       final first = projection.stages.first;
       expect(first.end, isA<ItemsMade>());
-      expect(first.shares.keys.single, deedree);
+      expect(first.shares.keys.single, PlannedSkillAction(deedree));
       expect(projection.stages[1].end, isA<PurchaseMade>());
       expect(
         projection.end.astrology
