@@ -535,6 +535,7 @@ extension GolbinRaid on GlobalState {
         accuracy: 1 + difficulty.enemyAccuracyPercent / 100,
         maxHit: 1 + difficulty.enemyMaxHitPercent / 100,
         evasion: 1 + difficulty.enemyEvasionPercent / 100,
+        maxHitpoints: 1 + difficulty.enemyHpPercent / 100,
       ),
       standardMagicMaxHit: true,
     );
@@ -548,17 +549,11 @@ extension GolbinRaid on GlobalState {
     ], effects: EffectContributions.of(run.effects.monster, registry));
   }
 
-  /// [golbin]'s maximum hit points (Golbin.modifyMaxHP).
-  int golbinMaxHp(RaidRun run, Golbin golbin) {
-    var hp =
-        golbin.levels.hitpoints *
-        10 *
-        (1 + run.difficulty.enemyHpPercent / 100);
-    for (final pick in run.golbinModifiers) {
-      if (pick.name == 'maxHitpoints') hp *= 1 + pick.value / 100;
-    }
-    return max(1, hp.floor());
-  }
+  /// [golbin]'s maximum hit points (Golbin.modifyMaxHP): its
+  /// [golbinStats]' with the difficulty's scaling, its passives and the
+  /// golbin picks.
+  int golbinMaxHp(RaidRun run, Golbin golbin) =>
+      golbinStats(run, golbin).maxHitpoints;
 
   /// Advances the raid [ticks]: spawns and fights until the raid waits on
   /// a choice or ends.

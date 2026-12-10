@@ -169,18 +169,24 @@ int _computeAccuracyOrEvasion({
       .floor();
 }
 
-/// Multipliers on an enemy's accuracy, max hit and evasion applied before
-/// its modifiers: Golbin Raid's difficulty (Golbin.modifyAccuracy,
-/// modifyMaxHit, modifyEvasion).
+/// Multipliers on an enemy's accuracy, max hit, evasion and max hit points
+/// applied before its modifiers: Golbin Raid's difficulty
+/// (Golbin.modifyAccuracy, modifyMaxHit, modifyEvasion, modifyMaxHP).
 @immutable
 class EnemyStatScale {
-  const EnemyStatScale({this.accuracy = 1, this.maxHit = 1, this.evasion = 1});
+  const EnemyStatScale({
+    this.accuracy = 1,
+    this.maxHit = 1,
+    this.evasion = 1,
+    this.maxHitpoints = 1,
+  });
 
   static const none = EnemyStatScale();
 
   final double accuracy;
   final double maxHit;
   final double evasion;
+  final double maxHitpoints;
 }
 
 /// Computes base melee/ranged max hit using Melvor's formula.
@@ -1586,9 +1592,11 @@ class MonsterCombatStats extends Stats {
             .floor()
             .clamp(1, cappedMaxHit);
 
-    // Character.modifyMaxHP: flat, then percent, at least 10.
+    // Character.modifyMaxHP: the scaled base, plus flat, then percent, at
+    // least 10.
     final maxHitpoints = max(
-      ((10 * levels.hitpoints + 10 * modifier('flatMaxHitpoints')) *
+      ((10 * levels.hitpoints * scale.maxHitpoints +
+                  10 * modifier('flatMaxHitpoints')) *
               (1 + modifier('maxHitpoints') / 100))
           .floor(),
       10,
