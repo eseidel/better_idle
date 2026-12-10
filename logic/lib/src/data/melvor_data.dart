@@ -180,6 +180,10 @@ class MelvorData {
     _summoning = parseSummoning(skillDataById['melvorD:Summoning']);
     _astrology = parseAstrology(skillDataById['melvorD:Astrology']);
     _altMagic = parseAltMagic(skillDataById['melvorD:Magic']);
+    _archaeology = parseArchaeology(
+      skillDataById['melvorAoD:Archaeology'],
+      items: _items,
+    );
 
     // Spells come before monsters, whose magic max hit is their spell's.
     _spells = parseSpells(dataFiles);
@@ -330,6 +334,7 @@ class MelvorData {
   late final SummoningRegistry _summoning;
   late final AstrologyRegistry _astrology;
   late final AltMagicRegistry _altMagic;
+  late final ArchaeologyRegistry _archaeology;
   late final CombatRegistry _combat;
   late final SpellRegistry _spells;
 
@@ -379,6 +384,7 @@ class MelvorData {
       summoning: _summoning,
       astrology: _astrology,
       altMagic: _altMagic,
+      archaeology: _archaeology,
       combat: _combat,
       spells: _spells,
       shop: _shop,
@@ -1998,4 +2004,38 @@ PetRegistry parsePets(List<Map<String, dynamic>> dataFiles) {
   }
 
   return PetRegistry(pets, skillPetIds: skillPetIds);
+}
+
+/// Parses Archaeology's dig sites, tools and museum rewards.
+ArchaeologyRegistry parseArchaeology(
+  List<SkillDataEntry>? entries, {
+  required ItemRegistry items,
+}) {
+  if (entries == null) return ArchaeologyRegistry.empty();
+  final digSites = <DigSite>[];
+  final tools = <ArchaeologyTool>[];
+  final rewards = <MuseumReward>[];
+  for (final entry in entries) {
+    List<Map<String, dynamic>> list(String key) =>
+        (entry.data[key] as List<dynamic>? ?? const [])
+            .cast<Map<String, dynamic>>();
+    for (final json in list('digSites')) {
+      digSites.add(DigSite.fromJson(json, namespace: entry.namespace));
+    }
+    for (final json in list('tools')) {
+      tools.add(ArchaeologyTool.fromJson(json, namespace: entry.namespace));
+    }
+    for (final json in list('museumRewards')) {
+      rewards.add(MuseumReward.fromJson(json, namespace: entry.namespace));
+    }
+  }
+  return ArchaeologyRegistry(
+    digSites: digSites,
+    tools: tools,
+    museumRewards: rewards,
+    genericArtefactIds: {
+      for (final item in items.all)
+        if (item.isGenericArtefact) item.id,
+    },
+  );
 }

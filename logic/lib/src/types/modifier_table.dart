@@ -106,11 +106,12 @@ class _Bucket {
 /// what is being asked, flattened into an index by modifier name.
 ///
 /// Those sources are shop purchases, found pets, astrology constellations,
-/// equipped gear other than summoning tablets (its modifiers and equipment
-/// stats) and the item synergies that gear completes. The rest depend on the
-/// query or on live state and stay in the provider: mastery and the mastery
-/// pool (which action, and its level), the potion for the skill, summoning
-/// tablets and synergies (relevance to the skill or combat style), agility
+/// the Archaeology museum's rewards, equipped gear other than summoning
+/// tablets (its modifiers and equipment stats) and the item synergies that
+/// gear completes. The rest depend on the query or on live state and stay in
+/// the provider: mastery and the mastery pool (which action, and its level),
+/// the potion for the skill, summoning tablets and synergies (relevance to
+/// the skill or combat style), agility
 /// obstacles (halving their negatives depends on obstacle mastery), prayers,
 /// auras, the slayer area effect, and every conditional modifier, gear's
 /// included, so HP% and enemy HP% conditions are evaluated on each lookup.
@@ -131,6 +132,7 @@ class ModifierTable {
     required Set<MelvorId> unlockedPets,
     required AstrologyState astrology,
     required Map<EquipmentSlot, Item> gearSlots,
+    Set<MelvorId> museumDonations = const {},
   }) {
     final buckets = <String, _Bucket>{};
     void addAll(Iterable<ModifierData> modifiers) {
@@ -157,6 +159,12 @@ class ModifierTable {
       final constellation = registries.astrology.byId(entry.key);
       if (constellation == null) continue;
       addAll(entry.value.activeModifiers(constellation));
+    }
+
+    for (final reward in registries.archaeology.rewardsEarnedWith(
+      museumDonations.length,
+    )) {
+      addAll(reward.modifiers.modifiers);
     }
 
     void addStats(EquipmentStats stats) {
@@ -226,13 +234,15 @@ class ModifierTableCache {
     required Set<MelvorId> unlockedPets,
     required AstrologyState astrology,
     required Map<EquipmentSlot, Item> gearSlots,
+    Set<MelvorId> museumDonations = const {},
   }) {
     for (var i = 0; i < _entries.length; i++) {
       final e = _entries[i];
       if (identical(e.shop, shop) &&
           identical(e.unlockedPets, unlockedPets) &&
           identical(e.astrology, astrology) &&
-          identical(e.gearSlots, gearSlots)) {
+          identical(e.gearSlots, gearSlots) &&
+          identical(e.museumDonations, museumDonations)) {
         if (i != 0) _entries.insert(0, _entries.removeAt(i));
         return e.table;
       }
@@ -243,10 +253,18 @@ class ModifierTableCache {
       unlockedPets: unlockedPets,
       astrology: astrology,
       gearSlots: gearSlots,
+      museumDonations: museumDonations,
     );
     _entries.insert(
       0,
-      _CacheEntry(shop, unlockedPets, astrology, gearSlots, table),
+      _CacheEntry(
+        shop,
+        unlockedPets,
+        astrology,
+        gearSlots,
+        museumDonations,
+        table,
+      ),
     );
     if (_entries.length > _capacity) _entries.removeLast();
     return table;
@@ -259,6 +277,7 @@ class _CacheEntry {
     this.unlockedPets,
     this.astrology,
     this.gearSlots,
+    this.museumDonations,
     this.table,
   );
 
@@ -266,5 +285,6 @@ class _CacheEntry {
   final Set<MelvorId> unlockedPets;
   final AstrologyState astrology;
   final Map<EquipmentSlot, Item> gearSlots;
+  final Set<MelvorId> museumDonations;
   final ModifierTable table;
 }

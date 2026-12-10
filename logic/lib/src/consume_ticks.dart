@@ -712,13 +712,15 @@ XpPerAction xpPerAction(
 XpPerAction _xpPerActionCached(
   StateUpdateBuilder builder,
   SkillAction action,
-  ModifierAccessors modifiers,
-) {
+  ModifierAccessors modifiers, {
+  int? baseXp,
+}) {
   return _xpPerAction(
     builder.state,
     action,
     modifiers,
     masteryXp: _masteryXpPerActionCached(builder, action),
+    baseXp: baseXp,
   );
 }
 
@@ -727,6 +729,7 @@ XpPerAction _xpPerAction(
   SkillAction action,
   ModifierAccessors modifiers, {
   required int masteryXp,
+  int? baseXp,
 }) {
   // Apply skillXP modifier (percentage points, e.g., -10 = 10% reduction)
   var xpModifier = modifiers.skillXP(skillId: action.skill.id);
@@ -746,19 +749,19 @@ XpPerAction _xpPerAction(
     xpModifier += state.bonfire.xpBonus;
   }
 
-  var baseXp = action.xp.toDouble();
+  var base = (baseXp ?? action.xp).toDouble();
   // runecraftingBaseXPForRunes scales the recipe's base XP, before the other
   // XP modifiers, for runes only (Runecrafting.actionXP).
   if (action is RunecraftingAction &&
       state.registries.runecrafting.isRune(action.productId)) {
-    baseXp *= 1.0 + modifiers.runecraftingBaseXPForRunes / 100.0;
+    base *= 1.0 + modifiers.runecraftingBaseXPForRunes / 100.0;
   }
   // Abyssal actions grant no normal XP.
-  final adjustedXp = baseXp == 0
+  final adjustedXp = base == 0
       ? 0
-      : (baseXp * (1.0 + xpModifier / 100.0)).round().clamp(
+      : (base * (1.0 + xpModifier / 100.0)).round().clamp(
           1,
-          (baseXp * 10).round(),
+          (base * 10).round(),
         );
 
   return XpPerAction(
@@ -1442,6 +1445,7 @@ ForegroundResult _completeSkillAction(
   builder.stats.addSkill(action.skill, SkillStat.actions, 1);
   return switch (action) {
     ThievingAction() => _completeThievingForeground(builder, action, random),
+    DigSite() => _completeExcavationForeground(builder, action, random),
     CookingAction() => _completeCookingForeground(builder, action, random),
     _ => _completeGenericSkillAction(builder, action, random),
   };
@@ -1469,6 +1473,116 @@ ForegroundResult _completeThievingForeground(
     return ForegroundResult.continued;
   }
   return _restartOrStop(builder, action, true, random);
+}
+
+/// Handles an Archaeology excavation, which spends a map charge and may
+/// leave the site without a usable map or tool.
+ForegroundResult _completeExcavationForeground(
+  StateUpdateBuilder builder,
+  DigSite site,
+  Random random,
+) {
+  final canRepeat = completeExcavation(builder, site, random);
+  _rollMarkDiscovery(builder, site, random);
+  _onActionCompleted(builder, site, random);
+  return _restartOrStop(builder, site, canRepeat, random);
+}
+
+/// Completes one excavation of [site] (`Archaeology.actionRewards`,
+/// `consumeMapCharge`): picks one of the chosen tools at random, rolls for
+/// an artefact of its size, and spends a charge of the selected map unless
+/// it is preserved. Returns false if a found item did not fit in the bank.
+bool completeExcavation(
+  StateUpdateBuilder builder,
+  DigSite site,
+  Random random,
+) {
+  final registries = builder.registries;
+  final siteId = site.id.localId;
+  final siteState = builder.state.archaeology.digSite(siteId);
+  final mapIndex = siteState.selectedMapIndex!;
+  final map = siteState.maps[mapIndex];
+  final modifiers = builder.state.createActionModifierProvider(
+    site,
+    conditionContext: ConditionContext.empty,
+    consumesOnType: null,
+  );
+
+  final tools = [
+    for (final size in ArtefactSize.values)
+      if (siteState.selectedTools.contains(size)) size,
+  ];
+  final size = tools[random.nextInt(tools.length)];
+  final chance = artefactChancePercent(
+    toolLevel: size.toolLevel(modifiers),
+    value: effectiveArtefactValue(map, size, site, modifiers),
+  );
+  final table = site.artefactTable(size);
+
+  var allItemsAdded = true;
+  if (table != null && random.nextDouble() * 100 < chance) {
+    var stack = table.roll(registries.items, random);
+    if (random.nextDouble() < site.doublingChance(modifiers)) {
+      stack = ItemStack(stack.item, count: stack.count * 2);
+    }
+    if (builder.addInventory(stack)) {
+      builder.stats.addSkill(site.skill, SkillStat.itemsGained, stack.count);
+    } else {
+      allItemsAdded = false;
+    }
+    final perAction = _xpPerActionCached(builder, site, modifiers);
+    builder
+      ..addSkillXp(site.skill, perAction.xp)
+      ..addActionMasteryXp(site.id, perAction.masteryXp)
+      ..addSkillMasteryXp(site.skill, perAction.masteryPoolXp);
+    // Rare drops and mastery tokens come with a find
+    // (`Skill.addCommonRewards`); the site itself has no fixed outputs.
+    if (!rollAndCollectDrops(
+      builder,
+      site,
+      modifiers,
+      random,
+      const NoSelectedRecipe(),
+    )) {
+      allItemsAdded = false;
+    }
+  } else {
+    if (random.nextInt(100) < archaeologyBonesChance) {
+      final bones = registries.items.byId(archaeologyBonesId);
+      if (!builder.addInventory(ItemStack(bones, count: 1))) {
+        allItemsAdded = false;
+      }
+    }
+    final perAction = _xpPerActionCached(
+      builder,
+      site,
+      modifiers,
+      baseXp: site.noArtefactXp,
+    );
+    builder.addSkillXp(site.skill, perAction.xp);
+    final gpPerLevel = modifiers.flatCurrencyGainPerArchaeologyLevelNoArtefact;
+    if (gpPerLevel > 0) {
+      final level = builder.state.skillState(site.skill).skillLevel;
+      builder.addCurrency(Currency.gp, gpPerLevel * level);
+    }
+  }
+
+  // Melvor also preserves the charge under archaeologyVeryRareMapPreservation,
+  // which no data grants yet (#439).
+  final preserveChance =
+      (modifiers.bypassGlobalPreservationChance +
+              modifiers.mapChargePreservationChance(actionId: siteId))
+          .clamp(0, maxMapChargePreservationChance);
+  final preserved = random.nextDouble() * 100 < preserveChance;
+  if (!preserved) {
+    builder.setArchaeology(
+      builder.state.archaeology.withDigSite(
+        siteId,
+        siteState.replacingMap(mapIndex, map.usingCharge()),
+      ),
+    );
+  }
+  return allItemsAdded;
 }
 
 /// Handles cooking completion with success/fail mechanics.
