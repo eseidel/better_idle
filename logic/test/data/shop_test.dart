@@ -1,4 +1,5 @@
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import '../test_helper.dart';
@@ -510,6 +511,33 @@ void main() {
         req.isMet(GlobalState.test(registries, skillStates: oneShort)),
         isFalse,
       );
+    });
+  });
+
+  group('DonationRequirement', () {
+    test('gates the Archaeologist set on museum donations', () async {
+      // ArchaeologyItemsDonatedRequirement.isMet:
+      // `this.archaeology.museum.donationCount >= this.count`.
+      final registries = await loadCachedRegistries(
+        expansions: {Expansion.atlasOfDiscovery},
+      );
+      final gloves = registries.shop.byId(
+        const MelvorId('melvorAoD:Archaeologist_Gloves'),
+      )!;
+      expect(gloves.purchaseRequirements, [
+        const DonationRequirement(count: 25),
+      ]);
+      ArchaeologyState donated(int count) =>
+          const ArchaeologyState.empty().donating([
+            for (var i = 0; i < count; i++) MelvorId('melvorAoD:Artefact$i'),
+          ]);
+      bool canBuy(int count) => gloves.purchaseRequirements.every(
+        (req) => req.isMet(
+          GlobalState.test(registries, archaeology: donated(count)),
+        ),
+      );
+      expect(canBuy(24), isFalse);
+      expect(canBuy(25), isTrue);
     });
   });
 

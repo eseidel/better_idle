@@ -33,6 +33,8 @@ String describeRequirement(ShopRequirement req, Registries registries) {
     TownshipBuildingRequirement(:final buildingId, :final count) =>
       'Build ${plural(count, buildingId.name.replaceAll('_', ' '))}',
     CompletionRequirement(:final percent) => '$percent% game completion',
+    DonationRequirement(:final count) =>
+      'Donate ${plural(count, 'artefact')} to the museum',
     SlayerTaskRequirement(:final category, :final count) =>
       'Complete ${plural(count, '${category.name} Slayer task')}',
     UnsupportedRequirement(:final description) =>

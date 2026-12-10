@@ -255,6 +255,7 @@ sealed class ShopRequirement extends Equatable {
         json,
         namespace: namespace,
       ),
+      'ArchaeologyItemsDonated' => DonationRequirement.fromJson(json),
       _ => null, // Ignore unsupported requirement types
     };
   }
@@ -597,6 +598,25 @@ class CompletionRequirement extends ShopRequirement {
 
   @override
   List<Object?> get props => [percent];
+}
+
+/// Requires having donated [count] artefacts to the museum
+/// (`ArchaeologyItemsDonatedRequirement`: `museum.donationCount >= count`).
+@immutable
+class DonationRequirement extends ShopRequirement {
+  const DonationRequirement({required this.count});
+
+  factory DonationRequirement.fromJson(Map<String, dynamic> json) =>
+      DonationRequirement(count: json['count'] as int);
+
+  /// How many artefacts must have been donated.
+  final int count;
+
+  @override
+  bool isMet(GlobalState state) => state.archaeology.donationCount >= count;
+
+  @override
+  List<Object?> get props => [count];
 }
 
 /// Requires completing a certain number of Slayer tasks in a category.
