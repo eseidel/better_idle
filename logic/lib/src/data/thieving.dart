@@ -334,12 +334,56 @@ double thievingSuccessChance(int stealth, int perception) {
   return ((100 + stealth) / (100 + perception)).clamp(0.0, 1.0);
 }
 
+/// A rare Abnormal Log from the Lumberjack: with Clue Chaser's Insignia
+/// worn and a Red Herring in the bank's first slot, a successful pickpocket
+/// of a Lumberjack at mastery 99, with a full Melvor mastery pool, gives it
+/// 0.01% of the time (Melvor: thieving2.js `easterEgg`).
+@immutable
+class ThievingEasterEgg {
+  const ThievingEasterEgg({
+    required this.equippedId,
+    required this.positionedId,
+    required this.rewardId,
+  });
+
+  factory ThievingEasterEgg.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    MelvorId id(String key) => MelvorId.fromJsonWithNamespace(
+      json[key] as String,
+      defaultNamespace: namespace,
+    );
+    return ThievingEasterEgg(
+      equippedId: id('equippedID'),
+      positionedId: id('positionedID'),
+      rewardId: id('rewardID'),
+    );
+  }
+
+  /// The NPC it comes from.
+  static const npcId = MelvorId('melvorF:LUMBERJACK');
+
+  /// Chance per successful pickpocket once every condition holds: 0.01%.
+  static const double chance = 0.0001;
+
+  /// The item that must be equipped.
+  final MelvorId equippedId;
+
+  /// The item that must be in the first slot of the first bank tab.
+  final MelvorId positionedId;
+
+  /// The item given.
+  final MelvorId rewardId;
+}
+
 /// Unified registry for all thieving-related data.
 @immutable
 class ThievingRegistry {
   ThievingRegistry({
     required List<ThievingAction> actions,
     required List<ThievingArea> areas,
+    this.easterEgg,
   }) : _actions = actions,
        _areas = areas {
     _byId = {for (final a in _actions) a.id.localId: a};
@@ -351,6 +395,9 @@ class ThievingRegistry {
 
   /// All thieving actions (NPCs).
   List<ThievingAction> get actions => _actions;
+
+  /// The Abnormal Log, when the data has it.
+  final ThievingEasterEgg? easterEgg;
 
   /// All thieving areas.
   List<ThievingArea> get areas => _areas;

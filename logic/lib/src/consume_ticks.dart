@@ -1215,6 +1215,7 @@ bool completeThievingAction(
       selection,
       bonusDoublingPercent: action.sleightOfHandPercent(stealth),
     );
+    _rollThievingEasterEgg(builder, action, random);
 
     return true;
   } else {
@@ -4097,6 +4098,35 @@ ItemStack _rollFishingEasterEgg(
   return ItemStack(
     state.registries.items.byId(egg.rewardId),
     count: catch_.count,
+  );
+}
+
+/// Gives the Abnormal Log 0.01% of the time when a Lumberjack at mastery 99
+/// has its pocket picked with the Thieving mastery pool full, the egg's item
+/// equipped and its other item in the bank's first slot (Melvor:
+/// thieving2.js `easterEgg`). Rolls only when the rest holds, so other
+/// rolls keep their sequence.
+void _rollThievingEasterEgg(
+  StateUpdateBuilder builder,
+  ThievingAction action,
+  Random random,
+) {
+  final state = builder.state;
+  final egg = state.registries.thieving.easterEgg;
+  if (egg == null ||
+      action.id.localId != ThievingEasterEgg.npcId ||
+      state.actionState(action.id).masteryLevel < 99 ||
+      state
+              .skillState(Skill.thieving)
+              .masteryPoolPercent(state.registries, Skill.thieving) <
+          100 ||
+      !state.equipment.hasItemEquipped(egg.equippedId) ||
+      state.stacksInTab(0).firstOrNull?.item.id != egg.positionedId ||
+      random.nextDouble() >= ThievingEasterEgg.chance) {
+    return;
+  }
+  builder.addInventory(
+    ItemStack(state.registries.items.byId(egg.rewardId), count: 1),
   );
 }
 
