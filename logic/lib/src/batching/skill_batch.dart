@@ -20,7 +20,6 @@ const zeroOnlyModifiers = {
   'additionalItemBasedOnPrimaryQuantityChance',
   'woodcuttingJewelryChance',
   'woodcuttingDrakeNestJewelryChance',
-  'woodcuttingAXPAddedAsFiremakingAXP',
   'additionalRandomAbyssalGemChance',
   'additionalRandomAbyssalGemChancePerInterval',
   'additionalRandomFragmentChance',
@@ -104,6 +103,7 @@ const batchedModifiers = {
   'halveMasteryXP',
   'masteryPoolCap',
   'woodcuttingXPAddedAsFiremakingXP',
+  'woodcuttingAXPAddedAsFiremakingAXP',
   // Charges.
   'summoningChargePreservationChance',
   'summoningChargePreservationChanceBypass',
@@ -393,6 +393,7 @@ class _BatchPlan {
     required this.veinRolls,
     required this.xp,
     required this.firemakingXp,
+    required this.firemakingAbyssalXp,
     required this.marks,
     required this.pets,
     required this.modifiers,
@@ -467,6 +468,10 @@ class _BatchPlan {
 
   final XpPerAction xp;
   final int firemakingXp;
+
+  /// Firemaking abyssal XP each completion earns from
+  /// `woodcuttingAXPAddedAsFiremakingAXP` (Woodcutting.actionRewards).
+  final int firemakingAbyssalXp;
   final List<(MelvorId, double)> marks;
   final List<(MelvorId, double)> pets;
   final ModifierProvider modifiers;
@@ -885,6 +890,16 @@ class _BatchPlan {
     final firemakingXp = fmPercent > 0
         ? (xp.xp * fmPercent / 100.0).round()
         : 0;
+    final fmAbyssalPercent = action is WoodcuttingTree
+        ? modifiers.woodcuttingAXPAddedAsFiremakingAXP
+        : 0;
+    final firemakingAbyssalXp = fmAbyssalPercent > 0
+        ? modifiedAbyssalXp(
+            Skill.firemaking,
+            action.placement.abyssalXp * fmAbyssalPercent / 100,
+            modifiers,
+          )
+        : 0;
 
     // Stop one short of every event that changes the rates; the event's
     // completion is stepped.
@@ -933,6 +948,7 @@ class _BatchPlan {
       veinRolls: veinRolls,
       xp: xp,
       firemakingXp: firemakingXp,
+      firemakingAbyssalXp: firemakingAbyssalXp,
       marks: markDiscoveryChances(
         state,
         action.skill,
@@ -1332,6 +1348,9 @@ class _BatchPlan {
     }
     if (firemakingXp > 0) {
       builder.addSkillXp(Skill.firemaking, firemakingXp * n);
+    }
+    if (firemakingAbyssalXp > 0) {
+      builder.addSkillAbyssalXp(Skill.firemaking, firemakingAbyssalXp * n);
     }
     if (action case final SummoningAction summoning) {
       builder.markTabletCrafted(summoning.productId);
