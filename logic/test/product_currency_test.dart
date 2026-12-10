@@ -2,155 +2,228 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
+import 'package:logic/src/thieving_modifiers.dart';
 import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// A Random whose nextDouble always returns 0.99, so no chance-based roll
-/// succeeds.
-class _NoLuck implements Random {
-  @override
-  double nextDouble() => 0.99;
+class _FixedRandom implements Random {
+  _FixedRandom(this._value);
+
+  final double _value;
 
   @override
-  int nextInt(int max) => max - 1;
+  double nextDouble() => _value;
+
+  @override
+  int nextInt(int max) => 0;
 
   @override
   bool nextBool() => false;
 }
 
+/// #678: rewards paid from an item's sale price are paid in, and asked for,
+/// the item's own sale currency (Melvor: `item.sellsFor.currency.modQuery`).
 void main() {
-  setUpAll(loadTestRegistries);
+  late Registries abyss;
 
-  // Melvor (skill.js, Skill.addCurrencyFromPrimaryProductGain):
-  // currencyGainBasedOnProduct pays that percent of one product's sale
-  // price, rounded down, in the product's currency, then
-  // Skill.modifyCurrencyReward; the quantity made doesn't change it.
-  group('currencyGainBasedOnProduct', () {
-    late SkillAction oak;
-    late Item oakLogs;
+  setUpAll(() async {
+    abyss = await loadCachedRegistries(expansions: {Expansion.intoTheAbyss});
+  });
 
-    setUpAll(() {
-      oak = testRegistries.woodcuttingAction('Oak Tree');
-      oakLogs = testItems.byName('Oak Logs');
-    });
+  ModifierScope inCurrency(Currency currency) =>
+      ModifierScope(currencyId: currency.id);
 
-    test('pays that percent of the sale price, rounded down', () {
-      final paid = productBasedCurrency(
-        StubModifierProvider({'currencyGainBasedOnProduct': 50}),
-        oak,
-        oakLogs,
+  ModifierAccessors providerFor(Equipment equipment, SkillAction action) =>
+      GlobalState.test(
+        abyss,
+        equipment: equipment,
+      ).createActionModifierProvider(
+        action,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
       );
-      expect(paid?.currency, Currency.gp);
-      expect(paid?.amount, (oakLogs.sellsFor * 50 / 100).floor());
-    });
 
-    test("then the skill's currency modifiers", () {
-      final paid = productBasedCurrency(
-        StubModifierProvider({
-          'currencyGainBasedOnProduct': 100,
-          'currencyGain': 100,
-          'flatCurrencyGain': 3,
-        }),
-        oak,
-        oakLogs,
+  /// The first of [actions] whose product sells for Abyssal Pieces.
+  T abyssalAction<T extends SkillAction>(
+    Iterable<T> actions,
+    MelvorId Function(T) product,
+  ) => actions.firstWhere(
+    (action) =>
+        abyss.items.byId(product(action)).sellsForCurrency ==
+        Currency.abyssalPieces,
+  );
+
+  // Fletching.actionRewards: fletchingItemToCurrencyChance with the
+  // product's currency modQuery; pays 150% of its price in that currency.
+  group('fletchingSaleCurrency', () {
+    test('sells an Abyssal product for Abyssal Pieces', () {
+      final action = abyssalAction(abyss.fletching.actions, (a) => a.productId);
+      final product = ItemStack(abyss.items.byId(action.productId), count: 2);
+      final ring = ringWithModifier(
+        'fletchingItemToCurrencyChance',
+        100,
+        scope: inCurrency(Currency.abyssalPieces),
       );
-      expect(paid?.amount, oakLogs.sellsFor * 2 + 3);
-    });
-
-    test('pays nothing without the modifier', () {
-      expect(productBasedCurrency(StubModifierProvider(), oak, oakLogs), null);
-    });
-
-    test('is asked for the product currency', () {
-      GlobalState wearing(MelvorId currency) => GlobalState.test(
-        testRegistries,
-        equipment: ringWithModifier(
-          'currencyGainBasedOnProduct',
-          100,
-          scope: ModifierScope(
-            skillId: Skill.woodcutting.id,
-            currencyId: currency,
-          ),
+      final sold = fletchingSaleCurrency(
+        providerFor(ring, action),
+        action,
+        product,
+        _FixedRandom(0),
+      );
+      expect(
+        sold,
+        CurrencyStack(
+          Currency.abyssalPieces,
+          (product.item.sellsFor * 2 * 1.5).floor(),
         ),
       );
-      ModifierAccessors modifiers(GlobalState state) =>
-          state.createActionModifierProvider(
-            oak,
-            conditionContext: ConditionContext.empty,
-            consumesOnType: null,
-          );
-      final gpState = wearing(Currency.gp.id);
-      expect(
-        productBasedCurrency(modifiers(gpState), oak, oakLogs)?.amount,
-        oakLogs.sellsFor,
+    });
+
+    test('a GP-scoped chance does not apply to an Abyssal product', () {
+      final action = abyssalAction(abyss.fletching.actions, (a) => a.productId);
+      final product = ItemStack(abyss.items.byId(action.productId), count: 1);
+      final ring = ringWithModifier(
+        'fletchingItemToCurrencyChance',
+        100,
+        scope: inCurrency(Currency.gp),
       );
-      final slayerState = wearing(Currency.slayerCoins.id);
       expect(
-        productBasedCurrency(modifiers(slayerState), oak, oakLogs),
+        fletchingSaleCurrency(
+          providerFor(ring, action),
+          action,
+          product,
+          _FixedRandom(0),
+        ),
+        isNull,
+      );
+    });
+  });
+
+  // Crafting.actionRewards: crafting30CurrencyGainChance pays 30% of the
+  // crafted item's price; Fishing.actionRewards: fishingCurrencyGainChance
+  // pays the fish's price. Both through Skill.modifyCurrencyReward.
+  group('rollProductCurrency', () {
+    test('Crafting pays 30% of the price', () {
+      final action = abyss.crafting.actions.first;
+      final item = abyss.items.byId(action.productId);
+      final ring = ringWithModifier('crafting30CurrencyGainChance', 100);
+      expect(
+        rollProductCurrency(
+          providerFor(ring, action),
+          action,
+          item,
+          _FixedRandom(0),
+        ),
+        CurrencyStack(item.sellsForCurrency, (item.sellsFor * 0.3).floor()),
+      );
+    });
+
+    test('Fishing pays an Abyssal fish in Abyssal Pieces', () {
+      final action = abyssalAction(abyss.fishing.actions, (a) => a.productId);
+      final fish = abyss.items.byId(action.productId);
+      final ring = ringWithModifier(
+        'fishingCurrencyGainChance',
+        100,
+        scope: inCurrency(Currency.abyssalPieces),
+      );
+      expect(
+        rollProductCurrency(
+          providerFor(ring, action),
+          action,
+          fish,
+          _FixedRandom(0),
+        ),
+        CurrencyStack(Currency.abyssalPieces, fish.sellsFor),
+      );
+      final gpOnly = ringWithModifier(
+        'fishingCurrencyGainChance',
+        100,
+        scope: inCurrency(Currency.gp),
+      );
+      expect(
+        rollProductCurrency(
+          providerFor(gpOnly, action),
+          action,
+          fish,
+          _FixedRandom(0),
+        ),
         isNull,
       );
     });
 
-    test('a completion pays it once per product', () {
-      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+    test('nothing without the chance, and no roll', () {
+      final action = abyss.crafting.actions.first;
+      final item = abyss.items.byId(action.productId);
+      final random = _ThrowingRandom();
+      expect(
+        rollProductCurrency(
+          providerFor(const Equipment.empty(), action),
+          action,
+          item,
+          random,
+        ),
+        isNull,
+      );
+    });
+
+    test('a crafting completion adds the currency', () {
+      final action = abyss.crafting.actions.first;
+      final item = abyss.items.byId(action.productId);
+      final ring = ringWithModifier('crafting30CurrencyGainChance', 100);
+      final builder = StateUpdateBuilder(
+        GlobalState.test(abyss, equipment: ring),
+      );
       rollAndCollectDrops(
         builder,
-        oak,
-        StubModifierProvider({'currencyGainBasedOnProduct': 50}),
-        _NoLuck(),
+        action,
+        providerFor(ring, action),
+        _FixedRandom(0.99),
         const NoSelectedRecipe(),
       );
       expect(
-        builder.state.currency(Currency.gp),
-        (oakLogs.sellsFor * 50 / 100).floor(),
+        builder.state.currency(item.sellsForCurrency),
+        (item.sellsFor * 0.3).floor(),
       );
     });
   });
 
-  // Melvor (archaeology.js, Archaeology.applyPrimaryProductMultipliers):
-  // doubleConsumablesArchaeology doubles a found consumable that many times.
-  group('doubleConsumablesArchaeology', () {
-    late Registries aod;
-    setUpAll(() async {
-      aod = await loadCachedRegistries(
-        expansions: {Expansion.atlasOfDiscovery},
+  // Thieving.actionRewards: thievingAutoSellPrice with the drop's currency
+  // modQuery, paid through Skill.modifyCurrencyReward (currencyGain, not
+  // the pickpocket's flatThievingCurrencyGain).
+  group('thievingAutoSellPrice', () {
+    test('sells a drop in its own currency', () {
+      final npc = abyss.thieving.actions.first;
+      // Any drop that sells for Abyssal Pieces.
+      final loot = ItemStack(
+        abyss.items.byId(const MelvorId('melvorItA:Raw_Crimson_Biter')),
+        count: 1,
       );
-    });
-
-    test('doubles a consumable find per point', () {
-      final dividers = aod.items.byId(const MelvorId('melvorAoD:Dividers'));
-      final found = ItemStack(dividers, count: 3);
-      expect(withConsumablesDoubled(found, StubModifierProvider()).count, 3);
+      expect(loot.item.sellsForCurrency, Currency.abyssalPieces);
+      final builder = StateUpdateBuilder(GlobalState.test(abyss));
+      final result = applyThievingLoot(
+        builder,
+        npc,
+        loot,
+        StubModifierProvider({
+          'thievingAutoSellPrice': 15,
+          'flatThievingCurrencyGain': 1000,
+        }),
+        _FixedRandom(0.99),
+      );
+      expect(result.item, isNull);
       expect(
-        withConsumablesDoubled(
-          found,
-          StubModifierProvider({'doubleConsumablesArchaeology': 1}),
-        ).count,
-        6,
+        builder.state.currency(Currency.abyssalPieces),
+        loot.item.sellsFor * 15,
       );
-      expect(
-        withConsumablesDoubled(
-          found,
-          StubModifierProvider({'doubleConsumablesArchaeology': 2}),
-        ).count,
-        12,
-      );
-    });
-
-    test('leaves other finds alone', () {
-      final seeds = aod.items.byId(
-        const MelvorId('melvorAoD:Ancient_Wildberry_Seeds'),
-      );
-      final found = ItemStack(seeds, count: 1);
-      expect(
-        withConsumablesDoubled(
-          found,
-          StubModifierProvider({'doubleConsumablesArchaeology': 1}),
-        ).count,
-        1,
-      );
+      expect(builder.state.gp, 0);
     });
   });
+}
+
+class _ThrowingRandom implements Random {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('rolled without a chance');
 }
