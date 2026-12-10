@@ -52,4 +52,69 @@ void main() {
       expect(store.state.updatedAt, t0.add(durationFromTicks(50)));
     });
   });
+
+  group('AnnounceRelics', () {
+    const relicA = MelvorId('melvorAoD:Relic_A');
+    const relicB = MelvorId('melvorAoD:Relic_B');
+
+    ({Store<GlobalState> store, List<Set<MelvorId>> announced}) storeFor(
+      GlobalState state,
+    ) {
+      final announced = <Set<MelvorId>>[];
+      final store = Store<GlobalState>(
+        initialState: state,
+        wrapReduce: AnnounceRelics(onFound: announced.add),
+      );
+      return (store: store, announced: announced);
+    }
+
+    test('announces a relic found outside the tick loop', () {
+      // Farming, Township and task rewards add XP straight to the state.
+      final (:store, :announced) = storeFor(
+        GlobalState.test(Registries.test(), foundRelics: {relicA}),
+      );
+      store.dispatch(
+        _SetState((s) => s.copyWith(foundRelics: {relicA, relicB})),
+      );
+      expect(announced, [
+        {relicB},
+      ]);
+    });
+
+    test('says nothing when no relic was found', () {
+      final (:store, :announced) = storeFor(
+        GlobalState.test(Registries.test(), foundRelics: {relicA}),
+      );
+      store.dispatch(DismissWelcomeBackDialogAction());
+      expect(announced, isEmpty);
+    });
+
+    test('leaves finds the welcome-back dialog lists to it', () {
+      final registries = Registries.test();
+      final (:store, :announced) = storeFor(GlobalState.test(registries));
+      store.dispatch(
+        _SetState(
+          (s) => s.copyWith(
+            foundRelics: {relicA, relicB},
+            timeAway: TimeAway.test(
+              registries,
+              changes: const Changes.empty().recordingRelicsFound({relicA}),
+            ),
+          ),
+        ),
+      );
+      expect(announced, [
+        {relicB},
+      ]);
+    });
+  });
+}
+
+/// Replaces the state through [change], as any non-tick action does.
+class _SetState extends ReduxAction<GlobalState> {
+  _SetState(this.change);
+  final GlobalState Function(GlobalState) change;
+
+  @override
+  GlobalState reduce() => change(state);
 }
