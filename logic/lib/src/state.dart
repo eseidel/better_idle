@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:logic/src/action_lock.dart';
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/activity/combat_context.dart';
@@ -4181,27 +4182,30 @@ class GlobalState {
   /// is closed. Every way of starting an action checks this
   /// ([cannotStartReason], [startAction]), so a caller that skips the
   /// screens cannot start a locked action.
-  String? unmetLevelRequirement(Masterable action) {
+  ActionLock? actionLock(Masterable action) {
     final state = skillState(action.skill);
     if (state.skillLevel < action.unlockLevel) {
-      return 'Need ${action.skill.name} level ${action.unlockLevel}';
+      return SkillLevelLock(action.skill, action.unlockLevel);
     }
     final placement = action.placement;
     if (state.abyssalLevel < placement.abyssalLevel) {
-      return 'Need ${action.skill.name} abyssal level '
-          '${placement.abyssalLevel}';
+      return AbyssalLevelLock(action.skill, placement.abyssalLevel);
     }
     if (action is MiningAction && action.totalMasteryRequired > 0) {
       final required = action.totalMasteryRequired;
       if (totalMasteryLevelForSkill(Skill.mining) < required) {
-        return 'Need $required total Mining mastery';
+        return TotalMasteryLock(Skill.mining, required);
       }
     }
     if (placement.realm != Realm.melvor && !isRealmUnlocked(placement.realm)) {
-      return 'The ${placement.realm.name} realm is locked';
+      return RealmLock(placement.realm);
     }
     return null;
   }
+
+  /// Why [action] is locked ([actionLock]), or null if it isn't.
+  String? unmetLevelRequirement(Masterable action) =>
+      actionLock(action)?.reason;
 
   /// Returns the number of [realm]'s mastery actions in [skill] the
   /// player's levels unlock.

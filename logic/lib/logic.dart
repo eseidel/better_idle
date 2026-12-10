@@ -3,6 +3,7 @@ library;
 
 // Core types
 export 'src/achievement_tracking.dart';
+export 'src/action_lock.dart';
 export 'src/action_state.dart';
 // Activity (new model)
 export 'src/activity/active_activity.dart';

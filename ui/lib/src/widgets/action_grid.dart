@@ -82,21 +82,18 @@ class ActionGrid extends StatelessWidget {
 // Shared Helper Widgets
 // ============================================================================
 
-/// The level [action] still needs: its skill level, then its abyssal
-/// level, then (Dragonite) its total Mining mastery.
-String levelRequirementText(GlobalState state, Masterable action) {
-  final skillState = state.skillState(action.skill);
-  if (skillState.skillLevel < action.unlockLevel) {
-    return 'Level ${action.unlockLevel}';
-  }
-  if (skillState.abyssalLevel < action.placement.abyssalLevel) {
-    return 'Abyssal Level ${action.placement.abyssalLevel}';
-  }
-  if (action is MiningAction) {
-    return 'Total Mastery ${action.totalMasteryRequired}';
-  }
-  return 'Level ${action.unlockLevel}';
-}
+/// A short label for what still locks [action] ([GlobalState.actionLock]):
+/// its skill level, abyssal level, (Dragonite) total Mining mastery, or
+/// the realm it is in.
+String levelRequirementText(GlobalState state, Masterable action) =>
+    switch (state.actionLock(action)) {
+      null => 'Level ${action.unlockLevel}',
+      SkillLevelLock(:final level) => 'Level $level',
+      AbyssalLevelLock(:final level) => 'Abyssal Level $level',
+      TotalMasteryLock(:final level) => 'Total Mastery $level',
+      RealmLock(:final realm) =>
+        state.registries.realms[realm]?.name ?? realm.name,
+    };
 
 /// Common container for locked action cells.
 class LockedActionCell extends StatelessWidget {
