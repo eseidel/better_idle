@@ -802,7 +802,7 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
       if (crop.unlockLevel > farmingLevel) return false;
       final seed = registries.items.byId(crop.seedId);
       final seedCount = widget.state.inventory.countOfItem(seed);
-      return seedCount >= crop.seedCost;
+      return seedCount >= widget.state.cropSeedCost(crop);
     }).toList()..sort((a, b) => a.unlockLevel.compareTo(b.unlockLevel));
 
     final selectedCompost = this.selectedCompost;
@@ -832,6 +832,7 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
                         final seedCount = widget.state.inventory.countOfItem(
                           seed,
                         );
+                        final seedCost = widget.state.cropSeedCost(crop);
 
                         final canPlant = selectedCompost.hasEnough;
                         final growth = _formatGrowthTime(
@@ -842,7 +843,7 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
                           crop: crop,
                           detail:
                               'Level ${crop.unlockLevel} · '
-                              '${crop.seedCost} ${seed.name} '
+                              '$seedCost ${seed.name} '
                               '(have $seedCount) · '
                               '$growth',
                           enabled: canPlant,
@@ -921,7 +922,7 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
       if (crop.unlockLevel > farmingLevel) return false;
       final seed = registries.items.byId(crop.seedId);
       final seedCount = widget.state.inventory.countOfItem(seed);
-      return seedCount >= crop.seedCost;
+      return seedCount >= widget.state.cropSeedCost(crop);
     }).toList()..sort((a, b) => a.unlockLevel.compareTo(b.unlockLevel));
 
     final selectedCompost = this.selectedCompost;
@@ -986,15 +987,15 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
                         final seedCount = widget.state.inventory.countOfItem(
                           seed,
                         );
-                        final totalSeedsNeeded =
-                            crop.seedCost * widget.emptyCount;
-                        final plotsPlantable = seedCount ~/ crop.seedCost;
+                        final seedCost = widget.state.cropSeedCost(crop);
+                        final totalSeedsNeeded = seedCost * widget.emptyCount;
+                        final plotsPlantable = seedCount ~/ seedCost;
 
                         return _CropListTile(
                           crop: crop,
                           detail:
                               'Level ${crop.unlockLevel} · '
-                              '${crop.seedCost} seeds each · '
+                              '$seedCost seeds each · '
                               'need $totalSeedsNeeded '
                               '(have $seedCount, '
                               'enough for $plotsPlantable)',

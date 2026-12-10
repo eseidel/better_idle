@@ -74,6 +74,14 @@ import 'package:logic/src/types/stunned.dart';
 import 'package:logic/src/types/time_away.dart';
 import 'package:meta/meta.dart';
 
+/// The share of a skill's max mastery pool one mastery token fills, in
+/// percent (each token's `percent` in the data).
+const double masteryTokenPoolPercent = 0.1;
+
+/// Raw Magic Fish sells as raw fish though its type is not Raw Fish
+/// (Melvor: `Bank.getItemSalePrice`).
+const rawMagicFishId = MelvorId('melvorD:Raw_Magic_Fish');
+
 /// Applies a percentage bonus to [base], where [percent] is in percentage
 /// points (e.g. 50 means +50%). Returns [base] unchanged when [percent] is 0.
 int applyPercentBonus(int base, int percent) {
@@ -2444,9 +2452,12 @@ class GlobalState {
     required double intervalSeconds,
     required Random random,
   }) {
+    final locked = lockedSkillPets(skill);
+    if (locked.isEmpty) return const [];
     final skillState = this.skillState(skill);
+    final locationChance = _baseModifierProvider().skillPetLocationChance;
     final found = <MelvorId>[];
-    for (final pet in lockedSkillPets(skill)) {
+    for (final pet in locked) {
       var interval = intervalSeconds;
       if (pet.scaleChanceWithMasteryPool) {
         interval *= 1 + skillState.masteryPoolPercent(registries, skill) / 100;
@@ -2454,6 +2465,7 @@ class GlobalState {
       final chance = pet.skillChance(
         intervalSeconds: interval,
         level: skillState.skillLevel,
+        locationChancePercent: locationChance.toDouble(),
       );
       if (random.nextDouble() < chance) found.add(pet.id);
     }
@@ -3850,6 +3862,24 @@ class GlobalState {
     return copyWith(actionStates: newActionStates);
   }
 
+  /// What selling [stack] pays in its item's sale currency: logs get
+  /// `currencyGainFromLogSales` and raw fish `currencyGainFromRawFishSales`,
+  /// rounded down (Melvor: `Bank.getItemSalePrice`).
+  int salePrice(ItemStack stack) {
+    final item = stack.item;
+    final isLogs = item.type == 'Logs';
+    final isRawFish = item.type == 'Raw Fish' || item.id == rawMagicFishId;
+    if (!isLogs && !isRawFish) return stack.sellsFor;
+    final modifiers = _baseModifierProvider();
+    final currency = item.sellsForCurrency;
+    final percent =
+        (isLogs ? modifiers.currencyGainFromLogSales(currency: currency) : 0) +
+        (isRawFish
+            ? modifiers.currencyGainFromRawFishSales(currency: currency)
+            : 0);
+    return max(0, (stack.sellsFor * (1 + percent / 100)).floor());
+  }
+
   /// Sells [stack] for its item's sale currency (GP, or Abyssal Pieces for
   /// most Into the Abyss items). Locked items are never sold (Melvor hides
   /// the sell controls for locked items and skips them in bulk sales).
@@ -3857,18 +3887,7 @@ class GlobalState {
     if (bankTabs.isLocked(stack.item.id)) return this;
     final newInventory = inventory.removing(stack);
     final currency = stack.item.sellsForCurrency;
-    var gp = stack.sellsFor;
-
-    // currencyGainFromLogSales: percentage bonus when selling logs.
-    if (stack.item.category == 'Woodcutting') {
-      final modifiers = createGlobalModifierProvider(
-        conditionContext: ConditionContext.empty,
-      );
-      gp = applyPercentBonus(
-        gp,
-        modifiers.currencyGainFromLogSales(currency: Currency.gp),
-      );
-    }
+    final gp = salePrice(stack);
 
     final tally = StatisticsTally()
       ..addGeneral(GeneralStat.itemsSold, stack.count);
@@ -3892,10 +3911,14 @@ class GlobalState {
     );
   }
 
-  /// Returns the XP added per mastery token claim for [skill] (0.1% of max).
+  /// Returns the XP added per mastery token claim for [skill]: 0.1% of the
+  /// pool's max, plus `xpFromMasteryTokens` percentage points, rounded down
+  /// (Melvor: `Bank.claimMasteryTokenOnClick`).
   int masteryTokenXpPerClaim(Skill skill) {
     final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill);
-    return (maxPoolXp * 0.001).round().clamp(1, maxPoolXp);
+    final percent =
+        masteryTokenPoolPercent + _baseModifierProvider().xpFromMasteryTokens;
+    return (maxPoolXp * percent / 100).floor().clamp(1, maxPoolXp);
   }
 
   /// Returns how many mastery tokens are held in inventory for [skill].
@@ -5232,15 +5255,7 @@ class GlobalState {
     // Get seed item (throws if not found)
     final seed = registries.items.byId(crop.seedId);
 
-    // Apply flatFarmingSeedCost modifier to reduce seed cost (minimum 1).
-    // The modifier value is negative (e.g., -1 means reduce by 1).
-    final modifiers = createGlobalModifierProvider(
-      conditionContext: ConditionContext.empty,
-    );
-    final seedCostModifier = modifiers.flatFarmingSeedCost(
-      categoryId: crop.categoryId,
-    );
-    final effectiveSeedCost = max(1, crop.seedCost + seedCostModifier);
+    final effectiveSeedCost = cropSeedCost(crop);
 
     // Validate player has seeds
     if (inventory.countOfItem(seed) < effectiveSeedCost) {
@@ -5331,6 +5346,19 @@ class GlobalState {
     newPlotStates[plotId] = newPlotState;
 
     return copyWith(inventory: newInventory, plotStates: newPlotStates);
+  }
+
+  /// The seeds planting [crop] costs: its seed cost scaled by
+  /// `farmingSeedCost` and rounded down, then `flatFarmingSeedCost` added,
+  /// never below 1 (Melvor: `Farming.getRecipeSeedCost`).
+  int cropSeedCost(FarmingCrop crop) {
+    final modifiers = createMasterableModifierProvider(crop);
+    final scaled = (crop.seedCost * (1 + modifiers.farmingSeedCost / 100))
+        .floor();
+    return max(
+      1,
+      scaled + modifiers.flatFarmingSeedCost(categoryId: crop.categoryId),
+    );
   }
 
   /// Harvests a ready crop from a plot, returning both new state and changes.
@@ -5577,14 +5605,7 @@ class GlobalState {
 
       // Plant crop if seeds are available (use effective cost with modifier)
       final seed = state.registries.items.byId(crop.seedId);
-      final plantModifiers = state.createGlobalModifierProvider(
-        conditionContext: ConditionContext.empty,
-      );
-      final plantSeedCostModifier = plantModifiers.flatFarmingSeedCost(
-        categoryId: crop.categoryId,
-      );
-      final plantEffectiveCost = max(1, crop.seedCost + plantSeedCostModifier);
-      if (state.inventory.countOfItem(seed) < plantEffectiveCost) break;
+      if (state.inventory.countOfItem(seed) < state.cropSeedCost(crop)) break;
       state = state.plantCrop(plotId, crop);
     }
 

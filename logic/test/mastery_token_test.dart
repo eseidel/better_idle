@@ -109,7 +109,7 @@ void main() {
         testRegistries,
         Skill.woodcutting,
       );
-      final expectedXp = (maxPoolXp * 0.001).round().clamp(1, maxPoolXp);
+      final expectedXp = (maxPoolXp * 0.001).floor().clamp(1, maxPoolXp);
 
       // Claim the token
       final newState = state.claimMasteryToken(Skill.woodcutting);
@@ -119,6 +119,23 @@ void main() {
 
       // Verify XP was added
       expect(newState.skillState(Skill.woodcutting).masteryPoolXp, expectedXp);
+    });
+
+    // Bank.claimMasteryTokenOnClick: the token's percent plus
+    // xpFromMasteryTokens points of the base pool cap, rounded down.
+    test('xpFromMasteryTokens adds percentage points', () {
+      final maxPoolXp = maxMasteryPoolXpForSkill(
+        testRegistries,
+        Skill.woodcutting,
+      );
+      final state = GlobalState.test(
+        testRegistries,
+        equipment: ringWithModifier('xpFromMasteryTokens', 0.4),
+      );
+      expect(
+        state.masteryTokenXpPerClaim(Skill.woodcutting),
+        (maxPoolXp * 0.5 / 100).floor(),
+      );
     });
 
     test('throws if no token in inventory', () {
