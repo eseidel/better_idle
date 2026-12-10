@@ -1,7 +1,6 @@
 import 'package:logic/src/data/actions.dart' show Skill;
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
-import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
 
 /// Turns Melvor data packages into the flat list of data files `MelvorData`
@@ -70,21 +69,13 @@ Map<String, dynamic> _withNormalDamage(Map<String, dynamic> package) {
   };
 }
 
-/// Data lists whose entries name a realm and only make sense inside it.
-/// Items and monsters are kept: they exist regardless of where they are
-/// found, and the bank must be able to hold them. Combat areas, slayer
-/// areas and strongholds load in every realm and carry it.
-const _realmScopedLists = {'slayerTaskCategories'};
-
-/// Returns [file] without the expansion content no system here implements:
-///
-/// - skill data for skills missing from [Skill] (Into the Abyss's
-///   Harvesting and Corruption), since nothing could train them;
-/// - slayer task categories in a realm other than Melvor (Into the
-///   Abyss's abyssal tasks).
+/// Returns [file] without skill data for skills missing from [Skill], since
+/// nothing could train them.
 ///
 /// A skill's abyssal objects are kept: each skill's parser drops them until
 /// it reads their realm and abyssal level (`SkillDataEntry.melvorRealmOnly`).
+/// Combat areas, slayer areas, strongholds and slayer task categories load
+/// in every realm and carry it.
 ///
 /// Base-game files pass through unchanged.
 // TODO(eseidel): Load these as the new skills, abyssal levels and realms
@@ -94,11 +85,6 @@ Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
   if (data == null) return file;
 
   final filtered = <String, dynamic>{...data};
-  for (final key in _realmScopedLists) {
-    final list = data[key] as List<dynamic>?;
-    if (list != null) filtered[key] = list.where(Realm.isMelvorJson).toList();
-  }
-
   final skillData = data['skillData'] as List<dynamic>?;
   if (skillData != null) {
     filtered['skillData'] = [

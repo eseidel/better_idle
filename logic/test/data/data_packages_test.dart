@@ -665,8 +665,8 @@ void main() {
       expect(skills.map((s) => (s as Map)['skillID']), ['melvorD:Woodcutting']);
     });
 
-    test('drops slayer tasks outside the Melvor realm, keeps skill objects '
-        'and areas', () {
+    test('keeps skill objects, areas and slayer tasks outside the Melvor '
+        'realm', () {
       final file = withoutUnsupportedContent(
         _package(
           'melvorItA',
@@ -700,8 +700,8 @@ void main() {
         'Abyssal',
       ]);
       final data = file['data'] as Map;
-      expect(data['slayerTaskCategories'], isEmpty);
-      // Areas carry their realm, which gates entry.
+      // Areas and task categories carry their realm, which gates them.
+      expect(data['slayerTaskCategories'], hasLength(1));
       expect(data['combatAreas'], hasLength(2));
       // Items exist whatever realm they come from.
       expect(data['items'], hasLength(1));

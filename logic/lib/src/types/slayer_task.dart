@@ -1,5 +1,80 @@
+import 'dart:math';
+
+import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/slayer.dart';
 import 'package:meta/meta.dart';
+
+/// The kills a new task in [category] asks for (slayer.js `getTaskLength`),
+/// with [level] the Slayer level that scales it (abyssal Slayer for an
+/// abyssal category) and [lengthModifier] the `slayerTaskLength` percent.
+///
+/// A base-game task is its base length plus 4 per roll of 1 to [level]; an
+/// abyssal one is 50 to 100% of its base length plus the same.
+int rollSlayerTaskLength(
+  SlayerTaskCategory category, {
+  required int level,
+  required num lengthModifier,
+  required Random random,
+}) {
+  final base = category.baseTaskLength;
+  final levelKills = 4 * (random.nextDouble() * level + 1).floor();
+  final length = category.isAbyssal
+      ? (0.5 * base + 0.5 * random.nextDouble() * base + levelKills).floor()
+      : base + levelKills;
+  // utils.js applyModifier: floor(base * (1 + modifier / 100)).
+  return max(1, (length * (1 + lengthModifier / 100)).floor());
+}
+
+/// The Slayer XP and abyssal Slayer XP one kill earns, before XP modifiers
+/// (`CombatManager.onEnemyDeath`).
+@immutable
+class SlayerKillXp {
+  const SlayerKillXp({this.xp = 0, this.abyssalXp = 0});
+
+  /// The XP for killing a monster of [maxHitpoints] (internal units,
+  /// [numberMultiplier] per displayed hit point):
+  ///
+  /// - in a slayer area, unless dealing Eternal damage, its displayed
+  ///   hit points as abyssal XP in an [inAbyssalArea], else half that as
+  ///   XP;
+  /// - on a task in [taskCategory], its displayed hit points, as abyssal XP
+  ///   for an abyssal category.
+  factory SlayerKillXp.of({
+    required int maxHitpoints,
+    required int numberMultiplier,
+    required bool inSlayerArea,
+    required bool inAbyssalArea,
+    required SlayerTaskCategory? taskCategory,
+    required DamageType damageType,
+  }) {
+    // The monster's hit points in displayed units.
+    final displayed = maxHitpoints / numberMultiplier;
+    var xp = 0.0;
+    var abyssalXp = 0.0;
+    if (inSlayerArea && damageType != DamageType.eternal) {
+      if (inAbyssalArea) {
+        abyssalXp += displayed;
+      } else {
+        xp += displayed / 2;
+      }
+    }
+    if (taskCategory != null) {
+      if (taskCategory.isAbyssal) {
+        abyssalXp += displayed;
+      } else {
+        xp += displayed;
+      }
+    }
+    return SlayerKillXp(xp: xp, abyssalXp: abyssalXp);
+  }
+
+  /// Slayer XP.
+  final double xp;
+
+  /// Abyssal Slayer XP.
+  final double abyssalXp;
+}
 
 /// An active slayer task — an independent "quest" to kill a specific monster.
 ///
