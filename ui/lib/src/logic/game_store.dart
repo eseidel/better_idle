@@ -18,6 +18,7 @@ Store<GlobalState> createGameStore({
       StampUserActions(),
       EarnAchievements(),
       AnnounceLevelCapPicks(),
+      AnnounceRelics(),
     ]),
   );
 }
@@ -88,6 +89,39 @@ class AnnounceLevelCapPicks extends WrapReduce<GlobalState> {
       (e) => e.value.left > (before[e.key]?.left ?? 0),
     );
     if (earned) (_onMessage ?? toastService.showMessage)(message);
+    return newState;
+  }
+}
+
+/// Announces each Ancient Relic a state change found, whatever found it.
+///
+/// The tick loop records its finds in its Changes, but XP given outside it
+/// (farming harvests and plants, Township waves and task rewards, building
+/// repairs) finds level-up and rolled relics with no Changes to carry them
+/// (#1091). Diffing the found set covers every path. A relic found by a
+/// tick is in that tick's toast too; the toast merges the two into one.
+/// Finds the welcome-back dialog is about to list are left to it.
+class AnnounceRelics extends WrapReduce<GlobalState> {
+  AnnounceRelics({void Function(Set<MelvorId>)? onFound}) : _onFound = onFound;
+
+  final void Function(Set<MelvorId>)? _onFound;
+
+  @override
+  GlobalState process({
+    required GlobalState oldState,
+    required GlobalState newState,
+  }) {
+    if (identical(oldState.foundRelics, newState.foundRelics)) return newState;
+    final found = newState.foundRelics
+        .difference(oldState.foundRelics)
+        .difference(newState.timeAway?.changes.relicsFound ?? const {});
+    if (found.isEmpty) return newState;
+    final onFound = _onFound;
+    if (onFound != null) {
+      onFound(found);
+    } else {
+      toastService.showToast(const Changes.empty().recordingRelicsFound(found));
+    }
     return newState;
   }
 }
