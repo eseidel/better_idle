@@ -179,12 +179,17 @@ void main() {
       },
     );
 
-    StateUpdateBuilder cook(Equipment equipment, {double roll = 0}) {
+    StateUpdateBuilder cook(
+      Equipment equipment, {
+      double roll = 0,
+      GameplaySettings settings = const GameplaySettings(),
+    }) {
       final raw = testItems.byName('Raw Shrimp');
       final builder = StateUpdateBuilder(
         GlobalState.test(
           testRegistries,
           equipment: equipment,
+          settings: settings,
           inventory: Inventory.fromItems(testItems, [
             ItemStack(raw, count: 10),
           ]),
@@ -227,6 +232,20 @@ void main() {
       expect(builder.state.inventory.countOfItem(shrimpItem), 0);
       expect(builder.state.equipment.foodSlots.first?.item, shrimpItem);
       expect(builder.state.equipment.foodSlots.first?.count, 1);
+    });
+
+    // Cooking.actionRewards also needs settings.enableAutoEquipFood.
+    test('with the setting off, cooked food is banked', () {
+      final shrimpItem = testItems.byName('Shrimp');
+      final builder = cook(
+        wearing({'autoEquipFoodUnlocked': 1}),
+        settings: const GameplaySettings().withValue(
+          GameplaySetting.autoEquipFood,
+          value: false,
+        ),
+      );
+      expect(builder.state.inventory.countOfItem(shrimpItem), 1);
+      expect(builder.state.equipment.foodSlots.every((s) => s == null), isTrue);
     });
 
     test('auto-equipped food joins the stack already equipped', () {
