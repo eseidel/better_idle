@@ -813,26 +813,33 @@ class MonsterCombatStats extends Stats {
   /// [against] is the damage the player deals: the monster's
   /// [damageReduction] is its resistance to that damage type, from its
   /// gear and the modifiers scoped to it, capped at the type's cap.
+  ///
+  /// [opponent] is the player's combat type while a fight is in progress,
+  /// for `evasionAgainst<Melee|Ranged|Magic>` and
+  /// `evasionAgainstDamageType`; null outside a fight.
   factory MonsterCombatStats.fromAction(
     CombatAction action, {
     List<CombatPassive> areaPassives = const [],
     DamageTypeDefinition? against,
     AttackType? rolled,
+    CombatType? opponent,
   }) {
     final attackType = action.attackTypeFor(rolled);
     final damageType = against ?? DamageTypeDefinition.normal;
     if (areaPassives.isEmpty &&
         damageType.type == DamageType.normal &&
         attackType == action.attackTypeFor(null)) {
-      final cached = _cache[action];
+      final cache = _cache[opponent?.index ?? CombatType.values.length];
+      final cached = cache[action];
       if (cached != null && identical(cached.$1, damageType)) return cached.$2;
       final stats = MonsterCombatStats._compute(
         action,
         MonsterModifiers(action.passives, damageType: action.damageType).call,
         against: damageType,
         attackType: attackType,
+        opponent: opponent,
       );
-      _cache[action] = (damageType, stats);
+      cache[action] = (damageType, stats);
       return stats;
     }
     return _areaCache[_MonsterKey(
@@ -840,6 +847,7 @@ class MonsterCombatStats extends Stats {
       areaPassives,
       attackType,
       damageType,
+      opponent,
     )] ??= MonsterCombatStats._compute(
       action,
       MonsterModifiers([
@@ -848,6 +856,7 @@ class MonsterCombatStats extends Stats {
       ], damageType: action.damageType).call,
       against: damageType,
       attackType: attackType,
+      opponent: opponent,
     );
   }
 
@@ -865,6 +874,7 @@ class MonsterCombatStats extends Stats {
     DamageTypeDefinition? against,
     EnemyModifiers? fromPlayer,
     AttackType? rolled,
+    CombatType? opponent,
   }) {
     final attackType = action.attackTypeFor(rolled);
     final passives = areaPassives.isEmpty
@@ -879,6 +889,7 @@ class MonsterCombatStats extends Stats {
           areaPassives: areaPassives,
           against: against,
           rolled: rolled,
+          opponent: opponent,
         );
       }
       byMonster = _effectCache[effects] ??= {};
@@ -894,6 +905,7 @@ class MonsterCombatStats extends Stats {
       areaPassives,
       attackType,
       damageType,
+      opponent,
     )] ??= MonsterCombatStats._compute(
       action,
       MonsterModifiers(
@@ -904,6 +916,7 @@ class MonsterCombatStats extends Stats {
       ).call,
       against: damageType,
       attackType: attackType,
+      opponent: opponent,
     );
   }
 
@@ -936,6 +949,7 @@ class MonsterCombatStats extends Stats {
     EnemyStatScale scale = EnemyStatScale.none,
     bool standardMagicMaxHit = false,
     AttackType? attackType,
+    CombatType? opponent,
   }) {
     final levels = action.levels;
     final equipment = action.equipmentStats;
@@ -1006,7 +1020,30 @@ class MonsterCombatStats extends Stats {
     if (modifier('halveAttackInterval') > 0) interval /= 2;
     final attackInterval = max((interval / 50).floor() * 50, 250);
 
-    final evasion = modifier('evasion');
+    // Character.getEvasionModifiers: `evasion`, plus half the gear
+    // resistance to each damage type times `evasionBasedOnResistance`
+    // scoped to it, plus in a fight `evasionAgainst` the opponent's attack
+    // type and `evasionAgainstDamageType` for its damage type.
+    var evasion = modifier('evasion');
+    for (final MapEntry(key: type, value: resistance)
+        in equipment.resistances.entries) {
+      evasion +=
+          (resistance /
+                  2 *
+                  modifier('evasionBasedOnResistance', damageType: type))
+              .floor();
+    }
+    if (opponent != null) {
+      evasion += modifier(switch (opponent) {
+        CombatType.melee => 'evasionAgainstMelee',
+        CombatType.ranged => 'evasionAgainstRanged',
+        CombatType.magic => 'evasionAgainstMagic',
+      });
+      evasion += modifier(
+        'evasionAgainstDamageType',
+        damageType: (against ?? DamageTypeDefinition.normal).type,
+      );
+    }
     final meleeEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: levels.defense,
       bonus: stat(EquipmentStatModifier.flatMeleeDefenceBonus),
@@ -1077,10 +1114,13 @@ class MonsterCombatStats extends Stats {
   }
 
   /// Stats against Normal damage with no area passives, the common case,
-  /// with the Normal definition they were computed for.
-  static final _cache = Expando<(DamageTypeDefinition, MonsterCombatStats)>(
-    'MonsterCombatStats',
-  );
+  /// with the Normal definition they were computed for: one cache per
+  /// opponent combat type, by its index, and the last for no opponent.
+  static final List<Expando<(DamageTypeDefinition, MonsterCombatStats)>>
+  _cache = [
+    for (var i = 0; i <= CombatType.values.length; i++)
+      Expando<(DamageTypeDefinition, MonsterCombatStats)>('MonsterCombatStats'),
+  ];
   static final _areaCache = <_MonsterKey, MonsterCombatStats>{};
   static final _effectCache = Expando<Map<_MonsterKey, MonsterCombatStats>>(
     'MonsterCombatStats.withEffects',
@@ -1126,18 +1166,21 @@ class _MonsterKey {
     this.areaPassives,
     this.attackType,
     this.against,
+    this.opponent,
   );
 
   final CombatAction action;
   final List<CombatPassive> areaPassives;
   final AttackType attackType;
   final DamageTypeDefinition against;
+  final CombatType? opponent;
 
   @override
   bool operator ==(Object other) {
     if (other is! _MonsterKey ||
         !identical(action, other.action) ||
         attackType != other.attackType ||
+        opponent != other.opponent ||
         !identical(against, other.against)) {
       return false;
     }
@@ -1155,6 +1198,7 @@ class _MonsterKey {
     identityHashCode(against),
     Object.hashAll(areaPassives.map(identityHashCode)),
     attackType,
+    opponent,
   );
 }
 

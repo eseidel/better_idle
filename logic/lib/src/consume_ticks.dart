@@ -493,6 +493,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     areaPassives: state.enemyAreaPassives(action),
     fromPlayer: state.enemyModifiers(conditionContext),
     rolled: combat.rolledAttackType,
+    opponent: state.attackStyle.combatType,
   );
 
   return HpRegenParams.fromModifiers(
