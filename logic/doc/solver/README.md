@@ -31,6 +31,7 @@ dart run bin/solver.dart -d 1000
 - [A* Search](astar.md) - The core search algorithm
 - [Macros](macros.md) - Macro-level planning for efficiency
 - [Plan Execution](execution.md) - How plans are executed
+- [Redesign](redesign.md) - Proposed replacement: engine rates, LP, policy and controller
 
 ## Key Concepts
 
