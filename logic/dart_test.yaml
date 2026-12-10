@@ -1,0 +1,6 @@
+tags:
+  slow:
+    # Long-running checks, such as the eight-hour invariant harness
+    # (test/invariants_slow_test.dart). Run them with
+    # `dart test -t slow --run-skipped`.
+    skip: "Slow; run with -t slow --run-skipped"

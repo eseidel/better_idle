@@ -140,6 +140,8 @@ const batchedCases = [
   BenchCase('firemaking', 'Burn Magic Logs'),
   BenchCase('fishing', 'Raw Shrimp'),
   BenchCase('fishing', 'Raw Lobster'),
+  // Barbarian Fishing also trains Strength.
+  BenchCase('fishing', 'Leaping Trout'),
   BenchCase('mining', 'Copper'),
   BenchCase('mining', 'Rune Essence'),
   // A Throne of the Herald ore: its swings find gem veins.

@@ -62,15 +62,36 @@ Action findAction(Registries registries, BenchCase c) {
   return action;
 }
 
+/// A new game at a fixed start time, like the fixed seed, so runs are
+/// reproducible.
+GlobalState emptySave(Registries registries) =>
+    GlobalState.empty(registries).copyWith(updatedAt: DateTime.utc(2026));
+
 /// Builds the save for [save] with [action] running.
 GlobalState buildSave(Registries registries, Action action, BenchSave save) {
-  // A fixed start time, like the fixed seed, so runs are reproducible.
-  var state = GlobalState.empty(
+  final base = switch (save) {
+    BenchSave.empty => emptySave(registries),
+    BenchSave.lateGame => withSkillBoosts(
+      registries,
+      lateGameSave(registries),
+      action,
+    ),
+  };
+  return prepareSave(
     registries,
-  ).copyWith(updatedAt: DateTime.utc(2026));
-  if (save == BenchSave.lateGame) {
-    state = _lateGame(registries, state, action);
-  }
+    base,
+    action,
+  ).startAction(action, random: Random(1));
+}
+
+/// [base] ready to start [action]: its skill raised to the action's level
+/// if below it, and supplied by [supplyFor].
+GlobalState prepareSave(
+  Registries registries,
+  GlobalState base,
+  Action action,
+) {
+  var state = base;
   if (action is SkillAction &&
       state.skillState(action.skill).skillLevel < action.unlockLevel) {
     // Just high enough to start the action, past 99 for an expansion's.
@@ -81,11 +102,20 @@ GlobalState buildSave(Registries registries, Action action, BenchSave save) {
         action.skill: SkillState(
           xp: startXpForLevel(action.unlockLevel),
           masteryPoolXp: skill.masteryPoolXp,
+          abyssalXp: skill.abyssalXp,
+          otherRealmPoolXp: skill.otherRealmPoolXp,
           levelCap: max(skill.levelCap, action.unlockLevel),
         ),
       },
     );
   }
+  return supplyFor(registries, state, action);
+}
+
+/// [base] with what [action] consumes, enough for days: its inputs, food
+/// and auto-eat for a fight, and a mark for a familiar's tablets.
+GlobalState supplyFor(Registries registries, GlobalState base, Action action) {
+  var state = base;
   if (action is SkillAction && action.recipe.inputs.isNotEmpty) {
     var inventory = state.inventory;
     for (final input in action.recipe.inputs.keys) {
@@ -95,20 +125,20 @@ GlobalState buildSave(Registries registries, Action action, BenchSave save) {
     }
     state = state.copyWith(inventory: inventory);
   }
-  if (action is CombatAction) state = _combatSupplies(registries, state);
+  if (action is CombatAction) state = combatSupplies(registries, state);
   if (action is SummoningAction) {
     // Crafting a familiar's tablets takes one of its marks.
     state = state.copyWith(
       summoning: state.summoning.withMarks(action.productId, 1),
     );
   }
-  return state.startAction(action, random: Random(1));
+  return state;
 }
 
 /// Food and auto-eat, so a combat case fights for the whole resume. Without
 /// them even a fresh player slowly loses to Chickens (regen cannot keep up)
 /// and the case would end at the first death and measure nothing.
-GlobalState _combatSupplies(Registries registries, GlobalState state) {
+GlobalState combatSupplies(Registries registries, GlobalState state) {
   const autoEat = MelvorId('melvorD:Auto_Eat_Tier_I');
   final food = registries.items.byId(const MelvorId('melvorD:Shrimp'));
   return state.copyWith(
@@ -119,7 +149,10 @@ GlobalState _combatSupplies(Registries registries, GlobalState state) {
   );
 }
 
-GlobalState _lateGame(Registries registries, GlobalState state, Action action) {
+/// A late-game save: every skill at 99 with full mastery, every pet and
+/// shop purchase, and the last-listed (highest tier) gear in each slot.
+GlobalState lateGameSave(Registries registries) {
+  final state = emptySave(registries);
   final xp99 = startXpForLevel(99);
   final skillStates = {
     for (final skill in Skill.values)
@@ -143,8 +176,25 @@ GlobalState _lateGame(Registries registries, GlobalState state, Action action) {
     }
   }
 
+  return state.copyWith(
+    skillStates: skillStates,
+    actionStates: actionStates,
+    unlockedPets: {for (final p in registries.pets.pets) p.id},
+    shop: ShopState(
+      purchaseCounts: {for (final p in registries.shop.all) p.id: 1},
+    ),
+    equipment: state.equipment.copyWith(gearSlots: gear),
+  );
+}
+
+/// [state] with a familiar and the best potion for [action]'s skill.
+GlobalState withSkillBoosts(
+  Registries registries,
+  GlobalState state,
+  Action action,
+) {
   var inventory = state.inventory;
-  var equipment = state.equipment.copyWith(gearSlots: gear);
+  var equipment = state.equipment;
   final familiar = registries.summoning
       .familiarsForSkill(action.skill)
       .firstOrNull;
@@ -166,15 +216,9 @@ GlobalState _lateGame(Registries registries, GlobalState state, Action action) {
   }
 
   return state.copyWith(
-    skillStates: skillStates,
-    actionStates: actionStates,
-    unlockedPets: {for (final p in registries.pets.pets) p.id},
-    shop: ShopState(
-      purchaseCounts: {for (final p in registries.shop.all) p.id: 1},
-    ),
     equipment: equipment,
     inventory: inventory,
-    selectedPotions: selectedPotions,
+    selectedPotions: {...state.selectedPotions, ...selectedPotions},
   );
 }
 
