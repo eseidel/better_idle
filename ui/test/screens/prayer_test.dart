@@ -181,4 +181,42 @@ void main() {
       expansions: {Expansion.intoTheAbyss},
     );
   });
+
+  group('Atlas of Discovery', () {
+    GlobalState wearing(UiTester t, List<String> gear) {
+      var equipment = const Equipment.empty();
+      for (final id in gear) {
+        final item = t.registries.items.byId(MelvorId(id));
+        equipment = equipment.equipGear(item, item.validSlots.first).$1;
+      }
+      return GlobalState.test(
+        t.registries,
+        equipment: equipment,
+        skillStates: {
+          Skill.prayer: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+        },
+        prayer: const PrayerState(points: 100),
+      );
+    }
+
+    testScreen('unholy prayers show with two unholy items worn', (t) async {
+      await t.pump(
+        const Scaffold(body: PrayerSelector()),
+        wearing(t, ['melvorAoD:Unholy_Amulet']),
+      );
+      expect(_prayerButton('Grudge'), findsNothing);
+    }, expansions: {Expansion.atlasOfDiscovery});
+
+    testScreen('an unholy prayer turns on with its gear', (t) async {
+      await t.pump(
+        const Scaffold(body: PrayerSelector()),
+        wearing(t, ['melvorAoD:Unholy_Amulet', 'melvorAoD:Unholy_Ring']),
+      );
+      await t.tap(_prayerButton('Grudge'));
+      expect(
+        t.store.state.prayer.isActive(const MelvorId('melvorAoD:Grudge')),
+        isTrue,
+      );
+    }, expansions: {Expansion.atlasOfDiscovery});
+  });
 }

@@ -253,7 +253,7 @@ void main() {
       expect(off.prayer.active, {prayer('Burst_of_Strength').id});
     });
 
-    test('unholy prayers are not supported yet', () {
+    test('unholy prayers need unholy gear', () {
       const unholy = Prayer(
         id: MelvorId('test:Unholy'),
         name: 'Unholy',
@@ -262,7 +262,7 @@ void main() {
       );
       expect(
         stateWith(points: 100).prayerBlocker(unholy),
-        PrayerBlocker.unsupportedBook,
+        PrayerBlocker.needsUnholyGear,
       );
     });
 

@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
+import 'package:logic/src/data/combat_effects/expression.dart';
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -17,6 +20,7 @@ class EffectContributions {
     required this.modifiers,
     required this.applicators,
     required this.groups,
+    this.prayerMultiplier = 0,
   });
 
   /// The contributions of [effects], cached per [effects] instance.
@@ -39,9 +43,14 @@ class EffectContributions {
     final modifiers = <ModifierData>[];
     final applicators = <({EffectApplicator applicator, num multiplier})>[];
     final groups = <MelvorId>{};
+    num prayerMultiplier = 0;
     for (final active in effects.effects) {
       final effect = registry.effect(active.effectId);
       groups.addAll(effect.effectGroups);
+      prayerMultiplier = max(
+        prayerMultiplier,
+        _prayerMultiplier(effect, active),
+      );
       for (final MapEntry(key: name, value: group)
           in effect.statGroups.entries) {
         final value = active.statGroups[name] ?? 0;
@@ -70,7 +79,24 @@ class EffectContributions {
       modifiers: modifiers,
       applicators: applicators,
       groups: groups,
+      prayerMultiplier: prayerMultiplier,
     );
+  }
+
+  /// The unholy prayer multiplier [active] sets: the value of its
+  /// [UpdatePrayerModifiers] run when a parameter changes, read from its
+  /// current parameters. An effect without one sets none (0).
+  static num _prayerMultiplier(CombatEffect effect, ActiveEffect active) {
+    for (final behavior in effect.behaviors) {
+      if (behavior is! UpdatePrayerModifiers) continue;
+      if (!behavior.triggers.any(
+        (t) => t.event == EffectEvent.parameterChanged,
+      )) {
+        continue;
+      }
+      return behavior.updateTo.evaluate(_ParameterScope(active.parameters));
+    }
+    return 0;
   }
 
   /// Contributions of no effects.
@@ -93,7 +119,12 @@ class EffectContributions {
   /// Every effect group with at least one active effect.
   final Set<MelvorId> groups;
 
-  bool get isEmpty => modifiers.isEmpty && applicators.isEmpty;
+  /// How strongly the opponent's unholy prayers apply: the Unholy Mark's
+  /// stacks (`Player.unholyPrayerMultiplier`), 0 without one.
+  final num prayerMultiplier;
+
+  bool get isEmpty =>
+      modifiers.isEmpty && applicators.isEmpty && prayerMultiplier == 0;
 
   /// Sum of modifier [name]'s entries that are unscoped or scoped to one of
   /// [effectGroups] and to [damageType].
@@ -133,4 +164,18 @@ num sumModifier(
     }
   }
   return total;
+}
+
+/// Reads an effect's own parameters (`p.name`); anything else is 0.
+class _ParameterScope implements EffectScope {
+  _ParameterScope(this.parameters);
+
+  final Map<String, num> parameters;
+
+  @override
+  num read(EffectRef ref) =>
+      ref is ParameterRef ? parameters[ref.name] ?? 0 : 0;
+
+  @override
+  double nextDouble() => 0;
 }
