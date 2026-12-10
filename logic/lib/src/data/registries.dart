@@ -1,6 +1,7 @@
 import 'package:logic/src/data/achievements.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/ancient_relics.dart';
 import 'package:logic/src/data/attack_styles.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
@@ -91,6 +92,7 @@ class Registries {
     required this.readables,
     required this.golbinRaid,
     required Map<MelvorId, int> bankSortIndex,
+    this.ancientRelics = const AncientRelicRegistry.empty(),
     this.expansions = const {},
     RealmRegistry? realms,
     DamageTypeRegistry? damageTypes,
@@ -121,6 +123,7 @@ class Registries {
     FarmingRegistry? farming,
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
+    AncientRelicRegistry? ancientRelics,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
     AttackStyleRegistry? attackStyles,
@@ -186,6 +189,7 @@ class Registries {
       farming: farming,
       itemUpgrades: itemUpgrades,
       gameModes: gameModes,
+      ancientRelics: ancientRelics,
       itemSynergies: itemSynergies,
       prayers: prayers,
       attackStyles: attackStyles,
@@ -223,6 +227,7 @@ class Registries {
     FarmingRegistry? farming,
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
+    AncientRelicRegistry? ancientRelics,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
     AttackStyleRegistry? attackStyles,
@@ -250,6 +255,7 @@ class Registries {
        prayers = prayers ?? const PrayerRegistry.empty(),
        attackStyles = attackStyles ?? const AttackStyleRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
+       ancientRelics = ancientRelics ?? const AncientRelicRegistry.empty(),
        itemSynergies = itemSynergies ?? const ItemSynergyRegistry.empty(),
        readables = readables ?? const ReadableRegistry.empty(),
        combatEffects = combatEffects ?? CombatEffectRegistry.empty,
@@ -335,6 +341,9 @@ class Registries {
   /// What each attack style gives the player while selected.
   final AttackStyleRegistry attackStyles;
   final GameModeRegistry gameModes;
+
+  /// Ancient Relics and each skill's relic sets (Ancient Relics mode).
+  final AncientRelicRegistry ancientRelics;
   final ItemSynergyRegistry itemSynergies;
   final ReadableRegistry readables;
 

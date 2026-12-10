@@ -411,6 +411,13 @@ class StateUpdateBuilder {
       _changes.addingSkillLevel(skill, oldLevel, newLevel);
       // Invalidate unlocked actions cache since new level may unlock actions.
       _forgetUnlockedActions(skill);
+      _state
+          .relicsUnlockedByLevelUp(
+            skill,
+            oldLevel: oldLevel,
+            newLevel: newLevel,
+          )
+          .forEach(_findRelic);
     }
 
     // Track task progress for skillXP goals
@@ -535,8 +542,17 @@ class StateUpdateBuilder {
     final updated = _state.skillStateAddingAbyssalXp(skill, amount);
     if (updated == null) return;
     _skillStates[skill] = updated;
+    if (updated.abyssalLevel == old.abyssalLevel) return;
     // A new abyssal level may unlock abyssal actions.
-    if (updated.abyssalLevel != old.abyssalLevel) _forgetUnlockedActions(skill);
+    _forgetUnlockedActions(skill);
+    _state
+        .relicsUnlockedByLevelUp(
+          skill,
+          oldLevel: old.abyssalLevel,
+          newLevel: updated.abyssalLevel,
+          abyssal: true,
+        )
+        .forEach(_findRelic);
   }
 
   void addSkillMasteryXp(
@@ -1236,6 +1252,29 @@ class StateUpdateBuilder {
   void unlockPet(MelvorId petId) {
     if (_state.unlockedPets.contains(petId)) return;
     _unlockPet(petId);
+  }
+
+  /// Rolls once for [skill]'s relics in [realm] for one completed action
+  /// ([AncientRelicFinding.rollAncientRelic]).
+  void rollAncientRelic(
+    Skill skill,
+    Realm realm, {
+    required int level,
+    required ModifierAccessors modifiers,
+    required Random random,
+  }) {
+    final relic = _state.rollAncientRelic(
+      skill,
+      realm,
+      level: level,
+      modifiers: modifiers,
+      random: random,
+    );
+    if (relic != null) _findRelic(relic);
+  }
+
+  void _findRelic(MelvorId relicId) {
+    _state = _state.copyWith(foundRelics: {..._state.foundRelics, relicId});
   }
 
   void _unlockPet(MelvorId petId) {

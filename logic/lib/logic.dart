@@ -10,6 +10,7 @@ export 'src/activity/combat_context.dart';
 export 'src/activity/mining_persistent_state.dart';
 export 'src/agility_modifiers.dart';
 export 'src/agility_state.dart';
+export 'src/ancient_relics_state.dart';
 export 'src/archaeology.dart';
 export 'src/archaeology_state.dart';
 export 'src/astrology_state.dart';
@@ -32,6 +33,7 @@ export 'src/data/achievements.dart';
 export 'src/data/action_id.dart';
 // Data
 export 'src/data/actions.dart';
+export 'src/data/ancient_relics.dart';
 export 'src/data/astrology.dart';
 export 'src/data/cache.dart';
 export 'src/data/combat.dart';

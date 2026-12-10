@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:logic/src/data/achievements.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/ancient_relics.dart';
 import 'package:logic/src/data/attack_styles.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
@@ -319,6 +320,7 @@ class MelvorData {
     _attackStyles = parseAttackStyles(dataFiles);
 
     _gameModes = parseGameModes(dataFiles);
+    _ancientRelics = parseAncientRelics(dataFiles);
     _readables = parseReadables(items, strings, dataFiles: dataFiles);
 
     // Parse item synergies (at data root)
@@ -418,6 +420,7 @@ class MelvorData {
   late final PrayerRegistry _prayers;
   late final AttackStyleRegistry _attackStyles;
   late final GameModeRegistry _gameModes;
+  late final AncientRelicRegistry _ancientRelics;
   late final ItemSynergyRegistry _itemSynergies;
   late final ReadableRegistry _readables;
   late final CombatEffectRegistry _combatEffects;
@@ -469,6 +472,7 @@ class MelvorData {
       prayers: _prayers,
       attackStyles: _attackStyles,
       gameModes: _gameModes,
+      ancientRelics: _ancientRelics,
       itemSynergies: _itemSynergies,
       combatEffects: _combatEffects,
       expansions: _expansions,
@@ -1899,10 +1903,6 @@ Map<Skill, List<Droppable>> parseSkillDrops(
                   defaultNamespace: namespace,
                 );
 
-          // Parse chance object
-          final chanceJson = rareDropMap['chance'] as Map<String, dynamic>;
-          final chanceType = chanceJson['type'] as String;
-
           // Parse requirements (optional)
           MelvorId? requiredItemId;
           final requirements = rareDropMap['requirements'] as List<dynamic>?;
@@ -1919,25 +1919,9 @@ Map<Skill, List<Droppable>> parseSkillDrops(
             }
           }
 
-          // Create DropChanceCalculator based on chance type
-          // Note: Melvor stores these chances as percentages (0.001 = 0.1%),
-          // so divide by 100 to get actual probabilities.
-          double chance(String key) =>
-              (chanceJson[key] as num).toDouble() / 100;
-          final calculator = switch (chanceType) {
-            'Fixed' => FixedChance(chance('chance')),
-            'LevelScaling' => LevelScalingChance(
-              baseChance: chance('baseChance'),
-              maxChance: chance('maxChance'),
-              scalingFactor: chance('scalingFactor'),
-            ),
-            'TotalMasteryScaling' => MasteryScalingChance(
-              baseChance: chance('baseChance'),
-              maxChance: chance('maxChance'),
-              scalingFactor: chance('scalingFactor'),
-            ),
-            _ => throw ArgumentError('Unknown chance type: $chanceType'),
-          };
+          final calculator = DropChanceCalculator.fromJson(
+            rareDropMap['chance'] as Map<String, dynamic>,
+          );
 
           final realmsJson = rareDropMap['realms'] as List<dynamic>? ?? [];
           drops.add(

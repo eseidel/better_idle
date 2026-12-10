@@ -46,6 +46,7 @@ class GameMode {
     required this.startingItems,
     required this.startingSkills,
     required this.skillUnlockCosts,
+    this.allowAncientRelicDrops = false,
     this.media,
     this.isSupported = true,
     this.defaultInitialAbyssalLevelCap,
@@ -115,17 +116,17 @@ class GameMode {
         ),
         _ => null,
       },
+      allowAncientRelicDrops: json['allowAncientRelicDrops'] as bool? ?? false,
     );
   }
 
   /// Data keys for rules that depend on systems this game does not have yet
-  /// (purchasable level caps, ancient relics, mode-wide combat effects).
+  /// (purchasable level caps, disabled modifiers, mode-wide combat effects).
   static const _unsupportedKeys = [
     'levelCapIncreases',
     'levelCapCost',
     'defaultInitialLevelCap',
     'initialLevelCaps',
-    'allowAncientRelicDrops',
     'disabledModifiers',
     'disablePreservation',
     'disableItemDoubling',
@@ -197,6 +198,9 @@ class GameMode {
   /// bought so far. The last entry repeats. Empty when skills cannot be
   /// bought.
   final List<int> skillUnlockCosts;
+
+  /// Whether training skills finds Ancient Relics (Ancient Relics mode).
+  final bool allowAncientRelicDrops;
 
   /// False when the mode's rules need a system this game does not have yet.
   final bool isSupported;
