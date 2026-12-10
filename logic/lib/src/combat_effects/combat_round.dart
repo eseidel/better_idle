@@ -255,7 +255,7 @@ class CombatRound extends EffectRound {
   }
 
   /// Ticks of a full attack interval for [side], with its current stats.
-  Tick attackTicks(CombatSide side) => secondsToTicks(switch (side) {
+  Tick attackTicks(CombatSide side) => attackIntervalTicks(switch (side) {
     CombatSide.player => player.stats.attackSpeed,
     CombatSide.monster => monster.stats.attackSpeed,
   });

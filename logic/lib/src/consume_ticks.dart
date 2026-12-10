@@ -3159,8 +3159,8 @@ void _startFight(
     CombatProgressState(
       monsterHp: monsterHp,
       monsterBarrier: round.monsterBarrier,
-      playerAttackTicksRemaining: secondsToTicks(pStats.attackSpeed),
-      monsterAttackTicksRemaining: secondsToTicks(monster.attackSpeed),
+      playerAttackTicksRemaining: attackIntervalTicks(pStats.attackSpeed),
+      monsterAttackTicksRemaining: attackIntervalTicks(monster.attackSpeed),
       effects: round.battle.state,
       rolledAttackType: rolledAttackType,
       // Enemy.setStatsFromMonster starts the regen timer as it spawns.
@@ -3637,9 +3637,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
     resetPlayerTicks = continues
         ? hitIntervalTicks(attack)
-        : ticksFromDuration(
-            Duration(milliseconds: (pStats.attackSpeed * 1000).round()),
-          );
+        : attackIntervalTicks(pStats.attackSpeed);
   }
 
   // A monster with rebirthChance may come back at full health
@@ -3752,8 +3750,8 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       }
       final nextMonsterId = nextContext.currentMonsterId;
       final nextMonster = builder.registries.combat.monsterById(nextMonsterId);
-      final fullMonsterAttackTicks = ticksFromDuration(
-        Duration(milliseconds: (nextMonster.attackSpeed * 1000).round()),
+      final fullMonsterAttackTicks = attackIntervalTicks(
+        nextMonster.attackSpeed,
       );
       // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
       builder.advanceSequence(nextContext, remainingTicks: resetPlayerTicks);
@@ -3853,9 +3851,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     }
 
     // Respawn the same monster
-    final fullMonsterAttackTicks = ticksFromDuration(
-      Duration(milliseconds: (action.attackSpeed * 1000).round()),
-    );
+    final fullMonsterAttackTicks = attackIntervalTicks(action.attackSpeed);
     // Calculate spawn ticks with modifiers (e.g., Monster Hunter Scroll)
     final regularRespawnCtx = builder.state.buildCombatConditionContext(
       enemyAction: action,
@@ -4130,9 +4126,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
     resetMonsterTicks = continues
         ? hitIntervalTicks(attack)
-        : ticksFromDuration(
-            Duration(milliseconds: (mStats.attackSpeed * 1000).round()),
-          );
+        : attackIntervalTicks(mStats.attackSpeed);
 
     // Try auto-eat after attack (whether hit or miss, player may need
     // healing). Combat modifiers, so a slayer area's effect (Arid Plains'

@@ -80,10 +80,27 @@ void main() {
       expect(progress.playerAttackTicksRemaining, 24);
       expect(
         progress.monsterAttackTicksRemaining,
-        secondsToTicks(cow.attackSpeed),
+        attackIntervalTicks(cow.attackSpeed),
       );
       expect(progress.spawnTicksRemaining, 30);
       expect(progress.isSpawning, isTrue);
+    });
+
+    // #964: the fight's first attack floors a part-tick interval the same
+    // way an attack reset does (Melvor's Timer.start).
+    test('start floors a part-tick attack interval', () {
+      final cow = testRegistries.combatAction('Cow');
+      final progress = CombatProgressState.start(
+        cow,
+        const Stats(
+          minHit: 1,
+          maxHit: 10,
+          damageReduction: 0,
+          attackSpeed: 2.25,
+        ),
+        spawnTicks: 30,
+      );
+      expect(progress.playerAttackTicksRemaining, 22);
     });
 
     test('isSpawning returns false when spawnTicksRemaining is null', () {

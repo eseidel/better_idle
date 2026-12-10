@@ -11,10 +11,23 @@ void main() {
       expect(tickDuration, const Duration(milliseconds: 100));
     });
 
-    test('secondsToTicks converts correctly', () {
-      expect(secondsToTicks(1), 10);
-      expect(secondsToTicks(3), 30);
-      expect(secondsToTicks(0.5), 5);
+    // Melvor's roundToTickInterval and Timer.start floor attack intervals.
+    test('attackIntervalTicks floors to whole ticks', () {
+      expect(attackIntervalTicks(1), 10);
+      expect(attackIntervalTicks(3), 30);
+      expect(attackIntervalTicks(0.5), 5);
+      // A modified speed that isn't a whole tick never rounds up.
+      expect(attackIntervalTicks(2.28), 22);
+      expect(attackIntervalTicks(2.25), 22);
+      // Floating-point error in seconds * 1000 doesn't lose a tick.
+      expect(attackIntervalTicks(2.3), 23);
+      expect(attackIntervalTicks(0.05), 1);
+    });
+
+    test('attackIntervalMsToTicks floors, at least one tick', () {
+      expect(attackIntervalMsToTicks(150), 1);
+      expect(attackIntervalMsToTicks(250), 2);
+      expect(attackIntervalMsToTicks(50), 1);
     });
 
     test('msToTicks converts correctly', () {

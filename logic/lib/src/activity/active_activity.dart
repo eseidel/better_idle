@@ -446,8 +446,8 @@ class CombatProgressState {
   }) {
     return CombatProgressState(
       monsterHp: 0,
-      playerAttackTicksRemaining: secondsToTicks(playerStats.attackSpeed),
-      monsterAttackTicksRemaining: secondsToTicks(monster.attackSpeed),
+      playerAttackTicksRemaining: attackIntervalTicks(playerStats.attackSpeed),
+      monsterAttackTicksRemaining: attackIntervalTicks(monster.attackSpeed),
       spawnTicksRemaining: spawnTicks,
     );
   }

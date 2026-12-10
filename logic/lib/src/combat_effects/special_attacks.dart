@@ -2,8 +2,6 @@
 /// special attack it is (character.js `queueNextAction`, `attack`, `act`).
 library;
 
-import 'dart:math';
-
 import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
@@ -185,7 +183,7 @@ bool _anyActive(
 
 /// Ticks between the hits of a multi-hit [attack], at least one.
 Tick hitIntervalTicks(SpecialAttack attack) =>
-    max(1, msToTicks(attack.attackIntervalMs));
+    attackIntervalMsToTicks(attack.attackIntervalMs);
 
 /// The player's attacks (Player.computeAttackSelection): the attack spell's
 /// special, for a magic user casting one; otherwise the specials of every
