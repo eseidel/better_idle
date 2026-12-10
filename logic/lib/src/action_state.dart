@@ -50,6 +50,7 @@ class CombatActionState {
     this.effects = CombatEffectsState.none,
     this.summonAttackTicksRemaining,
     this.attacks = CombatAttacksState.none,
+    this.paused = false,
   });
 
   /// Start a new combat against a monster, beginning with a spawn timer.
@@ -111,6 +112,7 @@ class CombatActionState {
       effects: progress.effects,
       summonAttackTicksRemaining: progress.summonAttackTicksRemaining,
       attacks: progress.attacks,
+      paused: progress.paused,
     );
   }
 
@@ -137,6 +139,10 @@ class CombatActionState {
 
   /// The special attacks each side is making or made last.
   final CombatAttacksState attacks;
+
+  /// Whether a boss has spawned and the fight waits for the player to
+  /// resume the dungeon (Melvor: `CombatManager.paused`).
+  final bool paused;
 
   bool get isSpawning => spawnTicksRemaining != null;
 
@@ -167,6 +173,7 @@ class CombatActionState {
       effects: effects ?? this.effects,
       summonAttackTicksRemaining: summonAttackTicksRemaining,
       attacks: attacks ?? this.attacks,
+      paused: paused,
     );
   }
 
@@ -182,6 +189,7 @@ class CombatActionState {
     effects: effects,
     summonAttackTicksRemaining: ticks,
     attacks: attacks,
+    paused: paused,
   );
 }
 

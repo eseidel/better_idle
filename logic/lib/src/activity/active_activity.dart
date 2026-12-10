@@ -430,6 +430,7 @@ class CombatProgressState {
     this.effects = CombatEffectsState.none,
     this.summonAttackTicksRemaining,
     this.attacks = CombatAttacksState.none,
+    this.paused = false,
   });
 
   factory CombatProgressState.fromJson(Map<String, dynamic> json) {
@@ -441,6 +442,7 @@ class CombatProgressState {
       effects: CombatEffectsState.maybeFromJson(json['effects']),
       summonAttackTicksRemaining: json['summonAttackTicksRemaining'] as int?,
       attacks: CombatAttacksState.maybeFromJson(json['attacks']),
+      paused: json['paused'] as bool? ?? false,
     );
   }
 
@@ -465,6 +467,10 @@ class CombatProgressState {
   /// The special attacks each side is making or made last.
   final CombatAttacksState attacks;
 
+  /// Whether a boss has spawned and waits for the player to resume the
+  /// dungeon before the fight starts.
+  final bool paused;
+
   /// Returns true if the monster is currently spawning.
   bool get isSpawning => spawnTicksRemaining != null;
 
@@ -486,6 +492,7 @@ class CombatProgressState {
       effects: effects ?? this.effects,
       summonAttackTicksRemaining: summonAttackTicksRemaining,
       attacks: attacks ?? this.attacks,
+      paused: paused,
     );
   }
 
@@ -501,6 +508,7 @@ class CombatProgressState {
       'effects': ?effectsJson,
       'summonAttackTicksRemaining': ?summonAttackTicksRemaining,
       'attacks': ?attacksJson,
+      if (paused) 'paused': true,
     };
   }
 }

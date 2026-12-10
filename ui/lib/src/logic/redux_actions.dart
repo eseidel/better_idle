@@ -371,6 +371,20 @@ class CollectAllLootAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Resumes a dungeon paused before a boss, starting the fight.
+class ResumeDungeonAction extends ReduxAction<GlobalState> {
+  ResumeDungeonAction({Random? random}) : random = random ?? Random();
+  final Random random;
+
+  @override
+  GlobalState? reduce() {
+    if (state.combatState?.paused != true) return null;
+    final builder = StateUpdateBuilder(state);
+    resumeDungeon(builder, random);
+    return builder.build();
+  }
+}
+
 /// Starts a dungeon run, fighting monsters in order.
 class StartDungeonAction extends ReduxAction<GlobalState> {
   StartDungeonAction({required this.dungeon, Random? random})

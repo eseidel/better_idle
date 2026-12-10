@@ -555,6 +555,7 @@ class Dungeon implements CombatZone {
     this.media,
     this.pet,
     this.fixedPetClears = false,
+    this.pauseOnBosses = false,
     this.entryRequirements = const [],
     this.bossOnlyPassiveIds = const [],
     this.nonBossPassiveIds = const [],
@@ -608,6 +609,7 @@ class Dungeon implements CombatZone {
       media: json['media'] as String?,
       pet: pet,
       fixedPetClears: json['fixedPetClears'] as bool? ?? false,
+      pauseOnBosses: json['pauseOnBosses'] as bool? ?? false,
       // Melvor hides a dungeon behind its `unlockRequirement` and refuses
       // to start it behind its `entryRequirements`; either way it can't be
       // fought, so both gate entry here.
@@ -670,6 +672,10 @@ class Dungeon implements CombatZone {
   /// Whether [pet] comes after a fixed number of completions (its weight)
   /// instead of a 1-in-weight roll per completion.
   final bool fixedPetClears;
+
+  /// Whether the run waits before each boss until the player resumes it
+  /// (Melvor: `Dungeon.pauseOnBosses`, `CombatManager.spawnEnemy`).
+  final bool pauseOnBosses;
 }
 
 /// Registry for dungeons.
