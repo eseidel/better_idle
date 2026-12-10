@@ -98,6 +98,31 @@ void main() {
       expect(identical(a, b), isTrue);
     });
 
+    GlobalState atLevel(GlobalState state, Skill skill, int level) =>
+        state.addSkillXp(skill, startXpForLevel(level));
+
+    test('one measurement serves every level of a level-free action', () {
+      // #586: the solver used to measure each action again at every level.
+      final maple = testRegistries.woodcuttingAction('Maple Tree');
+      expect(oracle.dependsOnLevel(fresh, maple), isFalse);
+      final low = oracle.ratesFor(atLevel(fresh, Skill.woodcutting, 50), maple);
+      final count = oracle.measurements;
+      final high = oracle.ratesFor(
+        atLevel(fresh, Skill.woodcutting, 80),
+        maple,
+      );
+      expect(oracle.measurements, count);
+      expect(
+        high.xpPerTickBySkill[Skill.woodcutting],
+        low.xpPerTickBySkill[Skill.woodcutting],
+      );
+    });
+
+    test('thieving depends on level (stealth)', () {
+      final man = testRegistries.thievingAction('Man');
+      expect(oracle.dependsOnLevel(fresh, man), isTrue);
+    });
+
     test('key equality covers shop purchases by value', () {
       final tree = testRegistries.woodcuttingAction('Normal Tree');
       final bought = fresh.copyWith(

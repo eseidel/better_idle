@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/candidates/enumerate_candidates.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/core/value_model.dart';
@@ -129,17 +130,49 @@ void main() {
       );
     });
 
-    test('calculates positive xp rate for all actions', () {
+    test('measures unlocked actions; locked ones have no rates', () {
       final state = GlobalState.empty(testRegistries);
       final summaries = buildActionSummaries(state);
+      const measuredSkills = {
+        Skill.woodcutting,
+        Skill.firemaking,
+        Skill.fishing,
+        Skill.cooking,
+        Skill.mining,
+        Skill.smithing,
+        Skill.thieving,
+      };
 
       for (final summary in summaries) {
-        expect(
-          summary.xpRatePerTick,
-          greaterThan(0),
-          reason: '${summary.actionId} should have positive XP rate',
-        );
+        if (!summary.isUnlocked) {
+          expect(summary.rates, same(Rates.empty));
+        } else if (measuredSkills.contains(summary.skill)) {
+          expect(
+            summary.xpRatePerTick,
+            greaterThan(0),
+            reason: '${summary.actionId} should have positive XP rate',
+          );
+        }
       }
+    });
+
+    test('rates come from the engine, not the recipe (#585)', () {
+      // Mining rocks deplete and respawn, which the recipe's duration
+      // doesn't show; the measured rate includes the respawn time.
+      final state = GlobalState.empty(testRegistries);
+      final copper = buildActionSummaries(
+        state,
+      ).firstWhere((s) => actionName(s.actionId) == 'Copper');
+      const ore = MelvorId('melvorD:Copper_Ore');
+      expect(copper.outputPerTickForItem(ore), greaterThan(0));
+      expect(
+        copper.outputPerTickForItem(ore),
+        lessThan(1 / copper.expectedTicks),
+      );
+      expect(
+        copper.rates,
+        same(RateOracle.of(testRegistries).ratesFor(state, copper.action)),
+      );
     });
   });
 
@@ -461,14 +494,14 @@ void main() {
       final copperPlan = resolver.resolve(copperOreId);
       expect(copperPlan, isNotNull);
 
-      // Copper mining has no inputs, so ticksPerUnit = expectedTicks/output
-      final copperAction =
-          testRegistries.actionById(copperPlan!.primaryProducer.actionId)
-              as SkillAction;
-      final copperOutputs = copperAction.recipe.outputs[copperOreId] ?? 1;
+      // Copper mining has no inputs, so ticksPerUnit is the inverse of its
+      // measured output rate.
       expect(
-        copperPlan.ticksPerUnit,
-        equals(copperPlan.primaryProducer.expectedTicks / copperOutputs),
+        copperPlan!.ticksPerUnit,
+        closeTo(
+          1 / copperPlan.primaryProducer.outputPerTickForItem(copperOreId),
+          1e-9,
+        ),
       );
     });
 
@@ -561,7 +594,7 @@ void main() {
       final producers = [slowProducer, fastProducer, mediumProducer];
 
       // Sort by output rate
-      sortProducersByOutputRate(producers, customRegistries, normalLogs.id);
+      sortProducersByOutputRate(producers, normalLogs.id);
 
       // Verify order is now: fast, medium, slow (descending by rate)
       expect(producers[0].actionId, equals(fastActionId));
@@ -569,18 +602,9 @@ void main() {
       expect(producers[2].actionId, equals(slowActionId));
 
       // Verify the actual rates are in descending order
-      final rate0 = producers[0].outputPerTickForItem(
-        customRegistries,
-        normalLogs.id,
-      );
-      final rate1 = producers[1].outputPerTickForItem(
-        customRegistries,
-        normalLogs.id,
-      );
-      final rate2 = producers[2].outputPerTickForItem(
-        customRegistries,
-        normalLogs.id,
-      );
+      final rate0 = producers[0].outputPerTickForItem(normalLogs.id);
+      final rate1 = producers[1].outputPerTickForItem(normalLogs.id);
+      final rate2 = producers[2].outputPerTickForItem(normalLogs.id);
 
       expect(rate0, greaterThan(rate1));
       expect(rate1, greaterThan(rate2));
@@ -597,7 +621,7 @@ void main() {
       // Should not throw
       const fakeItemId = MelvorId('melvorD:Fake_Item');
       expect(
-        () => sortProducersByOutputRate(producers, testRegistries, fakeItemId),
+        () => sortProducersByOutputRate(producers, fakeItemId),
         returnsNormally,
       );
       expect(producers, isEmpty);
@@ -614,7 +638,7 @@ void main() {
       final producers = [normalTree];
 
       const normalLogsId = MelvorId('melvorD:Normal_Logs');
-      sortProducersByOutputRate(producers, testRegistries, normalLogsId);
+      sortProducersByOutputRate(producers, normalLogsId);
 
       // Should still have the same single producer
       expect(producers.length, equals(1));
@@ -653,18 +677,12 @@ void main() {
       }
 
       // Sort and verify order
-      sortProducersByOutputRate(producers, testRegistries, rawShrimpId);
+      sortProducersByOutputRate(producers, rawShrimpId);
 
       // Verify descending order
       for (var i = 0; i < producers.length - 1; i++) {
-        final currentRate = producers[i].outputPerTickForItem(
-          testRegistries,
-          rawShrimpId,
-        );
-        final nextRate = producers[i + 1].outputPerTickForItem(
-          testRegistries,
-          rawShrimpId,
-        );
+        final currentRate = producers[i].outputPerTickForItem(rawShrimpId);
+        final nextRate = producers[i + 1].outputPerTickForItem(rawShrimpId);
         expect(currentRate, greaterThanOrEqualTo(nextRate));
       }
     });

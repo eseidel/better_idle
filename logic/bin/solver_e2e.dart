@@ -11,6 +11,7 @@
 import 'package:args/args.dart';
 import 'package:logic/logic.dart';
 import 'package:logic/src/data/registries_io.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/execution/plan_vs_actual.dart';
 
 Future<void> main(List<String> args) async {
@@ -25,15 +26,18 @@ Future<void> main(List<String> args) async {
 
   print(
     '| Goal | Outcome | Lower bound | Planned | Actual | Drift | Replans '
-    '| Wall |',
+    '| Measured | Wall |',
   );
-  print('|---|---|---|---|---|---|---|---|');
+  print('|---|---|---|---|---|---|---|---|---|');
+  final oracle = RateOracle.of(registries);
   final cases = [
     ...standardPlanVsActualCases,
     if (results['long'] as bool) ...longPlanVsActualCases,
   ];
   for (final testCase in cases) {
+    final measuredBefore = oracle.measurements;
     final r = runPlanVsActual(initial, testCase, seed: seed);
+    final measured = oracle.measurements - measuredBefore;
     final ratio = r.driftRatio;
     final drift = ratio == null
         ? '-'
@@ -42,7 +46,7 @@ Future<void> main(List<String> args) async {
     print(
       '| ${testCase.name} | $outcome | ${r.lowerBoundTicks ?? '-'} '
       '| ${r.plannedTicks ?? '-'} '
-      '| ${r.actualTicks} | $drift | ${r.replanCount} '
+      '| ${r.actualTicks} | $drift | ${r.replanCount} | $measured '
       '| ${r.wallTime.inMilliseconds}ms |',
     );
   }

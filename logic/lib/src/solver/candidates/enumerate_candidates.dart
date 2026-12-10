@@ -31,13 +31,14 @@ import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/xp.dart';
+import 'package:logic/src/solver/analysis/estimate_rates.dart' show Rates;
+import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/unlock_boundaries.dart';
 import 'package:logic/src/solver/candidates/macro_candidate.dart';
 import 'package:logic/src/solver/core/goal.dart';
+import 'package:logic/src/solver/core/value_model.dart';
 import 'package:logic/src/solver/interactions/interaction.dart';
 import 'package:logic/src/state.dart';
-import 'package:logic/src/tick.dart';
-import 'package:logic/src/types/stunned.dart';
 import 'package:meta/meta.dart';
 
 /// Default constants for candidate selection.
@@ -65,302 +66,74 @@ List<MacroCandidate> _deduplicateMacros(List<MacroCandidate> macros) {
   return macros.where((m) => seen.add(m.dedupeKey)).toList();
 }
 
-/// Summary of an action's expected rates for the planner.
-@immutable
+/// An action as candidate selection sees it from one state.
+///
+/// Rates are measured on the engine ([RateOracle]) the first time a caller
+/// asks, so selection measures only the actions it ranks: unlocked actions
+/// in the goal's skills and the producers of their inputs. Locked actions
+/// have no rates; selection uses only their unlock level.
 class ActionSummary {
-  const ActionSummary({
-    required this.actionId,
-    required this.skill,
-    required this.unlockLevel,
-    required this.isUnlocked,
-    required this.expectedTicks,
-    required this.goldRatePerTick,
-    required this.xpRatePerTick,
-    this.hasInputs = false,
-    this.canStartNow = true,
-    this.missingInputs = const {},
-  });
+  ActionSummary(this._state, this.action)
+    : isUnlocked =
+          _state.skillState(action.skill).skillLevel >= action.unlockLevel;
 
-  final ActionId actionId;
-  final Skill skill;
-  final int unlockLevel;
+  final GlobalState _state;
+  final SkillAction action;
+
+  ActionId get actionId => action.id;
+  Skill get skill => action.skill;
+  int get unlockLevel => action.unlockLevel;
   final bool isUnlocked;
 
-  /// Expected ticks per action completion.
-  final double expectedTicks;
-
-  /// Expected gold per tick from selling outputs.
-  final double goldRatePerTick;
-
-  /// Expected skill XP per tick.
-  final double xpRatePerTick;
+  late final Map<MelvorId, int> _inputs = action.recipe.inputsFor(
+    _state.actionState(action.id).recipeSelection(action),
+  );
 
   /// Whether this action requires inputs (firemaking, cooking, etc).
-  final bool hasInputs;
+  bool get hasInputs => _inputs.isNotEmpty;
 
-  /// Whether the action can start now (has required inputs available).
-  /// Always true for actions without inputs.
-  final bool canStartNow;
+  /// Items needed but not in the bank, by quantity still needed.
+  late final Map<MelvorId, int> missingInputs = {
+    for (final MapEntry(key: id, value: count) in _inputs.entries)
+      if (_state.inventory.countOfItem(_state.registries.items.byId(id))
+          case final have when have < count)
+        id: count - have,
+  };
 
-  /// Items needed but not available in inventory.
-  /// Maps item ID to quantity still needed.
-  final Map<MelvorId, int> missingInputs;
+  /// Whether the action can start now (has its inputs in the bank).
+  bool get canStartNow => missingInputs.isEmpty;
 
-  /// Returns output per tick for a specific item.
-  ///
-  /// Requires registries to look up the action's outputs.
-  double outputPerTickForItem(Registries registries, MelvorId itemId) {
-    final action = registries.actionById(actionId);
-    if (action is! SkillAction) return 0;
-    final outputQty = action.recipe.outputs[itemId] ?? 0;
-    return expectedTicks > 0 ? outputQty / expectedTicks : 0;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Capability-level rate cache
-// ---------------------------------------------------------------------------
-
-/// Summary of an action's rates for ranking (capability-level, cacheable).
-///
-/// Unlike [ActionSummary], this does NOT include state-dependent fields like
-/// [ActionSummary.canStartNow] or [ActionSummary.missingInputs]. Those are
-/// evaluated per-state, not cached.
-@immutable
-class ActionRateSummary {
-  const ActionRateSummary({
-    required this.actionId,
-    required this.skill,
-    required this.unlockLevel,
-    required this.isUnlocked,
-    required this.expectedTicks,
-    required this.goldRatePerTick,
-    required this.xpRatePerTick,
-    required this.hasInputs,
-  });
-
-  final ActionId actionId;
-  final Skill skill;
-  final int unlockLevel;
-  final bool isUnlocked;
-
-  /// Expected ticks per action completion.
-  final double expectedTicks;
-
-  /// Expected gold per tick from selling outputs.
-  final double goldRatePerTick;
+  /// Expected flows per tick, measured on the engine; empty while locked.
+  late final Rates rates = isUnlocked
+      ? RateOracle.of(_state.registries).ratesFor(_state, action)
+      : Rates.empty;
 
   /// Expected skill XP per tick.
-  final double xpRatePerTick;
+  double get xpRatePerTick => rates.xpPerTickBySkill[skill] ?? 0;
 
-  /// Whether this action requires inputs (firemaking, cooking, etc).
-  /// This is structural (capability), not inventory-dependent.
-  final bool hasInputs;
-}
+  /// Expected value per tick under [defaultValueModel], net of inputs.
+  late final double goldRatePerTick = defaultValueModel.valuePerTick(
+    _state,
+    rates,
+  );
 
-/// Packed capability key for rate cache.
-/// Uses two ints to support up to 15+ skills without rework.
-@immutable
-class _PackedCapabilityKey {
-  const _PackedCapabilityKey(this._low, this._high);
+  /// Mean ticks per completion with the state's modifiers.
+  late final double expectedTicks = _state
+      .meanDurationWithModifiers(action)
+      .toDouble();
 
-  final int _low;
-  final int _high;
+  /// Expected [itemId] made per tick.
+  double outputPerTickForItem(MelvorId itemId) =>
+      rates.itemFlowsPerTick[itemId] ?? 0;
 
-  @override
-  int get hashCode => Object.hash(_low, _high);
-
-  @override
-  bool operator ==(Object other) =>
-      other is _PackedCapabilityKey &&
-      _low == other._low &&
-      _high == other._high;
-}
-
-/// Module-private rate cache. Cleared between solver runs.
-final Map<_PackedCapabilityKey, List<ActionRateSummary>> _rateCache = {};
-
-/// Cache statistics for profiling.
-int _rateCacheHits = 0;
-int _rateCacheMisses = 0;
-
-/// Clears the rate cache. Call at start of each solve().
-void clearRateCache() {
-  _rateCache.clear();
-  _rateCacheHits = 0;
-  _rateCacheMisses = 0;
-}
-
-/// Returns rate cache hit count (for profiling).
-int get rateCacheHits => _rateCacheHits;
-
-/// Returns rate cache miss count (for profiling).
-int get rateCacheMisses => _rateCacheMisses;
-
-/// Packs rate-affecting capability state into a key (goal-independent).
-///
-/// Rate-affecting state includes:
-/// - All skill levels (affect unlocks)
-/// - Tool tiers (affect action speed/yield)
-///
-/// Layout across (low, high):
-///   low[0-48]   Skill levels for all 7 skills (7 bits each = 49 bits)
-///   low[49-57]  Tool tiers for 3 skills (3 bits each = 9 bits)
-///   Total: 58 bits, fits in single int
-_PackedCapabilityKey _packCapabilityKey(GlobalState state) {
-  var low = 0;
-  var shift = 0;
-
-  void pack(int value, int bits) {
-    final mask = (1 << bits) - 1;
-    low |= (value & mask) << shift;
-    shift += bits;
-  }
-
-  // Pack all skill levels (7 bits each, max 120)
-  // Order matters for consistency - use Skill.values order
-  for (final skill in Skill.values) {
-    final level = state.skillState(skill).skillLevel;
-    pack(level, 7);
-  }
-
-  // Pack tool tiers (3 bits each, max 6)
-  pack(state.axeLevel, 3); // Woodcutting
-  pack(state.fishingRodLevel, 3); // Fishing
-  pack(state.pickaxeLevel, 3); // Mining
-
-  return _PackedCapabilityKey(low, 0);
-}
-
-/// Gets or computes rate summaries for current capability state.
-/// Caches results keyed by packed capability key (goal-independent).
-List<ActionRateSummary> _getRateSummaries(GlobalState state) {
-  final capKey = _packCapabilityKey(state);
-
-  final cached = _rateCache[capKey];
-  if (cached != null) {
-    _rateCacheHits++;
-    return cached;
-  }
-
-  _rateCacheMisses++;
-  final summaries = _computeRateSummaries(state);
-  _rateCache[capKey] = summaries;
-  return summaries;
-}
-
-/// Computes rate summaries for all skill actions (capability-level).
-/// Does NOT include canStartNow/missingInputs - those are per-state.
-List<ActionRateSummary> _computeRateSummaries(GlobalState state) {
-  final summaries = <ActionRateSummary>[];
-  final registries = state.registries;
-
-  for (final skill in Skill.values) {
-    final skillLevel = state.skillState(skill).skillLevel;
-
-    for (final action in registries.actionsForSkill(skill)) {
-      final isUnlocked = skillLevel >= action.unlockLevel;
-
-      // Check if action has inputs (structural, not availability)
-      final actionStateVal = state.actionState(action.id);
-      final selection = actionStateVal.recipeSelection(action);
-      final inputs = action.recipe.inputsFor(selection);
-      final hasInputs = inputs.isNotEmpty;
-
-      // Calculate expected ticks per action (mean duration)
-      final expectedTicks = ticksFromDuration(action.meanDuration).toDouble();
-
-      // Calculate expected gold per action from selling outputs
-      var expectedGoldPerAction = 0.0;
-      for (final output in action.recipe.outputs.entries) {
-        final item = registries.items.byId(output.key);
-        expectedGoldPerAction += item.sellsFor * output.value;
-      }
-
-      // For thieving, account for success rate and stun time on failure
-      if (action is ThievingAction) {
-        final thievingLevel = state.skillState(Skill.thieving).skillLevel;
-        final mastery = state.actionState(action.id).masteryLevel;
-        final stealth = estimateStealth(thievingLevel, mastery);
-        final successChance = thievingSuccessChance(stealth, action.perception);
-        final failureChance = 1.0 - successChance;
-
-        // Expected gold = successChance * (1 + maxGold) / 2
-        final expectedThievingGold = successChance * (1 + action.maxGold) / 2;
-        expectedGoldPerAction += expectedThievingGold;
-
-        // Effective ticks = action duration + (failure chance * stun)
-        final effectiveTicks =
-            expectedTicks + failureChance * stunnedDurationTicks;
-
-        final goldRatePerTick = effectiveTicks > 0
-            ? expectedGoldPerAction / effectiveTicks
-            : 0.0;
-        final expectedXpPerAction = successChance * action.xp;
-        final xpRatePerTick = effectiveTicks > 0
-            ? expectedXpPerAction / effectiveTicks
-            : 0.0;
-
-        summaries.add(
-          ActionRateSummary(
-            actionId: action.id,
-            skill: action.skill,
-            unlockLevel: action.unlockLevel,
-            isUnlocked: isUnlocked,
-            expectedTicks: effectiveTicks,
-            goldRatePerTick: goldRatePerTick,
-            xpRatePerTick: xpRatePerTick,
-            hasInputs: hasInputs,
-          ),
-        );
-        continue;
-      }
-
-      final goldRatePerTick = expectedTicks > 0
-          ? expectedGoldPerAction / expectedTicks
-          : 0.0;
-      final xpRatePerTick = expectedTicks > 0 ? action.xp / expectedTicks : 0.0;
-
-      summaries.add(
-        ActionRateSummary(
-          actionId: action.id,
-          skill: action.skill,
-          unlockLevel: action.unlockLevel,
-          isUnlocked: isUnlocked,
-          expectedTicks: expectedTicks,
-          goldRatePerTick: goldRatePerTick,
-          xpRatePerTick: xpRatePerTick,
-          hasInputs: hasInputs,
-        ),
-      );
-    }
-  }
-
-  return summaries;
+  /// Expected [itemId] used up per tick.
+  double inputPerTickForItem(MelvorId itemId) =>
+      rates.itemsConsumedPerTick[itemId] ?? 0;
 }
 
 // ---------------------------------------------------------------------------
 // Per-state filtering helpers (NOT cached)
 // ---------------------------------------------------------------------------
-
-/// Checks if an action can start now (has required inputs).
-/// Called per-state, NOT cached.
-bool _canStartNow(GlobalState state, ActionId actionId) {
-  final action = state.registries.actionById(actionId);
-  if (action is! SkillAction) return true;
-
-  final selection = state.actionState(actionId).recipeSelection(action);
-  final inputs = action.recipe.inputsFor(selection);
-  if (inputs.isEmpty) return true;
-
-  for (final entry in inputs.entries) {
-    final item = state.registries.items.byId(entry.key);
-    if (state.inventory.countOfItem(item) < entry.value) {
-      return false;
-    }
-  }
-  return true;
-}
 
 /// Producer skill mapping (explicit, game-specific).
 /// Returns null for skills without a clear single producer.
@@ -382,12 +155,12 @@ Skill? _producerSkillFor(Skill consumingSkill) {
 }
 
 /// Select top N producers for a skill by throughput (gp/tick as proxy).
-List<ActionRateSummary> _selectTopProducers(
-  List<ActionRateSummary> summaries,
+List<ActionSummary> _selectTopProducers(
+  List<ActionSummary> summaries,
   Skill producerSkill,
   int n,
 ) {
-  final candidates = <ActionRateSummary>[];
+  final candidates = <ActionSummary>[];
   for (final s in summaries) {
     if (s.skill != producerSkill) continue;
     if (!s.isUnlocked) continue;
@@ -491,124 +264,13 @@ class Candidates {
   }
 }
 
-/// Builds action summaries for all skill actions.
-///
-/// For each action, computes:
-/// - isUnlocked: whether the player has the required skill level
-/// - expectedTicks: mean duration in ticks
-/// - goldRatePerTick: expected sell value per tick
-/// - xpRatePerTick: skill XP per tick
-/// - hasInputs: whether the action requires input items
-/// - canStartNow: whether required inputs are available
-/// - missingInputs: items needed but not available
-List<ActionSummary> buildActionSummaries(GlobalState state) {
-  final summaries = <ActionSummary>[];
-  final registries = state.registries;
-
-  for (final skill in Skill.values) {
-    final skillLevel = state.skillState(skill).skillLevel;
-
-    for (final action in registries.actionsForSkill(skill)) {
-      final isUnlocked = skillLevel >= action.unlockLevel;
-
-      // Check if action has inputs and whether they are available
-      final actionStateVal = state.actionState(action.id);
-      final selection = actionStateVal.recipeSelection(action);
-      final inputs = action.recipe.inputsFor(selection);
-      final hasInputs = inputs.isNotEmpty;
-
-      // Compute missing inputs (skip items not in registry)
-      final missingInputs = <MelvorId, int>{};
-      if (hasInputs) {
-        for (final entry in inputs.entries) {
-          final item = registries.items.byId(entry.key);
-          final available = state.inventory.countOfItem(item);
-          if (available < entry.value) {
-            missingInputs[entry.key] = entry.value - available;
-          }
-        }
-      }
-      final canStartNow = missingInputs.isEmpty;
-
-      // Calculate expected ticks per action (mean duration)
-      final expectedTicks = ticksFromDuration(action.meanDuration).toDouble();
-
-      // Calculate expected gold per action from selling outputs
-      var expectedGoldPerAction = 0.0;
-      for (final output in action.recipe.outputs.entries) {
-        final item = registries.items.byId(output.key);
-        expectedGoldPerAction += item.sellsFor * output.value;
-      }
-
-      // For thieving, account for success rate and stun time on failure
-      if (action is ThievingAction) {
-        // Success rate depends on stealth vs perception
-        // stealth = thievingLevel + mastery stealth bonus
-        final thievingLevel = state.skillState(Skill.thieving).skillLevel;
-        final mastery = state.actionState(action.id).masteryLevel;
-        final stealth = estimateStealth(thievingLevel, mastery);
-        final successChance = thievingSuccessChance(stealth, action.perception);
-        final failureChance = 1.0 - successChance;
-
-        // Expected gold = successChance * (1 + maxGold) / 2
-        final expectedThievingGold = successChance * (1 + action.maxGold) / 2;
-        expectedGoldPerAction += expectedThievingGold;
-
-        // Effective ticks per attempt =
-        // action duration + (failure chance * stun)
-        final effectiveTicks =
-            expectedTicks + failureChance * stunnedDurationTicks;
-
-        final goldRatePerTick = effectiveTicks > 0
-            ? expectedGoldPerAction / effectiveTicks
-            : 0.0;
-        // XP is only gained on success
-        final expectedXpPerAction = successChance * action.xp;
-        final xpRatePerTick = effectiveTicks > 0
-            ? expectedXpPerAction / effectiveTicks
-            : 0.0;
-
-        summaries.add(
-          ActionSummary(
-            actionId: action.id,
-            skill: action.skill,
-            unlockLevel: action.unlockLevel,
-            isUnlocked: isUnlocked,
-            expectedTicks: effectiveTicks,
-            goldRatePerTick: goldRatePerTick,
-            xpRatePerTick: xpRatePerTick,
-            hasInputs: hasInputs,
-            canStartNow: canStartNow,
-            missingInputs: missingInputs,
-          ),
-        );
-        continue;
-      }
-
-      final goldRatePerTick = expectedTicks > 0
-          ? expectedGoldPerAction / expectedTicks
-          : 0.0;
-      final xpRatePerTick = expectedTicks > 0 ? action.xp / expectedTicks : 0.0;
-
-      summaries.add(
-        ActionSummary(
-          actionId: action.id,
-          skill: action.skill,
-          unlockLevel: action.unlockLevel,
-          isUnlocked: isUnlocked,
-          expectedTicks: expectedTicks,
-          goldRatePerTick: goldRatePerTick,
-          xpRatePerTick: xpRatePerTick,
-          hasInputs: hasInputs,
-          canStartNow: canStartNow,
-          missingInputs: missingInputs,
-        ),
-      );
-    }
-  }
-
-  return summaries;
-}
+/// Summaries of every skill action from [state]. Rates are measured lazily,
+/// on first use (see [ActionSummary]).
+List<ActionSummary> buildActionSummaries(GlobalState state) => [
+  for (final skill in Skill.values)
+    for (final action in state.registries.actionsForSkill(skill))
+      ActionSummary(state, action),
+];
 
 /// Enumerates candidate interactions for the planner.
 ///
@@ -805,20 +467,18 @@ Candidates enumerateCandidates(
   double inventoryThreshold = defaultInventoryThreshold,
   bool collectStats = false,
 }) {
-  // 1. Get cached rate summaries (capability-level, goal-independent)
-  final rateSummaries = _getRateSummaries(state);
-
-  // Also build legacy ActionSummary list for functions not yet migrated
+  // Rates are measured on first use, so rank goal-relevant actions only.
   final summaries = buildActionSummaries(state);
+  final summaryById = {for (final s in summaries) s.actionId: s};
 
   // Generate macro candidates for skill goals
   final macros = _generateMacros(state, goal);
 
-  // Ranking function uses goal's activityRate to determine value
-  double rankingFn(ActionSummary s) =>
-      goal.activityRate(s.skill, s.goldRatePerTick, s.xpRatePerTick);
-  double rateRankingFn(ActionRateSummary s) =>
-      goal.activityRate(s.skill, s.goldRatePerTick, s.xpRatePerTick);
+  // Ranking function uses goal's activityRate to determine value. Actions
+  // outside the goal's skills rank zero without being measured.
+  double rankingFn(ActionSummary s) => goal.isSkillRelevant(s.skill)
+      ? goal.activityRate(s.skill, s.goldRatePerTick, s.xpRatePerTick)
+      : 0;
 
   // Build candidate set
   final candidateSet = <ActionId>{};
@@ -858,7 +518,7 @@ Candidates enumerateCandidates(
     final producerSkill = _producerSkillFor(consumingSkill);
     if (producerSkill == null) continue; // No clear producer for this skill
     // N=2 per consuming skill is plenty - just escape hatches
-    final producers = _selectTopProducers(rateSummaries, producerSkill, 2);
+    final producers = _selectTopProducers(summaries, producerSkill, 2);
     for (final p in producers) {
       if (p.actionId != currentActionId) {
         candidateSet.add(p.actionId);
@@ -869,16 +529,11 @@ Candidates enumerateCandidates(
   // For consuming actions in candidates, add their specific producers
   // if they can't start now
   for (final actionId in candidateSet.toList()) {
-    final rateSummary = rateSummaries.firstWhere(
-      (s) => s.actionId == actionId,
-      orElse: () => rateSummaries.first,
-    );
-    if (rateSummary.actionId == actionId &&
-        rateSummary.hasInputs &&
-        !_canStartNow(state, actionId)) {
+    final summary = summaryById[actionId];
+    if (summary != null && summary.hasInputs && !summary.canStartNow) {
       // Find producers for missing inputs
       final producers = _findProducersForActionByRate(
-        rateSummaries,
+        summaries,
         state,
         actionId,
       );
@@ -908,10 +563,10 @@ Candidates enumerateCandidates(
   ];
 
   // Find the best current rate among all unlocked activities using ranking fn
-  final unlockedSummaries = rateSummaries.where((s) => s.isUnlocked);
+  final unlockedSummaries = summaries.where((s) => s.isUnlocked);
   final bestCurrentRate = unlockedSummaries.isEmpty
       ? 0.0
-      : unlockedSummaries.map(rateRankingFn).reduce((a, b) => a > b ? a : b);
+      : unlockedSummaries.map(rankingFn).reduce((a, b) => a > b ? a : b);
 
   // Select upgrade candidates
   // Only include upgrades for skills relevant to the goal
@@ -939,7 +594,7 @@ Candidates enumerateCandidates(
   // Include even activities that can start now, because we may need to
   // gather MORE inputs to complete the goal, not just enough to start.
   final consumingActivitiesToWatch = <ActionId>[];
-  for (final summary in rateSummaries) {
+  for (final summary in summaries) {
     if (!summary.isUnlocked) continue;
     if (!summary.hasInputs) continue;
     if (!goal.isSkillRelevant(summary.skill)) continue;
@@ -986,7 +641,7 @@ Candidates enumerateCandidates(
 /// Find producers for a specific action's missing inputs.
 /// Uses rate summaries (capability-level).
 List<ActionId> _findProducersForActionByRate(
-  List<ActionRateSummary> summaries,
+  List<ActionSummary> summaries,
   GlobalState state,
   ActionId actionId,
 ) {
@@ -1060,16 +715,12 @@ List<ActionSummary> _findProducersForItem(
 /// the only source for Oak Logs). However, the logic should be correct for
 /// future expansion, so it's extracted for testing.
 @visibleForTesting
-void sortProducersByOutputRate(
-  List<ActionSummary> producers,
-  Registries registries,
-  MelvorId itemId,
-) {
-  producers.sort((a, b) {
-    final aRate = a.outputPerTickForItem(registries, itemId);
-    final bRate = b.outputPerTickForItem(registries, itemId);
-    return bRate.compareTo(aRate); // Descending
-  });
+void sortProducersByOutputRate(List<ActionSummary> producers, MelvorId itemId) {
+  producers.sort(
+    (a, b) => b
+        .outputPerTickForItem(itemId)
+        .compareTo(a.outputPerTickForItem(itemId)),
+  );
 }
 
 /// Result of resolving how to produce an item.
@@ -1173,20 +824,18 @@ class ProducerResolver {
     ProducerPlan? bestPlan;
 
     for (final candidate in candidates) {
-      final producerAction = _state.registries.actionById(candidate.actionId);
-      if (producerAction is! SkillAction) continue;
+      final outputPerTick = candidate.outputPerTickForItem(itemId);
+      if (outputPerTick <= 0) continue;
 
-      final outputsPerAction = producerAction.recipe.outputs[itemId] ?? 1;
-      var ticksPerUnit = candidate.expectedTicks / outputsPerAction;
+      // Ticks of the producer itself plus, for each input it uses up per
+      // tick, the ticks to make that much upstream; per unit of output.
+      var ticksPerProducerTick = 1.0;
       final chainActions = <ActionId>{candidate.actionId};
       var feasible = true;
 
       // Recursively resolve producer's inputs
-      if (producerAction.recipe.inputs.isNotEmpty) {
-        for (final inputEntry in producerAction.recipe.inputs.entries) {
-          final inputItemId = inputEntry.key;
-          final inputQty = inputEntry.value;
-
+      if (candidate.hasInputs) {
+        for (final inputItemId in candidate.action.recipe.inputs.keys) {
           final inputPlan = _resolveWithVisiting(
             inputItemId,
             depth: depth + 1,
@@ -1199,7 +848,9 @@ class ProducerResolver {
             break;
           }
 
-          ticksPerUnit += inputPlan.ticksPerUnit * inputQty / outputsPerAction;
+          ticksPerProducerTick +=
+              candidate.inputPerTickForItem(inputItemId) *
+              inputPlan.ticksPerUnit;
           chainActions.addAll(inputPlan.chainActions);
         }
       }
@@ -1208,7 +859,7 @@ class ProducerResolver {
 
       final plan = ProducerPlan(
         primaryProducer: candidate,
-        ticksPerUnit: ticksPerUnit,
+        ticksPerUnit: ticksPerProducerTick / outputPerTick,
         chainActions: chainActions,
       );
 
@@ -1239,7 +890,7 @@ class ProducerResolver {
 
     if (producers.isEmpty) return [];
 
-    sortProducersByOutputRate(producers, _state.registries, itemId);
+    sortProducersByOutputRate(producers, itemId);
 
     return producers.take(k).toList();
   }
@@ -1382,37 +1033,23 @@ ConsumingSkillCandidateStats _buildConsumingSkillStats({
   );
 }
 
-/// Calculates sustainable XP/tick accounting for ALL input production times.
+/// XP per tick of running [consumer] and every producer chain that feeds
+/// it, sharing the time between them.
 ///
-/// Uses ProducerPlan.ticksPerUnit which already includes upstream chaining
-/// costs.
-///
-/// For each input:
-/// 1. Get ticksPerUnit from ProducerPlan (includes full chain time)
-/// 2. Multiply by quantity needed per consume
-/// 3. Sum all upstream production time
-///
-/// Formula: consumerXP / (consumerTicks + sum(qty * ticksPerUnit))
+/// Each consumer tick earns its measured XP and uses up its measured inputs
+/// (after preservation); making those takes `consumed * ticksPerUnit`
+/// upstream ticks, where [ProducerPlan.ticksPerUnit] includes the whole
+/// chain. Formula: `xp / (1 + sum(consumed * ticksPerUnit))`.
 double _sustainableXpPerTickMultiInput({
   required ActionSummary consumer,
   required Map<MelvorId, ProducerPlan> inputPlans,
-  required SkillAction consumerAction,
 }) {
-  var upstreamTicksPerConsume = 0.0;
-
-  for (final inputEntry in consumerAction.recipe.inputs.entries) {
-    final inputItemId = inputEntry.key;
-    final qtyPerConsume = inputEntry.value;
-
-    final plan = inputPlans[inputItemId];
-    if (plan == null) continue; // Will be marked infeasible elsewhere
-
-    // ticksPerUnit already includes full chain cost (upstream producers)
-    upstreamTicksPerConsume += qtyPerConsume * plan.ticksPerUnit;
+  var ticksPerConsumerTick = 1.0;
+  for (final MapEntry(key: itemId, value: plan) in inputPlans.entries) {
+    ticksPerConsumerTick +=
+        consumer.inputPerTickForItem(itemId) * plan.ticksPerUnit;
   }
-
-  final totalTicksPerConsume = consumer.expectedTicks + upstreamTicksPerConsume;
-  return consumerAction.xp / totalTicksPerConsume;
+  return consumer.xpRatePerTick / ticksPerConsumerTick;
 }
 
 /// Context for sorting consumer bundles by sustainable XP/tick.
@@ -1568,7 +1205,6 @@ _ConsumingSkillResult _selectConsumingSkillCandidatesWithStats(
     final sustainableRate = _sustainableXpPerTickMultiInput(
       consumer: consumerSummary,
       inputPlans: inputPlans,
-      consumerAction: consumerAction,
     );
 
     bundles.add(

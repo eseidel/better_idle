@@ -38,6 +38,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart';
 import 'package:logic/src/solver/analysis/feasibility.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
 import 'package:logic/src/solver/analysis/next_decision_delta.dart';
 import 'package:logic/src/solver/analysis/rate_cache.dart';
 import 'package:logic/src/solver/analysis/replan_boundary.dart';
@@ -378,7 +379,17 @@ class _SolverContext {
     required this.collectDiagnostics,
     required this.boundaries,
   }) : rateCache = RateCache(goal),
-       bestCredits = effectiveCredits(initial, const SellAllPolicy());
+       bestCredits = effectiveCredits(initial, const SellAllPolicy()),
+       _oracle = RateOracle.of(initial.registries) {
+    _lookupsAtStart = _oracle.lookups;
+    _measurementsAtStart = _oracle.measurements;
+  }
+
+  /// The rate oracle and its counters when the solve started, so the
+  /// profile reports this solve's lookups and measurements.
+  final RateOracle _oracle;
+  late final int _lookupsAtStart;
+  late final int _measurementsAtStart;
 
   final GlobalState initial;
   final Goal goal;
@@ -427,8 +438,10 @@ class _SolverContext {
     final profile = profileBuilder.build(
       expandedNodes: expandedNodes,
       frontier: frontier.stats,
-      cacheHits: rateCacheHits,
-      cacheMisses: rateCacheMisses,
+      cacheHits:
+          (_oracle.lookups - _lookupsAtStart) -
+          (_oracle.measurements - _measurementsAtStart),
+      cacheMisses: _oracle.measurements - _measurementsAtStart,
     );
     return SolverSuccess(plan, terminalState, profile);
   }
@@ -1220,7 +1233,6 @@ class _NeighborCounter {
 /// Returns early success/failure result if applicable, otherwise null.
 SolverResult? _initializeSolver(_SolverContext ctx) {
   // Clear all module-level caches at start of each solve
-  clearRateCache();
   clearForbiddenUntilCache();
   clearEmittedPrereqKeys();
 

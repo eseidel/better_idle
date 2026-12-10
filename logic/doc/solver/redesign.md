@@ -309,6 +309,9 @@ cases may only improve):
    mastery band and modifier sources. `estimateRates` and the consuming
    macro's cycle read it; `advanceUntil` re-measures per level and band.
    Fixed #302 and #388 (and #321): every e2e goal drifts under 10%.
+   Candidate ranking reads it too (#585), and actions whose rates don't
+   change with the skill level (all but Thieving) are measured once for
+   every level (#586).
 2. ~~A dense simplex and the LP for one stage~~: `lp/covering_lp.dart` and
    `analysis/skill_goal_lp.dart`, fed by optimistic rates until the oracle
    lands. Its bound matched `SkillGoalBound` on every single-skill e2e goal

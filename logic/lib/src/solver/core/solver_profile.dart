@@ -106,12 +106,15 @@ class FrontierStats {
   final int removed;
 }
 
-/// Cache statistics.
+/// Rate oracle statistics for one solve.
 @immutable
 class CacheStats {
   const CacheStats({required this.hits, required this.misses});
 
+  /// Rate lookups answered from the oracle's cache.
   final int hits;
+
+  /// Rate lookups that measured on the engine.
   final int misses;
 }
 
