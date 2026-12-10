@@ -4,6 +4,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/shop.dart' show ItemCost;
 import 'package:logic/src/state.dart' show CombatType;
 import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
@@ -487,9 +488,73 @@ class DungeonRegistry {
   }
 }
 
-/// A stronghold (similar structure to dungeon).
-/// Kept as a separate class from [Dungeon] because strongholds have tiers
-/// which will be added when we get there.
+/// A stronghold difficulty. Harder tiers need the previous tier's
+/// enhancements worn, give enemies stronger passives and reward better
+/// enhancements. Melvor: `Stronghold.TierIDs`.
+enum StrongholdTier {
+  standard('Standard'),
+  augmented('Augmented'),
+  superior('Superior');
+
+  const StrongholdTier(this.jsonName);
+
+  /// The key Melvor's data and saves use for this tier.
+  final String jsonName;
+
+  static StrongholdTier fromJson(String json) =>
+      values.firstWhere((tier) => tier.jsonName == json);
+}
+
+/// What one tier of a stronghold asks of the player and gives back.
+@immutable
+class StrongholdTierInfo {
+  const StrongholdTierInfo({
+    this.requiredItemIds = const [],
+    this.passiveIds = const [],
+    this.rewardItems = const [],
+    this.rewardChance = 100,
+  });
+
+  factory StrongholdTierInfo.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    MelvorId id(dynamic raw) => MelvorId.fromJsonWithNamespace(
+      raw as String,
+      defaultNamespace: namespace,
+    );
+    final rewards = json['rewards'] as Map<String, dynamic>? ?? const {};
+    return StrongholdTierInfo(
+      requiredItemIds: [
+        for (final raw in json['requiredItems'] as List<dynamic>? ?? [])
+          id(raw),
+      ],
+      passiveIds: [
+        for (final raw in json['passives'] as List<dynamic>? ?? []) id(raw),
+      ],
+      rewardItems: [
+        for (final raw in rewards['items'] as List<dynamic>? ?? [])
+          ItemCost.fromJson(raw as Map<String, dynamic>, namespace: namespace),
+      ],
+      rewardChance: (rewards['chance'] as num? ?? 100).toDouble(),
+    );
+  }
+
+  /// Items that must be worn to fight this tier, and stay worn throughout.
+  final List<MelvorId> requiredItemIds;
+
+  /// Combat passives the enemies get in this tier.
+  final List<MelvorId> passiveIds;
+
+  /// Items granted on completion, if the [rewardChance] roll succeeds.
+  final List<ItemCost> rewardItems;
+
+  /// Percent chance (0-100) that a completion grants [rewardItems].
+  final double rewardChance;
+}
+
+/// A stronghold: a dungeon-like run of monsters fought at a chosen
+/// [StrongholdTier].
 @immutable
 class Stronghold {
   const Stronghold({
@@ -498,33 +563,52 @@ class Stronghold {
     required this.monsterIds,
     this.difficulty = const [],
     this.media,
+    this.tiers = const {StrongholdTier.standard: StrongholdTierInfo()},
+    this.bossOnlyPassiveIds = const [],
+    this.pet,
   });
 
   factory Stronghold.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
   }) {
-    final monsterIds = (json['monsterIDs'] as List<dynamic>)
-        .map(
-          (id) => MelvorId.fromJsonWithNamespace(
-            id as String,
-            defaultNamespace: namespace,
-          ),
-        )
-        .toList();
+    MelvorId id(dynamic raw) => MelvorId.fromJsonWithNamespace(
+      raw as String,
+      defaultNamespace: namespace,
+    );
+    final monsterIds = [
+      for (final raw in json['monsterIDs'] as List<dynamic>) id(raw),
+    ];
 
     final difficultyRaw = json['difficulty'] as List<dynamic>? ?? [];
     final difficulty = difficultyRaw.map((e) => e as int).toList();
 
+    final tiersJson = json['tiers'] as Map<String, dynamic>? ?? const {};
+    final petJson = json['pet'] as Map<String, dynamic>?;
+
     return Stronghold(
-      id: MelvorId.fromJsonWithNamespace(
-        json['id'] as String,
-        defaultNamespace: namespace,
-      ),
+      id: id(json['id']),
       name: json['name'] as String,
       monsterIds: monsterIds,
       difficulty: difficulty,
       media: json['media'] as String?,
+      tiers: {
+        for (final MapEntry(:key, :value) in tiersJson.entries)
+          StrongholdTier.fromJson(key): StrongholdTierInfo.fromJson(
+            value as Map<String, dynamic>,
+            namespace: namespace,
+          ),
+      },
+      bossOnlyPassiveIds: [
+        for (final raw in json['bossOnlyPassives'] as List<dynamic>? ?? [])
+          id(raw),
+      ],
+      pet: petJson == null
+          ? null
+          : DungeonPetDrop(
+              petId: id(petJson['petID']),
+              weight: petJson['weight'] as int,
+            ),
     );
   }
 
@@ -533,6 +617,28 @@ class Stronghold {
   final List<MelvorId> monsterIds;
   final List<int> difficulty;
   final String? media;
+
+  /// The tiers this stronghold can be fought at.
+  final Map<StrongholdTier, StrongholdTierInfo> tiers;
+
+  /// Combat passives the final monster gets, at every tier.
+  final List<MelvorId> bossOnlyPassiveIds;
+
+  /// The pet a [StrongholdTier.superior] completion can roll for.
+  final DungeonPetDrop? pet;
+
+  /// What [tier] of this stronghold asks for and gives.
+  StrongholdTierInfo tier(StrongholdTier tier) =>
+      tiers[tier] ??
+      (throw ArgumentError('$name has no ${tier.jsonName} tier'));
+
+  /// Display name of this stronghold at [tier], as Melvor shows it
+  /// (`Stronghold.getTierName`).
+  String nameAt(StrongholdTier tier) => switch (tier) {
+    StrongholdTier.standard => name,
+    StrongholdTier.augmented => 'Augmented $name',
+    StrongholdTier.superior => 'Superior $name',
+  };
 }
 
 /// Registry for strongholds.

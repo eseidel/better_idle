@@ -825,10 +825,60 @@ class StateUpdateBuilder {
     }
   }
 
-  /// Rolls for a pet drop on dungeon completion.
-  void rollDungeonPet(MelvorId dungeonId, Random random) {
-    final dungeon = registries.combat.dungeons.byId(dungeonId);
-    final pet = dungeon.pet;
+  /// Records a finished dungeon or stronghold [run] and grants what the
+  /// completion gives.
+  void completeSequence(SequenceCombatContext run, Random random) {
+    incrementSequenceCompletion(run.sequenceType, run.sequenceId);
+    switch (run.sequenceType) {
+      case SequenceType.dungeon:
+        final dungeon = registries.combat.dungeons.byId(run.sequenceId);
+        for (final rewardId in dungeon.rewardItemIds) {
+          addInventory(ItemStack(registries.items.byId(rewardId), count: 1));
+        }
+        _rollAreaPet(dungeon.pet, random);
+      case SequenceType.stronghold:
+        _grantStrongholdRewards(run, random);
+    }
+  }
+
+  /// A stronghold completion: the tier's reward items (doubled by combat
+  /// loot doubling) if its reward chance hits, and on the Superior tier a
+  /// roll for the stronghold's pet.
+  ///
+  /// Melvor: `CombatManager.increaseStrongholdProgress`.
+  void _grantStrongholdRewards(SequenceCombatContext run, Random random) {
+    final stronghold = registries.combat.strongholds.byId(run.sequenceId);
+    final tier = stronghold.tier(run.strongholdTier);
+    final modifiers = _state.createCombatModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    final lootMultiplier =
+        _rollPercent(modifiers.combatLootDoublingChance, random) ? 2 : 1;
+    if (_rollPercent(tier.rewardChance, random)) {
+      for (final reward in tier.rewardItems) {
+        addInventory(
+          ItemStack(
+            registries.items.byId(reward.itemId),
+            count: reward.quantity * lootMultiplier,
+          ),
+        );
+      }
+    }
+    if (run.strongholdTier == StrongholdTier.superior) {
+      _rollAreaPet(stronghold.pet, random);
+    }
+  }
+
+  /// True with [percent]% chance. Draws nothing at 0% or 100%.
+  static bool _rollPercent(num percent, Random random) {
+    if (percent <= 0) return false;
+    if (percent >= 100) return true;
+    return random.nextDouble() * 100 < percent;
+  }
+
+  /// Rolls a 1-in-weight chance at a dungeon or stronghold [pet]
+  /// (Melvor: `PetManager.rollForPet`).
+  void _rollAreaPet(DungeonPetDrop? pet, Random random) {
     if (pet == null) return;
     if (_state.unlockedPets.contains(pet.petId)) return;
     if (random.nextInt(pet.weight) != 0) return;

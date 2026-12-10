@@ -2088,20 +2088,8 @@ int _adjustedCombatCurrency(
 
     // Handle dungeon/stronghold sequence progression
     if (seqContext != null) {
-      // If last monster was killed, increment completion count
-      // and grant dungeon reward items.
       if (seqContext.isLastMonster) {
-        builder.incrementSequenceCompletion(
-          seqContext.sequenceType,
-          seqContext.sequenceId,
-        );
-        if (dungeon != null) {
-          for (final rewardId in dungeon.rewardItemIds) {
-            final rewardItem = builder.registries.items.byId(rewardId);
-            builder.addInventory(ItemStack(rewardItem, count: 1));
-          }
-          builder.rollDungeonPet(seqContext.sequenceId, random);
-        }
+        builder.completeSequence(seqContext, random);
       }
 
       // Advance to the next monster (wraps to 0 after last). A new run

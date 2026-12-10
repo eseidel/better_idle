@@ -369,10 +369,15 @@ class StartDungeonAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Starts a stronghold run at [tier], or toasts which tier item is missing.
 class StartStrongholdAction extends ReduxAction<GlobalState> {
-  StartStrongholdAction({required this.stronghold, Random? random})
-    : random = random ?? Random();
+  StartStrongholdAction({
+    required this.stronghold,
+    this.tier = StrongholdTier.standard,
+    Random? random,
+  }) : random = random ?? Random();
   final Stronghold stronghold;
+  final StrongholdTier tier;
   final Random random;
 
   @override
@@ -380,7 +385,12 @@ class StartStrongholdAction extends ReduxAction<GlobalState> {
     if (state.isStunned) {
       return null;
     }
-    return state.startStronghold(stronghold, random: random);
+    final missing = state.missingStrongholdTierItems(stronghold, tier);
+    if (missing.isNotEmpty) {
+      toastService.showError('Equip ${missing.first.name} to enter');
+      return null;
+    }
+    return state.startStronghold(stronghold, random: random, tier: tier);
   }
 }
 
