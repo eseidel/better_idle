@@ -705,5 +705,87 @@ void main() {
       // (The activity is still SkillActivity, no cooking progress tracked)
       expect(state.activeActivity, isA<SkillActivity>());
     });
+
+    // Melvor's Cooking.passiveCookingAction puts passive food in a stockpile
+    // that never fills. Ours banks it directly, so with no room in the bank
+    // the area waits and keeps its ingredients rather than dropping food.
+    group('with a full bank', () {
+      late CookingAction furnaceRecipe;
+
+      /// Actively cooking in the Furnace, Shrimp passive in the Fire, with
+      /// the bank filled to capacity; [cookedShrimp] is banked if
+      /// [holdingShrimp].
+      GlobalState fullBank({required bool holdingShrimp}) {
+        furnaceRecipe = testRegistries.cooking.actions.firstWhere(
+          (a) => a.isInCategory('Furnace'),
+        );
+        final furnaceInput = testItems.byId(
+          furnaceRecipe.recipe.inputs.keys.first,
+        );
+        final needed = {
+          rawShrimp,
+          furnaceInput,
+          testItems.byId(furnaceRecipe.productId),
+          if (furnaceRecipe.perfectCookId case final perfect?)
+            testItems.byId(perfect),
+          cookedShrimp,
+        };
+        var state = GlobalState.empty(testRegistries);
+        var inventory = state.inventory
+            .adding(ItemStack(rawShrimp, count: 100))
+            .adding(ItemStack(furnaceInput, count: 100))
+            .adding(
+              ItemStack(testItems.byId(furnaceRecipe.productId), count: 1),
+            );
+        if (furnaceRecipe.perfectCookId case final perfect?) {
+          inventory = inventory.adding(
+            ItemStack(testItems.byId(perfect), count: 1),
+          );
+        }
+        if (holdingShrimp) {
+          inventory = inventory.adding(ItemStack(cookedShrimp, count: 1));
+        }
+        for (final filler in testItems.all) {
+          if (inventory.items.length >= state.inventoryCapacity) break;
+          if (needed.contains(filler)) continue;
+          inventory = inventory.adding(ItemStack(filler, count: 1));
+        }
+        state = state.copyWith(
+          inventory: inventory,
+          cooking: state.cooking
+              .withAreaState(
+                CookingArea.fire,
+                CookingAreaState(recipeId: shrimpRecipe.id),
+              )
+              .withAreaState(
+                CookingArea.furnace,
+                CookingAreaState(recipeId: furnaceRecipe.id),
+              ),
+        );
+        expect(state.isInventoryFull, isTrue);
+        return state.startAction(furnaceRecipe, random: Random(42));
+      }
+
+      GlobalState run(GlobalState state) {
+        final builder = StateUpdateBuilder(state);
+        // Two passive Shrimp cooks' worth (5x the 2s interval each).
+        consumeTicks(builder, 200, random: Random(42));
+        return builder.build();
+      }
+
+      test('a new food waits for room, keeping its ingredients', () {
+        final state = run(fullBank(holdingShrimp: false));
+        expect(state.inventory.countOfItem(rawShrimp), 100);
+        expect(state.inventory.countOfItem(cookedShrimp), 0);
+        final activity = state.activeActivity! as CookingActivity;
+        expect(activity.progressForArea(CookingArea.fire)!.ticksRemaining, 100);
+      });
+
+      test('a food already banked keeps cooking', () {
+        final state = run(fullBank(holdingShrimp: true));
+        expect(state.inventory.countOfItem(rawShrimp), 98);
+        expect(state.inventory.countOfItem(cookedShrimp), 3);
+      });
+    });
   });
 }
