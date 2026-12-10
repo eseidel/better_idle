@@ -1945,6 +1945,15 @@ class GlobalState {
   /// Item synergies completed by the gear the player has equipped.
   List<ItemSynergy> get activeItemSynergies => modifierTable.itemSynergies;
 
+  /// Whether every base-game familiar has reached [markPetMarkLevel], which
+  /// unlocks the Mark pet (Melvor: `Summoning.checkForPetMark`).
+  bool get qualifiesForMarkPet => registries.summoning.actions
+      .where((familiar) => familiar.id.localId.namespace == 'melvorF')
+      .every(
+        (familiar) =>
+            summoning.markLevel(familiar.productId) >= markPetMarkLevel,
+      );
+
   /// Returns the active synergy if both summon slots have tablets equipped,
   /// both familiars have mark level >= 3, and a synergy exists for the pair.
   ///

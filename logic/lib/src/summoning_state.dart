@@ -5,6 +5,17 @@ import 'package:meta/meta.dart';
 /// Each level requires cumulative marks: 1, 6, 16, 31, 46, 61.
 const List<int> markLevelThresholds = [1, 6, 16, 31, 46, 61];
 
+/// The highest mark level; a familiar there finds no more marks (Melvor:
+/// `SummoningRecipe.maxMarkLevel`, which defaults to the level count).
+final int maxMarkLevel = markLevelThresholds.length;
+
+/// The mark level at which every base-game familiar must be to unlock the
+/// Mark pet (Melvor: `Summoning.checkForPetMark`, `markLevels[3]`).
+const int markPetMarkLevel = 4;
+
+/// The pet for raising every base-game familiar's mark to [markPetMarkLevel].
+const MelvorId markPetId = MelvorId('melvorF:Mark');
+
 /// Calculates the mark level for a given mark count.
 /// Returns 0 if marks < 1, otherwise returns 1-6 based on thresholds.
 int markLevelForCount(int marks) {
