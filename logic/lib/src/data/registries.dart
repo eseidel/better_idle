@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
+import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
@@ -70,6 +71,7 @@ class Registries {
     required this.prayers,
     required this.gameModes,
     required this.itemSynergies,
+    required this.combatEffects,
     required Map<MelvorId, int> bankSortIndex,
   }) : _bankSortIndex = bankSortIndex,
        _testActions = null;
@@ -93,6 +95,7 @@ class Registries {
     GameModeRegistry? gameModes,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
+    CombatEffectRegistry? combatEffects,
     Map<MelvorId, int>? bankSortIndex,
   }) {
     // For tests, we store actions in a separate list that overrides
@@ -139,6 +142,7 @@ class Registries {
       gameModes: gameModes,
       itemSynergies: itemSynergies,
       prayers: prayers,
+      combatEffects: combatEffects,
     );
   }
 
@@ -166,10 +170,12 @@ class Registries {
     GameModeRegistry? gameModes,
     ItemSynergyRegistry? itemSynergies,
     PrayerRegistry? prayers,
+    CombatEffectRegistry? combatEffects,
   }) : pets = const PetRegistry.empty(),
        prayers = prayers ?? const PrayerRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
        itemSynergies = itemSynergies ?? const ItemSynergyRegistry.empty(),
+       combatEffects = combatEffects ?? CombatEffectRegistry.empty,
        _bankSortIndex = bankSortIndex,
        _testActions = testActions,
        woodcutting = const WoodcuttingRegistry([]),
@@ -242,6 +248,9 @@ class Registries {
   final PrayerRegistry prayers;
   final GameModeRegistry gameModes;
   final ItemSynergyRegistry itemSynergies;
+
+  /// Combat effects, effect groups and tables, and monster passives.
+  final CombatEffectRegistry combatEffects;
 
   // Convenience getters that delegate to specialized registries.
   List<FishingArea> get fishingAreas => fishing.areas;
