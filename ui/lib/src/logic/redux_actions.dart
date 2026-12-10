@@ -347,8 +347,10 @@ class CollectAllLootAction extends ReduxAction<GlobalState> {
 
 /// Starts a dungeon run, fighting monsters in order.
 class StartDungeonAction extends ReduxAction<GlobalState> {
-  StartDungeonAction({required this.dungeon});
+  StartDungeonAction({required this.dungeon, Random? random})
+    : random = random ?? Random();
   final Dungeon dungeon;
+  final Random random;
 
   @override
   GlobalState? reduce() {
@@ -357,20 +359,22 @@ class StartDungeonAction extends ReduxAction<GlobalState> {
       return null;
     }
     // Start the dungeon
-    return state.startDungeon(dungeon);
+    return state.startDungeon(dungeon, random: random);
   }
 }
 
 class StartStrongholdAction extends ReduxAction<GlobalState> {
-  StartStrongholdAction({required this.stronghold});
+  StartStrongholdAction({required this.stronghold, Random? random})
+    : random = random ?? Random();
   final Stronghold stronghold;
+  final Random random;
 
   @override
   GlobalState? reduce() {
     if (state.isStunned) {
       return null;
     }
-    return state.startStronghold(stronghold);
+    return state.startStronghold(stronghold, random: random);
   }
 }
 

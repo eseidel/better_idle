@@ -564,18 +564,30 @@ class CombatRegistry {
     required this.areas,
     required this.dungeons,
     required this.strongholds,
+    this.randomMonsterPools = const {},
   }) : _monsters = monsters {
     _byId = {for (final m in _monsters) m.id.localId: m};
   }
 
   /// Creates a test registry with the given monsters and empty sub-registries.
-  CombatRegistry.test(List<CombatAction> monsters)
-    : this(
-        monsters: monsters,
-        areas: CombatAreaRegistry(const []),
-        dungeons: DungeonRegistry(const []),
-        strongholds: StrongholdRegistry(const []),
-      );
+  CombatRegistry.test(
+    List<CombatAction> monsters, {
+    Map<MelvorId, List<MelvorId>> randomMonsterPools = const {},
+  }) : this(
+         monsters: monsters,
+         areas: CombatAreaRegistry(const []),
+         dungeons: DungeonRegistry(const []),
+         strongholds: StrongholdRegistry(const []),
+         randomMonsterPools: randomMonsterPools,
+       );
+
+  /// The placeholder monster in Into the Mist's slots, replaced by a random
+  /// monster from the `itmMonsters` pool each run.
+  static const randomItmMonsterId = MelvorId('melvorF:RandomITM');
+
+  /// Placeholder monster IDs mapped to the pool a real monster is drawn
+  /// from when the placeholder comes up in a dungeon or stronghold.
+  final Map<MelvorId, List<MelvorId>> randomMonsterPools;
 
   final List<CombatAction> _monsters;
   late final Map<MelvorId, CombatAction> _byId;
@@ -600,5 +612,20 @@ class CombatRegistry {
       throw StateError('Missing monster with id: $localId');
     }
     return monster;
+  }
+
+  /// Returns [monsterIds] with each placeholder replaced by a monster drawn
+  /// at random from its pool, as Melvor does for each Into the Mist slot
+  /// (CombatManager.loadNextEnemy). Returns [monsterIds] itself when it has
+  /// no placeholders.
+  List<MelvorId> rollMonsterIds(List<MelvorId> monsterIds, Random random) {
+    if (!monsterIds.any(randomMonsterPools.containsKey)) return monsterIds;
+    return [
+      for (final id in monsterIds)
+        switch (randomMonsterPools[id]) {
+          final pool? => pool[random.nextInt(pool.length)],
+          null => id,
+        },
+    ];
   }
 }

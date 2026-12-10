@@ -48,6 +48,7 @@ class MelvorData {
     final bankSortEntries = <DisplayOrderEntry>[];
     final equipmentSlots = <EquipmentSlotDef>[];
     final attackSpellMaxHits = <MelvorId, double>{};
+    final itmMonsterIds = <MelvorId>[];
 
     // Step 1: Collect items and skill data entries (preserving namespace)
     for (final json in dataFiles) {
@@ -79,6 +80,17 @@ class MelvorData {
       // Attack spell max hits, needed to compute magic monsters' max hit.
       attackSpellMaxHits.addAll(
         parseAttackSpellMaxHits(json, namespace: namespace),
+      );
+
+      // The Into the Mist random monster pool.
+      final itmJson = data['itmMonsters'] as List<dynamic>? ?? [];
+      itmMonsterIds.addAll(
+        itmJson.map(
+          (id) => MelvorId.fromJsonWithNamespace(
+            id as String,
+            defaultNamespace: namespace,
+          ),
+        ),
       );
 
       // Combat areas (not skill-based)
@@ -197,6 +209,10 @@ class MelvorData {
       areas: _combatAreas,
       dungeons: _dungeons,
       strongholds: _strongholds,
+      randomMonsterPools: {
+        if (itmMonsterIds.isNotEmpty)
+          CombatRegistry.randomItmMonsterId: itmMonsterIds,
+      },
     );
 
     // Build slayer registry

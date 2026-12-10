@@ -2210,7 +2210,7 @@ void main() {
         },
       );
 
-      state = state.startDungeon(chickenCoopDungeon);
+      state = state.startDungeon(chickenCoopDungeon, random: Random(0));
 
       // Should have an active action
       expect(state.activeActivity, isNotNull);
@@ -2235,7 +2235,7 @@ void main() {
         },
       );
 
-      state = state.startDungeon(chickenCoopDungeon);
+      state = state.startDungeon(chickenCoopDungeon, random: Random(0));
       final random = Random(42);
 
       // First monster should be at index 0
@@ -2272,7 +2272,7 @@ void main() {
       // Initial completion count should be 0
       expect(state.dungeonCompletions[chickenCoopDungeon.id] ?? 0, 0);
 
-      state = state.startDungeon(chickenCoopDungeon);
+      state = state.startDungeon(chickenCoopDungeon, random: Random(0));
       final random = Random(42);
 
       // Process enough ticks to complete the entire dungeon multiple times
@@ -2308,7 +2308,7 @@ void main() {
         },
       );
 
-      state = state.startDungeon(chickenCoopDungeon);
+      state = state.startDungeon(chickenCoopDungeon, random: Random(0));
       final random = Random(42);
 
       final builder = StateUpdateBuilder(state);
@@ -2397,7 +2397,7 @@ void main() {
         },
       );
 
-      state = state.startStronghold(undeadStronghold);
+      state = state.startStronghold(undeadStronghold, random: Random(0));
 
       expect(state.activeActivity, isNotNull);
 
@@ -2421,7 +2421,7 @@ void main() {
         },
       );
 
-      state = state.startStronghold(undeadStronghold);
+      state = state.startStronghold(undeadStronghold, random: Random(0));
       final random = Random(42);
 
       final activity = state.activeActivity! as CombatActivity;
