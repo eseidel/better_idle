@@ -232,7 +232,7 @@ void main() {
         );
 
         // 1 building at 50% efficiency = 50% damage
-        // Repair cost = (1000 / 3) × 1 × 0.5 = 166.67 → ceil = 167
+        // Melvor rounds down: floor(1000 × 1 × 0.5 / 3) = 166
         final state = TownshipState(
           registry: registry,
           biomes: {
@@ -245,7 +245,7 @@ void main() {
         );
 
         final costs = state.totalRepairCosts();
-        expect(costs[gpId], 167);
+        expect(costs[gpId], 166);
       });
 
       test('aggregates costs across multiple biomes', () {
@@ -271,7 +271,8 @@ void main() {
 
         // Both biomes have damaged buildings
         // Biome 1: 1 building at 50% = (300/3) × 1 × 0.5 = 50
-        // Biome 2: 2 buildings at 80% = (300/3) × 2 × 0.2 = 40
+        // Biome 2: 2 buildings at 80% = (300 × 2 × 0.2) / 3 = 39, since
+        // 1 - 80 / 100 is just under 0.2 in floating point, as in Melvor
         final state = TownshipState(
           registry: registry,
           biomes: {
@@ -289,7 +290,7 @@ void main() {
         );
 
         final costs = state.totalRepairCosts();
-        expect(costs[gpId], 90); // 50 + 40
+        expect(costs[gpId], 89); // 50 + 39
       });
 
       test('aggregates multiple resource types', () {
@@ -725,10 +726,19 @@ void main() {
         // 600 / 3 * 50% = 100.
         expect(state.repairCosts(biomeId, buildingId)[gp], 100);
         expect(
-          state.repairCosts(biomeId, buildingId, repairCostPercent: -25)[gp],
+          state.repairCosts(
+            biomeId,
+            buildingId,
+            modifiers: const TownshipModifiers(repairCostPercent: -25),
+          )[gp],
           75,
         );
-        expect(state.totalRepairCosts(repairCostPercent: -25)[gp], 75);
+        expect(
+          state.totalRepairCosts(
+            modifiers: const TownshipModifiers(repairCostPercent: -25),
+          )[gp],
+          75,
+        );
       });
     });
 
@@ -2311,7 +2321,7 @@ void main() {
           ),
         );
 
-        // Repair cost = (1000/3) × 1 × 0.5 = 167 GP
+        // Repair cost = floor(1000 × 1 × 0.5 / 3) = 166 GP
         expect(state.canAffordTownshipRepair(biomeId, buildingId), isTrue);
       });
 
@@ -2800,17 +2810,20 @@ void main() {
         );
       });
 
-      test('applies deity building cost modifier', () {
+      // Melvor: modifyBuildingResourceCost discounts every resource but
+      // currencies; GP costs stay whole.
+      test('applies deity building cost modifier to resources, not GP', () {
         const buildingId = MelvorId('melvorD:Test_Building');
         const biomeId = MelvorId('melvorD:Grasslands');
         const deityId = MelvorId('melvorD:TestDeity');
+        const woodId = MelvorId('melvorF:Wood');
         final gpId = Currency.gp.id;
 
         final building = testBuilding(
           id: buildingId,
           name: 'Test Building',
           validBiomes: {biomeId},
-          costs: {gpId: 1000},
+          costs: {gpId: 1000, woodId: 1000},
         );
 
         final registries = Registries.test(
@@ -2829,22 +2842,37 @@ void main() {
           ),
         );
 
-        // With -25% cost modifier, 1000 GP cost becomes 750 GP
-        var state = GlobalState.test(registries);
-        state = state.copyWith(
-          township: state.township.copyWith(worshipId: deityId),
-        );
-        state = state.addCurrency(Currency.gp, 750);
+        GlobalState town({required int gp, required int wood}) =>
+            GlobalState.test(
+              registries,
+              gp: gp,
+              township: TownshipState(
+                registry: registries.township,
+                worshipId: deityId,
+                resources: {woodId: wood},
+              ),
+            );
 
+        // -25%: 1000 Wood becomes 750; GP stays 1000.
         expect(
-          state.canAffordTownshipBuildingCosts(biomeId, buildingId),
+          town(
+            gp: 1000,
+            wood: 750,
+          ).canAffordTownshipBuildingCosts(biomeId, buildingId),
           isTrue,
         );
-
-        // With 749 GP, should not be able to afford
-        state = state.addCurrency(Currency.gp, -1);
         expect(
-          state.canAffordTownshipBuildingCosts(biomeId, buildingId),
+          town(
+            gp: 1000,
+            wood: 749,
+          ).canAffordTownshipBuildingCosts(biomeId, buildingId),
+          isFalse,
+        );
+        expect(
+          town(
+            gp: 999,
+            wood: 750,
+          ).canAffordTownshipBuildingCosts(biomeId, buildingId),
           isFalse,
         );
       });
@@ -2939,8 +2967,8 @@ void main() {
 
         state = state.repairAllTownshipBuildings();
 
-        // Repair cost = (1000/3) × 1 × 0.5 = 167 GP
-        expect(state.gp, 333);
+        // Repair cost = floor(1000 × 1 × 0.5 / 3) = 166 GP
+        expect(state.gp, 334);
         expect(
           state.township.biomes[biomeId]!.buildings[buildingId]!.efficiency,
           100,
@@ -3715,7 +3743,7 @@ void main() {
       state = state.addCurrency(Currency.gp, 1000);
 
       // Set up building at 50% efficiency (50% damage)
-      // Repair cost = (1000 / 3) × 1 × 0.5 = 166.67 → ceil = 167 GP
+      // Repair cost = floor(1000 × 1 × 0.5 / 3) = 166 GP
       state = state.copyWith(
         township: state.township.withBiomeState(
           biomeId,
@@ -3735,8 +3763,8 @@ void main() {
 
       state = state.repairTownshipBuilding(biomeId, buildingId);
 
-      // Repair cost = (1000 / 3) × 1 × 0.5 = 167 GP (rounded up)
-      expect(state.gp, 833);
+      // Repair cost = floor(1000 × 1 × 0.5 / 3) = 166 GP
+      expect(state.gp, 834);
       expect(
         state.township.biomes[biomeId]!.buildings[buildingId]!.efficiency,
         100,
@@ -3771,7 +3799,7 @@ void main() {
       state = state.copyWith(township: state.township.addResource(woodId, 500));
 
       // Set up building at 80% efficiency (20% damage)
-      // Repair cost = (200 / 3) × 1 × 0.2 = 13.33 → ceil = 14 Wood
+      // Repair cost = floor(200 × 1 × 0.2 / 3) = 13 Wood
       state = state.copyWith(
         township: state.township.withBiomeState(
           biomeId,
@@ -3787,8 +3815,8 @@ void main() {
 
       state = state.repairTownshipBuilding(biomeId, buildingId);
 
-      // Repair cost = (200 / 3) × 1 × 0.2 = 14 Wood (rounded up)
-      expect(state.township.resourceAmount(woodId), 486);
+      // Repair cost = floor(200 × 1 × 0.2 / 3) = 13 Wood
+      expect(state.township.resourceAmount(woodId), 487);
       expect(
         state.township.biomes[biomeId]!.buildings[buildingId]!.efficiency,
         100,

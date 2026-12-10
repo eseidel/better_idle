@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/township.dart';
 import 'package:logic/src/tick.dart';
@@ -711,69 +712,103 @@ class TownshipState {
   // Building Cost Methods
   // ---------------------------------------------------------------------------
 
-  /// Returns building costs with deity cost modifier applied.
-  /// The modifier reduces costs (e.g., -25 means 25% reduction).
-  Map<MelvorId, int> buildingCostsWithModifier(Map<MelvorId, int> baseCosts) {
-    final modifier = getBuildingCostModifier();
-    if (modifier == 0) return baseCosts;
+  /// The most building costs can be discounted, in percent (Melvor:
+  /// `DECREASED_BUILDING_COST_CAP`).
+  static const double buildingCostCap = -80;
 
-    // Modifier is negative for cost reduction (e.g., -25 = 25% cheaper)
-    final multiplier = 1.0 + (modifier / 100.0);
-    return baseCosts.map(
-      (key, value) => MapEntry(key, (value * multiplier).ceil()),
-    );
+  /// The total `townshipBuildingCost`: the deity's (with its season
+  /// scaling) and the player's [TownshipModifiers.buildingCostPercent].
+  double buildingCostPercent(TownshipModifiers modifiers) =>
+      getBuildingCostModifier() + modifiers.buildingCostPercent;
+
+  /// [quantity] of a resource with [costPercent] applied, the discount
+  /// capped at [buildingCostCap] and rounded down (Melvor:
+  /// `modifyBuildingResourceCost`).
+  static int modifiedBuildingCost(int quantity, double costPercent) =>
+      (quantity * (1 + max(costPercent, buildingCostCap) / 100)).floor();
+
+  /// Whether [resourceId] is a currency (GP), which building cost
+  /// modifiers never change.
+  bool isCurrencyResource(MelvorId resourceId) =>
+      Currency.isGpId(resourceId) ||
+      registry.resources.any(
+        (resource) => resource.id == resourceId && resource.type == 'Currency',
+      );
+
+  /// [baseCosts] with the building cost modifiers applied to every
+  /// resource but GP (Melvor: `canAffordBuilding`, `subtractBuildingCosts`).
+  Map<MelvorId, int> buildingCostsWithModifier(
+    Map<MelvorId, int> baseCosts, {
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) {
+    final costPercent = buildingCostPercent(modifiers);
+    if (costPercent == 0) return baseCosts;
+    return {
+      for (final MapEntry(key: id, value: quantity) in baseCosts.entries)
+        id: isCurrencyResource(id)
+            ? quantity
+            : modifiedBuildingCost(quantity, costPercent),
+    };
   }
 
   // ---------------------------------------------------------------------------
   // Repair Methods
   // ---------------------------------------------------------------------------
 
-  /// Calculates the repair costs for a Township building.
-  /// Returns a map of resourceId -> cost.
-  /// Formula: (Base Cost / 3) × Buildings Built × (1 - Efficiency%)
-  /// Minimum cost is 1 per resource.
+  /// What repairing [buildingId] in [biomeId] costs, by resource (Melvor:
+  /// `getRepairCostInBiomeForBuilding` and
+  /// `getSingleResourceRepairCostForBuilding`): each building cost, with
+  /// the building cost modifiers, times the copies built and the share of
+  /// efficiency lost, with `townshipRepairCost`, divided by 3, rounded down
+  /// and at least 1.
   ///
-  /// [repairCostPercent] is the player's `townshipRepairCost` (-25 makes it
-  /// 25% cheaper), applied to the cost before the minimum.
+  /// Nothing for a building at full efficiency or upgraded past (it no
+  /// longer decays). An upgrade with no copies yet is repaired at its
+  /// predecessor's count and costs.
   Map<MelvorId, int> repairCosts(
     MelvorId biomeId,
     MelvorId buildingId, {
-    double repairCostPercent = 0,
+    TownshipModifiers modifiers = TownshipModifiers.none,
   }) {
-    final building = registry.buildingById(buildingId);
+    var building = registry.buildingById(buildingId);
     if (building == null) return {};
+
+    final bState = buildingState(biomeId, buildingId);
+    if (bState.efficiency >= 100 || hasBeenUpgraded(biomeId, buildingId)) {
+      return {};
+    }
+
+    var count = bState.count;
+    if (count == 0) {
+      final predecessorId = building.upgradesFrom;
+      if (predecessorId == null) return {};
+      building = registry.buildingById(predecessorId);
+      if (building == null) return {};
+      count = buildingState(biomeId, predecessorId).count;
+    }
 
     final biomeData = building.dataForBiome(biomeId);
     if (biomeData == null) return {};
 
-    final bState = buildingState(biomeId, buildingId);
-
-    if (bState.count == 0 || bState.efficiency >= 100) {
-      return {};
-    }
-
-    final damagePercent = (100 - bState.efficiency) / 100;
-    final costs = <MelvorId, int>{};
-
-    for (final entry in biomeData.costs.entries) {
-      // Repair cost = (base cost / 3) × buildings built × damage%
-      final repairCost =
-          (entry.value *
-                  (1 + repairCostPercent / 100) /
-                  3 *
-                  bState.count *
-                  damagePercent)
-              .ceil();
-      // Minimum cost is 1
-      costs[entry.key] = repairCost < 1 ? 1 : repairCost;
-    }
-
-    return costs;
+    final costPercent = buildingCostPercent(modifiers);
+    final lost = 1 - bState.efficiency / 100;
+    return {
+      for (final MapEntry(key: id, value: quantity) in biomeData.costs.entries)
+        id: max(
+          1,
+          ((modifiedBuildingCost(quantity, costPercent) * count * lost) *
+                      (1 + modifiers.repairCostPercent / 100))
+                  .floor() ~/
+              3,
+        ),
+    };
   }
 
   /// Calculates the total repair costs for all buildings across all biomes.
   /// Returns a map of resourceId -> total cost.
-  Map<MelvorId, int> totalRepairCosts({double repairCostPercent = 0}) {
+  Map<MelvorId, int> totalRepairCosts({
+    TownshipModifiers modifiers = TownshipModifiers.none,
+  }) {
     final costs = <MelvorId, int>{};
 
     for (final biomeEntry in biomes.entries) {
@@ -784,7 +819,7 @@ class TownshipState {
         final buildingCosts = repairCosts(
           biomeId,
           buildingId,
-          repairCostPercent: repairCostPercent,
+          modifiers: modifiers,
         );
         for (final costEntry in buildingCosts.entries) {
           costs[costEntry.key] = (costs[costEntry.key] ?? 0) + costEntry.value;

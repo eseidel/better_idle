@@ -461,8 +461,8 @@ void main() {
         RepairTownshipBuildingAction(biomeId: biomeId, buildingId: buildingId),
       );
 
-      // Repair cost = (1000/3) x 1 x 0.5 = 167 GP (rounded up)
-      expect(store.state.gp, 833);
+      // Repair cost = floor(1000 x 1 x 0.5 / 3) = 166 GP
+      expect(store.state.gp, 834);
       expect(
         store.state.township.biomes[biomeId]!.buildings[buildingId]!.efficiency,
         100,
@@ -516,8 +516,8 @@ void main() {
         RepairTownshipBuildingAction(biomeId: biomeId, buildingId: buildingId),
       );
 
-      // Repair cost = (200/3) x 1 x 0.2 = 14 Wood (rounded up)
-      expect(store.state.township.resourceAmount(woodId), 486);
+      // Repair cost = floor(200 x 1 x 0.2 / 3) = 13 Wood
+      expect(store.state.township.resourceAmount(woodId), 487);
       expect(
         store.state.township.biomes[biomeId]!.buildings[buildingId]!.efficiency,
         100,
@@ -570,8 +570,8 @@ void main() {
 
       store.dispatch(RepairAllTownshipBuildingsAction());
 
-      // Repair cost = (1000/3) x 1 x 0.5 = 167 GP
-      expect(store.state.gp, 333);
+      // Repair cost = floor(1000 x 1 x 0.5 / 3) = 166 GP
+      expect(store.state.gp, 334);
       expect(
         store.state.township.biomes[biomeId]!.buildings[buildingId]!.efficiency,
         100,

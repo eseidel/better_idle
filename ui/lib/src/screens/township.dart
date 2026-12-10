@@ -1728,7 +1728,8 @@ class _BuildingCard extends StatelessWidget {
         style: TextStyle(fontSize: 9, color: Style.textColorSecondary),
       ),
     ];
-    for (final entry in biomeData.costs.entries) {
+    final costs = viewModel.state.townshipBuildingCosts(biomeData);
+    for (final entry in costs.entries) {
       final resourceId = entry.key;
       final amount = entry.value;
 
