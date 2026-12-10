@@ -361,6 +361,24 @@ void main() {
     });
   });
 
+  test('playerHpPercent is current HP over max HP, floored at 0', () {
+    final maxHp = GlobalState.test(testRegistries).maxPlayerHp;
+    expect(
+      GlobalState.test(
+        testRegistries,
+        health: HealthState(lostHp: maxHp ~/ 2),
+      ).playerHpPercent,
+      (maxHp - maxHp ~/ 2) * 100 / maxHp,
+    );
+    expect(
+      GlobalState.test(
+        testRegistries,
+        health: HealthState(lostHp: maxHp * 2),
+      ).playerHpPercent,
+      0,
+    );
+  });
+
   group('GlobalState.eatSelectedFood', () {
     test('heals player and consumes food', () {
       final equipment = Equipment(
