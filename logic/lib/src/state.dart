@@ -4279,11 +4279,15 @@ class GlobalState {
     return current != null && current != deityId;
   }
 
-  /// Why the town can't worship [deityId] now, or null if it can: a change
-  /// of deity is refused during a season that disables it (Nightfall, Solar
-  /// Eclipse) and costs [worshipChangeCost] GP (Melvor:
-  /// `confirmChangeOfWorship`, `canAffordWorshipChange`).
+  /// Why the town can't worship [deityId] now, or null if it can: a locked
+  /// deity is refused (see [unmetDeityRequirements]), a change of deity is
+  /// refused during a season that disables it (Nightfall, Solar Eclipse)
+  /// and costs [worshipChangeCost] GP (Melvor: `confirmChangeOfWorship`,
+  /// `canAffordWorshipChange`).
   String? cannotSelectWorshipReason(MelvorId deityId) {
+    if (unmetDeityRequirements(deityId).isNotEmpty) {
+      return '${registries.township.deityById(deityId)?.name} is locked';
+    }
     if (!isWorshipChange(deityId)) return null;
     final season = township.season;
     if (season != null && season.disableWorshipChange) {
@@ -4295,6 +4299,15 @@ class GlobalState {
     }
     return null;
   }
+
+  /// The unlock requirements of [deityId] the player hasn't met (Melvor:
+  /// `TownshipWorship.unlockRequirements`).
+  List<ShopRequirement> unmetDeityRequirements(MelvorId deityId) => [
+    for (final req
+        in registries.township.deityById(deityId)?.unlockRequirements ??
+            const <ShopRequirement>[])
+      if (!req.isMet(this)) req,
+  ];
 
   /// Selects a deity for worship, charging [worshipChangeCost] GP when it
   /// replaces another. Throws [StateError] with

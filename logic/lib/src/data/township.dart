@@ -455,6 +455,7 @@ class TownshipDeity {
     this.baseModifiers = const DeityModifiers(),
     this.checkpoints = const [],
     this.seasonMultipliers = const {},
+    this.unlockRequirements = const [],
   });
 
   factory TownshipDeity.fromJson(
@@ -502,6 +503,10 @@ class TownshipDeity {
           ): (entry['multiplier'] as num)
               .toDouble(),
       },
+      unlockRequirements: ShopRequirement.parseEntryRequirements(
+        json['unlockRequirements'] as List<dynamic>?,
+        namespace: namespace,
+      ),
     );
   }
 
@@ -527,6 +532,11 @@ class TownshipDeity {
   /// How much this deity's positive modifiers are scaled in a season: Aeris
   /// doubles in Spring (Melvor: `Township.addProvidedStats`).
   final Map<MelvorId, double> seasonMultipliers;
+
+  /// What the player must do before worshipping this deity, such as
+  /// completing Impending Darkness for Bane. A requirement this game
+  /// doesn't implement keeps the deity locked.
+  final List<ShopRequirement> unlockRequirements;
 
   /// Checkpoint modifiers unlocked at increasing worship levels.
   /// Index 0 = 5%, Index 1 = 25%, Index 2 = 50%, Index 3 = 85%, Index 4 = 95%.

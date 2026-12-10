@@ -188,6 +188,28 @@ void main() {
   group('changing deity', () {
     const glacia = MelvorId('melvorF:Glacia');
 
+    // Melvor: TownshipWorship.unlockRequirements. Bane needs Impending
+    // Darkness completed once (melvorFull.json).
+    test('a locked deity is refused until its requirement is met', () {
+      const bane = MelvorId('melvorF:Bane');
+      const darkness = MelvorId('melvorF:Impending_Darkness');
+      expect(registry.deityById(bane)!.unlockRequirements, [
+        const DungeonCompletionRequirement(dungeonId: darkness, count: 1),
+      ]);
+      final fresh = GlobalState.test(
+        testRegistries,
+        township: TownshipState(registry: registry),
+      );
+      expect(fresh.unmetDeityRequirements(bane), hasLength(1));
+      expect(fresh.unmetDeityRequirements(_aeris), isEmpty);
+      expect(fresh.cannotSelectWorshipReason(bane), 'Bane is locked');
+      expect(() => fresh.selectWorship(bane), throwsStateError);
+
+      final cleared = fresh.copyWith(dungeonCompletions: {darkness: 1});
+      expect(cleared.cannotSelectWorshipReason(bane), isNull);
+      expect(cleared.selectWorship(bane).township.worshipId, bane);
+    });
+
     test('the first deity is free', () {
       final fresh = GlobalState.test(
         testRegistries,
