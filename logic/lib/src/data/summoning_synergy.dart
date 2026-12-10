@@ -1,4 +1,6 @@
 import 'package:logic/src/data/actions.dart' show Skill, SkillAction;
+import 'package:logic/src/data/cartography.dart'
+    show MapUpgradeAction, PaperRecipe, SurveyAction;
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
 import 'package:logic/src/data/items.dart' show ConsumesOn, ConsumesOnType;
@@ -28,6 +30,15 @@ ConsumesOnType? consumesOnTypeForSkill(Skill skill) => switch (skill) {
   Skill.astrology => ConsumesOnType.astrologyAction,
   Skill.farming => ConsumesOnType.farmingPlantAction,
   _ => null,
+};
+
+/// The event raised when [action] completes: Cartography's actions each
+/// raise their own, other skills [consumesOnTypeForSkill].
+ConsumesOnType? consumesOnTypeForAction(SkillAction action) => switch (action) {
+  PaperRecipe() => ConsumesOnType.cartographyPaperMaking,
+  MapUpgradeAction() => ConsumesOnType.cartographyMapUpgrade,
+  SurveyAction() => ConsumesOnType.cartographySurvey,
+  _ => consumesOnTypeForSkill(action.skill),
 };
 
 /// A synergy between two summoning familiars.

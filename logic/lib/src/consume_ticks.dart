@@ -1337,6 +1337,8 @@ void _onActionCompleted(
       modifiers: modifiers,
     );
   }
+  final actionEvent = consumesOnTypeForAction(action);
+  if (actionEvent != null) builder.consumeBankItemsOn(actionEvent, random);
   if (rewarded) _rollSkillPets(builder, action, random);
 }
 
