@@ -9,6 +9,9 @@ import 'package:logic/src/passive_cooking.dart';
 import 'package:logic/src/thieving_modifiers.dart';
 import 'package:meta/meta.dart';
 
+/// What `convertBoneDropsIntoCake` turns every bone drop into.
+const _birthdayCakeSliceId = MelvorId('melvorF:Birthday_Cake_Slice');
+
 /// Returns the percentage increase in the global mastery XP multiplier
 /// from adding [levelsAdded] total mastery levels to a skill.
 double masteryXpGlobalPercentIncrease(
@@ -931,6 +934,7 @@ bool rollAndCollectDrops(
         totalMastery: totalMastery,
         hasRequiredItem: hasRequiredItem,
         chanceMultiplier: offItemMultiplier,
+        useAltItem: modifiers.allowSignetDrops > 0,
       );
     } else if (drop is FishingJunkDrop) {
       // cannotFishJunk modifier suppresses junk drops entirely.
@@ -1734,6 +1738,7 @@ void _completeSecondaryWoodcutting(
         skillLevel: skillLevel,
         totalMastery: totalMastery,
         hasRequiredItem: hasRequiredItem,
+        useAltItem: modifiers.allowSignetDrops > 0,
       );
     } else {
       itemStack = drop.roll(builder.registries.items, random);
@@ -2337,6 +2342,10 @@ int _adjustedCombatCurrency(
     // If inventory is full, items fall back to the loot container.
     final hasAutoLooting = combatModifiers.autoLooting > 0;
 
+    // Ordinary drops share a loot slot only with this modifier
+    // (CombatManager.dropEnemyLoot).
+    final stackLoot = combatModifiers.allowLootContainerStacking > 0;
+
     final combatDoublingChance =
         combatLootDoublingPercent(combatModifiers) / 100.0;
 
@@ -2353,7 +2362,13 @@ int _adjustedCombatCurrency(
     // In dungeons, bones only drop when the dungeon's dropBones flag is true.
     final bones = action.bones;
     if (bones != null && (dungeon?.dropBones ?? true)) {
-      final item = builder.registries.items.byId(bones.itemId);
+      // convertBoneDropsIntoCake swaps the bones for cake before they are
+      // buried or looted (CombatManager.dropEnemyBones).
+      final item = builder.registries.items.byId(
+        combatModifiers.convertBoneDropsIntoCake > 0
+            ? _birthdayCakeSliceId
+            : bones.itemId,
+      );
       var stack = ItemStack(item, count: bones.quantity);
       stack = applyLootDoubling(stack);
       final autoBurying = combatModifiers.autoBurying;
@@ -2365,10 +2380,10 @@ int _adjustedCombatCurrency(
         );
       } else if (hasAutoLooting) {
         if (!builder.tryAddToInventory(stack)) {
-          builder.addToLoot(stack, isBones: true);
+          builder.addToLoot(stack, merge: true);
         }
       } else {
-        builder.addToLoot(stack, isBones: true);
+        builder.addToLoot(stack, merge: true);
       }
     }
 
@@ -2388,10 +2403,10 @@ int _adjustedCombatCurrency(
           loot = applyLootDoubling(loot);
           if (hasAutoLooting) {
             if (!builder.tryAddToInventory(loot)) {
-              builder.addToLoot(loot, isBones: false);
+              builder.addToLoot(loot, merge: stackLoot);
             }
           } else {
-            builder.addToLoot(loot, isBones: false);
+            builder.addToLoot(loot, merge: stackLoot);
           }
         }
       }
