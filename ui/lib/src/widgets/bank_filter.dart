@@ -64,9 +64,60 @@ enum BankSource {
   bool matches(Item item) => of(item) == this;
 }
 
+/// Equipment with a combat or XP stat worth finding (Melvor's
+/// `bankFilterShow*` stat toggles, `Bank.shouldShowBasedOnFilter`). Melvor
+/// hides items that have a stat; here a chip shows only the items that do.
+enum BankStat {
+  damageReduction('Damage reduction'),
+  abyssalResistance('Abyssal resistance'),
+  normalDamage('Normal damage'),
+  abyssalDamage('Abyssal damage'),
+  skillXp('Skill XP'),
+  abyssalXp('Abyssal XP');
+
+  const BankStat(this.label);
+
+  final String label;
+
+  /// Where the chosen stat is remembered; absent means any.
+  static const preferenceKey = 'bankStat';
+
+  /// Modifiers that make an item count as giving skill XP (Melvor
+  /// `EquipmentItem.modifiesSkillXP`).
+  static const _skillXpModifiers = {
+    'skillXP',
+    'halveSkillXP',
+    'altMagicSkillXP',
+    'nonCombatSkillXP',
+    'archaeologyCommonItemSkillXP',
+  };
+
+  /// Melvor `EquipmentItem.modifiesAbyssalXP`.
+  static const _abyssalXpModifiers = {'abyssalSkillXP', 'abyssalCombatSkillXP'};
+
+  /// Whether [item] has this stat. Only equipment does; damage types are
+  /// only for weapons (Melvor `WeaponItem.damageType`).
+  bool matches(Item item) {
+    if (!item.isEquippable) return false;
+    bool modifies(Set<String> names) =>
+        item.modifiers.modifiers.any((m) => names.contains(m.name));
+    final isWeapon = item.attackType != null;
+    return switch (this) {
+      damageReduction => item.equipmentStats.resistance(DamageType.normal) != 0,
+      abyssalResistance =>
+        item.equipmentStats.resistance(DamageType.abyssal) != 0,
+      normalDamage => isWeapon && item.damageType == DamageType.normal,
+      abyssalDamage => isWeapon && item.damageType == DamageType.abyssal,
+      skillXp => modifies(_skillXpModifiers),
+      abyssalXp => modifies(_abyssalXpModifiers),
+    };
+  }
+}
+
 /// A row of chips, one per [BankFilter] that has items in [stacks], plus
 /// All, then one per [BankSource] when the bank holds items from more than
-/// one. Hidden when there is nothing to choose between.
+/// one, then one per [BankStat] some banked item has. Hidden when there is
+/// nothing to choose between.
 class BankFilterChips extends StatelessWidget {
   const BankFilterChips({
     required this.stacks,
@@ -74,6 +125,8 @@ class BankFilterChips extends StatelessWidget {
     required this.onSelected,
     this.source,
     this.onSourceSelected,
+    this.stat,
+    this.onStatSelected,
     super.key,
   });
 
@@ -89,6 +142,13 @@ class BankFilterChips extends StatelessWidget {
   /// Called with the tapped source, or null when the chosen one is tapped
   /// again to clear it. No source chips without it.
   final ValueChanged<BankSource?>? onSourceSelected;
+
+  /// The chosen stat, or null for any.
+  final BankStat? stat;
+
+  /// Called with the tapped stat, or null when the chosen one is tapped
+  /// again. No stat chips without it.
+  final ValueChanged<BankStat?>? onStatSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +169,17 @@ class BankFilterChips extends StatelessWidget {
               if (s == source || presentSources.contains(s)) s,
           ];
     final showSources = sources.length > 1 || source != null;
-    if (filters.length <= 2 && selected == BankFilter.all && !showSources) {
+    final onStat = onStatSelected;
+    final stats = onStat == null
+        ? const <BankStat>[]
+        : [
+            for (final s in BankStat.values)
+              if (s == stat || stacks.any((st) => s.matches(st.item))) s,
+          ];
+    if (filters.length <= 2 &&
+        selected == BankFilter.all &&
+        !showSources &&
+        stats.isEmpty) {
       return const SizedBox.shrink();
     }
     Widget chip(String label, {required bool on, required VoidCallback tap}) =>
@@ -132,18 +202,32 @@ class BankFilterChips extends StatelessWidget {
               on: filter == selected,
               tap: () => onSelected(filter),
             ),
-          if (showSources && onSource != null) ...[
-            const SizedBox(height: 24, child: VerticalDivider()),
-            const SizedBox(width: 8),
-            for (final s in sources)
-              chip(
-                s.label,
-                on: s == source,
-                tap: () => onSource(s == source ? null : s),
-              ),
-          ],
+          if (showSources && onSource != null)
+            ..._toggleGroup(sources, source, onSource, (s) => s.label, chip),
+          if (onStat != null)
+            ..._toggleGroup(stats, stat, onStat, (s) => s.label, chip),
         ],
       ),
     );
   }
+
+  /// A divider then one chip per option; tapping the chosen one clears it.
+  static List<Widget> _toggleGroup<T>(
+    List<T> options,
+    T? chosen,
+    ValueChanged<T?> onChanged,
+    String Function(T) label,
+    Widget Function(String, {required bool on, required VoidCallback tap}) chip,
+  ) => [
+    if (options.isNotEmpty) ...[
+      const SizedBox(height: 24, child: VerticalDivider()),
+      const SizedBox(width: 8),
+      for (final option in options)
+        chip(
+          label(option),
+          on: option == chosen,
+          tap: () => onChanged(option == chosen ? null : option),
+        ),
+    ],
+  ];
 }
