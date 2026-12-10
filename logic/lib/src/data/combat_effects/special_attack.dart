@@ -183,6 +183,10 @@ class SpecialAttack {
   /// Runes paid on top of the spell's on each paid hit.
   final Map<MelvorId, int> extraRunes;
 
+  /// Whether a hit by an attacker with [accuracy] always lands.
+  bool cantMissWith(num accuracy) =>
+      cantMiss && accuracy >= (minAccuracy ?? double.negativeInfinity);
+
   bool get isNormal => identical(this, normal) || id == normal.id;
 
   /// The damage terms of hit number [hit] (0-based): those for every hit

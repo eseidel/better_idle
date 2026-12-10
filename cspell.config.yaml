@@ -29,6 +29,10 @@ ignorePaths:
   - "ui/windows/runner/*.cpp"
   - "ui/windows/runner/*.h"
 words:
+  - dragonbreath
+  - dragonfire
+  - onhit
+  - prehit
   - unawaited
   - superheats
   - Ragsto
