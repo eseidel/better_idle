@@ -229,7 +229,9 @@ class WaitForEffectiveCredits extends WaitFor {
         continue;
       }
 
+      // Kept items (a consumer's inputs) aren't credits.
       final itemId = entry.key;
+      if (!sellPolicy.sells(itemId)) continue;
       final item = state.registries.items.byId(itemId);
       effectiveValueRate += flowRate * item.sellsFor;
     }
@@ -240,6 +242,7 @@ class WaitForEffectiveCredits extends WaitFor {
       if (consumeRate <= 0) continue;
 
       final itemId = entry.key;
+      if (!sellPolicy.sells(itemId)) continue;
       final item = state.registries.items.byId(itemId);
       effectiveValueRate -= consumeRate * item.sellsFor;
     }

@@ -56,6 +56,8 @@ class _FailsFast extends _Expectation {
 }
 
 /// The solver should meet [target] but does not yet; see [issue].
+// No case is known-bad today; kept for the next one.
+// ignore: unused_element
 class _KnownBad extends _Expectation {
   const _KnownBad(this.issue, this.target);
 
@@ -77,15 +79,11 @@ final Map<String, _Expectation> _expectations = {
   'WC 10': const _Reaches(),
   'WC 50': const _Reaches(),
   'FM 30': const _Reaches(),
-  // Consuming-skill rate bias.
-  'Cook 30': const _KnownBad(302, _Reaches()),
-  // Reaches the goal since #303; drifts +16% from the same rate bias.
-  'Smith 2': const _KnownBad(302, _Reaches()),
+  'Cook 30': const _Reaches(),
+  'Smith 2': const _Reaches(),
   'Smith 30': const _Reaches(),
-  // The first plan is worse than what replanning finds (-18%).
-  'WC 50 + FM 50': const _KnownBad(321, _Reaches()),
-  // Deaths end the macro instead of respawning.
-  'Thieving 30': const _KnownBad(388, _Reaches()),
+  'WC 50 + FM 50': const _Reaches(),
+  'Thieving 30': const _Reaches(),
   // Garum Herb needs Thieving 31 (or Farming) first, which the solver does
   // not plan (#305); failing fast with the reason is right for now.
   'Herblore 20': const _FailsFast('Garum Herb'),

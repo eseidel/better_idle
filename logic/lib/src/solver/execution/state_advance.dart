@@ -3,9 +3,15 @@
 /// Provides O(1) expected-value advancement for planning.
 library;
 
+import 'dart:math';
+
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart';
+import 'package:logic/src/solver/analysis/measured_rates.dart';
+import 'package:logic/src/solver/analysis/next_decision_delta.dart'
+    show infTicks;
+import 'package:logic/src/solver/analysis/wait_for.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/inventory.dart';
 
@@ -76,6 +82,12 @@ bool _isRateModelable(GlobalState state) {
   return true;
 }
 
+/// Whole units expected from [perTick] over [ticks]. The small allowance
+/// keeps `ticksForRate`'s ceil and this floor consistent: producing for the
+/// ticks a quantity needs yields that quantity despite rounding error.
+int _expectedCount(double perTick, int ticks) =>
+    (perTick * ticks + 1e-6).floor();
+
 /// O(1) expected-value fast-forward for rate-modelable activities.
 /// Updates gold and skill XP based on expected rates without full simulation.
 ///
@@ -118,7 +130,7 @@ AdvanceResult advanceExpected(GlobalState state, int deltaTicks) {
   for (final entry in rates.xpPerTickBySkill.entries) {
     final skill = entry.key;
     final xpPerTick = entry.value;
-    final xpGain = (xpPerTick * deltaTicks).floor();
+    final xpGain = _expectedCount(xpPerTick, deltaTicks);
     if (xpGain > 0) {
       final current = state.skillState(skill);
       final newXp = current.xp + xpGain;
@@ -129,7 +141,7 @@ AdvanceResult advanceExpected(GlobalState state, int deltaTicks) {
   // Compute expected mastery XP gains
   var newActionStates = state.actionStates;
   if (rates.masteryXpPerTick > 0 && rates.actionId != null) {
-    final masteryXpGain = (rates.masteryXpPerTick * deltaTicks).floor();
+    final masteryXpGain = _expectedCount(rates.masteryXpPerTick, deltaTicks);
     if (masteryXpGain > 0) {
       final actionId = rates.actionId!;
       final currentActionState = state.actionState(actionId);
@@ -156,7 +168,7 @@ AdvanceResult advanceExpected(GlobalState state, int deltaTicks) {
   for (final entry in rates.itemFlowsPerTick.entries) {
     final itemId = entry.key;
     final flowRate = entry.value;
-    final expectedCount = (flowRate * deltaTicks).floor();
+    final expectedCount = _expectedCount(flowRate, deltaTicks);
     if (expectedCount > 0) {
       final item = itemRegistry.byId(itemId);
       newInventory = newInventory.adding(ItemStack(item, count: expectedCount));
@@ -167,7 +179,7 @@ AdvanceResult advanceExpected(GlobalState state, int deltaTicks) {
   for (final entry in rates.itemsConsumedPerTick.entries) {
     final itemId = entry.key;
     final consumeRate = entry.value;
-    final consumedCount = (consumeRate * deltaTicks).floor();
+    final consumedCount = _expectedCount(consumeRate, deltaTicks);
     if (consumedCount > 0) {
       final item = itemRegistry.byId(itemId);
       newInventory = newInventory.removing(
@@ -217,4 +229,54 @@ AdvanceResult advanceDeterministic(GlobalState state, int deltaTicks) {
   assertValidState(result.state);
   assertMonotonicProgress(state, result.state, 'advanceDeterministic');
   return result;
+}
+
+/// Result of [advanceUntil]: the projected state, the ticks it took and the
+/// expected deaths on the way.
+typedef IntegratedAdvance = ({GlobalState state, int ticks, int deaths});
+
+/// Most segments [advanceUntil] takes before finishing at the last rates.
+const int maxAdvanceSegments = 400;
+
+/// Advances [state] on its active action until [waitFor] holds, measuring
+/// rates afresh each time the action's skill level or mastery band changes,
+/// so a long stretch earns the faster rates it grows into (thieving stealth
+/// and cooking success climb with mastery, #388, #302).
+///
+/// Returns null if [waitFor] can't be reached at the current rates.
+IntegratedAdvance? advanceUntil(GlobalState state, WaitFor waitFor) {
+  var current = state;
+  var ticks = 0;
+  var deaths = 0;
+  for (var segment = 0; ; segment++) {
+    final rates = estimateRates(current);
+    final remaining = waitFor.estimateTicks(current, rates);
+    if (remaining <= 0) break;
+    if (remaining >= infTicks) return null;
+    final step = segment + 1 >= maxAdvanceSegments
+        ? remaining
+        : min(remaining, _ticksUntilRatesChange(current, rates));
+    final advanced = advanceDeterministic(current, step);
+    current = advanced.state;
+    deaths += advanced.deaths;
+    ticks += step;
+    if (step == remaining) break;
+  }
+  return (state: current, ticks: ticks, deaths: deaths);
+}
+
+/// Ticks until the active action's measured rates may change: the next
+/// skill level or the next mastery band. At least one tick.
+int _ticksUntilRatesChange(GlobalState state, Rates rates) {
+  var ticks = ticksUntilNextSkillLevel(state, rates) ?? infTicks;
+  final actionId = rates.actionId;
+  if (actionId != null && rates.masteryXpPerTick > 0) {
+    final mastery = state.actionState(actionId);
+    final bandXp = RateKey.nextMasteryBandXp(mastery.masteryLevel);
+    if (bandXp != null) {
+      final needed = bandXp - mastery.masteryXp;
+      ticks = min(ticks, (needed / rates.masteryXpPerTick).ceil());
+    }
+  }
+  return max(1, ticks);
 }
