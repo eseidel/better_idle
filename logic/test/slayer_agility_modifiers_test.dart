@@ -467,13 +467,16 @@ void main() {
     const aridPlains = MelvorId('melvorF:Arid_Plains');
 
     /// HP one auto-eaten Shrimp heals in the first monster attack, fighting
-    /// an Arid Plains monster in the area or (with [inArea] false) on its
-    /// own. The ring makes the player eat at any HP and take no damage.
+    /// an Arid Plains monster (which is fought in its area) or, with
+    /// [inArea] false, a Chicken outside any slayer area. The ring makes the
+    /// player eat at any HP and take no damage.
     int healFromOneShrimp({required bool inArea}) {
       final area = testRegistries.slayer.areas.byId(aridPlains)!;
-      final monster = testRegistries.allActions
-          .whereType<CombatAction>()
-          .firstWhere((a) => a.id.localId == area.monsterIds.first);
+      final monster = inArea
+          ? testRegistries.allActions.whereType<CombatAction>().firstWhere(
+              (a) => a.id.localId == area.monsterIds.first,
+            )
+          : testRegistries.combatAction('Chicken');
       const ring = Item(
         id: MelvorId('test:autoEatRing'),
         name: 'Test Ring',
@@ -519,17 +522,8 @@ void main() {
         ),
         health: const HealthState(lostHp: 980),
       ).startAction(monster, random: Random(0));
-      if (inArea) {
-        final activity = state.activeActivity! as CombatActivity;
-        state = state.copyWith(
-          activeActivity: activity.copyWith(
-            context: SlayerAreaCombatContext(
-              slayerAreaId: area.id,
-              monsterId: monster.id.localId,
-            ),
-          ),
-        );
-      }
+      final context = (state.activeActivity! as CombatActivity).context;
+      expect(context is SlayerAreaCombatContext, inArea);
 
       final random = Random(0);
       for (var tick = 0; tick < 1000; tick++) {
