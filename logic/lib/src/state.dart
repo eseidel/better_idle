@@ -1459,7 +1459,8 @@ class GlobalState {
   final CombatEventState? combatEvent;
 
   /// Whether [skill] can be trained. In modes with skill locks only the
-  /// mode's starting skills and the ones bought since are; elsewhere every
+  /// mode's starting skills, the ones bought since, and those whose
+  /// unlock requirements are met (`Skill.autoUnlock`) are; elsewhere every
   /// skill is. Alt. Magic follows Magic, and combat (fighting monsters) is
   /// never locked.
   bool isSkillUnlocked(Skill skill) {
@@ -1467,7 +1468,11 @@ class GlobalState {
     final starting = gameMode.startingSkills;
     if (starting == null || skill == Skill.combat) return true;
     final leveled = skill == Skill.altMagic ? Skill.magic : skill;
-    return starting.contains(leveled) || purchasedSkills.contains(leveled);
+    if (starting.contains(leveled) || purchasedSkills.contains(leveled)) {
+      return true;
+    }
+    final requirements = gameMode.skillUnlockRequirements[leveled];
+    return requirements != null && requirements.every((r) => r.isMet(this));
   }
 
   /// The GP cost to unlock one more skill, or null if this mode does not
@@ -2203,6 +2208,7 @@ class GlobalState {
         skillTrees: skillTrees,
         masteryBonuses: registries.modifierTables.masteryBonusesFor(this),
         foundRelics: foundRelics,
+        gameMode: gameMode,
       ),
     );
   }

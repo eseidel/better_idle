@@ -503,6 +503,8 @@ class ModifierProvider with ModifierAccessors {
   /// [resolved]'s total for this provider: its fixed total plus what is
   /// resolved on each lookup.
   num _resolvedTotal(String name, ResolvedModifier resolved) {
+    // A modifier the game mode disables counts for nothing from any source.
+    if (table.isDisabled(name)) return 0;
     final scope = resolved.query;
     var total = resolved.fixed + _masteryTotal(name, scope);
     for (final (:obstacleId, :entry, harmful: _)
