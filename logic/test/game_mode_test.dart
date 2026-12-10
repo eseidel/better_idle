@@ -69,6 +69,35 @@ void main() {
       ]);
     });
 
+    test('modes needing missing systems are not selectable', () {
+      Map<String, dynamic> json(Map<String, dynamic> extra) => {
+        'id': 'Relics',
+        'name': 'Relics',
+        'isEvent': false,
+        'combatTriangle': 'Standard',
+        'hitpointMultiplier': 10,
+        ...extra,
+      };
+      GameMode parse(Map<String, dynamic> extra) =>
+          GameMode.fromJson(json(extra), namespace: 'test');
+
+      expect(parse({}).isSelectable, isTrue);
+      expect(parse({'levelCapIncreases': <String>[]}).isSelectable, isFalse);
+      expect(
+        parse({
+          'playerModifiers': {'masteryXP': 800},
+        }).isSelectable,
+        isFalse,
+      );
+      // Skills this game lacks are dropped rather than failing the load.
+      expect(
+        parse({
+          'startingSkills': ['melvorD:Attack', 'melvorAoD:Archaeology'],
+        }).startingSkills,
+        {Skill.attack},
+      );
+    });
+
     test('byId throws for an unknown mode', () {
       expect(
         () => testRegistries.gameModes.byId(const MelvorId('test:Nope')),

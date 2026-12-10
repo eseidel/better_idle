@@ -45,6 +45,7 @@ class GameMode {
     required this.startingSkills,
     required this.skillUnlockCosts,
     this.media,
+    this.isSupported = true,
   });
 
   factory GameMode.fromJson(
@@ -53,7 +54,13 @@ class GameMode {
   }) {
     final allowSkillUnlock = json['allowSkillUnlock'] as bool? ?? false;
     final startingSkillsJson = json['startingSkills'] as List<dynamic>?;
+    final playerModifiers = json['playerModifiers'] as Map? ?? const {};
+    final enemyModifiers = json['enemyModifiers'] as Map? ?? const {};
     return GameMode(
+      isSupported:
+          playerModifiers.isEmpty &&
+          enemyModifiers.isEmpty &&
+          !_unsupportedKeys.any(json.containsKey),
       id: MelvorId.fromJsonWithNamespace(
         json['id'] as String,
         defaultNamespace: namespace,
@@ -80,13 +87,34 @@ class GameMode {
           )
           .toList(),
       startingSkills: startingSkillsJson
-          ?.map((e) => Skill.fromId(MelvorId(e as String)))
+          // Skills this game does not implement yet are dropped.
+          ?.map((e) => Skill.maybeFromId(MelvorId(e as String)))
+          .nonNulls
           .toSet(),
       skillUnlockCosts: allowSkillUnlock
           ? (json['skillUnlockCost'] as List<dynamic>).cast<int>()
           : const [],
     );
   }
+
+  /// Data keys for rules that depend on systems this game does not have yet
+  /// (purchasable level caps, ancient relics, mode-wide combat effects).
+  static const _unsupportedKeys = [
+    'levelCapIncreases',
+    'levelCapCost',
+    'defaultInitialLevelCap',
+    'initialLevelCaps',
+    'allowAncientRelicDrops',
+    'disabledModifiers',
+    'disablePreservation',
+    'disableItemDoubling',
+    'enemyPassives',
+    'enemySpecialAttacks',
+    'playerCombatEffects',
+    'enemyCombatEffects',
+    'overrideMaxHitpoints',
+    'skillUnlockRequirements',
+  ];
 
   /// Melvor's Standard mode, used when the data has none (test fixtures).
   static const defaultStandard = GameMode(
@@ -149,8 +177,12 @@ class GameMode {
   /// bought.
   final List<int> skillUnlockCosts;
 
-  /// Whether new saves may pick this mode.
-  bool get isSelectable => !isEvent;
+  /// False when the mode's rules need a system this game does not have yet.
+  final bool isSupported;
+
+  /// Whether new saves may pick this mode: not a past event, and every rule
+  /// it has is one this game enforces.
+  bool get isSelectable => !isEvent && isSupported;
 
   /// Whether some skills start locked.
   bool get hasSkillLocks => startingSkills != null;
