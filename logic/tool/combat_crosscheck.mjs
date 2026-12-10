@@ -1,4 +1,4 @@
-// cspell:ignore resistanc perc DAMAGETYPE Maxhit
+// cspell:ignore resistanc perc DAMAGETYPE Maxhit mult
 // Computes the combat stats Melvor Idle would show for each setup in
 // test/combat_crosscheck/setups.json by running Melvor's own stat code, and
 // writes them to test/combat_crosscheck/expected.json for
@@ -15,10 +15,16 @@
 // data with Melvor's scope-subset matching, ModifierTable.doesEntryMatchSet),
 // equipment, skills and the combat manager.
 //
-// Not modelled (setups avoid them): item synergies, summoning synergies,
-// conditional modifiers, combat effects, unholy prayer multipliers, auroras
-// and curses, game modes other than Standard, and the data packages'
-// `modifications` other than damage type immunities.
+// Item and summoning synergies (unlocked), conditional modifiers (their
+// conditions are Melvor's own classes, conditionalModifiers.js), auroras,
+// a curse's debuff on the monster, the unholy prayer multiplier and game
+// modes (number multiplier, combat triangle, player and enemy modifiers)
+// are modelled too.
+//
+// Not modelled (setups avoid them): combat effects other than a curse,
+// conditions on the bank, item charges or potions, the Atlas of Discovery
+// skillcapes' inherited modifiers, and the data packages' `modifications`
+// other than damage type immunities.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,7 +47,7 @@ function lookup(map, id, what) {
   return value;
 }
 
-const packages = ['melvorDemo', 'melvorFull', 'melvorTotH', 'melvorItA'];
+const packages = ['melvorDemo', 'melvorFull', 'melvorTotH', 'melvorExpansion2', 'melvorItA'];
 const data = {
   items: new Map(),
   monsters: new Map(),
@@ -51,7 +57,16 @@ const data = {
   attackStyles: new Map(),
   combatPassives: new Map(),
   damageTypes: new Map(),
+  auroraSpells: new Map(),
+  curseSpells: new Map(),
+  combatEffects: new Map(),
+  gamemodes: new Map(),
 };
+/** Item synergies, each `{itemIDs, playerModifiers, enemyModifiers, ...}`. */
+const itemSynergies = [];
+/** Summoning synergies, keyed by their two tablets' item ids, sorted. */
+const summoningSynergies = new Map();
+const tabletOfFamiliar = new Map();
 // Normal damage is built into the game (game.js), not in the data.
 data.damageTypes.set('melvorD:Normal', { id: 'Normal', resistanceCap: 95, immuneTo: [] });
 for (const name of packages) {
@@ -60,6 +75,17 @@ for (const name of packages) {
   for (const key of Object.keys(data)) {
     for (const entry of json.data[key] ?? []) {
       data[key].set(`${ns}:${entry.id}`, entry);
+    }
+  }
+  itemSynergies.push(...(json.data.itemSynergies ?? []));
+  for (const skill of json.data.skillData ?? []) {
+    if (skill.skillID !== 'melvorD:Summoning') continue;
+    for (const recipe of skill.data.recipes ?? []) {
+      tabletOfFamiliar.set(`${ns}:${recipe.id}`, recipe.productID);
+    }
+    for (const synergy of skill.data.synergies ?? []) {
+      const key = synergy.summonIDs.map((id) => tabletOfFamiliar.get(id)).sort().join('|');
+      summoningSynergies.set(key, synergy);
     }
   }
   // Into the Abyss makes Normal immune to Abyssal (DamageType.applyDataModification).
@@ -111,6 +137,7 @@ const character = readArchive('character.js');
 const player = readArchive('player.js');
 const enemy = readArchive('enemy.js');
 const triangle = readArchive('combatTriangle.js');
+const conditionals = readArchive('conditionalModifiers.js');
 
 /** Melvor's SparseNumericMap, keyed by object or id. */
 class SparseNumericMap {
@@ -139,12 +166,12 @@ class SparseNumericMap {
 
 const context = vm.createContext({
   console,
+  checkFileVersion() {},
   Math,
   Map,
   Set,
   Object,
   Error,
-  numberMultiplier: 10,
   TICK_INTERVAL: 50,
   SparseNumericMap,
   NamespacedObject: class {},
@@ -168,7 +195,8 @@ vm.runInContext(
     extract(enemy, 'class', 'Enemy'),
     extract(triangle, 'class', 'CombatTriangleSet'),
     triangle.match(/^CombatTriangleSet\.normalSetData = \{[\s\S]*?^\};/m)[0],
-    'globalThis.melvor = { Character, Player, Enemy, EquipmentStats, CharacterCombatStats, PlayerCombatStats, CombatTriangleSet };',
+    conditionals,
+    'globalThis.melvor = { Character, Player, Enemy, EquipmentStats, CharacterCombatStats, PlayerCombatStats, CombatTriangleSet, ConditionalModifier };',
   ].join('\n'),
   context,
 );
@@ -307,12 +335,39 @@ function spellOf(id) {
   return {
     id,
     maxHit: spell.maxHit,
-    spellbook: { allowDamageModifiers: book.allowDamageModifiers ?? true },
+    spellbook: {
+      allowDamageModifiers: book.allowDamageModifiers ?? true,
+      allowCurses: book.allowCurses ?? true,
+      allowAuroras: book.allowAuroras ?? true,
+      canUseWithDamageType: () => true,
+    },
     // AttackSpell's modQuery (spells.js): the spell, its spellbook and its
     // categories.
     modQuery: { action: id, category: spell.spellbook, subcategory: spell.categories ?? [] },
   };
 }
+
+/** A curse or aurora as the player's spell selection holds it. */
+function augmentOf(map, id, what) {
+  if (id === undefined) return undefined;
+  const spell = lookup(map, id, what);
+  return {
+    id,
+    requiredItem: spell.requiredItemID === undefined ? undefined : { id: spell.requiredItemID },
+    stats: { modifiers: spell.modifiers, enemyModifiers: spell.enemyModifiers },
+    conditionalModifiers: spell.conditionalModifiers,
+    effectID: spell.effectID,
+  };
+}
+
+/** The stub game Melvor's condition classes are built with. */
+const conditionGame = {
+  queueForSoftDependencyReg() {},
+  combatEffectGroups: { getObjectSafe: (id) => ({ id }) },
+  combatEffects: { getObjectSafe: (id) => ({ id }) },
+  damageTypes: { getObjectSafe: (id) => lookup(damageTypes, id, 'damage type') },
+  items: { getObjectSafe: (id) => ({ id }) },
+};
 
 function equipmentOf(slots) {
   const items = Object.entries(slots ?? {}).map(([slot, id]) => ({
@@ -343,6 +398,35 @@ function evaluate(setup) {
   const prayers = (setup.prayers ?? []).map((id) => lookup(data.prayers, id, 'prayer'));
   const potion = setup.potion === undefined ? undefined : lookup(data.items, setup.potion, 'potion');
   const monster = lookup(data.monsters, setup.monster, 'monster');
+  const gamemode = lookup(data.gamemodes, setup.gameMode ?? 'melvorD:Standard', 'game mode');
+  // Melvor's global numberMultiplier is the mode's (game.js).
+  context.numberMultiplier = gamemode.hitpointMultiplier;
+  const aurora = augmentOf(data.auroraSpells, setup.aurora, 'aurora');
+  const curse = augmentOf(data.curseSpells, setup.curse, 'curse');
+  const curseEffect =
+    curse === undefined ? undefined : lookup(data.combatEffects, curse.effectID, 'combat effect');
+  // Player.computeItemSynergies: those whose every item is worn
+  // (Equipment.checkForItemIDs, EquippedItem.isItem).
+  const isItem = (worn, id) => {
+    switch (id) {
+      case 'ThrowingWeapon':
+        return ['Javelins', 'ThrowingKnives'].includes(worn.data.ammoTypeRequired);
+      case 'Melee2HWeapon':
+        return worn.slot === 'Weapon' && worn.data.attackType === 'melee' && equipment.isWeapon2H;
+      default:
+        return worn.id === id;
+    }
+  };
+  const activeItemSynergies = itemSynergies.filter((s) =>
+    s.itemIDs.every((id) => equipment.items.some((worn) => isItem(worn, id))),
+  );
+  // Summoning.getUnlockedSynergy: setups unlock every synergy they use.
+  const summoningSynergy = summoningSynergies.get(
+    [setup.equipment?.Summon1, setup.equipment?.Summon2].sort().join('|'),
+  );
+  // The unholy prayer multiplier the Unholy Mark sets; standard prayers 1.
+  const unholy = setup.unholyMultiplier ?? 0;
+  const prayerMult = (prayer) => (prayer.isUnholy ? unholy : 1);
   const passives = (monster.passives ?? []).map((id) => lookup(data.combatPassives, id, 'passive'));
 
   const skills = {};
@@ -358,29 +442,49 @@ function evaluate(setup) {
 
   // Player.computeModifiers: equipment, food, attack style, passives' player
   // side, prayers; potions are stat providers.
+  // Player.computeModifiers: equipment and its synergies, attack style,
+  // passives' player side, prayers (unholy ones scaled), the game mode, the
+  // aurora (below, once canAurora is known) and the summoning synergy;
+  // potions are stat providers.
+  const scaled = (entries, mult) => entries.map((e) => ({ ...e, value: e.value * mult }));
   const playerEntries = [
     ...equipment.items.flatMap((i) => modifierEntries(i.data.modifiers)),
+    ...activeItemSynergies.flatMap((s) => modifierEntries(s.playerModifiers)),
     ...modifierEntries(style.modifiers),
     ...passives.flatMap((p) => modifierEntries(p.enemyModifiers)),
-    ...prayers.flatMap((p) => modifierEntries(p.modifiers)),
+    ...prayers.flatMap((p) => scaled(modifierEntries(p.modifiers), prayerMult(p))),
+    ...modifierEntries(gamemode.playerModifiers),
+    ...modifierEntries(summoningSynergy?.modifiers),
     ...modifierEntries(potion?.modifiers),
   ];
   // Enemy.computeModifiers: passives, and the player's enemy modifiers.
+  // Enemy.computeModifiers: passives, the player's enemy modifiers, the
+  // curse's debuff (its effect's stat group, at 1) and the game mode.
   const enemyEntries = [
     ...passives.flatMap((p) => modifierEntries(p.modifiers)),
     ...modifierEntries(style.enemyModifiers),
     ...equipment.items.flatMap((i) => modifierEntries(i.data.enemyModifiers)),
-    ...prayers.flatMap((p) => modifierEntries(p.enemyModifiers)),
+    ...activeItemSynergies.flatMap((s) => modifierEntries(s.enemyModifiers)),
+    ...modifierEntries(summoningSynergy?.enemyModifiers),
+    ...prayers.flatMap((p) => scaled(modifierEntries(p.enemyModifiers), prayerMult(p))),
+    ...(curseEffect?.statGroups ?? []).flatMap((g) => modifierEntries(g.modifiers)),
+    // The Unholy Mark that sets the multiplier: its debuff, at 1.
+    ...(unholy > 0
+      ? lookup(data.combatEffects, 'melvorAoD:UnholyMark', 'combat effect').statGroups.flatMap((g) =>
+          modifierEntries(g.modifiers),
+        )
+      : []),
+    ...modifierEntries(gamemode.enemyModifiers),
   ];
 
   const manager = {
     fightInProgress: true,
-    onSlayerTask: false,
+    onSlayerTask: setup.onSlayerTask ?? false,
     areaType: 0,
-    combatTriangle: melvor.CombatTriangleSet.normalSetData.Standard,
+    combatTriangle: melvor.CombatTriangleSet.normalSetData[gamemode.combatTriangle],
   };
   const game = {
-    currentGamemode: {},
+    currentGamemode: gamemode,
     renderQueue: {},
     damageTypes: [...damageTypes.values()],
     normalDamage: damageTypes.get('melvorD:Normal'),
@@ -398,10 +502,14 @@ function evaluate(setup) {
     abyssalLevels: Object.fromEntries([...skillNames, 'Corruption'].map((n) => [n, 0])),
     equipment,
     equipmentStats: new melvor.EquipmentStats(),
-    activeItemSynergies: new Set(),
+    activeItemSynergies: new Set(activeItemSynergies),
+    activeSummoningSynergy: summoningSynergy,
+    unholyPrayerMultiplier: unholy,
+    hitpointsPercent: 100,
+    barrierPercent: 0,
     attackStyles: { [attackType]: { id: setup.attackStyle } },
     activePrayers: new Set(prayers.map((pr) => ({ ...pr, isAbyssal: false }))),
-    spellSelection: { attack: spellOf(setup.spell) },
+    spellSelection: { attack: spellOf(setup.spell), aurora, curse },
     modifiers: new ModifierTable(playerEntries, skills),
     hitpoints: 1e9,
     barrier: 0,
@@ -436,6 +544,8 @@ function evaluate(setup) {
     modifiers: new ModifierTable(enemyEntries, {}),
     hitpoints: 1e9,
     barrier: 0,
+    hitpointsPercent: 100,
+    barrierPercent: 0,
     isBoss: monster.isBoss ?? false,
   });
   e.stats = new melvor.CharacterCombatStats(e);
@@ -445,15 +555,63 @@ function evaluate(setup) {
   p.target = e;
   e.target = p;
 
+  // Player.checkMagicUsage decides canAurora and canCurse.
+  own(p, { resetAttackSpell() {}, canAurora: false, canCurse: false });
+  p.checkMagicUsage();
+  if (p.canAurora && aurora !== undefined) {
+    playerEntries.push(...modifierEntries(aurora.stats.modifiers));
+    enemyEntries.push(...modifierEntries(aurora.stats.enemyModifiers));
+  }
+  if (curse !== undefined && p.spellSelection.curse === undefined) {
+    throw new Error(`${setup.id}: the player cannot curse`);
+  }
+  // The effects at the start of the fight: the curse and the Unholy Mark on
+  // the monster.
+  const effectGroups = new Set([
+    ...(curseEffect === undefined ? [] : ['melvorD:Curse', ...(curseEffect.effectGroups ?? [])]),
+    ...(unholy > 0 ? ['melvorD:Stacking', 'melvorD:Debuff'] : []),
+  ]);
+  own(p, { isEffectGroupActive: () => false, isEffectActive: () => false });
+  own(e, {
+    isEffectGroupActive: (group) => effectGroups.has(group.id),
+    isEffectActive: (effect) =>
+      effect.id === curse?.effectID || (unholy > 0 && effect.id === 'melvorAoD:UnholyMark'),
+  });
+
+  // Player.computeEquipmentStats: the gear's and its synergies'.
+  const computeEquipmentStats = () => {
+    p.equipmentStats.resetStats();
+    for (const item of equipment.items) {
+      p.equipmentStats.addStats(equipStats(item.data.equipmentStats));
+    }
+    for (const synergy of activeItemSynergies) {
+      p.equipmentStats.addStats(equipStats(synergy.equipmentStats));
+    }
+  };
+  computeEquipmentStats();
+  // BaseManager.computeActiveConditionalModifiers, with Melvor's condition
+  // classes deciding which are active.
+  const conditionalSources = [
+    ...(style.conditionalModifiers ?? []).map((c) => [c, 1]),
+    ...equipment.items.flatMap((i) => (i.data.conditionalModifiers ?? []).map((c) => [c, 1])),
+    ...activeItemSynergies.flatMap((s) => (s.conditionalModifiers ?? []).map((c) => [c, 1])),
+    ...(summoningSynergy?.conditionalModifiers ?? []).map((c) => [c, 1]),
+    ...prayers.flatMap((pr) => (pr.conditionalModifiers ?? []).map((c) => [c, prayerMult(pr)])),
+    ...(p.canAurora ? (aurora?.conditionalModifiers ?? []) : []).map((c) => [c, 1]),
+  ];
+  for (const [conditional, mult] of conditionalSources) {
+    const condition = melvor.ConditionalModifier.getConditionFromData(conditional.condition, conditionGame);
+    if (!condition.checkIfMet(manager)) continue;
+    playerEntries.push(...scaled(modifierEntries(conditional.modifiers), mult));
+    enemyEntries.push(...scaled(modifierEntries(conditional.enemyModifiers), mult));
+  }
+
   p.computeLevels();
   p.computeAbyssalLevels();
   e.computeLevels();
   // Each side's stats read the other's, so compute twice to settle.
   for (let i = 0; i < 2; i++) {
-    p.equipmentStats.resetStats();
-    for (const item of equipment.items) {
-      p.equipmentStats.addStats(equipStats(item.data.equipmentStats));
-    }
+    computeEquipmentStats();
     e.computeCombatStats();
     p.computeCombatStats();
   }
