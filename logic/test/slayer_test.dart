@@ -1129,6 +1129,36 @@ void main() {
       );
     });
 
+    // BaseManager.computeAreaEffects skips Runic Ruins for magic users.
+    test("Runic Ruins' magic evasion penalty spares magic users", () {
+      num magicEvasionIn(AttackStyle style) {
+        final state = GlobalState.test(testRegistries, attackStyle: style)
+            .copyWith(
+              activeActivity: const CombatActivity(
+                context: SlayerAreaCombatContext(
+                  slayerAreaId: MelvorId('melvorF:Runic_Ruins'),
+                  monsterId: MelvorId('melvorF:Druid'),
+                ),
+                progress: CombatProgressState(
+                  monsterHp: 100,
+                  playerAttackTicksRemaining: 10,
+                  monsterAttackTicksRemaining: 10,
+                ),
+                progressTicks: 0,
+                totalTicks: 10,
+              ),
+            );
+        return state
+            .createCombatModifierProvider(
+              conditionContext: ConditionContext.empty,
+            )
+            .getModifier('magicEvasion');
+      }
+
+      expect(magicEvasionIn(AttackStyle.stab), -50);
+      expect(magicEvasionIn(AttackStyle.standard), 0);
+    });
+
     test('flatSlayerAreaEffectNegation reduces area effect magnitude', () {
       final area = _areaWithPlayerEffect(testRegistries);
       final effect = area.areaEffect!;
