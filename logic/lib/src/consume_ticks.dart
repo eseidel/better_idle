@@ -15,6 +15,29 @@ import 'package:meta/meta.dart';
 /// What `convertBoneDropsIntoCake` turns every bone drop into.
 const _birthdayCakeSliceId = MelvorId('melvorF:Birthday_Cake_Slice');
 
+/// The ring a kill drops in place of the signet half without
+/// `allowSignetDrops` (Melvor: `CombatManager.dropSignetHalfB`).
+const goldTopazRingId = MelvorId('melvorD:Gold_Topaz_Ring');
+
+/// The signet ring half a kill can drop with `allowSignetDrops`.
+const signetRingHalfBId = MelvorId('melvorD:Signet_Ring_Half_B');
+
+/// Rolls the signet drop of a kill: a combatLevel/5000 percent chance of
+/// a Gold Topaz Ring, or Signet Ring (b) with `allowSignetDrops`; null when
+/// nothing drops (Melvor: `CombatManager.dropSignetHalfB`).
+///
+/// Melvor only drops it while the player deals Normal damage.
+MelvorId? rollSignetDrop(
+  CombatAction monster,
+  ModifierAccessors modifiers,
+  Random random, {
+  required DamageType playerDamageType,
+}) {
+  if (playerDamageType != DamageType.normal) return null;
+  if (random.nextDouble() * 100 >= monster.combatLevel / 5000) return null;
+  return modifiers.allowSignetDrops > 0 ? signetRingHalfBId : goldTopazRingId;
+}
+
 /// Returns the percentage increase in the global mastery XP multiplier
 /// from adding [levelsAdded] total mastery levels to a skill.
 double masteryXpGlobalPercentIncrease(
@@ -428,12 +451,8 @@ List<BackgroundTickConsumer> _getBackgroundActions(
 /// slayer task) apply too.
 HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
   final attackType = state.attackStyle.combatType;
-  final combatState = state.combatState;
-  final inFight =
-      state.activeActivity is CombatActivity &&
-      activeActionId != null &&
-      combatState != null;
-  if (!inFight) {
+  final activity = state.activeActivity;
+  if (activity is! CombatActivity || activeActionId == null) {
     final modifiers = state.createGlobalModifierProvider(
       conditionContext: ConditionContext.empty,
     );
@@ -456,12 +475,13 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     );
   }
 
+  final combat = activity.progress;
   final action = state.registries.combat.monsterById(
-    combatState.monsterId.localId,
+    activity.context.currentMonsterId,
   );
   final conditionContext = state.buildCombatConditionContext(
     enemyAction: action,
-    enemyCurrentHp: combatState.monsterHp,
+    enemyCurrentHp: combat.monsterHp,
   );
   final modifiers = state.createCombatModifierProvider(
     conditionContext: conditionContext,
@@ -472,7 +492,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     EffectContributions.none,
     areaPassives: state.enemyAreaPassives(action),
     fromPlayer: state.enemyModifiers(conditionContext),
-    rolled: combatState.rolledAttackType,
+    rolled: combat.rolledAttackType,
   );
 
   return HpRegenParams.fromModifiers(
@@ -481,7 +501,7 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     maxHit: pStats.maxHit,
     // Only while the monster is up (Melvor's fightInProgress).
     enemyHasMoreEvasion:
-        combatState.spawnTicksRemaining == null &&
+        combat.spawnTicksRemaining == null &&
         pStats.averageEvasion < mStats.averageEvasion,
     isFightingSlayerTask: conditionContext.isFightingSlayerTask,
   );
@@ -816,7 +836,8 @@ XpPerAction _xpPerAction(
 /// The abyssal XP one completion of [action] grants: its base abyssal XP,
 /// raised by a burning bonfire's abyssal XP bonus for Firemaking
 /// (`Firemaking.actionRewards`: `baseAbyssalExperience * (1 +
-/// bonfireBonusAXP / 100)`), then by abyssalSkillXP (`Skill.modifyAbyssalXP`).
+/// bonfireBonusAXP / 100)`), then by its abyssal XP modifiers
+/// (`Skill.modifyAbyssalXP`).
 int _abyssalXpPerAction(
   GlobalState state,
   SkillAction action,
@@ -827,7 +848,7 @@ int _abyssalXpPerAction(
   if (action.skill == Skill.firemaking && state.bonfire.isActive) {
     base *= 1 + state.bonfire.abyssalXpBonus / 100;
   }
-  final modifier = modifiers.abyssalSkillXP(skillId: action.skill.id);
+  final modifier = abyssalXpModifierPercent(modifiers, action.skill);
   return max(0, (base * (1 + modifier / 100)).round());
 }
 
@@ -2345,6 +2366,46 @@ double monsterHitChanceAgainstPlayer(
   return notDodged * evasionHitChance();
 }
 
+/// Grants the XP a player attack dealing [damage] earns
+/// (Player.rewardXPAndPetsForDamage): the attack style's skills and
+/// Hitpoints, and Prayer for active prayers. Abyssal damage trains abyssal
+/// XP instead, and Eternal damage trains neither. Prayer XP comes from
+/// the active standard prayers, or with Abyssal damage, abyssal Prayer XP
+/// from the active abyssal prayers.
+void _grantCombatXp(
+  StateUpdateBuilder builder,
+  int damage,
+  ModifierAccessors modifiers,
+) {
+  final state = builder.state;
+  final damageType = state.playerDamageType;
+  final grants = CombatXpGrant.fromDamage(damage, state.attackStyle).xpGrants;
+  for (final MapEntry(key: skill, value: xp) in grants.entries) {
+    switch (damageType) {
+      case DamageType.normal || DamageType.pure:
+        builder.addModifiedSkillXp(skill, xp, modifiers);
+      case DamageType.abyssal:
+        builder.addModifiedSkillAbyssalXp(skill, xp, modifiers);
+      case DamageType.eternal:
+        break;
+    }
+  }
+  final prayers = builder.registries.prayers;
+  if (damageType == DamageType.abyssal) {
+    builder.addModifiedSkillAbyssalXp(
+      Skill.prayer,
+      state.prayer.abyssalXpForDamage(damage, prayers),
+      modifiers,
+    );
+  } else {
+    builder.addModifiedSkillXp(
+      Skill.prayer,
+      state.prayer.xpForDamage(damage, prayers),
+      modifiers,
+    );
+  }
+}
+
 /// Rolls the summoning marks and pets of every skill a damaging player
 /// attack trains (Player.rewardXPAndPetsForDamage): the attack style's
 /// skills and Hitpoints, Prayer while a prayer is active, and Slayer on a
@@ -2570,9 +2631,8 @@ bool _pausesBeforeFight(GlobalState state, CombatAction monster) {
 /// both sides' start-of-fight effects.
 void _startFight(
   StateUpdateBuilder builder,
-  ActionId activeActionId,
   CombatAction monster,
-  CombatActionState combat,
+  CombatProgressState combat,
   Random random,
 ) {
   final spawnHp = builder.state.enemyMaxHitpoints(monster);
@@ -2592,15 +2652,11 @@ void _startFight(
     rolledAttackType: rolledAttackType,
   );
   final monsterHp = round.startFight(spawnHp);
-  builder.updateCombatState(
-    activeActionId,
-    CombatActionState(
-      monsterId: monster.id,
+  builder.updateCombatProgress(
+    CombatProgressState(
       monsterHp: monsterHp,
       playerAttackTicksRemaining: secondsToTicks(pStats.attackSpeed),
       monsterAttackTicksRemaining: secondsToTicks(monster.attackSpeed),
-      dungeonId: combat.dungeonId,
-      dungeonMonsterIndex: combat.dungeonMonsterIndex,
       effects: round.battle.state,
       rolledAttackType: rolledAttackType,
       // Enemy.setStatsFromMonster starts the regen timer as it spawns.
@@ -2614,11 +2670,11 @@ void _startFight(
 /// Resumes a dungeon paused before a boss: the fight starts (Melvor:
 /// `CombatManager.resumeDungeon`). Does nothing unless the fight is paused.
 void resumeDungeon(StateUpdateBuilder builder, Random random) {
-  final combat = builder.state.combatState;
+  final combat = builder.state.combatProgress;
   final actionId = builder.state.currentActionId;
   if (combat == null || !combat.paused || actionId == null) return;
   final monster = builder.registries.actionById(actionId) as CombatAction;
-  _startFight(builder, actionId, monster, combat, random);
+  _startFight(builder, monster, combat, random);
 }
 
 /// Processes one iteration of a CombatAction foreground.
@@ -2634,13 +2690,13 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     return (ForegroundResult.stopped, 0);
   }
 
-  final combatState = builder.state.combatState;
-  if (combatState == null) {
+  final combatProgress = builder.state.combatProgress;
+  if (combatProgress == null) {
     return (ForegroundResult.stopped, 0);
   }
 
   final remainingTicks = ticksAvailable;
-  var currentCombat = combatState;
+  var currentCombat = combatProgress;
   var health = builder.state.health;
 
   // A boss waiting for the player to resume the dungeon: time passes, the
@@ -2652,23 +2708,19 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
   if (spawnTicks != null) {
     if (remainingTicks >= spawnTicks) {
       if (_pausesBeforeFight(builder.state, action)) {
-        builder.updateCombatState(
-          activeActionId,
-          CombatActionState(
-            monsterId: action.id,
+        builder.updateCombatProgress(
+          CombatProgressState(
             monsterHp: builder.state.enemyMaxHitpoints(action),
             playerAttackTicksRemaining:
                 currentCombat.playerAttackTicksRemaining,
             monsterAttackTicksRemaining:
                 currentCombat.monsterAttackTicksRemaining,
-            dungeonId: currentCombat.dungeonId,
-            dungeonMonsterIndex: currentCombat.dungeonMonsterIndex,
             effects: currentCombat.effects,
             paused: true,
           ),
         );
       } else {
-        _startFight(builder, activeActionId, action, currentCombat, random);
+        _startFight(builder, action, currentCombat, random);
       }
       return (ForegroundResult.continued, spawnTicks);
     } else {
@@ -2676,7 +2728,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       currentCombat = currentCombat.copyWith(
         spawnTicksRemaining: spawnTicks - remainingTicks,
       );
-      builder.updateCombatState(activeActionId, currentCombat);
+      builder.updateCombatProgress(currentCombat);
       return (ForegroundResult.continued, remainingTicks);
     }
   }
@@ -2713,7 +2765,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         .withSummonAttackTicks(
           summonTicks == null ? null : summonTicks - remainingTicks,
         );
-    builder.updateCombatState(activeActionId, currentCombat);
+    builder.updateCombatProgress(currentCombat);
     return (ForegroundResult.continued, remainingTicks);
   }
 
@@ -3001,19 +3053,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           builder.addCurrency(Currency.gp, flatGpOnHit);
         }
 
-        // Grant combat XP based on damage dealt and attack style
-        final xpGrant = CombatXpGrant.fromDamage(
-          damage,
-          builder.state.attackStyle,
-        );
-        for (final entry in xpGrant.xpGrants.entries) {
-          builder.addModifiedSkillXp(entry.key, entry.value, combatModifiers);
-        }
-        builder.addModifiedSkillXp(
-          Skill.prayer,
-          builder.state.prayer.xpForDamage(damage, builder.registries.prayers),
-          combatModifiers,
-        );
+        _grantCombatXp(builder, damage, combatModifiers);
       } else if (!hit) {
         // Miss: no damage dealt, no XP granted
         builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
@@ -3035,10 +3075,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       }
       // Prayers are paid for after the attack, so they help it
       // (Player.attack): once per attack, or every hit for attacks that
-      // use prayer points per hit.
-      if (firstHit || attack.usesPrayerPointsPerProc) {
-        builder.drainPrayer(PrayerTrigger.playerAttack, random);
-      }
+      // use prayer points per hit; unholy prayers every hit.
+      builder.drainPrayer(
+        PrayerTrigger.playerAttack,
+        random,
+        unholyOnly: !firstHit && !attack.usesPrayerPointsPerProc,
+      );
 
       // Heal on attack based on resistance.
       if (firstHit) {
@@ -3213,18 +3255,16 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       final spawnTicks = calculateMonsterSpawnTicks(
         modifiers.flatMonsterRespawnInterval,
       );
-      currentCombat = CombatActionState(
-        monsterId: nextMonster.id,
-        monsterHp: 0,
-        playerAttackTicksRemaining: resetPlayerTicks,
-        monsterAttackTicksRemaining: fullMonsterAttackTicks,
-        spawnTicksRemaining: spawnTicks,
-        dungeonId: nextContext.sequenceId,
-        dungeonMonsterIndex: nextContext.currentMonsterIndex,
-        effects: carriedEffects,
-      );
       // Update to the next monster's combat state
-      builder.updateCombatState(nextMonster.id, currentCombat);
+      builder.updateCombatProgress(
+        CombatProgressState(
+          monsterHp: 0,
+          playerAttackTicksRemaining: resetPlayerTicks,
+          monsterAttackTicksRemaining: fullMonsterAttackTicks,
+          spawnTicksRemaining: spawnTicks,
+          effects: carriedEffects,
+        ),
+      );
       return (ForegroundResult.continued, ticksConsumed);
     }
 
@@ -3323,7 +3363,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       effects: carriedEffects,
       attacks: CombatAttacksState.none,
     );
-    builder.updateCombatState(activeActionId, currentCombat);
+    builder.updateCombatProgress(currentCombat);
     return (ForegroundResult.continued, ticksConsumed);
   }
 
@@ -3606,7 +3646,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
               ),
       )
       .withSummonAttackTicks(resetSummonTicks);
-  builder.updateCombatState(activeActionId, currentCombat);
+  builder.updateCombatProgress(currentCombat);
   return (ForegroundResult.continued, ticksConsumed);
 }
 
@@ -3647,7 +3687,7 @@ double _playerHitChance(
 ///
 /// Starts the timer at a full interval when a familiar is equipped and the
 /// timer isn't running (a new monster, or a familiar equipped mid-fight).
-Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
+Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
   if (!state.hasAttackingFamiliar) return null;
   return combat.summonAttackTicksRemaining ??
       state.familiarAttackTicks(
@@ -4451,5 +4491,17 @@ void _dropKillRewards(
         }
       }
     }
+  }
+  // The signet half goes straight to the bank; a full bank loses it.
+  final signet = rollSignetDrop(
+    action,
+    combatModifiers,
+    random,
+    playerDamageType: builder.state.playerDamageType,
+  );
+  if (signet != null) {
+    builder.addInventory(
+      ItemStack(builder.registries.items.byId(signet), count: 1),
+    );
   }
 }

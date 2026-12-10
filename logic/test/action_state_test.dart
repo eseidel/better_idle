@@ -1,7 +1,11 @@
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
+import 'test_helper.dart';
+
 void main() {
+  setUpAll(loadTestRegistries);
+
   group('ActionState', () {
     group('toJson/fromJson', () {
       test('round-trips empty ActionState', () {
@@ -35,80 +39,79 @@ void main() {
     });
   });
 
-  group('CombatActionState', () {
-    group('fromActivity', () {
-      test('reads a single-monster fight', () {
-        const activity = CombatActivity(
-          context: MonsterCombatContext(monsterId: MelvorId('melvorD:Cow')),
-          progress: CombatProgressState(
-            monsterHp: 50,
-            playerAttackTicksRemaining: 24,
-            monsterAttackTicksRemaining: 30,
-            spawnTicksRemaining: 7,
-          ),
-          progressTicks: 0,
-          totalTicks: 24,
-        );
-
-        final combat = CombatActionState.fromActivity(activity);
-
-        expect(
-          combat.monsterId,
-          ActionId(Skill.combat.id, const MelvorId('melvorD:Cow')),
-        );
-        expect(combat.monsterHp, 50);
-        expect(combat.playerAttackTicksRemaining, 24);
-        expect(combat.monsterAttackTicksRemaining, 30);
-        expect(combat.spawnTicksRemaining, 7);
-        expect(combat.isInDungeon, isFalse);
-        expect(combat.dungeonMonsterIndex, isNull);
-      });
-
-      test('reads the dungeon and monster index from the context', () {
-        const activity = CombatActivity(
-          context: SequenceCombatContext(
-            sequenceType: SequenceType.dungeon,
-            sequenceId: MelvorId('melvorD:Chicken_Coop'),
-            currentMonsterIndex: 1,
-            monsterIds: [MelvorId('melvorD:Chicken'), MelvorId('melvorD:Cow')],
-          ),
-          progress: CombatProgressState(
-            monsterHp: 10,
-            playerAttackTicksRemaining: 5,
-            monsterAttackTicksRemaining: 6,
-          ),
-          progressTicks: 0,
-          totalTicks: 24,
-        );
-
-        final combat = CombatActionState.fromActivity(activity);
-
-        expect(combat.monsterId.localId, const MelvorId('melvorD:Cow'));
-        expect(combat.dungeonId, const MelvorId('melvorD:Chicken_Coop'));
-        expect(combat.dungeonMonsterIndex, 1);
-        expect(combat.isSpawning, isFalse);
-      });
-    });
-
-    test('isSpawning returns true when spawnTicksRemaining is set', () {
-      final state = CombatActionState(
-        monsterId: ActionId.test(Skill.combat, 'Cow'),
-        monsterHp: 0,
-        playerAttackTicksRemaining: 24,
-        monsterAttackTicksRemaining: 28,
-        spawnTicksRemaining: 30,
+  group('CombatProgressState', () {
+    test('start waits for the spawn with full attack timers', () {
+      final cow = testRegistries.combatAction('Cow');
+      final progress = CombatProgressState.start(
+        cow,
+        const Stats(
+          minHit: 1,
+          maxHit: 10,
+          damageReduction: 0,
+          attackSpeed: 2.4,
+        ),
+        spawnTicks: 30,
       );
-      expect(state.isSpawning, isTrue);
+      expect(progress.monsterHp, 0);
+      expect(progress.playerAttackTicksRemaining, 24);
+      expect(
+        progress.monsterAttackTicksRemaining,
+        secondsToTicks(cow.attackSpeed),
+      );
+      expect(progress.spawnTicksRemaining, 30);
+      expect(progress.isSpawning, isTrue);
     });
 
     test('isSpawning returns false when spawnTicksRemaining is null', () {
-      final state = CombatActionState(
-        monsterId: ActionId.test(Skill.combat, 'Cow'),
+      const progress = CombatProgressState(
         monsterHp: 50,
         playerAttackTicksRemaining: 24,
         monsterAttackTicksRemaining: 28,
       );
-      expect(state.isSpawning, isFalse);
+      expect(progress.isSpawning, isFalse);
+    });
+
+    test('withSummonAttackTicks sets and clears the familiar timer', () {
+      const progress = CombatProgressState(
+        monsterHp: 50,
+        playerAttackTicksRemaining: 24,
+        monsterAttackTicksRemaining: 28,
+        paused: true,
+        rolledAttackType: AttackType.magic,
+      );
+      final withFamiliar = progress.withSummonAttackTicks(12);
+      expect(withFamiliar.summonAttackTicksRemaining, 12);
+      expect(withFamiliar.monsterHp, 50);
+      expect(withFamiliar.paused, isTrue);
+      expect(withFamiliar.rolledAttackType, AttackType.magic);
+      expect(
+        withFamiliar.withSummonAttackTicks(null).summonAttackTicksRemaining,
+        isNull,
+      );
+    });
+  });
+
+  group('GlobalState.combatProgress', () {
+    test("is the active combat activity's progress", () {
+      const progress = CombatProgressState(
+        monsterHp: 50,
+        playerAttackTicksRemaining: 24,
+        monsterAttackTicksRemaining: 30,
+      );
+      final state = GlobalState.test(
+        testRegistries,
+        activeActivity: const CombatActivity(
+          context: MonsterCombatContext(monsterId: MelvorId('melvorD:Cow')),
+          progress: progress,
+          progressTicks: 0,
+          totalTicks: 24,
+        ),
+      );
+      expect(state.combatProgress, same(progress));
+    });
+
+    test('is null outside combat', () {
+      expect(GlobalState.test(testRegistries).combatProgress, isNull);
     });
   });
 }

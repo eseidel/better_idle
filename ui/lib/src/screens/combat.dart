@@ -33,12 +33,12 @@ class CombatPage extends StatelessWidget {
     // Get the currently active combat action (if any)
     final activeActionId = state.currentActionId;
     CombatAction? activeMonster;
-    CombatActionState? combatState;
+    CombatProgressState? combatState;
     if (activeActionId != null) {
       final action = state.registries.actionById(activeActionId);
       if (action is CombatAction) {
         activeMonster = action;
-        combatState = state.combatState;
+        combatState = state.combatProgress;
       }
     }
 
@@ -445,7 +445,11 @@ class DungeonSelectionDialog extends StatelessWidget {
     final dungeons = state.registries.dungeons.all;
 
     // Check if currently in a dungeon
-    final activeDungeonId = state.combatState?.dungeonId;
+    final activeDungeonId = switch (state.activeActivity) {
+      CombatActivity(:final SequenceCombatContext context) =>
+        context.sequenceId,
+      _ => null,
+    };
 
     return _SequenceSelectionDialog(
       title: 'Select Dungeon',
@@ -1226,7 +1230,7 @@ class _MonsterCard extends StatelessWidget {
   });
 
   final CombatAction action;
-  final CombatActionState? combatState;
+  final CombatProgressState? combatState;
   final bool isInCombat;
 
   static String _formatPercent(double value) =>

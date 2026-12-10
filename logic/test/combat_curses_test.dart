@@ -52,7 +52,7 @@ void main() {
     );
     consumeTicks(
       builder,
-      builder.state.combatState!.spawnTicksRemaining!,
+      builder.state.combatProgress!.spawnTicksRemaining!,
       random: _Even(),
     );
     return builder;
@@ -60,7 +60,7 @@ void main() {
 
   void attack(StateUpdateBuilder builder) => consumeTicks(
     builder,
-    builder.state.combatState!.playerAttackTicksRemaining,
+    builder.state.combatProgress!.playerAttackTicksRemaining,
     random: _Even(),
   );
 
@@ -70,7 +70,7 @@ void main() {
   test('curses the monster and pays its runes once', () {
     final builder = fight();
     attack(builder);
-    expect(builder.state.combatState!.effects.monster[_blinding], isNotNull);
+    expect(builder.state.combatProgress!.effects.monster[_blinding], isNotNull);
     // Blinding I: 2 Mind and 1 Body; Wind Strike: 2 Air and 1 Mind.
     expect(count(builder, 'Body'), 99);
     expect(count(builder, 'Mind'), 97);
@@ -84,9 +84,9 @@ void main() {
   test('without its runes the curse is dropped and attacks go on', () {
     final builder = fight(body: 0);
     attack(builder);
-    expect(builder.state.combatState!.effects.monster[_blinding], isNull);
+    expect(builder.state.combatProgress!.effects.monster[_blinding], isNull);
     expect(builder.state.spellSelection.curseId, isNull);
-    expect(builder.state.combatState, isNotNull);
+    expect(builder.state.combatProgress, isNotNull);
     // Only Wind Strike was paid for.
     expect(count(builder, 'Mind'), 99);
     expect(count(builder, 'Air'), 98);
@@ -98,7 +98,7 @@ void main() {
   test('Confusion costs the cursed monster 2% of its hit points per hit', () {
     final builder = fight(curse: _confusion);
     attack(builder);
-    final combat = builder.state.combatState!;
+    final combat = builder.state.combatProgress!;
     expect(combat.effects.monster[_confusion], isNotNull);
     expect(
       combat.monsterAttackTicksRemaining,
@@ -110,7 +110,7 @@ void main() {
     // The monster's hit landed on the player.
     expect(builder.state.playerHp, lessThan(playerHpBefore));
     expect(
-      builder.state.combatState!.monsterHp,
+      builder.state.combatProgress!.monsterHp,
       hpBefore - hpBefore * 2 ~/ 100,
     );
   });
