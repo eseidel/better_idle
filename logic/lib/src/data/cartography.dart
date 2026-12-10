@@ -99,6 +99,27 @@ class MapUpgradeAction extends SkillAction {
   final DigSite site;
 }
 
+/// How long surveying a hex once takes (`Cartography.BASE_SURVEY_INTERVAL`).
+const surveyDuration = Duration(seconds: 5);
+
+/// Surveying the world map, one hex per action (`Cartography.surveyAction`).
+///
+/// There is one survey action; which hex it surveys is decided as it
+/// completes (`CartographyActions.nextSurveyHex`). Its XP depends on that
+/// hex, so the base [xp] is unused.
+@immutable
+class SurveyAction extends SkillAction {
+  SurveyAction()
+    : super(
+        id: ActionId(Skill.cartography.id, const MelvorId('melvorAoD:Survey')),
+        name: 'Survey',
+        skill: Skill.cartography,
+        duration: surveyDuration,
+        xp: 0,
+        unlockLevel: 1,
+      );
+}
+
 /// Parses one of Melvor's older `{key, value, skillID}` modifier entries,
 /// as refinement choices still use, into a [ModifierData]: an alias such as
 /// `decreasedTinyArtefactValue` becomes its modifier with the value negated.
@@ -125,11 +146,13 @@ class CartographyRegistry {
     this.refinementChoices = const [],
     this.worldMaps = const [],
     this.travelEvents = const [],
-  }) : mapUpgrades = [for (final site in digSites) MapUpgradeAction(site)];
+  }) : mapUpgrades = [for (final site in digSites) MapUpgradeAction(site)],
+       survey = worldMaps.isEmpty ? null : SurveyAction();
 
   const CartographyRegistry.empty()
     : paperRecipes = const [],
       mapUpgrades = const [],
+      survey = null,
       refinementSlotCosts = const [],
       refinementChoices = const [],
       worldMaps = const [],
@@ -191,6 +214,9 @@ class CartographyRegistry {
     return null;
   }
 
+  /// Surveying the world map, when there is one.
+  final SurveyAction? survey;
+
   /// Every Cartography action.
-  List<SkillAction> get actions => [...paperRecipes, ...mapUpgrades];
+  List<SkillAction> get actions => [...paperRecipes, ...mapUpgrades, ?survey];
 }

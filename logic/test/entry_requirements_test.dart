@@ -220,7 +220,7 @@ void main() {
 
   test('unknown requirement types keep the place locked', () {
     final reqs = ShopRequirement.parseEntryRequirements(const [
-      {'type': 'CartographyPOIDiscovery', 'poiIDs': <String>[]},
+      {'type': 'ArchaeologyItemsDonated', 'count': 10},
     ], namespace: 'melvorAoD');
     expect(reqs.single, isA<UnsupportedRequirement>());
     expect(reqs.single.isMet(GlobalState.test(testRegistries)), isFalse);

@@ -247,6 +247,10 @@ sealed class ShopRequirement extends Equatable {
       'TownshipBuilding' => TownshipBuildingRequirement.fromJson(json),
       'AllSkillLevels' => AllSkillLevelsRequirement.fromJson(json),
       'ItemFound' => ItemFoundRequirement.fromJson(json, namespace: namespace),
+      'CartographyPOIDiscovery' => PoiDiscoveryRequirement.fromJson(
+        json,
+        namespace: namespace,
+      ),
       'MonsterKilled' => MonsterKilledRequirement.maybeFromJson(
         json,
         namespace: namespace,
@@ -481,6 +485,42 @@ class ItemFoundRequirement extends ShopRequirement {
 
   @override
   List<Object?> get props => [itemId];
+}
+
+/// Requires having discovered points of interest on a world map
+/// (`CartographyPOIDiscoveryRequirement`).
+@immutable
+class PoiDiscoveryRequirement extends ShopRequirement {
+  const PoiDiscoveryRequirement({
+    required this.worldMapId,
+    required this.poiIds,
+  });
+
+  factory PoiDiscoveryRequirement.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    MelvorId id(Object? value) => MelvorId.fromJsonWithNamespace(
+      value! as String,
+      defaultNamespace: namespace,
+    );
+    return PoiDiscoveryRequirement(
+      worldMapId: id(json['worldMapID']),
+      poiIds: [for (final poi in json['poiIDs'] as List<dynamic>) id(poi)],
+    );
+  }
+
+  final MelvorId worldMapId;
+  final List<MelvorId> poiIds;
+
+  @override
+  bool isMet(GlobalState state) {
+    final discovered = state.cartography.map(worldMapId).discoveredPoints;
+    return poiIds.every(discovered.contains);
+  }
+
+  @override
+  List<Object?> get props => [worldMapId, poiIds];
 }
 
 /// Requires having killed a monster a number of times (Melvor's

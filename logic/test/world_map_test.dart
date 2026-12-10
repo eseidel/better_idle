@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:logic/src/data/registries_io.dart';
 import 'package:test/test.dart';
@@ -112,6 +114,179 @@ void main() {
       expect(treasure.itemsRequired, {
         const MelvorId('melvorAoD:Treasure_Map'): 1,
       });
+    });
+  });
+
+  group('surveying', () {
+    WorldMap melvor() => aod.cartography.worldMaps.first;
+    MapHex hexAt(int q, int r) => melvor().hexAt(HexCoord(q, r))!;
+    final survey = SurveyAction();
+
+    test('rings around a hex, nearest first', () {
+      final rings = hexesWithin(
+        const HexCoord(15, 9),
+        2,
+        melvor(),
+      ).map((hex) => hex.coord.distanceTo(const HexCoord(15, 9))).toList();
+      expect(rings, [0, ...List.filled(6, 1), ...List.filled(12, 2)]);
+    });
+
+    test('the starting hex is surveyed; its neighbors can be', () {
+      final state = GlobalState.test(aod);
+      final progress = state.worldMapProgress(state.activeWorldMap!);
+      expect(progress.position, const HexCoord(15, 9));
+      expect(progress.isFullySurveyed(hexAt(15, 9)), isTrue);
+      expect(state.cannotSurveyReason(progress, hexAt(14, 10)), isNull);
+      // Cartography 10 opens this one.
+      expect(
+        state.cannotSurveyReason(progress, hexAt(16, 9)),
+        'Requirements not met',
+      );
+      expect(
+        state.cannotSurveyReason(progress, hexAt(13, 11)),
+        'Out of survey range',
+      );
+      expect(
+        state.cannotSurveyReason(progress, hexAt(15, 9)),
+        'Fully surveyed',
+      );
+    });
+
+    test('surveys the nearest hex until it is fully surveyed', () {
+      final random = Random(0);
+      final state = GlobalState.test(aod).startAction(survey, random: random);
+      final builder = StateUpdateBuilder(state);
+      // A level 1 hex needs 24 survey XP, one per 5 s action.
+      consumeTicks(builder, 24 * 50, random: random);
+      final after = builder.state;
+      final progress = after.worldMapProgress(melvor());
+      final first = hexAt(14, 10);
+      expect(progress.isFullySurveyed(first), isTrue);
+      expect(after.cartography.map(melvor().id).surveyXp, {first.index: 24});
+      // 2.6 XP per action at Cartography level 1, 2.1 times that for the
+      // one that finishes the hex.
+      expect(after.skillState(Skill.cartography).xp, 23 * 3 + 5);
+      expect(after.nextSurveyHex(progress), hexAt(15, 10));
+    });
+
+    test('a queued hex comes first, and a far one is surveyed toward', () {
+      var state = GlobalState.test(aod);
+      final progress = state.worldMapProgress(melvor());
+      state = state.copyWith(
+        cartography: state.togglingSurveyQueue(hexAt(15, 8)),
+      );
+      expect(state.nextSurveyHex(progress), hexAt(15, 8));
+      // Toggling again removes it.
+      expect(state.togglingSurveyQueue(hexAt(15, 8)).surveyQueue, isEmpty);
+
+      state = state.copyWith(
+        cartography: const CartographyState().withSurveyQueue([
+          hexAt(13, 11).index,
+        ]),
+      );
+      expect(state.nextSurveyHex(progress), hexAt(14, 10));
+    });
+
+    test('a finished hex leaves the queue, and surveying stops when '
+        'nothing in range is left', () {
+      final random = Random(0);
+      final last = hexAt(14, 9);
+      var mapState = WorldMapState.empty;
+      for (final coord in [(14, 10), (15, 10), (16, 8), (15, 8)]) {
+        final hex = hexAt(coord.$1, coord.$2);
+        mapState = mapState.withSurveyXp(
+          hex.index,
+          surveyXpForLevel[hex.maxSurveyLevel],
+        );
+      }
+      mapState = mapState.withSurveyXp(last.index, 23);
+      final state = GlobalState.test(
+        aod,
+        cartography: CartographyState(
+          maps: {melvor().id: mapState},
+          surveyQueue: [last.index],
+        ),
+      ).startAction(survey, random: random);
+      final builder = StateUpdateBuilder(state);
+      consumeTicks(builder, 50, random: random);
+      expect(builder.state.cartography.surveyQueue, isEmpty);
+      // Only the Cartography 10 hex is left nearby.
+      expect(builder.state.activeActivity, isNull);
+      expect(
+        builder.state.cannotStartReason(survey),
+        'Nothing in range to survey; travel somewhere new',
+      );
+    });
+
+    test('saves compactly and loads back', () {
+      final state = CartographyState(
+        activeMapId: melvor().id,
+        maps: {
+          melvor().id: WorldMapState(
+            position: const HexCoord(14, 10),
+            surveyXp: const {430: 24, 12: 5},
+            discoveredPoints: {const MelvorId('melvorAoD:ANewStart')},
+          ),
+        },
+        surveyQueue: const [460],
+      );
+      final json = state.toJson();
+      expect((json['maps'] as Map)[melvor().id.toJson()], {
+        'position': [14, 10],
+        'surveyXp': [12, 5, 430, 24],
+        'discoveredPoints': ['melvorAoD:ANewStart'],
+      });
+      expect(CartographyState.fromJson(json), state);
+      expect(const CartographyState().toJson(), isEmpty);
+    });
+
+    test('a point of interest requirement needs the discovery', () {
+      const requirement = PoiDiscoveryRequirement(
+        worldMapId: MelvorId('melvorAoD:Melvor'),
+        poiIds: [MelvorId('melvorAoD:ANewStart')],
+      );
+      final state = GlobalState.test(aod);
+      expect(requirement.isMet(state), isFalse);
+      final found = state.copyWith(
+        cartography: state.cartography.withMap(
+          melvor().id,
+          WorldMapState.empty.discovering(
+            const MelvorId('melvorAoD:ANewStart'),
+          ),
+        ),
+      );
+      expect(requirement.isMet(found), isTrue);
+      // Hexes ask for it too.
+      expect(
+        hexAt(0, 11).requirements.whereType<PoiDiscoveryRequirement>(),
+        hasLength(1),
+      );
+    });
+    test('Cartography gear widens survey range and shortens intervals', () {
+      GlobalState wearing(String id, EquipmentSlot slot) => GlobalState.test(
+        aod,
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {slot: aod.items.byId(MelvorId(id))},
+        ),
+      );
+      final plain = GlobalState.test(aod);
+      expect(plain.surveyRange, 1);
+      expect(plain.sightRange, 2);
+      expect(
+        wearing('melvorAoD:Old_Spyglass', EquipmentSlot.weapon).surveyRange,
+        2,
+      );
+
+      final cape = wearing(
+        'melvorAoD:Superior_Cartography_Skillcape',
+        EquipmentSlot.cape,
+      );
+      final upgrade = aod.cartography.mapUpgrades.first;
+      expect(plain.meanDurationWithModifiers(survey), 50);
+      expect(cape.meanDurationWithModifiers(survey), 35);
+      expect(cape.meanDurationWithModifiers(upgrade), 25);
     });
   });
 }

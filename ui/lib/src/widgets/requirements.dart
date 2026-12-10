@@ -24,6 +24,7 @@ String describeRequirement(ShopRequirement req, Registries registries) {
           '${count == 1 ? '' : ' x$count'}',
     ItemFoundRequirement(:final itemId) =>
       'Find ${registries.items.byId(itemId).name}',
+    PoiDiscoveryRequirement() => 'Discover ${_poiNames(registries, req)}',
     MonsterKilledRequirement(:final monsterId, :final count) =>
       'Kill ${registries.combat.monsterById(monsterId).name}'
           '${count == 1 ? '' : ' $count times'}',
@@ -37,6 +38,13 @@ String describeRequirement(ShopRequirement req, Registries registries) {
     UnsupportedRequirement(:final description) =>
       '$description (not yet supported)',
   };
+}
+
+String _poiNames(Registries registries, PoiDiscoveryRequirement req) {
+  final map = registries.cartography.worldMapById(req.worldMapId);
+  return [
+    for (final id in req.poiIds) map?.poiById(id)?.name ?? id.name,
+  ].join(', ');
 }
 
 String _dungeonName(Registries registries, MelvorId id) {

@@ -1531,6 +1531,7 @@ ForegroundResult _completeSkillAction(
       action,
       random,
     ),
+    SurveyAction() => _completeSurveyForeground(builder, action, random),
     CookingAction() => _completeCookingForeground(builder, action, random),
     _ => _completeGenericSkillAction(builder, action, random),
   };
@@ -1602,6 +1603,63 @@ void completeMapUpgrade(
   }
   builder.setArchaeology(
     builder.state.archaeology.withDigSite(siteId, updated),
+  );
+}
+
+/// Handles a Cartography survey of one hex, stopping when nothing in range
+/// is left to survey.
+ForegroundResult _completeSurveyForeground(
+  StateUpdateBuilder builder,
+  SurveyAction action,
+  Random random,
+) {
+  final canRepeat = completeSurvey(builder, action, random);
+  _onActionCompleted(builder, action, random);
+  return _restartOrStop(builder, action, canRepeat, random);
+}
+
+/// Surveys the next hex (`Cartography.surveyHex`): one survey XP for the
+/// hex, Cartography XP by its level, and a hex that can improve no further
+/// leaves the survey queue. Returns false when a reward didn't fit.
+bool completeSurvey(
+  StateUpdateBuilder builder,
+  SurveyAction action,
+  Random random,
+) {
+  final state = builder.state;
+  final map = state.activeWorldMap!;
+  final progress = state.worldMapProgress(map);
+  final hex = state.nextSurveyHex(progress);
+  if (hex == null) return true;
+  // Melvor scales the hex's survey XP by cartographySurveyXP, which no
+  // data grants.
+  final after = WorldMapProgress(map, progress.surveyed(hex, baseHexSurveyXp));
+  final modifiers = state.createActionModifierProvider(
+    action,
+    conditionContext: ConditionContext.empty,
+    consumesOnType: null,
+  );
+  final perAction = _xpPerActionCached(
+    builder,
+    action,
+    modifiers,
+    baseXp: surveySkillXp(hex, fullySurveyed: after.isFullySurveyed(hex)),
+  );
+  builder.addSkillXp(action.skill, perAction.xp);
+  var cartography = state.cartography.withMap(map.id, after.state);
+  if (after.isMaxLevel(hex) && cartography.surveyQueue.contains(hex.index)) {
+    cartography = cartography.withSurveyQueue([
+      for (final index in cartography.surveyQueue)
+        if (index != hex.index) index,
+    ]);
+  }
+  builder.setCartography(cartography);
+  return rollAndCollectDrops(
+    builder,
+    action,
+    modifiers,
+    random,
+    const NoSelectedRecipe(),
   );
 }
 
