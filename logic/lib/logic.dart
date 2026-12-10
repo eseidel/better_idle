@@ -17,6 +17,8 @@ export 'src/combat_effects/effect_contributions.dart' show EffectContributions;
 export 'src/combat_effects/effect_display.dart';
 export 'src/combat_effects/effects_state.dart'
     show ActiveEffect, CombatEffectsState, CombatSide, CombatantEffects;
+export 'src/combat_effects/special_attacks.dart'
+    show CombatAttacksState, SpecialAttackProgress;
 export 'src/combat_magic.dart';
 export 'src/combat_stats.dart';
 export 'src/completion.dart';
@@ -33,6 +35,8 @@ export 'src/data/combat_effects/combat_effect.dart'
     show CombatEffect, CombatPassive;
 export 'src/data/combat_effects/combat_effect_registry.dart'
     show CombatEffectRegistry;
+export 'src/data/combat_effects/special_attack.dart'
+    show AttackChance, AttackSelection, SpecialAttack;
 export 'src/data/combat_spells.dart';
 export 'src/data/currency.dart';
 export 'src/data/farming.dart';

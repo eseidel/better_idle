@@ -4,7 +4,6 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/alt_magic_cast.dart';
 import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/special_attacks.dart';
-import 'package:logic/src/data/combat_effects/special_attack.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/thieving_modifiers.dart';

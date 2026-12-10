@@ -9,6 +9,7 @@ GlobalState _fighting(
   CombatAction monster, {
   List<ActiveEffect> player = const [],
   List<ActiveEffect> monsterEffects = const [],
+  CombatAttacksState attacks = CombatAttacksState.none,
 }) => t.state(
   activeActivity: CombatActivity(
     context: MonsterCombatContext(monsterId: monster.id.localId),
@@ -20,6 +21,7 @@ GlobalState _fighting(
         player: CombatantEffects(player),
         monster: CombatantEffects(monsterEffects),
       ),
+      attacks: attacks,
     ),
     progressTicks: 0,
     totalTicks: 24,
@@ -81,5 +83,38 @@ void main() {
     final monster = t.registries.combat.monsters.first;
     await t.pumpRoute('/combat', _fighting(t, monster));
     expect(find.byTooltip('Burn'), findsNothing);
+  });
+
+  testScreen("the combat screen names each side's special attack and the "
+      "monster's specials", (t) async {
+    final monster = t.registries.combat.monsters.firstWhere(
+      (m) => m.attacks.hasSpecials,
+    );
+    final special = monster.attacks.attacks.first.attack;
+    final flurry = t.registries.combatEffects.attack(
+      const MelvorId('melvorF:Flurry'),
+    );
+    await t.pumpRoute(
+      '/combat',
+      _fighting(
+        t,
+        monster,
+        attacks: CombatAttacksState(
+          player: SpecialAttackProgress(
+            attackId: flurry.id,
+            hitsDone: 2,
+            continues: true,
+          ),
+          monster: SpecialAttackProgress(attackId: special.id, hitsDone: 1),
+        ),
+      ),
+    );
+
+    expect(find.text('Flurry 2/5', skipOffstage: false), findsOneWidget);
+    expect(
+      find.text('Used ${special.name}', skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(find.text(special.name, skipOffstage: false), findsOneWidget);
   });
 }
