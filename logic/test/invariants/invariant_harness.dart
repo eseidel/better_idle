@@ -243,7 +243,7 @@ List<HarnessCase> specialCases(Registries registries, {int stride = 1}) {
           return built.startAgilityCourse(random: random, realm: realm);
         }),
     HarnessCase('farming:all plots', (base, random) {
-      final planted = _plantEveryPlot(registries, base);
+      final planted = _plantEveryPlot(registries, base, random);
       if (planted == null) return null;
       // Something to run while the crops grow.
       return _startFirst(registries, planted, Skill.woodcutting, random);
@@ -304,7 +304,11 @@ GlobalState _buildCourse(
 
 /// [state] with a crop planted in every unlocked plot, or null if it can
 /// plant none.
-GlobalState? _plantEveryPlot(Registries registries, GlobalState state) {
+GlobalState? _plantEveryPlot(
+  Registries registries,
+  GlobalState state,
+  Random random,
+) {
   var planted = state;
   var any = false;
   for (final plot in registries.farming.plots) {
@@ -317,7 +321,7 @@ GlobalState? _plantEveryPlot(Registries registries, GlobalState state) {
         inventory: planted.inventory.adding(ItemStack(seed, count: 1000)),
       );
       try {
-        planted = supplied.plantCrop(plot.id, crop);
+        planted = supplied.plantCrop(plot.id, crop, random);
         any = true;
         break;
       } on StateError {

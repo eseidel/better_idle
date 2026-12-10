@@ -1633,10 +1633,26 @@ class StateUpdateBuilder {
     bool successful = true,
     bool foundArtefact = false,
   }) {
-    final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
-    if (consumable == null || consumable.consumesOn.isEmpty) return false;
     final event = consumesOnTypeForAction(action);
     if (event == null) return false;
+    return _consumableFiresFor(
+      event,
+      action,
+      successful: successful,
+      foundArtefact: foundArtefact,
+    );
+  }
+
+  /// Whether the equipped consumable's `consumesOn` admits [event] raised
+  /// for [action], with its category, realm and outcome.
+  bool _consumableFiresFor(
+    ConsumesOnType event,
+    Masterable action, {
+    bool successful = true,
+    bool foundArtefact = false,
+  }) {
+    final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
+    if (consumable == null || consumable.consumesOn.isEmpty) return false;
     return consumable.consumesOn.any(
       (entry) => entry.firesFor(
         event,
@@ -1647,6 +1663,18 @@ class StateUpdateBuilder {
         foundArtefact: foundArtefact,
       ),
     );
+  }
+
+  /// Raises Farming's plant event for [crop] (Farming.plantPlot emits a
+  /// FarmingPlantActionEvent once the seeds are paid): the equipped
+  /// consumable (Seed Pouch, Candelabra) and the selected Farming potion
+  /// (Gloomgrowth) are spent when their `consumesOn` admit the crop. No
+  /// tablet or synergy consumes on this event.
+  void raiseFarmingPlantEvent(FarmingCrop crop, Random random) {
+    const event = ConsumesOnType.farmingPlantAction;
+    final modifiers = _state.createMasterableModifierProvider(crop);
+    if (_consumableFiresFor(event, crop)) _spendConsumable(modifiers, random);
+    consumePotionCharge(event, crop, random, modifiers: modifiers);
   }
 
   /// Spends one of the equipped consumable for each of [events] that is not

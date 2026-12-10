@@ -495,7 +495,7 @@ void main() {
               ItemStack(seed, count: crop.seedCost),
             ]),
           )
-          .plantCrop(plotId(), crop);
+          .plantCrop(plotId(), crop, Random(0));
       expect(
         state.statistics.generalStat(GeneralStat.seedsPlanted),
         crop.seedCost,

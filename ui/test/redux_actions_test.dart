@@ -4365,7 +4365,7 @@ void main() {
           inventory: state.inventory.adding(ItemStack(seed, count: 5)),
         );
         // Plant the crop, then mark as ready.
-        state = state.plantCrop(plotId, crop);
+        state = state.plantCrop(plotId, crop, Random(0));
         final plot = state.plotStates[plotId]!;
         state = state.copyWith(
           plotStates: {
@@ -4417,7 +4417,7 @@ void main() {
         );
         state = state.addCurrency(Currency.gp, 5000);
         // Plant, then mark as ready.
-        state = state.plantCrop(plotId, crop);
+        state = state.plantCrop(plotId, crop, Random(0));
         final plot = state.plotStates[plotId]!;
         state = state.copyWith(
           plotStates: {

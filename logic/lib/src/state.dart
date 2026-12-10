@@ -6337,7 +6337,11 @@ class GlobalState {
 
   /// Plants a crop in a plot.
   /// Uses countdown pattern - no currentTick parameter needed.
-  GlobalState plantCrop(MelvorId plotId, FarmingCrop crop) {
+  ///
+  /// Planting raises Farming's plant event, which can spend the equipped
+  /// consumable and a Farming potion charge, each with a preservation roll
+  /// drawn from [random] (see [StateUpdateBuilder.raiseFarmingPlantEvent]).
+  GlobalState plantCrop(MelvorId plotId, FarmingCrop crop, Random random) {
     _requireSkillUnlocked(Skill.farming);
     // Validate plot is unlocked
     if (!unlockedPlots.contains(plotId)) {
@@ -6409,7 +6413,9 @@ class GlobalState {
       );
     }
 
-    return newState;
+    return (StateUpdateBuilder(
+      newState,
+    )..raiseFarmingPlantEvent(crop, random)).build();
   }
 
   /// Applies compost to an empty plot before planting.
@@ -6865,7 +6871,7 @@ class GlobalState {
 
       // Plant crop if seeds are available (use effective cost with modifier)
       if (!state.hasSeedsFor(crop)) break;
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, random);
     }
 
     return state;
@@ -6910,7 +6916,7 @@ class GlobalState {
         if ((state.plotStates[plotId]?.isEmpty ?? true) &&
             state.unmetLevelRequirement(crop) == null &&
             state.hasSeedsFor(crop)) {
-          state = state.plantCrop(plotId, crop);
+          state = state.plantCrop(plotId, crop, random);
         }
       }
     }

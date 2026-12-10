@@ -72,7 +72,7 @@ void main() {
       final state = adventureState();
       final crop = testRegistries.farming.crops.first;
       expect(
-        () => state.plantCrop(state.unlockedPlots.first, crop),
+        () => state.plantCrop(state.unlockedPlots.first, crop, Random(0)),
         throwsStateError,
       );
       expect(

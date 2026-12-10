@@ -61,7 +61,7 @@ void main() {
 
   /// Plants a crop and immediately marks it as ready to harvest.
   GlobalState plantAndGrow(GlobalState state) {
-    final s = state.plantCrop(plotId, crop);
+    final s = state.plantCrop(plotId, crop, Random(0));
     final plotState = s.plotStates[plotId]!;
     final grownPlot = plotState.copyWith(growthTicksRemaining: 0);
     return s.copyWith(plotStates: {plotId: grownPlot});
@@ -71,7 +71,7 @@ void main() {
     // Farming.getPlotGrowthChance: 50% plus compost, 100% under the
     // modifier; Farming.clearDeadPlot gives nothing.
     test('a crop can die without the modifier', () {
-      final state = createState().plantCrop(plotId, crop);
+      final state = createState().plantCrop(plotId, crop, Random(0));
       expect(state.plotGrowthChance(state.plotStates[plotId]!, crop), 50);
       final dead = plantAndGrow(createState());
       final deadPlot = dead.plotStates[plotId]!.copyWith(isDead: true);
@@ -99,7 +99,7 @@ void main() {
 
       final planted = createState(
         modifierItem: modifierItem,
-      ).plantCrop(plotId, crop);
+      ).plantCrop(plotId, crop, Random(0));
       expect(planted.plotGrowthChance(planted.plotStates[plotId]!, crop), 100);
       final state = plantAndGrow(createState(modifierItem: modifierItem));
       final failRandom = _FixedRandom(0.99);
@@ -246,7 +246,7 @@ void main() {
     test('planting spends the modified cost', () {
       final state = createState(
         modifierItem: ring({'farmingSeedCost': 100}),
-      ).plantCrop(plotId, crop);
+      ).plantCrop(plotId, crop, Random(0));
       expect(state.inventory.countOfItem(seed), 10 - 6);
     });
   });
@@ -372,7 +372,7 @@ void main() {
 
       // Crop needs 3 seeds normally, with -2 reduction needs 1
       final state = createState(modifierItem: modifierItem, seedCount: 2);
-      final newState = state.plantCrop(plotId, crop);
+      final newState = state.plantCrop(plotId, crop, Random(0));
 
       // Should have consumed only 1 seed (3 + (-2) = 1)
       expect(newState.inventory.countOfItem(seed), equals(1));
@@ -400,7 +400,7 @@ void main() {
 
       // Even with huge reduction, should still cost 1 seed
       final state = createState(modifierItem: modifierItem, seedCount: 5);
-      final newState = state.plantCrop(plotId, crop);
+      final newState = state.plantCrop(plotId, crop, Random(0));
 
       // Should have consumed exactly 1 seed (min)
       expect(newState.inventory.countOfItem(seed), equals(4));
@@ -408,7 +408,7 @@ void main() {
 
     test('no reduction without modifier', () {
       final state = createState();
-      final newState = state.plantCrop(plotId, crop);
+      final newState = state.plantCrop(plotId, crop, Random(0));
 
       // Should have consumed 3 seeds (normal cost)
       expect(newState.inventory.countOfItem(seed), equals(7));

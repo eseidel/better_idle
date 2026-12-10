@@ -1271,7 +1271,7 @@ void main() {
       );
 
       // Plant the crop
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
 
       // Verify crop is growing
       final plotStateAfterPlant = state.plotStates[plotId]!;
@@ -1331,7 +1331,7 @@ void main() {
       );
 
       // Plant the crop
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
 
       // No foreground action - just consume ticks
       expect(state.activeActivity, isNull);
@@ -1384,8 +1384,8 @@ void main() {
       );
 
       // Plant the same crop in both plots
-      state = state.plantCrop(plotId1, crop);
-      state = state.plantCrop(plotId2, crop);
+      state = state.plantCrop(plotId1, crop, Random(0));
+      state = state.plantCrop(plotId2, crop, Random(0));
 
       // Both should be growing
       expect(state.plotStates[plotId1]!.isGrowing, true);
@@ -1423,7 +1423,7 @@ void main() {
       );
 
       // Plant the crop
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
 
       // Grow the crop to completion
       final builder = StateUpdateBuilder(state);
@@ -1473,7 +1473,7 @@ void main() {
       );
 
       // Plant the crop
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
       final initialTicks = crop.growthTicks;
 
       // Start woodcutting
