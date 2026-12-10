@@ -20,6 +20,7 @@ import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
 import 'package:logic/src/data/prayer.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/slayer.dart';
@@ -212,31 +213,68 @@ class SpreadMasteryResult {
 }
 
 /// Per-skill serialized state.
+///
+/// A skill has up to two progression tracks: its normal level and, with Into
+/// the Abyss, an abyssal level earned only in the Abyssal and Eternal realms.
+/// Mastery pools are per realm, since each realm's actions share their own
+/// pool (`Skill._masteryPoolXP` in skill.js). The Melvor realm's pool and the
+/// normal XP keep their original keys, and the abyssal track is written only
+/// once it has progress, so a base-game save is unchanged.
 @immutable
 class SkillState {
   const SkillState({
     required this.xp,
     required this.masteryPoolXp,
+    this.abyssalXp = 0,
+    this.otherRealmPoolXp = const {},
     this.levelCap = baseSkillLevelCap,
+    this.abyssalLevelCap = 1,
   });
 
-  const SkillState.empty({this.levelCap = baseSkillLevelCap})
-    : xp = 0,
-      masteryPoolXp = 0;
-
-  SkillState.fromJson(
-    Map<String, dynamic> json, {
+  const SkillState.empty({
     this.levelCap = baseSkillLevelCap,
-  }) : xp = json['xp'] as int,
-       masteryPoolXp = json['masteryPoolXp'] as int;
+    this.abyssalLevelCap = 1,
+  }) : xp = 0,
+       masteryPoolXp = 0,
+       abyssalXp = 0,
+       otherRealmPoolXp = const {};
+
+  factory SkillState.fromJson(
+    Map<String, dynamic> json, {
+    int levelCap = baseSkillLevelCap,
+    int abyssalLevelCap = 1,
+  }) {
+    final pools = json['realmMasteryPoolXp'] as Map<String, dynamic>?;
+    return SkillState(
+      xp: json['xp'] as int,
+      masteryPoolXp: json['masteryPoolXp'] as int,
+      abyssalXp: json['abyssalXp'] as int? ?? 0,
+      otherRealmPoolXp: {
+        if (pools != null)
+          for (final MapEntry(:key, :value) in pools.entries)
+            ?Realm.maybeFromId(MelvorId.fromJson(key)): value as int,
+      },
+      levelCap: levelCap,
+      abyssalLevelCap: abyssalLevelCap,
+    );
+  }
 
   // Skill xp accumulated for this Skill, determines skill level.
   final int xp;
+
+  /// Abyssal XP, which determines [abyssalLevel]. Zero for a skill without
+  /// abyssal levels or before Into the Abyss.
+  final int abyssalXp;
 
   /// The highest level this skill can reach (`Skill.currentLevelCap` in
   /// skill.js): 99, or 120 with Throne of the Herald. Not saved; it follows
   /// from the game data the save is loaded with.
   final int levelCap;
+
+  /// The highest abyssal level this skill can reach
+  /// (`Skill.currentAbyssalLevelCap`): 1, or 60 with Into the Abyss. Not
+  /// saved, like [levelCap].
+  final int abyssalLevelCap;
 
   /// The level for this skill, derived from XP and capped at [levelCap].
   /// XP keeps accruing past the cap, so raising the cap (enabling Throne of
@@ -246,14 +284,37 @@ class SkillState {
   /// Progress toward the next level, or full at [levelCap].
   XpProgress get progress => skillProgressForXp(xp, levelCap: levelCap);
 
-  /// This state with [levelCap] as its cap.
-  SkillState withLevelCap(int levelCap) => levelCap == this.levelCap
-      ? this
-      : SkillState(xp: xp, masteryPoolXp: masteryPoolXp, levelCap: levelCap);
+  /// The abyssal level, derived from [abyssalXp] and capped at
+  /// [abyssalLevelCap].
+  int get abyssalLevel => min(abyssalLevelForXp(abyssalXp), abyssalLevelCap);
 
-  /// Mastery pool xp, accumulated for this skill
+  /// Progress toward the next abyssal level, or full at [abyssalLevelCap].
+  XpProgress get abyssalProgress =>
+      abyssalProgressForXp(abyssalXp, levelCap: abyssalLevelCap);
+
+  /// This state with [levelCap] and [abyssalLevelCap] as its caps.
+  SkillState withCaps({required int levelCap, required int abyssalLevelCap}) =>
+      levelCap == this.levelCap && abyssalLevelCap == this.abyssalLevelCap
+      ? this
+      : SkillState(
+          xp: xp,
+          masteryPoolXp: masteryPoolXp,
+          abyssalXp: abyssalXp,
+          otherRealmPoolXp: otherRealmPoolXp,
+          levelCap: levelCap,
+          abyssalLevelCap: abyssalLevelCap,
+        );
+
+  /// Mastery pool xp of the Melvor realm, accumulated for this skill.
   /// Can be spent to gain mastery levels for actions within this skill.
   final int masteryPoolXp;
+
+  /// Mastery pool XP of each realm other than Melvor that has any.
+  final Map<Realm, int> otherRealmPoolXp;
+
+  /// The mastery pool XP of [realm].
+  int masteryPoolXpIn(Realm realm) =>
+      realm == Realm.melvor ? masteryPoolXp : otherRealmPoolXp[realm] ?? 0;
 
   /// Returns the mastery pool percentage (0-100) for this skill.
   ///
@@ -266,16 +327,41 @@ class SkillState {
     return ((masteryPoolXp / maxPoolXp) * 100).clamp(0.0, 100.0);
   }
 
-  SkillState copyWith({int? xp, int? masteryPoolXp}) {
+  SkillState copyWith({int? xp, int? masteryPoolXp, int? abyssalXp}) {
     return SkillState(
       xp: xp ?? this.xp,
       masteryPoolXp: masteryPoolXp ?? this.masteryPoolXp,
+      abyssalXp: abyssalXp ?? this.abyssalXp,
+      otherRealmPoolXp: otherRealmPoolXp,
       levelCap: levelCap,
+      abyssalLevelCap: abyssalLevelCap,
+    );
+  }
+
+  /// This state with [realm]'s mastery pool holding [poolXp].
+  SkillState withMasteryPoolXpIn(Realm realm, int poolXp) {
+    if (realm == Realm.melvor) return copyWith(masteryPoolXp: poolXp);
+    return SkillState(
+      xp: xp,
+      masteryPoolXp: masteryPoolXp,
+      abyssalXp: abyssalXp,
+      otherRealmPoolXp: {...otherRealmPoolXp, realm: poolXp},
+      levelCap: levelCap,
+      abyssalLevelCap: abyssalLevelCap,
     );
   }
 
   Map<String, dynamic> toJson() {
-    return {'xp': xp, 'masteryPoolXp': masteryPoolXp};
+    return {
+      'xp': xp,
+      'masteryPoolXp': masteryPoolXp,
+      if (abyssalXp != 0) 'abyssalXp': abyssalXp,
+      if (otherRealmPoolXp.values.any((xp) => xp != 0))
+        'realmMasteryPoolXp': {
+          for (final MapEntry(:key, :value) in otherRealmPoolXp.entries)
+            if (value != 0) key.id.toJson(): value,
+        },
+    };
   }
 }
 
@@ -434,6 +520,7 @@ class GlobalState {
             xp: 1154,
             masteryPoolXp: 0,
             levelCap: registries.skillLevelCap,
+            abyssalLevelCap: registries.abyssalLevelCap,
           ),
         },
         actionStates: {},
@@ -509,7 +596,10 @@ class GlobalState {
       activeActivity: activeActivity,
       skillStates: {
         for (final MapEntry(:key, :value) in skillStates.entries)
-          key: value.withLevelCap(registries.skillLevelCap),
+          key: value.withCaps(
+            levelCap: registries.skillLevelCap,
+            abyssalLevelCap: registries.abyssalLevelCap,
+          ),
       },
       actionStates: actionStates,
       miningState: miningState,
@@ -568,6 +658,7 @@ class GlobalState {
             toValue: (value) => SkillState.fromJson(
               value as Map<String, dynamic>,
               levelCap: registries.skillLevelCap,
+              abyssalLevelCap: registries.abyssalLevelCap,
             ),
           ) ??
           const {},
@@ -2533,7 +2624,23 @@ class GlobalState {
   }
 
   SkillState skillState(Skill skill) =>
-      skillStates[skill] ?? _emptySkillState(registries.skillLevelCap);
+      skillStates[skill] ??
+      _emptySkillState(registries.skillLevelCap, registries.abyssalLevelCap);
+
+  /// Whether the player can enter [realm]: it is loaded and its unlock
+  /// requirements are met (`Realm.isUnlocked` in realms.js). The Melvor
+  /// realm always is.
+  bool isRealmUnlocked(Realm realm) {
+    final definition = registries.realms[realm];
+    if (definition == null) return false;
+    return definition.unlockRequirements.every((req) => req.isMet(this));
+  }
+
+  /// Whether [skill]'s abyssal level is shown and can be earned: the skill
+  /// has abyssal levels and the Abyssal realm is open.
+  bool hasAbyssalProgress(Skill skill) =>
+      registries.realms.hasAbyssalLevels(skill) &&
+      isRealmUnlocked(Realm.abyssal);
 
   /// Returns the number of actions unlocked for a skill based on skill level.
   int unlockedActionsCount(Skill skill) {
@@ -5303,11 +5410,15 @@ int applyMaxHpModifiers(int baseHp, ModifierAccessors modifiers) {
   return hp.clamp(1, 999999);
 }
 
-/// An untrained skill's state for each level cap, shared so looking up an
-/// untrained skill doesn't allocate.
-final Map<int, SkillState> _emptySkillStates = {};
+/// An untrained skill's state for each pair of level caps, shared so looking
+/// up an untrained skill doesn't allocate.
+final Map<(int, int), SkillState> _emptySkillStates = {};
 
-SkillState _emptySkillState(int levelCap) => _emptySkillStates.putIfAbsent(
-  levelCap,
-  () => SkillState.empty(levelCap: levelCap),
-);
+SkillState _emptySkillState(int levelCap, int abyssalLevelCap) =>
+    _emptySkillStates.putIfAbsent(
+      (levelCap, abyssalLevelCap),
+      () => SkillState.empty(
+        levelCap: levelCap,
+        abyssalLevelCap: abyssalLevelCap,
+      ),
+    );

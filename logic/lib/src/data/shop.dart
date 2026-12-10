@@ -219,6 +219,7 @@ sealed class ShopRequirement extends Equatable {
     final type = json['type'] as String;
     return switch (type) {
       'SkillLevel' => SkillLevelRequirement.fromJson(json),
+      'AbyssalLevel' => AbyssalLevelRequirement.fromJson(json),
       'ShopPurchase' => ShopPurchaseRequirement.fromJson(
         json,
         namespace: namespace,
@@ -262,6 +263,34 @@ class SkillLevelRequirement extends ShopRequirement {
 
   @override
   bool isMet(GlobalState state) => state.skillState(skill).skillLevel >= level;
+
+  @override
+  List<Object?> get props => [skill, level];
+}
+
+/// Requires a skill's abyssal level (Into the Abyss) to be at least [level].
+@immutable
+class AbyssalLevelRequirement extends ShopRequirement {
+  const AbyssalLevelRequirement({required this.skill, required this.level});
+
+  /// Returns an [UnsupportedRequirement] for a skill this game does not
+  /// implement, so content gated on it stays locked.
+  static ShopRequirement fromJson(Map<String, dynamic> json) {
+    final skillId = MelvorId(json['skillID'] as String);
+    final skill = Skill.maybeFromId(skillId);
+    final level = json['level'] as int;
+    if (skill == null) {
+      return UnsupportedRequirement('$skillId abyssal level $level');
+    }
+    return AbyssalLevelRequirement(skill: skill, level: level);
+  }
+
+  final Skill skill;
+  final int level;
+
+  @override
+  bool isMet(GlobalState state) =>
+      state.skillState(skill).abyssalLevel >= level;
 
   @override
   List<Object?> get props => [skill, level];

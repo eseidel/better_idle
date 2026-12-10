@@ -12,6 +12,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
 import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/readables.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/skill_products.dart';
@@ -257,6 +258,7 @@ class MelvorData {
     _itemSynergies = parseItemSynergies(dataFiles);
 
     _combatEffects = parseCombatEffects(dataFiles);
+    _realms = parseRealms(dataFiles);
     _achievements = parseAchievements(
       dataFiles,
       names: (
@@ -337,6 +339,7 @@ class MelvorData {
   late final ReadableRegistry _readables;
   late final CombatEffectRegistry _combatEffects;
   late final AchievementRegistry _achievements;
+  late final RealmRegistry _realms;
 
   /// Creates a Registries instance from this MelvorData.
   Registries toRegistries() {
@@ -380,6 +383,7 @@ class MelvorData {
       expansions: _expansions,
       achievements: _achievements,
       readables: _readables,
+      realms: _realms,
     );
   }
 }

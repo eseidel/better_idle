@@ -12,6 +12,7 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
 import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/readables.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
@@ -80,7 +81,9 @@ class Registries {
     required this.readables,
     required Map<MelvorId, int> bankSortIndex,
     this.expansions = const {},
+    RealmRegistry? realms,
   }) : _bankSortIndex = bankSortIndex,
+       realms = realms ?? RealmRegistry.base,
        _testActions = null;
 
   factory Registries.test({
@@ -107,6 +110,7 @@ class Registries {
     ReadableRegistry? readables,
     Map<MelvorId, int>? bankSortIndex,
     Set<Expansion> expansions = const {},
+    RealmRegistry? realms,
   }) {
     // For tests, we store actions in a separate list that overrides
     // the allActions getter. This allows tests to use generic SkillAction
@@ -156,6 +160,7 @@ class Registries {
       expansions: expansions,
       achievements: achievements,
       readables: readables,
+      realms: realms,
     );
   }
 
@@ -187,7 +192,9 @@ class Registries {
     this.expansions = const {},
     AchievementRegistry? achievements,
     ReadableRegistry? readables,
+    RealmRegistry? realms,
   }) : pets = const PetRegistry.empty(),
+       realms = realms ?? RealmRegistry.base,
        achievements = achievements ?? const AchievementRegistry.empty(),
        prayers = prayers ?? const PrayerRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
@@ -296,6 +303,15 @@ class Registries {
   /// Whether [skill] exists in this game.
   bool hasSkill(Skill skill) =>
       skill.expansion == null || expansions.contains(skill.expansion);
+
+  /// The realms the data defines and the skills with abyssal levels.
+  final RealmRegistry realms;
+
+  /// The highest abyssal level any skill can reach: 1, or 60 with Into the
+  /// Abyss (`Skill.maxAbyssalLevelCap` in skill.js).
+  int get abyssalLevelCap => expansions.contains(Expansion.intoTheAbyss)
+      ? intoTheAbyssAbyssalLevelCap
+      : 1;
 
   /// The highest level any skill can reach: 99, or 120 with Throne of the
   /// Herald (`Skill.maxLevelCap` in skill.js).
