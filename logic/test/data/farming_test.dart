@@ -200,7 +200,7 @@ void main() {
             'message',
             allOf(
               contains(treeCrop.name),
-              contains('requires ${treeCrop.unlockLevel}'),
+              contains('level ${treeCrop.unlockLevel}'),
             ),
           ),
         ),

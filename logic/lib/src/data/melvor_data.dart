@@ -831,9 +831,7 @@ SmithingRegistry parseSmithing(List<SkillDataEntry>? entries) {
 }
 
 /// Parses all farming data. Returns FarmingRegistry.
-FarmingRegistry parseFarming(List<SkillDataEntry>? allEntries) {
-  // Abyssal crops wait for Into the Abyss support (#296).
-  final entries = allEntries.melvorRealmOnly;
+FarmingRegistry parseFarming(List<SkillDataEntry>? entries) {
   if (entries == null) {
     return FarmingRegistry(
       crops: const [],

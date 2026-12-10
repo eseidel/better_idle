@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/shard_purchase_dialog.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
@@ -17,22 +18,33 @@ import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
 
-class FarmingPage extends StatelessWidget {
+class FarmingPage extends StatefulWidget {
   const FarmingPage({super.key});
+
+  @override
+  State<FarmingPage> createState() => _FarmingPageState();
+}
+
+class _FarmingPageState extends State<FarmingPage> {
+  Realm? _realm;
 
   @override
   Widget build(BuildContext context) {
     const skill = Skill.farming;
-    final skillState = context.state.skillState(skill);
-    final registries = context.state.registries;
+    final state = context.state;
+    final skillState = state.skillState(skill);
+    final registries = state.registries;
+    final realms = state.realmsForSkill(skill);
+    final realm = _realm ??= initialRealm(state, skill);
 
-    // Group plots by category
-    final plotsByCategory = <FarmingCategory, List<FarmingPlot>>{};
+    // Group the realm's plots by category, in category order.
+    final categories = registries.farming.categoriesForRealm(realm);
+    final plotsByCategory = <FarmingCategory, List<FarmingPlot>>{
+      for (final category in categories) category: [],
+    };
     for (final plot in registries.farmingPlots) {
       final category = registries.farming.categoryById(plot.categoryId);
-      if (category != null) {
-        plotsByCategory.putIfAbsent(category, () => []).add(plot);
-      }
+      plotsByCategory[category]?.add(plot);
     }
 
     return GameScaffold(
@@ -41,8 +53,14 @@ class FarmingPage extends StatelessWidget {
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(skillState: skillState),
-          const MasteryPoolProgress(skill: skill),
+          RealmSelector(
+            skill: skill,
+            realms: realms,
+            selected: realm,
+            onChanged: (realm) => setState(() => _realm = realm),
+          ),
+          SkillProgress(skillState: skillState, realm: realm),
+          MasteryPoolProgress(skill: skill, realm: realm),
           _CompostIndicators(registries: registries),
           Expanded(
             child: RememberedScroll(
@@ -54,7 +72,11 @@ class FarmingPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     for (final entry in plotsByCategory.entries)
-                      _CategorySection(category: entry.key, plots: entry.value),
+                      _CategorySection(
+                        category: entry.key,
+                        plots: entry.value,
+                        realm: realm,
+                      ),
                   ],
                 ),
               ),
@@ -109,15 +131,21 @@ class _CompostIndicators extends StatelessWidget {
 }
 
 class _CategorySection extends StatelessWidget {
-  const _CategorySection({required this.category, required this.plots});
+  const _CategorySection({
+    required this.category,
+    required this.plots,
+    required this.realm,
+  });
 
   final FarmingCategory category;
   final List<FarmingPlot> plots;
 
+  /// The realm whose crops this page plants.
+  final Realm realm;
+
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final farmingLevel = state.skillState(Skill.farming).skillLevel;
 
     // Filter plots to show:
     // 1. All unlocked plots
@@ -130,7 +158,7 @@ class _CategorySection extends StatelessWidget {
     for (final plot in plots) {
       if (state.unlockedPlots.contains(plot.id)) {
         unlockedPlots.add(plot);
-      } else if (farmingLevel >= plot.level) {
+      } else if (state.unmetPlotRequirement(plot) == null) {
         lockedWithLevel.add(plot);
       } else {
         lockedWithoutLevel.add(plot);
@@ -201,6 +229,7 @@ class _CategorySection extends StatelessWidget {
                           context: context,
                           builder: (dialogContext) => _PlantAllDialog(
                             category: category,
+                            realm: realm,
                             state: state,
                             emptyCount: emptyCount,
                             outerContext: context,
@@ -218,7 +247,7 @@ class _CategorySection extends StatelessWidget {
           runSpacing: 8,
           children: [
             for (final plot in visiblePlots)
-              _PlotCard(plot: plot, category: category),
+              _PlotCard(plot: plot, category: category, realm: realm),
           ],
         ),
         const SizedBox(height: 24),
@@ -228,10 +257,15 @@ class _CategorySection extends StatelessWidget {
 }
 
 class _PlotCard extends StatelessWidget {
-  const _PlotCard({required this.plot, required this.category});
+  const _PlotCard({
+    required this.plot,
+    required this.category,
+    required this.realm,
+  });
 
   final FarmingPlot plot;
   final FarmingCategory category;
+  final Realm realm;
 
   void _handlePlotTap(
     BuildContext context,
@@ -250,8 +284,7 @@ class _PlotCard extends StatelessWidget {
   }
 
   bool _canUnlockPlot(GlobalState state) {
-    final farmingLevel = state.skillState(Skill.farming).skillLevel;
-    final hasLevel = farmingLevel >= plot.level;
+    final hasLevel = state.unmetPlotRequirement(plot) == null;
 
     // Check if player can afford all currency costs
     final canAffordAllCosts = plot.currencyCosts.costs.every(
@@ -262,8 +295,10 @@ class _PlotCard extends StatelessWidget {
   }
 
   void _showUnlockDialog(BuildContext context, GlobalState state) {
-    final farmingLevel = state.skillState(Skill.farming).skillLevel;
+    final farming = state.skillState(Skill.farming);
+    final farmingLevel = farming.skillLevel;
     final hasLevel = farmingLevel >= plot.level;
+    final hasAbyssalLevel = farming.abyssalLevel >= plot.abyssalLevel;
 
     // Build canAfford map for each currency cost
     final canAffordCosts = <Currency, bool>{};
@@ -301,6 +336,25 @@ class _PlotCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (plot.abyssalLevel > 0)
+              Row(
+                children: [
+                  const Text('Required Abyssal Level: '),
+                  Text(
+                    '${plot.abyssalLevel}',
+                    style: TextStyle(
+                      color: hasAbyssalLevel
+                          ? Style.successColor
+                          : Style.errorColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    ' (yours: ${farming.abyssalLevel})',
+                    style: const TextStyle(color: Style.textColorSecondary),
+                  ),
+                ],
+              ),
             if (plot.currencyCosts.isNotEmpty) ...[
               const SizedBox(height: 8),
               const Text('Cost:'),
@@ -338,6 +392,7 @@ class _PlotCard extends StatelessWidget {
       builder: (dialogContext) => _CropSelectionDialog(
         plot: plot,
         category: category,
+        realm: realm,
         state: state,
         outerContext: context,
       ),
@@ -401,8 +456,7 @@ class _LockedPlotContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
-    final farmingLevel = state.skillState(Skill.farming).skillLevel;
-    final hasLevel = farmingLevel >= plot.level;
+    final hasLevel = state.unmetPlotRequirement(plot) == null;
 
     // Build canAfford map for each currency cost
     final canAffordCosts = <Currency, bool>{};
@@ -426,7 +480,9 @@ class _LockedPlotContent extends StatelessWidget {
             const SkillImage(skill: Skill.farming, size: 16),
             const SizedBox(width: 4),
             Text(
-              'Level ${plot.level}',
+              plot.abyssalLevel > 0
+                  ? 'Abyssal Level ${plot.abyssalLevel}'
+                  : 'Level ${plot.level}',
               style: TextStyle(color: levelColor, fontWeight: FontWeight.bold),
             ),
           ],
@@ -770,12 +826,14 @@ class _CropSelectionDialog extends StatefulWidget {
   const _CropSelectionDialog({
     required this.plot,
     required this.category,
+    required this.realm,
     required this.state,
     required this.outerContext,
   });
 
   final FarmingPlot plot;
   final FarmingCategory category;
+  final Realm realm;
   final GlobalState state;
   final BuildContext outerContext;
 
@@ -792,18 +850,12 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
   @override
   Widget build(BuildContext context) {
     final registries = widget.state.registries;
-    final farmingLevel = widget.state.skillState(Skill.farming).skillLevel;
 
-    // Get all crops for this plot's category
-    final allCrops = registries.farming.cropsForCategory(widget.category.id);
-
-    // Filter to crops the player can plant (has level and seeds)
-    final availableCrops = allCrops.where((crop) {
-      if (crop.unlockLevel > farmingLevel) return false;
-      final seed = registries.items.byId(crop.seedId);
-      final seedCount = widget.state.inventory.countOfItem(seed);
-      return seedCount >= widget.state.cropSeedCost(crop);
-    }).toList()..sort((a, b) => a.unlockLevel.compareTo(b.unlockLevel));
+    // The realm's crops the player can plant (has the levels and seeds).
+    final availableCrops = widget.state.plantableCrops(
+      widget.category.id,
+      realm: widget.realm,
+    );
 
     final selectedCompost = this.selectedCompost;
 
@@ -892,12 +944,14 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
 class _PlantAllDialog extends StatefulWidget {
   const _PlantAllDialog({
     required this.category,
+    required this.realm,
     required this.state,
     required this.emptyCount,
     required this.outerContext,
   });
 
   final FarmingCategory category;
+  final Realm realm;
   final GlobalState state;
   final int emptyCount;
   final BuildContext outerContext;
@@ -915,15 +969,10 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
   @override
   Widget build(BuildContext context) {
     final registries = widget.state.registries;
-    final farmingLevel = widget.state.skillState(Skill.farming).skillLevel;
-
-    final allCrops = registries.farming.cropsForCategory(widget.category.id);
-    final availableCrops = allCrops.where((crop) {
-      if (crop.unlockLevel > farmingLevel) return false;
-      final seed = registries.items.byId(crop.seedId);
-      final seedCount = widget.state.inventory.countOfItem(seed);
-      return seedCount >= widget.state.cropSeedCost(crop);
-    }).toList()..sort((a, b) => a.unlockLevel.compareTo(b.unlockLevel));
+    final availableCrops = widget.state.plantableCrops(
+      widget.category.id,
+      realm: widget.realm,
+    );
 
     final selectedCompost = this.selectedCompost;
 
