@@ -121,7 +121,7 @@ void main() {
   });
 
   group('AttackSpell.fromJson', () {
-    test('an abyssal level keeps the spell locked', () {
+    test('reads the abyssal Magic level', () {
       final spell = AttackSpell.fromJson(const {
         'id': 'AbyssalBlast',
         'name': 'Abyssal Blast',
@@ -131,7 +131,8 @@ void main() {
         'spellbook': 'melvorItA:Abyssal',
         'runesRequired': <dynamic>[],
       }, namespace: 'melvorItA');
-      expect(spell.requirements.single, isA<UnsupportedRequirement>());
+      expect(spell.abyssalLevel, 1);
+      expect(spell.requirements, isEmpty);
     });
 
     test('an unknown requirement type keeps the spell locked', () {

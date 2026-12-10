@@ -97,10 +97,13 @@ RuneCost spellRuneCost(
 /// resolves them against the current level, gear and spellbook rules each
 /// time it is read, so nothing goes stale when gear or levels change.
 extension CombatMagic on GlobalState {
-  /// Whether the player meets [spell]'s level, item and other requirements
-  /// (Player.canUseCombatSpell).
+  /// Whether the player meets [spell]'s level, abyssal level, item and
+  /// other requirements (Player.canUseCombatSpell). For an attack spell
+  /// see also [canUseSpellbook].
   bool canCastSpell(CombatSpell spell) {
-    if (skillState(Skill.magic).skillLevel < spell.level) return false;
+    final magic = skillState(Skill.magic);
+    if (magic.skillLevel < spell.level) return false;
+    if (magic.abyssalLevel < spell.abyssalLevel) return false;
     final requiredItem = spell.requiredItemId;
     if (requiredItem != null && !_hasEquipped(requiredItem)) return false;
     return spell.requirements.every((req) => req.isMet(this));
@@ -109,18 +112,36 @@ extension CombatMagic on GlobalState {
   bool _hasEquipped(MelvorId itemId) =>
       equipment.gearSlots.values.any((item) => item.id == itemId);
 
+  /// Whether [book]'s spells can be cast with the damage the player's
+  /// weapon deals (`AttackSpellbook.canUseWithDamageType`): Abyssal spells
+  /// need an abyssal weapon, Standard ones a normal one.
+  bool canUseSpellbook(Spellbook book) => book.canUseWith(playerDamageType);
+
+  /// Whether [spell] can be the magic attack: [canCastSpell] and its book
+  /// allows the player's damage type ([canUseSpellbook]).
+  bool canAttackWith(AttackSpell spell) =>
+      canCastSpell(spell) &&
+      canUseSpellbook(registries.spells.spellbookOf(spell));
+
   /// The attack spell magic attacks cast.
   ///
-  /// The player's pick while they can cast it, otherwise the first castable
-  /// spell (Player.resetAttackSpell), so magic always has a spell to fall
-  /// back on. Null only if no spell is castable at all.
+  /// The player's pick while they can attack with it ([canAttackWith]),
+  /// otherwise the first castable spell of the first book that allows the
+  /// player's damage type (Player.resetAttackSpell), so magic always has a
+  /// spell to fall back on. Null only if no spell is usable at all.
+  ///
+  /// Unlike Melvor, changing spells mid-fight doesn't restart the attack
+  /// timer (Player.selectAttackSpell interrupts the attack).
   AttackSpell? get attackSpell {
     final spells = registries.spells;
     final chosenId = spellSelection.attackSpellId;
     final chosen = chosenId == null ? null : spells.attackSpell(chosenId);
-    if (chosen != null && canCastSpell(chosen)) return chosen;
-    for (final spell in spells.attackSpells) {
-      if (canCastSpell(spell)) return spell;
+    if (chosen != null && canAttackWith(chosen)) return chosen;
+    for (final book in spells.spellbooks) {
+      if (!canUseSpellbook(book)) continue;
+      for (final spell in spells.attackSpellsIn(book)) {
+        if (canCastSpell(spell)) return spell;
+      }
     }
     return null;
   }
@@ -226,7 +247,7 @@ extension CombatMagic on GlobalState {
 
   /// Chooses [spell] as the magic attack spell.
   GlobalState selectAttackSpell(AttackSpell spell) {
-    if (!canCastSpell(spell)) {
+    if (!canAttackWith(spell)) {
       throw StateError('Cannot cast ${spell.name}');
     }
     return copyWith(spellSelection: spellSelection.withAttackSpell(spell.id));

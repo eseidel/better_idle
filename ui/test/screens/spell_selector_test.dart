@@ -177,4 +177,40 @@ void main() {
       isNull,
     );
   });
+
+  testScreen('abyssal spells name the abyssal level and the damage they need', (
+    t,
+  ) async {
+    final spells = t.registries.spells;
+    final staff = t.registries.items.byId(
+      const MelvorId('melvorItA:Abyssal_Staff'),
+    );
+    GlobalState withWeapon(Item? weapon) => GlobalState.test(
+      t.registries,
+      skillStates: {
+        Skill.magic: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+      },
+      equipment: Equipment(
+        foodSlots: const [null, null, null],
+        selectedFoodSlot: 0,
+        gearSlots: {EquipmentSlot.weapon: ?weapon},
+      ),
+    );
+    final blast = spells.attackSpell(const MelvorId('melvorItA:AbyssalBlast'))!;
+    final wave = spells.attackSpell(const MelvorId('melvorItA:AbyssalWave'))!;
+    final fireSurge = spells.attackSpell(const MelvorId('melvorD:FireSurge'))!;
+    expect(
+      spellLockReason(withWeapon(null), blast),
+      "Can't be cast with Normal Damage",
+    );
+    expect(spellLockReason(withWeapon(staff), blast), isNull);
+    expect(
+      spellLockReason(withWeapon(staff), wave),
+      'Requires Abyssal Magic level 3',
+    );
+    expect(
+      spellLockReason(withWeapon(staff), fireSurge),
+      "Can't be cast with Abyssal Damage",
+    );
+  }, expansions: {Expansion.intoTheAbyss});
 }
