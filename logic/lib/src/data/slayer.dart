@@ -2,8 +2,8 @@ import 'dart:math';
 
 import 'package:logic/src/data/combat.dart' show CombatZone, DungeonPetDrop;
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/data/combat_rules.dart';
 import 'package:logic/src/data/currency.dart';
-import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
@@ -232,7 +232,7 @@ class SlayerArea implements CombatZone {
     this.areaEffect,
     this.areaEffectDescription,
     this.pet,
-    this.allowedDamageTypes = const {},
+    this.rules = ZoneCombatRules.none,
   });
 
   factory SlayerArea.fromJson(
@@ -278,10 +278,7 @@ class SlayerArea implements CombatZone {
       areaEffect: areaEffect,
       areaEffectDescription: json['areaEffectDescription'] as String?,
       pet: DungeonPetDrop.maybeFromJson(json['pet'], namespace: namespace),
-      allowedDamageTypes: DamageType.setFromJson(
-        json['allowedDamageTypeIDs'],
-        namespace: namespace,
-      ),
+      rules: ZoneCombatRules.fromJson(json, namespace: namespace),
     );
   }
 
@@ -295,14 +292,15 @@ class SlayerArea implements CombatZone {
   @override
   final List<ShopRequirement> entryRequirements;
   @override
-  final Set<DamageType> allowedDamageTypes;
-  @override
   final String? media;
   final SlayerAreaEffect? areaEffect;
   final String? areaEffectDescription;
 
   /// The pet each kill here has a chance at (Peri, Otto).
   final DungeonPetDrop? pet;
+
+  @override
+  final ZoneCombatRules rules;
 }
 
 /// Registry for slayer task categories.

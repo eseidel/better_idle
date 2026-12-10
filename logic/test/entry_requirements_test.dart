@@ -242,16 +242,20 @@ void main() {
     ).meetingEntryRequirementsOf(zone);
 
     test('parse from allowedDamageTypeIDs', () {
-      expect(dungeon('melvorD:Chicken_Coop').allowedDamageTypes, {
+      expect(dungeon('melvorD:Chicken_Coop').rules.allowedDamageTypes, {
         DamageType.normal,
       });
       expect(
         testRegistries.strongholds
             .byId(id('melvorF:StrongholdOfTheUndead'))
+            .rules
             .allowedDamageTypes,
         {DamageType.normal},
       );
-      expect(slayerArea('melvorF:Perilous_Peaks').allowedDamageTypes, isEmpty);
+      expect(
+        slayerArea('melvorF:Perilous_Peaks').rules.allowedDamageTypes,
+        isNull,
+      );
     });
 
     test('a dungeon refuses a disallowed damage type', () {

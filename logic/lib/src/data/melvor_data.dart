@@ -4,6 +4,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/attack_styles.dart';
 import 'package:logic/src/data/cache.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
+import 'package:logic/src/data/combat_rules.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/damage_type.dart';
 import 'package:logic/src/data/data_packages.dart';
@@ -331,6 +332,7 @@ class MelvorData {
           for (final entry in entries)
             (skill: skill, namespace: entry.namespace, data: entry.data),
     ]);
+    _combatTriangleSets = parseCombatTriangleSets(dataFiles);
     _golbinRaid = parseGolbinRaid(
       dataFiles,
       items: _items,
@@ -423,6 +425,7 @@ class MelvorData {
   late final RealmRegistry _realms;
   late final DamageTypeRegistry _damageTypes;
   late final SkillTreeRegistry _skillTrees;
+  late final CombatTriangleSetRegistry _combatTriangleSets;
   late final GolbinRaidRegistry _golbinRaid;
 
   /// Creates a Registries instance from this MelvorData.
@@ -474,6 +477,7 @@ class MelvorData {
       realms: _realms,
       damageTypes: _damageTypes,
       skillTrees: _skillTrees,
+      combatTriangleSets: _combatTriangleSets,
       golbinRaid: _golbinRaid,
     );
   }
