@@ -41,6 +41,7 @@ class ConditionContext {
     this.activePotionRecipes = const {},
     this.activeEffectGroups = const {},
     this.isFightingSlayerTask = false,
+    this.isFightingBoss = false,
   });
 
   /// Empty context - all conditions will fail except those that don't need
@@ -86,6 +87,9 @@ class ConditionContext {
   /// Whether the player is currently fighting their slayer task monster.
   final bool isFightingSlayerTask;
 
+  /// Whether the monster being fought is a boss.
+  final bool isFightingBoss;
+
   /// A copy with the given fields replaced.
   ConditionContext copyWith({
     Map<MelvorId, int>? itemCharges,
@@ -103,6 +107,7 @@ class ConditionContext {
     activePotionRecipes: activePotionRecipes ?? this.activePotionRecipes,
     activeEffectGroups: activeEffectGroups,
     isFightingSlayerTask: isFightingSlayerTask,
+    isFightingBoss: isFightingBoss,
   );
 
   /// This context seen from the enemy's side: player and enemy swapped.
