@@ -98,12 +98,7 @@ class _ThievingPageState extends State<ThievingPage> {
                       .autoEatThreshold,
                 ),
                 const SizedBox(height: 8),
-                CompactFoodSelector(
-                  equipment: state.equipment,
-                  canEat:
-                      state.equipment.selectedFood != null &&
-                      playerHp < maxPlayerHp,
-                ),
+                CompactFoodSelector(equipment: state.equipment),
               ],
             ),
           ),
