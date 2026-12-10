@@ -69,6 +69,19 @@ void main() {
       final lp = solveStageLp(fresh, xpNeeded: xpNeededFor(fresh, goal))!;
       expect(lp.plotTicks, isEmpty);
     });
+
+    test('grows crops to sell beside the actions when it needs GP', () {
+      final lp = solveStageLp(farmer, gpNeeded: 1000000)!;
+      expect(lp.plotTicks, isNotEmpty);
+      final products = {for (final c in lp.plotTicks.keys) c.crop.productId};
+      expect(lp.sold.keys.toSet().intersection(products), isNotEmpty);
+      // The crops use the time the actions take anyway: no wait.
+      final actionTicks = lp.ticksByAction.values.fold<double>(
+        0,
+        (a, b) => a + b,
+      );
+      expect(actionTicks, closeTo(lp.ticks, 1));
+    });
   });
 
   test('Farming waits on the Thieving level that drops seeds', () {

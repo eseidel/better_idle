@@ -298,14 +298,18 @@ StageLpSolution? solveStageLp(
     }
   }
 
-  for (final input in {for (final c in crops) ...c.usedPerPlotTick.keys}) {
-    addInput(input, 1);
-    for (final purchase in shopSourcesOf(state.registries, input)) {
-      for (final paid in purchase.cost.items) {
-        addInput(paid.itemId, 2);
+  void addCropInputs(CropRates crop) {
+    for (final input in crop.usedPerPlotTick.keys) {
+      addInput(input, 1);
+      for (final purchase in shopSourcesOf(state.registries, input)) {
+        for (final paid in purchase.cost.items) {
+          addInput(paid.itemId, 2);
+        }
       }
     }
   }
+
+  crops.forEach(addCropInputs);
 
   // With GP to earn, to hold or to buy inputs with, anything that pays is a
   // candidate, not only the goal's skills: thieving or selling another
@@ -320,6 +324,12 @@ StageLpSolution? solveStageLp(
       for (final action in plannedActionsFor(state, skill)) {
         add(action, _maxChainDepth);
       }
+    }
+    // Crops sold for GP grow beside whatever else the stage does.
+    for (final choice in FarmingColumns(state).choices) {
+      if (crops.contains(choice)) continue;
+      crops.add(choice);
+      addCropInputs(choice);
     }
   }
   // Each plot row is fed by time: every action column (and the wait

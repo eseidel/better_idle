@@ -344,8 +344,10 @@ cases may only improve):
    columns bounded by the unlocked plots (a crop grows while the player
    does something else), with a wait column for when only crops need
    time, and `strategy/plot_tending.dart` harvests and replants for the
-   controller. Crops join when Farming XP or a crop's product is needed;
-   selling them for GP, plot purchases and Gathering 99 come next.
+   controller. Crops join when Farming XP, a crop's product or GP is
+   needed, and farming plots are investments (`PlotInvestment`). Farming
+   99 from fresh: 187.5M ticks with the starting plot, 7.5M planned with
+   plots, 6.8M run. Gathering 99 with Farming comes next.
 7. Delete the A* solver and its supporting code. The meta planner and its
    A* oracle are gone (#398).
 
