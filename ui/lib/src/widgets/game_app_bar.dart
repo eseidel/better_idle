@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/equipment_slots.dart';
 import 'package:ui/src/widgets/potion_button.dart';
+import 'package:ui/src/widgets/recent_skills.dart';
 
 /// An AppBar that includes global game actions (equipment, etc.) in trailing.
 ///
@@ -40,7 +41,12 @@ class GameAppBar extends AppBar {
     List<Widget>? actions,
   }) : super(
          title: title,
-         actions: [...?actions, const PotionButton(), const _EquipmentButton()],
+         actions: [
+           ...?actions,
+           const PreviousSkillButton(),
+           const PotionButton(),
+           const _EquipmentButton(),
+         ],
        );
 }
 

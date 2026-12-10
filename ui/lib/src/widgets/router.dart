@@ -35,6 +35,7 @@ import 'package:ui/src/screens/woodcutting.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/navigation_drawer.dart';
+import 'package:ui/src/widgets/recent_skills.dart';
 import 'package:ui/src/widgets/skill_unlock.dart';
 import 'package:ui/src/widgets/skills.dart';
 
@@ -52,7 +53,10 @@ final GoRouter router = GoRouter(
     ShellRoute(
       builder: (context, state, child) {
         return _ResponsiveShell(
-          child: _GameModeGate(path: state.uri.path, child: child),
+          child: RecentSkillRecorder(
+            path: state.uri.path,
+            child: _GameModeGate(path: state.uri.path, child: child),
+          ),
         );
       },
       routes: [
