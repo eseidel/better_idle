@@ -8,6 +8,7 @@ import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/enemy_modifiers.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -656,21 +657,45 @@ class MonsterCombatStats extends Stats {
   ///
   /// Cached per [effects] instance, which changes only when the monster's
   /// effects do, so stats are not recomputed every attack.
+  ///
+  /// [fromPlayer] adds the modifiers the player's side gives the monster
+  /// (`GlobalState.enemyModifiers`); stats are cached per distinct set.
   factory MonsterCombatStats.withEffects(
     CombatAction action,
     EffectContributions effects, {
     List<CombatPassive> areaPassives = const [],
+    EnemyModifiers? fromPlayer,
   }) {
-    if (effects.modifiers.isEmpty) {
-      return MonsterCombatStats.fromAction(action, areaPassives: areaPassives);
+    final passives = areaPassives.isEmpty
+        ? action.passives
+        : [...action.passives, ...areaPassives];
+    if (fromPlayer == null || fromPlayer.isEmpty) {
+      if (effects.modifiers.isEmpty) {
+        return MonsterCombatStats.fromAction(
+          action,
+          areaPassives: areaPassives,
+        );
+      }
+      final byMonster = _effectCache[effects] ??= {};
+      return byMonster[_MonsterKey(
+        action,
+        areaPassives,
+      )] ??= MonsterCombatStats._compute(
+        action,
+        MonsterModifiers(passives, effects).call,
+      );
     }
-    final byMonster = _effectCache[effects] ??= {};
+    // A handful of distinct sets exist at a time (one per loadout); drop
+    // them all if gear churn ever piles up more.
+    if (_playerCache.length > 32) _playerCache.clear();
+    final byEffects = _playerCache[fromPlayer] ??= Expando();
+    final byMonster = byEffects[effects] ??= {};
     return byMonster[_MonsterKey(
       action,
       areaPassives,
     )] ??= MonsterCombatStats._compute(
       action,
-      MonsterModifiers([...action.passives, ...areaPassives], effects).call,
+      MonsterModifiers(passives, effects, fromPlayer).call,
     );
   }
 
@@ -821,6 +846,8 @@ class MonsterCombatStats extends Stats {
   static final _effectCache = Expando<Map<_MonsterKey, MonsterCombatStats>>(
     'MonsterCombatStats.withEffects',
   );
+  static final _playerCache =
+      <EnemyModifiers, Expando<Map<_MonsterKey, MonsterCombatStats>>>{};
 
   /// Reduces [damage] by this monster's damage reduction.
   ///
@@ -875,22 +902,25 @@ class _MonsterKey {
   );
 }
 
-/// A monster's modifiers: its passives' plus its active effects'.
+/// A monster's modifiers: its passives', its active effects' and those the
+/// player's side gives it.
 @immutable
 class MonsterModifiers {
-  const MonsterModifiers(
+  MonsterModifiers(
     this.passives, [
     this.effects = EffectContributions.none,
-  ]);
+    EnemyModifiers? fromPlayer,
+  ]) : fromPlayer = fromPlayer ?? EnemyModifiers.none;
 
   final List<CombatPassive> passives;
   final EffectContributions effects;
+  final EnemyModifiers fromPlayer;
 
   /// Total of modifier [name], counting entries scoped to [effectGroups]:
   /// by default, the groups of the monster's own active effects.
   num call(String name, {Set<MelvorId>? effectGroups}) {
     final groups = effectGroups ?? effects.groups;
-    var total = effects.modifier(name, effectGroups: groups);
+    var total = effects.modifier(name, effectGroups: groups) + fromPlayer(name);
     for (final passive in passives) {
       total += sumModifier(
         passive.modifiers.modifiers,

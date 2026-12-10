@@ -136,6 +136,7 @@ class ModifierTable {
     this._buckets,
     this.gearConditionalModifiers,
     this.itemSynergies,
+    this.enemyModifiers,
   );
 
   /// Builds the table from the given sources.
@@ -166,17 +167,23 @@ class ModifierTable {
       ))
         ...reward.modifiers.modifiers,
     ],
+    enemyModifiers: [
+      for (final petId in unlockedPets)
+        ...registries.pets.byId(petId).enemyModifiers.modifiers,
+    ],
     gearSlots: gearSlots,
   );
 
-  /// Builds a table from [modifiers] and the gear in [gearSlots]: its
-  /// modifiers, equipment stats and completed item synergies. The main
+  /// Builds a table from [modifiers] (and [enemyModifiers], those the
+  /// sources give the enemy) and the gear in [gearSlots]: its modifiers,
+  /// equipment stats and completed item synergies. The main
   /// player's table is [ModifierTable.build]; Golbin Raid's player builds
   /// its own from raid sources.
   factory ModifierTable.fromSources(
     Registries registries, {
     required Iterable<ModifierData> modifiers,
     required Map<EquipmentSlot, Item> gearSlots,
+    Iterable<ModifierData> enemyModifiers = const [],
   }) {
     final buckets = <String, _Bucket>{};
     void addAll(Iterable<ModifierData> modifiers) {
@@ -188,6 +195,8 @@ class ModifierTable {
 
     addAll(modifiers);
 
+    final enemy = <ModifierData>[...enemyModifiers];
+
     void addStats(EquipmentStats stats) {
       for (final stat in EquipmentStatModifier.values) {
         final value = stats.getAsModifier(stat);
@@ -198,10 +207,13 @@ class ModifierTable {
 
     final conditionals = <ConditionalModifier>[];
     for (final MapEntry(key: slot, value: item) in gearSlots.entries) {
-      if (slot.isSummonSlot && item.isSummonTablet) continue;
-      addAll(item.modifiers.modifiers);
       final providesStats =
           registries.equipmentSlots[slot]?.providesEquipStats ?? true;
+      // Familiars' enemy modifiers count like any gear's
+      // (Enemy.addPlayerEquipmentModifiers).
+      if (providesStats) enemy.addAll(item.enemyModifiers.modifiers);
+      if (slot.isSummonSlot && item.isSummonTablet) continue;
+      addAll(item.modifiers.modifiers);
       if (providesStats) addStats(item.equipmentStats);
       conditionals.addAll(item.conditionalModifiers);
     }
@@ -212,9 +224,15 @@ class ModifierTable {
       addAll(synergy.modifiers.modifiers);
       addStats(synergy.equipmentStats);
       conditionals.addAll(synergy.conditionalModifiers);
+      enemy.addAll(synergy.enemyModifiers.modifiers);
     }
 
-    return ModifierTable._(buckets, List.unmodifiable(conditionals), synergies);
+    return ModifierTable._(
+      buckets,
+      List.unmodifiable(conditionals),
+      synergies,
+      List.unmodifiable(enemy),
+    );
   }
 
   final Map<String, _Bucket> _buckets;
@@ -226,6 +244,10 @@ class ModifierTable {
 
   /// The item synergies the equipped gear completes.
   final List<ItemSynergy> itemSynergies;
+
+  /// Unconditional modifiers these sources give the enemy: worn gear
+  /// (familiars included), pets and item synergies.
+  final List<ModifierData> enemyModifiers;
 
   /// The total of modifier [name] that applies to [query].
   num sum(String name, ModifierQuery query) => _buckets[name]?.sum(query) ?? 0;

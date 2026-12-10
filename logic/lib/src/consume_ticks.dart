@@ -443,9 +443,11 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     conditionContext: conditionContext,
   );
   final pStats = computePlayerStats(state, conditionContext: conditionContext);
-  final mStats = MonsterCombatStats.fromAction(
+  final mStats = MonsterCombatStats.withEffects(
     action,
+    EffectContributions.none,
     areaPassives: state.enemyAreaPassives(action),
+    fromPlayer: state.enemyModifiers(conditionContext),
   );
 
   return HpRegenParams.fromModifiers(

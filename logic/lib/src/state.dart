@@ -44,6 +44,7 @@ import 'package:logic/src/township_state.dart';
 import 'package:logic/src/township_update.dart';
 import 'package:logic/src/types/bank_tabs.dart';
 import 'package:logic/src/types/drop.dart' show MasteryTokenDrop;
+import 'package:logic/src/types/enemy_modifiers.dart';
 import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_sets.dart';
 import 'package:logic/src/types/equipment_slot.dart';
@@ -1884,6 +1885,39 @@ class GlobalState {
       conditionContext: _withStateContext(conditionContext),
       activePrayers: activePrayers,
     );
+  }
+
+  /// The modifiers the player's side gives the monster they fight
+  /// (Enemy.computeModifiers): worn gear, pets and item synergies, active
+  /// prayers, the summoning synergy, and the conditional ones of those
+  /// whose condition holds in [conditionContext].
+  ///
+  /// Not yet included: food, auroras, attack styles and game modes (no
+  /// base-game data gives them enemy modifiers, or the game mode is
+  /// unsupported) and agility obstacles (expansion data only).
+  EnemyModifiers enemyModifiers(ConditionContext conditionContext) {
+    final table = modifierTable;
+    final synergy = _getActiveSynergy();
+    final prayers = activePrayers;
+    final conditionals = [
+      ...table.gearConditionalModifiers,
+      ...?synergy?.conditionalModifiers,
+    ].where((conditional) => conditional.enemyModifiers != null);
+    if (table.enemyModifiers.isEmpty &&
+        synergy == null &&
+        prayers.isEmpty &&
+        conditionals.isEmpty) {
+      return EnemyModifiers.none;
+    }
+    final context = _withStateContext(conditionContext);
+    return EnemyModifiers.sum([
+      ...table.enemyModifiers,
+      for (final prayer in prayers) ...prayer.enemyModifiers.modifiers,
+      ...?synergy?.enemyModifiers.modifiers,
+      for (final conditional in conditionals)
+        if (context.evaluate(conditional.condition))
+          ...conditional.enemyModifiers!.modifiers,
+    ]);
   }
 
   /// The prayers the player has on.
