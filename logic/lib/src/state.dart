@@ -1973,7 +1973,17 @@ class GlobalState {
       actionId: action.id.localId,
       categoryId: action.categoryId,
     );
-    if (action is RunecraftingAction) {
+    if (action is SummoningAction) {
+      inputs = action.costs(
+        nonShardIndex: switch (selection) {
+          SelectedRecipe(:final index) => index,
+          NoSelectedRecipe() => 0,
+        },
+        costReduction: skillCostReduction,
+        nonShardReduction: _summoningNonShardItemReduction(action, modifiers),
+        flatShardCost: _summoningFlatShardCost(action, modifiers),
+      );
+    } else if (action is RunecraftingAction) {
       inputs = registries.runecrafting.applyCostReduction(
         inputs,
         skillCostReduction: skillCostReduction,
@@ -2008,44 +2018,46 @@ class GlobalState {
         modifiers.flatCraftingDragonhideCost,
       );
     }
-    if (action is SummoningAction) {
-      final flatShardCost = modifiers.flatSummoningShardCost(
-        actionId: action.id.localId,
-      );
-      final flatTierShardCost = switch (action.tier) {
+    return inputs;
+  }
+
+  /// How much [action]'s shard costs move, flat: `flatSummoningShardCost`
+  /// and its tier's (Melvor: `Summoning.getFlatCostReduction`).
+  int _summoningFlatShardCost(
+    SummoningAction action,
+    ModifierProvider modifiers,
+  ) =>
+      modifiers.flatSummoningShardCost(actionId: action.id.localId) +
+      switch (action.tier) {
         1 => modifiers.flatTier1SummoningShardCost,
         2 => modifiers.flatTier2SummoningShardCost,
         3 => modifiers.flatTier3SummoningShardCost,
         _ => 0,
       };
-      inputs = SummoningRegistry.applyShardCostModifiers(
-        inputs,
-        action.shardItemIds,
-        flatShardCost: flatShardCost,
-        flatTierShardCost: flatTierShardCost,
-      );
-      inputs = SummoningRegistry.applyNonShardCostReduction(
-        inputs,
-        action,
-        _summoningNonShardItemReduction(action, modifiers),
-      );
-    }
-    return inputs;
-  }
 
-  /// The non-shard cost reduction for [action] in percent, capped at 80%
+  /// The non-shard cost reduction for [action] in percent: the skill cost
+  /// reduction plus `nonShardSummoningCostReduction`, capped at 80%
   /// (Melvor: `Summoning.getNonShardCostReduction`).
-  int _summoningNonShardReduction(
+  num _summoningNonShardReduction(
     SummoningAction action,
     ModifierProvider modifiers,
-  ) => min(
-    80,
-    modifiers.nonShardSummoningCostReduction(actionId: action.id.localId),
-  );
+  ) {
+    final actionId = action.id.localId;
+    return min(
+      maxSkillCostReduction,
+      modifiers.actionModifier(
+            'skillCostReduction',
+            skillId: action.skill.id,
+            actionId: actionId,
+            categoryId: action.categoryId,
+          ) +
+          modifiers.nonShardSummoningCostReduction(actionId: actionId),
+    );
+  }
 
   /// [_summoningNonShardReduction] for [action]'s non-shard items: the
   /// Salamander loses it under `disableSalamanderItemReduction`.
-  int _summoningNonShardItemReduction(
+  num _summoningNonShardItemReduction(
     SummoningAction action,
     ModifierProvider modifiers,
   ) {

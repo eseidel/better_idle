@@ -694,13 +694,14 @@ class Item {
     this.isGenericArtefact = false,
     this.specialAttacks = const [],
     this.combatEffects = const [],
+    String? itemType,
   }) : compostAllCost =
            compostAllCost ??
            (compostValue == null
                ? null
                : const CurrencyStack(Currency.gp, 2000)),
        id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
-       itemType = potionCharges != null ? 'Potion' : 'Item',
+       itemType = itemType ?? (potionCharges != null ? 'Potion' : 'Item'),
        sellsFor = gp,
        category = null,
        type = null,

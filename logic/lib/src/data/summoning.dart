@@ -33,7 +33,8 @@ double nonShardBaseQuantity(Item item) {
 ///
 /// Summoning actions consume shards and an item to produce familiar tablets.
 /// The nonShardItemCosts from JSON are converted to alternativeRecipes,
-/// where each alternative uses the same shards plus one of the non-shard items.
+/// where each alternative uses the same shards plus one of the non-shard items
+/// (a non-shard item that is also one of the shards adds to its count).
 @immutable
 class SummoningAction extends SkillAction with ArtisanMasteryTime {
   const SummoningAction({
@@ -46,6 +47,7 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
     required this.tier,
     required this.markMedia,
     required this.markSkillIds,
+    required this.shardCosts,
     required this.shardItemIds,
     this.nonShardBaseQuantities = const {},
     super.placement,
@@ -91,7 +93,7 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
         : [
             for (final entry in nonShardBaseQuantities.entries)
               AlternativeRecipe(
-                inputs: {...shardInputs, entry.key: entry.value.ceil()},
+                inputs: _adding(shardInputs, entry.key, entry.value.ceil()),
                 quantityMultiplier: 1,
               ),
           ];
@@ -136,10 +138,21 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
       tier: tier,
       markMedia: json['markMedia'] as String?,
       markSkillIds: markSkillIds,
-      shardItemIds: shardInputs.keys.toSet(),
+      shardCosts: shardInputs,
+      shardItemIds: {
+        for (final id in {...shardInputs.keys, ...nonShardBaseQuantities.keys})
+          if (itemById(id).itemType == 'Shard') id,
+      },
       nonShardBaseQuantities: nonShardBaseQuantities,
     );
   }
+
+  /// [costs] with [count] more of [itemId].
+  static Map<MelvorId, int> _adding(
+    Map<MelvorId, int> costs,
+    MelvorId itemId,
+    int count,
+  ) => {...costs, itemId: (costs[itemId] ?? 0) + count};
 
   /// The Melvor product ID (e.g., "melvorF:Summoning_Familiar_Golbin_Thief").
   final MelvorId productId;
@@ -155,11 +168,51 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
   /// discover marks for this familiar.
   final List<MelvorId> markSkillIds;
 
+  /// The shards every tablet costs, before reductions (`itemCosts`).
+  final Map<MelvorId, int> shardCosts;
+
+  /// The items among the costs that are shards, which the flat shard cost
+  /// modifiers move (Melvor: `Summoning.getFlatCostReduction`, for an item
+  /// of type `Shard`).
   final Set<MelvorId> shardItemIds;
 
   /// Each non-shard item's unrounded cost before reductions
   /// ([nonShardBaseQuantity]); reductions apply to it before rounding up.
   final Map<MelvorId, double> nonShardBaseQuantities;
+
+  /// What one tablet costs with the non-shard item at [nonShardIndex] of
+  /// [nonShardBaseQuantities] (Melvor: `Summoning.getAltRecipeCosts`).
+  ///
+  /// Each shard cost is cut by [costReduction] (`Skill.modifyItemCost`) and
+  /// the non-shard item's base by [nonShardReduction]
+  /// (`modifyNonShardItemCost`), each rounded up; then each item that is a
+  /// shard ([shardItemIds]) moves by [flatShardCost]; none goes below 1. A
+  /// non-shard item that is also one of the shards adds to that shard's
+  /// count, as Melvor's `Costs.addItem` does.
+  Map<MelvorId, int> costs({
+    required int nonShardIndex,
+    required num costReduction,
+    required num nonShardReduction,
+    required int flatShardCost,
+  }) {
+    int flat(MelvorId id, int quantity) => shardItemIds.contains(id)
+        ? math.max(1, quantity + flatShardCost)
+        : quantity;
+    var costs = {
+      for (final MapEntry(key: id, value: quantity) in shardCosts.entries)
+        id: flat(id, reducedItemCost(quantity, costReduction)),
+    };
+    if (nonShardBaseQuantities.isNotEmpty) {
+      final MapEntry(key: id, value: base) = nonShardBaseQuantities.entries
+          .elementAt(nonShardIndex);
+      costs = _adding(
+        costs,
+        id,
+        flat(id, reducedSummoningCost(base, nonShardReduction)),
+      );
+    }
+    return costs;
+  }
 
   /// The summon/recipe ID for this familiar (e.g., "melvorF:GolbinThief").
   /// This is used for synergy lookups.
@@ -217,49 +270,11 @@ class SummoningRegistry {
     if (action == null) return false;
     return action.markSkillIds.contains(skill.id);
   }
-
-  static Map<MelvorId, int> applyShardCostModifiers(
-    Map<MelvorId, int> inputs,
-    Set<MelvorId> shardItemIds, {
-    required int flatShardCost,
-    required int flatTierShardCost,
-  }) {
-    final totalFlat = flatShardCost + flatTierShardCost;
-    if (totalFlat == 0) return inputs;
-    final result = <MelvorId, int>{};
-    for (final entry in inputs.entries) {
-      if (shardItemIds.contains(entry.key)) {
-        result[entry.key] = math.max(1, entry.value + totalFlat);
-      } else {
-        result[entry.key] = entry.value;
-      }
-    }
-    return result;
-  }
-
-  /// Applies the non-shard cost reduction [reductionPercent] (already capped)
-  /// to [action]'s non-shard items in [inputs] (Melvor:
-  /// `Summoning.modifyNonShardItemCost`): the unrounded base is reduced,
-  /// then rounded up, never below 1.
-  static Map<MelvorId, int> applyNonShardCostReduction(
-    Map<MelvorId, int> inputs,
-    SummoningAction action,
-    int reductionPercent,
-  ) {
-    if (reductionPercent <= 0) return inputs;
-    return {
-      for (final entry in inputs.entries)
-        entry.key: switch (action.nonShardBaseQuantities[entry.key]) {
-          null => entry.value,
-          final base => reducedSummoningCost(base, reductionPercent),
-        },
-    };
-  }
 }
 
 /// [base] reduced by [reductionPercent], rounded up, at least 1 (Melvor:
 /// `Summoning.modifyNonShardItemCost` and `modifyCurrencyCost`).
-int reducedSummoningCost(num base, int reductionPercent) =>
+int reducedSummoningCost(num base, num reductionPercent) =>
     math.max(1, (base * (1 - reductionPercent / 100)).ceil());
 
 /// The Summoning XP one tablet charge grants for covering [intervalSeconds]
