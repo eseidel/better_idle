@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/state.dart';
@@ -215,43 +216,57 @@ class PlayerCombatStats extends Stats {
     final magicLevel = state.skillState(Skill.magic).skillLevel;
 
     // --- Max Hit Calculation ---
-    // Melvor formula:
+    // Melee and ranged use Character.calculateStandardMaxHit:
     // floor(M * (2.2 + EffectiveLevel/10 + (EffectiveLevel+17)*StrBonus/640))
-    // M = 10 for normal attacks
-    //
-    // Each combat type uses different skill levels and bonuses.
+    // with M = 10. Magic uses the attack spell (Player.computeMagicMaxHit).
     // Attack styles can add +3 to effective level (accurate for ranged).
-    final int maxHitLevel;
-    final int maxHitBonus;
+    final int baseMaxHit;
     final num maxHitPercent;
+    final num flatMaxHit;
+    var allowDamageModifiers = true;
 
     switch (attackStyle.combatType) {
       case CombatType.melee:
-        maxHitLevel = strengthLevel;
-        maxHitBonus = bonuses.flatMeleeStrengthBonus;
+        baseMaxHit = _computeBaseMaxHit(
+          effectiveLevel: strengthLevel,
+          bonus: bonuses.flatMeleeStrengthBonus,
+        );
         maxHitPercent = bonuses.maxHit + bonuses.meleeMaxHit;
+        flatMaxHit = bonuses.flatMaxHit;
       case CombatType.ranged:
-        // Accurate style gives +3 effective level
-        maxHitLevel =
-            rangedLevel + (attackStyle == AttackStyle.accurate ? 3 : 0);
-        maxHitBonus = bonuses.flatRangedStrengthBonus;
+        baseMaxHit = _computeBaseMaxHit(
+          // Accurate style gives +3 effective level
+          effectiveLevel:
+              rangedLevel + (attackStyle == AttackStyle.accurate ? 3 : 0),
+          bonus: bonuses.flatRangedStrengthBonus,
+        );
         maxHitPercent = bonuses.maxHit + bonuses.rangedMaxHit;
+        flatMaxHit = bonuses.flatMaxHit;
       case CombatType.magic:
-        // Magic uses magic level for max hit calculation
-        maxHitLevel = magicLevel;
-        maxHitBonus = bonuses.flatMagicMaxHit;
+        final spell = state.attackSpell;
+        allowDamageModifiers =
+            state.attackSpellbook?.allowDamageModifiers ?? true;
+        baseMaxHit = spell == null
+            ? 0
+            : allowDamageModifiers
+            ? _computeMagicSpellMaxHit(
+                spellMaxHit: spell.maxHit,
+                magicLevel: magicLevel,
+                magicDamageBonus: bonuses.magicDamageBonus,
+              )
+            // A book without damage modifiers always hits for its base.
+            : (10 * spell.maxHit).round();
         maxHitPercent = bonuses.maxHit + bonuses.magicMaxHit;
+        flatMaxHit = bonuses.flatMaxHit + bonuses.flatMagicMaxHit;
     }
 
-    var maxHit = _computeBaseMaxHit(
-      effectiveLevel: maxHitLevel,
-      bonus: maxHitBonus,
-    );
-    // Apply percentage max hit modifiers
-    maxHit = (maxHit * (1 + maxHitPercent / 100)).floor();
-
-    // Apply flat max hit modifiers
-    maxHit += bonuses.flatMaxHit.toInt();
+    // Character.modifyMaxHit: percentage modifiers, then flat ones (already
+    // scaled by numberMultiplier when parsed).
+    var maxHit = baseMaxHit;
+    if (allowDamageModifiers) {
+      maxHit = (maxHit * (1 + maxHitPercent / 100)).floor();
+      maxHit += flatMaxHit.toInt();
+    }
 
     // Clamp to reasonable bounds
     maxHit = maxHit.clamp(1, 99999);

@@ -302,6 +302,7 @@ class Item {
     this.masteryTokenSkillId,
     this.ignoreCompletion = false,
     this.prayerPoints,
+    this.providedRunes = const {},
   });
 
   /// Creates a simple test item with minimal required fields.
@@ -325,6 +326,7 @@ class Item {
     this.modifiers = const ModifierDataSet([]),
     this.ignoreCompletion = false,
     this.prayerPoints,
+    this.providedRunes = const {},
   }) : id = MelvorId('melvorD:${name.replaceAll(' ', '_')}'),
        itemType = potionCharges != null ? 'Potion' : 'Item',
        sellsFor = gp,
@@ -476,6 +478,15 @@ class Item {
       prayerPoints: json['itemType'] == 'Bone'
           ? json['prayerPoints'] as int?
           : null,
+      providedRunes: {
+        for (final rune
+            in (json['providedRunes'] as List<dynamic>? ?? const [])
+                .cast<Map<String, dynamic>>())
+          MelvorId.fromJsonWithNamespace(
+            rune['id'] as String,
+            defaultNamespace: namespace,
+          ): rune['quantity'] as int,
+      },
     );
   }
 
@@ -484,6 +495,10 @@ class Item {
 
   /// The display name for this item (e.g., "Normal Logs").
   final String name;
+
+  /// Runes this item supplies toward each combat spell cast while equipped,
+  /// by rune id. A staff of air supplies air runes, for example.
+  final Map<MelvorId, int> providedRunes;
 
   /// The type of item (e.g., "Item", "Food", "Weapon", "Equipment").
   final String itemType;

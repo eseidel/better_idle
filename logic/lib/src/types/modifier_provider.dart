@@ -3,6 +3,7 @@ import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/prayer.dart';
@@ -235,6 +236,7 @@ class ModifierProvider with ModifierAccessors {
     this.conditionContext = ConditionContext.empty,
     this.slayerAreaEffect,
     this.activePrayers = const [],
+    this.aura,
   });
 
   final Registries registries;
@@ -272,6 +274,10 @@ class ModifierProvider with ModifierAccessors {
   /// out of combat but not to skilling: Melvor adds them to the combat
   /// player's own modifier table.
   final List<Prayer> activePrayers;
+
+  /// The aura spell in effect during combat, whose modifiers apply while it
+  /// is selected.
+  final AuraSpell? aura;
 
   /// The current action being performed, used for mastery bonus lookups.
   /// This is separate from the actionId scope parameter because mastery
@@ -563,6 +569,12 @@ class ModifierProvider with ModifierAccessors {
     // --- Prayer modifiers ---
     for (final prayer in activePrayers) {
       total += _sumModifiers(prayer.modifiers, name, scope);
+    }
+
+    // --- Aura modifiers ---
+    final auraSpell = aura;
+    if (auraSpell != null) {
+      total += _sumModifiers(auraSpell.modifiers, name, scope);
     }
 
     // --- Slayer area effect modifiers ---

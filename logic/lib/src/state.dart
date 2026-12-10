@@ -7,6 +7,7 @@ import 'package:logic/src/activity/mining_persistent_state.dart';
 import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/astrology_state.dart';
 import 'package:logic/src/bonfire_state.dart';
+import 'package:logic/src/combat_magic.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/completion.dart';
 import 'package:logic/src/cooking_state.dart';
@@ -46,6 +47,7 @@ import 'package:logic/src/types/modifier_provider.dart';
 import 'package:logic/src/types/open_result.dart';
 import 'package:logic/src/types/potion_upgrade_result.dart';
 import 'package:logic/src/types/slayer_task.dart';
+import 'package:logic/src/types/spell_selection.dart';
 import 'package:logic/src/types/statistics.dart';
 import 'package:logic/src/types/stunned.dart';
 import 'package:logic/src/types/time_away.dart';
@@ -359,6 +361,7 @@ class GlobalState {
     this.timeAway,
     this.stunned = const StunnedState.fresh(),
     this.attackStyle = AttackStyle.stab,
+    this.spellSelection = const SpellSelection.empty(),
     this.readItems = const <MelvorId>{},
     this.bankTabs = const BankTabs.empty(),
     this.prayer = const PrayerState.empty(),
@@ -448,6 +451,7 @@ class GlobalState {
     Equipment equipment = const Equipment.empty(),
     StunnedState stunned = const StunnedState.fresh(),
     AttackStyle attackStyle = AttackStyle.stab,
+    SpellSelection spellSelection = const SpellSelection.empty(),
     SummoningState summoning = const SummoningState.empty(),
     TownshipState? township,
     BonfireState bonfire = const BonfireState.empty(),
@@ -490,6 +494,7 @@ class GlobalState {
       equipment: equipment,
       stunned: stunned,
       attackStyle: attackStyle,
+      spellSelection: spellSelection,
       summoning: summoning,
       township: township ?? TownshipState.initial(registries.township),
       bonfire: bonfire,
@@ -570,6 +575,9 @@ class GlobalState {
       attackStyle = json['attackStyle'] != null
           ? AttackStyle.fromJson(json['attackStyle'] as String)
           : AttackStyle.stab,
+      spellSelection =
+          SpellSelection.maybeFromJson(json['spellSelection']) ??
+          const SpellSelection.empty(),
       agility =
           AgilityState.maybeFromJson(json['agility']) ??
           const AgilityState.empty(),
@@ -783,6 +791,7 @@ class GlobalState {
       'equipment': equipment.toJson(),
       'stunned': stunned.toJson(),
       'attackStyle': attackStyle.toJson(),
+      'spellSelection': spellSelection.toJson(),
       'agility': agility.toJson(),
       'cooking': cooking.toJson(),
       'summoning': summoning.toJson(),
@@ -1152,6 +1161,9 @@ class GlobalState {
   /// The player's selected attack style for combat XP distribution.
   final AttackStyle attackStyle;
 
+  /// The player's chosen attack spell, curse and aura.
+  final SpellSelection spellSelection;
+
   /// Whether the player is currently stunned.
   bool get isStunned => stunned.isStunned;
 
@@ -1480,6 +1492,7 @@ class GlobalState {
       conditionContext: _withStateContext(conditionContext),
       slayerAreaEffect: areaEffect,
       activePrayers: activePrayers,
+      aura: activeAura,
     );
   }
 
@@ -4469,6 +4482,7 @@ class GlobalState {
     Equipment? equipment,
     StunnedState? stunned,
     AttackStyle? attackStyle,
+    SpellSelection? spellSelection,
     AgilityState? agility,
     CookingState? cooking,
     SummoningState? summoning,
@@ -4523,6 +4537,7 @@ class GlobalState {
       equipment: equipment ?? this.equipment,
       stunned: stunned ?? this.stunned,
       attackStyle: attackStyle ?? this.attackStyle,
+      spellSelection: spellSelection ?? this.spellSelection,
       agility: agility ?? this.agility,
       cooking: cooking ?? this.cooking,
       summoning: summoning ?? this.summoning,

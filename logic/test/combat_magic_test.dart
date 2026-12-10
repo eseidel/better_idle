@@ -1,0 +1,254 @@
+import 'package:logic/logic.dart';
+import 'package:test/test.dart';
+
+import 'test_helper.dart';
+
+void main() {
+  setUpAll(loadTestRegistries);
+
+  AttackSpell attackSpell(String id) =>
+      testRegistries.spells.attackSpell(MelvorId(id))!;
+  AuraSpell aura(String id) => testRegistries.spells.aura(MelvorId(id))!;
+  CurseSpell curse(String id) => testRegistries.spells.curse(MelvorId(id))!;
+  Item item(String id) => testItems.byId(MelvorId(id));
+  MelvorId rune(String name) => MelvorId('melvorD:${name}_Rune');
+
+  Map<Skill, SkillState> magicLevel(int level) => {
+    Skill.magic: SkillState(xp: startXpForLevel(level), masteryPoolXp: 0),
+  };
+
+  Equipment wearing(Map<EquipmentSlot, Item> gear) => Equipment(
+    foodSlots: const [null, null, null],
+    selectedFoodSlot: 0,
+    gearSlots: gear,
+  );
+
+  GlobalState mage({
+    int level = 99,
+    SpellSelection spellSelection = const SpellSelection.empty(),
+    Map<EquipmentSlot, Item> gear = const {},
+    Map<MelvorId, int> dungeonCompletions = const {},
+    List<ItemStack> items = const [],
+    AttackStyle attackStyle = AttackStyle.standard,
+  }) => GlobalState.test(
+    testRegistries,
+    attackStyle: attackStyle,
+    skillStates: magicLevel(level),
+    spellSelection: spellSelection,
+    equipment: wearing(gear),
+    dungeonCompletions: dungeonCompletions,
+    inventory: Inventory.fromItems(testItems, items),
+  );
+
+  PlayerCombatStats stats(GlobalState state) => PlayerCombatStats.fromState(
+    state,
+    conditionContext: ConditionContext.empty,
+  );
+
+  ModifierAccessors noModifiers() => StubModifierProvider();
+
+  group('attack spell selection', () {
+    test('defaults to Wind Strike', () {
+      expect(
+        mage(level: 1).attackSpell?.id,
+        const MelvorId('melvorD:WindStrike'),
+      );
+    });
+
+    test('selecting a spell above the Magic level throws', () {
+      expect(
+        () =>
+            mage(level: 1).selectAttackSpell(attackSpell('melvorD:FireSurge')),
+        throwsStateError,
+      );
+    });
+
+    test('remembers the pick across a save and load', () {
+      final state = mage().selectAttackSpell(attackSpell('melvorD:FireSurge'));
+      expect(state.attackSpell?.id, const MelvorId('melvorD:FireSurge'));
+      final loaded = GlobalState.fromJson(testRegistries, state.toJson());
+      expect(loaded.spellSelection, state.spellSelection);
+      expect(loaded.attackSpell?.id, const MelvorId('melvorD:FireSurge'));
+    });
+
+    test("Nature's Call falls back without its staff and returns with it", () {
+      final staff = item('melvorF:Natures_Call_Staff');
+      final withStaff = mage(
+        gear: {EquipmentSlot.weapon: staff},
+      ).selectAttackSpell(attackSpell('melvorF:NaturesCall'));
+      expect(withStaff.attackSpell?.id, const MelvorId('melvorF:NaturesCall'));
+
+      // Player.checkMagicUsage resets the spell when the staff comes off.
+      final unequipped = withStaff.copyWith(equipment: const Equipment.empty());
+      expect(unequipped.attackSpell?.id, const MelvorId('melvorD:WindStrike'));
+
+      // Unlike Melvor, the pick is kept, so re-equipping restores it.
+      final reequipped = unequipped.copyWith(equipment: withStaff.equipment);
+      expect(reequipped.attackSpell?.id, const MelvorId('melvorF:NaturesCall'));
+    });
+
+    test('ancient spells need 100 Volcanic Cave completions', () {
+      final slicingWinds = attackSpell('melvorF:SlicingWinds');
+      expect(mage().canCastSpell(slicingWinds), isFalse);
+      final veteran = mage(
+        dungeonCompletions: {const MelvorId('melvorD:Volcanic_Cave'): 100},
+      );
+      expect(veteran.canCastSpell(slicingWinds), isTrue);
+      expect(
+        veteran.selectAttackSpell(slicingWinds).attackSpellbook?.id,
+        const MelvorId('melvorF:Ancient'),
+      );
+    });
+  });
+
+  group('magic max hit', () {
+    test('Wind Strike at Magic 1', () {
+      // Player.computeMagicMaxHit: floor(10 * 2 * (1 + 0) * (1 + 2/200)) = 20
+      expect(stats(mage(level: 1)).maxHit, 20);
+    });
+
+    test('Fire Surge at Magic 99 with a magic damage bonus', () {
+      final state = mage(
+        gear: {EquipmentSlot.weapon: item('melvorF:Staff_of_Air')},
+      ).selectAttackSpell(attackSpell('melvorD:FireSurge'));
+      // floor(10 * 25.5 * (1 + 5/100) * (1 + 100/200)) = floor(401.6) = 401
+      expect(stats(state).maxHit, 401);
+    });
+
+    test('ancient spells ignore magic damage bonuses', () {
+      final state = mage(
+        gear: {EquipmentSlot.weapon: item('melvorF:Staff_of_Air')},
+        dungeonCompletions: {const MelvorId('melvorD:Volcanic_Cave'): 100},
+      ).selectAttackSpell(attackSpell('melvorF:SlicingWinds'));
+      // A book without damage modifiers hits for round(10 * 17.5).
+      expect(stats(state).maxHit, 175);
+    });
+  });
+
+  group('curses and auras', () {
+    test('an aura grants its modifiers while attacking with magic', () {
+      final plain = mage();
+      final surging = plain.toggleAura(aura('melvorF:SurgeI'));
+      expect(surging.activeAura?.id, const MelvorId('melvorF:SurgeI'));
+      // Surge I: flatAttackInterval -100 on the unarmed 4000ms interval.
+      expect(stats(plain).attackSpeed, 4.0);
+      expect(stats(surging).attackSpeed, 3.9);
+    });
+
+    test('an aura is inactive with a melee style', () {
+      final state = mage(
+        attackStyle: AttackStyle.stab,
+      ).toggleAura(aura('melvorF:SurgeI'));
+      expect(state.activeAura, isNull);
+      expect(stats(state).attackSpeed, 4.0);
+    });
+
+    test('toggling a selected aura clears it', () {
+      final state = mage().toggleAura(aura('melvorF:SurgeI'));
+      expect(state.toggleAura(aura('melvorF:SurgeI')).activeAura, isNull);
+    });
+
+    test('an aura needing the Book of Eli is inactive without it', () {
+      final fury = aura('melvorF:FuryIII');
+      expect(() => mage().toggleAura(fury), throwsStateError);
+      final withBook = mage(
+        gear: {EquipmentSlot.shield: item('melvorD:Book_of_Eli')},
+      ).toggleAura(fury);
+      expect(withBook.activeAura, fury);
+      final without = withBook.copyWith(equipment: const Equipment.empty());
+      expect(without.activeAura, isNull);
+    });
+
+    test('Ancient Magicks allows no curses', () {
+      final cursed = mage(
+        dungeonCompletions: {const MelvorId('melvorD:Volcanic_Cave'): 100},
+      ).toggleCurse(curse('melvorF:BlindingI'));
+      expect(cursed.activeCurse?.id, const MelvorId('melvorF:BlindingI'));
+      final ancient = cursed.selectAttackSpell(
+        attackSpell('melvorF:SlicingWinds'),
+      );
+      expect(ancient.activeCurse, isNull);
+      // The pick is remembered for when a standard spell is chosen again.
+      expect(ancient.spellSelection.curseId, isNotNull);
+    });
+
+    test('a curse below the Magic level cannot be selected', () {
+      expect(
+        () => mage(level: 1).toggleCurse(curse('melvorF:BlindingI')),
+        throwsStateError,
+      );
+    });
+  });
+
+  group('rune costs', () {
+    test('Wind Strike costs two air and one mind', () {
+      expect(
+        mage().runeCost(attackSpell('melvorD:WindStrike'), noModifiers()),
+        {rune('Air'): 2, rune('Mind'): 1},
+      );
+    });
+
+    test('a staff supplies runes but never below one per rune', () {
+      // Staff of Air supplies 3 air; Player.getRuneCosts keeps at least 1.
+      final state = mage(
+        gear: {EquipmentSlot.weapon: item('melvorF:Staff_of_Air')},
+      );
+      expect(state.runeCost(attackSpell('melvorD:WindStrike'), noModifiers()), {
+        rune('Air'): 1,
+        rune('Mind'): 1,
+      });
+      // Wind Wave needs 10 air, so the staff saves 3 of them.
+      expect(state.runeCost(attackSpell('melvorD:WindWave'), noModifiers()), {
+        rune('Air'): 7,
+        rune('Blood'): 1,
+      });
+    });
+
+    test('doubleRuneProvision doubles what gear supplies', () {
+      final state = mage(
+        gear: {EquipmentSlot.weapon: item('melvorF:Staff_of_Air')},
+      );
+      expect(
+        state.runeCost(
+          attackSpell('melvorD:WindWave'),
+          StubModifierProvider({'doubleRuneProvision': 1}),
+        ),
+        {rune('Air'): 4, rune('Blood'): 1},
+      );
+    });
+
+    test('combination runes replace the standard recipe when preferred', () {
+      final state = mage().setUseCombinationRunes(enabled: true);
+      expect(state.spellSelection.useCombinationRunes, isTrue);
+      expect(
+        state.runeCost(attackSpell('melvorD:WaterStrike'), noModifiers()),
+        {rune('Mist'): 1, rune('Mind'): 1},
+      );
+      // Spells without a combination recipe keep their standard runes.
+      expect(state.runeCost(attackSpell('melvorD:WindStrike'), noModifiers()), {
+        rune('Air'): 2,
+        rune('Mind'): 1,
+      });
+    });
+
+    test('casts remaining counts the attack spell and aura together', () {
+      ItemStack stack(String name, int count) =>
+          ItemStack(item('melvorD:${name}_Rune'), count: count);
+      final state = mage(
+        items: [stack('Air', 10), stack('Mind', 10), stack('Light', 10)],
+      );
+      // Wind Strike: 2 air + 1 mind per attack.
+      expect(state.castsRemaining(noModifiers()), 5);
+      // Surge I adds 3 air + 1 light, so each attack takes 5 air.
+      final surging = state.toggleAura(aura('melvorF:SurgeI'));
+      expect(surging.castsRemaining(noModifiers()), 2);
+      // Melee attacks cost no runes.
+      expect(
+        state
+            .copyWith(attackStyle: AttackStyle.stab)
+            .castsRemaining(noModifiers()),
+        isNull,
+      );
+    });
+  });
+}
