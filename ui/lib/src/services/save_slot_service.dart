@@ -49,6 +49,7 @@ class SlotInfo {
     this.lastPlayed,
     this.gameModeId,
     this.isGameOver = false,
+    this.expansions = const {},
   });
 
   /// Describes a slot holding [state].
@@ -57,6 +58,7 @@ class SlotInfo {
     lastPlayed: DateTime.timestamp(),
     gameModeId: state.gameMode.id,
     isGameOver: state.isGameOver,
+    expansions: state.registries.expansions,
   );
 
   factory SlotInfo.fromJson(Map<String, dynamic> json) {
@@ -67,6 +69,10 @@ class SlotInfo {
       lastPlayed: lastPlayedStr != null ? DateTime.parse(lastPlayedStr) : null,
       gameModeId: gameModeStr != null ? MelvorId.fromJson(gameModeStr) : null,
       isGameOver: json['isGameOver'] as bool? ?? false,
+      expansions: {
+        for (final id in json['expansions'] as List<dynamic>? ?? const [])
+          Expansion.fromJson(id as String),
+      },
     );
   }
 
@@ -80,11 +86,19 @@ class SlotInfo {
   /// Whether the slot's permadeath character has died.
   final bool isGameOver;
 
+  /// The expansions the slot's save plays.
+  final Set<Expansion> expansions;
+
   Map<String, dynamic> toJson() => {
     'isEmpty': isEmpty,
     if (lastPlayed != null) 'lastPlayed': lastPlayed!.toIso8601String(),
     if (gameModeId != null) 'gameMode': gameModeId!.toJson(),
     if (isGameOver) 'isGameOver': true,
+    if (expansions.isNotEmpty)
+      'expansions': [
+        for (final expansion in Expansion.values)
+          if (expansions.contains(expansion)) expansion.toJson(),
+      ],
   };
 }
 
@@ -169,6 +183,7 @@ class SaveSlotManager extends InheritedWidget {
     required this.switchSlot,
     required this.deleteSlot,
     required this.startNewGame,
+    required this.enableExpansion,
     required super.child,
     super.key,
   });
@@ -180,6 +195,9 @@ class SaveSlotManager extends InheritedWidget {
   /// Erases a slot (if it held a save), makes it active, and starts a new
   /// game there playing the given mode.
   final Future<void> Function(int slot, GameMode mode) startNewGame;
+
+  /// Turns an expansion on for the save in a slot, for good.
+  final Future<void> Function(int slot, Expansion expansion) enableExpansion;
 
   static SaveSlotManager? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<SaveSlotManager>();

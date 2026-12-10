@@ -12,6 +12,7 @@ import 'package:ui/src/services/cache_factory.dart';
 import 'package:ui/src/services/cache_services.dart';
 import 'package:ui/src/services/game_persist.dart';
 import 'package:ui/src/services/logger.dart';
+import 'package:ui/src/services/registries_loader.dart';
 import 'package:ui/src/services/save_slot_service.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/services/ui_preferences.dart';
@@ -36,27 +37,37 @@ void main() {
 class MyPersistor extends Persistor<GlobalState> {
   MyPersistor(this.registries, {required this.activeSlot});
 
-  final Registries registries;
+  final RegistriesLoader registries;
   final int activeSlot;
 
   GamePersist get _persist => createGamePersist('melvor_slot_$activeSlot');
 
+  /// The game saved in this slot, read with the game data for the
+  /// expansions it plays, or null when the slot is empty.
+  Future<GlobalState?> loadSaved() async {
+    final json = await _persist.loadJson() as Map<String, dynamic>?;
+    if (json == null) return null;
+    final data = await registries.forExpansions(
+      GlobalState.expansionsInSave(json),
+    );
+    return GlobalState.fromJson(data, json);
+  }
+
   @override
   Future<GlobalState> readState() async {
     try {
-      final json = await _persist.loadJson() as Map<String, dynamic>?;
-      if (json == null) {
-        return GlobalState.empty(registries);
+      final state = await loadSaved();
+      if (state == null) {
+        return GlobalState.empty(await registries.base);
       }
-      final state = GlobalState.fromJson(registries, json);
       if (!state.validate()) {
         logger.err('Invalid state.');
-        return GlobalState.empty(registries);
+        return GlobalState.empty(await registries.base);
       }
       return state;
     } on Object catch (e, stackTrace) {
       logger.err('Failed to load state: $e, stackTrace: $stackTrace');
-      return GlobalState.empty(registries);
+      return GlobalState.empty(await registries.base);
     }
   }
 
@@ -440,7 +451,7 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   bool _isDataLoaded = false;
   late final CacheServices _cacheServices;
-  late final Registries _registries;
+  late final RegistriesLoader _registries;
 
   @override
   void initState() {
@@ -450,7 +461,11 @@ class _MyAppState extends State<MyApp> {
 
   Future<void> _loadData() async {
     _cacheServices = await createCacheServices();
-    _registries = await loadRegistriesFromCache(_cacheServices.cache);
+    _registries = RegistriesLoader(
+      (expansions) =>
+          loadRegistriesFromCache(_cacheServices.cache, expansions: expansions),
+    );
+    await _registries.base;
     await uiPreferences.load();
 
     setState(() {
@@ -484,7 +499,7 @@ class _MyAppState extends State<MyApp> {
 class _GameApp extends StatefulWidget {
   const _GameApp({required this.registries});
 
-  final Registries registries;
+  final RegistriesLoader registries;
 
   @override
   State<_GameApp> createState() => _GameAppState();
@@ -567,7 +582,10 @@ class _GameAppState extends State<_GameApp> {
 
     _activeSlot = slot;
     _persistor = MyPersistor(widget.registries, activeSlot: slot);
-    final newState = GlobalState.empty(widget.registries, gameMode: mode);
+    final newState = GlobalState.empty(
+      await widget.registries.base,
+      gameMode: mode,
+    );
     // Write it now so the slot shows as used with its mode right away.
     await _persistor!.persistDifference(
       lastPersistedState: null,
@@ -592,7 +610,7 @@ class _GameAppState extends State<_GameApp> {
         _isInitialized = false;
       });
 
-      final newState = GlobalState.empty(widget.registries);
+      final newState = GlobalState.empty(await widget.registries.base);
       _persistor = MyPersistor(widget.registries, activeSlot: _activeSlot);
 
       setState(() {
@@ -601,6 +619,41 @@ class _GameAppState extends State<_GameApp> {
         _isInitialized = true;
       });
     }
+  }
+
+  /// Turns [expansion] on for the save in [slot], keeping its progress.
+  /// There is no turning it off again.
+  Future<void> enableExpansion(int slot, Expansion expansion) async {
+    final persistor = MyPersistor(widget.registries, activeSlot: slot);
+    final isActive = slot == _activeSlot;
+    // The active game is newer in memory than on disk.
+    final saved = isActive ? _store?.state : await persistor.loadSaved();
+    if (saved == null) return;
+    final data = await widget.registries.forExpansions({
+      ...saved.registries.expansions,
+      expansion,
+    });
+    final upgraded = saved.withRegistries(data);
+
+    if (isActive) {
+      _store?.persistAndPausePersistor();
+      _gameLoop?.dispose();
+      setState(() {
+        _isInitialized = false;
+      });
+    }
+    await persistor.persistDifference(
+      lastPersistedState: null,
+      newState: upgraded,
+    );
+    if (!isActive) return;
+
+    _persistor = persistor;
+    setState(() {
+      _store = createGameStore(initialState: upgraded, persistor: persistor);
+      _gameLoop = GameLoop(_store!);
+      _isInitialized = true;
+    });
   }
 
   int get activeSlot => _activeSlot;
@@ -621,6 +674,7 @@ class _GameAppState extends State<_GameApp> {
       switchSlot: switchSlot,
       deleteSlot: deleteSlot,
       startNewGame: startNewGame,
+      enableExpansion: enableExpansion,
       child: StoreProvider<GlobalState>(
         store: _store!,
         child: _AppLifecycleManager(
