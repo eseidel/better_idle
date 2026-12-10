@@ -156,6 +156,7 @@ class CombatPage extends StatelessWidget {
                     )
                     .autoEatThreshold,
                 effects: combatState?.effects.player ?? CombatantEffects.none,
+                specialAttack: combatState?.attacks.player,
               ),
             ),
 
@@ -897,6 +898,7 @@ class _PlayerStatsCard extends StatelessWidget {
     this.showAutoEat = false,
     this.autoEatThresholdPercent = 0,
     this.effects = CombatantEffects.none,
+    this.specialAttack,
   });
 
   final int playerHp;
@@ -913,6 +915,9 @@ class _PlayerStatsCard extends StatelessWidget {
 
   /// Combat effects on the player.
   final CombatantEffects effects;
+
+  /// The player's special attack under way or used last.
+  final SpecialAttackProgress? specialAttack;
 
   @override
   Widget build(BuildContext context) {
@@ -945,6 +950,10 @@ class _PlayerStatsCard extends StatelessWidget {
               ticksRemaining: attackTicksRemaining,
               totalTicks: totalAttackTicks,
               animate: animateAttack,
+            ),
+            SpecialAttackLabel(
+              progress: specialAttack,
+              registry: context.state.registries.combatEffects,
             ),
             if (familiarAttack case final familiar?) ...[
               const SizedBox(height: 8),
@@ -1245,6 +1254,7 @@ class _MonsterCard extends StatelessWidget {
           ],
         ),
         MonsterPassivesRow(passives: action.passives),
+        MonsterSpecialAttacksRow(attacks: action.attacks),
         const SizedBox(height: 8),
         HpBar(
           currentHp: currentHp,
@@ -1262,6 +1272,10 @@ class _MonsterCard extends StatelessWidget {
                 )
               : null,
           animate: state.isMonsterActive,
+        ),
+        SpecialAttackLabel(
+          progress: combatState?.attacks.monster,
+          registry: effectRegistry,
         ),
         const SizedBox(height: 12),
         // Offensive Stats

@@ -91,3 +91,71 @@ class MonsterPassivesRow extends StatelessWidget {
     );
   }
 }
+
+/// The special attack a combatant is making ("Flurry 2/5") or made last
+/// ("Used Flurry"). Empty after a normal attack.
+class SpecialAttackLabel extends StatelessWidget {
+  const SpecialAttackLabel({
+    required this.progress,
+    required this.registry,
+    super.key,
+  });
+
+  final SpecialAttackProgress? progress;
+  final CombatEffectRegistry registry;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = this.progress;
+    if (progress == null) return const SizedBox.shrink();
+    final attack = registry.attack(progress.attackId);
+    final text = progress.continues
+        ? '${attack.name} ${progress.hitsDone}/${attack.attackCount}'
+        : 'Used ${attack.name}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontWeight: FontWeight.w600,
+          color: Style.textColorSecondary,
+        ),
+      ),
+    );
+  }
+}
+
+/// A monster's special attacks by name, with their chance on hover.
+class MonsterSpecialAttacksRow extends StatelessWidget {
+  const MonsterSpecialAttacksRow({required this.attacks, super.key});
+
+  final AttackSelection attacks;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!attacks.hasSpecials) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          for (final (:attack, :chance) in attacks.attacks)
+            if (!attack.isNormal)
+              Tooltip(
+                message: '${attack.name}: ${_percent(chance)} chance',
+                child: Chip(
+                  avatar: const Icon(Icons.flash_on, size: 16),
+                  label: Text(attack.name),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  static String _percent(num chance) => chance == chance.roundToDouble()
+      ? '${chance.round()}%'
+      : '${chance.toStringAsFixed(1)}%';
+}
