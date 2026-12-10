@@ -95,6 +95,42 @@ void main() {
     });
   });
 
+  test('withModifiers scales stats before modifiers (Golbin)', () {
+    final action = _monster();
+    final plain = MonsterCombatStats.withModifiers(action, (_) => 0);
+    final scaled = MonsterCombatStats.withModifiers(
+      action,
+      (_) => 0,
+      scale: const EnemyStatScale(accuracy: 1.1, maxHit: 1.1, evasion: 1.1),
+    );
+    expect(scaled.accuracy, greaterThan(plain.accuracy));
+    expect(scaled.maxHit, greaterThan(plain.maxHit));
+    expect(scaled.meleeEvasion, greaterThan(plain.meleeEvasion));
+  });
+
+  test('standardMagicMaxHit uses the magic level, not a spell', () {
+    final mage = CombatAction(
+      id: ActionId.test(Skill.combat, 'Mage'),
+      name: 'Mage',
+      levels: _levels,
+      attackType: AttackType.magic,
+      attackSpeed: 3,
+      lootChance: 0,
+      minGpDrop: 0,
+      maxGpDrop: 0,
+    );
+    final noSpell = MonsterCombatStats.withModifiers(mage, (_) => 0);
+    final standard = MonsterCombatStats.withModifiers(
+      mage,
+      (_) => 0,
+      standardMagicMaxHit: true,
+    );
+    expect(noSpell.maxHit, 1);
+    // No bonus: floor(10 * (2.2 + 50/10)) = 72
+    // (Character.calculateStandardMaxHit).
+    expect(standard.maxHit, 72);
+  });
+
   group('CombatCalculator damage', () {
     test('playerHitDamage applies triangle, resistance, then dealt %', () {
       final target = MonsterCombatStats.withModifiers(

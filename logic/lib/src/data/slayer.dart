@@ -1,8 +1,12 @@
+import 'dart:math';
+
 import 'package:logic/src/data/combat.dart' show CombatZone;
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
+import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
 /// Monster selection criteria for a slayer task category.
@@ -127,36 +131,89 @@ class SlayerTaskCategory {
   final MelvorId? previousCategoryId;
 }
 
-/// An area effect applied to players in a slayer area.
+/// Who a slayer area's effect lands on.
+enum AreaEffectTarget {
+  player,
+  enemy;
+
+  static AreaEffectTarget fromJson(String json) => switch (json) {
+    'Player' => player,
+    'Enemy' => enemy,
+    _ => throw ArgumentError('Unknown area effect target: $json'),
+  };
+}
+
+/// A slayer area's effect: modifiers and an effect applicator given to the
+/// player or to every enemy fought there.
+///
+/// Each modifier value and the applicator's chance are multiplied by the
+/// effect's magnitude, less the player's `flatSlayerAreaEffectNegation`
+/// (`BaseManager.addAreaEffect`, `Player.calculateAreaEffectValue`).
 @immutable
 class SlayerAreaEffect {
   const SlayerAreaEffect({
     required this.target,
-    required this.modifiers,
     required this.magnitude,
+    this.modifiers = const ModifierDataSet([]),
+    this.applicator,
   });
 
-  factory SlayerAreaEffect.fromJson(Map<String, dynamic> json) {
-    final modifiers = <String, int>{};
-    final modifiersJson = json['modifiers'] as Map<String, dynamic>? ?? {};
-    for (final entry in modifiersJson.entries) {
-      // Expansion areas scope some modifiers to an effect group or damage
-      // type (a list of {..., value}); those need scoped area effects.
-      // TODO(eseidel): Support scoped slayer area modifiers (#294).
-      final value = entry.value;
-      if (value is int) modifiers[entry.key] = value;
-    }
-
+  factory SlayerAreaEffect.fromJson(
+    Map<String, dynamic> json, {
+    required String namespace,
+  }) {
+    final applicator = json['applicator'] as Map<String, dynamic>?;
     return SlayerAreaEffect(
-      target: json['target'] as String,
-      modifiers: modifiers,
+      target: AreaEffectTarget.fromJson(json['target'] as String),
       magnitude: json['magnitude'] as int,
+      modifiers: ModifierDataSet.fromJson(
+        json['modifiers'] as Map<String, dynamic>? ?? const {},
+        namespace: namespace,
+      ),
+      applicator: applicator == null
+          ? null
+          : EffectApplicator.fromJson(applicator, namespace: namespace),
     );
   }
 
-  final String target;
-  final Map<String, int> modifiers;
+  final AreaEffectTarget target;
+
+  /// The effect's strength before negation, e.g. 150 for "+150% Attack
+  /// Interval".
   final int magnitude;
+
+  /// Modifiers per point of magnitude.
+  final ModifierDataSet modifiers;
+
+  /// An effect the target tries to apply, its chance per point of magnitude.
+  final EffectApplicator? applicator;
+
+  /// Whether the effect does anything.
+  bool get isEmpty => modifiers.modifiers.isEmpty && applicator == null;
+
+  /// The magnitude once the player's [negation] is taken off, never below 0.
+  int magnitudeAfter(num negation) => max(0, magnitude - negation.toInt());
+
+  /// This effect at [magnitude] as a passive for the enemies in [area].
+  ///
+  /// Memoized per effect and magnitude, so every fight there sees the same
+  /// passive object and monster stats cached by passive stay cached.
+  CombatPassive enemyPassive(SlayerArea area, int magnitude) {
+    final byMagnitude = _enemyPassives[this] ??= {};
+    return byMagnitude[magnitude] ??= CombatPassive(
+      id: area.id,
+      name: area.name,
+      description: area.areaEffectDescription,
+      modifiers: modifiers.scaled(magnitude),
+      applicators: [
+        if (applicator case final applicator?) applicator.scaled(magnitude),
+      ],
+    );
+  }
+
+  static final _enemyPassives = Expando<Map<int, CombatPassive>>(
+    'SlayerAreaEffect.enemyPassive',
+  );
 }
 
 /// A slayer area containing monsters that require slayer level/items.
@@ -197,7 +254,10 @@ class SlayerArea implements CombatZone {
     SlayerAreaEffect? areaEffect;
     final areaEffectJson = json['areaEffect'] as Map<String, dynamic>?;
     if (areaEffectJson != null) {
-      areaEffect = SlayerAreaEffect.fromJson(areaEffectJson);
+      areaEffect = SlayerAreaEffect.fromJson(
+        areaEffectJson,
+        namespace: namespace,
+      );
     }
 
     return SlayerArea(
@@ -243,6 +303,9 @@ class SlayerTaskCategoryRegistry {
 
   /// Returns all task categories.
   List<SlayerTaskCategory> get all => _categories;
+
+  /// The category with [id], or null if there is none.
+  SlayerTaskCategory? maybeById(MelvorId id) => _byId[id];
 
   /// Returns a category by ID, or throws if not found.
   SlayerTaskCategory byId(MelvorId id) {

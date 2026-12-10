@@ -76,7 +76,22 @@ GlobalState buildSave(Registries registries, Action action, BenchSave save) {
     }
     state = state.copyWith(inventory: inventory);
   }
+  if (action is CombatAction) state = _combatSupplies(registries, state);
   return state.startAction(action, random: Random(1));
+}
+
+/// Food and auto-eat, so a combat case fights for the whole resume. Without
+/// them even a fresh player slowly loses to Chickens (regen cannot keep up)
+/// and the case would end at the first death and measure nothing.
+GlobalState _combatSupplies(Registries registries, GlobalState state) {
+  const autoEat = MelvorId('melvorD:Auto_Eat_Tier_I');
+  final food = registries.items.byId(const MelvorId('melvorD:Shrimp'));
+  return state.copyWith(
+    equipment: state.equipment.equipFood(ItemStack(food, count: 10000000)),
+    shop: state.shop.owns(autoEat)
+        ? state.shop
+        : ShopState(purchaseCounts: {...state.shop.purchaseCounts, autoEat: 1}),
+  );
 }
 
 GlobalState _lateGame(Registries registries, GlobalState state, Action action) {

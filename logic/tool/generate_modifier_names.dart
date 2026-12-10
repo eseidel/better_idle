@@ -323,6 +323,24 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     ..writeln('    MelvorId? itemId,')
     ..writeln('    MelvorId? categoryId,')
     ..writeln('  });')
+    ..writeln()
+    ..writeln('  /// Modifier [name] as it applies to an action, with the full')
+    ..writeln('  /// scope. The typed accessors only take the scope fields the')
+    ..writeln('  /// base game data uses for their modifier, so one the')
+    ..writeln(
+      '  /// expansions scope further (by action or category) needs this.',
+    )
+    ..writeln('  num actionModifier(')
+    ..writeln('    String name, {')
+    ..writeln('    required MelvorId? skillId,')
+    ..writeln('    required MelvorId? actionId,')
+    ..writeln('    required MelvorId? categoryId,')
+    ..writeln('  }) => getModifier(')
+    ..writeln('    name,')
+    ..writeln('    skillId: skillId,')
+    ..writeln('    actionId: actionId,')
+    ..writeln('    categoryId: categoryId,')
+    ..writeln('  );')
     ..writeln();
 
   // Add custom equipment stat modifiers (no scope, global only, always int)

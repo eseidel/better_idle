@@ -10,6 +10,7 @@ import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
+import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/tick.dart';
 
@@ -29,11 +30,15 @@ class CombatRound {
     required int monsterHp,
     required Random random,
   }) {
+    final state = builder.state;
+    final areaPassives = state.enemyAreaPassives(action);
+    _passives = areaPassives.isEmpty
+        ? action.passives
+        : [...action.passives, ...areaPassives];
     _quiet =
         effects.isEmpty &&
-        action.passives.every((passive) => passive.applicators.isEmpty);
+        _passives.every((passive) => passive.applicators.isEmpty);
     final registry = builder.registries.combatEffects;
-    final state = builder.state;
     _playerEffects = EffectContributions.of(effects.player, registry);
     player = PlayerCombatant(
       state,
@@ -45,9 +50,10 @@ class CombatRound {
     monster = MonsterCombatant(
       action,
       MonsterModifiers(
-        action.passives,
+        _passives,
         EffectContributions.of(effects.monster, registry),
       ),
+      areaPassives: areaPassives,
     );
     battle = EffectBattle(
       registry: registry,
@@ -73,6 +79,9 @@ class CombatRound {
   late final EffectBattle battle;
   late final EffectContributions _playerEffects;
 
+  /// The monster's own passives and those its area adds.
+  late final List<CombatPassive> _passives;
+
   /// No effects are active and nothing can apply one this round.
   late final bool _quiet;
 
@@ -90,10 +99,16 @@ class CombatRound {
   /// Runs [body] against the battle with [monsterHp] and the player's
   /// current hitpoints, then writes the player's back and returns the
   /// monster's.
-  int run(int monsterHp, void Function(EffectBattle battle) body) {
+  ///
+  /// Skipped while nothing can happen ([_quiet]) unless [always].
+  int run(
+    int monsterHp,
+    void Function(EffectBattle battle) body, {
+    bool always = false,
+  }) {
     // Most fights have no effects and nothing that applies one; skip the
     // hitpoint syncing (max HP walks every modifier source).
-    if (_quiet) return monsterHp;
+    if (_quiet && !always) return monsterHp;
     final playerHp = _playerHp;
     battle
       ..setHp(CombatSide.player, playerHp)
@@ -117,7 +132,7 @@ class CombatRound {
     EffectSource source = otherSource,
   }) {
     if (side == CombatSide.monster) {
-      for (final passive in action.passives) {
+      for (final passive in _passives) {
         for (final applicator in passive.applicators) {
           if (applicator.appliesWhen != trigger) continue;
           battle.processApplicator(side, applicator, source: source);
@@ -147,6 +162,30 @@ class CombatRound {
       source: (kind: EffectSourceKind.attack, damageDealt: 0, damageTaken: 0),
     );
     applicators(attacker.opponent, ApplicatorTrigger.beingAttacked);
+  });
+
+  /// The player casts [curse] on the monster as an attack starts
+  /// (Player.castCurseSpell): unless the monster already has its effect or
+  /// can't take it, [payRunes] pays for the cast and, when it could, the
+  /// effect lands.
+  int castCurse(
+    int monsterHp,
+    CurseSpell curse, {
+    required bool Function() payRunes,
+  }) => run(monsterHp, always: true, (battle) {
+    const monster = CombatSide.monster;
+    final effect = battle.registry.effect(curse.effectId);
+    if (battle.hasEffect(monster, effect.id) ||
+        battle.ignoreChance(monster, effect) >= 100) {
+      return;
+    }
+    if (!payRunes()) return;
+    battle.applyEffect(
+      effect,
+      to: monster,
+      by: CombatSide.player,
+      source: (kind: EffectSourceKind.attack, damageDealt: 0, damageTaken: 0),
+    );
   });
 
   /// Effects of [attacker] landing a hit of [damage].

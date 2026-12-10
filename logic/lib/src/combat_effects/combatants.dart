@@ -4,6 +4,7 @@ library;
 import 'package:logic/src/combat_effects/effect_engine.dart';
 import 'package:logic/src/combat_stats.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -82,14 +83,21 @@ class PlayerCombatant implements CombatantView {
 
 /// A monster with its passives and active effects.
 class MonsterCombatant implements CombatantView {
-  MonsterCombatant(this.action, this.modifiers);
+  MonsterCombatant(this.action, this.modifiers, {this.areaPassives = const []});
 
   final CombatAction action;
+
+  /// Modifiers from the monster's passives, [areaPassives] included, and
+  /// its active effects.
   final MonsterModifiers modifiers;
+
+  /// Passives the fight's area adds to the monster's own.
+  final List<CombatPassive> areaPassives;
 
   late final MonsterCombatStats stats = MonsterCombatStats.withEffects(
     action,
     modifiers.effects,
+    areaPassives: areaPassives,
   );
 
   @override

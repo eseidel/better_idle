@@ -8,7 +8,6 @@ import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
-import 'package:logic/src/types/equipment.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 import 'package:logic/src/types/modifier_provider.dart';
@@ -140,8 +139,24 @@ int _computeAccuracyOrEvasion({
   required int effectiveLevel,
   required num bonus,
   required num modifier,
+  double scale = 1,
 }) {
-  return ((effectiveLevel + 9) * (bonus + 64) * (1 + modifier / 100)).floor();
+  return ((effectiveLevel + 9) * (bonus + 64) * scale * (1 + modifier / 100))
+      .floor();
+}
+
+/// Multipliers on an enemy's accuracy, max hit and evasion applied before
+/// its modifiers: Golbin Raid's difficulty (Golbin.modifyAccuracy,
+/// modifyMaxHit, modifyEvasion).
+@immutable
+class EnemyStatScale {
+  const EnemyStatScale({this.accuracy = 1, this.maxHit = 1, this.evasion = 1});
+
+  static const none = EnemyStatScale();
+
+  final double accuracy;
+  final double maxHit;
+  final double evasion;
 }
 
 /// Computes base melee/ranged max hit using Melvor's formula.
@@ -174,14 +189,15 @@ int _computeMagicSpellMaxHit({
 /// The player's magic damage bonus (Player.computeMagicMaxHit): the gear's
 /// bonus, scaled by the magicDamageBonus modifier, plus
 /// magicDamageBonusWith2HWeapon while a two-handed weapon is equipped.
-int playerMagicDamageBonus(Equipment equipment, ModifierAccessors modifiers) {
+int playerMagicDamageBonus(Item? weapon, ModifierAccessors modifiers) {
   var modifier = modifiers.magicDamageBonus;
-  final weapon = equipment.gearInSlot(EquipmentSlot.weapon);
   if (weapon != null && weapon.occupiesSlots.contains(EquipmentSlot.shield)) {
     modifier += modifiers.magicDamageBonusWith2HWeapon;
   }
   return (modifiers.equipmentMagicDamageBonus * (1 + modifier / 100)).floor();
 }
+
+const _stormsnap = MelvorId('melvorF:Stormsnap');
 
 /// The effective level for magic evasion: 30% Defence plus 70% Magic
 /// (Character.computeEvasion).
@@ -244,9 +260,14 @@ class PlayerCombatStats extends Stats {
       spellAllowsDamageModifiers:
           !isMagic || (state.attackSpellbook?.allowDamageModifiers ?? true),
       magicDamageBonus: isMagic
-          ? playerMagicDamageBonus(state.equipment, bonuses)
+          ? playerMagicDamageBonus(
+              state.equipment.gearInSlot(EquipmentSlot.weapon),
+              bonuses,
+            )
           : 0,
       isFightingSlayerTask: conditionContext.isFightingSlayerTask,
+      weapon: state.equipment.gearInSlot(EquipmentSlot.weapon),
+      enemyMagicLevel: conditionContext.enemyMagicLevel,
     );
   }
 
@@ -258,7 +279,9 @@ class PlayerCombatStats extends Stats {
   /// [attackSpell] is the spell magic attacks cast and [magicDamageBonus]
   /// its gear bonus ([playerMagicDamageBonus]); both only matter for magic.
   /// [attackIntervalScale] multiplies the finished attack interval (the
-  /// raid halves it, RaidPlayer.modifyAttackInterval).
+  /// raid halves it, RaidPlayer.modifyAttackInterval). [weapon] and
+  /// [enemyMagicLevel] (null out of a fight) feed accuracy bonuses that
+  /// depend on them.
   factory PlayerCombatStats.compute({
     required MonsterLevels levels,
     required AttackStyle attackStyle,
@@ -268,6 +291,8 @@ class PlayerCombatStats extends Stats {
     int magicDamageBonus = 0,
     bool isFightingSlayerTask = false,
     double attackIntervalScale = 1,
+    Item? weapon,
+    int? enemyMagicLevel,
   }) {
     final attackLevel = levels.attack;
     final strengthLevel = levels.strength;
@@ -393,26 +418,44 @@ class PlayerCombatStats extends Stats {
     // --- Accuracy Rating ---
     // Formula: floor((EffectiveLevel + 9) * (BaseAccuracyBonus + 64) * (1 + Mod/100))
     final int accuracyLevel;
-    final num accuracyBonus;
+    num accuracyBonus;
     final num accuracyModifier;
+    // Player.getAccuracyValues: the per-attack-interval bonuses count each
+    // 100ms of attack interval, twice over for a two-handed weapon.
+    final intervalSteps =
+        (attackSpeed * 1000).round() ~/
+        100 *
+        (weapon?.isTwoHanded ?? false ? 2 : 1);
 
     switch (attackStyle.combatType) {
       case CombatType.melee:
         accuracyLevel = attackLevel;
-        // Only the bonus for the melee style in use counts
-        // (Player.getAccuracyValues).
+        // Only the bonus for the melee style in use counts.
         accuracyBonus = switch (attackStyle) {
           AttackStyle.slash => bonuses.flatSlashAttackBonus,
           AttackStyle.block => bonuses.flatBlockAttackBonus,
           AttackStyle.stab => bonuses.flatStabAttackBonus,
           _ => throw StateError('$attackStyle is not a melee style'),
         };
+        accuracyBonus +=
+            bonuses.flatMeleeAccuracyBonusPerAttackInterval * intervalSteps;
+        // slashAttackBonus is a percentage of the whole bonus, for Slash only.
+        if (attackStyle == AttackStyle.slash) {
+          accuracyBonus = (accuracyBonus * (1 + bonuses.slashAttackBonus / 100))
+              .floor();
+        }
         accuracyModifier = bonuses.meleeAccuracyRating;
       case CombatType.ranged:
         // Accurate style gives +3 effective level for accuracy
         accuracyLevel =
             rangedLevel + (attackStyle == AttackStyle.accurate ? 3 : 0);
-        accuracyBonus = bonuses.flatRangedAttackBonus;
+        accuracyBonus =
+            bonuses.flatRangedAttackBonus +
+            bonuses.flatRangedAccuracyBonusPerAttackInterval * intervalSteps;
+        // Stormsnap's accuracy grows with the target's Magic level.
+        if (enemyMagicLevel != null && weapon?.id == _stormsnap) {
+          accuracyBonus += (124 * (1 + enemyMagicLevel * 6 / 5500)).floor();
+        }
         accuracyModifier = bonuses.rangedAccuracyRating;
       case CombatType.magic:
         // Magic uses magic level for accuracy calculation
@@ -563,11 +606,28 @@ class MonsterCombatStats extends Stats {
   ///
   /// The result depends only on immutable monster data, so it is computed
   /// once per monster and cached; the combat loop calls this every attack.
-  factory MonsterCombatStats.fromAction(CombatAction action) =>
-      _cache[action] ??= MonsterCombatStats._compute(
+  ///
+  /// [areaPassives] are the passives the fight's area adds
+  /// ([GlobalState.enemyAreaPassives]); stats are cached per monster and
+  /// set of area passives.
+  factory MonsterCombatStats.fromAction(
+    CombatAction action, {
+    List<CombatPassive> areaPassives = const [],
+  }) {
+    if (areaPassives.isEmpty) {
+      return _cache[action] ??= MonsterCombatStats._compute(
         action,
         MonsterModifiers(action.passives).call,
       );
+    }
+    return _areaCache[_MonsterKey(
+      action,
+      areaPassives,
+    )] ??= MonsterCombatStats._compute(
+      action,
+      MonsterModifiers([...action.passives, ...areaPassives]).call,
+    );
+  }
 
   /// Stats of [action] with the modifiers of its active [effects] too.
   ///
@@ -575,28 +635,48 @@ class MonsterCombatStats extends Stats {
   /// effects do, so stats are not recomputed every attack.
   factory MonsterCombatStats.withEffects(
     CombatAction action,
-    EffectContributions effects,
-  ) {
-    if (effects.modifiers.isEmpty) return MonsterCombatStats.fromAction(action);
-    final byAction = _effectCache[effects] ??= {};
-    return byAction[action] ??= MonsterCombatStats._compute(
+    EffectContributions effects, {
+    List<CombatPassive> areaPassives = const [],
+  }) {
+    if (effects.modifiers.isEmpty) {
+      return MonsterCombatStats.fromAction(action, areaPassives: areaPassives);
+    }
+    final byMonster = _effectCache[effects] ??= {};
+    return byMonster[_MonsterKey(
       action,
-      MonsterModifiers(action.passives, effects).call,
+      areaPassives,
+    )] ??= MonsterCombatStats._compute(
+      action,
+      MonsterModifiers([...action.passives, ...areaPassives], effects).call,
     );
   }
 
   /// Stats of [action] with [modifier] resolving every modifier it holds,
   /// for monsters made outside the data (Golbin Raid's golbins), whose
   /// modifiers come from the raid rather than passives. Not cached.
+  ///
+  /// [scale] multiplies accuracy, max hit and evasion before modifiers.
+  /// With [standardMagicMaxHit], magic attacks use the standard max hit
+  /// formula with the magic level and damage bonus instead of a spell
+  /// (Golbin.computeMagicMaxHit).
   factory MonsterCombatStats.withModifiers(
     CombatAction action,
-    num Function(String name) modifier,
-  ) => MonsterCombatStats._compute(action, modifier);
+    num Function(String name) modifier, {
+    EnemyStatScale scale = EnemyStatScale.none,
+    bool standardMagicMaxHit = false,
+  }) => MonsterCombatStats._compute(
+    action,
+    modifier,
+    scale: scale,
+    standardMagicMaxHit: standardMagicMaxHit,
+  );
 
   factory MonsterCombatStats._compute(
     CombatAction action,
-    num Function(String name) modifier,
-  ) {
+    num Function(String name) modifier, {
+    EnemyStatScale scale = EnemyStatScale.none,
+    bool standardMagicMaxHit = false,
+  }) {
     final levels = action.levels;
     final equipment = action.equipmentStats;
     int stat(EquipmentStatModifier modifier) => equipment.valueOf(modifier);
@@ -628,12 +708,17 @@ class MonsterCombatStats extends Stats {
       effectiveLevel: accuracyLevel,
       bonus: accuracyBonus,
       modifier: modifier('accuracyRating') + modifier('${style}AccuracyRating'),
+      scale: scale.accuracy,
     );
 
     final baseMaxHit = switch (attackType) {
       AttackType.ranged => _computeBaseMaxHit(
         effectiveLevel: levels.ranged,
         bonus: stat(EquipmentStatModifier.flatRangedStrengthBonus),
+      ),
+      AttackType.magic when standardMagicMaxHit => _computeBaseMaxHit(
+        effectiveLevel: levels.magic,
+        bonus: stat(EquipmentStatModifier.equipmentMagicDamageBonus),
       ),
       AttackType.magic => _computeMagicSpellMaxHit(
         spellMaxHit: action.attackSpellMaxHit ?? 0,
@@ -650,7 +735,7 @@ class MonsterCombatStats extends Stats {
     final flatMaxHit =
         modifier('flatMaxHit') + modifier('flat${styleCap}MaxHit');
     final maxHit =
-        (baseMaxHit * (1 + maxHitPercent / 100)).floor() +
+        (baseMaxHit * scale.maxHit * (1 + maxHitPercent / 100)).floor() +
         (10 * flatMaxHit).floor();
 
     // Character.modifyAttackInterval, then computeAttackInterval's rounding
@@ -668,11 +753,13 @@ class MonsterCombatStats extends Stats {
       effectiveLevel: levels.defense,
       bonus: stat(EquipmentStatModifier.flatMeleeDefenceBonus),
       modifier: evasion + modifier('meleeEvasion'),
+      scale: scale.evasion,
     );
     final rangedEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: levels.defense,
       bonus: stat(EquipmentStatModifier.flatRangedDefenceBonus),
       modifier: evasion + modifier('rangedEvasion'),
+      scale: scale.evasion,
     );
     final magicEvasion = _computeAccuracyOrEvasion(
       effectiveLevel: _magicEvasionLevel(
@@ -681,6 +768,7 @@ class MonsterCombatStats extends Stats {
       ),
       bonus: stat(EquipmentStatModifier.flatMagicDefenceBonus),
       modifier: evasion + modifier('magicEvasion'),
+      scale: scale.evasion,
     );
 
     // Melvor data's `damageReduction` key is normal-damage resistance in
@@ -706,7 +794,8 @@ class MonsterCombatStats extends Stats {
   }
 
   static final _cache = Expando<MonsterCombatStats>('MonsterCombatStats');
-  static final _effectCache = Expando<Map<CombatAction, MonsterCombatStats>>(
+  static final _areaCache = <_MonsterKey, MonsterCombatStats>{};
+  static final _effectCache = Expando<Map<_MonsterKey, MonsterCombatStats>>(
     'MonsterCombatStats.withEffects',
   );
 
@@ -731,6 +820,36 @@ class MonsterCombatStats extends Stats {
   /// The mean of the three evasion ratings (Character.computeEvasion).
   double get averageEvasion =>
       (meleeEvasion + rangedEvasion + magicEvasion) / 3;
+}
+
+/// A monster and the passives its area adds, as a stats cache key. Area
+/// passives come from the registry or are memoized, so they compare by
+/// identity.
+@immutable
+class _MonsterKey {
+  const _MonsterKey(this.action, this.areaPassives);
+
+  final CombatAction action;
+  final List<CombatPassive> areaPassives;
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! _MonsterKey || !identical(action, other.action)) {
+      return false;
+    }
+    final theirs = other.areaPassives;
+    if (areaPassives.length != theirs.length) return false;
+    for (var i = 0; i < areaPassives.length; i++) {
+      if (!identical(areaPassives[i], theirs[i])) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    identityHashCode(action),
+    Object.hashAll(areaPassives.map(identityHashCode)),
+  );
 }
 
 /// A monster's modifiers: its passives' plus its active effects'.
@@ -819,6 +938,36 @@ class CombatCalculator {
   ) {
     final evasion = player.evasionForAttackType(monsterAttackType);
     return calculateHitChance(monster.accuracy, evasion);
+  }
+
+  /// Hit points an attack of [attackType] that dealt [damage] heals its
+  /// attacker (Character.lifesteal and getAttackLifestealModifier):
+  /// `lifesteal` plus the attack type's, plus
+  /// `lifestealBasedOnHPRegenEffectiveness` percent of
+  /// `hitpointRegeneration`, doubled by `doubleLifesteal`, plus
+  /// `lifestealDamageBasedOnCurrentHitpoints` percent of the target's hit
+  /// points before the hit ([targetHp]). `disableLifesteal` turns it off.
+  static int attackLifesteal(
+    ModifierAccessors modifiers,
+    CombatType attackType,
+    int damage, {
+    required int targetHp,
+  }) {
+    if (modifiers.disableLifesteal > 0) return 0;
+    var percent =
+        modifiers.lifesteal +
+        switch (attackType) {
+          CombatType.melee => modifiers.meleeLifesteal,
+          CombatType.ranged => modifiers.rangedLifesteal,
+          CombatType.magic => modifiers.magicLifesteal,
+        } +
+        modifiers.lifestealBasedOnHPRegenEffectiveness /
+            100 *
+            modifiers.hitpointRegeneration;
+    if (modifiers.doubleLifesteal > 0) percent *= 2;
+    final flat =
+        targetHp * modifiers.lifestealDamageBasedOnCurrentHitpoints / 100;
+    return max(0, (damage * percent / 100 + flat).floor());
   }
 
   /// Damage a player's hit of [baseDamage] deals to [target]: the combat

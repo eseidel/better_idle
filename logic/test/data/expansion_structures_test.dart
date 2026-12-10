@@ -53,7 +53,7 @@ void main() {
       expect(state.meetsEntryRequirements(area), isFalse);
     });
 
-    test('keeps plain area modifiers and skips scoped ones', () {
+    test('keeps plain and scoped area modifiers', () {
       final effect = SlayerAreaEffect.fromJson(const {
         'target': 'Player',
         'magnitude': 10,
@@ -63,8 +63,17 @@ void main() {
             {'effectGroupID': 'melvorD:Sleep', 'value': 1},
           ],
         },
-      });
-      expect(effect.modifiers, {'attackInterval': 1});
+      }, namespace: 'melvorTotH');
+      expect(effect.modifiers.byName('attackInterval')!.totalValue, 1);
+      expect(
+        effect.modifiers
+            .byName('damageTaken')!
+            .entries
+            .single
+            .scope!
+            .effectGroupId,
+        const MelvorId('melvorD:Sleep'),
+      );
     });
 
     test('a combat level range may be open-ended', () {

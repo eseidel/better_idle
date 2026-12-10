@@ -20,12 +20,70 @@ void main() {
   });
 
   /// A state with one extra equipment set bought, so there are two sets.
-  GlobalState twoSets({Equipment equipment = const Equipment.empty()}) =>
-      GlobalState.test(
-        testRegistries,
-        equipment: equipment,
-        shop: const ShopState.empty().withPurchase(extraSetI),
-      );
+  GlobalState twoSets({
+    Equipment equipment = const Equipment.empty(),
+    SpellSelection spellSelection = const SpellSelection.empty(),
+  }) => GlobalState.test(
+    testRegistries,
+    equipment: equipment,
+    spellSelection: spellSelection,
+    skillStates: const {
+      Skill.prayer: SkillState(xp: 13034431, masteryPoolXp: 0),
+    },
+    prayer: const PrayerState(points: 100),
+    shop: const ShopState.empty().withPurchase(extraSetI),
+  );
+
+  // Melvor's EquipmentSet holds prayerSelection and spellSelection, so
+  // Player.changeEquipmentSet switches them with the gear.
+  group('prayers and spells per set', () {
+    Prayer prayer(String localId) =>
+        testRegistries.prayers.byId(MelvorId('melvorF:$localId'));
+    const fireSpells = SpellSelection(
+      attackSpellId: MelvorId('melvorD:FireSurge'),
+    );
+
+    test('each set keeps its own prayers', () {
+      final thickSkin = prayer('Thick_Skin');
+      final rapidHeal = prayer('Rapid_Heal');
+      var state = twoSets().togglePrayer(thickSkin).switchEquipmentSet(1);
+      expect(state.prayer.active, isEmpty);
+
+      state = state.togglePrayer(rapidHeal).switchEquipmentSet(0);
+      expect(state.prayer.active, {thickSkin.id});
+      expect(state.switchEquipmentSet(1).prayer.active, {rapidHeal.id});
+    });
+
+    test('prayers the player can no longer afford stay off', () {
+      final thickSkin = prayer('Thick_Skin');
+      var state = twoSets()
+          .switchEquipmentSet(1)
+          .togglePrayer(thickSkin)
+          .switchEquipmentSet(0);
+      state = state.copyWith(prayer: state.prayer.copyWith(points: 0));
+      expect(state.switchEquipmentSet(1).prayer.active, isEmpty);
+    });
+
+    test('each set keeps its own spells', () {
+      var state = twoSets(spellSelection: fireSpells).switchEquipmentSet(1);
+      expect(state.spellSelection, const SpellSelection.empty());
+
+      state = state.switchEquipmentSet(0);
+      expect(state.spellSelection, fireSpells);
+    });
+
+    test('a stored set keeps its prayers and spells through JSON', () {
+      final thickSkin = prayer('Thick_Skin');
+      final state = twoSets(
+        spellSelection: fireSpells,
+      ).togglePrayer(thickSkin).switchEquipmentSet(1);
+
+      final loaded = GlobalState.fromJson(testRegistries, state.toJson());
+      final stored = loaded.equipmentSets.loadoutOf(0);
+      expect(stored.prayers, {thickSkin.id});
+      expect(stored.spells, fireSpells);
+    });
+  });
 
   group('equipmentSetCount', () {
     test('is one without Extra Equipment Set purchases', () {
@@ -76,7 +134,7 @@ void main() {
       state = state.switchEquipmentSet(0);
       expect(state.equipment.gearInSlot(EquipmentSlot.helmet), bronzeHelmet);
       expect(
-        state.equipmentSets.loadoutOf(1).gearSlots[EquipmentSlot.helmet],
+        state.equipmentSets.loadoutOf(1).gear.gearSlots[EquipmentSlot.helmet],
         ironHelmet,
       );
     });
@@ -170,7 +228,7 @@ void main() {
     final loaded = GlobalState.fromJson(testRegistries, state.toJson());
     expect(loaded.equipmentSets.selected, 1);
     expect(loaded.equipmentSets.nameOf(0), 'Ranged');
-    final stored = loaded.equipmentSets.loadoutOf(0);
+    final stored = loaded.equipmentSets.loadoutOf(0).gear;
     expect(stored.gearSlots[EquipmentSlot.helmet], bronzeHelmet);
     expect(stored.gearSlots[EquipmentSlot.quiver], bronzeArrows);
     expect(stored.stackCounts[EquipmentSlot.quiver], 50);

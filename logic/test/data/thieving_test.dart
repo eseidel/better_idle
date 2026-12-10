@@ -318,33 +318,99 @@ void main() {
       expect(manAction.rollGold(maxRng), manAction.maxGold);
     });
 
-    test('rollSuccess fails at level 1, mastery 1 vs perception 110', () {
-      // Stealth = 40 + 1 (level) + 1 (mastery) = 42
-      // Success chance = (100 + 42) / (100 + 110) = 142/210 = ~67.6%
-      // Roll of 0.70 (70%) should fail
-      final rng = MockRandom(nextDoubleValue: 0.70);
-      expect(manAction.rollSuccess(rng, 1, 1, 0), isFalse);
+    test('rollSuccess compares the roll with the success chance', () {
+      // Man has perception 110. Stealth 2: (100 + 2) / (100 + 110) = ~48.6%.
+      expect(manAction.rollSuccess(MockRandom(nextDoubleValue: 0.48), 2), true);
+      expect(
+        manAction.rollSuccess(MockRandom(nextDoubleValue: 0.49), 2),
+        false,
+      );
+    });
+  });
+
+  group('stealth', () {
+    // Melvor: Thieving.getStealthAgainstNPC (thieving2.js) is the Thieving
+    // level plus the thievingStealth modifier. Mastery reaches stealth only
+    // through that modifier: no base of 40 and no separate mastery term.
+    GlobalState withLevels({required int level, required int mastery}) =>
+        GlobalState.test(
+          testRegistries,
+          skillStates: {
+            Skill.thieving: SkillState(
+              xp: startXpForLevel(level),
+              masteryPoolXp: 0,
+            ),
+          },
+          actionStates: {
+            manAction.id: ActionState(masteryXp: startXpForLevel(mastery)),
+          },
+        );
+
+    test('is the level plus the mastery stealth bonus', () {
+      // Thieving's mastery level bonus: +1 stealth per mastery level.
+      expect(withLevels(level: 1, mastery: 1).thievingStealth(manAction), 2);
+      expect(
+        withLevels(level: 50, mastery: 50).thievingStealth(manAction),
+        100,
+      );
     });
 
-    test('rollSuccess succeeds at level 1, mastery 1 vs perception 110', () {
-      // Stealth = 40 + 1 (level) + 1 (mastery) = 42
-      // Success chance = (100 + 42) / (100 + 110) = 142/210 = ~67.6%
-      // Roll of 0.60 (60%) should succeed
-      final rng = MockRandom(nextDoubleValue: 0.60);
-      expect(manAction.rollSuccess(rng, 1, 1, 0), isTrue);
+    test('mastery 99 adds a further 75', () {
+      expect(
+        withLevels(level: 99, mastery: 99).thievingStealth(manAction),
+        99 + 99 + 75,
+      );
     });
 
-    test('rollSuccess applies thievingStealth modifier', () {
-      // Without modifier: Stealth = 40 + 1 + 1 = 42
-      // Success chance = (100 + 42) / (100 + 110) = 142/210 = ~67.6%
-      // Roll of 0.70 should fail without modifier
-      final rng = MockRandom(nextDoubleValue: 0.70);
-      expect(manAction.rollSuccess(rng, 1, 1, 0), isFalse);
+    test('estimateStealth matches the real stealth without gear', () {
+      for (final (level, mastery) in [(1, 1), (40, 60), (99, 99)]) {
+        expect(
+          estimateStealth(level, mastery),
+          withLevels(level: level, mastery: mastery).thievingStealth(manAction),
+        );
+      }
+    });
 
-      // With +20 thievingStealth: Stealth = 40 + 1 + 1 + 20 = 62
-      // Success chance = (100 + 62) / (100 + 110) = 162/210 = ~77.1%
-      // Roll of 0.70 should now succeed
-      expect(manAction.rollSuccess(rng, 1, 1, 20), isTrue);
+    test('sleight of hand is 100 * stealth / 4 / perception percent', () {
+      // Melvor: Thieving.getNPCSleightOfHand (thieving2.js). Man has
+      // perception 110.
+      expect(manAction.sleightOfHandPercent(110), closeTo(25, 1e-9));
+      expect(manAction.sleightOfHandPercent(44), closeTo(10, 1e-9));
+    });
+
+    test('sleight of hand doubles stolen items', () {
+      // Melvor: Thieving.getUncappedDoublingChance adds sleight of hand.
+      // Golbin has perception 175 and a loot table. Every roll below is 0.3.
+      final golbin = testRegistries.thievingAction('Golbin');
+      int itemsFromOnePickpocket({required int level, required int mastery}) {
+        final state = GlobalState.test(
+          testRegistries,
+          skillStates: {
+            Skill.thieving: SkillState(
+              xp: startXpForLevel(level),
+              masteryPoolXp: 0,
+            ),
+          },
+          actionStates: {
+            golbin.id: ActionState(masteryXp: startXpForLevel(mastery)),
+          },
+        ).startAction(golbin, random: Random(0));
+        final builder = StateUpdateBuilder(state);
+        completeThievingAction(
+          builder,
+          golbin,
+          MockRandom(nextDoubleValue: 0.3),
+        );
+        return builder.build().inventory.items.fold<int>(
+          0,
+          (sum, stack) => sum + stack.count,
+        );
+      }
+
+      // Stealth 9: sleight of hand ~1.3%, so 0.3 does not double.
+      expect(itemsFromOnePickpocket(level: 8, mastery: 1), 1);
+      // Stealth 273: sleight of hand ~39%, so 0.3 doubles.
+      expect(itemsFromOnePickpocket(level: 99, mastery: 99), 2);
     });
   });
 
@@ -567,8 +633,8 @@ void main() {
       expect(playerAlive, isFalse);
 
       final newState = builder.build();
-      // Health should be reset (player respawned)
-      expect(newState.health.lostHp, 0);
+      // Revived at a fifth of 100 max HP (Player.processDeath).
+      expect(newState.playerHp, 20);
       // Should NOT be stunned (death clears it)
       expect(newState.isStunned, isFalse);
     });
@@ -601,8 +667,8 @@ void main() {
         consumeTicks(builder, 30, random: rng);
 
         final newState = builder.build();
-        // Health should be reset
-        expect(newState.health.lostHp, 0);
+        // Revived at a fifth of 100 max HP (Player.processDeath).
+        expect(newState.playerHp, 20);
         // Action should be stopped (player died)
         expect(newState.activeActivity, isNull);
       },
@@ -828,11 +894,11 @@ void main() {
         itemId: MelvorId('test:Item'),
         perception: 300,
       );
-      // estimatedStealth=140: (100+140)/(10000*300) = 240/3000000
+      // estimatedStealth=100: (100+100)/(10000*300) = 200/3000000
       final expected = drop.expectedItems;
       expect(
         expected[const MelvorId('test:Item')],
-        closeTo(240 / 3000000, 0.0000001),
+        closeTo(200 / 3000000, 0.0000001),
       );
     });
 

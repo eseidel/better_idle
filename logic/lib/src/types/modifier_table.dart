@@ -133,6 +133,37 @@ class ModifierTable {
     required AstrologyState astrology,
     required Map<EquipmentSlot, Item> gearSlots,
     Set<MelvorId> museumDonations = const {},
+  }) => ModifierTable.fromSources(
+    registries,
+    modifiers: [
+      for (final MapEntry(key: id, value: count) in shop.purchaseCounts.entries)
+        if (count > 0)
+          if (registries.shop.byId(id) case final purchase?
+              // Raid upgrades belong to the raid player only.
+              when !registries.shop.isGolbinRaidPurchase(purchase))
+            ...purchase.contains.modifiers.modifiers,
+      for (final petId in unlockedPets)
+        ...registries.pets.byId(petId).modifiers.modifiers,
+      for (final MapEntry(key: id, value: constellationState)
+          in astrology.constellationStates.entries)
+        if (registries.astrology.byId(id) case final constellation?)
+          ...constellationState.activeModifiers(constellation),
+      for (final reward in registries.archaeology.rewardsEarnedWith(
+        museumDonations.length,
+      ))
+        ...reward.modifiers.modifiers,
+    ],
+    gearSlots: gearSlots,
+  );
+
+  /// Builds a table from [modifiers] and the gear in [gearSlots]: its
+  /// modifiers, equipment stats and completed item synergies. The main
+  /// player's table is [ModifierTable.build]; Golbin Raid's player builds
+  /// its own from raid sources.
+  factory ModifierTable.fromSources(
+    Registries registries, {
+    required Iterable<ModifierData> modifiers,
+    required Map<EquipmentSlot, Item> gearSlots,
   }) {
     final buckets = <String, _Bucket>{};
     void addAll(Iterable<ModifierData> modifiers) {
@@ -142,30 +173,7 @@ class ModifierTable {
       }
     }
 
-    for (final entry in shop.purchaseCounts.entries) {
-      if (entry.value <= 0) continue;
-      final purchase = registries.shop.byId(entry.key);
-      if (purchase == null) continue;
-      // Raid upgrades belong to the raid player only.
-      if (registries.shop.isGolbinRaidPurchase(purchase)) continue;
-      addAll(purchase.contains.modifiers.modifiers);
-    }
-
-    for (final petId in unlockedPets) {
-      addAll(registries.pets.byId(petId).modifiers.modifiers);
-    }
-
-    for (final entry in astrology.constellationStates.entries) {
-      final constellation = registries.astrology.byId(entry.key);
-      if (constellation == null) continue;
-      addAll(entry.value.activeModifiers(constellation));
-    }
-
-    for (final reward in registries.archaeology.rewardsEarnedWith(
-      museumDonations.length,
-    )) {
-      addAll(reward.modifiers.modifiers);
-    }
+    addAll(modifiers);
 
     void addStats(EquipmentStats stats) {
       for (final stat in EquipmentStatModifier.values) {

@@ -161,6 +161,7 @@ typedef PlayerHpRegenResult = ({
 class HpRegenParams {
   const HpRegenParams({
     this.flatHeal = 0,
+    this.maxHpPercent = 1,
     this.healPercent = 0,
     this.flatRegenerationInterval = 0,
   });
@@ -186,6 +187,7 @@ class HpRegenParams {
       flatHeal:
           numberMultiplier * modifiers.flatHPRegen +
           maxHitPercent * maxHit / 100,
+      maxHpPercent: 1 + max(0, modifiers.hPRegenBasedOnMaxHP),
       healPercent:
           modifiers.hitpointRegeneration +
           (enemyHasMoreEvasion ? modifiers.hpRegenWhenEnemyHasMoreEvasion : 0) +
@@ -213,6 +215,10 @@ class HpRegenParams {
   /// `flatHPRegenBasedOn*MaxHit` share of max hit.
   final double flatHeal;
 
+  /// Percent of max HP each regeneration heals before [healPercent]: 1, plus
+  /// `hPRegenBasedOnMaxHP` when positive.
+  final double maxHpPercent;
+
   /// Percentage change to each regeneration: `hitpointRegeneration`, plus
   /// `hpRegenWhenEnemyHasMoreEvasion` and
   /// `hitpointRegenerationAgainstSlayerTasks` when they apply.
@@ -222,9 +228,12 @@ class HpRegenParams {
   final int flatRegenerationInterval;
 
   /// Hit points one regeneration heals for a player with [maxHp]:
-  /// floor((maxHp / 100 + [flatHeal]) * (1 + [healPercent] / 100)).
-  int healAmount(int maxHp) =>
-      max(0, ((maxHp / 100 + flatHeal) * (1 + healPercent / 100)).floor());
+  /// floor((maxHp * [maxHpPercent] / 100 + [flatHeal]) *
+  /// (1 + [healPercent] / 100)).
+  int healAmount(int maxHp) => max(
+    0,
+    ((maxHp * maxHpPercent / 100 + flatHeal) * (1 + healPercent / 100)).floor(),
+  );
 
   /// Ticks between regenerations.
   Tick get interval => max(
@@ -427,7 +436,10 @@ HpRegenParams _buildHpRegenParams(GlobalState state, ActionId? activeActionId) {
     conditionContext: conditionContext,
   );
   final pStats = computePlayerStats(state, conditionContext: conditionContext);
-  final mStats = MonsterCombatStats.fromAction(action);
+  final mStats = MonsterCombatStats.fromAction(
+    action,
+    areaPassives: state.enemyAreaPassives(action),
+  );
 
   return HpRegenParams.fromModifiers(
     modifiers,
@@ -785,18 +797,22 @@ int _abyssalXpPerAction(SkillAction action, ModifierAccessors modifiers) {
 /// Applies skillItemDoublingChance from modifiers to double items.
 /// For Drop items, applies randomProductChance modifier bonus based on
 /// the item's ID and skill (e.g., bird nest potion boosts bird nest drops).
+/// [bonusDoublingPercent] adds a skill-specific doubling chance, in percent,
+/// such as Thieving's sleight of hand.
 /// Returns false if any item was dropped due to full inventory.
 bool rollAndCollectDrops(
   StateUpdateBuilder builder,
   SkillAction action,
   ModifierAccessors modifiers,
   Random random,
-  RecipeSelection selection,
-) {
+  RecipeSelection selection, {
+  double bonusDoublingPercent = 0,
+}) {
   final registries = builder.registries;
   var allItemsAdded = true;
 
-  var baseDoublingChance = action.doublingChance(modifiers);
+  var baseDoublingChance =
+      action.doublingChance(modifiers) + bonusDoublingPercent / 100;
 
   // halveWoodcuttingDoubleChance: halves doubling for woodcutting.
   if (action.skill == Skill.woodcutting &&
@@ -815,6 +831,8 @@ bool rollAndCollectDrops(
 
   // The primary product IDs are the keys in the action's output map.
   final primaryProductIds = action.recipe.outputs.keys.toSet();
+  final primaryQuantity = PrimaryQuantityModifiers(modifiers, action);
+  var totalPrimary = 0;
 
   // offItemChance scales the chance of rare items, mastery tokens, mining
   // gems, bird nests and firemaking products (Melvor: `rollForOffItem`).
@@ -824,6 +842,7 @@ bool rollAndCollectDrops(
 
   for (final drop in registries.drops.allDropsForAction(action, selection)) {
     ItemStack? itemStack;
+    var isPrimary = false;
 
     if (drop is TieredDrop) {
       // Mastery-tiered drops (herblore potions): select item by mastery level.
@@ -867,31 +886,31 @@ bool rollAndCollectDrops(
       // Only roll if rate < 1.0 to preserve random sequence for other drops
       if (effectiveRate >= 1.0 || random.nextDouble() < effectiveRate) {
         itemStack = drop.toItemStack(registries.items);
-        // Apply flat primary product quantity bonus from mastery.
-        if (flatProductBonus > 0 && primaryProductIds.contains(drop.itemId)) {
+        if (primaryProductIds.contains(drop.itemId)) {
+          isPrimary = true;
           itemStack = ItemStack(
             itemStack.item,
-            count: itemStack.count + flatProductBonus,
+            count: primaryQuantity.beforeDoubling(
+              itemStack.count + flatProductBonus,
+              random,
+            ),
+          );
+        } else {
+          itemStack = ItemStack(
+            itemStack.item,
+            count: randomProductQuantity(modifiers, action, itemStack),
           );
         }
       }
     } else if (drop is ThievingUniqueDrop) {
-      // Compute actual player stealth for accurate NPC unique drop rate.
-      final thievingAction = action as ThievingAction;
-      final thievingLevel = builder.state.skillState(Skill.thieving).skillLevel;
-      final actionMasteryLevel = builder.currentMasteryLevel(thievingAction);
-      final stealthBonus = modifiers.thievingStealth(
-        actionId: thievingAction.id.localId,
-      );
-      final stealth = calculateStealth(
-        thievingLevel,
-        actionMasteryLevel,
-        thievingStealthBonus: stealthBonus,
-      );
+      // The NPC unique drop's rate depends on the player's stealth.
       itemStack = drop.rollWithContext(
         registries.items,
         random,
-        stealth: stealth,
+        stealth: builder.state.thievingStealth(
+          action as ThievingAction,
+          modifiers: modifiers,
+        ),
       );
     } else if (drop is RareDrop) {
       // Use rollWithContext for RareDrops to check requiredItemId
@@ -968,6 +987,13 @@ bool rollAndCollectDrops(
       if (doublingChance > 0 && random.nextDouble() < doublingChance) {
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
       }
+      if (isPrimary) {
+        itemStack = ItemStack(
+          itemStack.item,
+          count: primaryQuantity.afterDoubling(itemStack.count, random),
+        );
+        totalPrimary += itemStack.count;
+      }
       final success = builder.addInventory(itemStack);
       if (success) {
         builder.stats.addSkill(
@@ -983,6 +1009,15 @@ bool rollAndCollectDrops(
 
   // Items that modifiers add on top of the action's own drops.
   if (!rollModifierRewards(builder, action, modifiers, random)) {
+    allItemsAdded = false;
+  }
+  if (!rollItemsBasedOnPrimaryQuantity(
+    builder,
+    action,
+    modifiers,
+    random,
+    totalPrimary,
+  )) {
     allItemsAdded = false;
   }
 
@@ -1027,22 +1062,16 @@ bool completeThievingAction(
   ThievingAction action,
   Random random,
 ) {
-  final thievingLevel = builder.state.skillState(Skill.thieving).skillLevel;
-  final actionMasteryLevel = builder.currentMasteryLevel(action);
   final modifierProvider = builder.state.createActionModifierProvider(
     action,
     conditionContext: ConditionContext.empty, // Skill action, no combat.
     consumesOnType: null,
   );
-  final thievingStealth = modifierProvider.thievingStealth(
-    actionId: action.id.localId,
+  final stealth = builder.state.thievingStealth(
+    action,
+    modifiers: modifierProvider,
   );
-  final success = action.rollSuccess(
-    random,
-    thievingLevel,
-    actionMasteryLevel,
-    thievingStealth,
-  );
+  final success = action.rollSuccess(random, stealth);
 
   if (success) {
     // Grant XP on success
@@ -1067,7 +1096,16 @@ bool completeThievingAction(
     // Roll drops with doubling applied
     final actionState = builder.state.actionState(action.id);
     final selection = actionState.recipeSelection(action);
-    rollAndCollectDrops(builder, action, modifierProvider, random, selection);
+    // Sleight of hand: stealth adds to the doubling chance (Melvor:
+    // `Thieving.getUncappedDoublingChance`).
+    rollAndCollectDrops(
+      builder,
+      action,
+      modifierProvider,
+      random,
+      selection,
+      bonusDoublingPercent: action.sleightOfHandPercent(stealth),
+    );
 
     return true;
   } else {
@@ -1267,15 +1305,9 @@ void _rollMarkDiscovery(
   // Get player's summoning level
   final summoningLevel = state.skillState(Skill.summoning).skillLevel;
 
-  // Calculate action time in seconds (use average of min/max duration)
-  final avgDurationMs =
-      (action.minDuration.inMilliseconds + action.maxDuration.inMilliseconds) /
-      2;
-  final actionTimeSeconds = avgDurationMs / 1000.0;
-
-  // TODO(eseidel): Calculate equipment modifier based on equipped familiars
-  // 2.5× for non-combat skills with familiar equipped, 2× for combat
-  const equipmentModifier = 1.0;
+  // Melvor rolls marks with the skill's masteryModifiedInterval, the same
+  // interval the mastery XP formula charges (skill.js addCommonRewards).
+  final actionTimeSeconds = action.masteryActionTime;
 
   for (final familiar in familiars) {
     // Check if player has required summoning level
@@ -1284,11 +1316,13 @@ void _rollMarkDiscovery(
     // Check if mark discovery is blocked for this familiar
     if (state.summoning.isMarkDiscoveryBlocked(familiar.productId)) continue;
 
-    // Calculate discovery chance
     final chance = markDiscoveryChance(
       actionTimeSeconds: actionTimeSeconds,
       tier: familiar.tier,
-      equipmentModifier: equipmentModifier,
+      equipmentModifier: familiarMarkChanceModifier(
+        familiarEquipped: state.equipment.hasItemEquipped(familiar.productId),
+        skillHasMastery: action.skill.hasMastery,
+      ),
     );
 
     // Roll for discovery
@@ -1359,6 +1393,11 @@ bool completeAction(
         ..removeInventory(ItemStack(item, count: requirement.value))
         ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
     }
+    // Melvor's CraftingSkill.action consumes the currency costs with the
+    // items, so a preserved action keeps both.
+    for (final cost in builder.state.effectiveCurrencyCosts(action).costs) {
+      builder.addCurrency(cost.currency, -cost.amount);
+    }
   }
 
   // Roll drops with doubling applied (using recipe for output multiplier)
@@ -1406,12 +1445,8 @@ bool completeAction(
 
   // Mark tablet as crafted when completing a summoning action
   // This unblocks further mark discovery for that familiar.
-  // Currency costs (e.g. GP) are charged regardless of preservation.
   if (action is SummoningAction) {
     builder.markTabletCrafted(action.productId);
-    for (final cost in action.currencyCosts.costs) {
-      builder.addCurrency(cost.currency, -cost.amount);
-    }
   }
 
   // Apply mining swing damage/depletion. Depletion does not short-circuit
@@ -1841,6 +1876,36 @@ ForegroundResult _restartOrStop(
   return (ForegroundResult.continued, ticksToApply);
 }
 
+/// Heals the player by an attack's lifesteal and pays
+/// `currencyGainFromLifesteal`: that percent of the displayed HP healed, in
+/// GP (Player.lifesteal). [damage] is what the hit took off the monster,
+/// capped at its hit points (Character.clampDamageValue).
+void _playerLifesteal(
+  StateUpdateBuilder builder,
+  ModifierAccessors modifiers,
+  CombatType attackType, {
+  required int damage,
+  required int targetHp,
+}) {
+  final amount = CombatCalculator.attackLifesteal(
+    modifiers,
+    attackType,
+    damage,
+    targetHp: targetHp,
+  );
+  final health = builder.state.health;
+  final healed = min(amount, health.lostHp);
+  if (healed <= 0) return;
+  builder.setHealth(health.heal(healed));
+  final gp =
+      (healed /
+              HpRegenParams.numberMultiplier *
+              modifiers.currencyGainFromLifesteal /
+              100)
+          .floor();
+  if (gp > 0) builder.addCurrency(Currency.gp, gp);
+}
+
 /// The chance (0 to 1) that an enemy attack of [attackType] hits the player.
 ///
 /// Follows Melvor's `Character.computeHitchance` and `rollToHit`: full
@@ -1868,6 +1933,33 @@ double monsterHitChanceAgainstPlayer(
   if (modifiers.cantEvade > 0) return notDodged;
   if (protection > 0) return notDodged * (100 - protection) / 100;
   return notDodged * evasionHitChance();
+}
+
+/// Rolls the pets of every skill a damaging player attack trains
+/// (Player.rewardXPAndPetsForDamage): the attack style's skills and
+/// Hitpoints, Prayer while a prayer is active, and Slayer on a slayer task,
+/// each with the player's attack interval.
+void _rollCombatPets(
+  StateUpdateBuilder builder,
+  int damage, {
+  required double intervalSeconds,
+  required bool onSlayerTask,
+  required Random random,
+}) {
+  final state = builder.state;
+  final skills = [
+    ...CombatXpGrant.fromDamage(damage, state.attackStyle).xpGrants.keys,
+    if (state.activePrayers.isNotEmpty) Skill.prayer,
+    if (onSlayerTask) Skill.slayer,
+  ];
+  for (final skill in skills) {
+    if (builder.state.lockedSkillPets(skill).isEmpty) continue;
+    builder.rollSkillPets(
+      skill,
+      intervalSeconds: intervalSeconds,
+      random: random,
+    );
+  }
 }
 
 /// Calculates the adjusted currency amount from a monster kill, applying
@@ -1966,17 +2058,22 @@ int _adjustedCombatCurrency(
   var effects = currentCombat.effects;
   final effectTicks = effects.ticksUntilNextTimer;
   final attackTicks = min(playerTicks, monsterTicks);
-  final nextEventTicks = effectTicks == null
-      ? attackTicks
-      : min(attackTicks, effectTicks);
+  final summonTicks = _familiarTicks(builder.state, currentCombat);
+  var nextEventTicks = attackTicks;
+  if (effectTicks != null) nextEventTicks = min(nextEventTicks, effectTicks);
+  if (summonTicks != null) nextEventTicks = min(nextEventTicks, summonTicks);
 
   if (remainingTicks < nextEventTicks) {
     // Not enough ticks for any event, just update timers
-    currentCombat = currentCombat.copyWith(
-      playerAttackTicksRemaining: playerTicks - remainingTicks,
-      monsterAttackTicksRemaining: monsterTicks - remainingTicks,
-      effects: effects.elapse(remainingTicks),
-    );
+    currentCombat = currentCombat
+        .copyWith(
+          playerAttackTicksRemaining: playerTicks - remainingTicks,
+          monsterAttackTicksRemaining: monsterTicks - remainingTicks,
+          effects: effects.elapse(remainingTicks),
+        )
+        .withSummonAttackTicks(
+          summonTicks == null ? null : summonTicks - remainingTicks,
+        );
     builder.updateCombatState(activeActionId, currentCombat);
     return (ForegroundResult.continued, remainingTicks);
   }
@@ -2006,6 +2103,17 @@ int _adjustedCombatCurrency(
     health = builder.state.health;
   }
 
+  // The familiar attacks on its own timer.
+  var resetSummonTicks = summonTicks == null
+      ? null
+      : summonTicks - nextEventTicks;
+  if (resetSummonTicks != null && resetSummonTicks <= 0 && monsterHp > 0) {
+    final attack = _familiarAttack(builder, action, round, monsterHp, random);
+    monsterHp = attack.monsterHp;
+    resetSummonTicks = attack.nextTicks;
+    health = builder.state.health;
+  }
+
   // Process player attack if ready
   var resetPlayerTicks = newPlayerTicks;
   if (newPlayerTicks <= 0 && monsterHp > 0) {
@@ -2029,13 +2137,6 @@ int _adjustedCombatCurrency(
       return (ForegroundResult.stopped, ticksConsumed);
     }
 
-    // Consume summoning tablet charges (1 per attack, for relevant familiars)
-    builder.consumeSummonChargesForCombat(
-      action,
-      attackSpeedSeconds: pStats.attackSpeed,
-      random: random,
-    );
-
     // Consume consumable if equipped with PlayerAttack trigger
     final playerCombatType = builder.state.attackStyle.combatType;
     builder.consumeConsumable(
@@ -2046,6 +2147,16 @@ int _adjustedCombatCurrency(
     // cantAttack modifier: skip the attack entirely (no hit roll, no damage)
     if (combatModifiers.cantAttack <= 0) {
       monsterHp = round.beforeAttack(CombatSide.player, monsterHp);
+
+      // Curse the monster first, so the curse helps this attack.
+      final curse = builder.state.activeCurse;
+      if (curse != null && !round.monster.isImmuneToOpponent) {
+        monsterHp = round.castCurse(
+          monsterHp,
+          curse,
+          payRunes: () => builder.payCurseRunes(curse, combatModifiers, random),
+        );
+      }
 
       // Consume ammo from quiver for ranged attacks
       if (playerCombatType == CombatType.ranged) {
@@ -2059,20 +2170,7 @@ int _adjustedCombatCurrency(
         type: builder.state.gameMode.combatTriangle,
       );
 
-      // Calculate hit chance and roll to see if attack hits
-      // Player attacks monster using the player's combat type for evasion
-      final monsterDefenceType = playerCombatType == CombatType.melee
-          ? AttackType.melee
-          : playerCombatType == CombatType.ranged
-          ? AttackType.ranged
-          : AttackType.magic;
-      final hitChance = round.monster.modifier('cantEvade') > 0
-          ? 1.0
-          : CombatCalculator.playerHitChance(
-              pStats,
-              mStats,
-              monsterDefenceType,
-            );
+      final hitChance = _playerHitChance(round, pStats, playerCombatType);
 
       // attackRolls are extra chances for this one attack to hit.
       final hit = CombatCalculator.rollHit(
@@ -2098,6 +2196,13 @@ int _adjustedCombatCurrency(
                 isFightingSlayerTask: combatContext.isFightingSlayerTask,
               ) +
               round.monster.modifier('damageTaken'),
+        );
+        _playerLifesteal(
+          builder,
+          combatModifiers,
+          playerCombatType,
+          damage: min(damage, max(0, monsterHp)),
+          targetHp: monsterHp,
         );
         monsterHp -= damage;
         totalDamage += damage;
@@ -2140,6 +2245,15 @@ int _adjustedCombatCurrency(
         monsterHp,
         damage: totalDamage,
       );
+      if (totalDamage > 0) {
+        _rollCombatPets(
+          builder,
+          totalDamage,
+          intervalSeconds: pStats.attackSpeed,
+          onSlayerTask: combatContext.isFightingSlayerTask,
+          random: random,
+        );
+      }
       // Prayers are paid for after the attack, so they help it
       // (Player.attack).
       builder.drainPrayer(PrayerTrigger.playerAttack, random);
@@ -2210,9 +2324,8 @@ int _adjustedCombatCurrency(
     // If inventory is full, items fall back to the loot container.
     final hasAutoLooting = combatModifiers.autoLooting > 0;
 
-    // combatLootDoublingChance: percentage chance to double combat loot.
     final combatDoublingChance =
-        combatModifiers.combatLootDoublingChance / 100.0;
+        combatLootDoublingPercent(combatModifiers) / 100.0;
 
     // Helper to apply combat loot doubling to an item stack.
     ItemStack applyLootDoubling(ItemStack stack) {
@@ -2548,14 +2661,112 @@ int _adjustedCombatCurrency(
   }
 
   // Update combat state
-  currentCombat = currentCombat.copyWith(
-    monsterHp: monsterHp,
-    playerAttackTicksRemaining: resetPlayerTicks,
-    monsterAttackTicksRemaining: resetMonsterTicks,
-    effects: round.battle.state,
-  );
+  currentCombat = currentCombat
+      .copyWith(
+        monsterHp: monsterHp,
+        playerAttackTicksRemaining: resetPlayerTicks,
+        monsterAttackTicksRemaining: resetMonsterTicks,
+        effects: round.battle.state,
+      )
+      .withSummonAttackTicks(resetSummonTicks);
   builder.updateCombatState(activeActionId, currentCombat);
   return (ForegroundResult.continued, ticksConsumed);
+}
+
+/// The chance the player's attacks (and familiar's, which use the same
+/// hit chance) land on the monster, by the player's combat type.
+double _playerHitChance(
+  CombatRound round,
+  PlayerCombatStats pStats,
+  CombatType playerCombatType,
+) {
+  if (round.monster.modifier('cantEvade') > 0) return 1;
+  final monsterDefenceType = switch (playerCombatType) {
+    CombatType.melee => AttackType.melee,
+    CombatType.ranged => AttackType.ranged,
+    CombatType.magic => AttackType.magic,
+  };
+  return CombatCalculator.playerHitChance(
+    pStats,
+    round.monster.stats,
+    monsterDefenceType,
+  );
+}
+
+/// Ticks until the familiar attacks, or null when no familiar attacks.
+///
+/// Starts the timer at a full interval when a familiar is equipped and the
+/// timer isn't running (a new monster, or a familiar equipped mid-fight).
+Tick? _familiarTicks(GlobalState state, CombatActionState combat) {
+  if (!state.hasAttackingFamiliar) return null;
+  return combat.summonAttackTicksRemaining ??
+      state.familiarAttackTicks(
+        state.createCombatModifierProvider(
+          conditionContext: ConditionContext.empty,
+        ),
+      );
+}
+
+/// One familiar attack on the monster (Player.summonAttack).
+///
+/// Rolls the player's hit chance; a hit deals 1 to the familiars' max hit,
+/// through the combat triangle and the monster's resistance, capped at the
+/// monster's HP, and heals the player by summoningAttackLifesteal. Hit or
+/// miss, the tablets that attack spend a charge. Returns the monster's HP
+/// and the ticks until the next familiar attack.
+({int monsterHp, Tick nextTicks}) _familiarAttack(
+  StateUpdateBuilder builder,
+  CombatAction action,
+  CombatRound round,
+  int monsterHp,
+  Random random,
+) {
+  final state = builder.state;
+  final context = state.buildCombatConditionContext(
+    enemyAction: action,
+    enemyCurrentHp: monsterHp,
+  );
+  final modifiers = state.createCombatModifierProvider(
+    conditionContext: context,
+  );
+  final pStats = computePlayerStats(state, conditionContext: context);
+  final combatType = state.attackStyle.combatType;
+  final maxHit = state.familiarMaxHit(modifiers);
+  final nextTicks = state.familiarAttackTicks(modifiers);
+
+  var hpLeft = monsterHp;
+  if (maxHit > 0 &&
+      CombatCalculator.rollHit(
+        random,
+        _playerHitChance(round, pStats, combatType),
+      )) {
+    final triangle = CombatTriangle.getModifiers(
+      combatType,
+      action.attackType,
+      type: state.gameMode.combatTriangle,
+    );
+    final rolled = 1 + random.nextInt(maxHit);
+    final damage = min(
+      round.monster.stats.applyDamageReduction(
+        CombatTriangle.applyDamageModifier(rolled, triangle),
+      ),
+      monsterHp,
+    );
+    hpLeft -= damage;
+    builder.stats.addGeneral(GeneralStat.damageDealt, damage);
+    final lifesteal = (modifiers.summoningAttackLifesteal / 100 * damage)
+        .floor();
+    if (lifesteal > 0) {
+      builder.setHealth(builder.state.health.heal(lifesteal));
+    }
+  }
+
+  builder.consumeSummonChargesForFamiliarAttack(
+    action,
+    intervalSeconds: nextTicks * msPerTick / 1000,
+    random: random,
+  );
+  return (monsterHp: hpLeft, nextTicks: nextTicks);
 }
 
 /// Processes one iteration of an AgilityActivity foreground.

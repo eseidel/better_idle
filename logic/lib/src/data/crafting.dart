@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
@@ -84,7 +85,13 @@ class CraftingAction extends SkillAction with ArtisanMasteryTime {
       name: productId.name,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
-      recipe: Recipe(inputs: inputs, outputs: {productId: baseQuantity}),
+      recipe: Recipe(
+        inputs: inputs,
+        outputs: {productId: baseQuantity},
+        currencyCosts: CurrencyCosts.fromJson(
+          json['currencyCosts'] as List<dynamic>?,
+        ),
+      ),
       productId: productId,
       baseQuantity: baseQuantity,
       categoryId: json['categoryID'] != null

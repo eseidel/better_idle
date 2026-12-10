@@ -155,13 +155,8 @@ class _SelectedActionDisplay extends StatelessWidget {
     final canToggle = (canStart || isActive) && !isStunned;
 
     // Calculate stealth and success chance
-    final thievingLevel = state.skillState(Skill.thieving).skillLevel;
-    final masteryLevel = actionState.masteryLevel;
-    final stealth = calculateStealth(thievingLevel, masteryLevel);
-    final successChance = ((100 + stealth) / (100 + action.perception)).clamp(
-      0.0,
-      1.0,
-    );
+    final stealth = state.thievingStealth(action);
+    final successChance = thievingSuccessChance(stealth, action.perception);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -497,12 +492,7 @@ class _ActionList extends StatelessWidget {
 
                   // Calculate success chance for this action
                   final state = context.state;
-                  final actionState = state.actionState(action.id);
-                  final thievingLevel = state
-                      .skillState(Skill.thieving)
-                      .skillLevel;
-                  final masteryLevel = actionState.masteryLevel;
-                  final stealth = calculateStealth(thievingLevel, masteryLevel);
+                  final stealth = state.thievingStealth(action);
                   final successChance = thievingSuccessChance(
                     stealth,
                     action.perception,

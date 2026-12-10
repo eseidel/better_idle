@@ -17,6 +17,8 @@ import 'package:logic/src/completion.dart';
 import 'package:logic/src/cooking_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show CombatPassive;
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/expansion.dart';
 import 'package:logic/src/data/game_mode.dart';
@@ -32,6 +34,7 @@ import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
 import 'package:logic/src/data/xp.dart';
+import 'package:logic/src/golbin_raid/raid_state.dart';
 import 'package:logic/src/json.dart';
 import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
@@ -487,6 +490,7 @@ class GlobalState {
     this.spellSelection = const SpellSelection.empty(),
     this.readItems = const <MelvorId>{},
     this.bankTabs = const BankTabs.empty(),
+    this.golbinRaid = const GolbinRaidState(),
     this.prayer = const PrayerState.empty(),
     this.equipmentSets = const EquipmentSets(),
     this.agility = const AgilityState.empty(),
@@ -593,6 +597,7 @@ class GlobalState {
     Set<MelvorId> readItems = const {},
     Statistics statistics = const Statistics.empty(),
     BankTabs bankTabs = const BankTabs.empty(),
+    GolbinRaidState golbinRaid = const GolbinRaidState(),
     PrayerState prayer = const PrayerState.empty(),
     EquipmentSets equipmentSets = const EquipmentSets(),
     GameMode? gameMode,
@@ -645,6 +650,7 @@ class GlobalState {
       readItems: readItems,
       statistics: statistics,
       bankTabs: bankTabs,
+      golbinRaid: golbinRaid,
       prayer: prayer,
       equipmentSets: equipmentSets,
       gameMode: gameMode ?? registries.gameModes.standard,
@@ -770,6 +776,9 @@ class GlobalState {
           const Statistics.empty(),
       bankTabs =
           BankTabs.maybeFromJson(json['bankTabs']) ?? const BankTabs.empty(),
+      golbinRaid =
+          GolbinRaidState.maybeFromJson(registries.items, json['golbinRaid']) ??
+          const GolbinRaidState(),
       prayer =
           PrayerState.maybeFromJson(json['prayer']) ??
           const PrayerState.empty(),
@@ -1003,6 +1012,7 @@ class GlobalState {
       'readItems': readItems.map((e) => e.toJson()).toList(),
       'statistics': statistics.toJson(),
       'bankTabs': bankTabs.toJson(),
+      if (!golbinRaid.isEmpty) 'golbinRaid': golbinRaid.toJson(),
       'prayer': prayer.toJson(),
       'equipmentSets': equipmentSets.toJson(),
       'gameMode': gameMode.id.toJson(),
@@ -1141,18 +1151,28 @@ class GlobalState {
   /// Overall game completion, 0 to 100.
   double get completionPercent => completion.percent;
 
-  /// Returns how many Slayer tasks have been completed in a category or higher.
-  /// Checks all categories at or above the given category tier.
+  /// How many Slayer tasks of [category] or a higher tier were completed.
+  ///
+  /// A tier is higher when its `previousCategory` chain leads back to
+  /// [category] ("Requires 20 Legendary or higher Slayer Task completions"),
+  /// so Mythical counts toward Legendary and Master, but Into the Abyss's
+  /// tiers, which start their own chain, count toward none of the base ones.
   int completedSlayerTaskCount(MelvorId category) {
-    var count = slayerTaskCompletions[category] ?? 0;
-    // Also count tasks from higher tiers
-    // In Melvor, completing higher tier tasks counts toward lower tier counts
-    final categories = registries.slayer.taskCategories.all;
-    final categoryIndex = categories.indexWhere((c) => c.id == category);
-    if (categoryIndex >= 0) {
-      for (var i = categoryIndex + 1; i < categories.length; i++) {
-        count += slayerTaskCompletions[categories[i].id] ?? 0;
+    final categories = registries.slayer.taskCategories;
+    bool isAtOrAbove(MelvorId start) {
+      MelvorId? id = start;
+      for (var seen = 0; id != null; seen++) {
+        if (id == category) return true;
+        // Guards against a cycle in modded data.
+        if (seen > categories.all.length) return false;
+        id = categories.maybeById(id)?.previousCategoryId;
       }
+      return false;
+    }
+
+    var count = 0;
+    for (final MapEntry(:key, :value) in slayerTaskCompletions.entries) {
+      if (isAtOrAbove(key)) count += value;
     }
     return count;
   }
@@ -1220,6 +1240,9 @@ class GlobalState {
 
   /// Bank tab layout and item locks.
   final BankTabs bankTabs;
+
+  /// Golbin Raid: the raid in progress, its history and unlocks.
+  final GolbinRaidState golbinRaid;
 
   /// Prayer points and the prayers that are on.
   final PrayerState prayer;
@@ -1538,6 +1561,11 @@ class GlobalState {
     return inputs;
   }
 
+  /// The currency [action] costs per completion right now
+  /// (Melvor: `ArtisanSkill.getRecipeCosts`).
+  CurrencyCosts effectiveCurrencyCosts(SkillAction action) =>
+      action.recipe.currencyCosts;
+
   /// The most HP the mining rock [action] can have right now.
   int miningRockMaxHp(MiningAction action) => action.maxHp(
     createActionModifierProvider(
@@ -1582,16 +1610,16 @@ class GlobalState {
         if (reason != null) return reason;
       }
 
-      // Summoning requires marks and affordable currency costs.
-      if (action is SummoningAction) {
-        if (!summoning.canCraftTablet(action.productId)) {
-          return 'Need at least 1 mark to craft tablets';
+      for (final cost in effectiveCurrencyCosts(action).costs) {
+        if (currency(cost.currency) < cost.amount) {
+          return 'Need ${cost.amount} ${cost.currency.name}';
         }
-        for (final cost in action.currencyCosts.costs) {
-          if (currency(cost.currency) < cost.amount) {
-            return 'Need ${cost.amount} ${cost.currency.name}';
-          }
-        }
+      }
+
+      // Summoning requires a mark to craft tablets.
+      if (action is SummoningAction &&
+          !summoning.canCraftTablet(action.productId)) {
+        return 'Need at least 1 mark to craft tablets';
       }
     }
 
@@ -1687,6 +1715,23 @@ class GlobalState {
     );
   }
 
+  /// The player's stealth against [npc]: Thieving level plus the
+  /// `thievingStealth` modifier, which carries the mastery bonus
+  /// (Melvor: `Thieving.getStealthAgainstNPC`).
+  int thievingStealth(ThievingAction npc, {ModifierAccessors? modifiers}) {
+    final provider =
+        modifiers ??
+        createActionModifierProvider(
+          npc,
+          conditionContext: ConditionContext.empty,
+          consumesOnType: null,
+        );
+    return calculateStealth(
+      skillState(Skill.thieving).skillLevel,
+      thievingStealthBonus: provider.thievingStealth(actionId: npc.id.localId),
+    );
+  }
+
   /// Creates a ModifierProvider for combat.
   ///
   /// Builds a [ConditionContext] for combat using current game state.
@@ -1713,6 +1758,7 @@ class GlobalState {
       enemyAttackType: enemyAction.attackType.combatType,
       playerHpPercent: playerHpPct,
       enemyHpPercent: enemyHpPct,
+      enemyMagicLevel: enemyAction.levels.magic,
       isFightingSlayerTask: isFightingSlayer,
       activeEffectGroups: activity is CombatActivity
           ? _activeEffectGroupKeys(activity.progress.effects)
@@ -1873,11 +1919,71 @@ class GlobalState {
     );
   }
 
-  /// Returns the effective slayer area effect for the current combat, or null.
-  ///
-  /// Only returns player-targeting effects. The magnitude is reduced by
-  /// the player's flatSlayerAreaEffectNegation modifier (clamped to 0).
+  /// The player-targeting slayer area effect of the current fight, at its
+  /// magnitude after negation, or null.
   SlayerAreaEffect? _getActiveSlayerAreaEffect() {
+    final active = _activeSlayerAreaEffect();
+    if (active == null) return null;
+    final (:effect, :magnitude, area: _) = active;
+    if (effect.target != AreaEffectTarget.player) return null;
+    return SlayerAreaEffect(
+      target: effect.target,
+      magnitude: magnitude,
+      modifiers: effect.modifiers,
+    );
+  }
+
+  /// Combat passives the current fight's area gives [monster], on top of
+  /// its own (`CombatManager.getPassivesForMonster` and
+  /// `computeUnsavedPassives`, combatManager.js):
+  /// - a dungeon's `bossOnlyPassives` for its bosses and `nonBossPassives`
+  ///   for the rest;
+  /// - a stronghold's tier passives for every monster, and its
+  ///   `bossOnlyPassives` for its boss;
+  /// - an enemy-targeting slayer area effect, as one passive at its
+  ///   magnitude after the player's negation (`BaseManager.addAreaEffect`).
+  List<CombatPassive> enemyAreaPassives(CombatAction monster) {
+    final activity = activeActivity;
+    if (activity is! CombatActivity) return const [];
+    List<CombatPassive> resolve(Iterable<MelvorId> ids) => [
+      for (final id in ids) registries.combatEffects.passive(id),
+    ];
+    switch (activity.context) {
+      case MonsterCombatContext():
+        return const [];
+      case SlayerAreaCombatContext():
+        final active = _activeSlayerAreaEffect();
+        if (active == null) return const [];
+        final (:area, :effect, :magnitude) = active;
+        if (effect.target != AreaEffectTarget.enemy) return const [];
+        return [effect.enemyPassive(area, magnitude)];
+      case SequenceCombatContext(
+        sequenceType: SequenceType.dungeon,
+        :final sequenceId,
+      ):
+        final dungeon = registries.combat.dungeons.byId(sequenceId);
+        return resolve(
+          monster.isBoss
+              ? dungeon.bossOnlyPassiveIds
+              : dungeon.nonBossPassiveIds,
+        );
+      case SequenceCombatContext(
+        sequenceType: SequenceType.stronghold,
+        :final sequenceId,
+        :final strongholdTier,
+      ):
+        final stronghold = registries.combat.strongholds.byId(sequenceId);
+        return resolve([
+          if (monster.isBoss) ...stronghold.bossOnlyPassiveIds,
+          ...stronghold.tier(strongholdTier).passiveIds,
+        ]);
+    }
+  }
+
+  /// The current fight's slayer area effect, if it does anything at the
+  /// magnitude left after the player's flatSlayerAreaEffectNegation.
+  ({SlayerArea area, SlayerAreaEffect effect, int magnitude})?
+  _activeSlayerAreaEffect() {
     final activity = activeActivity;
     if (activity is! CombatActivity) return null;
     final context = activity.context;
@@ -1887,8 +1993,7 @@ class GlobalState {
     if (area == null) return null;
 
     final effect = area.areaEffect;
-    if (effect == null || effect.target != 'Player') return null;
-    if (effect.modifiers.isEmpty) return null;
+    if (effect == null || effect.isEmpty) return null;
 
     // Compute negation from equipment/shop/etc (without area effect itself).
     final baseProvider = ModifierProvider(
@@ -1903,15 +2008,11 @@ class GlobalState {
       agility: agility,
       activeSynergy: null,
     );
-    final negation = baseProvider.flatSlayerAreaEffectNegation;
-    final effectiveMagnitude = (effect.magnitude - negation).clamp(0, 999);
-    if (effectiveMagnitude == 0) return null;
-
-    return SlayerAreaEffect(
-      target: effect.target,
-      modifiers: effect.modifiers,
-      magnitude: effectiveMagnitude,
+    final magnitude = effect.magnitudeAfter(
+      baseProvider.flatSlayerAreaEffectNegation,
     );
+    if (magnitude == 0) return null;
+    return (area: area, effect: effect, magnitude: magnitude);
   }
 
   /// Pets of [skill] the player has not found yet.
@@ -3989,31 +4090,23 @@ class GlobalState {
       return copyWith(inventory: newInventory, equipment: newEquipment);
     }
 
-    // Regular equipment: remove one item
-    // Check if we're swapping and have room in inventory
-    final previousItem = equipment.gearInSlot(slot);
-    if (previousItem != null) {
-      if (!inventory.canAdd(previousItem, capacity: inventoryCapacity)) {
+    // Regular equipment: remove one item, and return whatever it displaces
+    // (the item in its slot, or a two-handed weapon and a shield) to the
+    // inventory, which must have room for all of them.
+    final (newEquipment, displaced) = equipment.equipGear(item, slot);
+    var newInventory = inventory;
+    for (final previous in displaced) {
+      if (!newInventory.canAdd(previous, capacity: inventoryCapacity)) {
         throw StateError(
-          'Inventory is full, cannot swap ${previousItem.name} for '
-          '${item.name}',
+          'Inventory is full, cannot swap ${previous.name} for ${item.name}',
         );
       }
-    }
-
-    // Remove item from inventory
-    var newInventory = inventory.removing(ItemStack(item, count: 1));
-
-    // Equip the item
-    final (newEquipment, swappedItem) = equipment.equipGear(item, slot);
-
-    // Add swapped item back to inventory if there was one
-    if (swappedItem != null) {
       newInventory = newInventory.adding(
-        ItemStack(swappedItem, count: 1),
+        ItemStack(previous, count: 1),
         found: false,
       );
     }
+    newInventory = newInventory.removing(ItemStack(item, count: 1));
 
     return copyWith(inventory: newInventory, equipment: newEquipment);
   }
@@ -4078,7 +4171,7 @@ class GlobalState {
     if (index == equipmentSets.selected) return null;
     final lock = equipmentLockReason;
     if (lock != null) return lock;
-    final target = equipmentSets.loadoutOf(index);
+    final target = equipmentSets.loadoutOf(index).gear;
     for (final itemId in _strongholdTierItemIds) {
       if (!target.contains(itemId)) {
         final item = registries.items.byId(itemId);
@@ -4100,16 +4193,31 @@ class GlobalState {
     return null;
   }
 
-  /// Wears equipment set [index], storing the gear worn now in the set
-  /// being left. Food is shared by every set and stays put.
+  /// Wears equipment set [index], storing the gear, prayers and spells in
+  /// use now in the set being left (Player.changeEquipmentSet). Food is
+  /// shared by every set and stays put.
+  ///
+  /// The new set's prayers come on as far as the rules allow, as when
+  /// restoring prayers; its spells are judged when read, like any choice.
   ///
   /// Throws [StateError] if [equipmentSetSwitchError] reports a problem.
   GlobalState switchEquipmentSet(int index) {
     final error = equipmentSetSwitchError(index);
     if (error != null) throw StateError(error);
     if (index == equipmentSets.selected) return this;
-    final (sets, gear) = equipmentSets.switchTo(index, equipment.gear);
-    return copyWith(equipment: equipment.withGear(gear), equipmentSets: sets);
+    final (sets, next) = equipmentSets.switchTo(
+      index,
+      SetLoadout(
+        gear: equipment.gear,
+        prayers: prayer.active,
+        spells: spellSelection,
+      ),
+    );
+    return copyWith(
+      equipment: equipment.withGear(next.gear),
+      equipmentSets: sets,
+      spellSelection: next.spells,
+    )._activateOnly(next.prayers);
   }
 
   /// Names equipment set [index]; a blank name restores the default.
@@ -4532,6 +4640,7 @@ class GlobalState {
     final currencyCosts = purchase.cost.currencyCosts(
       bankSlotsPurchased: shop.bankSlotsPurchased,
       hasMerchantsPermit: hasMerchantsPermit,
+      purchased: shop.purchaseCount(purchase.id),
     );
     final canAffordCurrencyMap = <Currency, bool>{
       for (final (curr, amount) in currencyCosts)
@@ -4614,6 +4723,7 @@ class GlobalState {
     final currencyCosts = purchase.cost.currencyCosts(
       bankSlotsPurchased: shop.bankSlotsPurchased,
       hasMerchantsPermit: hasMerchantsPermit,
+      purchased: shop.purchaseCount(purchase.id),
     );
     for (final (currency, amount) in currencyCosts) {
       final balance = newState.currency(currency);
@@ -5119,6 +5229,7 @@ class GlobalState {
     Set<MelvorId>? readItems,
     Statistics? statistics,
     BankTabs? bankTabs,
+    GolbinRaidState? golbinRaid,
     PrayerState? prayer,
     EquipmentSets? equipmentSets,
     Gravestone? gravestone,
@@ -5177,6 +5288,7 @@ class GlobalState {
       readItems: readItems ?? this.readItems,
       statistics: statistics ?? this.statistics,
       bankTabs: bankTabs ?? this.bankTabs,
+      golbinRaid: golbinRaid ?? this.golbinRaid,
       prayer: prayer ?? this.prayer,
       equipmentSets: equipmentSets ?? this.equipmentSets,
       gameMode: gameMode,
@@ -5283,16 +5395,20 @@ class GlobalState {
 
   /// Turns back on the prayers that were last on, as far as the rules
   /// allow, replacing any that are on now.
-  GlobalState restorePrayers() {
+  GlobalState restorePrayers() => _activateOnly(prayer.lastActive);
+
+  /// Turns off every prayer, then turns on those of [ids] the rules allow.
+  /// The remembered set is left as it was, so a partly restored set isn't
+  /// forgotten.
+  GlobalState _activateOnly(Set<MelvorId> ids) {
     var state = deactivatePrayers();
-    for (final id in prayer.lastActive) {
+    for (final id in ids) {
       final candidate = registries.prayers.maybeById(id);
       if (candidate == null || state.prayerBlocker(candidate) != null) {
         continue;
       }
       state = state.togglePrayer(candidate);
     }
-    // Restoring part of the set shouldn't forget the rest of it.
     return state.copyWith(
       prayer: state.prayer.copyWith(lastActive: prayer.lastActive),
     );

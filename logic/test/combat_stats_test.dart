@@ -561,6 +561,96 @@ void main() {
     });
   });
 
+  // Player.getAccuracyValues (player.js): the attack-interval bonuses,
+  // slashAttackBonus and Stormsnap.
+  group('accuracy bonus modifiers', () {
+    Item ring(Map<String, num> modifiers) => Item.test(
+      'Accuracy Ring',
+      gp: 0,
+      modifiers: ModifierDataSet([
+        for (final entry in modifiers.entries)
+          ModifierData(
+            name: entry.key,
+            entries: [ModifierEntry(value: entry.value)],
+          ),
+      ]),
+    );
+
+    PlayerCombatStats statsWith(
+      String weaponName,
+      AttackStyle style, {
+      Map<String, num> modifiers = const {},
+      ConditionContext context = ConditionContext.empty,
+    }) {
+      final state = GlobalState.test(
+        testRegistries,
+        attackStyle: style,
+        equipment: Equipment(
+          foodSlots: const [null, null, null],
+          selectedFoodSlot: 0,
+          gearSlots: {
+            EquipmentSlot.weapon: testItems.byName(weaponName),
+            if (modifiers.isNotEmpty) EquipmentSlot.ring: ring(modifiers),
+          },
+        ),
+      );
+      return PlayerCombatStats.fromState(state, conditionContext: context);
+    }
+
+    test('melee accuracy per attack interval counts each 100ms', () {
+      // Bronze Sword: stab 9.
+      final stats = statsWith(
+        'Bronze Sword',
+        AttackStyle.stab,
+        modifiers: {'flatMeleeAccuracyBonusPerAttackInterval': 1},
+      );
+      final steps = (stats.attackSpeed * 1000).round() ~/ 100;
+      expect(stats.accuracy, 10 * (9 + steps + 64));
+    });
+
+    test('the interval bonus doubles for a two-handed weapon', () {
+      // Bronze 2H Sword: stab -4, 3600ms.
+      final stats = statsWith(
+        'Bronze 2H Sword',
+        AttackStyle.stab,
+        modifiers: {'flatMeleeAccuracyBonusPerAttackInterval': 1},
+      );
+      expect(stats.accuracy, 10 * (-4 + 36 * 2 + 64));
+    });
+
+    test('slashAttackBonus scales the bonus with the Slash style only', () {
+      const modifiers = {'slashAttackBonus': 100};
+      // Bronze Sword: slash 2, doubled.
+      expect(
+        statsWith(
+          'Bronze Sword',
+          AttackStyle.slash,
+          modifiers: modifiers,
+        ).accuracy,
+        10 * (4 + 64),
+      );
+      expect(
+        statsWith(
+          'Bronze Sword',
+          AttackStyle.stab,
+          modifiers: modifiers,
+        ).accuracy,
+        10 * (9 + 64),
+      );
+    });
+
+    test("Stormsnap's accuracy grows with the target's Magic level", () {
+      final outOfFight = statsWith('Stormsnap', AttackStyle.rapid).accuracy;
+      final inFight = statsWith(
+        'Stormsnap',
+        AttackStyle.rapid,
+        context: const ConditionContext(enemyMagicLevel: 100),
+      ).accuracy;
+      // floor(124 * (1 + 100 * 6 / 5500)) = 137 bonus; Ranged 1 is (1 + 9).
+      expect(inFight - outOfFight, 10 * 137);
+    });
+  });
+
   group('AttackStyle', () {
     test('can be serialized and deserialized', () {
       for (final style in AttackStyle.values) {

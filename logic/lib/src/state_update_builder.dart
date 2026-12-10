@@ -4,6 +4,12 @@ import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/passive_cooking.dart';
 
+/// Percent chance that a stack of combat loot doubles: the
+/// `globalItemDoublingChance` that skills also get plus
+/// `combatLootDoublingChance` (Melvor: `CombatManager.getLootDoublingChance`).
+int combatLootDoublingPercent(ModifierAccessors modifiers) =>
+    modifiers.globalItemDoublingChance + modifiers.combatLootDoublingChance;
+
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
 
@@ -629,16 +635,34 @@ class StateUpdateBuilder {
   ///
   /// In a permadeath mode the character is gone: a [Gravestone] naming
   /// [killedBy] ends the game. Otherwise the normal death penalty applies.
-  /// Either way the player is back at full health.
+  ///
+  /// Either way the player comes back with a fifth of their max HP (at least
+  /// 1) and every prayer off, except Protect Item while `freeProtectItem`
+  /// makes it free (Melvor: `Player.processDeath`, `disableActivePrayers`).
   void killPlayer(Random random, {required String killedBy}) {
     _stats.addGeneral(GeneralStat.deaths, 1);
+    // Max HP is read before the death penalty can take a piece of gear.
+    final maxHp = _state.maxPlayerHp;
+    final keepsProtectItem =
+        _state
+            .createCombatModifierProvider(
+              conditionContext: ConditionContext.empty,
+            )
+            .freeProtectItem >
+        0;
     if (_state.gameMode.isPermadeath) {
       _state = _state.copyWith(gravestone: Gravestone(killedBy: killedBy));
       _changes = _changes.recordingDeath();
     } else {
       applyDeathPenalty(random);
     }
-    resetPlayerHealth();
+    final revivedHp = max(1, maxHp ~/ 5);
+    _state = _state.copyWith(
+      health: const HealthState.full().takeDamage(max(0, maxHp - revivedHp)),
+      prayer: _state.prayer.deactivateAll(
+        keep: {if (keepsProtectItem) Prayer.protectItemId},
+      ),
+    );
   }
 
   /// Applies the death penalty: randomly selects an equipment slot and
@@ -690,6 +714,7 @@ class StateUpdateBuilder {
         monsterAttackTicksRemaining: newCombat.monsterAttackTicksRemaining,
         spawnTicksRemaining: newCombat.spawnTicksRemaining,
         effects: newCombat.effects,
+        summonAttackTicksRemaining: newCombat.summonAttackTicksRemaining,
       );
 
       // Update context if dungeon monster index changed
@@ -920,7 +945,7 @@ class StateUpdateBuilder {
       conditionContext: ConditionContext.empty,
     );
     final lootMultiplier =
-        _rollPercent(modifiers.combatLootDoublingChance, random) ? 2 : 1;
+        _rollPercent(combatLootDoublingPercent(modifiers), random) ? 2 : 1;
     if (_rollPercent(tier.rewardChance, random)) {
       for (final reward in tier.rewardItems) {
         addInventory(
@@ -1039,17 +1064,19 @@ class StateUpdateBuilder {
     _consumeSummonChargesInternal(action, actionTimeSeconds, random);
   }
 
-  /// Consumes charges from equipped summoning tablets relevant to combat.
+  /// Spends a charge of each tablet used by a familiar attack in [action]:
+  /// tablets that consume on PlayerSummonAttack, plus both tablets of a
+  /// synergy that does (Player.consumeItemQuantities,
+  /// consumeSynergyTablets).
   ///
-  /// [attackSpeedSeconds] is the player's attack speed, used for XP calc.
-  ///
-  // TODO(eseidel): Familiars may attack on their own 3s timer, not player's.
-  void consumeSummonChargesForCombat(
+  /// [intervalSeconds] is the familiar's attack interval, which scales the
+  /// Summoning XP (Summoning.addXPForTabletConsumption).
+  void consumeSummonChargesForFamiliarAttack(
     CombatAction action, {
-    required double attackSpeedSeconds,
+    required double intervalSeconds,
     required Random random,
   }) {
-    _consumeSummonChargesInternal(action, attackSpeedSeconds, random);
+    _consumeSummonChargesInternal(action, intervalSeconds, random);
   }
 
   void _consumeSummonChargesInternal(
@@ -1129,12 +1156,11 @@ class StateUpdateBuilder {
     }
 
     if (action is CombatAction) {
-      // Use the player's current combat type to determine relevance
-      final combatTypeSkills = _state.attackStyle.combatType.skills;
-      return registries.summoning.isFamiliarRelevantToCombat(
-        tabletId,
-        combatTypeSkills,
-      );
+      // Combat familiars are used up by their own attacks.
+      return registries.items
+          .byId(tabletId)
+          .consumesOn
+          .any((c) => c.type == ConsumesOnType.playerSummonAttack);
     }
 
     return false;
@@ -1227,6 +1253,24 @@ class StateUpdateBuilder {
         _state = _state.toggleAura(aura);
       }
     }
+    return true;
+  }
+
+  /// Pays the runes for casting [curse] (Player.castCurseSpell).
+  ///
+  /// Returns false, spending nothing, when the runes are short; the curse
+  /// is then deselected so attacks carry on without it.
+  bool payCurseRunes(
+    CurseSpell curse,
+    ModifierAccessors modifiers,
+    Random random,
+  ) {
+    final cost = _state.runeCost(curse, modifiers);
+    if (!_state.hasRunes(cost)) {
+      _state = _state.selectCurse(null);
+      return false;
+    }
+    _consumeRunes(cost, modifiers, random);
     return true;
   }
 

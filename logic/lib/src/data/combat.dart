@@ -72,6 +72,16 @@ class MonsterLevels {
   final int ranged;
   final int magic;
 
+  /// The levels in the same shape [MonsterLevels.fromJson] reads.
+  Map<String, dynamic> toJson() => {
+    'Hitpoints': hitpoints,
+    'Attack': attack,
+    'Strength': strength,
+    'Defence': defense, // cspell:disable-line
+    'Ranged': ranged,
+    'Magic': magic,
+  };
+
   /// A level by Melvor's skill name (`Hitpoints`, `Defence`, ...); 0 for a
   /// skill monsters don't have.
   int byMelvorName(String skill) => switch (skill) {
@@ -488,6 +498,8 @@ class Dungeon implements CombatZone {
     this.media,
     this.pet,
     this.entryRequirements = const [],
+    this.bossOnlyPassiveIds = const [],
+    this.nonBossPassiveIds = const [],
   });
 
   factory Dungeon.fromJson(
@@ -549,6 +561,20 @@ class Dungeon implements CombatZone {
             namespace: namespace,
           ),
       }.toList(),
+      bossOnlyPassiveIds: [
+        for (final raw in json['bossOnlyPassives'] as List<dynamic>? ?? [])
+          MelvorId.fromJsonWithNamespace(
+            raw as String,
+            defaultNamespace: namespace,
+          ),
+      ],
+      nonBossPassiveIds: [
+        for (final raw in json['nonBossPassives'] as List<dynamic>? ?? [])
+          MelvorId.fromJsonWithNamespace(
+            raw as String,
+            defaultNamespace: namespace,
+          ),
+      ],
     );
   }
 
@@ -565,6 +591,13 @@ class Dungeon implements CombatZone {
 
   /// Items rewarded on dungeon completion (e.g. chests, scrolls).
   final List<MelvorId> rewardItemIds;
+
+  /// Combat passives the dungeon's bosses get.
+  final List<MelvorId> bossOnlyPassiveIds;
+
+  /// Combat passives every other monster in the dungeon gets, e.g. Into the
+  /// Mist's Afflicted.
+  final List<MelvorId> nonBossPassiveIds;
 
   /// Whether monsters in this dungeon drop bones.
   final bool dropBones;
