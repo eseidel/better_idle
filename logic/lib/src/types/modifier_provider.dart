@@ -128,6 +128,7 @@ class ConditionContext {
       final PotionUsedCondition c => activePotionRecipes.contains(c.recipeId),
       final EveryCondition c => c.conditions.every(evaluate),
       final SomeCondition c => c.conditions.any(evaluate),
+      UnsupportedCondition() => false,
     };
   }
 

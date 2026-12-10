@@ -113,6 +113,11 @@ sealed class ModifierCondition {
       'PotionUsed' => PotionUsedCondition.fromJson(json, namespace: namespace),
       'Every' => EveryCondition.fromJson(json, namespace: namespace),
       'Some' => SomeCondition.fromJson(json, namespace: namespace),
+      // Expansion-only conditions, see UnsupportedCondition.
+      'EquipStatCompare' ||
+      'Barrier' ||
+      'CharacterValue' ||
+      'CombatEffect' => UnsupportedCondition(type),
       _ => throw FormatException('Unknown condition type: $type'),
     };
   }
@@ -332,6 +337,19 @@ class CombatEffectGroupCondition extends ModifierCondition {
 @immutable
 class FightingSlayerTaskCondition extends ModifierCondition {
   const FightingSlayerTaskCondition();
+}
+
+/// A condition only expansions use, on state this game does not track yet
+/// (barriers, equipment stat comparisons, individual combat effects). It is
+/// never met, so the modifiers it guards stay off.
+// TODO(eseidel): Evaluate expansion conditions with their systems
+// (#294, #295, #296).
+@immutable
+class UnsupportedCondition extends ModifierCondition {
+  const UnsupportedCondition(this.type);
+
+  /// The Melvor condition type, e.g. `Barrier`.
+  final String type;
 }
 
 /// Condition that checks if a specific potion is being used.

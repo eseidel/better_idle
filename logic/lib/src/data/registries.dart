@@ -322,7 +322,15 @@ class Registries {
 ///
 /// Use this when you have a Cache instance that you want to reuse
 /// (e.g., for both loading registries and caching images).
-Future<Registries> loadRegistriesFromCache(Cache cache) async {
-  final melvorData = await MelvorData.loadFromCache(cache);
+///
+/// Only base-game data is loaded unless [expansions] names some.
+Future<Registries> loadRegistriesFromCache(
+  Cache cache, {
+  Set<Expansion> expansions = const {},
+}) async {
+  final melvorData = await MelvorData.loadFromCache(
+    cache,
+    expansions: expansions,
+  );
   return melvorData.toRegistries();
 }

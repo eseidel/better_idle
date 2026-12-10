@@ -12,6 +12,7 @@ sealed class MonsterSelection {
     final type = json['type'] as String;
     return switch (type) {
       'CombatLevel' => CombatLevelSelection.fromJson(json),
+      'Abyss' => AbyssSelection(MelvorId.fromJson(json['areaID'] as String)),
       _ => throw ArgumentError('Unknown monster selection type: $type'),
     };
   }
@@ -20,17 +21,33 @@ sealed class MonsterSelection {
 /// Selects monsters based on their combat level range.
 @immutable
 class CombatLevelSelection extends MonsterSelection {
-  const CombatLevelSelection({required this.minLevel, required this.maxLevel});
+  const CombatLevelSelection({required this.minLevel, this.maxLevel});
 
   factory CombatLevelSelection.fromJson(Map<String, dynamic> json) {
     return CombatLevelSelection(
       minLevel: json['minLevel'] as int,
-      maxLevel: json['maxLevel'] as int,
+      maxLevel: json['maxLevel'] as int?,
     );
   }
 
   final int minLevel;
-  final int maxLevel;
+
+  /// The highest eligible combat level, or null for no upper bound.
+  final int? maxLevel;
+
+  /// Whether a monster of [combatLevel] falls in this range.
+  bool contains(int combatLevel) =>
+      combatLevel >= minLevel && (maxLevel == null || combatLevel <= maxLevel!);
+}
+
+/// Selects monsters from an Into the Abyss depth's monster list.
+// TODO(eseidel): Roll abyssal slayer tasks with the Abyss depths (#296).
+@immutable
+class AbyssSelection extends MonsterSelection {
+  const AbyssSelection(this.areaId);
+
+  /// The abyss depth whose monsters are eligible.
+  final MelvorId areaId;
 }
 
 /// A currency reward as a percentage of monster HP.
@@ -121,7 +138,11 @@ class SlayerAreaEffect {
     final modifiers = <String, int>{};
     final modifiersJson = json['modifiers'] as Map<String, dynamic>? ?? {};
     for (final entry in modifiersJson.entries) {
-      modifiers[entry.key] = entry.value as int;
+      // Expansion areas scope some modifiers to an effect group or damage
+      // type (a list of {..., value}); those need scoped area effects.
+      // TODO(eseidel): Support scoped slayer area modifiers (#294).
+      final value = entry.value;
+      if (value is int) modifiers[entry.key] = value;
     }
 
     return SlayerAreaEffect(
@@ -160,9 +181,24 @@ sealed class SlayerAreaRequirement {
         json,
         namespace: namespace,
       ),
+      // TODO(eseidel): ItemFound, AbyssalLevel and AbyssDepthCompletion
+      // gate expansion areas; implement them with their systems (#295, #296).
+      'ItemFound' ||
+      'AbyssalLevel' ||
+      'AbyssDepthCompletion' => SlayerUnsupportedRequirement(type),
       _ => throw ArgumentError('Unknown slayer area requirement type: $type'),
     };
   }
+}
+
+/// A requirement on a system this game does not implement yet. It is never
+/// met, so the area it gates stays locked rather than becoming free.
+@immutable
+class SlayerUnsupportedRequirement extends SlayerAreaRequirement {
+  const SlayerUnsupportedRequirement(this.type);
+
+  /// The Melvor requirement type, e.g. `AbyssalLevel`.
+  final String type;
 }
 
 /// Requires a minimum slayer level.

@@ -858,6 +858,15 @@ enum TaskCategory {
   veryHard,
   elite,
 
+  /// Throne of the Herald's task list.
+  throneOfTheHerald,
+
+  /// Atlas of Discovery's task list.
+  atlasOfDiscovery,
+
+  /// Into the Abyss's task list.
+  intoTheAbyss,
+
   /// Repeatable tasks assigned at random over time. The only tasks that
   /// reward Township resources.
   casual;
@@ -870,6 +879,9 @@ enum TaskCategory {
       'Hard' => TaskCategory.hard,
       'VeryHard' => TaskCategory.veryHard,
       'Elite' => TaskCategory.elite,
+      'melvorTotH:TotH' => TaskCategory.throneOfTheHerald,
+      'melvorAoD:AoD' => TaskCategory.atlasOfDiscovery,
+      'melvorItA:ItA' => TaskCategory.intoTheAbyss,
       _ => throw ArgumentError('Unknown task category: $value'),
     };
   }
@@ -882,6 +894,9 @@ enum TaskCategory {
       TaskCategory.hard => 'Hard',
       TaskCategory.veryHard => 'Very Hard',
       TaskCategory.elite => 'Elite',
+      TaskCategory.throneOfTheHerald => 'Throne of the Herald',
+      TaskCategory.atlasOfDiscovery => 'Atlas of Discovery',
+      TaskCategory.intoTheAbyss => 'Into the Abyss',
       TaskCategory.casual => 'Casual',
     };
   }

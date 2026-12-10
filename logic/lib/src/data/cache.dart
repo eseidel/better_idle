@@ -1,4 +1,7 @@
 import 'package:http/http.dart' as http;
+import 'package:logic/src/data/expansion.dart';
+
+export 'package:logic/src/data/expansion.dart';
 
 /// The base URL for the Melvor CDN.
 const String cdnBase = 'https://cdn2-main.melvor.net';
@@ -18,6 +21,10 @@ abstract class Cache {
   /// Ensures the full game data file is available and returns its parsed
   /// content.
   Future<Map<String, dynamic>> ensureFullData();
+
+  /// Ensures [expansion]'s data file is available and returns its parsed
+  /// content.
+  Future<Map<String, dynamic>> ensureExpansionData(Expansion expansion);
 
   /// Closes the HTTP client.
   void close();

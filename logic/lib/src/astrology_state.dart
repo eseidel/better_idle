@@ -48,17 +48,19 @@ class ConstellationModifierState {
   /// Yields all active modifier effects for a constellation.
   ///
   /// Each modifier that applies to multiple skills yields one entry per skill.
+  /// Enemy modifiers are not player modifiers, so they are left out.
+  // TODO(eseidel): Apply enemy constellation modifiers in combat (#294).
   Iterable<ModifierData> activeModifiers(AstrologyAction constellation) sync* {
-    for (var i = 0; i < constellation.standardModifiers.length; i++) {
-      final level = levelFor(AstrologyModifierType.standard, i);
-      if (level > 0) {
-        yield constellation.standardModifiers[i].toModifierData(level);
-      }
-    }
-    for (var i = 0; i < constellation.uniqueModifiers.length; i++) {
-      final level = levelFor(AstrologyModifierType.unique, i);
-      if (level > 0) {
-        yield constellation.uniqueModifiers[i].toModifierData(level);
+    for (final type in AstrologyModifierType.values) {
+      final modifiers = switch (type) {
+        AstrologyModifierType.standard => constellation.standardModifiers,
+        AstrologyModifierType.unique => constellation.uniqueModifiers,
+      };
+      for (var i = 0; i < modifiers.length; i++) {
+        final level = levelFor(type, i);
+        if (level > 0 && !modifiers[i].targetsEnemy) {
+          yield modifiers[i].toModifierData(level);
+        }
       }
     }
   }

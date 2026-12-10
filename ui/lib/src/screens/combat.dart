@@ -1363,6 +1363,8 @@ class _SlayerAreaTile extends StatelessWidget {
           parts.add('Complete ${dungeon.name} x$count');
         case SlayerShopPurchaseRequirement(:final purchaseId, :final count):
           parts.add('Shop purchase ${purchaseId.name} x$count');
+        case SlayerUnsupportedRequirement(:final type):
+          parts.add('$type (not yet supported)');
       }
     }
     return 'Requires: ${parts.join(', ')}';
@@ -1435,8 +1437,10 @@ class _SlayerTaskCategoryTile extends StatelessWidget {
 
     // Combat level range from monster selection.
     final levelRange = switch (category.monsterSelection) {
+      CombatLevelSelection(:final minLevel, maxLevel: null) => '$minLevel+',
       CombatLevelSelection(:final minLevel, :final maxLevel) =>
         '$minLevel - $maxLevel',
+      AbyssSelection(:final areaId) => areaId.name,
     };
 
     return Card(

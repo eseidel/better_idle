@@ -203,6 +203,52 @@ void main() {
     });
   });
 
+  group('computeDisplayOrder relative inserts', () {
+    const a = MelvorId('melvorD:A');
+    const b = MelvorId('melvorD:B');
+    const x = MelvorId('melvorItA:X');
+    const y = MelvorId('melvorItA:Y');
+
+    test('parses Before and End', () {
+      final entry = DisplayOrderEntry.fromJson(const {
+        'insertAt': 'Before',
+        'beforeID': 'melvorD:B',
+        'ids': ['X'],
+      }, namespace: 'melvorItA');
+      expect(entry.insertAt, DisplayOrderInsertType.before);
+      expect(entry.beforeId, b);
+      expect(
+        DisplayOrderInsertType.fromString('End'),
+        DisplayOrderInsertType.end,
+      );
+    });
+
+    test('inserts Before entries ahead of their reference', () {
+      final result = computeDisplayOrder(const [
+        DisplayOrderEntry(insertAt: DisplayOrderInsertType.start, ids: [a, b]),
+        DisplayOrderEntry(
+          insertAt: DisplayOrderInsertType.before,
+          beforeId: b,
+          ids: [x],
+        ),
+      ]);
+      expect(result, [a, x, b]);
+    });
+
+    test('appends End entries and missing references', () {
+      final result = computeDisplayOrder(const [
+        DisplayOrderEntry(insertAt: DisplayOrderInsertType.start, ids: [a]),
+        DisplayOrderEntry(insertAt: DisplayOrderInsertType.end, ids: [x]),
+        DisplayOrderEntry(
+          insertAt: DisplayOrderInsertType.before,
+          beforeId: MelvorId('melvorD:Missing'),
+          ids: [y],
+        ),
+      ]);
+      expect(result, [a, x, y]);
+    });
+  });
+
   group('buildDisplayOrderIndex', () {
     test('creates index map from sort order', () {
       final sortOrder = [

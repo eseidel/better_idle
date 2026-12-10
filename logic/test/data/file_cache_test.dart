@@ -46,5 +46,19 @@ void main() {
         expect(await cache.ensureFullData(), {'data': <String, dynamic>{}});
       },
     );
+
+    test('serves expansion data from its own path', () async {
+      const expansion = Expansion.intoTheAbyss;
+      File('${tempDir.path}/${expansion.dataPath}')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({'namespace': expansion.namespace}));
+
+      final cache = FileCache.offline(cacheDir: tempDir);
+      addTearDown(cache.close);
+
+      expect(await cache.ensureExpansionData(expansion), {
+        'namespace': 'melvorItA',
+      });
+    });
   });
 }

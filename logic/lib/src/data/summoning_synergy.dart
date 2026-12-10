@@ -127,14 +127,14 @@ class SummoningSynergy {
         ) ??
         const <ConditionalModifier>[];
 
+    // Expansion synergies also consume on events this game does not raise
+    // yet (e.g. PlayerHitpointRegeneration); those entries are skipped.
+    // TODO(eseidel): Consume synergy charges on expansion events (#294).
     final consumesOnJson = json['consumesOn'] as List<dynamic>? ?? [];
     final consumesOn = consumesOnJson
-        .map(
-          (e) => ConsumesOnEntry.fromJson(
-            e as Map<String, dynamic>,
-            namespace: namespace,
-          ),
-        )
+        .cast<Map<String, dynamic>>()
+        .where((e) => ConsumesOnType.fromJson(e['type'] as String) != null)
+        .map((e) => ConsumesOnEntry.fromJson(e, namespace: namespace))
         .toList();
 
     return SummoningSynergy(

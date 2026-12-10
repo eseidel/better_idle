@@ -7,10 +7,15 @@ import 'package:logic/src/data/registries.dart';
 ///
 /// This should be called during app startup or in setUpAll() for tests.
 /// It's safe to call multiple times; subsequent calls are no-ops.
-Future<Registries> loadRegistries({Directory? cacheDir}) async {
+///
+/// Only base-game data is loaded unless [expansions] names some.
+Future<Registries> loadRegistries({
+  Directory? cacheDir,
+  Set<Expansion> expansions = const {},
+}) async {
   final cache = FileCache(cacheDir: cacheDir ?? defaultCacheDir);
   try {
-    return await loadRegistriesFromCache(cache);
+    return await loadRegistriesFromCache(cache, expansions: expansions);
   } finally {
     cache.close();
   }
@@ -21,10 +26,13 @@ Future<Registries> loadRegistries({Directory? cacheDir}) async {
 /// This is what tests use: it throws if the cache is cold rather than
 /// downloading, so parallel suites cannot race each other over the network.
 /// Populate the cache first with `dart run tool/warm_cache.dart`.
-Future<Registries> loadCachedRegistries({Directory? cacheDir}) async {
+Future<Registries> loadCachedRegistries({
+  Directory? cacheDir,
+  Set<Expansion> expansions = const {},
+}) async {
   final cache = FileCache.offline(cacheDir: cacheDir ?? defaultCacheDir);
   try {
-    return await loadRegistriesFromCache(cache);
+    return await loadRegistriesFromCache(cache, expansions: expansions);
   } finally {
     cache.close();
   }
