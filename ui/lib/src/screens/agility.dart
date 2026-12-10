@@ -88,7 +88,7 @@ class _AgilityPageState extends State<AgilityPage> {
             selected: realm,
             onChanged: (realm) => setState(() => _realm = realm),
           ),
-          SkillProgress(skillState: skillState, realm: realm),
+          SkillProgress(skillState: skillState, realm: realm, skill: skill),
           MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
             child: RememberedScroll(

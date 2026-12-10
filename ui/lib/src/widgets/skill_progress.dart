@@ -1,19 +1,28 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/display_settings.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
 
 /// A skill's level and XP toward the next one.
 ///
 /// In a realm other than Melvor it shows the abyssal level instead, which is
-/// what gates that realm's actions.
+/// what gates that realm's actions, and, given the [skill], a way to raise
+/// its cap in a mode that sells cap increases.
 class SkillProgress extends StatelessWidget {
   const SkillProgress({
     required this.skillState,
     this.realm = Realm.melvor,
+    this.skill,
     super.key,
   });
   final SkillState skillState;
   final Realm realm;
+
+  /// The skill shown, for raising its abyssal level cap.
+  final Skill? skill;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +71,7 @@ class SkillProgress extends StatelessWidget {
               '${_virtualSuffix(abyssal: abyssal)}',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
+          if (abyssal && skill != null) _AbyssalCapPurchase(skill: skill!),
         ],
       ),
     );
@@ -75,5 +85,57 @@ class SkillProgress extends StatelessWidget {
         ? (skillState.abyssalLevel, skillState.virtualAbyssalLevel)
         : (skillState.skillLevel, skillState.virtualLevel);
     return virtual > level ? ', virtual level $virtual' : '';
+  }
+}
+
+/// Raises [skill]'s abyssal level cap, in a mode that sells increases
+/// (Melvor's level cap purchase button). Shows nothing elsewhere, for the
+/// skills whose levels gate purchases, or once the cap is at its most.
+class _AbyssalCapPurchase extends StatelessWidget {
+  const _AbyssalCapPurchase({required this.skill});
+
+  final Skill skill;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final capCost = state.gameMode.abyssalLevelCapCost;
+    final cap = state.abyssalLevelCapFor(skill);
+    if (capCost == null ||
+        capCost.skillLevelGates.contains(skill) ||
+        cap >= state.registries.abyssalLevelCap) {
+      return const SizedBox.shrink();
+    }
+    final nextCap = min(
+      cap + capCost.increase,
+      state.registries.abyssalLevelCap,
+    );
+    final available = state.abyssalLevelCapIncreasesAvailable(skill) > 0;
+    final cost = state.abyssalLevelCapIncreaseCost();
+    final price = [
+      for (final c in cost.currencies.costs)
+        '${preciseNumberString(c.amount)} ${c.currency.abbreviation}',
+    ].join(', ');
+    final affordable = state.cannotAffordReason(cost) == null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          FilledButton.tonal(
+            onPressed: available && affordable
+                ? () => context.dispatch(PurchaseAbyssalLevelCapAction(skill))
+                : null,
+            child: Text('Raise cap to $nextCap ($price)'),
+          ),
+          if (!available)
+            Text(
+              'Needs combat skills at abyssal level '
+              '${nextCap - capCost.baseGateLevel}',
+            ),
+        ],
+      ),
+    );
   }
 }

@@ -54,7 +54,7 @@ class _HarvestingPageState extends State<HarvestingPage> {
             selected: realm,
             onChanged: (realm) => setState(() => _realm = realm),
           ),
-          SkillProgress(skillState: skillState, realm: realm),
+          SkillProgress(skillState: skillState, realm: realm, skill: skill),
           MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
             // Each realm keeps its own place in the vein list.

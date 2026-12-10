@@ -59,7 +59,7 @@ class _CookingPageState extends State<CookingPage> {
                 selected: realm,
                 onChanged: (realm) => setState(() => _realm = realm),
               ),
-              SkillProgress(skillState: skillState, realm: realm),
+              SkillProgress(skillState: skillState, realm: realm, skill: skill),
               MasteryPoolProgress(skill: skill, realm: realm),
               const SizedBox(height: 16),
               Wrap(

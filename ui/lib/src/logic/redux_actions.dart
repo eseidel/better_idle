@@ -327,6 +327,16 @@ class UnlockSkillAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.unlockSkill(skill);
 }
 
+/// Buys one abyssal level cap increase for [skill], in a mode that sells
+/// them.
+class PurchaseAbyssalLevelCapAction extends ReduxAction<GlobalState> {
+  PurchaseAbyssalLevelCapAction(this.skill);
+  final Skill skill;
+
+  @override
+  GlobalState reduce() => state.purchaseAbyssalLevelCaps(skill);
+}
+
 class PurchaseShopItemAction extends ReduxAction<GlobalState> {
   PurchaseShopItemAction({required this.purchaseId, this.count = 1});
   final MelvorId purchaseId;
