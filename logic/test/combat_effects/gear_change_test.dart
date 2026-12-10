@@ -30,14 +30,14 @@ void main() {
     final builder = StateUpdateBuilder(state);
     consumeTicks(
       builder,
-      builder.state.combatState!.spawnTicksRemaining!,
+      builder.state.combatProgress!.spawnTicksRemaining!,
       random: Random(0),
     );
     return builder.build();
   }
 
   bool hasRonBuff(GlobalState state) =>
-      state.combatState!.effects.player[_bigRonEffect] != null;
+      state.combatProgress!.effects.player[_bigRonEffect] != null;
 
   test('equipping Big Ron mid-fight applies its buff at once', () {
     final before = fighting();
@@ -65,6 +65,6 @@ void main() {
       },
       inventory: Inventory.fromItems(testItems, [ItemStack(_ron, count: 1)]),
     ).equipGear(_ron, EquipmentSlot.weapon);
-    expect(state.combatState, isNull);
+    expect(state.combatProgress, isNull);
   });
 }

@@ -379,7 +379,7 @@ class ResumeDungeonAction extends ReduxAction<GlobalState> {
 
   @override
   GlobalState? reduce() {
-    if (state.combatState?.paused != true) return null;
+    if (state.combatProgress?.paused != true) return null;
     final builder = StateUpdateBuilder(state);
     resumeDungeon(builder, random);
     return builder.build();

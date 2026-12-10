@@ -3,6 +3,7 @@ library;
 
 import 'dart:math';
 
+import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/combat_effects/combatants.dart';
 import 'package:logic/src/combat_effects/effect_contributions.dart';
 import 'package:logic/src/combat_effects/effect_engine.dart';
@@ -159,10 +160,13 @@ class CombatRound extends EffectRound {
   /// responding to the change ([EffectRound.gearChanged]). Unchanged when
   /// no monster is being fought.
   static GlobalState afterGearChange(GlobalState state, Random random) {
-    final combat = state.combatState;
-    if (combat == null || combat.isSpawning) return state;
-    final action = state.registries.actionById(combat.monsterId);
-    if (action is! CombatAction) return state;
+    final activity = state.activeActivity;
+    if (activity is! CombatActivity) return state;
+    final combat = activity.progress;
+    if (combat.isSpawning) return state;
+    final action = state.registries.combat.monsterById(
+      activity.context.currentMonsterId,
+    );
     final builder = StateUpdateBuilder(state);
     final round = CombatRound(
       builder,
@@ -179,8 +183,7 @@ class CombatRound extends EffectRound {
         identical(builder.state, state)) {
       return state;
     }
-    builder.updateCombatState(
-      combat.monsterId,
+    builder.updateCombatProgress(
       combat.copyWith(monsterHp: monsterHp, effects: effects),
     );
     return builder.build();

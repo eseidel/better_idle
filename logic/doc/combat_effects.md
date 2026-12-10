@@ -142,7 +142,7 @@ class CombatEffectsState { final CombatantEffects player, monster; }
 ```
 
 `CombatEffectsState` is one field of `CombatActivity`'s
-`CombatProgressState` (and of the `CombatActionState` view over it), so it
+`CombatProgressState`, so it
 saves with a fight and resumes mid-DoT. Player effects carry over between monsters (after `EndOfFight`) and
 are dropped when combat stops; Melvor keeps a few permanent buffs past that
 point, which is not worth a second home in `GlobalState` yet.
@@ -232,7 +232,7 @@ calls into the engine.
 ## Also in scope
 
 - **#307:** a monster with `attackType: random` rolls melee, ranged or magic
-  at spawn; the roll is stored on `CombatActionState` and keys its stats.
+  at spawn; the roll is stored on `CombatProgressState` and keys its stats.
 - **#244, #245, #242** come for free: their modifiers are read by the data's
   own expressions (`sc.modifier.stunDurationIncreaseChance`,
   `sc.modifier.onHitSlowMagnitude`) or by the engine rules above.

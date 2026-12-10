@@ -48,9 +48,9 @@ void main() {
     );
     consumeTicks(
       builder,
-      builder.state.combatState!.spawnTicksRemaining!,
+      builder.state.combatProgress!.spawnTicksRemaining!,
       random: Random(0),
     );
-    expect(builder.state.combatState!.effects.monster[healing], isNotNull);
+    expect(builder.state.combatProgress!.effects.monster[healing], isNotNull);
   });
 }

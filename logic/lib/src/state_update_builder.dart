@@ -751,47 +751,13 @@ class StateUpdateBuilder {
     return result;
   }
 
-  /// Writes [newCombat] into the active `CombatActivity`, the only place
-  /// in-flight combat state is stored.
-  void updateCombatState(ActionId actionId, CombatActionState newCombat) {
+  /// Writes [progress] into the active `CombatActivity`, the only place
+  /// in-flight combat state is stored. Does nothing outside combat.
+  void updateCombatProgress(CombatProgressState progress) {
     final activity = _state.activeActivity;
     if (activity is CombatActivity) {
-      final newProgress = CombatProgressState(
-        monsterHp: newCombat.monsterHp,
-        playerAttackTicksRemaining: newCombat.playerAttackTicksRemaining,
-        monsterAttackTicksRemaining: newCombat.monsterAttackTicksRemaining,
-        spawnTicksRemaining: newCombat.spawnTicksRemaining,
-        effects: newCombat.effects,
-        summonAttackTicksRemaining: newCombat.summonAttackTicksRemaining,
-        attacks: newCombat.attacks,
-        paused: newCombat.paused,
-        rolledAttackType: newCombat.rolledAttackType,
-        monsterRegen: newCombat.monsterRegen,
-      );
-
-      // Update context if dungeon monster index changed
-      var newContext = activity.context;
-      if (newCombat.dungeonId != null) {
-        // In a dungeon - update the context with new monster index
-        final currentContext = activity.context;
-        if (currentContext is SequenceCombatContext) {
-          newContext = currentContext.copyWith(
-            currentMonsterIndex: newCombat.dungeonMonsterIndex ?? 0,
-          );
-        }
-      } else if (actionId.localId != activity.context.currentMonsterId) {
-        throw StateError(
-          'Monster ID changed unexpectedly during combat: '
-          'expected ${activity.context.currentMonsterId}, '
-          'got ${actionId.localId}',
-        );
-      }
-
       _state = _state.copyWith(
-        activeActivity: activity.copyWith(
-          context: newContext,
-          progress: newProgress,
-        ),
+        activeActivity: activity.copyWith(progress: progress),
       );
     }
   }
@@ -1603,12 +1569,12 @@ class StateUpdateBuilder {
       updateMin(activeActivity.remainingTicks);
 
       // Combat timers (if in combat)
-      final combatState = _state.combatState;
-      if (combatState != null) {
-        updateMin(combatState.spawnTicksRemaining);
-        if (!combatState.isSpawning) {
-          updateMin(combatState.playerAttackTicksRemaining);
-          updateMin(combatState.monsterAttackTicksRemaining);
+      if (activeActivity is CombatActivity) {
+        final progress = activeActivity.progress;
+        updateMin(progress.spawnTicksRemaining);
+        if (!progress.isSpawning) {
+          updateMin(progress.playerAttackTicksRemaining);
+          updateMin(progress.monsterAttackTicksRemaining);
         }
       }
     }

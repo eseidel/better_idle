@@ -1118,15 +1118,12 @@ class GlobalState {
     return false;
   }
 
-  /// The fight in progress, or null when not in combat.
-  ///
-  /// Combat's in-flight state is stored only on [CombatActivity]; this reads
-  /// it as a [CombatActionState] for the tick loop and UI.
-  CombatActionState? get combatState {
-    final activity = activeActivity;
-    if (activity is! CombatActivity) return null;
-    return CombatActionState.fromActivity(activity);
-  }
+  /// The fight in progress (HP, timers, effects), or null when not in
+  /// combat. Stored only on [CombatActivity].
+  CombatProgressState? get combatProgress => switch (activeActivity) {
+    CombatActivity(:final progress) => progress,
+    _ => null,
+  };
 
   /// Returns the secondary woodcutting action ID, if multi-tree is active.
   ActionId? get secondaryWoodcuttingActionId {
@@ -2823,12 +2820,6 @@ class GlobalState {
       modifiers.flatMonsterRespawnInterval,
     );
 
-    final combatState = CombatActionState.startDungeon(
-      firstMonster,
-      pStats,
-      id,
-      spawnTicks: spawnTicks,
-    );
     return prepared.copyWith(
       activeActivity: CombatActivity(
         context: SequenceCombatContext(
@@ -2838,11 +2829,10 @@ class GlobalState {
           monsterIds: monsterIds,
           strongholdTier: strongholdTier,
         ),
-        progress: CombatProgressState(
-          monsterHp: combatState.monsterHp,
-          playerAttackTicksRemaining: combatState.playerAttackTicksRemaining,
-          monsterAttackTicksRemaining: combatState.monsterAttackTicksRemaining,
-          spawnTicksRemaining: combatState.spawnTicksRemaining,
+        progress: CombatProgressState.start(
+          firstMonster,
+          pStats,
+          spawnTicks: spawnTicks,
         ),
         progressTicks: 0,
         totalTicks: totalTicks,
@@ -3207,13 +3197,6 @@ class GlobalState {
     final modifiers = createCombatModifierProvider(
       conditionContext: ConditionContext.empty, // Combat not yet started.
     );
-    final combatState = CombatActionState.start(
-      monster,
-      pStats,
-      spawnTicks: calculateMonsterSpawnTicks(
-        modifiers.flatMonsterRespawnInterval,
-      ),
-    );
     final monsterId = monster.id.localId;
     return copyWith(
       activeActivity: CombatActivity(
@@ -3223,11 +3206,12 @@ class GlobalState {
                 monsterId: monsterId,
               )
             : MonsterCombatContext(monsterId: monsterId),
-        progress: CombatProgressState(
-          monsterHp: combatState.monsterHp,
-          playerAttackTicksRemaining: combatState.playerAttackTicksRemaining,
-          monsterAttackTicksRemaining: combatState.monsterAttackTicksRemaining,
-          spawnTicksRemaining: combatState.spawnTicksRemaining,
+        progress: CombatProgressState.start(
+          monster,
+          pStats,
+          spawnTicks: calculateMonsterSpawnTicks(
+            modifiers.flatMonsterRespawnInterval,
+          ),
         ),
         progressTicks: 0,
         totalTicks: totalTicks,

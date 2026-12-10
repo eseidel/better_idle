@@ -1118,8 +1118,8 @@ void main() {
       expect(state.currentActionId, plantAction.id);
 
       // Verify the fight in progress is against "Plant"
-      expect(state.combatState, isNotNull);
-      expect(state.combatState!.monsterId, plantAction.id);
+      final activity = state.activeActivity! as CombatActivity;
+      expect(activity.context.currentMonsterId, plantAction.id.localId);
 
       // Process some ticks - should not throw
       final builder = StateUpdateBuilder(state);
@@ -2311,12 +2311,11 @@ void main() {
       // Should have an active action
       expect(state.activeActivity, isNotNull);
 
-      // Combat state should have dungeon info
-      final combatState = state.combatState;
-      expect(combatState, isNotNull);
-      expect(combatState!.dungeonId, chickenCoopDungeon.id);
-      expect(combatState.dungeonMonsterIndex, 0);
-      expect(combatState.isInDungeon, isTrue);
+      // The combat context should have dungeon info
+      final context = _sequenceContext(state);
+      expect(context, isNotNull);
+      expect(context!.sequenceId, chickenCoopDungeon.id);
+      expect(context.currentMonsterIndex, 0);
     });
 
     test('dungeon progresses through monsters in order', () {
@@ -2335,8 +2334,7 @@ void main() {
       final random = Random(42);
 
       // First monster should be at index 0
-      final combatState = state.combatState!;
-      expect(combatState.dungeonMonsterIndex, 0);
+      expect(_sequenceContext(state)!.currentMonsterIndex, 0);
 
       // Process enough ticks to kill a couple chickens
       // Each chicken is weak and dies quickly with high stats
@@ -2344,7 +2342,7 @@ void main() {
       consumeTicks(builder, 300, random: random);
       state = builder.build();
 
-      expect(state.combatState!.dungeonMonsterIndex, greaterThan(0));
+      expect(_sequenceContext(state)!.currentMonsterIndex, greaterThan(0));
       expect(state.dungeonCompletions[chickenCoopDungeon.id] ?? 0, 0);
       // A dungeon pays currency only on completion
       // (CombatManager.increaseDungeonProgress; Dungeon.dropsCurrency is
@@ -2387,9 +2385,7 @@ void main() {
       expect(builder.stopReason, ActionStopReason.stillRunning);
 
       // Should still be in the dungeon
-      final combatState = state.combatState;
-      expect(combatState?.isInDungeon, isTrue);
-      expect(combatState?.dungeonId, chickenCoopDungeon.id);
+      expect(_sequenceContext(state)?.sequenceId, chickenCoopDungeon.id);
     });
 
     test('dungeon monsters do not drop personal loot tables', () {
@@ -3173,3 +3169,10 @@ void main() {
     });
   });
 }
+
+/// The dungeon or stronghold run in progress in [state], if any.
+SequenceCombatContext? _sequenceContext(GlobalState state) =>
+    switch (state.activeActivity) {
+      CombatActivity(:final SequenceCombatContext context) => context,
+      _ => null,
+    };
