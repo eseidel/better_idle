@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/types/equipment_sets.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:meta/meta.dart';
@@ -234,6 +235,14 @@ class Equipment {
 
     return (food, copyWith(foodSlots: newFoodSlots));
   }
+
+  /// The worn gear (everything but food), as stored in an equipment set.
+  GearLoadout get gear =>
+      GearLoadout(gearSlots: gearSlots, stackCounts: summonCounts);
+
+  /// Wears [loadout] in place of the current gear, keeping the food.
+  Equipment withGear(GearLoadout loadout) =>
+      copyWith(gearSlots: loadout.gearSlots, summonCounts: loadout.stackCounts);
 
   /// Returns the item currently equipped in the given slot, or null if empty.
   Item? gearInSlot(EquipmentSlot slot) => gearSlots[slot];

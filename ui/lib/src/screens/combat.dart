@@ -6,6 +6,7 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/compact_food_selector.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/currency_display.dart';
+import 'package:ui/src/widgets/equipment_set_selector.dart';
 import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
@@ -735,6 +736,7 @@ class _PlayerStatsCard extends StatelessWidget {
               animate: animateAttack,
             ),
             const SizedBox(height: 12),
+            const EquipmentSetSelector(),
             // Compact food selector
             CompactFoodSelector(equipment: equipment, canEat: canEat),
           ],

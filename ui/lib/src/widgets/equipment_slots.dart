@@ -3,6 +3,7 @@ import 'package:logic/logic.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/equipment_set_selector.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/item_synergies.dart';
 import 'package:ui/src/widgets/style.dart';
@@ -209,6 +210,7 @@ class EquipmentGridDialog extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            EquipmentSetSelector(),
             Center(widthFactor: 1, child: EquipmentGrid()),
             ActiveItemSynergies(),
           ],

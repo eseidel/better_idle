@@ -36,6 +36,7 @@ import 'package:logic/src/township_update.dart';
 import 'package:logic/src/types/bank_tabs.dart';
 import 'package:logic/src/types/drop.dart' show MasteryTokenDrop;
 import 'package:logic/src/types/equipment.dart';
+import 'package:logic/src/types/equipment_sets.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/gravestone.dart';
 import 'package:logic/src/types/health.dart';
@@ -390,6 +391,7 @@ class GlobalState {
     this.readItems = const <MelvorId>{},
     this.bankTabs = const BankTabs.empty(),
     this.prayer = const PrayerState.empty(),
+    this.equipmentSets = const EquipmentSets(),
     this.agility = const AgilityState.empty(),
     this.cooking = const CookingState.empty(),
     this.summoning = const SummoningState.empty(),
@@ -492,6 +494,7 @@ class GlobalState {
     Statistics statistics = const Statistics.empty(),
     BankTabs bankTabs = const BankTabs.empty(),
     PrayerState prayer = const PrayerState.empty(),
+    EquipmentSets equipmentSets = const EquipmentSets(),
     GameMode? gameMode,
     Gravestone? gravestone,
     Set<Skill> purchasedSkills = const {},
@@ -539,6 +542,7 @@ class GlobalState {
       statistics: statistics,
       bankTabs: bankTabs,
       prayer: prayer,
+      equipmentSets: equipmentSets,
       gameMode: gameMode ?? registries.gameModes.standard,
       gravestone: gravestone,
       purchasedSkills: purchasedSkills,
@@ -644,6 +648,12 @@ class GlobalState {
       prayer =
           PrayerState.maybeFromJson(json['prayer']) ??
           const PrayerState.empty(),
+      equipmentSets =
+          EquipmentSets.maybeFromJson(
+            registries.items,
+            json['equipmentSets'],
+          ) ??
+          const EquipmentSets(),
       unlockedPets = _unlockedPetsFromJson(json),
       earnedAchievements = _idSetFromJson(json['earnedAchievements']);
 
@@ -849,6 +859,7 @@ class GlobalState {
       'statistics': statistics.toJson(),
       'bankTabs': bankTabs.toJson(),
       'prayer': prayer.toJson(),
+      'equipmentSets': equipmentSets.toJson(),
       'gameMode': gameMode.id.toJson(),
       'gravestone': gravestone?.toJson(),
       'purchasedSkills': purchasedSkills.map((s) => s.name).toList(),
@@ -1064,6 +1075,10 @@ class GlobalState {
 
   /// Prayer points and the prayers that are on.
   final PrayerState prayer;
+
+  /// The stored gear of the equipment sets not being worn, which set is
+  /// selected, and the sets' names. The worn set is [equipment].
+  final EquipmentSets equipmentSets;
 
   /// The mode this save plays, fixed when the save is created.
   final GameMode gameMode;
@@ -3561,6 +3576,61 @@ class GlobalState {
     return copyWith(inventory: newInventory, equipment: newEquipment);
   }
 
+  /// How many equipment sets the player has: one, plus one per
+  /// `equipmentSets` modifier point (Extra Equipment Set purchases).
+  ///
+  /// Melvor: `Player.numEquipSets`.
+  int get equipmentSetCount {
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    return max(modifiers.equipmentSets + 1, 1);
+  }
+
+  /// Returns why the player can't switch to equipment set [index], or null
+  /// if they can.
+  ///
+  /// A slayer area's required items must be worn in the set being switched
+  /// to (Melvor: `Player.checkEquipRestrictionsOnEquipSetChange`).
+  String? equipmentSetSwitchError(int index) {
+    if (index < 0 || index >= equipmentSetCount) {
+      return 'No equipment set ${index + 1}';
+    }
+    if (index == equipmentSets.selected) return null;
+    final target = equipmentSets.loadoutOf(index);
+    final areaId = activeSlayerAreaId;
+    final area = areaId == null ? null : registries.slayer.areas.byId(areaId);
+    if (area == null) return null;
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    if (modifiers.bypassSlayerItems > 0) return null;
+    for (final req in area.entryRequirements) {
+      if (req is SlayerItemRequirement && !target.contains(req.itemId)) {
+        final item = registries.items.byId(req.itemId);
+        return '${equipmentSets.nameOf(index)} is missing ${item.name}, '
+            'required by ${area.name}';
+      }
+    }
+    return null;
+  }
+
+  /// Wears equipment set [index], storing the gear worn now in the set
+  /// being left. Food is shared by every set and stays put.
+  ///
+  /// Throws [StateError] if [equipmentSetSwitchError] reports a problem.
+  GlobalState switchEquipmentSet(int index) {
+    final error = equipmentSetSwitchError(index);
+    if (error != null) throw StateError(error);
+    if (index == equipmentSets.selected) return this;
+    final (sets, gear) = equipmentSets.switchTo(index, equipment.gear);
+    return copyWith(equipment: equipment.withGear(gear), equipmentSets: sets);
+  }
+
+  /// Names equipment set [index]; a blank name restores the default.
+  GlobalState renameEquipmentSet(int index, String name) =>
+      copyWith(equipmentSets: equipmentSets.rename(index, name));
+
   /// Opens openable items and adds the resulting drops to inventory.
   /// Opens items one by one until inventory is full or count is reached.
   /// Returns (newState, OpenResult) with combined drops and any error.
@@ -4564,6 +4634,7 @@ class GlobalState {
     Statistics? statistics,
     BankTabs? bankTabs,
     PrayerState? prayer,
+    EquipmentSets? equipmentSets,
     Gravestone? gravestone,
     Set<Skill>? purchasedSkills,
     DateTime? updatedAt,
@@ -4620,6 +4691,7 @@ class GlobalState {
       statistics: statistics ?? this.statistics,
       bankTabs: bankTabs ?? this.bankTabs,
       prayer: prayer ?? this.prayer,
+      equipmentSets: equipmentSets ?? this.equipmentSets,
       gameMode: gameMode,
       gravestone: gravestone ?? this.gravestone,
       purchasedSkills: purchasedSkills ?? this.purchasedSkills,
