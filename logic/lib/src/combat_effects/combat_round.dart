@@ -40,6 +40,7 @@ class CombatRound extends EffectRound {
     CombatEffectsState effects, {
     required int monsterHp,
     required Random random,
+    int monsterBarrier = 0,
     AttackType? rolledAttackType,
   }) {
     final state = builder.state;
@@ -55,6 +56,7 @@ class CombatRound extends EffectRound {
         enemyAction: action,
         enemyCurrentHp: monsterHp,
         enemyRolledAttackType: rolledAttackType,
+        enemyBarrier: monsterBarrier,
         maxPlayerHp: player.maxHitpoints,
       ),
     );
@@ -85,6 +87,7 @@ class CombatRound extends EffectRound {
       monster: monster,
       playerHp: _hpOf(state, player),
       monsterHp: monsterHp,
+      monsterBarrier: monsterBarrier,
       conditionHolds: (holder, condition) => switch (holder) {
         CombatSide.player => player.conditionContext.evaluate(condition),
         CombatSide.monster => player.conditionContext.mirrored.evaluate(
@@ -102,6 +105,7 @@ class CombatRound extends EffectRound {
       passives: passives,
       effects: effects,
       registry: registry,
+      monsterBarrier: monsterBarrier,
     );
   }
 
@@ -114,6 +118,7 @@ class CombatRound extends EffectRound {
     required List<CombatPassive> passives,
     required CombatEffectsState effects,
     required CombatEffectRegistry registry,
+    required super.monsterBarrier,
   }) : super(
          playerApplicators: playerApplicatorsOf(builder.state),
          monsterPassives: passives,
@@ -178,6 +183,7 @@ class CombatRound extends EffectRound {
       action,
       combat.effects,
       monsterHp: combat.monsterHp,
+      monsterBarrier: combat.monsterBarrier,
       random: random,
     );
     final worn = {for (final item in state.equipment.gearSlots.values) item.id};
@@ -185,11 +191,16 @@ class CombatRound extends EffectRound {
     final effects = round.battle.state;
     if (identical(effects, combat.effects) &&
         monsterHp == combat.monsterHp &&
+        round.monsterBarrier == combat.monsterBarrier &&
         identical(builder.state, state)) {
       return state;
     }
     builder.updateCombatProgress(
-      combat.copyWith(monsterHp: monsterHp, effects: effects),
+      combat.copyWith(
+        monsterHp: monsterHp,
+        monsterBarrier: round.monsterBarrier,
+        effects: effects,
+      ),
     );
     return builder.build();
   }
@@ -269,6 +280,9 @@ class CombatRound extends EffectRound {
       return;
     }
     if (!payRunes()) return;
+    // A barrier stops the curse after its runes are paid
+    // (processEffectApplicator).
+    if (battle.barrier(monster) > 0) return;
     battle.applyEffect(
       effect,
       to: monster,

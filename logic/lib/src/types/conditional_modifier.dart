@@ -105,6 +105,7 @@ sealed class ModifierCondition {
       'ItemCharge' => ItemChargeCondition.fromJson(json, namespace: namespace),
       'BankItem' => BankItemCondition.fromJson(json, namespace: namespace),
       'Hitpoints' => HitpointsCondition.fromJson(json, namespace: namespace),
+      'Barrier' => BarrierCondition.fromJson(json),
       'CombatEffectGroup' => CombatEffectGroupCondition.fromJson(
         json,
         namespace: namespace,
@@ -117,7 +118,6 @@ sealed class ModifierCondition {
       // applicators read their own damage and value conditions
       // (ApplicatorCondition).
       'EquipStatCompare' ||
-      'Barrier' ||
       'CharacterValue' ||
       'CombatEffect' => UnsupportedCondition(type),
       _ => throw FormatException('Unknown condition type: $type'),
@@ -303,6 +303,37 @@ class HitpointsCondition extends ModifierCondition {
   final int value;
 }
 
+/// Condition on a character's barrier as a percent of its max barrier
+/// (BarrierCondition, Atlas of Discovery).
+///
+/// Example: Barrier synergies weaken a target whose barrier is up
+/// (`Enemy` barrier `>` 0).
+@immutable
+class BarrierCondition extends ModifierCondition {
+  const BarrierCondition({
+    required this.character,
+    required this.operator,
+    required this.value,
+  });
+
+  factory BarrierCondition.fromJson(Map<String, dynamic> json) {
+    return BarrierCondition(
+      character: ConditionCharacter.fromJson(json['character'] as String),
+      operator: ComparisonOperator.fromJson(json['operator'] as String),
+      value: json['value'] as num,
+    );
+  }
+
+  /// The character whose barrier is checked.
+  final ConditionCharacter character;
+
+  /// The comparison operator.
+  final ComparisonOperator operator;
+
+  /// The barrier percentage threshold (0-100).
+  final num value;
+}
+
 /// Condition that checks if affected by a combat effect group.
 ///
 /// Example: Bonuses when affected by poison, burn, slow, etc.
@@ -342,7 +373,7 @@ class FightingSlayerTaskCondition extends ModifierCondition {
 }
 
 /// A condition only expansions use, on state this game does not track yet
-/// (barriers, equipment stat comparisons, individual combat effects). It is
+/// (equipment stat comparisons, individual combat effects). It is
 /// never met, so the modifiers it guards stay off.
 // TODO(eseidel): Evaluate expansion conditions with their systems
 // (#294, #295, #296).

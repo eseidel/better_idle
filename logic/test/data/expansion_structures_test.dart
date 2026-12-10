@@ -105,7 +105,7 @@ void main() {
 
   test('expansion-only modifier conditions are never met', () {
     final condition = ModifierCondition.fromJson(const {
-      'type': 'Barrier',
+      'type': 'CharacterValue',
       'character': 'Enemy',
     }, namespace: 'melvorAoD');
     expect(condition, isA<UnsupportedCondition>());

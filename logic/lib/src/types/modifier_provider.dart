@@ -35,6 +35,7 @@ class ConditionContext {
     this.enemyDamageType,
     this.playerHpPercent,
     this.enemyHpPercent,
+    this.enemyBarrierPercent,
     this.enemyMagicLevel,
     this.itemCharges = const {},
     this.bankItemCounts = const {},
@@ -67,6 +68,11 @@ class ConditionContext {
 
   /// The enemy's current HP as a percentage (0-100).
   final int? enemyHpPercent;
+
+  /// The enemy's barrier left as a percentage of its max barrier, or null
+  /// for an enemy without one (Melvor's `barrierPercent` is NaN then, so
+  /// every comparison fails). The player never has a barrier.
+  final num? enemyBarrierPercent;
 
   /// The Magic level of the monster being fought, or null out of a fight
   /// (Stormsnap's accuracy scales with it).
@@ -106,6 +112,7 @@ class ConditionContext {
     enemyDamageType: enemyDamageType,
     playerHpPercent: playerHpPercent,
     enemyHpPercent: enemyHpPercent,
+    enemyBarrierPercent: enemyBarrierPercent,
     enemyMagicLevel: enemyMagicLevel,
     itemCharges: itemCharges ?? this.itemCharges,
     bankItemCounts: bankItemCounts,
@@ -149,6 +156,7 @@ class ConditionContext {
       final ItemChargeCondition c => _evaluateItemCharge(c),
       final BankItemCondition c => _evaluateBankItem(c),
       final HitpointsCondition c => _evaluateHitpoints(c),
+      final BarrierCondition c => _evaluateBarrier(c),
       final CombatEffectGroupCondition c => _evaluateEffectGroup(c),
       FightingSlayerTaskCondition() => isFightingSlayerTask,
       final PotionUsedCondition c => activePotionRecipes.contains(c.recipeId),
@@ -200,6 +208,16 @@ class ConditionContext {
         : enemyHpPercent;
     if (hp == null) return false;
     return c.operator.evaluate(hp, c.value);
+  }
+
+  bool _evaluateBarrier(BarrierCondition c) {
+    // Only the enemy's barrier is tracked: the player never has one, and
+    // no monster's condition reads its own.
+    final barrier = c.character == ConditionCharacter.enemy
+        ? enemyBarrierPercent
+        : null;
+    if (barrier == null) return false;
+    return c.operator.evaluate(barrier, c.value);
   }
 
   bool _evaluateEffectGroup(CombatEffectGroupCondition c) {

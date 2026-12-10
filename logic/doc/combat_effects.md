@@ -242,9 +242,23 @@ replace its item's own (`RaidPlayer.altAttacks`, RaidPlayer.getSlotAttacks).
   own expressions (`sc.modifier.stunDurationIncreaseChance`,
   `sc.modifier.onHitSlowMagnitude`) or by the engine rules above.
 
+## Barrier
+
+Atlas of Discovery monsters with a `barrierPercent` spawn with that percent
+of their max hitpoints as barrier (`CombatProgressState.monsterBarrier`).
+While it is up the monster takes no hitpoint damage: player hits, reflect,
+self damage and damage-over-time all deal 0, and the player's effects land
+only with `bypassBarrier`. Only the familiar (with the
+`barrierSummonDamage` family), `flatBarrierDamage` on an attack's first hit
+and the `DamageBarrier` DoTs (Barrier Bleed and Barrier Burn, applied on
+`SummonAttack`) strip it. `HealBarrier` (the Barrier Regeneration passive)
+restores it, even after it broke. Familiar damage to barrier pays
+`currencyGainBasedOnBarrierDamage` and Summoning XP. A kill drops Barrier
+Dust. `cantRegenBarrier` has no reader in Melvor.
+
 ## Out of scope
 
-Barrier (Into the Abyss), corruption, prayer-point triggers and unholy
-prayers parse but do nothing until their systems exist. Effect tooltips show
+Corruption, prayer-point triggers and unholy prayers parse but do nothing
+until their systems exist. Effect tooltips show
 name, icon and the `turnText` count (`EffectDisplay`), not Melvor's full
 templated text. Monster passives show by name with their description.

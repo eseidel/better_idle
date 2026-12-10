@@ -426,6 +426,7 @@ class CombatProgressState {
     required this.monsterHp,
     required this.playerAttackTicksRemaining,
     required this.monsterAttackTicksRemaining,
+    this.monsterBarrier = 0,
     this.spawnTicksRemaining,
     this.effects = CombatEffectsState.none,
     this.summonAttackTicksRemaining,
@@ -453,6 +454,7 @@ class CombatProgressState {
   factory CombatProgressState.fromJson(Map<String, dynamic> json) {
     return CombatProgressState(
       monsterHp: json['monsterHp'] as int,
+      monsterBarrier: json['monsterBarrier'] as int? ?? 0,
       playerAttackTicksRemaining: json['playerAttackTicksRemaining'] as int,
       monsterAttackTicksRemaining: json['monsterAttackTicksRemaining'] as int,
       spawnTicksRemaining: json['spawnTicksRemaining'] as int?,
@@ -470,6 +472,10 @@ class CombatProgressState {
 
   /// Current HP of the monster being fought.
   final int monsterHp;
+
+  /// The monster's barrier left (Atlas of Discovery): while above 0, only
+  /// the familiar and barrier damage-over-time hurt it.
+  final int monsterBarrier;
 
   /// Ticks until the player's next attack.
   final int playerAttackTicksRemaining;
@@ -505,6 +511,7 @@ class CombatProgressState {
 
   CombatProgressState copyWith({
     int? monsterHp,
+    int? monsterBarrier,
     int? playerAttackTicksRemaining,
     int? monsterAttackTicksRemaining,
     int? spawnTicksRemaining,
@@ -515,6 +522,7 @@ class CombatProgressState {
   }) {
     return CombatProgressState(
       monsterHp: monsterHp ?? this.monsterHp,
+      monsterBarrier: monsterBarrier ?? this.monsterBarrier,
       playerAttackTicksRemaining:
           playerAttackTicksRemaining ?? this.playerAttackTicksRemaining,
       monsterAttackTicksRemaining:
@@ -532,6 +540,7 @@ class CombatProgressState {
   /// A copy whose familiar attacks in [ticks], or never when null.
   CombatProgressState withSummonAttackTicks(int? ticks) => CombatProgressState(
     monsterHp: monsterHp,
+    monsterBarrier: monsterBarrier,
     playerAttackTicksRemaining: playerAttackTicksRemaining,
     monsterAttackTicksRemaining: monsterAttackTicksRemaining,
     spawnTicksRemaining: spawnTicksRemaining,
@@ -548,6 +557,7 @@ class CombatProgressState {
     final attacksJson = attacks.toJson();
     return {
       'monsterHp': monsterHp,
+      if (monsterBarrier != 0) 'monsterBarrier': monsterBarrier,
       'playerAttackTicksRemaining': playerAttackTicksRemaining,
       'monsterAttackTicksRemaining': monsterAttackTicksRemaining,
       if (spawnTicksRemaining != null)

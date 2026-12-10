@@ -2218,10 +2218,13 @@ class GlobalState {
   /// [enemyCurrentHp] is the monster's current HP (for HP% conditions).
   /// [enemyRolledAttackType] is the attack type a `random` monster rolled
   /// at spawn, by default the one in the fight in progress.
+  /// [enemyBarrier] is the monster's barrier left, by default the fight in
+  /// progress's.
   ConditionContext buildCombatConditionContext({
     required CombatAction enemyAction,
     required int enemyCurrentHp,
     AttackType? enemyRolledAttackType,
+    int? enemyBarrier,
     int? maxPlayerHp,
   }) {
     final maxHp = maxPlayerHp ?? this.maxPlayerHp;
@@ -2233,6 +2236,10 @@ class GlobalState {
         ? (enemyCurrentHp * 100 ~/ enemyMaxHp)
         : 100;
     final activity = activeActivity;
+    final enemyMaxBarrier = this.enemyMaxBarrier(enemyAction);
+    final barrier =
+        enemyBarrier ??
+        (activity is CombatActivity ? activity.progress.monsterBarrier : 0);
     return ConditionContext(
       playerAttackType: attackStyle.combatType,
       enemyAttackType: enemyAction
@@ -2247,6 +2254,9 @@ class GlobalState {
       enemyDamageType: enemyAction.damageType,
       playerHpPercent: playerHpPct,
       enemyHpPercent: enemyHpPct,
+      enemyBarrierPercent: enemyMaxBarrier > 0
+          ? 100 * barrier / enemyMaxBarrier
+          : null,
       enemyMagicLevel: enemyAction.levels.magic,
       isFightingSlayerTask: isOnSlayerTask,
       isFightingBoss: enemyAction.isBoss,
@@ -2526,6 +2536,12 @@ class GlobalState {
     monster,
     areaPassives: enemyAreaPassives(monster),
   ).maxHitpoints;
+
+  /// [monster]'s max barrier in this fight: its `barrierPercent` of its
+  /// max hitpoints, floored (Character.computeMaxBarrier); 0 without one.
+  int enemyMaxBarrier(CombatAction monster) => monster.hasBarrier
+      ? (enemyMaxHitpoints(monster) * monster.barrierPercent / 100).floor()
+      : 0;
 
   /// Combat passives the current fight's area gives [monster], on top of
   /// its own (`CombatManager.getPassivesForMonster` and

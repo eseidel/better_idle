@@ -7,7 +7,7 @@ import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/combat_effects/combatants.dart' show MonsterCombatant;
 import 'package:logic/src/combat_effects/special_attacks.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
-    show EffectGroupIds;
+    show ApplicatorTrigger, EffectGroupIds;
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/src/thieving_modifiers.dart';
@@ -19,6 +19,20 @@ const _birthdayCakeSliceId = MelvorId('melvorF:Birthday_Cake_Slice');
 /// The ring a kill drops in place of the signet half without
 /// `allowSignetDrops` (Melvor: `CombatManager.dropSignetHalfB`).
 const goldTopazRingId = MelvorId('melvorD:Gold_Topaz_Ring');
+
+/// The Barrier Dust a monster with a barrier drops.
+const barrierDustId = MelvorId('melvorAoD:Barrier_Dust');
+
+/// How much Barrier Dust killing [monster] drops before loot doubling
+/// (CombatManager.dropBarrierDust): its Hitpoints level times its barrier
+/// percent, over 2000, at least 1; none without a barrier.
+int barrierDustDrop(CombatAction monster) {
+  if (!monster.hasBarrier) return 0;
+  return max(
+    (monster.levels.hitpoints * monster.barrierPercent / 100 / 20).floor(),
+    1,
+  );
+}
 
 /// The signet ring half a kill can drop with `allowSignetDrops`.
 const signetRingHalfBId = MelvorId('melvorD:Signet_Ring_Half_B');
@@ -2541,6 +2555,55 @@ void payCombatCurrencies(
 
 /// `currencyGainBasedOnSummonDamage`: a percent of the displayed damage a
 /// familiar's attack dealt, as currency (Player.rewardCurrencyForSummonDamage).
+/// A familiar's hit of [damage] (after the combat triangle) against a
+/// barrier (Player.applySummonDamageModifiers): `barrierSummonDamage`
+/// percent more, then ten times `flatBarrierSummonDamage` and the
+/// [combatType]'s flat bonus. (Melvor also adds
+/// `barrierSummonDamageIfSlayerTask` on a task, but nothing grants it.)
+int familiarBarrierDamage(
+  int damage,
+  ModifierAccessors modifiers, {
+  required CombatType combatType,
+}) {
+  final percent = modifiers.barrierSummonDamage;
+  final flat =
+      modifiers.flatBarrierSummonDamage +
+      switch (combatType) {
+        CombatType.melee => modifiers.flatBarrierSummonDamageMelee,
+        CombatType.ranged => modifiers.flatBarrierSummonDamageRanged,
+        CombatType.magic => modifiers.flatBarrierSummonDamageMagic,
+      };
+  return (damage * (1 + percent / 100) + flat * HpRegenParams.numberMultiplier)
+      .floor();
+}
+
+/// What a familiar's [damage] to a barrier pays the player
+/// (Player.rewardForSummonDamage): `currencyGainBasedOnBarrierDamage`
+/// percent of the displayed damage in each currency, and 0.67 Summoning
+/// XP per displayed point (Player.rewardXPForSummonBarrierDamage).
+void _rewardForSummonBarrierDamage(
+  StateUpdateBuilder builder,
+  ModifierProvider modifiers,
+  int damage,
+) {
+  if (damage <= 0) return;
+  final displayed = damage / HpRegenParams.numberMultiplier;
+  const name = 'currencyGainBasedOnBarrierDamage';
+  if (modifiers.anyCurrencyModifier(name) != 0) {
+    payCombatCurrencies(
+      builder,
+      modifiers,
+      (currency) =>
+          displayed * modifiers.currencyModifier(name, currency) / 100,
+    );
+  }
+  final percent = skillXpModifierPercent(modifiers, Skill.summoning);
+  builder.addSkillXp(
+    Skill.summoning,
+    (displayed * 0.67 * (1 + percent / 100)).round(),
+  );
+}
+
 void _rewardCurrencyForSummonDamage(
   StateUpdateBuilder builder,
   ModifierProvider modifiers,
@@ -2979,6 +3042,8 @@ void _startFight(
     monster,
     combat.effects,
     monsterHp: spawnHp,
+    // Enemy.setStatsFromMonster: the monster spawns with a full barrier.
+    monsterBarrier: builder.state.enemyMaxBarrier(monster),
     random: random,
     rolledAttackType: rolledAttackType,
   );
@@ -2987,6 +3052,7 @@ void _startFight(
   builder.updateCombatProgress(
     CombatProgressState(
       monsterHp: monsterHp,
+      monsterBarrier: round.monsterBarrier,
       playerAttackTicksRemaining: secondsToTicks(pStats.attackSpeed),
       monsterAttackTicksRemaining: secondsToTicks(monster.attackSpeed),
       effects: round.battle.state,
@@ -3043,6 +3109,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         builder.updateCombatProgress(
           CombatProgressState(
             monsterHp: builder.state.enemyMaxHitpoints(action),
+            monsterBarrier: builder.state.enemyMaxBarrier(action),
             playerAttackTicksRemaining:
                 currentCombat.playerAttackTicksRemaining,
             monsterAttackTicksRemaining:
@@ -3116,6 +3183,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     action,
     effects,
     monsterHp: monsterHp,
+    monsterBarrier: currentCombat.monsterBarrier,
     random: random,
     rolledAttackType: currentCombat.rolledAttackType,
   );
@@ -3327,6 +3395,8 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
             round.monster.modifier('dragonBreathDamage'),
           );
         }
+        // Character.modifyAttackDamage: a barrier takes the whole hit.
+        if (round.monsterBarrierActive) damage = 0;
         _playerLifesteal(
           builder,
           combatModifiers,
@@ -3357,6 +3427,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
             random: random,
           );
           _damagePlayer(builder, combatModifiers, reflected);
+          // flatBarrierDamage strips the barrier on the attack's first
+          // hit (Character.attack).
+          round.monsterBarrier -= min(
+            HpRegenParams.numberMultiplier * combatModifiers.flatBarrierDamage,
+            round.monsterBarrier,
+          ).floor();
         }
         monsterHp = round.onHit(
           CombatSide.player,
@@ -3686,6 +3762,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
     );
     currentCombat = currentCombat.copyWith(
       monsterHp: 0,
+      monsterBarrier: 0,
       playerAttackTicksRemaining: resetPlayerTicks,
       monsterAttackTicksRemaining: fullMonsterAttackTicks,
       spawnTicksRemaining: respawnTicks,
@@ -3865,7 +3942,9 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       // Reflect damage answers the first hit of an attack that lands
       // (Character.attack).
       final first = firstHit || (attacks.monster?.hitsLanded ?? 0) == 0;
-      if (first) {
+      // A barrier shields the monster from reflected damage
+      // (Character.damage).
+      if (first && !round.monsterBarrierActive) {
         monsterHp -= CombatCalculator.reflectDamage(
           defenceModifiers,
           damageTaken: reducedDamage,
@@ -3902,13 +3981,14 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         monsterHp,
         damage: monsterDamage,
       );
-      monsterHp -= round.attackSelfDamage(
+      final selfDamage = round.attackSelfDamage(
         CombatSide.monster,
         attacks.monster,
         hitpoints: max(0, monsterHp),
         hitIndex: hitIndex,
         landed: landed,
       );
+      if (!round.monsterBarrierActive) monsterHp -= selfDamage;
       (attacks, continues) = round.afterHit(
         attacks,
         CombatSide.monster,
@@ -3973,6 +4053,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
   currentCombat = currentCombat
       .copyWith(
         monsterHp: monsterHp,
+        monsterBarrier: round.monsterBarrier,
         playerAttackTicksRemaining: resetPlayerTicks,
         monsterAttackTicksRemaining: resetMonsterTicks,
         effects: round.battle.state,
@@ -4040,7 +4121,10 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
 ///
 /// Rolls the player's hit chance; a hit deals 1 to the familiars' max hit,
 /// through the combat triangle and the monster's resistance, capped at the
-/// monster's HP, and heals the player by summoningAttackLifesteal. Hit or
+/// monster's HP, and heals the player by summoningAttackLifesteal. Against
+/// a barrier the hit lands on the barrier instead, with the barrier
+/// summon damage modifiers ([familiarBarrierDamage]), and grants Summoning
+/// XP. A hit then tries the player's SummonAttack applicators. Hit or
 /// miss, the tablets that attack spend a charge. Returns the monster's HP
 /// and the ticks until the next familiar attack.
 ({int monsterHp, Tick nextTicks}) _familiarAttack(
@@ -4073,20 +4157,38 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
       )) {
     final triangle = state.combatTriangle(combatType, round.monster.attackType);
     final rolled = 1 + random.nextInt(maxHit);
-    final damage = min(
-      round.monster.stats.applyDamageReduction(
-        CombatTriangle.applyDamageModifier(rolled, triangle),
-      ),
-      monsterHp,
+    final barrier = round.monsterBarrier;
+    var damage = CombatTriangle.applyDamageModifier(rolled, triangle);
+    if (barrier > 0) {
+      damage = familiarBarrierDamage(damage, modifiers, combatType: combatType);
+    }
+    damage = min(
+      round.monster.stats.applyDamageReduction(damage),
+      barrier > 0 ? barrier : monsterHp,
     );
-    hpLeft -= damage;
+    if (barrier > 0) {
+      round.monsterBarrier -= damage;
+    } else {
+      hpLeft -= damage;
+    }
     builder.stats.recordDamageToMonster(action.id.localId, damage);
     final lifesteal = (modifiers.summoningAttackLifesteal / 100 * damage)
         .floor();
     if (lifesteal > 0) {
       builder.setHealth(builder.state.health.heal(lifesteal));
     }
-    _rewardCurrencyForSummonDamage(builder, modifiers, damage);
+    if (barrier > 0) {
+      _rewardForSummonBarrierDamage(builder, modifiers, damage);
+    } else {
+      _rewardCurrencyForSummonDamage(builder, modifiers, damage);
+    }
+    // Player.assignEffectApplicatorListeners: a familiar hit tries the
+    // SummonAttack applicators (Barrier Bleed, Barrier Burn).
+    hpLeft = round.run(
+      hpLeft,
+      (_) =>
+          round.applicators(CombatSide.player, ApplicatorTrigger.summonAttack),
+    );
   }
 
   builder.consumeSummonChargesForFamiliarAttack(
@@ -4849,6 +4951,25 @@ void _dropKillRewards(
         } else {
           builder.addToLoot(loot, merge: stackLoot);
         }
+      }
+    }
+    // A monster with a barrier drops Barrier Dust with its loot, a
+    // MonsterDrop like any other (CombatManager.dropBarrierDust).
+    final dustCount = barrierDustDrop(action);
+    if (dustCount > 0) {
+      builder.consumeCombatPotionCharge(
+        ConsumesOnType.monsterDrop,
+        random,
+        modifiers: combatModifiers,
+      );
+      final dust = applyLootDoubling(
+        ItemStack(
+          builder.registries.items.byId(barrierDustId),
+          count: dustCount,
+        ),
+      );
+      if (!hasAutoLooting || !builder.tryAddToInventory(dust)) {
+        builder.addToLoot(dust, merge: stackLoot);
       }
     }
   }

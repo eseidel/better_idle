@@ -155,6 +155,12 @@ class MonsterCombatant implements CombatantView {
   @override
   int get maxHitpoints => stats.maxHitpoints;
 
+  /// The monster's max barrier with its current max hitpoints
+  /// (Character.computeMaxBarrier); 0 without a barrier.
+  int get maxBarrier => action.hasBarrier
+      ? (maxHitpoints * action.barrierPercent / 100).floor()
+      : 0;
+
   @override
   bool get isBoss => action.isBoss;
 
@@ -174,15 +180,17 @@ class MonsterCombatant implements CombatantView {
       modifiers(name, effectGroups: effectGroups.isEmpty ? null : effectGroups);
 
   @override
-  num stat(String name) => combatStat(
-    name,
-    stats,
-    maxHitpoints: maxHitpoints,
-    accuracy: stats.accuracy,
-    meleeEvasion: stats.meleeEvasion,
-    rangedEvasion: stats.rangedEvasion,
-    magicEvasion: stats.magicEvasion,
-  );
+  num stat(String name) => name == 'maxBarrier'
+      ? maxBarrier
+      : combatStat(
+          name,
+          stats,
+          maxHitpoints: maxHitpoints,
+          accuracy: stats.accuracy,
+          meleeEvasion: stats.meleeEvasion,
+          rangedEvasion: stats.rangedEvasion,
+          magicEvasion: stats.magicEvasion,
+        );
 
   @override
   num level(String skill) => action.levels.byMelvorName(skill);
