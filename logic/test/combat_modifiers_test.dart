@@ -247,7 +247,7 @@ void main() {
       );
       baseState = _startCombat(baseState, plantMonster);
 
-      const seed = 55;
+      const seed = 42;
       final reflectAfter = _runCombatTicks(state, 500, seed: seed);
       final baseAfter = _runCombatTicks(baseState, 500, seed: seed);
 

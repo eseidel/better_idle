@@ -16,6 +16,28 @@ import 'package:meta/meta.dart';
 /// What `convertBoneDropsIntoCake` turns every bone drop into.
 const _birthdayCakeSliceId = MelvorId('melvorF:Birthday_Cake_Slice');
 
+/// The ring a kill drops in place of the signet half without
+/// `allowSignetDrops` (Melvor: `CombatManager.dropSignetHalfB`).
+const goldTopazRingId = MelvorId('melvorD:Gold_Topaz_Ring');
+
+/// The signet ring half a kill can drop with `allowSignetDrops`.
+const signetRingHalfBId = MelvorId('melvorD:Signet_Ring_Half_B');
+
+/// Rolls the signet drop of a kill: a combatLevel/5000 percent chance of
+/// a Gold Topaz Ring, or Signet Ring (b) with `allowSignetDrops`; null when
+/// nothing drops (Melvor: `CombatManager.dropSignetHalfB`).
+///
+/// Melvor only drops it while the player deals Normal damage; every weapon
+/// is treated as Normal until damage types land (#596).
+MelvorId? rollSignetDrop(
+  CombatAction monster,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  if (random.nextDouble() * 100 >= monster.combatLevel / 5000) return null;
+  return modifiers.allowSignetDrops > 0 ? signetRingHalfBId : goldTopazRingId;
+}
+
 /// Returns the percentage increase in the global mastery XP multiplier
 /// from adding [levelsAdded] total mastery levels to a skill.
 double masteryXpGlobalPercentIncrease(
@@ -4439,5 +4461,12 @@ void _dropKillRewards(
         }
       }
     }
+  }
+  // The signet half goes straight to the bank; a full bank loses it.
+  final signet = rollSignetDrop(action, combatModifiers, random);
+  if (signet != null) {
+    builder.addInventory(
+      ItemStack(builder.registries.items.byId(signet), count: 1),
+    );
   }
 }
