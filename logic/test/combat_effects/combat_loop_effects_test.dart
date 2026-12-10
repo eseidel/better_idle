@@ -181,6 +181,48 @@ void main() {
     expect(combat.effects.player[burn], isNotNull);
   });
 
+  test('endOfTurnEvasion2 gives its holder Random Evasion: up to that '
+      'much evasion every other turn, for three turns', () {
+    // Midnight Valley's area effect gives enemies endOfTurnEvasion2.
+    const evasive = CombatPassive(
+      id: MelvorId('test:Evasive'),
+      name: 'Evasive',
+      modifiers: ModifierDataSet([
+        ModifierData(
+          name: 'endOfTurnEvasion2',
+          entries: [ModifierEntry(value: 200)],
+        ),
+      ]),
+    );
+    final monster = _monster(passives: [evasive]);
+    final state = GlobalState.test(
+      _registries(monster),
+      skillStates: _sturdy,
+    ).startAction(monster, random: Random(0));
+    final builder = StateUpdateBuilder(state);
+    final spawn = builder.state.combatState!.spawnTicksRemaining!;
+    consumeTicks(builder, spawn, random: Random(1));
+    ActiveEffect? randomEvasion() => builder
+        .state
+        .combatState!
+        .effects
+        .monster[CombatEffectIds.randomEvasion];
+    expect(randomEvasion(), isNotNull);
+    expect(builder.state.combatState!.effects.player.isEmpty, isTrue);
+    expect(randomEvasion()!.statGroups['stacks'] ?? 0, 0);
+
+    // Watch the monster's turns (one per 24 ticks) for a few cycles.
+    final stacks = <num>[];
+    for (var i = 0; i < 10; i++) {
+      consumeTicks(builder, 24, random: Random(i));
+      stacks.add(randomEvasion()!.statGroups['stacks'] ?? 0);
+    }
+    expect(stacks.every((s) => s >= 0 && s <= 200), isTrue);
+    // Two turns without, then three with: the buff comes and goes.
+    expect(stacks.where((s) => s > 0), isNotEmpty);
+    expect(stacks.where((s) => s == 0), isNotEmpty);
+  });
+
   test('StartOfFight applicators run when the monster spawns', () {
     final monster = _monster(passives: [_passive('melvorF:UndeadI')]);
     final state = GlobalState.test(

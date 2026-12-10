@@ -111,11 +111,29 @@ abstract class EffectRound {
   }
 
   /// Effects of the fight starting: both sides' start-of-fight
-  /// applicators.
-  int startFight(int monsterHp) => run(monsterHp, (_) {
-    applicators(CombatSide.player, ApplicatorTrigger.startOfFight);
-    applicators(CombatSide.monster, ApplicatorTrigger.startOfFight);
-  });
+  /// applicators, then Random Evasion on each side with
+  /// `endOfTurnEvasion2`.
+  ///
+  /// Melvor's data defines Random Evasion with behaviours that read
+  /// `endOfTurnEvasion2`, but nothing in the data applies it: the game
+  /// gives it to whoever holds the modifier.
+  int startFight(int monsterHp) {
+    final evasive = [
+      for (final side in CombatSide.values)
+        if (battle.view(side).modifier('endOfTurnEvasion2') > 0) side,
+    ];
+    return run(monsterHp, always: evasive.isNotEmpty, (battle) {
+      applicators(CombatSide.player, ApplicatorTrigger.startOfFight);
+      applicators(CombatSide.monster, ApplicatorTrigger.startOfFight);
+      for (final side in evasive) {
+        battle.applyEffect(
+          battle.registry.effect(CombatEffectIds.randomEvasion),
+          to: side,
+          by: side,
+        );
+      }
+    });
+  }
 
   /// Effects of the monster dying: the fight ends for both sides and the
   /// monster's effects go; the player's carry to the next monster.

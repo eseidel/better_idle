@@ -71,6 +71,13 @@ abstract final class EffectGroupIds {
   static const curse = MelvorId('melvorD:Curse');
 }
 
+/// Combat effects the game applies by rule rather than from data.
+abstract final class CombatEffectIds {
+  /// Random Evasion: every other turn, up to `endOfTurnEvasion2` percent
+  /// evasion for its holder.
+  static const randomEvasion = MelvorId('melvorF:RandomEvasion');
+}
+
 /// What a [DamageRoll] scales from (attacks.js `getDamageRoll`).
 enum DamageRollType {
   currentHP('CurrentHP'),
