@@ -1975,24 +1975,26 @@ class GlobalState {
         ? null
         : registries.township.deityById(township.worshipId!);
     return registries.modifierTables.tableFor(
-      // The town's season and deity apply once a deity is chosen.
-      townshipSeason: deity == null ? null : township.season,
-      townshipDeity: deity,
-      // Worship sums every building, so it is only read for a deity whose
-      // checkpoints grant global modifiers.
-      townshipDeityCheckpoints: deity != null && deity.hasCheckpointOthers
-          ? deity.checkpointsReachedAt(township.worshipPercent)
-          : 0,
-      agility: agility,
-      claimedTokens: claimedTokens,
-      shop: shop,
-      unlockedPets: unlockedPets,
-      astrology: astrology,
-      gearSlots: equipment.gearSlots,
-      museumDonations: archaeology.donatedArtefacts,
-      cartographyBonuses: cartography.bonuses,
-      standingOnPoi: standingOnPoi,
-      skillTrees: skillTrees,
+      ModifierSources(
+        // The town's season and deity apply once a deity is chosen.
+        townshipSeason: deity == null ? null : township.season,
+        townshipDeity: deity,
+        // Worship sums every building, so it is only read for a deity whose
+        // checkpoints grant global modifiers.
+        townshipDeityCheckpoints: deity != null && deity.hasCheckpointOthers
+            ? deity.checkpointsReachedAt(township.worshipPercent)
+            : 0,
+        agility: agility,
+        claimedTokens: claimedTokens,
+        shop: shop,
+        unlockedPets: unlockedPets,
+        astrology: astrology,
+        gearSlots: equipment.gearSlots,
+        museumDonations: archaeology.donatedArtefacts,
+        cartographyBonuses: cartography.bonuses,
+        standingOnPoi: standingOnPoi,
+        skillTrees: skillTrees,
+      ),
     );
   }
 
