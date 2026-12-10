@@ -34,6 +34,17 @@ enum GameplaySetting {
         'Once bought, a finished slayer task rolls a new one and '
         'moves on to its monster.',
     defaultValue: true,
+  ),
+
+  /// With the auto-equip unlock (Cooking mastery pool), cooked food goes
+  /// straight to a food slot instead of the bank (Melvor
+  /// `enableAutoEquipFood`, default on).
+  autoEquipFood(
+    label: 'Auto-equip cooked food',
+    description:
+        'Once unlocked, cooked food goes to a matching or empty food slot '
+        'instead of the bank.',
+    defaultValue: true,
   );
 
   const GameplaySetting({

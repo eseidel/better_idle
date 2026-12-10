@@ -1288,10 +1288,12 @@ bool completeCookingAction(
   quantity = primaryQuantity.afterDoubling(quantity, random);
 
   final product = ItemStack(outputItem, count: quantity);
-  // With the unlock, new food goes to the food slots rather than the bank
-  // (Cooking.actionRewards).
+  // With the unlock and the setting on, new food goes to the food slots
+  // rather than the bank (Cooking.actionRewards).
   final autoEquipped =
-      modifiers.autoEquipFoodUnlocked > 0 && builder.autoEquipFood(product);
+      modifiers.autoEquipFoodUnlocked > 0 &&
+      builder.state.settings[GameplaySetting.autoEquipFood] &&
+      builder.autoEquipFood(product);
   if (!autoEquipped) builder.addInventory(product);
   builder.stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
   return true;
