@@ -67,7 +67,7 @@ class ConditionContext {
   final Set<MelvorId> activePotionRecipes;
 
   /// Set of active combat effect group IDs on player/enemy.
-  /// Keys are like "Player:melvorD:PoisonDOT" or "Enemy:melvorD:BurnDOT".
+  /// Keys are like "player:melvorD:PoisonDOT" or "enemy:melvorD:BurnDOT".
   final Set<String> activeEffectGroups;
 
   /// Whether the player is currently fighting their slayer task monster.
@@ -89,6 +89,29 @@ class ConditionContext {
     activeEffectGroups: activeEffectGroups,
     isFightingSlayerTask: isFightingSlayerTask,
   );
+
+  /// This context seen from the enemy's side: player and enemy swapped.
+  ///
+  /// Conditions on a monster's effect applicators name characters relative
+  /// to the monster (`Player` is the monster itself), so they are evaluated
+  /// against this. State only the player has (item charges, potions, the
+  /// bank, slayer tasks, damage type) is left out.
+  ConditionContext get mirrored => ConditionContext(
+    playerAttackType: enemyAttackType,
+    enemyAttackType: playerAttackType,
+    playerHpPercent: enemyHpPercent,
+    enemyHpPercent: playerHpPercent,
+    activeEffectGroups: {
+      for (final key in activeEffectGroups)
+        if (key.startsWith(_playerPrefix))
+          '$_enemyPrefix${key.substring(_playerPrefix.length)}'
+        else if (key.startsWith(_enemyPrefix))
+          '$_playerPrefix${key.substring(_enemyPrefix.length)}',
+    },
+  );
+
+  static final _playerPrefix = '${ConditionCharacter.player.name}:';
+  static final _enemyPrefix = '${ConditionCharacter.enemy.name}:';
 
   /// Evaluates whether a condition is met given this context.
   bool evaluate(ModifierCondition condition) {

@@ -57,8 +57,12 @@ class CombatRound {
       monster: monster,
       playerHp: _playerHp,
       monsterHp: monsterHp,
-      conditionHolds: (condition) =>
-          player.conditionContext.evaluate(condition),
+      conditionHolds: (holder, condition) => switch (holder) {
+        CombatSide.player => player.conditionContext.evaluate(condition),
+        CombatSide.monster => player.conditionContext.mirrored.evaluate(
+          condition,
+        ),
+      },
     );
   }
 
