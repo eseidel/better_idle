@@ -154,6 +154,14 @@ class CombatEventCard extends StatelessWidget {
               ],
             ),
             const Divider(),
+            if (eventState.isChoosingPassive && eventState.stage > 0) ...[
+              _StageClearedNotice(
+                reward: registries.items.byId(
+                  event.itemRewardIds[eventState.stage - 1],
+                ),
+              ),
+              const Divider(),
+            ],
             if (eventState.isChoosingPassive) ...[
               Text('Select an Enemy Passive', style: heading),
               const Text(
@@ -207,6 +215,61 @@ class CombatEventCard extends StatelessWidget {
     );
     if (stop != true || !context.mounted) return;
     context.dispatch(StopCombatEventAction());
+  }
+}
+
+/// The previous stage's reward, shown until the next stage's passive is
+/// picked (Melvor: `CombatManager.fireEventStageCompletionModal`, which
+/// fires just before the passive choice).
+///
+/// The last stage needs no notice here: clearing it ends the event, and
+/// the toast shows its reward.
+class _StageClearedNotice extends StatelessWidget {
+  const _StageClearedNotice({required this.reward});
+
+  final Item reward;
+
+  @override
+  Widget build(BuildContext context) {
+    final description = reward.description;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Bane has fled!',
+          style: Theme.of(
+            context,
+          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        const Text(
+          'In his wake you have found:',
+          style: TextStyle(color: Style.textColorSecondary),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            ItemImage(item: reward, size: 32),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    reward.name,
+                    style: const TextStyle(color: Style.successColor),
+                  ),
+                  if (description != null)
+                    Text(
+                      description,
+                      style: const TextStyle(color: Style.textColorSecondary),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
 

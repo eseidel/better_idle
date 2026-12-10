@@ -53,6 +53,53 @@ void main() {
     expect(find.text('Select an Enemy Passive'), findsOneWidget);
   });
 
+  // CombatManager.fireEventStageCompletionModal: the stage's reward shows
+  // before the next stage's passive is picked.
+  testScreen('a cleared stage shows its reward until a passive is picked', (
+    t,
+  ) async {
+    final rewards = t.registries.combat.eventById(_eventId).itemRewardIds;
+    final firstReward = t.registries.items.byId(rewards[0]);
+    await t.pumpRoute(
+      '/combat',
+      withEvent(
+        t,
+        CombatEventState(
+          eventId: _eventId,
+          stage: 1,
+          passiveIds: const [_strongerAreas],
+          offeredPassiveIds: const [_passive1, _passive2],
+          areaLengths: {_wastelandId: 5},
+        ),
+      ),
+    );
+
+    expect(find.text('Bane has fled!'), findsOneWidget);
+    expect(find.text(firstReward.name), findsOneWidget);
+    expect(find.text(firstReward.description!), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('event-passive-EventPassive1')));
+    expect(find.text('Bane has fled!'), findsNothing);
+  });
+
+  testScreen('the first stage has no cleared-stage notice', (t) async {
+    await t.pumpRoute(
+      '/combat',
+      withEvent(
+        t,
+        CombatEventState(
+          eventId: _eventId,
+          stage: 0,
+          offeredPassiveIds: const [_passive1, _passive2],
+          areaLengths: {_wastelandId: 5},
+        ),
+      ),
+    );
+
+    expect(find.text('Select an Enemy Passive'), findsOneWidget);
+    expect(find.text('Bane has fled!'), findsNothing);
+  });
+
   testScreen('the passive picker must be answered before fighting', (t) async {
     await t.pumpRoute(
       '/combat',
