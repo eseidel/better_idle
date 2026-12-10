@@ -1236,15 +1236,6 @@ bool _rollPreservation(
   return random.nextDouble() < effective;
 }
 
-/// Rolls the rune preservation chance. Returns true if runes should be
-/// preserved (not consumed). Capped at 80%.
-bool _rollRunePreservation(ModifierAccessors modifiers, Random random) {
-  final chance = modifiers.runePreservationChance;
-  if (chance <= 0) return false;
-  final effective = chance.clamp(0, 80).toDouble() / 100.0;
-  return random.nextDouble() < effective;
-}
-
 /// Completes a skill action, consuming inputs, adding outputs, and awarding XP.
 /// Returns true if the action can repeat (no items were dropped).
 bool completeAction(
@@ -1274,7 +1265,7 @@ bool completeAction(
     // For alt magic, roll rune preservation separately for rune inputs.
     final runePreserved =
         action is AltMagicAction &&
-        _rollRunePreservation(modifierProvider, random);
+        rollRunePreservation(modifierProvider, random);
 
     final runeKeys = action is AltMagicAction ? action.runesRequired : null;
 
@@ -1798,6 +1789,13 @@ int _adjustedCombatCurrency(
     final combatModifiers = builder.state.createCombatModifierProvider(
       conditionContext: combatContext,
     );
+
+    // Pay this attack's runes; without them the fight ends rather than
+    // leaving the player to be hit without hitting back.
+    if (!builder.payAttackRunes(combatModifiers, random)) {
+      builder.stopAction(ActionStopReason.outOfRunes);
+      return (ForegroundResult.stopped, ticksConsumed);
+    }
 
     // Consume summoning tablet charges (1 per attack, for relevant familiars)
     builder.consumeSummonChargesForCombat(

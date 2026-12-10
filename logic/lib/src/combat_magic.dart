@@ -7,6 +7,14 @@ import 'package:logic/src/state.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/modifier_names.dart';
 
+/// Rolls the chance that a cast's runes are kept (Player.consumeRunes,
+/// ModifierTable.getRunePreservationChance), capped at 80%.
+bool rollRunePreservation(ModifierAccessors modifiers, Random random) {
+  final chance = modifiers.runePreservationChance;
+  if (chance <= 0) return false;
+  return random.nextDouble() < chance.clamp(0, 80) / 100;
+}
+
 /// Combat magic rules: which spells can be cast, which are in effect, and
 /// what each cast costs in runes.
 ///

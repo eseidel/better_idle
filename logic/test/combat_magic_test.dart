@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
@@ -249,6 +251,93 @@ void main() {
             .castsRemaining(noModifiers()),
         isNull,
       );
+    });
+  });
+
+  group('paying runes in combat', () {
+    ItemStack runes(String name, int count) =>
+        ItemStack(item('melvorD:${name}_Rune'), count: count);
+
+    StateUpdateBuilder fight(GlobalState state, {required int ticks}) {
+      final started = state.startAction(
+        testRegistries.combatAction('Plant'),
+        random: Random(0),
+      );
+      final builder = StateUpdateBuilder(started);
+      consumeTicks(builder, ticks, random: Random(0));
+      return builder;
+    }
+
+    test('each magic attack spends the attack spell runes', () {
+      final builder = StateUpdateBuilder(
+        mage(items: [runes('Air', 10), runes('Mind', 10)]),
+      );
+      expect(builder.payAttackRunes(StubModifierProvider(), Random(0)), isTrue);
+      expect(builder.state.inventory.countById(rune('Air')), 8);
+      expect(builder.state.inventory.countById(rune('Mind')), 9);
+    });
+
+    test('a short attack spell spends nothing and fails', () {
+      final builder = StateUpdateBuilder(
+        mage(items: [runes('Air', 1), runes('Mind', 10)]),
+      );
+      expect(
+        builder.payAttackRunes(StubModifierProvider(), Random(0)),
+        isFalse,
+      );
+      expect(builder.state.inventory.countById(rune('Mind')), 10);
+    });
+
+    test('melee attacks cost no runes', () {
+      final builder = StateUpdateBuilder(mage(attackStyle: AttackStyle.stab));
+      expect(builder.payAttackRunes(StubModifierProvider(), Random(0)), isTrue);
+    });
+
+    test('rune preservation can keep a cast free', () {
+      final builder = StateUpdateBuilder(
+        mage(items: [runes('Air', 100), runes('Mind', 100)]),
+      );
+      final modifiers = StubModifierProvider({'runePreservationChance': 80});
+      final random = Random(1);
+      for (var i = 0; i < 40; i++) {
+        builder.payAttackRunes(modifiers, random);
+      }
+      // 80% preserved (the cap): about 8 of 40 casts spend 2 air each.
+      final spent = 100 - builder.state.inventory.countById(rune('Air'));
+      expect(spent, inInclusiveRange(2, 40));
+    });
+
+    test('the aura is paid each attack and switched off when short', () {
+      final state = mage(
+        items: [runes('Air', 10), runes('Mind', 10), runes('Light', 1)],
+      ).toggleAura(aura('melvorF:SurgeI'));
+      final builder = StateUpdateBuilder(state);
+      // Wind Strike (2 air, 1 mind) plus Surge I (3 air, 1 light).
+      expect(builder.payAttackRunes(StubModifierProvider(), Random(0)), isTrue);
+      expect(builder.state.inventory.countById(rune('Air')), 5);
+      expect(builder.state.inventory.countById(rune('Light')), 0);
+      expect(builder.state.activeAura, isNotNull);
+      // No light runes left: the attack still goes out, the aura goes off.
+      expect(builder.payAttackRunes(StubModifierProvider(), Random(0)), isTrue);
+      expect(builder.state.inventory.countById(rune('Air')), 3);
+      expect(builder.state.activeAura, isNull);
+    });
+
+    test('a fight with no runes stops at the first attack', () {
+      final builder = fight(mage(), ticks: 1000);
+      expect(builder.stopReason, ActionStopReason.outOfRunes);
+      expect(builder.state.activeActivity, isNull);
+    });
+
+    test('a fight stops once the runes run out', () {
+      final builder = fight(
+        mage(items: [runes('Air', 6), runes('Mind', 100)]),
+        ticks: 10000,
+      );
+      expect(builder.stopReason, ActionStopReason.outOfRunes);
+      // Three Wind Strikes were cast before the air ran out.
+      expect(builder.state.inventory.countById(rune('Air')), 0);
+      expect(builder.state.inventory.countById(rune('Mind')), 97);
     });
   });
 }
