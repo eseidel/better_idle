@@ -134,7 +134,7 @@ ConditionContext raidConditionContext(
 }
 
 /// The raid player, read from the run at the start of an event.
-class RaidPlayerView implements CombatantView {
+class RaidPlayerView with CombatantStatsView {
   RaidPlayerView(this._state, this._run)
     : modifiers = _state.raidModifiersFor(_run);
 
@@ -144,6 +144,7 @@ class RaidPlayerView implements CombatantView {
   /// The player's modifiers, its active effects' included.
   final RaidPlayerModifiers modifiers;
 
+  @override
   late final PlayerCombatStats stats = _state.raidPlayerStats(_run);
 
   @override
@@ -165,31 +166,13 @@ class RaidPlayerView implements CombatantView {
       : modifiers.effectGroupModifier(name, effectGroups);
 
   @override
-  num stat(String name) => combatStat(
-    name,
-    stats,
-    maxHitpoints: maxHitpoints,
-    accuracy: stats.accuracy,
-    meleeEvasion: stats.meleeEvasion,
-    rangedEvasion: stats.rangedEvasion,
-    magicEvasion: stats.magicEvasion,
-  );
-
-  @override
   num level(String skill) =>
       _state.raidPlayerLevels(_run.wave).byMelvorName(skill);
-
-  @override
-  num get resistance => stats.damageReduction * 100;
-
-  @override
-  num applyDamageModifiers(num damage) =>
-      damage * (1 + modifiers.damageDealt / 100);
 }
 
 /// A golbin with its passives and active effects, read from the run at the
 /// start of an event.
-class GolbinView implements CombatantView {
+class GolbinView with CombatantStatsView {
   GolbinView(this._state, this._run, this.golbin)
     : modifiers = _state.golbinModifiers(_run, golbin);
 
@@ -201,6 +184,7 @@ class GolbinView implements CombatantView {
   /// run's golbin picks add to these in [modifier].
   final MonsterModifiers modifiers;
 
+  @override
   late final MonsterCombatStats stats = _state.golbinStats(_run, golbin);
 
   @override
@@ -219,23 +203,5 @@ class GolbinView implements CombatantView {
       : modifiers(name, effectGroups: effectGroups);
 
   @override
-  num stat(String name) => combatStat(
-    name,
-    stats,
-    maxHitpoints: maxHitpoints,
-    accuracy: stats.accuracy,
-    meleeEvasion: stats.meleeEvasion,
-    rangedEvasion: stats.rangedEvasion,
-    magicEvasion: stats.magicEvasion,
-  );
-
-  @override
   num level(String skill) => golbin.levels.byMelvorName(skill);
-
-  @override
-  num get resistance => stats.damageReduction * 100;
-
-  @override
-  num applyDamageModifiers(num damage) =>
-      damage * (1 + modifier('damageDealt') / 100);
 }

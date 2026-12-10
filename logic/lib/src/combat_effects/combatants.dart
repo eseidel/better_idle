@@ -10,32 +10,40 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier_provider.dart';
 
-/// A combatant's stat by the names effect expressions use
-/// ([CombatantView.stat]).
-num combatStat(
-  String name,
-  Stats stats, {
-  required int maxHitpoints,
-  required int accuracy,
-  required int meleeEvasion,
-  required int rangedEvasion,
-  required int magicEvasion,
-}) => switch (name) {
-  'accuracy' => accuracy,
-  'maxHitpoints' => maxHitpoints,
-  'evasion.melee' => meleeEvasion,
-  'evasion.ranged' => rangedEvasion,
-  'evasion.magic' => magicEvasion,
-  'maxHit' => stats.maxHit,
-  'minHit' => stats.minHit,
-  'attackInterval' => stats.attackSpeed * 1000,
-  'damageReduction' => stats.damageReduction * 100,
-  _ => 0,
-};
+/// The [CombatantView] reads every combatant makes the same way from its
+/// computed [stats]: the player and monsters here, and Golbin Raid's
+/// player and golbins.
+mixin CombatantStatsView implements CombatantView {
+  /// The combatant's computed stats.
+  CombatantStats get stats;
+
+  /// A stat by the names effect expressions use.
+  @override
+  num stat(String name) => switch (name) {
+    'accuracy' => stats.accuracy,
+    'maxHitpoints' => maxHitpoints,
+    'evasion.melee' => stats.meleeEvasion,
+    'evasion.ranged' => stats.rangedEvasion,
+    'evasion.magic' => stats.magicEvasion,
+    'maxHit' => stats.maxHit,
+    'minHit' => stats.minHit,
+    'attackInterval' => stats.attackSpeed * 1000,
+    'damageReduction' => stats.damageReduction * 100,
+    _ => 0,
+  };
+
+  @override
+  num get resistance => stats.damageReduction * 100;
+
+  /// Character.modifyDamageDealt: `damageDealt` percent.
+  @override
+  num applyDamageModifiers(num damage) =>
+      damage * (1 + modifier('damageDealt') / 100);
+}
 
 /// The player, read lazily from [state]: most effect events (a DoT proc)
 /// read nothing or one modifier, so stats are computed only when asked.
-class PlayerCombatant implements CombatantView {
+class PlayerCombatant with CombatantStatsView {
   PlayerCombatant(this.state, this._conditionContext);
 
   /// The player in [state] fighting [enemy], which has [enemyHp] left.
@@ -79,6 +87,7 @@ class PlayerCombatant implements CombatantView {
     _unconditionedModifiers,
     conditionContext,
   );
+  @override
   late final PlayerCombatStats stats = computePlayerStats(
     state,
     conditionContext: conditionContext,
@@ -112,17 +121,6 @@ class PlayerCombatant implements CombatantView {
       );
 
   @override
-  num stat(String name) => combatStat(
-    name,
-    stats,
-    maxHitpoints: maxHitpoints,
-    accuracy: stats.accuracy,
-    meleeEvasion: stats.meleeEvasion,
-    rangedEvasion: stats.rangedEvasion,
-    magicEvasion: stats.magicEvasion,
-  );
-
-  @override
   num level(String skill) {
     for (final candidate in Skill.values) {
       if (candidate.name == skill) {
@@ -131,17 +129,10 @@ class PlayerCombatant implements CombatantView {
     }
     return 0;
   }
-
-  @override
-  num get resistance => stats.damageReduction * 100;
-
-  @override
-  num applyDamageModifiers(num damage) =>
-      damage * (1 + modifiers.damageDealt / 100);
 }
 
 /// A monster with its passives and active effects.
-class MonsterCombatant implements CombatantView {
+class MonsterCombatant with CombatantStatsView {
   MonsterCombatant(
     this.action,
     this.modifiers, {
@@ -174,6 +165,7 @@ class MonsterCombatant implements CombatantView {
   /// The player's attack style, which the monster may be immune to.
   final CombatType opponentType;
 
+  @override
   late final MonsterCombatStats stats = MonsterCombatStats.withEffects(
     action,
     modifiers.effects,
@@ -212,25 +204,8 @@ class MonsterCombatant implements CombatantView {
       modifiers(name, effectGroups: effectGroups.isEmpty ? null : effectGroups);
 
   @override
-  num stat(String name) => name == 'maxBarrier'
-      ? maxBarrier
-      : combatStat(
-          name,
-          stats,
-          maxHitpoints: maxHitpoints,
-          accuracy: stats.accuracy,
-          meleeEvasion: stats.meleeEvasion,
-          rangedEvasion: stats.rangedEvasion,
-          magicEvasion: stats.magicEvasion,
-        );
+  num stat(String name) => name == 'maxBarrier' ? maxBarrier : super.stat(name);
 
   @override
   num level(String skill) => action.levels.byMelvorName(skill);
-
-  @override
-  num get resistance => stats.damageReduction * 100;
-
-  @override
-  num applyDamageModifiers(num damage) =>
-      damage * (1 + modifiers('damageDealt') / 100);
 }
