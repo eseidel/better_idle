@@ -564,8 +564,8 @@ class TownshipState {
     return copyWith(activeCasualTasks: [...activeCasualTasks, task.id]);
   }
 
-  /// Removes an assigned casual task and discards its progress, so it starts fresh
-  /// if assigned again.
+  /// Removes an assigned casual task and discards its progress, so it starts
+  /// fresh if assigned again.
   TownshipState removeCasualTask(MelvorId taskId) {
     return copyWith(
       activeCasualTasks: activeCasualTasks.where((id) => id != taskId).toList(),
