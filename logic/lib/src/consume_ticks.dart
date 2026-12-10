@@ -522,7 +522,18 @@ void _applyBackgroundTicks(
 
   // Apply player HP regeneration with modifier support.
   final health = builder.state.health;
-  if (builder.state.isRegeneratingHp) {
+  final regenTicks = health.hpRegenTicksRemaining;
+  if (builder.state.isRegeneratingHp && regenTicks > ticks) {
+    // No heal is due in this slice, so the heal amount and interval don't
+    // matter: count the timer down without building them (in a fight that
+    // is a full player and monster stats rebuild per attack).
+    builder.setHealth(
+      HealthState(
+        lostHp: health.lostHp,
+        hpRegenTicksRemaining: regenTicks - ticks,
+      ),
+    );
+  } else if (builder.state.isRegeneratingHp) {
     final regenParams = _buildHpRegenParams(builder.state, activeActionId);
     final result = applyHpRegenTicks(
       health,
