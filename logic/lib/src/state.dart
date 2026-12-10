@@ -3963,31 +3963,23 @@ class GlobalState {
       return copyWith(inventory: newInventory, equipment: newEquipment);
     }
 
-    // Regular equipment: remove one item
-    // Check if we're swapping and have room in inventory
-    final previousItem = equipment.gearInSlot(slot);
-    if (previousItem != null) {
-      if (!inventory.canAdd(previousItem, capacity: inventoryCapacity)) {
+    // Regular equipment: remove one item, and return whatever it displaces
+    // (the item in its slot, or a two-handed weapon and a shield) to the
+    // inventory, which must have room for all of them.
+    final (newEquipment, displaced) = equipment.equipGear(item, slot);
+    var newInventory = inventory;
+    for (final previous in displaced) {
+      if (!newInventory.canAdd(previous, capacity: inventoryCapacity)) {
         throw StateError(
-          'Inventory is full, cannot swap ${previousItem.name} for '
-          '${item.name}',
+          'Inventory is full, cannot swap ${previous.name} for ${item.name}',
         );
       }
-    }
-
-    // Remove item from inventory
-    var newInventory = inventory.removing(ItemStack(item, count: 1));
-
-    // Equip the item
-    final (newEquipment, swappedItem) = equipment.equipGear(item, slot);
-
-    // Add swapped item back to inventory if there was one
-    if (swappedItem != null) {
       newInventory = newInventory.adding(
-        ItemStack(swappedItem, count: 1),
+        ItemStack(previous, count: 1),
         found: false,
       );
     }
+    newInventory = newInventory.removing(ItemStack(item, count: 1));
 
     return copyWith(inventory: newInventory, equipment: newEquipment);
   }
