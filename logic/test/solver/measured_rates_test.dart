@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:logic/src/solver/analysis/estimate_rates.dart';
 import 'package:logic/src/solver/analysis/measured_rates.dart';
@@ -116,6 +118,48 @@ void main() {
         high.xpPerTickBySkill[Skill.woodcutting],
         low.xpPerTickBySkill[Skill.woodcutting],
       );
+    });
+
+    test('a target that can kill is measured robbing it on (#1085)', () {
+      // The King hits for up to 306 against 100 HP. The player revives at
+      // a fifth of their HP and steals again, so after the first death
+      // nearly every failed steal kills. Measuring each window from full
+      // health, and ending it at a death without the fatal steal's ticks,
+      // made the King look 1.9x faster than robbing him is.
+      final king = testRegistries.thievingAction('King');
+      final state = fresh.addSkillXp(
+        Skill.thieving,
+        startXpForLevel(king.unlockLevel),
+      );
+      final measured = oracle
+          .ratesFor(state, king)
+          .xpPerTickBySkill[Skill.thieving]!;
+
+      // The engine robbing the King for an hour, restarting after deaths.
+      final random = Random(1);
+      var now = state.startAction(king, random: random);
+      var ticks = 0;
+      while (ticks < 36000) {
+        final builder = StateUpdateBuilder(now);
+        consumeTicksUntil(
+          builder,
+          random: random,
+          stopCondition: (s) => s.currentActionId != king.id,
+          maxTicks: 36000 - ticks,
+        );
+        now = builder.build();
+        ticks += builder.ticksElapsed;
+        if (now.currentActionId != king.id) {
+          now = now.startAction(king, random: random);
+        }
+      }
+      final xp =
+          now.skillState(Skill.thieving).xp -
+          state.skillState(Skill.thieving).xp;
+      // The run's mastery climbs past the measurement's band, so it is a
+      // little faster.
+      expect(measured, closeTo(xp / ticks, xp / ticks * 0.25));
+      expect(measured, lessThan(xp / ticks * 1.05));
     });
 
     test('thieving depends on level (stealth)', () {

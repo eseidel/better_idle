@@ -2,10 +2,7 @@
 ///
 /// Each goal runs the real solver and executes the plan with replanning from
 /// a fresh state. A goal is expected either to reach its target with actual
-/// ticks close to planned, or to fail quickly with a reason. Goals the solver
-/// gets wrong today are [_KnownBad]: the test asserts they still miss their
-/// target, so fixing one fails the test until the expectation is flipped,
-/// and the count of known-bad cases measures progress.
+/// ticks close to planned, or to fail quickly with a reason.
 library;
 
 import 'package:logic/logic.dart';
@@ -55,24 +52,6 @@ class _FailsFast extends _Expectation {
   }
 }
 
-/// The solver should meet [target] but does not yet; see [issue].
-class _KnownBad extends _Expectation {
-  const _KnownBad(this.issue, this.target);
-
-  final int issue;
-  final _Expectation target;
-
-  @override
-  String? check(PlanVsActualReport report) {
-    if (target.check(report) == null) {
-      return 'now meets its target; mark it fixed (was #$issue)';
-    }
-    return null;
-  }
-}
-
-const _issueBase = 'https://github.com/eseidel/better_idle/issues';
-
 final Map<String, _Expectation> _expectations = {
   'WC 10': const _Reaches(),
   'WC 50': const _Reaches(),
@@ -81,9 +60,9 @@ final Map<String, _Expectation> _expectations = {
   'Smith 2': const _Reaches(),
   'Smith 30': const _Reaches(),
   'WC 50 + FM 50': const _Reaches(),
-  // The plan charges no time for resting HP back after failed steals; the
-  // run does (#388).
-  'Thieving 30': const _KnownBad(388, _Reaches()),
+  // Reaches since rates are measured at the health steals really happen
+  // at, deaths included (#388, #1085).
+  'Thieving 30': const _Reaches(),
   // Garum Herb needs Thieving 31 (or Farming) first, which the solver does
   // not plan (#305); failing fast with the reason is right for now.
   'Herblore 20': const _FailsFast('Garum Herb'),
@@ -124,10 +103,7 @@ void main() {
   for (final testCase in standardPlanVsActualCases) {
     final expectation = _expectations[testCase.name];
     if (expectation == null) continue;
-    final label = expectation is _KnownBad
-        ? '${testCase.name} (known bad: $_issueBase/${expectation.issue})'
-        : testCase.name;
-    test(label, () {
+    test(testCase.name, () {
       final report = runPlanVsActual(fresh, testCase);
       final problem = expectation.check(report);
       expect(problem, isNull, reason: report.describe());
