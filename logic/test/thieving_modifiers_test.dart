@@ -148,6 +148,23 @@ void main() {
       expect(builder.state.playerHp, state.playerHp);
       expect(builder.state.isStunned, isTrue);
     });
+
+    // ignoreThievingDamageChance rolls the same way, per failure.
+    test('ignoreThievingDamageChance can spare the damage', () {
+      // Every draw is 0.99: the failure roll fails and a 100% chance
+      // (0.99 * 100 < 100) ignores the damage.
+      final spared = stateWith({'ignoreThievingDamageChance': 100});
+      final builder = pickpocket(king, spared, 0.99);
+      expect(builder.state.playerHp, spared.playerHp);
+      expect(builder.state.isStunned, isTrue);
+
+      // A 50% chance misses the 99 roll, so the damage lands.
+      final unlucky = stateWith({'ignoreThievingDamageChance': 50});
+      expect(
+        pickpocket(king, unlucky, 0.99).state.playerHp,
+        lessThan(unlucky.playerHp),
+      );
+    });
   });
 
   // Melvor (Thieving.preAction): a failed attempt can avoid the stun, which
@@ -257,6 +274,23 @@ void main() {
       expect(plain.state.gp, 0);
 
       final sold = steal(miner, {'thievingAutoSellPrice': 15});
+      expect(sold.state.inventory.countOfItem(loot.item), 0);
+      expect(sold.state.gp, loot.item.sellsFor * 15);
+    });
+
+    // Thieving.actionRewards: (quantity + bonus) * multiplier plus
+    // flatAdditionalThievingCommonDropQuantity, unless the drop is sold.
+    test('flatAdditionalThievingCommonDropQuantity adds to the drop', () {
+      final loot = firstLoot(miner);
+      final more = steal(miner, {
+        'flatAdditionalThievingCommonDropQuantity': 3,
+      });
+      expect(more.state.inventory.countOfItem(loot.item), loot.count + 3);
+
+      final sold = steal(miner, {
+        'flatAdditionalThievingCommonDropQuantity': 3,
+        'thievingAutoSellPrice': 15,
+      });
       expect(sold.state.inventory.countOfItem(loot.item), 0);
       expect(sold.state.gp, loot.item.sellsFor * 15);
     });
