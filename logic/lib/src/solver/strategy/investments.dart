@@ -149,49 +149,71 @@ StrategicPlan? planInvestments(
       for (final action in stage.shares.keys) action.skill,
   };
 
+  // Each candidate's payback when last scored. Paybacks mostly shrink as
+  // the plan grows (an axe saves less once a better one is planned), so a
+  // candidate's last payback bounds its next: each round scores candidates
+  // best bound first and stops once no bound left can beat the best found
+  // (lazy greedy, #1003). A candidate never scored has no bound and is
+  // always scored; one that last saved nothing isn't scored again.
+  final bounds = <Investment, double>{};
   for (var i = 0; i < maxPurchases; i++) {
     final plan = [for (final c in chosen) c.purchase];
-    final scored = <ScoredInvestment>[];
+    double bound(Investment c) => bounds[c] ?? double.infinity;
+    final candidates = _candidates(state, best.end, skills, plan).toList()
+      ..sort((a, b) => bound(b).compareTo(bound(a)));
+    final scored = <Investment, double>{};
     final projections = <Investment, Projection>{};
-    for (final candidate in _candidates(state, best.end, skills, plan)) {
-      final projection = projectGoal(
-        state,
-        goal,
-        purchases: [...plan, candidate],
-        noBuy: noBuy,
-      );
-      if (projection == null) continue;
-      // One the goal is reached before affording saves nothing, though
-      // its level requirements split stages and move the total a little.
-      final payback = projection.purchaseTicks.containsKey(candidate)
-          ? best.ticks - projection.ticks
-          : 0.0;
-      scored.add(ScoredInvestment(candidate, payback));
-      projections[candidate] = projection;
-    }
-    scored.sort((a, b) => b.paybackTicks.compareTo(a.paybackTicks));
-    // The best that pays back and beats its placebo: one whose payback is
-    // only the stage it splits is no investment.
     ScoredInvestment? pick;
-    for (var k = 0; k < scored.length && scored[k].paybackTicks > 0; k++) {
-      final candidate = scored[k].purchase;
+    var next = 0;
+    while (true) {
+      // The best scored this round that pays back.
+      Investment? top;
+      for (final MapEntry(key: c, value: payback) in scored.entries) {
+        if (payback > 0 && (top == null || payback > scored[top]!)) top = c;
+      }
+      final floor = top == null ? 0.0 : scored[top]!;
+      if (next < candidates.length && bound(candidates[next]) > floor) {
+        final candidate = candidates[next++];
+        final projection = projectGoal(
+          state,
+          goal,
+          purchases: [...plan, candidate],
+          noBuy: noBuy,
+        );
+        // One the goal is reached before affording saves nothing, though
+        // its level requirements split stages and move the total a little.
+        final payback =
+            projection != null &&
+                projection.purchaseTicks.containsKey(candidate)
+            ? best.ticks - projection.ticks
+            : 0.0;
+        scored[candidate] = bounds[candidate] = payback;
+        if (projection != null) projections[candidate] = projection;
+        continue;
+      }
+      if (top == null) break;
+      // It must beat its placebo too: one whose payback is only the stage
+      // it splits is no investment.
       final control = projectGoal(
         state,
         goal,
-        purchases: [...plan, PlaceboInvestment(candidate)],
+        purchases: [...plan, PlaceboInvestment(top)],
         noBuy: noBuy,
       );
-      if (control == null || control.ticks > projections[candidate]!.ticks) {
-        pick = scored[k];
+      if (control == null || control.ticks > projections[top]!.ticks) {
+        pick = ScoredInvestment(top, scored[top]!);
         break;
       }
-      scored[k] = ScoredInvestment(candidate, 0);
+      scored[top] = bounds[top] = 0;
     }
     if (pick == null) {
-      rejected = scored;
+      rejected = [
+        for (final c in candidates) ScoredInvestment(c, scored[c] ?? bound(c)),
+      ]..sort((a, b) => b.paybackTicks.compareTo(a.paybackTicks));
       break;
     }
     chosen.add(pick);
+    bounds.remove(pick.purchase);
     best = projections[pick.purchase]!;
   }
   return StrategicPlan(
