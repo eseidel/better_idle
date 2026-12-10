@@ -2600,9 +2600,23 @@ class GlobalState {
       ? modifiers.modifiers
       : modifiers.scaled(multiplier).modifiers;
 
-  /// The prayers the player has on.
-  List<Prayer> get activePrayers =>
-      prayer.active.map(registries.prayers.maybeById).nonNulls.toList();
+  /// The prayers the player has on. Resolved once per set of active
+  /// prayers: a fight asks for them on every attack.
+  List<Prayer> get activePrayers {
+    final active = prayer.active;
+    if (active.isEmpty) return const [];
+    final cached = _activePrayers[active];
+    if (cached != null && identical(cached.$1, registries)) return cached.$2;
+    final prayers = List<Prayer>.unmodifiable(
+      active.map(registries.prayers.maybeById).nonNulls,
+    );
+    _activePrayers[active] = (registries, prayers);
+    return prayers;
+  }
+
+  static final _activePrayers = Expando<(Registries, List<Prayer>)>(
+    'activePrayers',
+  );
 
   /// Fills in the parts of a condition context that come from the saved
   /// state: active potions and item charges.

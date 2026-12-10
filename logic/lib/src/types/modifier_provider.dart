@@ -367,40 +367,41 @@ class ModifierProvider with ModifierAccessors {
     MelvorId? currencyId,
     Set<MelvorId>? subcategoryIds,
   }) {
-    final value = _total(
-      name,
-      ModifierQuery(
-        skillId: skillId,
-        actionId: actionId,
-        itemId: itemId,
-        categoryId: categoryId,
-        currencyId: currencyId,
-        subcategoryIds:
-            subcategoryIds ??
-            (skillId != null && actionId != null
-                ? registries.subcategoriesOf(ActionId(skillId, actionId))
-                : const {}),
-        // Entries scoped to an effect group apply while the player has an
-        // effect in it (Ice Prison's damage taken while stunned).
-        effectGroups: _values.effectGroups,
-        realm: realm,
-        damageType: damageType,
-      ),
-    );
+    final scopedToSkillOnly =
+        actionId == null &&
+        itemId == null &&
+        categoryId == null &&
+        currencyId == null &&
+        (subcategoryIds == null || subcategoryIds.isEmpty);
+    final value = scopedToSkillOnly
+        ? _skillTotal(name, skillId)
+        : _total(
+            name,
+            ModifierQuery(
+              skillId: skillId,
+              actionId: actionId,
+              itemId: itemId,
+              categoryId: categoryId,
+              currencyId: currencyId,
+              subcategoryIds:
+                  subcategoryIds ??
+                  (skillId != null && actionId != null
+                      ? registries.subcategoriesOf(ActionId(skillId, actionId))
+                      : const {}),
+              // Entries scoped to an effect group apply while the player has an
+              // effect in it (Ice Prison's damage taken while stunned).
+              effectGroups: _values.effectGroups,
+              realm: realm,
+              damageType: damageType,
+            ),
+          );
     debugOnLookup?.call(name, value);
     return value;
   }
 
   @override
   num damageTypeModifier(String name, DamageType damageType) {
-    final value = _total(
-      name,
-      ModifierQuery(
-        effectGroups: _values.effectGroups,
-        realm: realm,
-        damageType: damageType,
-      ),
-    );
+    final value = _skillTotal(name, null, damageType: damageType);
     debugOnLookup?.call(name, value);
     return value;
   }
@@ -450,18 +451,64 @@ class ModifierProvider with ModifierAccessors {
     ),
   );
 
-  num _total(String name, ModifierQuery scope) {
-    final values = _values;
-    final resolved =
-        values.lookup(name, scope) ??
-        values.store(name, scope, (
-          fixed: _fixedTotal(name, scope),
-          conditionals: _conditionalsGiving(name, scope.skillId),
-        ));
-    var total =
-        resolved.fixed +
-        _masteryTotal(name, scope) +
-        _obstacleTotal(name, scope);
+  num _total(String name, ModifierQuery scope) => _resolvedTotal(
+    name,
+    _values.lookup(name, scope) ?? _resolve(name, scope),
+  );
+
+  /// [_total] for a query scoped at most to [skillId], in this provider's
+  /// realm, damage type and effect groups: nearly every lookup in a fight.
+  /// It skips building the query when the total is already worked out.
+  num _skillTotal(String name, MelvorId? skillId, {DamageType? damageType}) =>
+      _resolvedTotal(
+        name,
+        _values.forSkill(name, skillId, damageType ?? this.damageType) ??
+            _resolve(
+              name,
+              ModifierQuery(
+                skillId: skillId,
+                effectGroups: _values.effectGroups,
+                realm: realm,
+                damageType: damageType ?? this.damageType,
+              ),
+            ),
+      );
+
+  /// Works out and records what [_values] keeps for [name] and [scope].
+  ResolvedModifier _resolve(String name, ModifierQuery scope) {
+    var fixed = _fixedTotal(name, scope);
+    final harmfulObstacleEntries = <ObstacleModifierEntry>[];
+    for (final obstacleEntry in table.obstacleEntries(name)) {
+      if (!scope.matches(obstacleEntry.entry.scope)) continue;
+      // A harmful entry is halved by halveAgilityObstacleNegatives, which
+      // comes from the obstacle's mastery, so it is resolved per lookup.
+      if (obstacleEntry.harmful) {
+        harmfulObstacleEntries.add(obstacleEntry);
+      } else {
+        fixed += obstacleEntry.entry.value;
+      }
+    }
+    return _values.store(
+      name,
+      scope,
+      ResolvedModifier(
+        query: scope,
+        fixed: fixed,
+        conditionals: _conditionalsGiving(name, scope.skillId),
+        harmfulObstacleEntries: harmfulObstacleEntries,
+      ),
+    );
+  }
+
+  /// [resolved]'s total for this provider: its fixed total plus what is
+  /// resolved on each lookup.
+  num _resolvedTotal(String name, ResolvedModifier resolved) {
+    final scope = resolved.query;
+    var total = resolved.fixed + _masteryTotal(name, scope);
+    for (final (:obstacleId, :entry, harmful: _)
+        in resolved.harmfulObstacleEntries) {
+      total += _halveIfNegated(entry.value, obstacleId);
+    }
     // Conditions are evaluated on each lookup: HP% and the like change
     // during combat.
     for (final conditional in resolved.conditionals) {
@@ -596,20 +643,6 @@ class ModifierProvider with ModifierAccessors {
           }
         }
       }
-    }
-    return total;
-  }
-
-  /// Active agility obstacles' entries for [name] (pillars are in the
-  /// table). They stay out of the fixed total because a harmful one is
-  /// halved by halveAgilityObstacleNegatives, which comes from the
-  /// obstacle's mastery.
-  num _obstacleTotal(String name, ModifierQuery scope) {
-    num total = 0;
-    for (final (:obstacleId, :entry, :harmful) in table.obstacleEntries(name)) {
-      if (!scope.matches(entry.scope)) continue;
-      final value = entry.value;
-      total += harmful ? _halveIfNegated(value, obstacleId) : value;
     }
     return total;
   }
