@@ -961,7 +961,11 @@ Candidates enumerateCandidates(
   // Skill goals sell when that pays for an upgrade worth buying (#399).
   final shouldEmitSellCandidate = goal.isSellRelevant
       ? inventoryUsedFraction > inventoryThreshold
-      : _sellFundsUpgrade(state, upgradeResult.candidates, effectiveSellPolicy);
+      : _sellFundsUpgrade(
+          state,
+          upgradeResult.candidates.take(1),
+          effectiveSellPolicy,
+        );
 
   return Candidates(
     switchToActivities: switchToActivities,
@@ -1775,7 +1779,7 @@ double _remainingXp(Goal goal, GlobalState state, Skill skill) {
 /// it can't afford with its GP alone.
 bool _sellFundsUpgrade(
   GlobalState state,
-  List<MelvorId> upgrades,
+  Iterable<MelvorId> upgrades,
   SellPolicy policy,
 ) {
   final credits = effectiveCredits(state, policy);
