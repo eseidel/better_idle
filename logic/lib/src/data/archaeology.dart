@@ -131,6 +131,29 @@ class ItemCurrencyCosts {
 
   bool get isEmpty => items.isEmpty && currencies.isEmpty;
 
+  /// These costs and [other] together.
+  ItemCurrencyCosts operator +(ItemCurrencyCosts other) {
+    if (other.isEmpty) return this;
+    if (isEmpty) return other;
+    final items = {...this.items};
+    for (final MapEntry(:key, :value) in other.items.entries) {
+      items[key] = (items[key] ?? 0) + value;
+    }
+    final amounts = <Currency, int>{
+      for (final cost in currencies.costs) cost.currency: cost.amount,
+    };
+    for (final cost in other.currencies.costs) {
+      amounts[cost.currency] = (amounts[cost.currency] ?? 0) + cost.amount;
+    }
+    return ItemCurrencyCosts(
+      items: items,
+      currencies: CurrencyCosts([
+        for (final MapEntry(:key, :value) in amounts.entries)
+          CurrencyStack(key, value),
+      ]),
+    );
+  }
+
   /// These costs times [multiplier], rounded down, items to at least one
   /// (`Costs.addItemsAndCurrency`).
   ItemCurrencyCosts scaled(num multiplier) {

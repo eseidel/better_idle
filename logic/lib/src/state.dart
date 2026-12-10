@@ -529,6 +529,7 @@ class GlobalState {
     this.gameMode = GameMode.defaultStandard,
     this.gravestone,
     this.purchasedSkills = const {},
+    this.abyssalLevelCapsBought = const {},
     this.combatEvent,
   });
 
@@ -559,7 +560,12 @@ class GlobalState {
             xp: 1154,
             masteryPoolXp: 0,
             levelCap: registries.skillLevelCap,
-            abyssalLevelCap: registries.abyssalLevelCap,
+            abyssalLevelCap: _abyssalLevelCap(
+              registries,
+              gameMode,
+              const {},
+              Skill.hitpoints,
+            ),
           ),
         },
         actionStates: {},
@@ -634,10 +640,12 @@ class GlobalState {
     GameMode? gameMode,
     Gravestone? gravestone,
     Set<Skill> purchasedSkills = const {},
+    Map<Skill, int> abyssalLevelCapsBought = const {},
     CombatEventState? combatEvent,
   }) {
     // Support both gp parameter (for existing tests) and currencies map
     final currenciesMap = currencies ?? (gp > 0 ? {Currency.gp: gp} : const {});
+    final mode = gameMode ?? registries.gameModes.standard;
 
     return GlobalState(
       registries: registries,
@@ -647,7 +655,12 @@ class GlobalState {
         for (final MapEntry(:key, :value) in skillStates.entries)
           key: value.withCaps(
             levelCap: registries.skillLevelCap,
-            abyssalLevelCap: registries.abyssalLevelCap,
+            abyssalLevelCap: _abyssalLevelCap(
+              registries,
+              mode,
+              abyssalLevelCapsBought,
+              key,
+            ),
           ),
       },
       actionStates: actionStates,
@@ -692,9 +705,10 @@ class GlobalState {
       golbinRaid: golbinRaid,
       prayer: prayer,
       equipmentSets: equipmentSets,
-      gameMode: gameMode ?? registries.gameModes.standard,
+      gameMode: mode,
       gravestone: gravestone,
       purchasedSkills: purchasedSkills,
+      abyssalLevelCapsBought: abyssalLevelCapsBought,
       combatEvent: combatEvent,
     );
   }
@@ -721,6 +735,9 @@ class GlobalState {
       gravestone = Gravestone.maybeFromJson(json['gravestone']),
       combatEvent = CombatEventState.maybeFromJson(json['combatEvent']),
       purchasedSkills = _purchasedSkillsFromJson(json['purchasedSkills']),
+      abyssalLevelCapsBought = _abyssalLevelCapsBoughtFromJson(
+        json['abyssalLevelCapsBought'],
+      ),
       updatedAt = DateTime.parse(json['updatedAt'] as String),
       inventory = Inventory.fromJson(
         registries.items,
@@ -728,17 +745,7 @@ class GlobalState {
       ),
       // Read new format first, fall back to old format for backward compat
       activeActivity = _parseActiveActivity(json),
-      skillStates =
-          maybeMap(
-            json['skillStates'],
-            toKey: Skill.fromName,
-            toValue: (value) => SkillState.fromJson(
-              value as Map<String, dynamic>,
-              levelCap: registries.skillLevelCap,
-              abyssalLevelCap: registries.abyssalLevelCap,
-            ),
-          ) ??
-          const {},
+      skillStates = _skillStatesFromJson(registries, json),
       actionStates =
           maybeMap(
             json['actionStates'],
@@ -961,6 +968,52 @@ class GlobalState {
     });
   }
 
+  static Map<Skill, SkillState> _skillStatesFromJson(
+    Registries registries,
+    Map<String, dynamic> json,
+  ) {
+    final mode = _gameModeFromJson(registries, json['gameMode']);
+    final bought = _abyssalLevelCapsBoughtFromJson(
+      json['abyssalLevelCapsBought'],
+    );
+    final states = json['skillStates'] as Map<String, dynamic>? ?? const {};
+    return {
+      for (final MapEntry(:key, :value) in states.entries)
+        Skill.fromName(key): SkillState.fromJson(
+          value as Map<String, dynamic>,
+          levelCap: registries.skillLevelCap,
+          abyssalLevelCap: _abyssalLevelCap(
+            registries,
+            mode,
+            bought,
+            Skill.fromName(key),
+          ),
+        ),
+    };
+  }
+
+  static Map<Skill, int> _abyssalLevelCapsBoughtFromJson(Object? json) => {
+    for (final MapEntry(:key, :value)
+        in (json as Map<String, dynamic>? ?? const {}).entries)
+      Skill.fromName(key): value as int,
+  };
+
+  /// [skill]'s abyssal level cap (`Skill.currentAbyssalLevelCap`): the most
+  /// the data allows ([Registries.abyssalLevelCap], 60 with Into the Abyss),
+  /// or less in a mode that starts it lower, raised by each increase bought.
+  static int _abyssalLevelCap(
+    Registries registries,
+    GameMode mode,
+    Map<Skill, int> bought,
+    Skill skill,
+  ) {
+    final most = registries.abyssalLevelCap;
+    final initial = mode.initialAbyssalLevelCap(skill);
+    if (initial == null) return most;
+    final increase = mode.abyssalLevelCapCost?.increase ?? 0;
+    return min(most, initial + (bought[skill] ?? 0) * increase);
+  }
+
   static Set<Skill> _purchasedSkillsFromJson(Object? json) {
     final list = json as List<dynamic>? ?? const [];
     return list.map((e) => Skill.fromName(e as String)).toSet();
@@ -1094,6 +1147,11 @@ class GlobalState {
       'gameMode': gameMode.id.toJson(),
       'gravestone': gravestone?.toJson(),
       'purchasedSkills': purchasedSkills.map((s) => s.name).toList(),
+      if (abyssalLevelCapsBought.isNotEmpty)
+        'abyssalLevelCapsBought': {
+          for (final MapEntry(:key, :value) in abyssalLevelCapsBought.entries)
+            key.name: value,
+        },
       if (combatEvent != null) 'combatEvent': combatEvent!.toJson(),
     };
   }
@@ -1381,6 +1439,10 @@ class GlobalState {
   /// Skills bought with GP in a mode where skills start locked.
   final Set<Skill> purchasedSkills;
 
+  /// How many abyssal level cap increases each skill has bought, in a mode
+  /// that sells them (`GameMode.abyssalLevelCapCost`).
+  final Map<Skill, int> abyssalLevelCapsBought;
+
   /// The combat event (Impending Darkness) in progress, or null.
   final CombatEventState? combatEvent;
 
@@ -1421,6 +1483,65 @@ class GlobalState {
       Currency.gp,
       -cost,
     ).copyWith(purchasedSkills: {...purchasedSkills, skill});
+  }
+
+  /// [skill]'s abyssal level cap, which some modes start low and sell
+  /// increases to.
+  int abyssalLevelCapFor(Skill skill) =>
+      _abyssalLevelCap(registries, gameMode, abyssalLevelCapsBought, skill);
+
+  /// How many abyssal level cap increases [skill] can buy now: none if the
+  /// mode sells none, for a gating skill, or at the cap's limit; otherwise
+  /// up to the lowest gating skill's abyssal level plus the mode's margin
+  /// (`LevelCapIncreaseCost.getMaxAbyssalLevelIncreases`).
+  int abyssalLevelCapIncreasesAvailable(Skill skill) {
+    final capCost = gameMode.abyssalLevelCapCost;
+    if (capCost == null || capCost.skillLevelGates.contains(skill)) return 0;
+    if (!registries.realms.hasAbyssalLevels(skill)) return 0;
+    final lowestGate = capCost.skillLevelGates
+        .map((gate) => skillState(gate).abyssalLevel)
+        .fold(registries.abyssalLevelCap, min);
+    return capCost.maxIncreases(
+      lowestGateLevel: lowestGate,
+      currentCap: abyssalLevelCapFor(skill),
+      maxCap: registries.abyssalLevelCap,
+    );
+  }
+
+  /// What buying [count] more abyssal level cap increases costs; the price
+  /// rises with every increase bought for any skill (`getCosts`).
+  ItemCurrencyCosts abyssalLevelCapIncreaseCost({int count = 1}) {
+    final capCost = gameMode.abyssalLevelCapCost;
+    if (capCost == null) return ItemCurrencyCosts.empty;
+    final bought = abyssalLevelCapsBought.values.fold(0, (a, b) => a + b);
+    return capCost.costOf(bought: bought, count: count);
+  }
+
+  /// Buys [count] abyssal level cap increases for [skill]
+  /// (`Game.purchaseAbyssalSkillLevelCaps`).
+  GlobalState purchaseAbyssalLevelCaps(Skill skill, {int count = 1}) {
+    if (count < 1 || abyssalLevelCapIncreasesAvailable(skill) < count) {
+      throw StateError("Can't raise ${skill.name}'s abyssal cap $count times");
+    }
+    final cost = abyssalLevelCapIncreaseCost(count: count);
+    final reason = cannotAffordReason(cost);
+    if (reason != null) throw StateError(reason);
+    final bought = {
+      ...abyssalLevelCapsBought,
+      skill: (abyssalLevelCapsBought[skill] ?? 0) + count,
+    };
+    final raised = paying(cost).copyWith(abyssalLevelCapsBought: bought);
+    final current = skillStates[skill];
+    if (current == null) return raised;
+    return raised.copyWith(
+      skillStates: {
+        ...skillStates,
+        skill: current.withCaps(
+          levelCap: current.levelCap,
+          abyssalLevelCap: raised.abyssalLevelCapFor(skill),
+        ),
+      },
+    );
   }
 
   /// Throws if [skill] is locked.
@@ -3779,7 +3900,7 @@ class GlobalState {
 
   SkillState skillState(Skill skill) =>
       skillStates[skill] ??
-      _emptySkillState(registries.skillLevelCap, registries.abyssalLevelCap);
+      _emptySkillState(registries.skillLevelCap, abyssalLevelCapFor(skill));
 
   /// Whether the player can enter [realm]: it is loaded and its unlock
   /// requirements are met (`Realm.isUnlocked` in realms.js). The Melvor
@@ -7188,6 +7309,7 @@ class GlobalState {
     EquipmentSets? equipmentSets,
     Gravestone? gravestone,
     Set<Skill>? purchasedSkills,
+    Map<Skill, int>? abyssalLevelCapsBought,
     DateTime? updatedAt,
     CombatEventState? combatEvent,
     bool clearCombatEvent = false,
@@ -7260,6 +7382,8 @@ class GlobalState {
       gameMode: gameMode,
       gravestone: gravestone ?? this.gravestone,
       purchasedSkills: purchasedSkills ?? this.purchasedSkills,
+      abyssalLevelCapsBought:
+          abyssalLevelCapsBought ?? this.abyssalLevelCapsBought,
       combatEvent: clearCombatEvent ? null : (combatEvent ?? this.combatEvent),
     );
   }

@@ -118,7 +118,7 @@ Map<String, dynamic> withoutUnsupportedContent(Map<String, dynamic> file) {
 /// the kinds of object this codebase models.
 ///
 /// Kinds not applied yet, because nothing here models them: `modifiers`
-/// (aliases and scoped descriptions), `gamemodes`, `pages`,
+/// (aliases and scoped descriptions), `pages`,
 /// `skillLevelCapIncreases`, and gamemode-only patches to `dungeons` and
 /// `slayerAreas`.
 ///
@@ -188,6 +188,9 @@ void applyDataModifications(
     'pets',
     'equipmentSlots',
     'damageTypes',
+    // Into the Abyss gives Adventure its abyssalLevelCapCost
+    // (Gamemode.applyDataModification).
+    'gamemodes',
   ]) {
     final patches = modifications[listKey] as List<dynamic>? ?? const [];
     for (final patch in patches.cast<Map<String, dynamic>>()) {
