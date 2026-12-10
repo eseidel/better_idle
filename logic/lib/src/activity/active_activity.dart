@@ -483,7 +483,7 @@ class CombatProgressState {
       'monsterAttackTicksRemaining': monsterAttackTicksRemaining,
       if (spawnTicksRemaining != null)
         'spawnTicksRemaining': spawnTicksRemaining,
-      if (effectsJson != null) 'effects': effectsJson,
+      'effects': ?effectsJson,
     };
   }
 }
