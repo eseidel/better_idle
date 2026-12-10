@@ -17,9 +17,8 @@ T? resolveSelectedAction<T extends SkillAction>(
       if (action.id.localId == remembered) return action;
     }
   }
-  final level = state.skillState(skill).skillLevel;
   for (final action in actions) {
-    if (level >= action.unlockLevel) return action;
+    if (state.meetsLevelRequirements(action)) return action;
   }
   return actions.isEmpty ? null : actions.first;
 }

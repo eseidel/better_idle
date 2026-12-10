@@ -1,117 +1,26 @@
 import 'package:logic/logic.dart';
-import 'package:material_ui/material_ui.dart' hide Action;
-import 'package:ui/src/logic/redux_actions.dart';
-import 'package:ui/src/widgets/categorized_action_list.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/widgets/categorized_skill_page.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
-import 'package:ui/src/widgets/game_scaffold.dart';
-import 'package:ui/src/widgets/mastery_pool.dart';
-import 'package:ui/src/widgets/production_action_display.dart';
-import 'package:ui/src/widgets/remembered_view.dart';
-import 'package:ui/src/widgets/selected_action.dart';
-import 'package:ui/src/widgets/skill_fab.dart';
-import 'package:ui/src/widgets/skill_overflow_menu.dart';
-import 'package:ui/src/widgets/skill_progress.dart';
 
-class FletchingPage extends StatefulWidget {
+class FletchingPage extends StatelessWidget {
   const FletchingPage({super.key});
 
   @override
-  State<FletchingPage> createState() => _FletchingPageState();
-}
-
-class _FletchingPageState extends State<FletchingPage> {
-  final _collapsed = CollapsedSections(preferenceKey: 'fletchingCollapsed');
-  final _scrollController = RememberedScrollController(
-    preferenceKey: 'fletchingScroll',
-  );
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    _collapsed.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    const skill = Skill.fletching;
-    final registries = context.state.registries;
-    final actions = registries.fletching.actions;
-    final skillState = context.state.skillState(skill);
-    final skillLevel = skillState.skillLevel;
-
-    // Group actions by category
-    final actionsByCategory = <FletchingCategory, List<FletchingAction>>{};
-    for (final action in actions) {
-      final category = action.categoryId != null
-          ? registries.fletching.categoryById(action.categoryId!)
-          : null;
-      if (category != null) {
-        actionsByCategory.putIfAbsent(category, () => []).add(action);
-      }
-    }
-
-    final selectedAction = resolveSelectedAction(context.state, skill, actions);
-
-    return GameScaffold(
-      title: const Text('Fletching'),
-      actions: const [SkillOverflowMenu(skill: skill)],
-      floatingActionButton: const SkillFab(skill: skill),
-      body: Column(
-        children: [
-          SkillProgress(skillState: skillState),
-          const MasteryPoolProgress(skill: skill),
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  ProductionActionDisplay(
-                    action: selectedAction!,
-                    productId: selectedAction.productId,
-                    skill: Skill.fletching,
-                    headerText: 'Fletch',
-                    buttonText: 'Fletch',
-                    showRecycleBadge: true,
-                    skillLevel: skillLevel,
-                    onStart: () {
-                      context.dispatch(
-                        ToggleActionAction(action: selectedAction),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  CategorizedActionList<FletchingCategory, FletchingAction>(
-                    actionsByCategory: actionsByCategory,
-                    selectedAction: selectedAction,
-                    collapsed: _collapsed,
-                    skill: skill,
-                    skillLevel: skillLevel,
-                    onSelect: (action) {
-                      context.dispatch(
-                        SetSelectedSkillAction(
-                          skill: skill,
-                          actionId: action.id.localId,
-                        ),
-                      );
-                      _scrollController.animateTo(
-                        0,
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeOut,
-                      );
-                    },
-                    categoryId: (c) => c.id,
-                    categoryName: (c) => c.name,
-                    categoryMedia: (c) => c.media,
-                    actionProductId: (a) => a.productId,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+    final fletching = context.state.registries.fletching;
+    return CategorizedSkillPage<FletchingCategory, FletchingAction>(
+      skill: Skill.fletching,
+      actions: fletching.actions,
+      categoryOf: (action) => switch (action.categoryId) {
+        final id? => fletching.categoryById(id),
+        null => null,
+      },
+      categoryId: (c) => c.id,
+      categoryName: (c) => c.name,
+      categoryMedia: (c) => c.media,
+      verb: 'Fletch',
+      showRecycleBadge: true,
     );
   }
 }

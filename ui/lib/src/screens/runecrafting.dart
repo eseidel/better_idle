@@ -162,7 +162,6 @@ class _CategoryTab extends StatelessWidget {
                 headerText: 'Create',
                 buttonText: 'Create',
                 showRecycleBadge: false,
-                skillLevel: skillLevel,
                 onStart: () {
                   context.dispatch(ToggleActionAction(action: selectedAction!));
                 },

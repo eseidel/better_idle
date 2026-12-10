@@ -1,117 +1,26 @@
 import 'package:logic/logic.dart';
-import 'package:material_ui/material_ui.dart' hide Action;
-import 'package:ui/src/logic/redux_actions.dart';
-import 'package:ui/src/widgets/categorized_action_list.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/widgets/categorized_skill_page.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
-import 'package:ui/src/widgets/game_scaffold.dart';
-import 'package:ui/src/widgets/mastery_pool.dart';
-import 'package:ui/src/widgets/production_action_display.dart';
-import 'package:ui/src/widgets/remembered_view.dart';
-import 'package:ui/src/widgets/selected_action.dart';
-import 'package:ui/src/widgets/skill_fab.dart';
-import 'package:ui/src/widgets/skill_overflow_menu.dart';
-import 'package:ui/src/widgets/skill_progress.dart';
 
-class CraftingPage extends StatefulWidget {
+class CraftingPage extends StatelessWidget {
   const CraftingPage({super.key});
 
   @override
-  State<CraftingPage> createState() => _CraftingPageState();
-}
-
-class _CraftingPageState extends State<CraftingPage> {
-  final _collapsed = CollapsedSections(preferenceKey: 'craftingCollapsed');
-  final _scrollController = RememberedScrollController(
-    preferenceKey: 'craftingScroll',
-  );
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    _collapsed.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    const skill = Skill.crafting;
-    final registries = context.state.registries;
-    final actions = registries.crafting.actions;
-    final skillState = context.state.skillState(skill);
-    final skillLevel = skillState.skillLevel;
-
-    // Group actions by category
-    final actionsByCategory = <CraftingCategory, List<CraftingAction>>{};
-    for (final action in actions) {
-      final category = action.categoryId != null
-          ? registries.crafting.categoryById(action.categoryId!)
-          : null;
-      if (category != null) {
-        actionsByCategory.putIfAbsent(category, () => []).add(action);
-      }
-    }
-
-    final selectedAction = resolveSelectedAction(context.state, skill, actions);
-
-    return GameScaffold(
-      title: const Text('Crafting'),
-      actions: const [SkillOverflowMenu(skill: skill)],
-      floatingActionButton: const SkillFab(skill: skill),
-      body: Column(
-        children: [
-          SkillProgress(skillState: skillState),
-          const MasteryPoolProgress(skill: skill),
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  ProductionActionDisplay(
-                    action: selectedAction!,
-                    productId: selectedAction.productId,
-                    skill: Skill.crafting,
-                    headerText: 'Create',
-                    buttonText: 'Create',
-                    showRecycleBadge: true,
-                    skillLevel: skillLevel,
-                    onStart: () {
-                      context.dispatch(
-                        ToggleActionAction(action: selectedAction),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  CategorizedActionList<CraftingCategory, CraftingAction>(
-                    actionsByCategory: actionsByCategory,
-                    selectedAction: selectedAction,
-                    collapsed: _collapsed,
-                    skill: skill,
-                    skillLevel: skillLevel,
-                    onSelect: (action) {
-                      context.dispatch(
-                        SetSelectedSkillAction(
-                          skill: skill,
-                          actionId: action.id.localId,
-                        ),
-                      );
-                      _scrollController.animateTo(
-                        0,
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeOut,
-                      );
-                    },
-                    categoryId: (c) => c.id,
-                    categoryName: (c) => c.name,
-                    categoryMedia: (c) => c.media,
-                    actionProductId: (a) => a.productId,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+    final crafting = context.state.registries.crafting;
+    return CategorizedSkillPage<CraftingCategory, CraftingAction>(
+      skill: Skill.crafting,
+      actions: crafting.actions,
+      categoryOf: (action) => switch (action.categoryId) {
+        final id? => crafting.categoryById(id),
+        null => null,
+      },
+      categoryId: (c) => c.id,
+      categoryName: (c) => c.name,
+      categoryMedia: (c) => c.media,
+      verb: 'Create',
+      showRecycleBadge: true,
     );
   }
 }

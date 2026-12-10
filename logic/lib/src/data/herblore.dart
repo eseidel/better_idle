@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:meta/meta.dart';
 
@@ -52,6 +53,7 @@ class HerbloreAction extends SkillAction with ArtisanMasteryTime {
     required this.productId,
     required this.potionIds,
     required this.categoryId,
+    super.placement,
   }) : super(
          recipe: PotionRecipe(inputs: inputs, potionIds: potionIds),
          skill: Skill.herblore,
@@ -95,6 +97,7 @@ class HerbloreAction extends SkillAction with ArtisanMasteryTime {
     );
     return HerbloreAction(
       id: ActionId(Skill.herblore.id, localId),
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
       name: json['name'] as String,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,

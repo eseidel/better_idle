@@ -11,11 +11,16 @@ import 'package:ui/src/widgets/style.dart';
 class XpBadgeCell extends StatelessWidget {
   const XpBadgeCell({
     required this.xp,
+    this.abyssal = false,
     this.inradius = TextBadgeCell.defaultInradius,
     super.key,
   });
 
   final int xp;
+
+  /// Whether [xp] is abyssal XP, which an abyssal action grants instead of
+  /// skill XP; the badge is tinted and labelled so.
+  final bool abyssal;
 
   /// The size of the cell (width and height). Defaults to 48.
   final double inradius;
@@ -23,14 +28,19 @@ class XpBadgeCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final iconSize = inradius * 28 / TextBadgeCell.defaultInradius;
-    return CountBadgeCell(
-      backgroundColor: Style.xpBadgeBackgroundColor,
-      count: xp,
-      inradius: inradius,
-      child: Center(
-        child: CachedImage(
-          assetPath: 'assets/media/main/xp.png',
-          size: iconSize,
+    return Tooltip(
+      message: abyssal ? 'Abyssal XP' : 'Skill XP',
+      child: CountBadgeCell(
+        backgroundColor: abyssal
+            ? Style.abyssalXpBadgeBackgroundColor
+            : Style.xpBadgeBackgroundColor,
+        count: xp,
+        inradius: inradius,
+        child: Center(
+          child: CachedImage(
+            assetPath: 'assets/media/main/xp.png',
+            size: iconSize,
+          ),
         ),
       ),
     );

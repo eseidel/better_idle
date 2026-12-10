@@ -641,7 +641,6 @@ class _SummoningActionDisplay extends StatelessWidget {
       action: action,
       productId: action.productId,
       skill: Skill.summoning,
-      skillLevel: skillLevel,
       headerText: 'Create',
       buttonText: 'Create',
       showRecycleBadge: true,

@@ -594,8 +594,8 @@ void main() {
         _package(
           'melvorItA',
           skillData: [
-            _skill('melvorD:Smithing', {
-              'recipes': [
+            _skill('melvorD:Thieving', {
+              'npcs': [
                 {'id': 'Plain'},
                 {'id': 'Melvor', 'realm': 'melvorD:Melvor'},
                 {'id': 'Abyssal', 'realm': 'melvorItA:Abyssal'},
@@ -614,10 +614,10 @@ void main() {
         ),
       );
       final files = [file];
-      expect(
-        _objects(files, 'melvorD:Smithing', 'recipes').map((t) => t['id']),
-        ['Plain', 'Melvor'],
-      );
+      expect(_objects(files, 'melvorD:Thieving', 'npcs').map((t) => t['id']), [
+        'Plain',
+        'Melvor',
+      ]);
       final data = file['data'] as Map;
       expect(data['combatAreas'], isEmpty);
       // Items exist whatever realm they come from.

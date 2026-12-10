@@ -79,6 +79,7 @@ class Style {
 
   // XP badge colors
   static Color xpBadgeBackgroundColor = Colors.grey.shade700;
+  static Color abyssalXpBadgeBackgroundColor = Colors.deepPurple.shade700;
   static Color xpBadgeIconColor = Colors.grey.shade200;
 
   // Duration badge colors
