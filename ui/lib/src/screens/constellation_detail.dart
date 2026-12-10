@@ -297,10 +297,11 @@ class _ModifierRow extends StatelessWidget {
       modifierIndex,
     );
     final isMaxed = currentLevel >= modifier.maxCount;
-    final cost = modifier.costForLevel(currentLevel);
-
     // Check mastery requirement
     final constellation = state.registries.astrology.byId(constellationId);
+    final cost = constellation == null
+        ? modifier.costForLevel(currentLevel)
+        : state.astrologyUpgradeCost(constellation, modifier, currentLevel);
     final masteryLevel = constellation != null
         ? state.actionState(constellation.id).masteryLevel
         : 0;

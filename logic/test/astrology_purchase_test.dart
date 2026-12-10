@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
@@ -530,6 +532,98 @@ void main() {
       final mod2State = newState.astrology.stateFor(constellation2.id.localId);
       expect(mod2State.levelFor(AstrologyModifierType.standard, 0), 2);
       expect(mod2State.levelFor(AstrologyModifierType.standard, 1), 1);
+    });
+  });
+
+  // Astrology.getAstroModUpgradeCost: floor(cost * (1 + modifier / 100)),
+  // at least 1.
+  group('astrologyModifierCost', () {
+    Equipment ringWith(num percent) => Equipment(
+      foodSlots: const [null, null, null],
+      selectedFoodSlot: 0,
+      gearSlots: {
+        EquipmentSlot.ring: Item(
+          id: const MelvorId('test:astro_ring'),
+          name: 'Astro ring',
+          itemType: 'Equipment',
+          sellsFor: 1,
+          validSlots: const [EquipmentSlot.ring],
+          modifiers: ModifierDataSet([
+            ModifierData(
+              name: 'astrologyModifierCost',
+              entries: [ModifierEntry(value: percent)],
+            ),
+          ]),
+        ),
+      },
+    );
+
+    GlobalState stateWith(num percent, {int stardustCount = 1000}) =>
+        GlobalState.test(
+          testRegistries,
+          equipment: ringWith(percent),
+          inventory: Inventory.fromItems(testItems, [
+            ItemStack(stardust, count: stardustCount),
+          ]),
+          actionStates: {
+            constellation.id: ActionState(masteryXp: startXpForLevel(99)),
+          },
+        );
+
+    test('scales the cost and rounds down', () {
+      final modifier = constellation.standardModifiers.first;
+      final base = modifier.costs[0];
+      expect(
+        stateWith(0).astrologyUpgradeCost(constellation, modifier, 0),
+        base,
+      );
+      expect(
+        stateWith(-50).astrologyUpgradeCost(constellation, modifier, 0),
+        max(1, (base * 0.5).floor()),
+      );
+      expect(
+        stateWith(-1000).astrologyUpgradeCost(constellation, modifier, 0),
+        1,
+      );
+    });
+
+    test('is null when the modifier is maxed', () {
+      final modifier = constellation.standardModifiers.first;
+      expect(
+        stateWith(
+          0,
+        ).astrologyUpgradeCost(constellation, modifier, modifier.maxCount),
+        isNull,
+      );
+    });
+
+    test('purchasing spends the reduced cost', () {
+      final modifier = constellation.standardModifiers.first;
+      final cost = stateWith(
+        -50,
+      ).astrologyUpgradeCost(constellation, modifier, 0)!;
+      final bought = stateWith(-50).purchaseAstrologyModifier(
+        constellationId: constellation.id.localId,
+        modifierType: AstrologyModifierType.standard,
+        modifierIndex: 0,
+      );
+      expect(bought.inventory.countOfItem(stardust), 1000 - cost);
+    });
+
+    test('affordability uses the reduced cost', () {
+      final modifier = constellation.standardModifiers.first;
+      final reduced = stateWith(
+        -50,
+      ).astrologyUpgradeCost(constellation, modifier, 0)!;
+      final state = stateWith(-50, stardustCount: reduced);
+      expect(
+        state.canPurchaseAstrologyModifier(
+          constellationId: constellation.id.localId,
+          modifierType: AstrologyModifierType.standard,
+          modifierIndex: 0,
+        ),
+        isTrue,
+      );
     });
   });
 }
