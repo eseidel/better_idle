@@ -2796,37 +2796,6 @@ void _playerLifesteal(
   );
 }
 
-/// The chance (0 to 1) that an enemy attack of [attackType] hits the player.
-///
-/// Follows Melvor's `Character.computeHitchance` and `rollToHit`: full
-/// protection always blocks; then the player's `dodgeChance` avoids the
-/// attack; otherwise `cantEvade` or an attack that [cantMiss] always hits;
-/// otherwise a
-/// protection modifier (`meleeProtection` and the like, from the protection
-/// prayers) replaces the accuracy-against-evasion chance from
-/// [evasionHitChance] with a flat `100 - protection` percent.
-@visibleForTesting
-double monsterHitChanceAgainstPlayer(
-  ModifierAccessors modifiers,
-  AttackType attackType, {
-  required double Function() evasionHitChance,
-  bool cantMiss = false,
-}) {
-  final protection = switch (attackType) {
-    AttackType.melee => modifiers.meleeProtection,
-    AttackType.ranged => modifiers.rangedProtection,
-    AttackType.magic => modifiers.magicProtection,
-    // Melvor picks a concrete type per attack; random isn't modelled.
-    AttackType.random => 0,
-  };
-  if (protection >= 100) return 0;
-  // A dodge is rolled before anything else can force a hit.
-  final notDodged = 1 - modifiers.dodgeChance.clamp(0, 100) / 100;
-  if (modifiers.cantEvade > 0 || cantMiss) return notDodged;
-  if (protection > 0) return notDodged * (100 - protection) / 100;
-  return notDodged * evasionHitChance();
-}
-
 /// Grants the XP a player attack dealing [damage] earns
 /// (Player.rewardXPAndPetsForDamage): the attack style's skills and
 /// Hitpoints, and Prayer for active prayers. Abyssal damage trains abyssal
@@ -3372,7 +3341,13 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
       final hitChance = attack.cantMissWith(pStats.accuracy)
           ? 1.0
-          : _playerHitChance(round, pStats, playerCombatType, monsterHp);
+          : playerHitChance(
+              pStats,
+              round.monster,
+              round.monster.stats,
+              playerCombatType,
+              monsterHp: monsterHp,
+            );
 
       // attackRolls are extra chances for this one attack to hit. Every
       // attack misses while the area's requirements are unmet, and a
@@ -3412,16 +3387,10 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
                         selfMaxHp: round.player.maxHitpoints,
                       ))
                 .floor();
-        final baseDamage = _rollCrit(
+        final baseDamage = rollCrit(
           rolledDamage,
-          chance:
-              combatModifiers.critChance +
-              switch (playerCombatType) {
-                CombatType.melee => combatModifiers.meleeCritChance,
-                CombatType.ranged => combatModifiers.rangedCritChance,
-                CombatType.magic => combatModifiers.magicCritChance,
-              },
-          multiplier: combatModifiers.critMultiplier,
+          modifier: combatModifiers.getModifier,
+          combatType: playerCombatType,
           random: random,
         );
         // damageDealt, damageDealtToAllMonsters, damageDealtToBosses,
@@ -3477,8 +3446,8 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         builder.stats.recordPlayerHit(action.id.localId, damage);
         final first = firstHit || (attacks.player?.hitsLanded ?? 0) == 0;
         if (first) {
-          final reflected = _monsterReflect(
-            round,
+          final reflected = monsterReflect(
+            round.monster,
             damage: damage,
             rawDamage: baseDamage,
             playerResistance: pStats.damageReduction,
@@ -3921,8 +3890,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       // No attack this turn.
     } else if (!playerImmune && CombatCalculator.rollHit(random, hitChance)) {
       landed = true;
-      final style = round.monster.attackType.combatType.name;
-      final baseDamage = _rollCrit(
+      final baseDamage = rollCrit(
         (attack.isNormal
                 ? mStats.rollDamage(random)
                 : round.rollAttackDamage(
@@ -3937,10 +3905,8 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
               targetMaxHp: round.player.maxHitpoints,
               selfMaxHp: round.monster.maxHitpoints,
             ).floor(),
-        chance:
-            round.monster.modifier('critChance') +
-            round.monster.modifier('${style}CritChance'),
-        multiplier: round.monster.modifier('critMultiplier'),
+        modifier: round.monster.modifier,
+        combatType: round.monster.attackType.combatType,
         random: random,
       );
       // Type-specific damage reduction includes flatResistanceAgainst* and
@@ -4137,35 +4103,6 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
   return (ForegroundResult.continued, ticksConsumed);
 }
 
-/// The chance the player's attacks (and familiar's, which use the same
-/// hit chance) land on the monster, by the player's combat type.
-///
-/// A monster with `globalEvasionHPScaling` evades by its share of
-/// [monsterHp] left.
-double _playerHitChance(
-  CombatRound round,
-  PlayerCombatStats pStats,
-  CombatType playerCombatType,
-  int monsterHp,
-) {
-  final monster = round.monster;
-  if (monster.modifier('cantEvade') > 0) return 1;
-  final monsterDefenceType = switch (playerCombatType) {
-    CombatType.melee => AttackType.melee,
-    CombatType.ranged => AttackType.ranged,
-    CombatType.magic => AttackType.magic,
-  };
-  return CombatCalculator.playerHitChance(
-    pStats,
-    monster.stats,
-    monsterDefenceType,
-    evasionScale: CombatCalculator.evasionHpScale(
-      monster.modifier('globalEvasionHPScaling'),
-      100 * monsterHp / monster.maxHitpoints,
-    ),
-  );
-}
-
 /// Ticks until the familiar attacks, or null when no familiar attacks.
 ///
 /// Starts the timer at a full interval when a familiar is equipped and the
@@ -4211,7 +4148,13 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
       !round.monster.isImmuneToOpponent &&
       CombatCalculator.rollHit(
         random,
-        _playerHitChance(round, pStats, combatType, monsterHp),
+        playerHitChance(
+          pStats,
+          round.monster,
+          round.monster.stats,
+          combatType,
+          monsterHp: monsterHp,
+        ),
       )) {
     final triangle = state.combatTriangle(combatType, round.monster.attackType);
     final rolled = 1 + random.nextInt(maxHit);
@@ -4289,47 +4232,6 @@ num _situationalDamageModifier(
     targetHpPercent: 100 * max(0, targetHp) / target.maxHitpoints,
   );
 }
-
-/// A critical hit (Character.attack): with [chance] percent, [damage]
-/// times (150 + [multiplier]) / 100. Rolls only when a crit is possible.
-int _rollCrit(
-  int damage, {
-  required num chance,
-  required num multiplier,
-  required Random random,
-}) {
-  if (chance <= 0 || random.nextDouble() * 100 >= chance) return damage;
-  return (damage * (150 + multiplier) / 100).floor();
-}
-
-/// Damage the monster reflects onto the player for the first hit of an
-/// attack that lands (Character.attack): `reflectDamage` percent of
-/// [damage], ten times `flatReflectDamage`, a roll up to ten times
-/// `rolledReflectDamage`, and `rawReflectDamage` percent of [rawDamage];
-/// then the monster's damage dealt and the player's [playerResistance].
-/// Never kills: it leaves the player at least 1 hitpoint.
-int _monsterReflect(
-  CombatRound round, {
-  required int damage,
-  required int rawDamage,
-  required double playerResistance,
-  required int playerHp,
-  required Random random,
-}) {
-  final monster = round.monster;
-  final rolled = (10 * monster.modifier('rolledReflectDamage')).floor();
-  num reflect =
-      damage * monster.modifier('reflectDamage') / 100 +
-      10 * monster.modifier('flatReflectDamage') +
-      (rolled > 0 ? random.nextInt(rolled + 1) : 0) +
-      rawDamage * monster.modifier('rawReflectDamage') / 100;
-  if (reflect <= 0) return 0;
-  reflect = monster.applyDamageModifiers(reflect) * (1 - playerResistance);
-  return min(reflect.floor(), playerHp - 1);
-}
-
-/// Character.modifyAttackDamage: dragonbreath damage scaled by the
-/// target's `dragonBreathDamage` (negative for dragonfire shields).
 
 /// Processes one iteration of an AgilityActivity foreground.
 /// Returns how many ticks were consumed and whether to continue.

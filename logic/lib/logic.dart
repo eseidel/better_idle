@@ -23,6 +23,7 @@ export 'src/combat_effects/effects_state.dart'
 export 'src/combat_effects/special_attacks.dart'
     show CombatAttacksState, SpecialAttackProgress;
 export 'src/combat_magic.dart';
+export 'src/combat_rules.dart';
 export 'src/combat_stats.dart';
 export 'src/completion.dart';
 export 'src/consume_ticks.dart';

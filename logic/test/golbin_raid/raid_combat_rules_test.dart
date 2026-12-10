@@ -1,0 +1,201 @@
+// Golbin Raid's attacks follow the same rules as any fight (#963): Melvor's
+// RaidPlayer and Golbin are a Player and an Enemy, so Character.attack's
+// rules (protection prayers, dodge, critical hits, reflect, lifesteal, food
+// preservation) apply to them unchanged.
+import 'dart:math';
+
+import 'package:logic/logic.dart';
+import 'package:test/test.dart';
+
+import '../test_helper.dart';
+
+void main() {
+  setUpAll(loadTestRegistries);
+
+  RaidRun runOf(GlobalState state) => state.golbinRaid.run!;
+
+  GlobalState withRun(GlobalState state, RaidRun run) =>
+      state.copyWith(golbinRaid: state.golbinRaid.withRun(run));
+
+  /// A raid on easy, advanced to its first fight, with [player] and
+  /// [golbin] picks.
+  GlobalState fight({
+    List<RaidModifier> player = const [],
+    List<RaidModifier> golbin = const [],
+  }) {
+    var state = GlobalState.test(
+      testRegistries,
+    ).selectRaidDifficulty(RaidDifficulty.easy).startRaid(Random(1));
+    final random = Random(1);
+    while (runOf(state).phase is! RaidFighting) {
+      state = runOf(state).isChoosing
+          ? state.skipRaidOffer()
+          : state.advanceRaid(1, random);
+    }
+    return withRun(
+      state,
+      runOf(state).copyWith(playerModifiers: player, golbinModifiers: golbin),
+    );
+  }
+
+  /// Runs [attacks] single attacks by one side in [state], each from the
+  /// same start: the player at full health (less [playerLostHp]) and the
+  /// golbin at [golbinHp] (its full health if null). [measure] reads each
+  /// attack's outcome from the state before and after; returns the total.
+  int attacksBy(
+    GlobalState state,
+    CombatSide side, {
+    required int Function(GlobalState before, GlobalState after) measure,
+    int attacks = 300,
+    int playerLostHp = 0,
+    int? golbinHp,
+    ItemStack? food,
+  }) {
+    final random = Random(7);
+    var total = 0;
+    for (var i = 0; i < attacks; i++) {
+      final run = runOf(state);
+      final phase = run.phase as RaidFighting;
+      var player = run.player.withHealth(HealthState(lostHp: playerLostHp));
+      if (food != null) player = player.withFood(food);
+      final before = withRun(
+        state,
+        run.copyWith(
+          player: player,
+          phase: phase.copyWith(
+            golbinHp: golbinHp ?? state.golbinMaxHp(run, phase.golbin),
+            playerTicks: side == CombatSide.player ? 1 : 1000,
+            golbinTicks: side == CombatSide.monster ? 1 : 1000,
+          ),
+        ),
+      );
+      final after = before.advanceRaid(1, random);
+      total += measure(before, after);
+    }
+    return total;
+  }
+
+  int playerDamageTaken(GlobalState before, GlobalState after) =>
+      runOf(after).player.health.lostHp - runOf(before).player.health.lostHp;
+
+  int golbinHpOf(GlobalState state) =>
+      (runOf(state).phase as RaidFighting).golbinHp;
+
+  int golbinDamageTaken(GlobalState before, GlobalState after) =>
+      golbinHpOf(before) - golbinHpOf(after);
+
+  int golbinAttackDamage(GlobalState state) =>
+      attacksBy(state, CombatSide.monster, measure: playerDamageTaken);
+
+  test('golbins hit the raid player without dodge or protection', () {
+    expect(golbinAttackDamage(fight()), greaterThan(0));
+  });
+
+  // Character.computeHitchance via monsterHitChanceAgainstPlayer.
+  test('dodgeChance dodges golbin attacks', () {
+    final state = fight(player: const [RaidModifier('dodgeChance', 100)]);
+    expect(golbinAttackDamage(state), 0);
+  });
+
+  test('protection prayers block golbin attacks', () {
+    final state = fight(
+      player: const [
+        RaidModifier('meleeProtection', 100),
+        RaidModifier('rangedProtection', 100),
+        RaidModifier('magicProtection', 100),
+      ],
+    );
+    expect(golbinAttackDamage(state), 0);
+  });
+
+  // Character.attack: a crit deals (150 + critMultiplier)% damage.
+  test('golbins land critical hits', () {
+    final base = golbinAttackDamage(fight());
+    final crit = golbinAttackDamage(
+      fight(
+        golbin: const [
+          RaidModifier('critChance', 100),
+          RaidModifier('critMultiplier', 50),
+        ],
+      ),
+    );
+    expect(crit, greaterThan(1.6 * base));
+  });
+
+  test('the raid player lands critical hits', () {
+    int damage(GlobalState state) => attacksBy(
+      state,
+      CombatSide.player,
+      measure: golbinDamageTaken,
+      golbinHp: 1000000,
+    );
+    final base = damage(fight());
+    final crit = damage(
+      fight(
+        player: const [
+          RaidModifier('critChance', 100),
+          RaidModifier('critMultiplier', 50),
+        ],
+      ),
+    );
+    expect(base, greaterThan(0));
+    expect(crit, greaterThan(1.6 * base));
+  });
+
+  // Character.attack: the defender reflects the first hit that lands.
+  test('a golbin reflects damage onto the raid player', () {
+    int reflected(GlobalState state) => attacksBy(
+      state,
+      CombatSide.player,
+      measure: playerDamageTaken,
+      golbinHp: 1000000,
+      attacks: 50,
+    );
+    expect(reflected(fight()), 0);
+    expect(
+      reflected(fight(golbin: const [RaidModifier('flatReflectDamage', 1)])),
+      greaterThan(0),
+    );
+  });
+
+  // Character.lifesteal: a golbin heals by its hit.
+  test('a golbin heals by lifesteal', () {
+    int healed(GlobalState state) => -attacksBy(
+      state,
+      CombatSide.monster,
+      measure: golbinDamageTaken,
+      golbinHp: 1,
+    );
+    expect(healed(fight()), 0);
+    expect(
+      healed(fight(golbin: const [RaidModifier('lifesteal', 100)])),
+      greaterThan(0),
+    );
+  });
+
+  // Player.eatFood: foodPreservationChance keeps the food eaten.
+  test('auto-eat keeps food by foodPreservationChance', () {
+    final shrimp = ItemStack(testRegistries.items.byName('Shrimp'), count: 1);
+    int eaten(GlobalState state) {
+      final maxHp = state.raidPlayerMaxHp(runOf(state));
+      return attacksBy(
+        state,
+        CombatSide.monster,
+        // Below the auto-eat threshold, so the player eats after the attack.
+        playerLostHp: maxHp - 1,
+        food: ItemStack(shrimp.item, count: 1000),
+        attacks: 100,
+        measure: (before, after) =>
+            runOf(before).player.food!.count -
+            (runOf(after).player.food?.count ?? 0),
+      );
+    }
+
+    final base = eaten(fight());
+    expect(base, greaterThan(0));
+    final kept = eaten(
+      fight(player: const [RaidModifier('foodPreservationChance', 80)]),
+    );
+    expect(kept, lessThan(base / 2));
+  });
+}

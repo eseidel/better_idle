@@ -1001,8 +1001,7 @@ class StateUpdateBuilder {
     );
     if (heal <= 0) return false;
 
-    final preserved =
-        random != null && _rollFoodPreservation(modifiers, random);
+    final preserved = random != null && rollFoodPreservation(modifiers, random);
     if (!preserved) {
       final newEquipment = _state.equipment.consumeSelectedFood();
       if (newEquipment == null) return false;
@@ -1023,15 +1022,6 @@ class StateUpdateBuilder {
     }
     _state = _state.copyWith(health: _state.health.heal(heal));
     return true;
-  }
-
-  /// Rolls the food preservation chance. Returns true if food should be
-  /// preserved (heals without being consumed). Capped at 80%.
-  bool _rollFoodPreservation(ModifierAccessors modifiers, Random random) {
-    final chance = modifiers.foodPreservationChance;
-    if (chance <= 0) return false;
-    final effective = chance.clamp(0, 80).toDouble() / 100.0;
-    return random.nextDouble() < effective;
   }
 
   /// Adds a summoning mark for a familiar.
@@ -1713,8 +1703,7 @@ class StateUpdateBuilder {
     final ammo = _state.equipment.gearInSlot(EquipmentSlot.quiver);
     if (ammo == null) return;
 
-    final chance = ammoPreservationChance(modifiers);
-    if (chance > 0 && random.nextDouble() < chance / 100.0) return;
+    if (rollAmmoPreservation(modifiers, random)) return;
 
     final equipment = _state.equipment.consumeStackSlotCharges(
       EquipmentSlot.quiver,
