@@ -1876,6 +1876,36 @@ ForegroundResult _restartOrStop(
   return (ForegroundResult.continued, ticksToApply);
 }
 
+/// Heals the player by an attack's lifesteal and pays
+/// `currencyGainFromLifesteal`: that percent of the displayed HP healed, in
+/// GP (Player.lifesteal). [damage] is what the hit took off the monster,
+/// capped at its hit points (Character.clampDamageValue).
+void _playerLifesteal(
+  StateUpdateBuilder builder,
+  ModifierAccessors modifiers,
+  CombatType attackType, {
+  required int damage,
+  required int targetHp,
+}) {
+  final amount = CombatCalculator.attackLifesteal(
+    modifiers,
+    attackType,
+    damage,
+    targetHp: targetHp,
+  );
+  final health = builder.state.health;
+  final healed = min(amount, health.lostHp);
+  if (healed <= 0) return;
+  builder.setHealth(health.heal(healed));
+  final gp =
+      (healed /
+              HpRegenParams.numberMultiplier *
+              modifiers.currencyGainFromLifesteal /
+              100)
+          .floor();
+  if (gp > 0) builder.addCurrency(Currency.gp, gp);
+}
+
 /// The chance (0 to 1) that an enemy attack of [attackType] hits the player.
 ///
 /// Follows Melvor's `Character.computeHitchance` and `rollToHit`: full
@@ -2166,6 +2196,13 @@ int _adjustedCombatCurrency(
                 isFightingSlayerTask: combatContext.isFightingSlayerTask,
               ) +
               round.monster.modifier('damageTaken'),
+        );
+        _playerLifesteal(
+          builder,
+          combatModifiers,
+          playerCombatType,
+          damage: min(damage, max(0, monsterHp)),
+          targetHp: monsterHp,
         );
         monsterHp -= damage;
         totalDamage += damage;

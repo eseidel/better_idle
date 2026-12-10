@@ -937,6 +937,36 @@ class CombatCalculator {
     return calculateHitChance(monster.accuracy, evasion);
   }
 
+  /// Hit points an attack of [attackType] that dealt [damage] heals its
+  /// attacker (Character.lifesteal and getAttackLifestealModifier):
+  /// `lifesteal` plus the attack type's, plus
+  /// `lifestealBasedOnHPRegenEffectiveness` percent of
+  /// `hitpointRegeneration`, doubled by `doubleLifesteal`, plus
+  /// `lifestealDamageBasedOnCurrentHitpoints` percent of the target's hit
+  /// points before the hit ([targetHp]). `disableLifesteal` turns it off.
+  static int attackLifesteal(
+    ModifierAccessors modifiers,
+    CombatType attackType,
+    int damage, {
+    required int targetHp,
+  }) {
+    if (modifiers.disableLifesteal > 0) return 0;
+    var percent =
+        modifiers.lifesteal +
+        switch (attackType) {
+          CombatType.melee => modifiers.meleeLifesteal,
+          CombatType.ranged => modifiers.rangedLifesteal,
+          CombatType.magic => modifiers.magicLifesteal,
+        } +
+        modifiers.lifestealBasedOnHPRegenEffectiveness /
+            100 *
+            modifiers.hitpointRegeneration;
+    if (modifiers.doubleLifesteal > 0) percent *= 2;
+    final flat =
+        targetHp * modifiers.lifestealDamageBasedOnCurrentHitpoints / 100;
+    return max(0, (damage * percent / 100 + flat).floor());
+  }
+
   /// Damage a player's hit of [baseDamage] deals to [target]: the combat
   /// [triangle]'s damage modifier, then the target's resistance, then
   /// [damageDealtPercent] (the attacker's damageDealt modifiers plus the
