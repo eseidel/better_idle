@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
+import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
@@ -55,6 +56,7 @@ class Registries {
     required this.astrology,
     required this.altMagic,
     required this.combat,
+    required this.spells,
     required this.shop,
     required this.masteryBonuses,
     required this.masteryUnlocks,
@@ -85,6 +87,7 @@ class Registries {
     AstrologyRegistry? astrology,
     SlayerRegistry? slayer,
     CombatRegistry? combat,
+    SpellRegistry? spells,
     FarmingRegistry? farming,
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
@@ -130,6 +133,7 @@ class Registries {
       bankSortIndex: bankSortIndex ?? {},
       testActions: [...actions, ...?farming?.crops],
       combat: combat,
+      spells: spells,
       farming: farming,
       itemUpgrades: itemUpgrades,
       gameModes: gameModes,
@@ -156,6 +160,7 @@ class Registries {
     required Map<MelvorId, int> bankSortIndex,
     required List<Action> testActions,
     CombatRegistry? combat,
+    SpellRegistry? spells,
     FarmingRegistry? farming,
     ItemUpgradeRegistry? itemUpgrades,
     GameModeRegistry? gameModes,
@@ -187,6 +192,7 @@ class Registries {
            ),
        summoning = SummoningRegistry(const []),
        altMagic = const AltMagicRegistry([]),
+       spells = spells ?? SpellRegistry.empty(),
        itemUpgrades = itemUpgrades ?? ItemUpgradeRegistry.empty,
        combat =
            combat ??
@@ -229,6 +235,9 @@ class Registries {
   final AstrologyRegistry astrology;
   final AltMagicRegistry altMagic;
   final CombatRegistry combat;
+
+  /// Combat spells: spellbooks, attack spells, curses and auras.
+  final SpellRegistry spells;
   final PetRegistry pets;
   final PrayerRegistry prayers;
   final GameModeRegistry gameModes;

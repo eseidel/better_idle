@@ -29,6 +29,9 @@ ignorePaths:
   - "ui/windows/runner/*.cpp"
   - "ui/windows/runner/*.h"
 words:
+  - spellbook
+  - spellbooks
+  - Magicks
   - Skillcape
   - Beavis
   - Battleheart

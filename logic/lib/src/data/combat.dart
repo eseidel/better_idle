@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart' show CombatType;
 import 'package:logic/src/types/drop.dart';
@@ -154,12 +155,11 @@ class CombatAction extends Action {
 
   /// Parses a monster from Melvor JSON.
   ///
-  /// [attackSpellMaxHits] maps attack spell IDs to their base max hit, used
-  /// to resolve the monster's `selectedSpell` for magic attacks.
+  /// [spells] resolves the monster's `selectedSpell` for magic attacks.
   factory CombatAction.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
-    Map<MelvorId, double> attackSpellMaxHits = const {},
+    SpellRegistry? spells,
   }) {
     final levels = MonsterLevels.fromJson(
       json['levels'] as Map<String, dynamic>,
@@ -223,10 +223,14 @@ class CombatAction extends Action {
     final selectedSpell = json['selectedSpell'] as String?;
     final attackSpellMaxHit = selectedSpell == null
         ? null
-        : attackSpellMaxHits[MelvorId.fromJsonWithNamespace(
-            selectedSpell,
-            defaultNamespace: namespace,
-          )];
+        : spells
+              ?.attackSpell(
+                MelvorId.fromJsonWithNamespace(
+                  selectedSpell,
+                  defaultNamespace: namespace,
+                ),
+              )
+              ?.maxHit;
     return CombatAction(
       id: ActionId(Skill.combat.id, localId),
       name: json['name'] as String,
