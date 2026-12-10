@@ -4,6 +4,11 @@
 // Melvor's Character, Player and Enemy classes (character.js, player.js,
 // enemy.js) on each setup in setups.json. Regenerate it after changing the
 // setups: `node tool/combat_crosscheck.mjs` from logic/.
+//
+// A setup may set `gameMode`, `aurora`, `curse` (cast on the monster),
+// `unholyMultiplier` (the Unholy Mark's stacks on the monster),
+// `onSlayerTask`, and summoning tablets in `Summon1`/`Summon2` (their
+// synergy unlocked); `skip` names the issue for a mismatch not fixed yet.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -46,18 +51,49 @@ CombatRound _round(Map<String, dynamic> setup) {
   final registries = _registries;
   final levels = (setup['levels'] as Map<String, dynamic>).cast<String, int>();
   var equipment = const Equipment.empty();
+  final tablets = <MelvorId>[];
   for (final MapEntry(:key, :value)
       in ((setup['equipment'] as Map<String, dynamic>?) ?? const {})
           .cast<String, String>()
           .entries) {
     final item = registries.items.byId(MelvorId(value));
-    equipment = equipment.equipGear(item, EquipmentSlot.fromJson(key)).$1;
+    final slot = EquipmentSlot.fromJson(key);
+    if (slot.isSummonSlot) {
+      tablets.add(item.id);
+      equipment = equipment.equipSummonTablet(item, slot, 100).$1;
+    } else {
+      equipment = equipment.equipGear(item, slot).$1;
+    }
   }
   final monster = registries.combat.monsterById(
     MelvorId(setup['monster'] as String),
   );
   final spell = setup['spell'] as String?;
+  final aurora = setup['aurora'] as String?;
+  final curse = setup['curse'] as String?;
   final potion = setup['potion'] as String?;
+  final gameMode = setup['gameMode'] as String?;
+  // The effects on the monster as the fight starts: the curse cast on it
+  // and the Unholy Mark that sets the unholy prayer multiplier.
+  final unholy = setup['unholyMultiplier'] as int? ?? 0;
+  final effects = CombatEffectsState(
+    monster: CombatantEffects([
+      if (curse != null)
+        ActiveEffect(
+          effectId: registries.spells.curse(MelvorId(curse))!.effectId,
+          source: CombatSide.player,
+          parameters: const {'turns': 3},
+          statGroups: const {'debuff': 1},
+        ),
+      if (unholy > 0)
+        ActiveEffect(
+          effectId: const MelvorId('melvorAoD:UnholyMark'),
+          source: CombatSide.player,
+          parameters: {'stacks': unholy, 'maxStacks': 5},
+          statGroups: const {'debuff': 1},
+        ),
+    ]),
+  );
   var state = GlobalState.test(
     registries,
     // A selected potion applies only while one is in the bank.
@@ -73,6 +109,19 @@ CombatRound _round(Map<String, dynamic> setup) {
         ),
     },
     equipment: equipment,
+    gameMode: gameMode == null
+        ? null
+        : registries.gameModes.byId(MelvorId(gameMode)),
+    // Setups unlock the summoning synergy they use.
+    summoning: SummoningState(marks: {for (final id in tablets) id: 1000}),
+    slayerTask: setup['onSlayerTask'] == true
+        ? SlayerTask(
+            categoryId: const MelvorId('melvorF:Easy'),
+            monsterId: MelvorId(setup['monster'] as String),
+            killsRequired: 10,
+            killsCompleted: 0,
+          )
+        : null,
     // Spells some setups cast need dungeons done.
     dungeonCompletions: {
       for (final MapEntry(:key, :value)
@@ -82,9 +131,11 @@ CombatRound _round(Map<String, dynamic> setup) {
         MelvorId(key): value as int,
     },
     attackStyle: _attackStyles[setup['attackStyle']]!,
-    spellSelection: spell == null
-        ? const SpellSelection.empty()
-        : SpellSelection(attackSpellId: MelvorId(spell)),
+    spellSelection: SpellSelection(
+      attackSpellId: spell == null ? null : MelvorId(spell),
+      auraId: aurora == null ? null : MelvorId(aurora),
+      curseId: curse == null ? null : MelvorId(curse),
+    ),
     prayer: PrayerState(
       points: 100000,
       active: {
@@ -101,6 +152,7 @@ CombatRound _round(Map<String, dynamic> setup) {
     activeActivity: CombatActivity(
       context: MonsterCombatContext(monsterId: monster.id.localId),
       progress: CombatProgressState(
+        effects: effects,
         monsterHp: maxHp,
         playerAttackTicksRemaining: 100,
         monsterAttackTicksRemaining: 100,
@@ -112,7 +164,7 @@ CombatRound _round(Map<String, dynamic> setup) {
   return CombatRound(
     StateUpdateBuilder(state),
     monster,
-    CombatEffectsState.none,
+    effects,
     monsterHp: maxHp,
     random: Random(0),
   );
@@ -219,7 +271,11 @@ List<String> _mismatches(
 void main() {
   setUpAll(() async {
     _registries = await loadCachedRegistries(
-      expansions: {Expansion.throneOfTheHerald, Expansion.intoTheAbyss},
+      expansions: {
+        Expansion.throneOfTheHerald,
+        Expansion.atlasOfDiscovery,
+        Expansion.intoTheAbyss,
+      },
     );
   });
 
@@ -234,9 +290,14 @@ void main() {
 
   for (final setup in setups) {
     final id = setup['id'] as String;
-    test(id, () {
-      final want = Map<String, dynamic>.of(expected[id]!)..remove('id');
-      expect(_mismatches(_actual(_round(setup)), want), isEmpty);
-    });
+    test(
+      id,
+      () {
+        final want = Map<String, dynamic>.of(expected[id]!)..remove('id');
+        expect(_mismatches(_actual(_round(setup)), want), isEmpty);
+      },
+      // A setup that finds a bug not fixed yet names its issue.
+      skip: setup['skip'] as String?,
+    );
   }
 }

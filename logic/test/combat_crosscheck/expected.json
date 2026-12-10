@@ -742,5 +742,749 @@
       "hitChance": 97.053045,
       "resistance": 25
     }
+  },
+  {
+    "id": "synergy_prats_ranged_vs_cow",
+    "player": {
+      "accuracy": 14381,
+      "evasion": {
+        "melee": 640,
+        "ranged": 340,
+        "magic": 640
+      },
+      "maxHit": 279,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 400,
+      "hitChance": 97.774842,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 490,
+      "evasion": {
+        "melee": 430,
+        "ranged": 640,
+        "magic": 640
+      },
+      "maxHit": 18,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 80,
+      "hitChance": 38.28125,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "synergy_silver_diamond_2h_vs_black_knight",
+    "player": {
+      "accuracy": 12351,
+      "evasion": {
+        "melee": 3776,
+        "ranged": 3776,
+        "magic": 1536
+      },
+      "maxHit": 358,
+      "minHit": 36,
+      "attackInterval": 3600,
+      "maxHitpoints": 600,
+      "hitChance": 90.13845,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 2146,
+      "evasion": {
+        "melee": 2436,
+        "ranged": 2436,
+        "magic": 960
+      },
+      "maxHit": 42,
+      "minHit": 1,
+      "attackInterval": 2600,
+      "maxHitpoints": 200,
+      "hitChance": 28.416314,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "synergy_meteorite_warrior_vs_manticore",
+    "player": {
+      "accuracy": 7500,
+      "evasion": {
+        "melee": 10682,
+        "ranged": 6976,
+        "magic": 2496
+      },
+      "maxHit": 856,
+      "minHit": 86,
+      "attackInterval": 3600,
+      "maxHitpoints": 1100,
+      "hitChance": 7.136604,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 50547,
+      "evasion": {
+        "melee": 52546,
+        "ranged": 58136,
+        "magic": 9396
+      },
+      "maxHit": 870,
+      "minHit": 1,
+      "attackInterval": 2600,
+      "maxHitpoints": 10000,
+      "hitChance": 89.433596,
+      "resistance": 40
+    }
+  },
+  {
+    "id": "synergy_ethereal_longbow_vs_frost_golem",
+    "player": {
+      "accuracy": 24768,
+      "evasion": {
+        "melee": 15696,
+        "ranged": 15696,
+        "magic": 5616
+      },
+      "maxHit": 653,
+      "minHit": 1,
+      "attackInterval": 2800,
+      "maxHitpoints": 1100,
+      "hitChance": 37.657362,
+      "resistance": 13.75
+    },
+    "monster": {
+      "accuracy": 46284,
+      "evasion": {
+        "melee": 63336,
+        "ranged": 32886,
+        "magic": 57246
+      },
+      "maxHit": 950,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 7500,
+      "hitChance": 93.933109,
+      "resistance": 20
+    }
+  },
+  {
+    "id": "summoning_occultist_minotaur_vs_black_knight",
+    "player": {
+      "accuracy": 10659,
+      "evasion": {
+        "melee": 5561,
+        "ranged": 5561,
+        "magic": 2112
+      },
+      "maxHit": 198,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 700,
+      "hitChance": 92.002064,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 2146,
+      "evasion": {
+        "melee": 1705,
+        "ranged": 2192,
+        "magic": 864
+      },
+      "maxHit": 42,
+      "minHit": 1,
+      "attackInterval": 2600,
+      "maxHitpoints": 200,
+      "hitChance": 19.295091,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "summoning_occultist_wolf_full_hp_vs_cow",
+    "player": {
+      "accuracy": 6120,
+      "evasion": {
+        "melee": 6572,
+        "ranged": 6572,
+        "magic": 2496
+      },
+      "maxHit": 181,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 700,
+      "hitChance": 97.54085,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 490,
+      "evasion": {
+        "melee": 301,
+        "ranged": 448,
+        "magic": 448
+      },
+      "maxHit": 18,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 80,
+      "hitChance": 3.727937,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "summoning_minotaur_occultist_ranged_vs_cow",
+    "player": {
+      "accuracy": 9555,
+      "evasion": {
+        "melee": 704,
+        "ranged": 704,
+        "magic": 704
+      },
+      "maxHit": 205,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 400,
+      "hitChance": 96.985871,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 490,
+      "evasion": {
+        "melee": 301,
+        "ranged": 576,
+        "magic": 576
+      },
+      "maxHit": 18,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 80,
+      "hitChance": 34.801136,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "summoning_occultist_cyclops_on_slayer_task",
+    "player": {
+      "accuracy": 6120,
+      "evasion": {
+        "melee": 5561,
+        "ranged": 5561,
+        "magic": 2112
+      },
+      "maxHit": 181,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 700,
+      "hitChance": 97.54085,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 490,
+      "evasion": {
+        "melee": 301,
+        "ranged": 448,
+        "magic": 448
+      },
+      "maxHit": 18,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 80,
+      "hitChance": 4.405682,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "conditional_gold_sapphire_melee_vs_ranged_golbin",
+    "player": {
+      "accuracy": 4165,
+      "evasion": {
+        "melee": 3136,
+        "ranged": 4606,
+        "magic": 1344
+      },
+      "maxHit": 87,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 400,
+      "hitChance": 89.243697,
+      "resistance": 1.25
+    },
+    "monster": {
+      "accuracy": 896,
+      "evasion": {
+        "melee": 896,
+        "ranged": 896,
+        "magic": 704
+      },
+      "maxHit": 27,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 100,
+      "hitChance": 9.726444,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "conditional_gold_sapphire_melee_vs_melee",
+    "player": {
+      "accuracy": 4165,
+      "evasion": {
+        "melee": 3136,
+        "ranged": 4606,
+        "magic": 1344
+      },
+      "maxHit": 87,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 400,
+      "hitChance": 94.837935,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 490,
+      "evasion": {
+        "melee": 430,
+        "ranged": 640,
+        "magic": 640
+      },
+      "maxHit": 18,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 80,
+      "hitChance": 7.8125,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "conditional_knights_defender_sand_treaders_vs_cow",
+    "player": {
+      "accuracy": 6715,
+      "evasion": {
+        "melee": 6873,
+        "ranged": 5056,
+        "magic": 1920
+      },
+      "maxHit": 191,
+      "minHit": 1,
+      "attackInterval": 2200,
+      "maxHitpoints": 700,
+      "hitChance": 96.798213,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 490,
+      "evasion": {
+        "melee": 430,
+        "ranged": 640,
+        "magic": 640
+      },
+      "maxHit": 18,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 80,
+      "hitChance": 3.564673,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "conditional_ancient_sword_full_hp_vs_cow",
+    "player": {
+      "accuracy": 11560,
+      "evasion": {
+        "melee": 5293,
+        "ranged": 5056,
+        "magic": 1920
+      },
+      "maxHit": 193,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 700,
+      "hitChance": 98.140138,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 490,
+      "evasion": {
+        "melee": 430,
+        "ranged": 640,
+        "magic": 640
+      },
+      "maxHit": 18,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 80,
+      "hitChance": 4.628755,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "aurora_surge_magic_vs_moss_giant",
+    "player": {
+      "accuracy": 5925,
+      "evasion": {
+        "melee": 2613,
+        "ranged": 2620,
+        "magic": 5056
+      },
+      "maxHit": 198,
+      "minHit": 1,
+      "attackInterval": 2900,
+      "maxHitpoints": 400,
+      "hitChance": 87.037975,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 5723,
+      "evasion": {
+        "melee": 5546,
+        "ranged": 3776,
+        "magic": 1536
+      },
+      "maxHit": 124,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 600,
+      "hitChance": 77.171064,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "aurora_fury_magic_vs_moss_giant",
+    "player": {
+      "accuracy": 9918,
+      "evasion": {
+        "melee": 2613,
+        "ranged": 2496,
+        "magic": 8708
+      },
+      "maxHit": 444,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 400,
+      "hitChance": 92.256503,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 5723,
+      "evasion": {
+        "melee": 5546,
+        "ranged": 3776,
+        "magic": 1536
+      },
+      "maxHit": 124,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 600,
+      "hitChance": 77.171064,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "aurora_on_melee_with_miolite_sceptre",
+    "player": {
+      "accuracy": 8840,
+      "evasion": {
+        "melee": 640,
+        "ranged": 672,
+        "magic": 3264
+      },
+      "maxHit": 151,
+      "minHit": 1,
+      "attackInterval": 2300,
+      "maxHitpoints": 500,
+      "hitChance": 97.567873,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 490,
+      "evasion": {
+        "melee": 430,
+        "ranged": 640,
+        "magic": 640
+      },
+      "maxHit": 18,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 80,
+      "hitChance": 38.28125,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "curse_blinding_magic_vs_moss_giant",
+    "player": {
+      "accuracy": 5925,
+      "evasion": {
+        "melee": 2613,
+        "ranged": 2496,
+        "magic": 5056
+      },
+      "maxHit": 198,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 400,
+      "hitChance": 87.037975,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 5436,
+      "evasion": {
+        "melee": 5546,
+        "ranged": 3776,
+        "magic": 1536
+      },
+      "maxHit": 124,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 600,
+      "hitChance": 75.965784,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "curse_soul_split_magic_vs_hill_giant",
+    "player": {
+      "accuracy": 6715,
+      "evasion": {
+        "melee": 2613,
+        "ranged": 2496,
+        "magic": 5609
+      },
+      "maxHit": 205,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 400,
+      "hitChance": 92.308265,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 2214,
+      "evasion": {
+        "melee": 2240,
+        "ranged": 2240,
+        "magic": 1033
+      },
+      "maxHit": 53,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 350,
+      "hitChance": 42.365098,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "curse_weakening_magic_vs_black_knight",
+    "player": {
+      "accuracy": 6715,
+      "evasion": {
+        "melee": 2613,
+        "ranged": 2496,
+        "magic": 5609
+      },
+      "maxHit": 205,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 400,
+      "hitChance": 92.851824,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 2146,
+      "evasion": {
+        "melee": 2436,
+        "ranged": 2436,
+        "magic": 960
+      },
+      "maxHit": 39,
+      "minHit": 1,
+      "attackInterval": 2600,
+      "maxHitpoints": 200,
+      "hitChance": 41.063911,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "unholy_grudge_profane_marks_vs_black_knight",
+    "player": {
+      "accuracy": 12877,
+      "evasion": {
+        "melee": 7821,
+        "ranged": 6241,
+        "magic": 2970
+      },
+      "maxHit": 292,
+      "minHit": 18,
+      "attackInterval": 3350,
+      "maxHitpoints": 700,
+      "hitChance": 91.678962,
+      "resistance": 4
+    },
+    "monster": {
+      "accuracy": 1824,
+      "evasion": {
+        "melee": 2143,
+        "ranged": 2143,
+        "magic": 844
+      },
+      "maxHit": 42,
+      "minHit": 1,
+      "attackInterval": 2600,
+      "maxHitpoints": 200,
+      "hitChance": 11.660913,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "unholy_sacrilege_spite_no_marks_vs_black_knight",
+    "player": {
+      "accuracy": 12482,
+      "evasion": {
+        "melee": 7426,
+        "ranged": 5846,
+        "magic": 2820
+      },
+      "maxHit": 288,
+      "minHit": 1,
+      "attackInterval": 3600,
+      "maxHitpoints": 700,
+      "hitChance": 90.241948,
+      "resistance": 3
+    },
+    "monster": {
+      "accuracy": 2146,
+      "evasion": {
+        "melee": 2436,
+        "ranged": 2436,
+        "magic": 960
+      },
+      "maxHit": 42,
+      "minHit": 1,
+      "attackInterval": 2600,
+      "maxHitpoints": 200,
+      "hitChance": 14.449232,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "unholy_defile_cursed_magic_vs_hill_giant",
+    "player": {
+      "accuracy": 6970,
+      "evasion": {
+        "melee": 2886,
+        "ranged": 2886,
+        "magic": 6532
+      },
+      "maxHit": 207,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 400,
+      "hitChance": 92.977044,
+      "resistance": 3.75
+    },
+    "monster": {
+      "accuracy": 2103,
+      "evasion": {
+        "melee": 2016,
+        "ranged": 2016,
+        "magic": 979
+      },
+      "maxHit": 53,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 350,
+      "hitChance": 36.434511,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "gamemode_hardcore_melee_vs_ranged_golbin",
+    "player": {
+      "accuracy": 4165,
+      "evasion": {
+        "melee": 5390,
+        "ranged": 5292,
+        "magic": 1218
+      },
+      "maxHit": 87,
+      "minHit": 1,
+      "attackInterval": 2400,
+      "maxHitpoints": 400,
+      "hitChance": 89.243697,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 896,
+      "evasion": {
+        "melee": 896,
+        "ranged": 896,
+        "magic": 704
+      },
+      "maxHit": 27,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 100,
+      "hitChance": 8.465608,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "gamemode_adventure_melee_vs_black_knight",
+    "player": {
+      "accuracy": 12351,
+      "evasion": {
+        "melee": 5546,
+        "ranged": 5546,
+        "magic": 1512
+      },
+      "maxHit": 3587,
+      "minHit": 1,
+      "attackInterval": 3600,
+      "maxHitpoints": 6000,
+      "hitChance": 90.13845,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 2146,
+      "evasion": {
+        "melee": 2436,
+        "ranged": 2436,
+        "magic": 960
+      },
+      "maxHit": 420,
+      "minHit": 1,
+      "attackInterval": 2600,
+      "maxHitpoints": 2000,
+      "hitChance": 19.347277,
+      "resistance": 0
+    }
+  },
+  {
+    "id": "gamemode_adventure_magic_vs_moss_giant",
+    "player": {
+      "accuracy": 4740,
+      "evasion": {
+        "melee": 2613,
+        "ranged": 2496,
+        "magic": 4187
+      },
+      "maxHit": 1871,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 4000,
+      "hitChance": 83.797468,
+      "resistance": 0
+    },
+    "monster": {
+      "accuracy": 5723,
+      "evasion": {
+        "melee": 5546,
+        "ranged": 3776,
+        "magic": 1536
+      },
+      "maxHit": 1243,
+      "minHit": 1,
+      "attackInterval": 3000,
+      "maxHitpoints": 6000,
+      "hitChance": 77.171064,
+      "resistance": 0
+    }
   }
 ]
