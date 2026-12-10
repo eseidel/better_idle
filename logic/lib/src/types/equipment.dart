@@ -20,11 +20,18 @@ class DeathPenaltyResult {
     this.itemLost,
   });
 
+  /// No slot is rolled: an `itemProtection` modifier (the Protect Item
+  /// prayer) keeps everything (`Player.applyDeathPenalty`).
+  const DeathPenaltyResult.protected(this.equipment)
+    : slotRolled = null,
+      itemLost = null;
+
   /// The updated equipment after the death penalty.
   final Equipment equipment;
 
-  /// The slot that was randomly selected.
-  final EquipmentSlot slotRolled;
+  /// The slot that was randomly selected, or null when the gear was
+  /// protected.
+  final EquipmentSlot? slotRolled;
 
   /// The item stack that was lost, or null if the slot was empty.
   final ItemStack? itemLost;

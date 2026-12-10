@@ -4827,16 +4827,28 @@ class GlobalState {
     );
   }
 
-  /// Prayer points from burying one [bone] (`Bank.getPrayerPointsPerBone`).
-  ///
-  /// The burying modifiers (`flatPrayerPointsFromBurying`,
-  /// `prayerPointsFromBurying`) have no source in the base game, so only the
-  /// floor of 1 applies.
+  /// Prayer points from burying one [bone] (`Bank.getPrayerPointsPerBone`):
+  /// its points plus `flatPrayerPointsFromBurying`, raised by
+  /// `prayerPointsFromBurying` percent, at least 1.
   int prayerPointsPerBone(Item bone) {
     final points = bone.prayerPoints;
     if (points == null) throw ArgumentError('${bone.name} is not a bone');
-    return max(points, 1);
+    final modifiers = createGlobalModifierProvider(
+      conditionContext: ConditionContext.empty,
+    );
+    // Neither burying modifier has a source in the base game, so neither has
+    // a generated accessor.
+    final flat = modifiers.getModifier('flatPrayerPointsFromBurying');
+    final percent = modifiers.getModifier('prayerPointsFromBurying');
+    return max(((points + flat) * (1 + percent / 100)).floor(), 1);
   }
+
+  /// Prayer points from auto-burying a dropped [bones] stack with an
+  /// `autoBurying` modifier of [autoBurying] percent
+  /// (`CombatManager.dropEnemyBones`).
+  int autoBuryPoints(ItemStack bones, {required int autoBurying}) =>
+      (bones.count * prayerPointsPerBone(bones.item) * (1 + autoBurying / 100))
+          .floor();
 
   /// Buries [count] of [bone] from the bank for prayer points
   /// (`Bank.buryItemOnClick`). Buries as many as are banked if fewer.

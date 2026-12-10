@@ -535,6 +535,32 @@ class StateUpdateBuilder {
     return true;
   }
 
+  void addPrayerPoints(int amount) {
+    if (amount == 0) return;
+    _state = _state.copyWith(prayer: _state.prayer.addPoints(amount));
+  }
+
+  /// Pays the active prayers' costs for one [trigger] event, turning them
+  /// off if the points run out.
+  void drainPrayer(PrayerTrigger trigger, Random random) {
+    final prayer = _state.prayer;
+    final prayers = registries.prayers;
+    // Skip building the cost modifiers when nothing costs anything.
+    final anyCost = prayer.active.any(
+      (id) => (prayers.maybeById(id)?.costFor(trigger) ?? 0) > 0,
+    );
+    if (!anyCost) return;
+    final drained = prayer.drain(
+      trigger,
+      prayers: prayers,
+      costs: _state.prayerCosts,
+      random: random,
+    );
+    if (!identical(drained, prayer)) {
+      _state = _state.copyWith(prayer: drained);
+    }
+  }
+
   void damagePlayer(int damage) {
     _state = _state.copyWith(health: _state.health.takeDamage(damage));
   }
@@ -562,8 +588,20 @@ class StateUpdateBuilder {
   /// Applies the death penalty: randomly selects an equipment slot and
   /// removes any item in it. Tracks the lost item and death in changes.
   /// Returns the result indicating what was lost (if anything).
+  ///
+  /// An `itemProtection` modifier (the Protect Item prayer) keeps every
+  /// item (`Player.applyDeathPenalty`).
   DeathPenaltyResult applyDeathPenalty(Random random) {
-    final result = _state.equipment.applyDeathPenalty(random);
+    final isProtected =
+        _state
+            .createCombatModifierProvider(
+              conditionContext: ConditionContext.empty,
+            )
+            .itemProtection >
+        0;
+    final result = isProtected
+        ? DeathPenaltyResult.protected(_state.equipment)
+        : _state.equipment.applyDeathPenalty(random);
     _state = _state.copyWith(equipment: result.equipment);
     _lastDeathPenalty = result;
 
