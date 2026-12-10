@@ -133,4 +133,14 @@ void main() {
     await t.goTo('/woodcutting');
     expect(positionIn(t, scrollView).pixels, offset);
   });
+
+  testScreen('golbin raid lobby remembers its scroll position', (t) async {
+    await t.pumpRoute('/golbin_raid', t.state());
+    final list = find.byType(ListView).last;
+    final offset = await scrollDown(t, list);
+
+    await t.goTo('/bank');
+    await t.goTo('/golbin_raid');
+    expect(positionIn(t, find.byType(ListView).last).pixels, offset);
+  }, size: const Size(800, 500));
 }

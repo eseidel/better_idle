@@ -470,6 +470,17 @@ class _MuseumTabState extends State<_MuseumTab> {
 
   bool _keepOne = uiPreferences.getBool(_keepOneKey) ?? false;
 
+  final _collapsed = CollapsedSections(
+    preferenceKey: 'archaeologyMuseumCollapsed',
+    startCollapsed: true,
+  );
+
+  @override
+  void dispose() {
+    _collapsed.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.state;
@@ -563,7 +574,8 @@ class _MuseumTabState extends State<_MuseumTab> {
             'Collection',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
-          for (final site in data.digSites) _SiteCollection(site: site),
+          for (final site in data.digSites)
+            _SiteCollection(site: site, collapsed: _collapsed),
         ],
       ),
     );
@@ -572,9 +584,10 @@ class _MuseumTabState extends State<_MuseumTab> {
 
 /// One dig site's artefacts, the donated ones shown in full color.
 class _SiteCollection extends StatelessWidget {
-  const _SiteCollection({required this.site});
+  const _SiteCollection({required this.site, required this.collapsed});
 
   final DigSite site;
+  final CollapsedSections collapsed;
 
   @override
   Widget build(BuildContext context) {
@@ -582,8 +595,11 @@ class _SiteCollection extends StatelessWidget {
     final donatedIds = state.archaeology.donatedArtefacts;
     final ids = site.artefactIds.toSet();
     final have = ids.where(donatedIds.contains).length;
+    final id = site.id.toJson();
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
+      initiallyExpanded: !collapsed.isCollapsed(id),
+      onExpansionChanged: (_) => collapsed.toggle(id),
       leading: CachedImage(assetPath: site.media, size: 32),
       title: Text(site.name),
       trailing: Text('$have / ${ids.length}'),

@@ -109,19 +109,24 @@ class _RememberedScrollBodyState extends State<_RememberedScrollBody> {
 /// form. Listen to it (or call `setState` around [toggle]) to rebuild when
 /// the player collapses or expands one.
 class CollapsedSections extends ChangeNotifier {
-  CollapsedSections({required this.preferenceKey})
+  CollapsedSections({required this.preferenceKey, this.startCollapsed = false})
     : _preferences = uiPreferences,
       _ids = {...?uiPreferences.getStringList(preferenceKey)};
 
-  /// The [UiPreferences] key the collapsed sections are saved under.
+  /// The [UiPreferences] key the toggled sections are saved under.
   final String preferenceKey;
+
+  /// Whether sections the player never touched are collapsed. Long lists of
+  /// detail (a museum collection) start collapsed; category lists start
+  /// open. The saved ids are the sections toggled away from this.
+  final bool startCollapsed;
 
   final UiPreferences _preferences;
 
   final Set<String> _ids;
 
   /// Whether the section [id] is collapsed.
-  bool isCollapsed(String id) => _ids.contains(id);
+  bool isCollapsed(String id) => _ids.contains(id) != startCollapsed;
 
   /// Collapses [id] if it is expanded, expands it otherwise, and saves.
   void toggle(String id) {

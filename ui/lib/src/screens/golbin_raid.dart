@@ -11,6 +11,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/prayer_selector.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Golbin Raid: a wave-based mini-game with its own player.
@@ -92,54 +93,58 @@ class _RaidLobby extends StatelessWidget {
     final raid = state.golbinRaid;
     final difficulty = raid.selectedDifficulty;
     final mostWaves = state.statistics.raidStat(RaidStat.mostWavesCompleted);
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    CurrencyDisplay(
-                      currency: Currency.raidCoins,
-                      amount: state.currency(Currency.raidCoins),
-                    ),
-                    const Spacer(),
-                    Text('Most waves: $mostWaves'),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SegmentedButton<RaidDifficulty>(
-                  segments: [
-                    for (final d in RaidDifficulty.values)
-                      ButtonSegment(value: d, label: Text(d.displayName)),
-                  ],
-                  selected: {difficulty},
-                  onSelectionChanged: (selected) => context.dispatch(
-                    SelectRaidDifficultyAction(selected.single),
+    return RememberedScroll(
+      preferenceKey: 'golbinRaidLobbyScroll',
+      builder: (context, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.all(12),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      CurrencyDisplay(
+                        currency: Currency.raidCoins,
+                        amount: state.currency(Currency.raidCoins),
+                      ),
+                      const Spacer(),
+                      Text('Most waves: $mostWaves'),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _difficultySummary(difficulty),
-                  style: const TextStyle(color: Style.textColorSecondary),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Start raid'),
-                  onPressed: () => context.dispatch(StartRaidAction()),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  SegmentedButton<RaidDifficulty>(
+                    segments: [
+                      for (final d in RaidDifficulty.values)
+                        ButtonSegment(value: d, label: Text(d.displayName)),
+                    ],
+                    selected: {difficulty},
+                    onSelectionChanged: (selected) => context.dispatch(
+                      SelectRaidDifficultyAction(selected.single),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _difficultySummary(difficulty),
+                    style: const TextStyle(color: Style.textColorSecondary),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Start raid'),
+                    onPressed: () => context.dispatch(StartRaidAction()),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        const _RaidShop(),
-        if (raid.history.isNotEmpty) _RaidHistory(history: raid.history),
-      ],
+          const _RaidShop(),
+          if (raid.history.isNotEmpty) _RaidHistory(history: raid.history),
+        ],
+      ),
     );
   }
 
