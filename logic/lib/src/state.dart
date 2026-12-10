@@ -1484,11 +1484,12 @@ class GlobalState {
 
   /// The player's current HP as a percent of [maxPlayerHp], 100 when max
   /// HP is 0.
-  double get playerHpPercent {
-    // maxPlayerHp builds a modifier provider: read it once.
-    final maxHp = maxPlayerHp;
-    return maxHp > 0 ? _playerHpGiven(maxHp) * 100 / maxHp : 100;
-  }
+  double get playerHpPercent => playerHpPercentGiven(maxPlayerHp);
+
+  /// [playerHpPercent] when the player's max HP is [maxHp], for callers
+  /// that already have it ([maxPlayerHp] builds a modifier provider).
+  double playerHpPercentGiven(int maxHp) =>
+      maxHp > 0 ? _playerHpGiven(maxHp) * 100 / maxHp : 100;
 
   /// The player's current HP when their max HP is [maxHp].
   int _playerHpGiven(int maxHp) => (maxHp - health.lostHp).clamp(0, maxHp);
@@ -2122,8 +2123,9 @@ class GlobalState {
     required CombatAction enemyAction,
     required int enemyCurrentHp,
     AttackType? enemyRolledAttackType,
+    int? maxPlayerHp,
   }) {
-    final maxHp = maxPlayerHp;
+    final maxHp = maxPlayerHp ?? this.maxPlayerHp;
     final playerHpPct = maxHp > 0
         ? (_playerHpGiven(maxHp) * 100 ~/ maxHp)
         : 100;
