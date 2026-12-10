@@ -3,11 +3,20 @@ import 'dart:math';
 import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
 
-/// Percent chance that a stack of combat loot doubles: the
-/// `globalItemDoublingChance` that skills also get plus
-/// `combatLootDoublingChance` (Melvor: `CombatManager.getLootDoublingChance`).
-int combatLootDoublingPercent(ModifierAccessors modifiers) =>
-    modifiers.globalItemDoublingChance + modifiers.combatLootDoublingChance;
+/// Percent chance that a stack of loot from [monster] doubles: the
+/// `globalItemDoublingChance` that skills also get, plus
+/// `combatLootDoublingChance`, plus `doubleItemsChanceAgainstDamageType` for
+/// the monster's damage type (Melvor: `CombatManager.getLootDoublingChance`).
+num combatLootDoublingPercent(
+  ModifierAccessors modifiers,
+  CombatAction monster,
+) =>
+    modifiers.globalItemDoublingChance +
+    modifiers.combatLootDoublingChance +
+    modifiers.damageTypeModifier(
+      'doubleItemsChanceAgainstDamageType',
+      monster.damageType,
+    );
 
 /// The percentage XP modifier for [skill]: `skillXP` scoped to it, plus
 /// `nonCombatSkillXP` outside combat skills and `altMagicSkillXP` for Alt.
@@ -1005,7 +1014,12 @@ class StateUpdateBuilder {
       conditionContext: ConditionContext.empty,
     );
     final lootMultiplier =
-        _rollPercent(combatLootDoublingPercent(modifiers), random) ? 2 : 1;
+        _rollPercent(
+          combatLootDoublingPercent(modifiers, _lastMonster(run)),
+          random,
+        )
+        ? 2
+        : 1;
     for (final rewardId in dungeon.rewardItemIds) {
       addInventory(
         ItemStack(registries.items.byId(rewardId), count: lootMultiplier),
@@ -1056,6 +1070,12 @@ class StateUpdateBuilder {
     _state = _state.copyWith(clearCombatEvent: true);
   }
 
+  /// The monster that ends [run], whose damage type its rewards double
+  /// against (Melvor passes the last monster to `getLootDoublingChance`).
+  CombatAction _lastMonster(SequenceCombatContext run) =>
+      registries.actionById(ActionId(Skill.combat.id, run.monsterIds.last))
+          as CombatAction;
+
   /// A stronghold completion: the tier's reward items (doubled by combat
   /// loot doubling) if its reward chance hits, and on the Superior tier a
   /// roll for the stronghold's pet.
@@ -1068,7 +1088,12 @@ class StateUpdateBuilder {
       conditionContext: ConditionContext.empty,
     );
     final lootMultiplier =
-        _rollPercent(combatLootDoublingPercent(modifiers), random) ? 2 : 1;
+        _rollPercent(
+          combatLootDoublingPercent(modifiers, _lastMonster(run)),
+          random,
+        )
+        ? 2
+        : 1;
     if (_rollPercent(tier.rewardChance, random)) {
       for (final reward in tier.rewardItems) {
         addInventory(

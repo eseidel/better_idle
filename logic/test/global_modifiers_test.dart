@@ -251,7 +251,54 @@ void main() {
         'combatLootDoublingChance': 5,
         'globalItemDoublingChance': 10,
       });
-      expect(combatLootDoublingPercent(modifiers), 15);
+      final cow = testRegistries.combatAction('Cow');
+      expect(combatLootDoublingPercent(modifiers, cow), 15);
+    });
+
+    test('doubleItemsChanceAgainstDamageType counts for the monster type', () {
+      // Melvor: getLootDoublingChance queries it with the monster's
+      // damageType.modQuery.
+      ModifierProvider providerScopedTo(DamageType type) {
+        final ring = Item(
+          id: const MelvorId('test:typedDoublingRing'),
+          name: 'Typed Doubling Ring',
+          itemType: 'Equipment',
+          sellsFor: 0,
+          validSlots: const [EquipmentSlot.ring],
+          modifiers: ModifierDataSet([
+            ModifierData(
+              name: 'doubleItemsChanceAgainstDamageType',
+              entries: [
+                ModifierEntry(
+                  value: 3,
+                  scope: ModifierScope(damageTypeId: type.id),
+                ),
+              ],
+            ),
+          ]),
+        );
+        return GlobalState.test(
+          testRegistries,
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {EquipmentSlot.ring: ring},
+          ),
+        ).createCombatModifierProvider(
+          conditionContext: ConditionContext.empty,
+        );
+      }
+
+      final cow = testRegistries.combatAction('Cow');
+      expect(cow.damageType, DamageType.normal);
+      expect(
+        combatLootDoublingPercent(providerScopedTo(DamageType.normal), cow),
+        3,
+      );
+      expect(
+        combatLootDoublingPercent(providerScopedTo(DamageType.abyssal), cow),
+        0,
+      );
     });
   });
 
