@@ -116,7 +116,6 @@ ModifierData parseLegacyModifier(
 }
 
 /// Cartography's data.
-// TODO(eseidel): Add world maps, points of interest and travel (#295).
 @immutable
 class CartographyRegistry {
   CartographyRegistry({
@@ -124,16 +123,42 @@ class CartographyRegistry {
     Iterable<DigSite> digSites = const [],
     this.refinementSlotCosts = const [],
     this.refinementChoices = const [],
+    this.worldMaps = const [],
+    this.travelEvents = const [],
   }) : mapUpgrades = [for (final site in digSites) MapUpgradeAction(site)];
 
   const CartographyRegistry.empty()
     : paperRecipes = const [],
       mapUpgrades = const [],
       refinementSlotCosts = const [],
-      refinementChoices = const [];
+      refinementChoices = const [],
+      worldMaps = const [],
+      travelEvents = const [];
 
   /// Paper recipes in data order.
   final List<PaperRecipe> paperRecipes;
+
+  /// The world maps, the first being where a new player starts.
+  final List<WorldMap> worldMaps;
+
+  /// What may happen on a journey, weighted.
+  final List<TravelEvent> travelEvents;
+
+  /// The world map with [id], or null.
+  WorldMap? worldMapById(MelvorId id) {
+    for (final map in worldMaps) {
+      if (map.id == id) return map;
+    }
+    return null;
+  }
+
+  /// The point of interest that reveals the dig site [digSiteId], if any.
+  PointOfInterest? poiForDigSite(MelvorId digSiteId) {
+    for (final map in worldMaps) {
+      if (map.poiForDigSite(digSiteId) case final poi?) return poi;
+    }
+    return null;
+  }
 
   /// What a map's refinement in each slot costs, the last one repeating
   /// for any slot past it (`refinementSlotCosts`).

@@ -38,6 +38,7 @@ export 'smithing.dart';
 export 'summoning.dart';
 export 'thieving.dart';
 export 'woodcutting.dart';
+export 'world_map.dart';
 
 /// Hard-coded list of skills.  We sometimes wish to refer to a skill in code
 /// this allows us to do that at compile time rather than at runtime.
