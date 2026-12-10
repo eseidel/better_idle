@@ -124,29 +124,34 @@ StrategicRun runStrategy(
     // first: then this round makes them.
     var next = cheapestEligible(s, pending);
     var making = const <MelvorId, int>{};
+    StageLpSolution? solution;
+    // An investment whose items nothing unlocked makes yet waits; the
+    // round trains on.
+    Investment? waiting;
     if (next != null &&
         s.gp + _surplusValue(s, const {}) >= next.cost &&
         !_holds(s, next.purchase.itemCost(s))) {
       making = next.purchase.itemCost(s);
+      solution = solveStageLp(
+        s,
+        itemsNeeded: making,
+        exclude: refused,
+        noBuy: plan.noBuy,
+      );
+      solves++;
+      if (solution == null) {
+        making = const {};
+        waiting = next.purchase;
+      }
     }
-    var solution = making.isEmpty
-        ? solveStageLp(
-            lpState,
-            xpNeeded: xpNeededFor(s, goal),
-            exclude: refused,
-            noBuy: plan.noBuy,
-          )
-        : solveStageLp(
-            s,
-            itemsNeeded: making,
-            exclude: refused,
-            noBuy: plan.noBuy,
-          );
-    solves++;
-    if (solution == null && making.isNotEmpty) {
-      // Nothing unlocked makes the items: give up on the investment.
-      pending.remove(next!.purchase);
-      continue;
+    if (making.isEmpty) {
+      solution = solveStageLp(
+        lpState,
+        xpNeeded: xpNeededFor(s, goal),
+        exclude: refused,
+        noBuy: plan.noBuy,
+      );
+      solves++;
     }
     if (solution == null) {
       // A goal skill can't start yet: train what unlocks its inputs.
@@ -204,7 +209,9 @@ StrategicRun runStrategy(
         ) ||
         (making.isNotEmpty
             ? _holds(now, making)
-            : next != null && now.gp + _surplusValue(now, keep) >= next.cost);
+            : next != null &&
+                  next.purchase != waiting &&
+                  now.gp + _surplusValue(now, keep) >= next.cost);
 
     var progressed = false;
     for (final MapEntry(key: action, value: share) in _producersFirst(

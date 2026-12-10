@@ -238,4 +238,79 @@ void main() {
       expect(run.plan, isNull);
     });
   });
+
+  group('course investments (#889)', () {
+    AgilityObstacle obstacle(String name) =>
+        testRegistries.agility.obstacles.firstWhere((o) => o.name == name);
+
+    test('an obstacle comes with fillers for the slots before it', () {
+      final options = courseInvestments(fresh, {Skill.firemaking});
+      // Monkey Bars (slot 1) speeds Firemaking; slot 0 gets a filler.
+      final bars = options.firstWhere(
+        (o) => o.target == obstacle('Monkey Bars'),
+      );
+      expect(bars.firstSlot, 0);
+      expect(bars.obstacles, hasLength(2));
+      expect(bars.obstacles.first.category, 0);
+      expect(bars.itemCost(fresh), {testItems.byName('Oak Logs').id: 250});
+      expect(bars.gpCost(fresh), 10000 + 50000);
+      // Obstacles that cost slayer coins aren't planned; nor are those
+      // that touch no skill the goal trains (Pipe Climb's melee bonuses).
+      expect(options.map((o) => o.target.name), isNot(contains('Pipe Climb')));
+    });
+
+    test('is eligible only from the next empty slot', () {
+      final net = CourseInvestment(0, [obstacle('Cargo Net')]);
+      final beam = CourseInvestment(1, [obstacle('Balance Beam')]);
+      expect(net.isEligible(fresh), isTrue);
+      expect(beam.isEligible(fresh), isFalse);
+      final built = net.apply(fresh);
+      expect(built.agility.course(Realm.melvor).activeObstacleCount, 1);
+      expect(beam.isEligible(built), isFalse, reason: 'needs Agility 10');
+      expect(
+        beam.isEligible(built.addSkillXp(Skill.agility, startXpForLevel(10))),
+        isTrue,
+      );
+    });
+
+    test("the projection makes an obstacle's items before building it", () {
+      const goal = ReachSkillLevelGoal(Skill.woodcutting, 40);
+      final start = fresh
+          .addSkillXp(Skill.agility, startXpForLevel(10))
+          .addSkillXp(Skill.firemaking, startXpForLevel(15))
+          .addCurrency(Currency.gp, 100000);
+      final bars = CourseInvestment(0, [
+        obstacle('Cargo Net'),
+        obstacle('Monkey Bars'),
+      ]);
+      final projection = projectGoal(start, goal, purchases: [bars])!;
+      final ends = projection.stages.map((s) => s.end).toList();
+      final made = ends.indexWhere((e) => e is ItemsMade);
+      final bought = ends.indexWhere((e) => e is PurchaseMade);
+      expect(made, greaterThanOrEqualTo(0));
+      expect(bought, made + 1);
+      // Making 250 Oak Logs is a stage of oak chopping.
+      final making = projection.stages[made];
+      expect(making.shares.keys.single.name, 'Oak Tree');
+      expect(making.ticks, greaterThan(0));
+      final course = projection.end.agility.course(Realm.melvor);
+      expect(course.activeObstacleCount, 2);
+    });
+
+    test('the controller builds a planned obstacle on the engine', () {
+      // Cargo Net's +3% GP buys the thieving goal's upgrades sooner.
+      const goal = ReachSkillLevelGoal(Skill.thieving, 30);
+      final run = runStrategy(fresh, goal, random: Random(1));
+      expect(run.goalReached, isTrue, reason: run.failure);
+      final planned = run.plan!.purchases.map((p) => p.purchase).toList();
+      expect(planned.whereType<CourseInvestment>(), isNotEmpty);
+      expect(run.purchased, planned);
+      final course = run.state.agility.course(Realm.melvor);
+      for (final investment in planned.whereType<CourseInvestment>()) {
+        for (final o in investment.obstacles) {
+          expect(course.obstacles.values, contains(o.id));
+        }
+      }
+    });
+  });
 }

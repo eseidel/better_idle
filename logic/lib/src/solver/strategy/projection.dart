@@ -170,46 +170,55 @@ Projection? projectGoal(
 
     // Buy the cheapest planned purchase the state can make, at once, if
     // the GP covers it.
-    final next = cheapestEligible(s, pending);
+    var next = cheapestEligible(s, pending);
     if (next != null && gp >= next.cost) {
       final purchase = next.purchase;
       final items = purchase.itemCost(s);
-      if (items.isNotEmpty && itemsMadeFor != purchase) {
+      var ready = items.isEmpty || itemsMadeFor == purchase;
+      if (!ready) {
         // Make the items first: a stage that only makes them, earning
         // whatever XP and GP that takes on the way.
         s = s.addCurrency(Currency.gp, gp.floor() - s.gp);
         final making = solveStageLp(s, itemsNeeded: items, noBuy: noBuy);
-        if (making == null) return null;
-        final flows = StageFlows(s, making);
-        final dt = making.ticks;
-        s = flows.advance(s, dt);
-        // The flows sell everything made beyond what is used; the items
-        // made for the investment are kept, and the GP spent on inputs.
-        gp += flows.gpPerTick * dt - _saleValue(s, items);
+        if (making == null) {
+          // Nothing unlocked makes them yet (Oak Logs before Woodcutting
+          // 10): train on and try again at the next stage.
+          next = null;
+        } else {
+          final flows = StageFlows(s, making);
+          final dt = making.ticks;
+          s = flows.advance(s, dt);
+          // The flows sell everything made beyond what is used; the items
+          // made for the investment are kept.
+          gp += flows.gpPerTick * dt - _saleValue(s, items);
+          stages.add(
+            ProjectedStage(
+              startTick: tick,
+              ticks: dt,
+              shares: flows.shares,
+              end: ItemsMade(purchase),
+            ),
+          );
+          tick += dt;
+          itemsMadeFor = purchase;
+          ready = gp >= next.cost;
+          if (!ready) continue;
+        }
+      }
+      if (ready) {
+        gp -= next!.cost;
+        s = purchase.apply(s);
+        pending.remove(purchase);
         stages.add(
           ProjectedStage(
             startTick: tick,
-            ticks: dt,
-            shares: flows.shares,
-            end: ItemsMade(purchase),
+            ticks: 0,
+            shares: const {},
+            end: PurchaseMade(purchase),
           ),
         );
-        tick += dt;
-        itemsMadeFor = purchase;
-        if (gp < next.cost) continue;
+        continue;
       }
-      gp -= next.cost;
-      s = purchase.apply(s);
-      pending.remove(purchase);
-      stages.add(
-        ProjectedStage(
-          startTick: tick,
-          ticks: 0,
-          shares: const {},
-          end: PurchaseMade(purchase),
-        ),
-      );
-      continue;
     }
 
     // The LP buys inputs with the GP the projection has made so far.
