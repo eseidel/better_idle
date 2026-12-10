@@ -866,15 +866,6 @@ class SellUnlockedInTabAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.sellUnlockedInTab(tab);
 }
 
-/// Sells every unlocked item of one type ([Item.type], such as "Logs").
-class SellUnlockedOfTypeAction extends ReduxAction<GlobalState> {
-  SellUnlockedOfTypeAction(this.type);
-  final String type;
-
-  @override
-  GlobalState reduce() => state.sellUnlockedOfType(type);
-}
-
 /// Equips gear from inventory to an equipment slot.
 class EquipGearAction extends ReduxAction<GlobalState> {
   EquipGearAction({required this.item, required this.slot});
