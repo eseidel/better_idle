@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
 import 'package:scoped_deps/scoped_deps.dart';
+import 'package:ui/src/logic/chunk_sizer.dart';
 import 'package:ui/src/logic/game_loop.dart';
 import 'package:ui/src/logic/game_store.dart';
 import 'package:ui/src/logic/redux_actions.dart';
@@ -91,8 +92,12 @@ class MyPersistor extends Persistor<GlobalState> {
   }
 }
 
-class _AppLifecycleManager extends StatefulWidget {
-  const _AppLifecycleManager({
+/// Catches the game up on time spent away, at startup and when the app
+/// returns to the foreground, and shows the welcome back dialog.
+@visibleForTesting
+class AppLifecycleManager extends StatefulWidget {
+  const AppLifecycleManager({
+    super.key,
     required this.child,
     required this.store,
     required this.gameLoop,
@@ -101,10 +106,10 @@ class _AppLifecycleManager extends StatefulWidget {
   final Store<GlobalState> store;
   final GameLoop gameLoop;
   @override
-  _AppLifecycleManagerState createState() => _AppLifecycleManagerState();
+  State<AppLifecycleManager> createState() => _AppLifecycleManagerState();
 }
 
-class _AppLifecycleManagerState extends State<_AppLifecycleManager>
+class _AppLifecycleManagerState extends State<AppLifecycleManager>
     with WidgetsBindingObserver {
   bool _isDialogShowing = false;
   bool _isProcessingResume = false;
@@ -129,11 +134,17 @@ class _AppLifecycleManagerState extends State<_AppLifecycleManager>
       // If timeAway is null but we should show dialog (app restart),
       // process it first
       if (state.timeAway == null) {
-        final timeSinceUpdate = DateTime.timestamp().difference(
-          state.updatedAt,
-        );
+        final now = DateTime.timestamp();
+        final timeSinceUpdate = now.difference(state.updatedAt);
         // Only process if there was an active action and > 1s time passed
-        if (state.isActive && timeSinceUpdate.inSeconds > 1) {
+        final totalTicks = ticksFromDuration(timeSinceUpdate);
+        if (state.isActive && totalTicks > _asyncResumeThreshold) {
+          // A long absence (on the web, reopening the tab days later) is
+          // caught up in chunks like a long background, so the first frames
+          // are never blocked on it.
+          widget.gameLoop.suspend();
+          _processResumeAsync(timeSinceUpdate, totalTicks, now);
+        } else if (state.isActive && timeSinceUpdate.inSeconds > 1) {
           widget.store.dispatch(ResumeFromPauseAction());
           // Check for dialog after action completes
           Future.microtask(_checkAndShowDialog);
@@ -251,9 +262,6 @@ class _AppLifecycleManagerState extends State<_AppLifecycleManager>
   /// with a progress dialog (~5 minutes of game time).
   static const _asyncResumeThreshold = 3000;
 
-  /// Number of ticks to process per chunk during async resume.
-  static const _resumeChunkSize = 1000;
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
     // The engine dispatches lifecycle callbacks in the root zone, but we
@@ -341,7 +349,10 @@ class _AppLifecycleManagerState extends State<_AppLifecycleManager>
       _showWelcomeBackDialog(navigatorContext);
     }
 
-    // Process ticks in chunks, yielding between each.
+    // Process ticks in chunks, yielding between each so frames keep
+    // drawing. Chunks are sized by wall time, since a tick costs hundreds of
+    // times more on a late-game save on the web than on a new save natively.
+    // On the web there are no isolates, so this is what keeps the tab alive.
     // This runs outside the store to avoid blocking the UI — the game loop
     // is suspended so no other ticks can race with this computation.
     try {
@@ -349,15 +360,21 @@ class _AppLifecycleManagerState extends State<_AppLifecycleManager>
       var remaining = totalTicks;
       TimeAway? mergedTimeAway;
       final random = Random();
+      final sizer = ChunkSizer();
+      final stopwatch = Stopwatch();
 
       while (remaining > 0 && _isProcessingResume) {
-        final chunk = min(remaining, _resumeChunkSize);
+        final chunk = min(remaining, sizer.ticks);
+        stopwatch
+          ..reset()
+          ..start();
         final (timeAway, newState) = consumeManyTicks(
           currentState,
           chunk,
           endTime: now,
           random: random,
         );
+        sizer.record(chunk, stopwatch.elapsed);
         currentState = newState;
         mergedTimeAway = timeAway.maybeMergeInto(mergedTimeAway);
         remaining -= chunk;
@@ -677,7 +694,7 @@ class _GameAppState extends State<_GameApp> {
       enableExpansion: enableExpansion,
       child: StoreProvider<GlobalState>(
         store: _store!,
-        child: _AppLifecycleManager(
+        child: AppLifecycleManager(
           store: _store!,
           gameLoop: _gameLoop!,
           child: MaterialApp.router(

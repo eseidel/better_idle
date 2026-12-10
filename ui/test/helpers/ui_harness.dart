@@ -147,18 +147,25 @@ class UiTester {
   );
 
   Future<Store<GlobalState>> _pump(GlobalState initial, Widget app) async {
+    await pumpApp(app, Store<GlobalState>(initialState: initial));
+    await settle();
+    return _store;
+  }
+
+  /// Pumps [app], a whole MaterialApp, over [store] and draws one frame,
+  /// without settling. For tests that need the store before the widget tree,
+  /// or that watch what happens frame by frame.
+  Future<void> pumpApp(Widget app, Store<GlobalState> store) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    _store = Store<GlobalState>(initialState: initial);
+    _store = store;
     await tester.pumpWidget(
       StoreProvider<GlobalState>(
         store: _store,
         child: ImageCacheServiceProvider(service: _NoImages(), child: app),
       ),
     );
-    await settle();
-    return _store;
   }
 
   /// Navigates the pumped app to [location] (as a drawer tap would), keeping
