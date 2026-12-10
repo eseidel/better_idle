@@ -3991,33 +3991,65 @@ class GlobalState {
   /// Sells [stack] for its item's sale currency (GP, or Abyssal Pieces for
   /// most Into the Abyss items). Locked items are never sold (Melvor hides
   /// the sell controls for locked items and skips them in bulk sales).
-  GlobalState sellItem(ItemStack stack) {
-    if (bankTabs.isLocked(stack.item.id)) return this;
+  GlobalState sellItem(ItemStack stack) => sellItemWithReceipt(stack).$1;
+
+  /// Sells [stack] like [sellItem], also returning the [ItemSale] that
+  /// [undoSale] needs to reverse it, or null if nothing was sold.
+  (GlobalState, ItemSale?) sellItemWithReceipt(ItemStack stack) {
+    if (bankTabs.isLocked(stack.item.id)) return (this, null);
+    final position = inventory.positionOf(stack.item);
+    if (position == null) return (this, null);
     final newInventory = inventory.removing(stack);
     final currency = stack.item.sellsForCurrency;
-    final gp = salePrice(stack);
+    final amount = salePrice(stack);
 
-    final tally = StatisticsTally()
-      ..addGeneral(GeneralStat.itemsSold, stack.count)
-      ..addItem(stack.item.id, ItemStat.timesSold, stack.count);
-    if (currency == Currency.gp) {
-      tally
-        ..addGeneral(GeneralStat.gpFromSales, gp)
-        ..addGeneral(GeneralStat.gpEarned, gp)
-        ..addItem(stack.item.id, ItemStat.gpFromSale, gp);
-    }
     // Selling the last copy of a charged item scraps its charges
     // (bank2.js removeItemQuantity with removeItemCharges).
     final scrapsCharges =
         itemCharges.containsKey(stack.item.id) &&
         newInventory.countOfItem(stack.item) == 0 &&
         !equipment.gearSlots.values.contains(stack.item);
-    return addCurrency(currency, gp).copyWith(
+    final sale = ItemSale(
+      stack: stack,
+      currency: currency,
+      amount: amount,
+      position: position,
+      scrappedCharges: scrapsCharges ? itemCharges[stack.item.id] : null,
+    );
+    final newState = addCurrency(currency, amount).copyWith(
       inventory: newInventory,
-      statistics: statistics.adding(tally),
+      statistics: statistics.adding(sale._tally(1)),
       itemCharges: scrapsCharges
           ? (Map.of(itemCharges)..remove(stack.item.id))
           : null,
+    );
+    return (newState, sale);
+  }
+
+  /// Why [sale] can no longer be undone, or null if [undoSale] would work.
+  String? undoSaleBlockedReason(ItemSale sale) {
+    if (currency(sale.currency) < sale.amount) {
+      return 'The ${sale.currency.abbreviation} from the sale has been spent';
+    }
+    if (!inventory.canAdd(sale.stack.item, capacity: inventoryCapacity)) {
+      return 'The bank is full';
+    }
+    return null;
+  }
+
+  /// Reverses [sale]: the items return to their old place in the bank, the
+  /// currency and the sale statistics are taken back, and scrapped charges are
+  /// restored. Returns this state unchanged if [undoSaleBlockedReason] says
+  /// it cannot be undone.
+  GlobalState undoSale(ItemSale sale) {
+    if (undoSaleBlockedReason(sale) != null) return this;
+    final charges = sale.scrappedCharges;
+    return addCurrency(sale.currency, -sale.amount).copyWith(
+      inventory: inventory.restoring(sale.stack, position: sale.position),
+      statistics: statistics.adding(sale._tally(-1)),
+      itemCharges: charges == null
+          ? null
+          : (Map.of(itemCharges)..[sale.stack.item.id] = charges),
     );
   }
 
@@ -7247,4 +7279,46 @@ class ActionLockedException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// One completed sale from the bank, kept so the player can undo it.
+@immutable
+class ItemSale {
+  const ItemSale({
+    required this.stack,
+    required this.currency,
+    required this.amount,
+    required this.position,
+    this.scrappedCharges,
+  });
+
+  /// What was sold.
+  final ItemStack stack;
+
+  /// The currency it sold for.
+  final Currency currency;
+
+  /// How much of [currency] it paid, after modifiers.
+  final int amount;
+
+  /// Where the item sat in the bank before the sale.
+  final int position;
+
+  /// The charges scrapped by selling the last copy, if any.
+  final int? scrappedCharges;
+
+  /// The sale's statistics, times [sign] (-1 to take them back). Only GP
+  /// sales count toward the GP statistics.
+  StatisticsTally _tally(int sign) {
+    final tally = StatisticsTally()
+      ..addGeneral(GeneralStat.itemsSold, sign * stack.count)
+      ..addItem(stack.item.id, ItemStat.timesSold, sign * stack.count);
+    if (currency == Currency.gp) {
+      tally
+        ..addGeneral(GeneralStat.gpFromSales, sign * amount)
+        ..addGeneral(GeneralStat.gpEarned, sign * amount)
+        ..addItem(stack.item.id, ItemStat.gpFromSale, sign * amount);
+    }
+    return tally;
+  }
 }

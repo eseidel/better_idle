@@ -17,6 +17,19 @@ void main() {
     expect(abyss.items.byName('Shrimp').sellsForCurrency, Currency.gp);
   });
 
+  test('undoing a sale takes back the sale currency', () {
+    final state = GlobalState.test(
+      abyss,
+      inventory: Inventory.fromItems(abyss.items, [ItemStack(biter, count: 3)]),
+    );
+    final (sold, sale) = state.sellItemWithReceipt(ItemStack(biter, count: 2));
+    expect(sale!.currency, Currency.abyssalPieces);
+    final undone = sold.undoSale(sale);
+    expect(undone.currency(Currency.abyssalPieces), 0);
+    expect(undone.inventory.countOfItem(biter), 3);
+    expect(undone.statistics.generalStat(GeneralStat.itemsSold), 0);
+  });
+
   // Bank.getItemSalePrice pays in item.sellsFor.currency.
   test('selling pays the sale currency', () {
     final state = GlobalState.test(

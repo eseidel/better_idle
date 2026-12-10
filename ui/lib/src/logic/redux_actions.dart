@@ -245,13 +245,36 @@ class DismissWelcomeBackDialogAction extends ReduxAction<GlobalState> {
 
 /// Sells a specified quantity of an item.
 class SellItemAction extends ReduxAction<GlobalState> {
-  SellItemAction({required this.item, required this.count});
+  SellItemAction({required this.item, required this.count, this.onSold});
   final Item item;
   final int count;
 
+  /// Called with the sale, which [UndoSaleAction] can reverse.
+  final void Function(ItemSale sale)? onSold;
+
   @override
   GlobalState reduce() {
-    return state.sellItem(ItemStack(item, count: count));
+    final (newState, sale) = state.sellItemWithReceipt(
+      ItemStack(item, count: count),
+    );
+    if (sale != null) onSold?.call(sale);
+    return newState;
+  }
+}
+
+/// Reverses a sale made by [SellItemAction], if it still can be.
+class UndoSaleAction extends ReduxAction<GlobalState> {
+  UndoSaleAction(this.sale, {this.onBlocked});
+  final ItemSale sale;
+
+  /// Called with the reason when the sale can no longer be undone.
+  final void Function(String reason)? onBlocked;
+
+  @override
+  GlobalState reduce() {
+    final reason = state.undoSaleBlockedReason(sale);
+    if (reason != null) onBlocked?.call(reason);
+    return state.undoSale(sale);
   }
 }
 
