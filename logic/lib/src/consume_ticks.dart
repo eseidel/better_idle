@@ -176,18 +176,6 @@ MiningTickResult _applyRegenTicks(
   );
 }
 
-/// Applies HP regeneration and respawn countdowns to a mining node.
-/// Returns updated MiningState with HP regenerated and/or respawn progressed.
-MiningState applyMiningTicks(MiningState miningState, Tick ticksElapsed) {
-  if (miningState.isDepleted) {
-    final respawnResult = _applyRespawnTicks(miningState, ticksElapsed);
-    return respawnResult.state;
-  } else {
-    final regenResult = _applyRegenTicks(miningState, ticksElapsed);
-    return regenResult.state;
-  }
-}
-
 // ============================================================================
 // Player HP Regeneration
 // ============================================================================
