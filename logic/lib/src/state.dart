@@ -1030,15 +1030,17 @@ class GlobalState {
 
   /// [skill]'s abyssal level cap (`Skill.currentAbyssalLevelCap`): the most
   /// the data allows ([Registries.abyssalLevelCap], 60 with Into the Abyss),
-  /// or less in a mode that starts it lower, raised by each increase bought.
+  /// or less in a mode that starts it lower, raised by the mode's level cap
+  /// increases ([raised], `LevelCapState.abyssal`) and each increase bought.
   static int _abyssalLevelCap(
     Registries registries,
     GameMode mode,
     Map<Skill, int> bought,
-    Skill skill,
-  ) {
+    Skill skill, {
+    Map<Skill, int> raised = const {},
+  }) {
     final most = registries.abyssalLevelCap;
-    final initial = mode.initialAbyssalLevelCap(skill);
+    final initial = raised[skill] ?? mode.initialAbyssalLevelCap(skill);
     if (initial == null) return most;
     final increase = mode.abyssalLevelCapCost?.increase ?? 0;
     return min(most, initial + (bought[skill] ?? 0) * increase);
@@ -1537,8 +1539,13 @@ class GlobalState {
 
   /// [skill]'s abyssal level cap, which some modes start low and sell
   /// increases to.
-  int abyssalLevelCapFor(Skill skill) =>
-      _abyssalLevelCap(registries, gameMode, abyssalLevelCapsBought, skill);
+  int abyssalLevelCapFor(Skill skill) => _abyssalLevelCap(
+    registries,
+    gameMode,
+    abyssalLevelCapsBought,
+    skill,
+    raised: levelCaps.abyssal,
+  );
 
   /// How many abyssal level cap increases [skill] can buy now: none if the
   /// mode sells none, for a gating skill, or at the cap's limit; otherwise
