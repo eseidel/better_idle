@@ -1484,6 +1484,13 @@ class GlobalState {
       // Paid like a combat spell: staves, combination runes, flat costs.
       inputs = runeCost(action, modifiers);
     }
+    if (action is SmithingAction) {
+      inputs = applySmithingCoalCost(
+        inputs,
+        percentModifier: modifiers.smithingCoalCost,
+        flatModifier: modifiers.flatSmithingCoalCost,
+      );
+    }
     if (action is CraftingAction && action.categoryId == dragonhideCategory) {
       inputs = applyDragonhideCostModifier(
         inputs,
@@ -2589,21 +2596,13 @@ class GlobalState {
   }
 
   /// Returns the doubling chance percentage (0-100) for the given action.
-  ///
-  /// For runecrafting, includes the doubleRuneProvision bonus that applies
-  /// to all rune outputs. The per-item elementalRuneChance bonus is not
-  /// included here since it only affects elemental runes.
   double displayDoublingChance(SkillAction action) {
     final modifiers = createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty,
       consumesOnType: null,
     );
-    var chance = action.doublingChance(modifiers) * 100;
-    if (action is RunecraftingAction) {
-      chance += modifiers.doubleRuneProvision;
-    }
-    return chance.clamp(0, 100);
+    return (action.doublingChance(modifiers) * 100).clamp(0, 100);
   }
 
   /// Returns the preservation chance percentage (0–100) for the given action,

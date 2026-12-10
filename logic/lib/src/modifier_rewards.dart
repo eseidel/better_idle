@@ -41,12 +41,53 @@ bool rollModifierRewards(
     );
   }
 
+  if (action is RunecraftingAction) {
+    _bonusRunes(builder, action, modifiers, random).forEach(give);
+  }
+
   if (action is MiningAction) {
     give(_miningBar(builder, action, modifiers, random));
     give(_bonusCoal(builder, action, modifiers));
   }
 
   return allAdded;
+}
+
+const _standardRunes = MelvorId('melvorF:StandardRunes');
+const _combinationRunes = MelvorId('melvorF:CombinationRunes');
+
+/// elementalRuneChance: crafting standard or combination runes gives, with
+/// that chance, elementalRuneQuantity (at least 1) of a random elemental
+/// rune, and, if giveRandomComboRunesRunecrafting is set, a second roll of the
+/// same chance gives that many of a random combination rune
+/// (Melvor: `Runecrafting.actionRewards`).
+List<ItemStack> _bonusRunes(
+  StateUpdateBuilder builder,
+  RunecraftingAction action,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  final chance = modifiers.elementalRuneChance;
+  if (chance <= 0 ||
+      (action.categoryId != _standardRunes &&
+          action.categoryId != _combinationRunes)) {
+    return const [];
+  }
+  final runecrafting = builder.registries.runecrafting;
+  final count = max(1, modifiers.elementalRuneQuantity);
+  final bonus = <ItemStack>[];
+  void roll(MelvorId? Function(Random) pick) {
+    if (!_rollPercent(random, chance)) return;
+    final id = pick(random);
+    if (id == null) return;
+    bonus.add(ItemStack(builder.registries.items.byId(id), count: count));
+  }
+
+  roll(runecrafting.randomElementalRune);
+  if (modifiers.giveRandomComboRunesRunecrafting > 0) {
+    roll(runecrafting.randomComboRune);
+  }
+  return bonus;
 }
 
 /// miningBarChance: a chance to also receive the bar the mined ore smelts
@@ -64,7 +105,6 @@ ItemStack? _miningBar(
   return ItemStack(registries.items.byId(barId), count: 1);
 }
 
-const _coalOre = MelvorId('melvorD:Coal_Ore');
 const _oreCategory = MelvorId('melvorD:Ore');
 
 /// bonusCoalMining: Coal Ore on top of each ore mined, never from essence
@@ -76,7 +116,7 @@ ItemStack? _bonusCoal(
 ) {
   final count = modifiers.bonusCoalMining;
   if (count <= 0 || action.categoryId != _oreCategory) return null;
-  return ItemStack(builder.registries.items.byId(_coalOre), count: count);
+  return ItemStack(builder.registries.items.byId(smithingCoalId), count: count);
 }
 
 /// bonusCoalOnDungeonCompletion: a 1% chance for that much Coal Ore when a
@@ -91,7 +131,7 @@ bool rollDungeonCoal(
 ) {
   final count = modifiers.bonusCoalOnDungeonCompletion;
   if (count <= 0 || !_rollPercent(random, 1)) return true;
-  final coal = builder.registries.items.byId(_coalOre);
+  final coal = builder.registries.items.byId(smithingCoalId);
   return builder.addInventory(ItemStack(coal, count: count));
 }
 

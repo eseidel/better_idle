@@ -746,11 +746,20 @@ XpPerAction _xpPerAction(
     xpModifier += state.bonfire.xpBonus;
   }
 
-  final baseXp = action.xp;
+  var baseXp = action.xp.toDouble();
+  // runecraftingBaseXPForRunes scales the recipe's base XP, before the other
+  // XP modifiers, for runes only (Runecrafting.actionXP).
+  if (action is RunecraftingAction &&
+      state.registries.runecrafting.isRune(action.productId)) {
+    baseXp *= 1.0 + modifiers.runecraftingBaseXPForRunes / 100.0;
+  }
   // Abyssal actions grant no normal XP.
   final adjustedXp = baseXp == 0
       ? 0
-      : (baseXp * (1.0 + xpModifier / 100.0)).round().clamp(1, baseXp * 10);
+      : (baseXp * (1.0 + xpModifier / 100.0)).round().clamp(
+          1,
+          (baseXp * 10).round(),
+        );
 
   return XpPerAction(
     xp: adjustedXp,
@@ -790,16 +799,6 @@ bool rollAndCollectDrops(
       modifiers.halveWoodcuttingDoubleChance > 0) {
     baseDoublingChance /= 2.0;
   }
-
-  // For runecrafting, doubleRuneProvision and elementalRuneChance add to the
-  // doubling chance rather than being separate rolls. We compute the bonus
-  // here and apply it per-item in the drop loop.
-  final runeDoublingBonus = action is RunecraftingAction
-      ? modifiers.doubleRuneProvision / 100.0
-      : 0.0;
-  final elementalRuneDoublingBonus = action is RunecraftingAction
-      ? modifiers.elementalRuneChance / 100.0
-      : 0.0;
 
   // Compute flat bonus to primary product quantity from mastery/modifiers.
   final flatProductBonus = modifiers
@@ -961,14 +960,7 @@ bool rollAndCollectDrops(
         }
       }
 
-      // Apply doubling chance. For runecrafting, doubleRuneProvision and
-      // elementalRuneChance stack onto the base doubling chance per-item.
-      var doublingChance = baseDoublingChance + runeDoublingBonus;
-      if (elementalRuneDoublingBonus > 0 &&
-          registries.runecrafting.isElementalRune(itemStack.item.id)) {
-        doublingChance += elementalRuneDoublingBonus;
-      }
-      doublingChance = doublingChance.clamp(0.0, 1.0);
+      final doublingChance = baseDoublingChance.clamp(0.0, 1.0);
       if (doublingChance > 0 && random.nextDouble() < doublingChance) {
         itemStack = ItemStack(itemStack.item, count: itemStack.count * 2);
       }
@@ -1138,7 +1130,12 @@ void completeCookingAction(
   // Calculate success chance: 70% base + 0.6% per mastery level (capped at 50)
   // Total possible from mastery: 70% + 30% = 100% at level 50
   final masteryBonus = masteryLevel.clamp(0, 50) * 0.6;
-  final baseSuccessChance = 70.0 + masteryBonus;
+  // successfulCookChance adds percentage points
+  // (Cooking.getRecipeSuccessChance).
+  final baseSuccessChance =
+      70.0 +
+      masteryBonus +
+      modifiers.successfulCookChance(actionId: action.id.localId);
   // cookingSuccessCap modifier can increase the cap above 100%
   final successCap = 100.0 + modifiers.cookingSuccessCap;
   final successChance = baseSuccessChance.clamp(0.0, successCap) / 100.0;
@@ -1160,6 +1157,13 @@ void completeCookingAction(
     builder
       ..addSkillXp(Skill.cooking, 1)
       ..stats.addSkill(action.skill, SkillStat.failures, 1);
+    // flatCoalGainedOnCookingFailure: coal for a burnt meal.
+    final coal = modifiers.flatCoalGainedOnCookingFailure;
+    if (coal > 0) {
+      builder.addInventory(
+        ItemStack(registries.items.byId(smithingCoalId), count: coal),
+      );
+    }
     return;
   }
 
@@ -1403,23 +1407,6 @@ bool completeAction(
     builder.markTabletCrafted(action.productId);
     for (final cost in action.currencyCosts.costs) {
       builder.addCurrency(cost.currency, -cost.amount);
-    }
-  }
-
-  // doubleRuneProvision and elementalRuneChance are now handled as part of
-  // the per-item doubling chance in rollAndCollectDrops above.
-
-  // giveRandomComboRunesRunecrafting: chance to receive a random combo rune.
-  if (action is RunecraftingAction) {
-    final rc = registries.runecrafting;
-    final comboChance = modifierProvider.giveRandomComboRunesRunecrafting;
-    if (comboChance > 0 && rc.comboRuneIds.isNotEmpty) {
-      if (random.nextDouble() < comboChance / 100.0) {
-        final list = rc.comboRuneIds.toList();
-        final picked = list[random.nextInt(list.length)];
-        final item = registries.items.byId(picked);
-        builder.addInventory(ItemStack(item, count: 1));
-      }
     }
   }
 

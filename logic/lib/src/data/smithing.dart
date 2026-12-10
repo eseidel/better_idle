@@ -1,9 +1,33 @@
+import 'dart:math' as math;
+
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:meta/meta.dart';
 
 const _smithingDuration = Duration(seconds: 2);
+
+/// The ore smithing recipes burn as fuel; only its cost can be modified.
+const smithingCoalId = MelvorId('melvorD:Coal_Ore');
+
+/// Lowers the Coal Ore cost of a smithing recipe by the (negative)
+/// smithingCoalCost [percentModifier], capped at an 80% reduction, rounding up,
+/// then by the (negative) flatSmithingCoalCost [flatModifier], never below 1
+/// (Melvor: `Smithing.getUncappedCostReduction`, `getFlatCostReduction` and
+/// `Skill.modifyItemCost`). Other inputs are returned unchanged.
+Map<MelvorId, int> applySmithingCoalCost(
+  Map<MelvorId, int> inputs, {
+  required int percentModifier,
+  required int flatModifier,
+}) {
+  final coal = inputs[smithingCoalId];
+  if (coal == null || (percentModifier == 0 && flatModifier == 0)) {
+    return inputs;
+  }
+  final reduction = math.min(80, -percentModifier);
+  final scaled = (coal * (1 - reduction / 100)).ceil();
+  return {...inputs, smithingCoalId: math.max(1, scaled + flatModifier)};
+}
 
 /// A smithing category parsed from Melvor data.
 @immutable
@@ -122,7 +146,9 @@ class SmithingRegistry {
     for (final action in _actions) {
       if (!_barCategories.contains(action.categoryId)) continue;
       for (final inputId in action.recipe.inputs.keys) {
-        if (inputId == _coalOre || !inputId.localId.contains('_Ore')) continue;
+        if (inputId == smithingCoalId || !inputId.localId.contains('_Ore')) {
+          continue;
+        }
         _barForOre.putIfAbsent(inputId, () => action.productId);
       }
     }
@@ -133,7 +159,6 @@ class SmithingRegistry {
     const MelvorId('melvorItA:AbyssalBars'),
   };
   static const _barsCategory = MelvorId('melvorD:Bars');
-  static const _coalOre = MelvorId('melvorD:Coal_Ore');
 
   final List<SmithingAction> _actions;
   final List<SmithingCategory> _categories;

@@ -163,6 +163,20 @@ class RunecraftingRegistry {
   /// All combination rune item IDs.
   Set<MelvorId> get comboRuneIds => _comboRuneIds;
 
+  late final List<MelvorId> _elementalRuneList = _elementalRuneIds.toList();
+  late final List<MelvorId> _comboRuneList = _comboRuneIds.toList();
+
+  /// A random elemental rune, or null if the data has none.
+  MelvorId? randomElementalRune(math.Random random) =>
+      _randomOf(_elementalRuneList, random);
+
+  /// A random combination rune, or null if the data has none.
+  MelvorId? randomComboRune(math.Random random) =>
+      _randomOf(_comboRuneList, random);
+
+  static MelvorId? _randomOf(List<MelvorId> runes, math.Random random) =>
+      runes.isEmpty ? null : runes[random.nextInt(runes.length)];
+
   /// Applies rune cost reduction to a set of inputs.
   ///
   /// [reductionPercent] is the total percentage reduction (e.g., 45 = 45%).

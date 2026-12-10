@@ -5,6 +5,22 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
+/// A Random whose nextDouble always returns [_value]; nextInt returns 0.
+class _FixedRandom implements Random {
+  _FixedRandom(this._value);
+
+  final double _value;
+
+  @override
+  double nextDouble() => _value;
+
+  @override
+  int nextInt(int max) => 0;
+
+  @override
+  bool nextBool() => false;
+}
+
 void main() {
   late RunecraftingAction airRune;
   late RunecraftingAction staffOfAir;
@@ -200,106 +216,114 @@ void main() {
     });
   });
 
-  group('doubleRuneProvision feeds into doubling chance', () {
-    test('doubles rune output when doubleRuneProvision triggers', () {
-      final modifiers = StubModifierProvider({'doubleRuneProvision': 100});
+  // Melvor (runecrafting.js, Runecrafting.actionRewards): elementalRuneChance
+  // is a separate roll for elementalRuneQuantity (at least 1) of a random
+  // elemental rune; a second roll gives a random combination rune when
+  // giveRandomComboRunesRunecrafting is set. doubleRuneProvision does not
+  // touch runecrafting; it doubles the runes gear supplies in combat.
+  group('bonus runes', () {
+    late Set<MelvorId> elemental;
+    late Set<MelvorId> combo;
 
-      final state = GlobalState.test(testRegistries);
-      final builder = StateUpdateBuilder(state);
-      final random = Random(42);
-      rollAndCollectDrops(
-        builder,
-        airRune,
-        modifiers,
-        random,
-        const NoSelectedRecipe(),
-      );
-
-      expect(builder.state.inventory.countOfItem(airRuneItem), 2);
+    setUpAll(() {
+      elemental = testRegistries.runecrafting.elementalRuneIds;
+      combo = testRegistries.runecrafting.comboRuneIds;
     });
 
-    test('no doubling without modifier', () {
-      final modifiers = StubModifierProvider();
-
-      final state = GlobalState.test(testRegistries);
-      final builder = StateUpdateBuilder(state);
-      final random = Random(42);
+    StateUpdateBuilder craft(
+      RunecraftingAction action,
+      Map<String, num> modifiers, {
+      double roll = 0,
+    }) {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
       rollAndCollectDrops(
         builder,
-        airRune,
-        modifiers,
-        random,
+        action,
+        StubModifierProvider(modifiers),
+        _FixedRandom(roll),
         const NoSelectedRecipe(),
       );
+      return builder;
+    }
 
+    int runesOf(StateUpdateBuilder builder, Set<MelvorId> ids) =>
+        ids.fold(0, (sum, id) => sum + builder.state.inventory.countById(id));
+
+    test('elementalRuneChance adds a random elemental rune', () {
+      // Air Rune itself is elemental, so one comes from the craft already.
+      final plain = craft(airRune, {});
+      expect(runesOf(plain, elemental), 1);
+      final bonus = craft(airRune, {'elementalRuneChance': 100});
+      expect(runesOf(bonus, elemental), 2);
+    });
+
+    test('a failed roll adds nothing', () {
+      final builder = craft(airRune, {'elementalRuneChance': 10}, roll: 0.5);
+      expect(runesOf(builder, elemental), 1);
+    });
+
+    test('elementalRuneQuantity sets how many, at least one', () {
+      final bonus = craft(airRune, {
+        'elementalRuneChance': 100,
+        'elementalRuneQuantity': 4,
+      });
+      expect(runesOf(bonus, elemental), 5);
+    });
+
+    test('no combination rune without giveRandomComboRunesRunecrafting', () {
+      final builder = craft(airRune, {'elementalRuneChance': 100});
+      expect(runesOf(builder, combo), 0);
+    });
+
+    test('giveRandomComboRunesRunecrafting adds a combination rune', () {
+      final builder = craft(airRune, {
+        'elementalRuneChance': 100,
+        'giveRandomComboRunesRunecrafting': 1,
+        'elementalRuneQuantity': 2,
+      });
+      expect(runesOf(builder, combo), 2);
+    });
+
+    test('other recipes get no bonus runes', () {
+      final builder = craft(staffOfAir, {'elementalRuneChance': 100});
+      expect(runesOf(builder, elemental), 0);
+    });
+
+    test('doubleRuneProvision no longer doubles crafted runes', () {
+      final builder = craft(airRune, {'doubleRuneProvision': 100});
       expect(builder.state.inventory.countOfItem(airRuneItem), 1);
     });
   });
 
-  group('elementalRuneChance feeds into doubling for elemental runes', () {
-    test('doubles elemental rune output when elementalRuneChance triggers', () {
-      final modifiers = StubModifierProvider({'elementalRuneChance': 100});
+  // Melvor (Runecrafting.actionXP): runecraftingBaseXPForRunes scales the
+  // base XP of runes, not of other recipes.
+  group('runecraftingBaseXPForRunes', () {
+    int xpFor(RunecraftingAction action, Equipment equipment) {
+      final state = GlobalState.test(testRegistries, equipment: equipment);
+      final modifiers = state.createActionModifierProvider(
+        action,
+        conditionContext: ConditionContext.empty,
+        consumesOnType: null,
+      );
+      return xpPerAction(state, action, modifiers).xp;
+    }
 
-      final state = GlobalState.test(testRegistries);
-      final builder = StateUpdateBuilder(state);
-      final random = Random(42);
-      rollAndCollectDrops(
-        builder,
+    test('raises the XP of a rune craft', () {
+      final base = xpFor(airRune, const Equipment.empty());
+      final boosted = xpFor(
         airRune,
-        modifiers,
-        random,
-        const NoSelectedRecipe(),
+        ringWithModifier('runecraftingBaseXPForRunes', 100),
       );
-
-      expect(builder.state.inventory.countOfItem(airRuneItem), 2);
+      expect(boosted, base * 2);
     });
 
-    test('does not double non-elemental runecrafting output', () {
-      final staffItem = testItems.byName('Staff of Air');
-      final modifiers = StubModifierProvider({'elementalRuneChance': 100});
-
-      final state = GlobalState.test(testRegistries);
-      final builder = StateUpdateBuilder(state);
-      final random = Random(42);
-      rollAndCollectDrops(
-        builder,
+    test('leaves other recipes alone', () {
+      final base = xpFor(staffOfAir, const Equipment.empty());
+      final boosted = xpFor(
         staffOfAir,
-        modifiers,
-        random,
-        const NoSelectedRecipe(),
+        ringWithModifier('runecraftingBaseXPForRunes', 100),
       );
-
-      expect(builder.state.inventory.countOfItem(staffItem), 1);
-    });
-  });
-
-  group('displayDoublingChance includes doubleRuneProvision', () {
-    test('includes doubleRuneProvision for runecrafting actions', () {
-      const modifierRing = Item(
-        id: MelvorId('test:rune_ring'),
-        name: 'Rune Ring',
-        itemType: 'Equipment',
-        sellsFor: 100,
-        validSlots: [EquipmentSlot.ring],
-        modifiers: ModifierDataSet([
-          ModifierData(
-            name: 'doubleRuneProvision',
-            entries: [ModifierEntry(value: 15)],
-          ),
-        ]),
-      );
-
-      final state = GlobalState.test(
-        testRegistries,
-        equipment: const Equipment(
-          foodSlots: [null, null, null],
-          selectedFoodSlot: 0,
-          gearSlots: {EquipmentSlot.ring: modifierRing},
-        ),
-      );
-
-      final chance = state.displayDoublingChance(airRune);
-      expect(chance, 15);
+      expect(boosted, base);
     });
   });
 
