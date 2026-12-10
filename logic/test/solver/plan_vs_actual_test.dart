@@ -113,7 +113,11 @@ void main() {
   test('long milestones are separate, with long budgets', () {
     // Run by `bin/solver_e2e.dart --long`, not here: they take minutes.
     final standard = standardPlanVsActualCases.map((c) => c.name).toSet();
-    expect(longPlanVsActualCases.map((c) => c.name), ['WC 99', 'Gathering 99']);
+    expect(longPlanVsActualCases.map((c) => c.name), [
+      'WC 99',
+      'Gathering 99',
+      'Gathering 99 + Farming',
+    ]);
     for (final c in longPlanVsActualCases) {
       expect(standard, isNot(contains(c.name)));
       expect(

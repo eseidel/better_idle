@@ -184,8 +184,8 @@ final List<PlanVsActualCase> standardPlanVsActualCases = [
 /// (doc/solver/redesign.md, section 5). Too slow for the unit tests; run
 /// with `dart run bin/solver_e2e.dart --long`.
 ///
-/// "Gathering" is the gathering skills the solver can train today; Farming,
-/// Agility and Astrology join once it can plan them.
+/// "Gathering" is the gathering skills the A* can train; Agility and
+/// Astrology join once the strategic layer plans them.
 final List<PlanVsActualCase> longPlanVsActualCases = [
   _skill('WC 99', Skill.woodcutting, 99, long: true),
   _multi('Gathering 99', {
@@ -193,6 +193,14 @@ final List<PlanVsActualCase> longPlanVsActualCases = [
     Skill.fishing: 99,
     Skill.mining: 99,
     Skill.thieving: 99,
+  }, long: true),
+  // Only the strategic layer plans Farming (#443); the A* fails it fast.
+  _multi('Gathering 99 + Farming', {
+    Skill.woodcutting: 99,
+    Skill.fishing: 99,
+    Skill.mining: 99,
+    Skill.thieving: 99,
+    Skill.farming: 99,
   }, long: true),
 ];
 
