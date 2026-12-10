@@ -204,3 +204,117 @@ ItemStack applySeedConversion(
   if (!_rollPercent(random, modifiers.seedDropConversionChance)) return stack;
   return ItemStack(registries.items.byId(herb), count: stack.count + 3);
 }
+
+/// The modifiers on how much of an action's primary product it gives, read
+/// once per completion (Melvor: `Skill.modifyPrimaryProductQuantity`).
+///
+/// The quantity is built in two steps around doubling: [beforeDoubling]
+/// (base quantity, the random flat addition, the percentage change) and
+/// [afterDoubling] (additions that doubling does not touch).
+class PrimaryQuantityModifiers {
+  PrimaryQuantityModifiers(ModifierAccessors modifiers, SkillAction action)
+    : _flatBaseChance = _read(
+        modifiers,
+        'flatBasePrimaryProductQuantityChance',
+        action,
+      ),
+      _basePercent = _read(modifiers, 'basePrimaryProductQuantity', action),
+      _flatAdditional = max(
+        0,
+        _read(modifiers, 'flatAdditionalPrimaryProductQuantity', action),
+      ),
+      _additionalChances = [
+        (1, _read(modifiers, 'additionalPrimaryProductChance', action)),
+        (2, _read(modifiers, 'additional2PrimaryProductChance', action)),
+        (3, _read(modifiers, 'additional3PrimaryProductChance', action)),
+        (5, _read(modifiers, 'additional5PrimaryProductChance', action)),
+        (8, _read(modifiers, 'additional8PrimaryProductChance', action)),
+      ];
+
+  // The typed accessors only take the scope fields the base game uses, so
+  // one an expansion scopes by category or action would be missed.
+  static num _read(
+    ModifierAccessors modifiers,
+    String name,
+    SkillAction action,
+  ) => modifiers.actionModifier(
+    name,
+    skillId: action.skill.id,
+    actionId: action.id.localId,
+    categoryId: action.categoryId,
+  );
+
+  final num _flatBaseChance;
+  final num _basePercent;
+  final num _flatAdditional;
+  final List<(int, num)> _additionalChances;
+
+  /// [quantity] with the base quantity changes applied, before doubling.
+  int beforeDoubling(int quantity, Random random) {
+    var result = quantity;
+    if (_rollPercent(random, _flatBaseChance)) result++;
+    if (_basePercent != 0) {
+      result = (result * (1 + _basePercent / 100)).floor();
+    }
+    return result;
+  }
+
+  /// [quantity], already doubled, with the additions doubling skips.
+  int afterDoubling(int quantity, Random random) {
+    var result = quantity + _flatAdditional.toInt();
+    for (final (extra, chance) in _additionalChances) {
+      if (_rollPercent(random, chance)) result += extra;
+    }
+    return result;
+  }
+}
+
+/// flatBaseRandomProductQuantity: more of a random product (a bird nest, a
+/// stardust) per drop, for the skill and item the modifier names. A random
+/// product is at least one (Melvor: `getRandomProductInfo`).
+int randomProductQuantity(
+  ModifierAccessors modifiers,
+  SkillAction action,
+  ItemStack stack,
+) {
+  final bonus = modifiers.flatBaseRandomProductQuantity(
+    skillId: action.skill.id,
+    itemId: stack.item.id,
+  );
+  return max(1, stack.count + bonus);
+}
+
+/// additionalItemBasedOnPrimaryQuantityChance: for each item the modifier
+/// names, a chance to get as many of it as the action produced of its primary
+/// product (Melvor: `Woodcutting.actionRewards`, the Magic tree's stardust).
+///
+/// Returns false if any item was lost to a full inventory.
+bool rollItemsBasedOnPrimaryQuantity(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  ModifierAccessors modifiers,
+  Random random,
+  int primaryQuantity,
+) {
+  if (primaryQuantity <= 0) return true;
+  var allAdded = true;
+  final skillId = action.skill.id;
+  final items = builder.registries.items;
+  for (final itemId in builder.registries.drops.modifierItems.itemsFor(
+    additionalItemBasedOnPrimaryQuantityChanceName,
+    skillId,
+  )) {
+    final chance = modifiers.additionalItemBasedOnPrimaryQuantityChance(
+      skillId: skillId,
+      actionId: action.id.localId,
+      itemId: itemId,
+    );
+    if (_rollPercent(random, chance) &&
+        !builder.addInventory(
+          ItemStack(items.byId(itemId), count: primaryQuantity),
+        )) {
+      allAdded = false;
+    }
+  }
+  return allAdded;
+}
