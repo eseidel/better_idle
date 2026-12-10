@@ -218,6 +218,238 @@
     "masteryXp": 1326.322146
   },
   {
+    "id": "firemaking_normal_logs_base",
+    "interval": 1950,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 1.206061
+  },
+  {
+    "id": "firemaking_willow_mastery_99_pool_95",
+    "interval": 2400,
+    "xpModifier": 0,
+    "masteryXpModifier": 10.25,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 197.115975
+  },
+  {
+    "id": "firemaking_magic_cape_pouch_pyro",
+    "interval": 8100,
+    "xpModifier": 6,
+    "masteryXpModifier": 5,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 3000,
+    "masteryXp": 253.0325
+  },
+  {
+    "id": "firemaking_abyssia_logs_ita",
+    "interval": 9200,
+    "xpModifier": 0,
+    "masteryXpModifier": 6,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 252.901278,
+    "abyssalXpModifier": 0
+  },
+  {
+    "id": "agility_cargo_net_base",
+    "interval": 4000,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 15.860606
+  },
+  {
+    "id": "agility_rope_climb_mastery_99_pool_95",
+    "interval": 4350,
+    "xpModifier": 0,
+    "masteryXpModifier": 5,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1350,
+    "masteryXp": 1788.911833
+  },
+  {
+    "id": "agility_balance_trap_negative_potion",
+    "interval": 26850,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 3196.370455
+  },
+  {
+    "id": "agility_tier_1_1_ita",
+    "interval": 7400,
+    "xpModifier": 0,
+    "masteryXpModifier": 6,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 282.928722,
+    "abyssalXpModifier": 0
+  },
+  {
+    "id": "astrology_deedree_base",
+    "interval": 3000,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 2.415152
+  },
+  {
+    "id": "astrology_terra_mastery_99_potion",
+    "interval": 2550,
+    "xpModifier": 0,
+    "masteryXpModifier": 5,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 213.214193
+  },
+  {
+    "id": "astrology_harvesting_ita",
+    "interval": 3000,
+    "xpModifier": 0,
+    "masteryXpModifier": 6,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 76.59303,
+    "abyssalXpModifier": 0
+  },
+  {
+    "id": "summoning_golbin_thief_base",
+    "interval": 5000,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 7.08149
+  },
+  {
+    "id": "summoning_wolf_cape_gloves_pool_95",
+    "interval": 4700,
+    "xpModifier": 0,
+    "masteryXpModifier": 8,
+    "doublingChance": 0,
+    "preservationChance": 30,
+    "gpFrom1000": 1000,
+    "masteryXp": 754.347806
+  },
+  {
+    "id": "summoning_imp_ita",
+    "interval": 5000,
+    "xpModifier": 0,
+    "masteryXpModifier": 6,
+    "doublingChance": 0,
+    "preservationChance": 10,
+    "gpFrom1000": 1000,
+    "masteryXp": 154.437717,
+    "abyssalXpModifier": 0
+  },
+  {
+    "id": "woodcutting_abyssia_ita",
+    "interval": 14000,
+    "xpModifier": 0,
+    "masteryXpModifier": 6,
+    "doublingChance": 25,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 446.723973,
+    "abyssalXpModifier": 0
+  },
+  {
+    "id": "fishing_crimson_biter_ita",
+    "intervalMin": 3000,
+    "intervalMax": 13000,
+    "xpModifier": 0,
+    "masteryXpModifier": 6,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 229.295488,
+    "abyssalXpModifier": 0
+  },
+  {
+    "id": "mining_abyssium_ore_ita",
+    "interval": 2800,
+    "xpModifier": 0,
+    "masteryXpModifier": 6,
+    "doublingChance": 15,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 221.390315,
+    "abyssalXpModifier": 0
+  },
+  {
+    "id": "thieving_turned_man_ita",
+    "interval": 3000,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 3.406862745098039,
+    "preservationChance": 0,
+    "gpFrom1000": 1400,
+    "masteryXp": 96.104167,
+    "abyssalXpModifier": 0,
+    "stealth": 139
+  },
+  {
+    "id": "smithing_abyssium_bar_ita",
+    "interval": 2000,
+    "xpModifier": 0,
+    "masteryXpModifier": 6,
+    "doublingChance": 20,
+    "preservationChance": 25,
+    "gpFrom1000": 1000,
+    "masteryXp": 404.27213,
+    "abyssalXpModifier": 0
+  },
+  {
+    "id": "herblore_harvesters_potion_ita",
+    "interval": 2000,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 0,
+    "preservationChance": 1.8,
+    "gpFrom1000": 1000,
+    "masteryXp": 17.012449,
+    "abyssalXpModifier": 0
+  },
+  {
+    "id": "woodcutting_normal_halve_interval",
+    "interval": 1500,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 1.583333
+  },
+  {
+    "id": "woodcutting_normal_min_interval",
+    "interval": 250,
+    "xpModifier": 0,
+    "masteryXpModifier": 0,
+    "doublingChance": 0,
+    "preservationChance": 0,
+    "gpFrom1000": 1000,
+    "masteryXp": 0.263889
+  },
+  {
     "id": "smithing_imbued_bar_aod",
     "interval": 2000,
     "xpModifier": 0,
