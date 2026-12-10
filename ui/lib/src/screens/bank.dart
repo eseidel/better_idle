@@ -95,6 +95,17 @@ class _BankPageState extends State<BankPage> {
     uiPreferences.setString(BankSource.preferenceKey, source?.name ?? '');
   }
 
+  // The equipment stat shown, remembered across visits; null is any.
+  late BankStat? _stat = uiPreferences.getEnum(
+    BankStat.preferenceKey,
+    BankStat.values,
+  );
+
+  void _setStat(BankStat? stat) {
+    setState(() => _stat = stat);
+    uiPreferences.setString(BankStat.preferenceKey, stat?.name ?? '');
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -257,12 +268,15 @@ class _BankPageState extends State<BankPage> {
         ? state.stacksInTab(selectedTab)
         : _filterStacks(state.inventory.items);
     final source = _source;
-    final filteredStacks = _filter == BankFilter.all && source == null
+    final stat = _stat;
+    final filteredStacks =
+        _filter == BankFilter.all && source == null && stat == null
         ? shownStacks
         : [
             for (final stack in shownStacks)
               if (_filter.matches(stack.item) &&
-                  (source == null || source.matches(stack.item)))
+                  (source?.matches(stack.item) ?? true) &&
+                  (stat?.matches(stack.item) ?? true))
                 stack,
           ];
 
@@ -360,6 +374,8 @@ class _BankPageState extends State<BankPage> {
             onSelected: _setFilter,
             source: _source,
             onSourceSelected: _setSource,
+            stat: _stat,
+            onStatSelected: _setStat,
           ),
         Expanded(
           // Each bank tab keeps its own place; search results start at the top.

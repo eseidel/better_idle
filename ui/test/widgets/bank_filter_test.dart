@@ -86,4 +86,49 @@ void main() {
     await t.pumpRoute('/bank', mixedBank(t));
     expect(find.text('Base game'), findsNothing);
   });
+
+  // Melvor Bank.shouldShowBasedOnFilter's stat checks, inverted: a chip
+  // shows the items that have the stat.
+  testScreen('stat chips find gear by what it gives, and are remembered', (
+    t,
+  ) async {
+    final items = t.registries.items;
+    final sword = items.byName('Bronze Sword');
+    final platebody = items.byName('(G) Steel Platebody');
+    final ring = items.byName('Pirates Lost Ring');
+    final lobster = items.byName('Lobster');
+    expect(BankStat.normalDamage.matches(sword), isTrue);
+    expect(BankStat.normalDamage.matches(platebody), isFalse);
+    expect(BankStat.damageReduction.matches(platebody), isTrue);
+    expect(BankStat.skillXp.matches(ring), isTrue);
+    expect(BankStat.skillXp.matches(lobster), isFalse);
+    final state = t.state(
+      inventory: Inventory.fromItems(items, [
+        ItemStack(sword, count: 1),
+        ItemStack(platebody, count: 1),
+        ItemStack(ring, count: 1),
+        ItemStack(lobster, count: 1),
+      ]),
+    );
+    await t.pumpRoute('/bank', state);
+    // Only stats some banked item has get a chip.
+    expect(find.text('Abyssal XP'), findsNothing);
+
+    await t.tap(find.text('Skill XP'));
+    expect(find.byTooltip(ring.name), findsOneWidget);
+    expect(find.byTooltip(sword.name), findsNothing);
+    expect(find.byTooltip(lobster.name), findsNothing);
+
+    await t.goTo('/woodcutting');
+    await t.goTo('/bank');
+    expect(find.byTooltip(sword.name), findsNothing);
+
+    await t.tap(find.text('Damage reduction'));
+    expect(find.byTooltip(platebody.name), findsOneWidget);
+    expect(find.byTooltip(ring.name), findsNothing);
+
+    await t.tap(find.text('Damage reduction'));
+    expect(find.byTooltip(lobster.name), findsOneWidget);
+    expect(find.byTooltip(sword.name), findsOneWidget);
+  });
 }
