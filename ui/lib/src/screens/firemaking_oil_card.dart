@@ -150,6 +150,7 @@ class _OilSummary extends StatelessWidget {
         const SizedBox(height: 4),
         for (final line in state.registries.modifierMetadata.describeModifiers(
           oil.modifiers,
+          numberMultiplier: state.numberMultiplier,
         ))
           Text(
             line,
@@ -191,7 +192,12 @@ class _OilPickerSheet extends StatelessWidget {
               leading: ItemImage(item: oil, size: 32),
               title: Text(oil.name),
               subtitle: Text(
-                metadata.describeModifiers(oil.modifiers).join(', '),
+                metadata
+                    .describeModifiers(
+                      oil.modifiers,
+                      numberMultiplier: state.numberMultiplier,
+                    )
+                    .join(', '),
               ),
               trailing: Text(
                 preciseNumberString(state.inventory.countOfItem(oil)),

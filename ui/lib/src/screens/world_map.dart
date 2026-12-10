@@ -145,6 +145,7 @@ class _MapProgress extends StatelessWidget {
         : [
             ...state.registries.modifierMetadata.describeModifiers(
               next.modifiers,
+              numberMultiplier: state.numberMultiplier,
             ),
             for (final MapEntry(key: id, value: count) in next.items.entries)
               '$count ${state.registries.items.byId(id).name}',
@@ -241,8 +242,9 @@ class _HexDetails extends StatelessWidget {
         ? null
         : state.cannotDiscoverReason(progress, poi);
     final metadata = state.registries.modifierMetadata;
-    String describe(ModifierDataSet modifiers) =>
-        metadata.describeModifiers(modifiers).join(', ');
+    String describe(ModifierDataSet modifiers) => metadata
+        .describeModifiers(modifiers, numberMultiplier: state.numberMultiplier)
+        .join(', ');
     final muted = TextStyle(color: Style.textColorMuted);
 
     return Column(
@@ -344,7 +346,10 @@ void _showJourney(BuildContext context, Journey journey) {
         .state
         .registries
         .modifierMetadata
-        .describeModifiers(modifiers)
+        .describeModifiers(
+          modifiers,
+          numberMultiplier: context.state.numberMultiplier,
+        )
         .join(', ');
     showDialog<void>(
       context: context,

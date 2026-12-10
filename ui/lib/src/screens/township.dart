@@ -8,6 +8,7 @@ import 'package:ui/src/screens/township_waves.dart';
 import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
@@ -952,7 +953,10 @@ class _DeityCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final benefits = deity.describeModifiers(
       (id) => registry.biomeById(id)?.name ?? id.name,
-      describeOthers: modifierMetadata.describeModifiers,
+      describeOthers: (modifiers) => modifierMetadata.describeModifiers(
+        modifiers,
+        numberMultiplier: context.state.numberMultiplier,
+      ),
     );
     final theme = Theme.of(context);
     return Card(

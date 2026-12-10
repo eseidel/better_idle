@@ -110,6 +110,7 @@ void main() {
         .single;
     final lines = testRegistries.modifierMetadata.describeModifiers(
       synergy.modifiers,
+      numberMultiplier: 10,
     );
     expect(lines, hasLength(1));
     expect(lines.single, contains('25'));

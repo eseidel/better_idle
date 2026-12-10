@@ -131,7 +131,10 @@ void main() {
   test('a modifier scoped to Corruption describes it', () {
     final tier12 = abyss.agility.byId(const MelvorId('melvorItA:Tier_1_2'))!;
     expect(
-      abyss.modifierMetadata.describeModifiers(tier12.modifiers),
+      abyss.modifierMetadata.describeModifiers(
+        tier12.modifiers,
+        numberMultiplier: 10,
+      ),
       contains(contains('Corruption')),
     );
   });

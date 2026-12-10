@@ -1239,6 +1239,7 @@ class _PassiveLines extends StatelessWidget {
   Widget build(BuildContext context) {
     if (modifiers.modifiers.isEmpty) return const SizedBox.shrink();
     final registry = context.state.registries.modifierMetadata;
+    final numberMultiplier = context.state.numberMultiplier;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1252,7 +1253,12 @@ class _PassiveLines extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 8),
               child: Text(
-                _formatModifierEntry(registry, mod, entry),
+                registry.describeScoped(
+                  name: mod.name,
+                  value: entry.value,
+                  scope: entry.scope,
+                  numberMultiplier: numberMultiplier,
+                ),
                 style: TextStyle(
                   color: entry.value >= 0
                       ? Style.successColor
@@ -1512,6 +1518,7 @@ class _GlobalModifiersDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final registry = context.state.registries.modifierMetadata;
+    final numberMultiplier = context.state.numberMultiplier;
 
     // Combine modifiers, keyed by (name, scope) to preserve scope info
     final combinedModifiers = <_ModifierKey, num>{};
@@ -1551,11 +1558,11 @@ class _GlobalModifiersDialog extends StatelessWidget {
                   ),
                 ),
                 ...positiveModifiers.map((e) {
-                  final text = _formatWithScope(
-                    registry,
-                    e.key.name,
-                    e.value,
-                    e.key.scope,
+                  final text = registry.describeScoped(
+                    name: e.key.name,
+                    value: e.value,
+                    scope: e.key.scope,
+                    numberMultiplier: numberMultiplier,
                   );
                   return Padding(
                     padding: const EdgeInsets.only(left: 8, top: 4),
@@ -1576,11 +1583,11 @@ class _GlobalModifiersDialog extends StatelessWidget {
                   ),
                 ),
                 ...negativeModifiers.map((e) {
-                  final text = _formatWithScope(
-                    registry,
-                    e.key.name,
-                    e.value,
-                    e.key.scope,
+                  final text = registry.describeScoped(
+                    name: e.key.name,
+                    value: e.value,
+                    scope: e.key.scope,
+                    numberMultiplier: numberMultiplier,
                   );
                   return Padding(
                     padding: const EdgeInsets.only(left: 8, top: 4),
@@ -1608,31 +1615,6 @@ class _GlobalModifiersDialog extends StatelessWidget {
       ],
     );
   }
-
-  /// Formats a modifier with scope information extracted.
-  String _formatWithScope(
-    ModifierMetadataRegistry registry,
-    String name,
-    num value,
-    ModifierScope? scope,
-  ) {
-    String? skillName;
-    String? currencyName;
-
-    if (scope != null) {
-      skillName = scope.skillName;
-      if (scope.currencyId != null) {
-        currencyName = Currency.fromId(scope.currencyId!).name;
-      }
-    }
-
-    return registry.formatDescription(
-      name: name,
-      value: value,
-      skillName: skillName,
-      currencyName: currencyName,
-    );
-  }
 }
 
 /// Key for combining modifiers by name and scope.
@@ -1649,33 +1631,4 @@ class _ModifierKey {
 
   @override
   int get hashCode => Object.hash(name, scope);
-}
-
-/// Formats a single modifier entry for display.
-///
-/// Takes a modifier and one of its entries and formats it using the scope
-/// information to produce a human-readable description.
-String _formatModifierEntry(
-  ModifierMetadataRegistry registry,
-  ModifierData mod,
-  ModifierEntry entry,
-) {
-  // Extract scope information
-  String? skillName;
-  String? currencyName;
-
-  final scope = entry.scope;
-  if (scope != null) {
-    skillName = scope.skillName;
-    if (scope.currencyId != null) {
-      currencyName = Currency.fromId(scope.currencyId!).name;
-    }
-  }
-
-  return registry.formatDescription(
-    name: mod.name,
-    value: entry.value,
-    skillName: skillName,
-    currencyName: currencyName,
-  );
 }

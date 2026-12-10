@@ -283,6 +283,7 @@ void main() {
       final desc = purchase.shopDescription(
         testRegistries.items,
         testRegistries.modifierMetadata,
+        numberMultiplier: 10,
       );
       expect(desc, 'Grants +200 arrows and +150 bolts');
     });
@@ -295,6 +296,7 @@ void main() {
       final desc = chargesPurchase.shopDescription(
         testRegistries.items,
         testRegistries.modifierMetadata,
+        numberMultiplier: 10,
       );
       expect(desc, isNotNull);
       expect(desc, contains('charges'));
@@ -311,6 +313,7 @@ void main() {
       final desc = purchase.shopDescription(
         testRegistries.items,
         testRegistries.modifierMetadata,
+        numberMultiplier: 10,
       );
       expect(desc, '-5% Woodcutting time');
     });
@@ -324,6 +327,7 @@ void main() {
       final desc = purchase.shopDescription(
         testRegistries.items,
         testRegistries.modifierMetadata,
+        numberMultiplier: 10,
       );
       expect(desc, '+10 bank space');
     });
@@ -340,6 +344,7 @@ void main() {
       final desc = purchase.shopDescription(
         testRegistries.items,
         testRegistries.modifierMetadata,
+        numberMultiplier: 10,
       );
       expect(desc, itemWithDesc.description);
     });
@@ -356,6 +361,7 @@ void main() {
       final desc = purchase.shopDescription(
         testRegistries.items,
         testRegistries.modifierMetadata,
+        numberMultiplier: 10,
       );
       expect(desc, isNotNull);
       expect(desc, isNotEmpty);
@@ -367,6 +373,7 @@ void main() {
       final desc = purchase.shopDescription(
         testRegistries.items,
         testRegistries.modifierMetadata,
+        numberMultiplier: 10,
       );
       expect(desc, isNull);
     });
@@ -383,6 +390,7 @@ void main() {
       final desc = purchase.shopDescription(
         testRegistries.items,
         testRegistries.modifierMetadata,
+        numberMultiplier: 10,
       );
       expect(desc, 'Custom text');
     });

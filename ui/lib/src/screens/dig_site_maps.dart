@@ -172,8 +172,12 @@ class _Refinements extends StatelessWidget {
     final state = context.state;
     final registries = state.registries;
     final metadata = registries.modifierMetadata;
-    String describe(ModifierData choice) =>
-        metadata.describeModifiers(ModifierDataSet([choice])).join(', ');
+    String describe(ModifierData choice) => metadata
+        .describeModifiers(
+          ModifierDataSet([choice]),
+          numberMultiplier: state.numberMultiplier,
+        )
+        .join(', ');
     final choices = registries.cartography.refinementChoices;
     final filled = map.refinements;
     final reason = state.cannotRefineMapReason(site, mapIndex);

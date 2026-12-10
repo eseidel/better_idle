@@ -107,6 +107,7 @@ class _NodeTile extends StatelessWidget {
         : state.cannotUnlockSkillTreeNodeReason(tree, node);
     final effects = state.registries.modifierMetadata.describeModifiers(
       node.modifiers,
+      numberMultiplier: state.numberMultiplier,
     );
     final parents = [
       for (final id in node.parents) tree.node(id)?.name ?? id.name,

@@ -44,7 +44,7 @@ void main() {
       occultist.summonId,
     )!;
     final effect = t.registries.modifierMetadata
-        .describeModifiers(synergy.modifiers)
+        .describeModifiers(synergy.modifiers, numberMultiplier: 10)
         .first;
     expect(find.text(effect), findsOneWidget);
     expect(find.text('Equip'), findsNothing);

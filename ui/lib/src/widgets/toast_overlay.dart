@@ -129,6 +129,7 @@ class _ToastOverlayState extends State<ToastOverlay>
       builder: (context) => PetFoundDialog(
         pet: pet,
         modifierMetadata: registries.modifierMetadata,
+        numberMultiplier: navContext.state.numberMultiplier,
       ),
     ).then((_) {
       if (mounted) {

@@ -9,6 +9,7 @@ void main() {
       final result = registry.formatDescription(
         name: 'unknownModifier',
         value: 5,
+        numberMultiplier: 10,
       );
       expect(result, '+5% Unknown Modifier');
     });
@@ -19,6 +20,7 @@ void main() {
         name: 'bonusXp',
         value: 10,
         skillName: 'Woodcutting',
+        numberMultiplier: 10,
       );
       expect(result, '+10% Bonus Xp (Woodcutting)');
     });
@@ -29,13 +31,18 @@ void main() {
         name: 'currencyGain',
         value: 15,
         currencyName: 'GP',
+        numberMultiplier: 10,
       );
       expect(result, '+15% Currency Gain (GP)');
     });
 
     test('fallback handles negative values with sign', () {
       const registry = ModifierMetadataRegistry.empty();
-      final result = registry.formatDescription(name: 'bonusXp', value: -5);
+      final result = registry.formatDescription(
+        name: 'bonusXp',
+        value: -5,
+        numberMultiplier: 10,
+      );
       expect(result, '-5% Bonus Xp');
     });
 
@@ -44,13 +51,18 @@ void main() {
       final result = registry.formatDescription(
         name: 'skillInterval',
         value: -100,
+        numberMultiplier: 10,
       );
       expect(result, '-100ms Skill Interval');
     });
 
     test('fallback handles flat modifiers without percent', () {
       const registry = ModifierMetadataRegistry.empty();
-      final result = registry.formatDescription(name: 'flatDamage', value: 20);
+      final result = registry.formatDescription(
+        name: 'flatDamage',
+        value: 20,
+        numberMultiplier: 10,
+      );
       expect(result, '+20 Flat Damage');
     });
 
@@ -68,7 +80,11 @@ void main() {
           ],
         ),
       ]);
-      final result = registry.formatDescription(name: 'skillXP', value: 10);
+      final result = registry.formatDescription(
+        name: 'skillXP',
+        value: 10,
+        numberMultiplier: 10,
+      );
       expect(result, '+10% Skill XP');
     });
 
@@ -93,6 +109,7 @@ void main() {
         name: 'skillXP',
         value: 15,
         skillName: 'Fishing',
+        numberMultiplier: 10,
       );
       expect(result, '+15% Fishing Skill XP');
     });
@@ -118,6 +135,7 @@ void main() {
         name: 'currencyGain',
         value: 20,
         currencyName: 'Gold',
+        numberMultiplier: 10,
       );
       expect(result, '+20% Gold gained');
     });
@@ -143,6 +161,7 @@ void main() {
         name: 'actionSuccess',
         value: 5,
         actionName: 'Oak Tree',
+        numberMultiplier: 10,
       );
       expect(result, '+5% Oak Tree success rate');
     });
@@ -168,6 +187,7 @@ void main() {
       final result = registry.formatDescription(
         name: 'increasedGPGlobal',
         value: 10,
+        numberMultiplier: 10,
       );
       expect(result, '+10% currency gained');
     });
@@ -199,6 +219,7 @@ void main() {
       final result = registry.formatDescription(
         name: 'decreasedGPGlobal',
         value: 10,
+        numberMultiplier: 10,
       );
       expect(result, '-10% currency gained');
     });
@@ -229,6 +250,7 @@ void main() {
       final result = registry.formatDescription(
         name: 'increasedGPGlobal',
         value: 10,
+        numberMultiplier: 10,
       );
       expect(result, '+10% GP gained');
     });
@@ -260,6 +282,7 @@ void main() {
         name: 'increasedGPGlobal',
         value: 10,
         currencyName: 'Slayer Coins',
+        numberMultiplier: 10,
       );
       expect(result, '+10% Slayer Coins gained');
     });
@@ -289,11 +312,19 @@ void main() {
         ),
       ]);
       expect(
-        registry.formatDescription(name: 'test', value: 5),
+        registry.formatDescription(
+          name: 'test',
+          value: 5,
+          numberMultiplier: 10,
+        ),
         '+5% (positive)',
       );
       expect(
-        registry.formatDescription(name: 'test', value: -5),
+        registry.formatDescription(
+          name: 'test',
+          value: -5,
+          numberMultiplier: 10,
+        ),
         '-5% (negative)',
       );
     });
@@ -323,7 +354,11 @@ void main() {
       ]);
       // Without skill, uses global scope
       expect(
-        registry.formatDescription(name: 'skillXP', value: 10),
+        registry.formatDescription(
+          name: 'skillXP',
+          value: 10,
+          numberMultiplier: 10,
+        ),
         '+10% global XP',
       );
       // With skill, uses skill-specific scope
@@ -332,6 +367,7 @@ void main() {
           name: 'skillXP',
           value: 10,
           skillName: 'Mining',
+          numberMultiplier: 10,
         ),
         '+10% Mining XP',
       );
@@ -358,6 +394,7 @@ void main() {
         name: 'categoryBonus',
         value: 25,
         categoryName: 'Trees',
+        numberMultiplier: 10,
       );
       expect(result, '+25% Trees bonus');
     });
@@ -383,6 +420,7 @@ void main() {
         name: 'realmBonus',
         value: 30,
         realmName: 'Abyssal',
+        numberMultiplier: 10,
       );
       expect(result, '+30% Abyssal bonus');
     });
@@ -408,6 +446,7 @@ void main() {
         name: 'damageBonus',
         value: 15,
         damageTypeName: 'Fire',
+        numberMultiplier: 10,
       );
       expect(result, '+15% Fire damage');
     });
@@ -427,7 +466,11 @@ void main() {
         ),
       ]);
       // The template already includes the sign, so ${value} is the absolute
-      final result = registry.formatDescription(name: 'test', value: -10);
+      final result = registry.formatDescription(
+        name: 'test',
+        value: -10,
+        numberMultiplier: 10,
+      );
       expect(result, '-10% penalty');
     });
   });
@@ -498,11 +541,14 @@ void main() {
     });
   });
 
-  group('ModifierMetadataRegistry.formatModifierDescriptions', () {
+  group('ModifierMetadataRegistry.describeModifiers', () {
     test('returns empty list for empty modifier set', () {
       const registry = ModifierMetadataRegistry.empty();
       const modifiers = ModifierDataSet([]);
-      expect(registry.formatModifierDescriptions(modifiers), isEmpty);
+      expect(
+        registry.describeModifiers(modifiers, numberMultiplier: 10),
+        isEmpty,
+      );
     });
 
     test('formats scalar modifier', () {
@@ -510,7 +556,10 @@ void main() {
       final modifiers = ModifierDataSet.fromJson(const {
         'bankSpace': 10,
       }, namespace: 'melvorD');
-      final descriptions = registry.formatModifierDescriptions(modifiers);
+      final descriptions = registry.describeModifiers(
+        modifiers,
+        numberMultiplier: 10,
+      );
       expect(descriptions, hasLength(1));
       expect(descriptions.first, contains('10'));
     });
@@ -522,7 +571,10 @@ void main() {
           {'skillID': 'melvorD:Woodcutting', 'value': -5},
         ],
       }, namespace: 'melvorD');
-      final descriptions = registry.formatModifierDescriptions(modifiers);
+      final descriptions = registry.describeModifiers(
+        modifiers,
+        numberMultiplier: 10,
+      );
       expect(descriptions, hasLength(1));
       expect(descriptions.first, contains('Woodcutting'));
     });
@@ -540,8 +592,116 @@ void main() {
           {'skillID': 'melvorD:Firemaking', 'value': -2},
         ],
       }, namespace: 'melvorD');
-      final descriptions = registry.formatModifierDescriptions(modifiers);
+      final descriptions = registry.describeModifiers(
+        modifiers,
+        numberMultiplier: 10,
+      );
       expect(descriptions, hasLength(3));
+    });
+  });
+  group('modifyValue', () {
+    ModifierMetadataRegistry registryFor(String id, String modifyValue) {
+      return ModifierMetadataRegistry([
+        ModifierMetadata.fromJson({
+          'id': id,
+          'modifyValue': modifyValue,
+          'allowedScopes': const [
+            {
+              'scopes': <String, dynamic>{},
+              'descriptions': [
+                {
+                  'text': r'+${value} Shown',
+                  'lang': '',
+                  'above': 0,
+                  'includeSign': false,
+                },
+                {
+                  'text': r'-${value} Shown',
+                  'lang': '',
+                  'below': 0,
+                  'includeSign': false,
+                },
+              ],
+            },
+          ],
+        }),
+      ]);
+    }
+
+    test('hit point values scale with the game mode', () {
+      final registry = registryFor('flatMaxHitpoints', 'value*hpMultiplier');
+      String describe(int numberMultiplier) => registry.formatDescription(
+        name: 'flatMaxHitpoints',
+        value: 2,
+        numberMultiplier: numberMultiplier,
+      );
+      expect(describe(10), '+20 Shown');
+      expect(describe(100), '+200 Shown');
+      expect(
+        registry.formatValue(
+          name: 'flatMaxHitpoints',
+          value: -3,
+          numberMultiplier: 100,
+        ),
+        '-300',
+      );
+    });
+
+    test('dividing by hpMultiplier shows the data value per hit point', () {
+      final registry = registryFor('lifesteal', 'value/hpMultiplier');
+      expect(
+        registry.formatDescription(
+          name: 'lifesteal',
+          value: 50,
+          numberMultiplier: 100,
+        ),
+        '+0.5 Shown',
+      );
+    });
+
+    test('milliseconds show as seconds', () {
+      final registry = registryFor('flatAttackInterval', 'value/1000');
+      expect(
+        registry.formatDescription(
+          name: 'flatAttackInterval',
+          value: -250,
+          numberMultiplier: 10,
+        ),
+        '-0.25 Shown',
+      );
+    });
+
+    test('powers, offsets and floors', () {
+      expect(ModifyValue.parse('2^value').apply(3, numberMultiplier: 10), 8);
+      expect(
+        ModifyValue.parse('100 + value').apply(25, numberMultiplier: 10),
+        125,
+      );
+      expect(
+        ModifyValue.parse('value*100').apply(0.5, numberMultiplier: 10),
+        50,
+      );
+      expect(
+        ModifyValue.parse('floor(value)').apply(2.7, numberMultiplier: 10),
+        2,
+      );
+      expect(() => ModifyValue.parse('sqrt(value)'), throwsFormatException);
+    });
+
+    test("every modifyValue in Melvor's data parses", () {
+      // Parsing is eager, so loading the registries would throw on a form
+      // the parser doesn't know.
+      for (final source in [
+        'value*hpMultiplier',
+        'value/hpMultiplier',
+        'value/1000',
+        '2^value',
+        '100 + value',
+        'value*100',
+        'floor(value)',
+      ]) {
+        expect(() => ModifyValue.parse(source), returnsNormally);
+      }
     });
   });
 }

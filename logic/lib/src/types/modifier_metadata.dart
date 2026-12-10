@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:equatable/equatable.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
@@ -188,6 +190,97 @@ class ModifierScopeDefinition extends Equatable {
   List<Object?> get props => [scopes, descriptions, posAliases, negAliases];
 }
 
+/// Melvor's `modifyValue`: how a modifier's description shows its value
+/// (`Modifier.formatValue`), such as `value/1000` for an interval in
+/// milliseconds shown in seconds, or `value*hpMultiplier` for hit points.
+@immutable
+sealed class ModifyValue extends Equatable {
+  const ModifyValue();
+
+  /// Parses one of the forms Melvor's data uses: `value*N`, `value/N` (N a
+  /// number or `hpMultiplier`), `N + value`, `N^value` and `floor(value)`.
+  factory ModifyValue.parse(String source) {
+    final text = source.replaceAll(' ', '');
+    if (text == 'floor(value)') return const _FloorValue();
+    final scaled = RegExp(r'^value([*/])(.+)$').firstMatch(text);
+    if (scaled != null) {
+      final operand = scaled.group(2)!;
+      final divide = scaled.group(1) == '/';
+      if (operand == 'hpMultiplier') return _ScaleByNumberMultiplier(divide);
+      final factor = num.tryParse(operand);
+      if (factor != null) return _ScaleBy(divide ? 1 / factor : factor);
+    }
+    final offset = RegExp(r'^([\d.]+)\+value$').firstMatch(text);
+    if (offset != null) return _AddTo(num.parse(offset.group(1)!));
+    final power = RegExp(r'^([\d.]+)\^value$').firstMatch(text);
+    if (power != null) return _PowerOf(num.parse(power.group(1)!));
+    throw FormatException('Unknown modifyValue', source);
+  }
+
+  /// [value] as the description shows it, with [numberMultiplier]
+  /// (`GlobalState.numberMultiplier`) for `hpMultiplier`.
+  num apply(num value, {required int numberMultiplier});
+}
+
+class _FloorValue extends ModifyValue {
+  const _FloorValue();
+
+  @override
+  num apply(num value, {required int numberMultiplier}) => value.floor();
+
+  @override
+  List<Object?> get props => const [];
+}
+
+class _ScaleBy extends ModifyValue {
+  const _ScaleBy(this.factor);
+
+  final num factor;
+
+  @override
+  num apply(num value, {required int numberMultiplier}) => value * factor;
+
+  @override
+  List<Object?> get props => [factor];
+}
+
+class _ScaleByNumberMultiplier extends ModifyValue {
+  const _ScaleByNumberMultiplier(this.divide);
+
+  final bool divide;
+
+  @override
+  num apply(num value, {required int numberMultiplier}) =>
+      divide ? value / numberMultiplier : value * numberMultiplier;
+
+  @override
+  List<Object?> get props => [divide];
+}
+
+class _AddTo extends ModifyValue {
+  const _AddTo(this.offset);
+
+  final num offset;
+
+  @override
+  num apply(num value, {required int numberMultiplier}) => offset + value;
+
+  @override
+  List<Object?> get props => [offset];
+}
+
+class _PowerOf extends ModifyValue {
+  const _PowerOf(this.base);
+
+  final num base;
+
+  @override
+  num apply(num value, {required int numberMultiplier}) => pow(base, value);
+
+  @override
+  List<Object?> get props => [base];
+}
+
 /// Metadata for a modifier type, defining how it should be displayed.
 @immutable
 class ModifierMetadata extends Equatable {
@@ -198,6 +291,7 @@ class ModifierMetadata extends Equatable {
     this.allowEnemy = false,
     this.allowNegative = true,
     this.inverted = false,
+    this.modifyValue,
   });
 
   factory ModifierMetadata.fromJson(Map<String, dynamic> json) {
@@ -213,6 +307,10 @@ class ModifierMetadata extends Equatable {
       allowEnemy: json['allowEnemy'] as bool? ?? false,
       allowNegative: json['allowNegative'] as bool? ?? true,
       inverted: json['inverted'] as bool? ?? false,
+      modifyValue: switch (json['modifyValue']) {
+        final String source => ModifyValue.parse(source),
+        _ => null,
+      },
     );
   }
 
@@ -236,8 +334,15 @@ class ModifierMetadata extends Equatable {
   /// `inverted !== value < 0`; see [isHarmful].
   final bool inverted;
 
+  /// How descriptions show the value, or null to show it as is.
+  final ModifyValue? modifyValue;
+
   /// Whether [value] of this modifier hurts the character holding it.
   bool isHarmful(num value) => inverted != value < 0;
+
+  /// [value] as a description shows it ([modifyValue]).
+  num displayValue(num value, {required int numberMultiplier}) =>
+      modifyValue?.apply(value, numberMultiplier: numberMultiplier) ?? value;
 
   /// Gets the scope definition that matches the provided scope variables.
   ModifierScopeDefinition? scopeForContext({
@@ -280,6 +385,7 @@ class ModifierMetadata extends Equatable {
     allowEnemy,
     allowNegative,
     inverted,
+    modifyValue,
   ];
 }
 
@@ -341,27 +447,51 @@ class ModifierMetadataRegistry {
   }
 
   /// One display line per entry of [modifiers], with the entry's skill and
-  /// currency scope filled in.
-  List<String> describeModifiers(ModifierDataSet modifiers) => [
+  /// currency scope filled in. [numberMultiplier] is the save's
+  /// (`GlobalState.numberMultiplier`), for values in hit points.
+  List<String> describeModifiers(
+    ModifierDataSet modifiers, {
+    required int numberMultiplier,
+  }) => [
     for (final mod in modifiers.modifiers)
       for (final entry in mod.entries)
-        formatDescription(
+        describeScoped(
           name: mod.name,
           value: entry.value,
-          skillName: entry.scope?.skillName,
-          currencyName: entry.scope?.currencyId == null
-              ? null
-              : Currency.fromId(entry.scope!.currencyId!).name,
+          scope: entry.scope,
+          numberMultiplier: numberMultiplier,
         ),
   ];
+
+  /// One display line for [value] of modifier [name] with [scope]'s skill
+  /// and currency filled in.
+  String describeScoped({
+    required String name,
+    required num value,
+    required ModifierScope? scope,
+    required int numberMultiplier,
+  }) => formatDescription(
+    name: name,
+    value: value,
+    numberMultiplier: numberMultiplier,
+    skillName: scope?.skillName,
+    currencyName: switch (scope?.currencyId) {
+      final id? => Currency.fromId(id).name,
+      null => null,
+    },
+  );
 
   /// Formats a modifier for display.
   ///
   /// Looks up the format from game data first, falls back to generic
-  /// formatting based on modifier name patterns if not found.
+  /// formatting based on modifier name patterns if not found. The data's
+  /// template is picked by the raw value, which then shows through its
+  /// [ModifierMetadata.modifyValue] (Modifier.formatValue), with
+  /// [numberMultiplier] (`GlobalState.numberMultiplier`) for hit points.
   String formatDescription({
     required String name,
     required num value,
+    required int numberMultiplier,
     String? skillName,
     String? currencyName,
     String? actionName,
@@ -408,8 +538,11 @@ class ModifierMetadataRegistry {
           var result = description.text;
 
           // Replace placeholders (JSON uses ${placeholder} format)
-          final absValue = effectiveValue.abs();
-          result = result.replaceAll(r'${value}', absValue.toString());
+          final shown = metadata.displayValue(
+            effectiveValue,
+            numberMultiplier: numberMultiplier,
+          );
+          result = result.replaceAll(r'${value}', _formatNumber(shown.abs()));
 
           // Clean up zero values: "-0" or "+0" should just be "0"
           if (effectiveValue == 0) {
@@ -448,6 +581,7 @@ class ModifierMetadataRegistry {
     return _formatFallback(
       name: name,
       value: effectiveValue,
+      numberMultiplier: numberMultiplier,
       skillName: skillName,
       currencyName: effectiveCurrencyName,
     );
@@ -456,7 +590,20 @@ class ModifierMetadataRegistry {
   /// Formats just the value portion of a modifier (e.g., "+1%", "+100ms").
   ///
   /// Useful for showing the per-level increment without the full description.
-  String formatValue({required String name, required num value}) {
+  String formatValue({
+    required String name,
+    required num value,
+    required int numberMultiplier,
+  }) {
+    final metadata = _byId[name];
+    if (metadata?.modifyValue != null) {
+      final shown = metadata!.displayValue(
+        value,
+        numberMultiplier: numberMultiplier,
+      );
+      final sign = shown > 0 ? '+' : (shown < 0 ? '-' : '');
+      return '$sign${_formatNumber(shown.abs())}';
+    }
     final sign = value > 0
         ? '+'
         : value < 0
@@ -475,42 +622,19 @@ class ModifierMetadataRegistry {
     return '$sign$absValue%';
   }
 
-  /// Formats all modifiers in a [ModifierDataSet] into human-readable
-  /// descriptions, resolving skill and currency names from scopes.
-  List<String> formatModifierDescriptions(ModifierDataSet modifiers) {
-    final descriptions = <String>[];
-    for (final mod in modifiers.modifiers) {
-      for (final entry in mod.entries) {
-        String? skillName;
-        String? currencyName;
-        final scope = entry.scope;
-        if (scope != null) {
-          skillName = scope.skillName;
-          if (scope.currencyId != null) {
-            currencyName = Currency.fromId(scope.currencyId!).name;
-          }
-        }
-        descriptions.add(
-          formatDescription(
-            name: mod.name,
-            value: entry.value,
-            skillName: skillName,
-            currencyName: currencyName,
-          ),
-        );
-      }
-    }
-    return descriptions;
-  }
-
   /// Generic fallback formatting based on modifier name patterns.
   String _formatFallback({
     required String name,
     required num value,
+    required int numberMultiplier,
     String? skillName,
     String? currencyName,
   }) {
-    final valueStr = formatValue(name: name, value: value);
+    final valueStr = formatValue(
+      name: name,
+      value: value,
+      numberMultiplier: numberMultiplier,
+    );
     final formattedName = formatModifierName(name);
 
     // Add context if available
@@ -523,6 +647,17 @@ class ModifierMetadataRegistry {
 
     return '$valueStr $formattedName$context';
   }
+}
+
+/// [value] for a description: whole numbers as they are, others to at most
+/// two decimals (Melvor's `toFixed(2)`, without trailing zeros).
+String _formatNumber(num value) {
+  if (value == value.roundToDouble()) return value.round().toString();
+  var text = value.toStringAsFixed(2);
+  while (text.endsWith('0')) {
+    text = text.substring(0, text.length - 1);
+  }
+  return text;
 }
 
 /// Internal class for alias resolution.

@@ -73,17 +73,32 @@ void main() {
         unlockMasteryLevel: 1,
       );
 
-      expect(modifier.formatDescriptionLines(registry, currentLevel: 0), [
-        '0% Woodcutting Skill XP',
-      ]);
+      expect(
+        modifier.formatDescriptionLines(
+          registry,
+          currentLevel: 0,
+          numberMultiplier: 10,
+        ),
+        ['0% Woodcutting Skill XP'],
+      );
 
-      expect(modifier.formatDescriptionLines(registry, currentLevel: 3), [
-        '+3% Woodcutting Skill XP',
-      ]);
+      expect(
+        modifier.formatDescriptionLines(
+          registry,
+          currentLevel: 3,
+          numberMultiplier: 10,
+        ),
+        ['+3% Woodcutting Skill XP'],
+      );
 
-      expect(modifier.formatDescriptionLines(registry, currentLevel: 5), [
-        '+5% Woodcutting Skill XP',
-      ]);
+      expect(
+        modifier.formatDescriptionLines(
+          registry,
+          currentLevel: 5,
+          numberMultiplier: 10,
+        ),
+        ['+5% Woodcutting Skill XP'],
+      );
     });
 
     test('formats multiple skills as separate lines', () {
@@ -115,10 +130,14 @@ void main() {
         unlockMasteryLevel: 1,
       );
 
-      expect(modifier.formatDescriptionLines(registry, currentLevel: 2), [
-        '+2% Woodcutting Skill XP',
-        '+2% Fishing Skill XP',
-      ]);
+      expect(
+        modifier.formatDescriptionLines(
+          registry,
+          currentLevel: 2,
+          numberMultiplier: 10,
+        ),
+        ['+2% Woodcutting Skill XP', '+2% Fishing Skill XP'],
+      );
     });
 
     test('formats without skill name when skills list is empty', () {
@@ -144,9 +163,14 @@ void main() {
         unlockMasteryLevel: 1,
       );
 
-      expect(modifier.formatDescriptionLines(registry, currentLevel: 1), [
-        '+1% Global XP',
-      ]);
+      expect(
+        modifier.formatDescriptionLines(
+          registry,
+          currentLevel: 1,
+          numberMultiplier: 10,
+        ),
+        ['+1% Global XP'],
+      );
     });
   });
 
@@ -177,7 +201,10 @@ void main() {
         unlockMasteryLevel: 1,
       );
 
-      expect(modifier.formatIncrementDescription(registry), '(+1% per level)');
+      expect(
+        modifier.formatIncrementDescription(registry, numberMultiplier: 10),
+        '(+1% per level)',
+      );
     });
 
     test('uses fallback for unknown modifier', () {
@@ -191,7 +218,10 @@ void main() {
         unlockMasteryLevel: 1,
       );
 
-      expect(modifier.formatIncrementDescription(registry), '(+1% per level)');
+      expect(
+        modifier.formatIncrementDescription(registry, numberMultiplier: 10),
+        '(+1% per level)',
+      );
     });
   });
 

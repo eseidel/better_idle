@@ -221,8 +221,11 @@ class _PrayerButton extends StatelessWidget {
   }
 
   String _tooltip(BuildContext context) {
-    final descriptions = context.state.registries.modifierMetadata
-        .formatModifierDescriptions(prayer.modifiers);
+    final state = context.state;
+    final descriptions = state.registries.modifierMetadata.describeModifiers(
+      prayer.modifiers,
+      numberMultiplier: state.numberMultiplier,
+    );
     final costs = [
       if (prayer.pointsPerPlayer > 0) '${prayer.pointsPerPlayer} per attack',
       if (prayer.pointsPerEnemy > 0)
