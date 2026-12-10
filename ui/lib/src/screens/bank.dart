@@ -714,6 +714,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               currency: itemData.sellsForCurrency,
               amount: itemData.sellsFor,
             ),
+            ItemHistory(itemId: itemData.id),
             // Show Claim button for mastery tokens
             if (itemData.masteryTokenSkillId != null) ...[
               const SizedBox(height: 32),
@@ -2166,6 +2167,57 @@ class _TabPickerSheet extends StatelessWidget {
               title: Text('Tab ${_tabLabel(i)}'),
               enabled: i != currentTab,
               onTap: () => Navigator.of(context).pop(i),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What the player has done with an item over the whole save (Melvor's
+/// item stats): only the counters above zero, so an item never sold or
+/// eaten shows nothing.
+class ItemHistory extends StatelessWidget {
+  const ItemHistory({required this.itemId, super.key});
+
+  final MelvorId itemId;
+
+  static String _label(ItemStat stat) => switch (stat) {
+    ItemStat.timesSold => 'Sold',
+    ItemStat.gpFromSale => 'GP from sales',
+    ItemStat.timesEaten => 'Eaten',
+    ItemStat.healedFor => 'HP healed',
+    ItemStat.timesOpened => 'Opened',
+    ItemStat.timesBuried => 'Buried',
+    ItemStat.lostToDeath => 'Lost to death',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = context.state.statistics;
+    final lines = [
+      for (final stat in ItemStat.values)
+        if (stats.itemStat(itemId, stat) case final value when value > 0)
+          (stat, value),
+    ];
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('History', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          for (final (stat, value) in lines)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(_label(stat)),
+                Text(
+                  preciseNumberString(value),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ],
             ),
         ],
       ),

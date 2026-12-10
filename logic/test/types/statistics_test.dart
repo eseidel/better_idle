@@ -90,6 +90,25 @@ void main() {
       expect(tally.isEmpty, true);
     });
 
+    test('item counters sum per item and round-trip through JSON', () {
+      const logs = MelvorId('melvorD:Normal_Logs');
+      const shrimp = MelvorId('melvorD:Shrimp');
+      final stats = const Statistics.empty()
+          .adding(
+            StatisticsTally()
+              ..addItem(logs, ItemStat.timesSold, 3)
+              ..addItem(shrimp, ItemStat.timesEaten, 1),
+          )
+          .adding(StatisticsTally()..addItem(logs, ItemStat.timesSold, 2));
+      expect(stats.itemStat(logs, ItemStat.timesSold), 5);
+      expect(stats.itemStat(shrimp, ItemStat.timesEaten), 1);
+      expect(stats.itemStat(shrimp, ItemStat.timesSold), 0);
+
+      final loaded = Statistics.fromJson(stats.toJson());
+      expect(loaded.itemStat(logs, ItemStat.timesSold), 5);
+      expect(loaded.itemStat(shrimp, ItemStat.timesEaten), 1);
+    });
+
     test('maybeFromJson returns null for null', () {
       expect(Statistics.maybeFromJson(null), isNull);
     });
