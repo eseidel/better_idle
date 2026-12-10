@@ -167,6 +167,7 @@ class SmithingRegistry {
     const MelvorId('melvorItA:AbyssalBars'),
   };
   static const _barsCategory = MelvorId('melvorD:Bars');
+  static const _abyssalBarsCategory = MelvorId('melvorItA:AbyssalBars');
 
   final List<SmithingAction> _actions;
   final List<SmithingCategory> _categories;
@@ -190,6 +191,13 @@ class SmithingRegistry {
   /// The bars smithing smelts (not abyssal bars), in recipe order.
   late final List<MelvorId> bars = [
     for (final action in barRecipes) action.productId,
+  ];
+
+  /// The abyssal bars smithing smelts, in recipe order (Melvor:
+  /// `Thieving.abyssalBarItems`).
+  late final List<MelvorId> abyssalBars = [
+    for (final action in _actions)
+      if (action.categoryId == _abyssalBarsCategory) action.productId,
   ];
 
   /// The recipe smelting [barId], or null if it is not one of [bars].

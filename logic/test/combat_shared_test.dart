@@ -138,6 +138,111 @@ void main() {
       });
     });
 
+    // Character/Player.getAccuracyModifier, modifyAccuracy,
+    // getMaxHitModifier and getEvasionModifiers.
+    group('fight-dependent stat modifiers', () {
+      PlayerCombatStats stats(
+        Map<String, num> values, {
+        AttackStyle style = AttackStyle.stab,
+        Item? weapon,
+        CombatType? enemy,
+        int? enemyHpPercent,
+        EquipmentStats? enemyEquipment,
+        bool prayer = false,
+        int prayerCost = 0,
+      }) => PlayerCombatStats.compute(
+        levels: _levels,
+        attackStyle: style,
+        bonuses: StubModifierProvider(values),
+        weapon: weapon,
+        enemyAttackType: enemy,
+        enemyHpPercent: enemyHpPercent,
+        enemyEquipment: enemyEquipment,
+        hasActivePrayer: prayer,
+        activePrayerCost: prayerCost,
+      );
+      final base = stats(const {});
+      int boosted(int value, num percent) =>
+          (value * (1 + percent / 100)).floor();
+
+      test('meleeAccuracyMaxHitPer8Strength: per 8 Strength levels', () {
+        // Strength 50 (no hidden levels for Stab) gives 6 steps.
+        final relic = stats(const {'meleeAccuracyMaxHitPer8Strength': 1});
+        expect(relic.accuracy, boosted(base.accuracy, 6));
+        expect(relic.maxHit, boosted(base.maxHit, 6));
+      });
+
+      test('max hit from the target: its resistance and HP left', () {
+        expect(
+          stats(
+            const {'maxHitBasedOnTargetResistance': 0.25},
+            enemy: CombatType.melee,
+            enemyEquipment: const EquipmentStats({'damageReduction': 20}),
+          ).maxHit,
+          boosted(base.maxHit, 5),
+        );
+        expect(
+          stats(
+            const {'maxHitBasedOnTargetCurrentHitpoints': 0.2},
+            enemy: CombatType.melee,
+            enemyHpPercent: 50,
+          ).maxHit,
+          boosted(base.maxHit, 10),
+        );
+      });
+
+      test('max hit from own resistance, in a fight', () {
+        const ring = {'maxHitBasedOnResistance': 1, 'flatResistance': 10};
+        expect(stats(ring).maxHit, base.maxHit);
+        expect(
+          stats(ring, enemy: CombatType.melee).maxHit,
+          boosted(base.maxHit, 10),
+        );
+      });
+
+      test('prayer max hit modifiers', () {
+        expect(
+          stats(const {'maxHitBasedOnPrayerCost': 50}, prayerCost: 10).maxHit,
+          boosted(base.maxHit, 5),
+        );
+        // magicMaxHitWithActivePrayer is for magic only.
+        expect(
+          stats(const {'magicMaxHitWithActivePrayer': 10}, prayer: true).maxHit,
+          base.maxHit,
+        );
+      });
+
+      test('evasion against the enemy type and with a 2H weapon', () {
+        final barrier = stats(const {
+          'evasionAgainstRanged': 60,
+        }, enemy: CombatType.ranged);
+        expect(barrier.meleeEvasion, boosted(base.meleeEvasion, 60));
+        expect(
+          stats(const {
+            'evasionAgainstRanged': 60,
+          }, enemy: CombatType.magic).meleeEvasion,
+          base.meleeEvasion,
+        );
+        final heavyStaff = Item.test(
+          'Heavy Staff',
+          gp: 1,
+          occupiesSlots: const [EquipmentSlot.shield],
+        );
+        final twoHanded = stats(const {
+          'evasionWith2HWeapon': 30,
+          'meleeAccuracyRatingWith2H': 25,
+        }, weapon: heavyStaff);
+        final oneHanded = stats(const {
+          'evasionWith2HWeapon': 30,
+          'meleeAccuracyRatingWith2H': 25,
+        });
+        expect(oneHanded.magicEvasion, base.magicEvasion);
+        expect(twoHanded.magicEvasion, boosted(base.magicEvasion, 30));
+        expect(oneHanded.accuracy, base.accuracy);
+        expect(twoHanded.accuracy, greaterThan(base.accuracy));
+      });
+    });
+
     test('attackIntervalScale halves the raid player interval', () {
       // RaidPlayer.modifyAttackInterval halves the interval.
       final stats = PlayerCombatStats.compute(

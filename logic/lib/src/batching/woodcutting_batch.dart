@@ -25,6 +25,14 @@ const zeroOnlyWoodcuttingModifiers = {
   'additionalItemBasedOnPrimaryQuantityChance',
   'woodcuttingJewelryChance',
   'woodcuttingDrakeNestJewelryChance',
+  // rollForAdditionalItems: abyssal gems, fragments and firemaking oils.
+  'additionalRandomAbyssalGemChance',
+  'additionalRandomAbyssalGemChancePerInterval',
+  'additionalRandomFragmentChance',
+  'additionalRandomFiremakingOilChance',
+  'woodcuttingAXPAddedAsFiremakingAXP',
+  // Asked per product currency, so checked over every currency below.
+  'currencyGainBasedOnProduct',
 };
 
 /// Modifiers a woodcutting completion reads that the batch models.
@@ -202,6 +210,10 @@ class _WoodcuttingPlan {
           0) {
         return null;
       }
+    }
+    // A currency-scoped entry only matches a query naming its currency.
+    if (modifiers.anyCurrencyModifier('currencyGainBasedOnProduct') != 0) {
+      return null;
     }
     if (_namedItemsNonZero(builder, action, modifiers)) return null;
 

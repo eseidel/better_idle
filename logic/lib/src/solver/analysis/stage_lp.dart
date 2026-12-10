@@ -100,6 +100,26 @@ Map<Currency, int>? _currencyCost(GlobalState state, ShopPurchase purchase) {
   return costs;
 }
 
+/// The shop purchases [state] can buy [item] from, with their prices by
+/// currency: requirements met, no buy limit, and any currency but GP (which
+/// the LP can earn) already in the bank.
+Iterable<({ShopPurchase purchase, Map<Currency, int> cost})> buyableSourcesOf(
+  GlobalState state,
+  MelvorId item,
+) sync* {
+  for (final purchase in shopSourcesOf(state.registries, item)) {
+    final cost = _currencyCost(state, purchase);
+    if (cost == null) continue;
+    // A purchase that sells back for its price would be free GP; the game
+    // prices them all above their sale value, but don't trust it.
+    final resale =
+        state.registries.items.byId(item).sellsFor *
+        purchase.contains.items.single.quantity;
+    final gp = cost[Currency.gp];
+    if (gp == null || gp > resale) yield (purchase: purchase, cost: cost);
+  }
+}
+
 /// Cost of selling or buying one item: instant in the game, but a column
 /// needs a positive cost for the covering LP.
 const _tradeCost = 1e-6;
@@ -197,16 +217,8 @@ StageLpSolution? solveStageLp(
       a.unlockLevel <= state.skillState(a.skill).skillLevel;
   void addBuys(MelvorId item) {
     if (noBuy.contains(item)) return;
-    for (final purchase in shopSourcesOf(state.registries, item)) {
-      if (buys.containsKey(purchase)) continue;
-      final cost = _currencyCost(state, purchase);
-      // A purchase that sells back for its price would be free GP; the
-      // game prices them all above their sale value, but don't trust it.
-      final resale =
-          state.registries.items.byId(item).sellsFor *
-          purchase.contains.items.single.quantity;
-      final gp = cost?[Currency.gp];
-      if (cost != null && (gp == null || gp > resale)) buys[purchase] = cost;
+    for (final (:purchase, :cost) in buyableSourcesOf(state, item)) {
+      buys.putIfAbsent(purchase, () => cost);
     }
   }
 

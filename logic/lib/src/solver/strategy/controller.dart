@@ -22,6 +22,7 @@ import 'package:logic/src/solver/analysis/stage_lp.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/investments.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
+import 'package:logic/src/solver/strategy/unlocks.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/types/inventory.dart';
@@ -123,6 +124,19 @@ StrategicRun runStrategy(
       noBuy: plan.noBuy,
     );
     solves++;
+    if (solution == null) {
+      // A goal skill can't start yet: train what unlocks its inputs.
+      final unblocked = unblockedXpNeeded(lpState, goal);
+      if (unblocked != null) {
+        solution = solveStageLp(
+          lpState,
+          xpNeeded: unblocked,
+          exclude: refused,
+          noBuy: plan.noBuy,
+        );
+        solves++;
+      }
+    }
     if (solution == null || solution.ticksByAction.isEmpty) {
       return finish('the stage LP cannot reach the goal from here');
     }
