@@ -86,9 +86,15 @@ class GravestonePage extends StatelessWidget {
       slot: manager.activeSlot,
     );
     if (!confirmed || !context.mounted) return;
-    final mode = await showNewGameSheet(context, registries.gameModes);
-    if (mode == null) return;
-    await manager.startNewGame(manager.activeSlot, mode);
+    final meta = await SaveSlotService.loadMeta();
+    if (!context.mounted) return;
+    final choice = await showNewGameSheet(
+      context,
+      registries.gameModes,
+      expansions: meta.newGameExpansions,
+    );
+    if (choice == null) return;
+    await manager.startNewGame(manager.activeSlot, choice);
   }
 }
 

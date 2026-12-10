@@ -81,6 +81,20 @@ void main() {
     expect(SlotInfo.fromJson(const {'isEmpty': false}).expansions, isEmpty);
   });
 
+  test('SaveSlotMeta remembers the last new game expansions', () {
+    final meta = SaveSlotMeta(
+      activeSlot: 1,
+      slots: const {},
+      newGameExpansions: {throne},
+    );
+    expect(SaveSlotMeta.fromJson(meta.toJson()).newGameExpansions, {throne});
+    expect(SaveSlotMeta.empty().toJson(), isNot(contains('newGameExpansions')));
+    expect(
+      SaveSlotMeta.fromJson(const {'activeSlot': 0}).newGameExpansions,
+      isEmpty,
+    );
+  });
+
   group('RegistriesLoader', () {
     test('loads each set of expansions once', () async {
       final loads = <Set<Expansion>>[];

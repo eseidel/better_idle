@@ -37,12 +37,13 @@ class _SaveSlotsPageState extends State<SaveSlotsPage> {
   Future<void> _selectSlot(int slot, {required bool isEmpty}) async {
     final manager = SaveSlotManager.of(context);
     if (isEmpty) {
-      final mode = await showNewGameSheet(
+      final choice = await showNewGameSheet(
         context,
         context.state.registries.gameModes,
+        expansions: _meta?.newGameExpansions ?? const {},
       );
-      if (mode == null || !mounted) return;
-      await manager.startNewGame(slot, mode);
+      if (choice == null || !mounted) return;
+      await manager.startNewGame(slot, choice);
     } else {
       if (slot == manager.activeSlot) return;
       await manager.switchSlot(slot);
@@ -136,7 +137,11 @@ Future<bool> confirmEnableExpansion(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(_expansionSummary(expansion)),
+          Text(expansionSummary(expansion)),
+          if (expansion == Expansion.throneOfTheHerald) ...[
+            const SizedBox(height: 12),
+            const Text('XP you already earned past 99 counts right away.'),
+          ],
           const SizedBox(height: 12),
           const Text(
             'Your progress carries over. '
@@ -158,16 +163,6 @@ Future<bool> confirmEnableExpansion(
   );
   return confirmed ?? false;
 }
-
-String _expansionSummary(Expansion expansion) => switch (expansion) {
-  Expansion.throneOfTheHerald =>
-    'Skill levels go up to 120, with new trees, ores, fish, recipes and '
-        'superior skillcapes past level 99. XP you already earned past 99 '
-        'counts right away.',
-  Expansion.atlasOfDiscovery || Expansion.intoTheAbyss => throw ArgumentError(
-    '${expansion.displayName} is not playable yet',
-  ),
-};
 
 /// One save slot: its mode, when it was last played, its expansions, and
 /// the actions on it.
