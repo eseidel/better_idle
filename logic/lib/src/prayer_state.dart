@@ -24,6 +24,10 @@ enum PrayerBlocker {
   final String message;
 }
 
+/// How many prayers paid prayer points in one drain: `standard` ones and
+/// `unholy` ones. Abyssal prayers pay soul points and aren't counted.
+typedef PrayerPayments = ({int standard, int unholy});
+
 /// The player's prayer and soul points and which prayers are on.
 ///
 /// Mirrors Melvor's `Player.prayerPoints`, `Player.soulPoints` and the
@@ -230,13 +234,14 @@ class PrayerState {
   /// each prayer is paid for, and rolled for preservation, separately, and
   /// as soon as the points left can't cover the dearest active prayer, every
   /// prayer turns off and the rest go unpaid. With [unholyOnly], only the
-  /// unholy prayers pay.
+  /// unholy prayers pay. [onPaid] hears each prayer as it is paid for.
   PrayerState drain(
     PrayerTrigger trigger, {
     required PrayerRegistry prayers,
     required PrayerCosts costs,
     required Random random,
     bool unholyOnly = false,
+    void Function(Prayer prayer)? onPaid,
   }) {
     var state = this;
     for (final prayer in _resolve(prayers)) {
@@ -244,6 +249,7 @@ class PrayerState {
       if (unholyOnly && prayer.book != PrayerBook.unholy) continue;
       final base = prayer.costFor(trigger);
       if (base <= 0) continue;
+      onPaid?.call(prayer);
       state = state
           ._spendFor(prayer, costs.roll(prayer, base, random))
           .deactivateIfUnaffordable(prayers: prayers, costs: costs);

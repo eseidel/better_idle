@@ -1,6 +1,9 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/src/combat_effects/effect_engine.dart';
+import 'package:logic/src/data/combat_effects/combat_effect.dart'
+    show EffectEvent;
 import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
@@ -95,6 +98,68 @@ void main() {
         );
     expect(drainLaterHit(grudge()).points, 100 - grudge().pointsPerPlayer);
     expect(drainLaterHit(prayer('melvorF:Thick_Skin')).points, 100);
+  });
+
+  group('the Unholy Mark loses a stack per unholy payment '
+      '(PrayerPointUseTrigger)', () {
+    const markId = MelvorId('melvorAoD:UnholyMark');
+
+    EffectBattle markedBattle() => EffectBattle(
+      registry: aod.combatEffects,
+      random: Random(0),
+      state: const CombatEffectsState(
+        monster: CombatantEffects([
+          ActiveEffect(
+            effectId: markId,
+            source: CombatSide.player,
+            parameters: {'stacks': 3, 'maxStacks': 5},
+          ),
+        ]),
+      ),
+      player: const NullCombatantView(),
+      monster: const NullCombatantView(),
+      playerHp: 1000,
+      monsterHp: 1000,
+    );
+
+    test('the trigger is for unholy payments only', () {
+      final trigger = aod.combatEffects
+          .effect(markId)
+          .behaviors
+          .expand((b) => b.triggers)
+          .singleWhere((t) => t.event == EffectEvent.prayerPointUse);
+      expect(trigger.isUnholy, isTrue);
+    });
+
+    test('an unholy payment takes a stack; a standard one does not', () {
+      final battle = markedBattle()..prayerPointsUsed(isUnholy: false);
+      expect(battle.parameterOf(CombatSide.monster, markId, 'stacks'), 3);
+      battle.prayerPointsUsed(isUnholy: true);
+      expect(battle.parameterOf(CombatSide.monster, markId, 'stacks'), 2);
+    });
+
+    test('drainPrayer reports each prayer that paid prayer points '
+        '(Player.consumePrayerPoints fires once per prayer)', () {
+      final builder = StateUpdateBuilder(
+        stateWith(twoUnholy).togglePrayer(grudge()),
+      );
+      expect(builder.drainPrayer(PrayerTrigger.playerAttack, Random(0)), (
+        standard: 0,
+        unholy: 1,
+      ));
+      // Grudge costs nothing per enemy attack.
+      expect(builder.drainPrayer(PrayerTrigger.enemyAttack, Random(0)), (
+        standard: 0,
+        unholy: 0,
+      ));
+      final standard = StateUpdateBuilder(
+        stateWith(const []).togglePrayer(prayer('melvorF:Thick_Skin')),
+      );
+      expect(standard.drainPrayer(PrayerTrigger.playerAttack, Random(0)), (
+        standard: 1,
+        unholy: 0,
+      ));
+    });
   });
 
   group('strength (Player.unholyPrayerMultiplier)', () {

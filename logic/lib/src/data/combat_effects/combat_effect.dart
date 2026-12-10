@@ -277,7 +277,8 @@ enum EffectEvent {
   /// The player's equipment changed.
   equipmentChanged,
 
-  /// The player used prayer points (unholy prayers; not yet raised).
+  /// The player paid prayer points for one active prayer
+  /// (`Player.consumePrayerPoints`). Soul points don't count.
   prayerPointUse,
 
   /// One of the effect's parameters changed ([EffectTrigger.name]).
@@ -420,6 +421,7 @@ class EffectTrigger {
     this.condition,
     this.isEquipped = const [],
     this.isNotEquipped = const [],
+    this.isUnholy,
   });
 
   factory EffectTrigger.fromJson(
@@ -465,6 +467,7 @@ class EffectTrigger {
           : TriggerCondition.fromJson(condition),
       isEquipped: ids('isEquipped'),
       isNotEquipped: ids('isNotEquipped'),
+      isUnholy: json['isUnholy'] as bool?,
     );
   }
 
@@ -480,6 +483,11 @@ class EffectTrigger {
   /// For [EffectEvent.equipmentChanged]: items none of which may be
   /// equipped.
   final List<MelvorId> isNotEquipped;
+
+  /// For [EffectEvent.prayerPointUse]: whether only unholy (true) or only
+  /// other (false) prayers' payments fire it; null fires on any
+  /// (`PrayerPointUseTrigger.doesEventMatch`).
+  final bool? isUnholy;
 }
 
 /// Something an effect does when one of its [triggers] fires.

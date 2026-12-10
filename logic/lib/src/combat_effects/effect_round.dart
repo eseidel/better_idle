@@ -13,6 +13,7 @@ import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/special_attack.dart';
 
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/prayer_state.dart' show PrayerPayments;
 
 /// The event hooks of a fight between a player and a monster (Melvor's
 /// `Character.attack` order), run against [battle].
@@ -360,6 +361,21 @@ abstract class EffectRound {
           battle.processMerged(CombatSide.player, merged);
         }
       });
+
+  /// The player paid prayer points: `PrayerPointUse` behaviors run once
+  /// per paying prayer, as `Player.consumePrayerPoints` fires an event for
+  /// each.
+  int prayerPointsUsed(int monsterHp, PrayerPayments paid) {
+    if (paid.standard == 0 && paid.unholy == 0) return monsterHp;
+    return run(monsterHp, (battle) {
+      for (var i = 0; i < paid.standard; i++) {
+        battle.prayerPointsUsed(isUnholy: false);
+      }
+      for (var i = 0; i < paid.unholy; i++) {
+        battle.prayerPointsUsed(isUnholy: true);
+      }
+    });
+  }
 
   /// Effects of [side]'s turn ending (its attack timer fired).
   int endTurn(CombatSide side, int monsterHp) =>

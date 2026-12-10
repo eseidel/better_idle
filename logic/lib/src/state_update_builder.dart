@@ -680,11 +680,11 @@ class StateUpdateBuilder {
   }
 
   /// Pays the active prayers' costs for one [trigger] event, turning them
-  /// off if the points run out.
+  /// off if the points run out, and returns which paid prayer points.
   ///
   /// With [unholyOnly], only unholy prayers pay, as they do for every hit
   /// of a multi-hit attack (`Player.attack`).
-  void drainPrayer(
+  PrayerPayments drainPrayer(
     PrayerTrigger trigger,
     Random random, {
     bool unholyOnly = false,
@@ -698,13 +698,25 @@ class StateUpdateBuilder {
       if (unholyOnly && active.book != PrayerBook.unholy) return false;
       return active.costFor(trigger) > 0;
     });
-    if (!anyCost) return;
+    if (!anyCost) return (standard: 0, unholy: 0);
+    var standard = 0;
+    var unholy = 0;
     final drained = prayer.drain(
       trigger,
       prayers: prayers,
       costs: _state.prayerCosts,
       random: random,
       unholyOnly: unholyOnly,
+      onPaid: (paid) {
+        switch (paid.book) {
+          case PrayerBook.standard:
+            standard++;
+          case PrayerBook.unholy:
+            unholy++;
+          case PrayerBook.abyssal:
+            break;
+        }
+      },
     );
     if (!identical(drained, prayer)) {
       _stats.addGeneral(
@@ -717,6 +729,7 @@ class StateUpdateBuilder {
     if (drained.points < prayer.points) {
       consumeCombatPotionCharge(ConsumesOnType.prayerPointConsumption, random);
     }
+    return (standard: standard, unholy: unholy);
   }
 
   void damagePlayer(int damage) {
