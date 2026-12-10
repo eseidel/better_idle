@@ -4,6 +4,7 @@
 library;
 
 import 'package:collection/collection.dart';
+import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/golbin_raid/raid_data.dart';
@@ -642,6 +643,7 @@ class RaidRun {
     this.ticks = 0,
     this.playerModifiers = const [],
     this.golbinModifiers = const [],
+    this.effects = CombatEffectsState.none,
   });
 
   factory RaidRun.fromJson(ItemRegistry items, Map<String, dynamic> json) {
@@ -662,6 +664,7 @@ class RaidRun {
       ticks: json['ticks'] as int? ?? 0,
       playerModifiers: modifiers('playerModifiers'),
       golbinModifiers: modifiers('golbinModifiers'),
+      effects: CombatEffectsState.maybeFromJson(json['effects']),
     );
   }
 
@@ -685,6 +688,10 @@ class RaidRun {
   final List<RaidModifier> playerModifiers;
   final List<RaidModifier> golbinModifiers;
 
+  /// Combat effects on the player and the golbin being fought. The
+  /// player's carry from golbin to golbin; a golbin's die with it.
+  final CombatEffectsState effects;
+
   /// Golbins in this wave.
   int get waveLength => RaidRules.waveLength(wave);
 
@@ -703,6 +710,7 @@ class RaidRun {
     int? ticks,
     List<RaidModifier>? playerModifiers,
     List<RaidModifier>? golbinModifiers,
+    CombatEffectsState? effects,
   }) => RaidRun(
     difficulty: difficulty,
     player: player ?? this.player,
@@ -713,6 +721,7 @@ class RaidRun {
     ticks: ticks ?? this.ticks,
     playerModifiers: playerModifiers ?? this.playerModifiers,
     golbinModifiers: golbinModifiers ?? this.golbinModifiers,
+    effects: effects ?? this.effects,
   );
 
   Map<String, dynamic> toJson() => {
@@ -727,6 +736,7 @@ class RaidRun {
       'playerModifiers': [for (final m in playerModifiers) m.toJson()],
     if (golbinModifiers.isNotEmpty)
       'golbinModifiers': [for (final m in golbinModifiers) m.toJson()],
+    'effects': ?effects.toJson(),
   };
 
   /// The ids of the gear worn, for history.
