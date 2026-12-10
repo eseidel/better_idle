@@ -89,7 +89,10 @@ void main() {
         ItemStack(seed, count: crop.seedCost),
       ]),
     );
-    state = run(state.plantCrop(plotId, crop), crop.growthTicks + 10);
+    state = run(
+      state.plantCrop(plotId, crop, Random(0)),
+      crop.growthTicks + 10,
+    );
     state = withPotion(
       state,
       Skill.farming,

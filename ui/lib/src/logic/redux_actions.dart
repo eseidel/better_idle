@@ -1112,13 +1112,15 @@ class DebugAddCurrencyAction extends ReduxAction<GlobalState> {
 
 /// Plants a crop in a farming plot.
 class PlantCropAction extends ReduxAction<GlobalState> {
-  PlantCropAction({required this.plotId, required this.crop});
+  PlantCropAction({required this.plotId, required this.crop, Random? random})
+    : random = random ?? actionRandom;
   final MelvorId plotId;
   final FarmingCrop crop;
+  final Random random;
 
   @override
   GlobalState reduce() {
-    return state.plantCrop(plotId, crop);
+    return state.plantCrop(plotId, crop, random);
   }
 }
 

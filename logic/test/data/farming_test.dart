@@ -153,7 +153,7 @@ void main() {
       );
 
       final xpBefore = state.skillState(Skill.farming).xp;
-      state = state.plantCrop(plotId, allotmentCrop);
+      state = state.plantCrop(plotId, allotmentCrop, Random(0));
       final xpAfter = state.skillState(Skill.farming).xp;
 
       expect(xpAfter - xpBefore, allotmentCrop.xp);
@@ -176,7 +176,7 @@ void main() {
       );
 
       final xpBefore = state.skillState(Skill.farming).xp;
-      state = state.plantCrop(plotId, treeCrop);
+      state = state.plantCrop(plotId, treeCrop, Random(0));
       final xpAfter = state.skillState(Skill.farming).xp;
 
       expect(xpAfter - xpBefore, 0);
@@ -194,7 +194,7 @@ void main() {
       );
 
       expect(
-        () => state.plantCrop(plotId, treeCrop),
+        () => state.plantCrop(plotId, treeCrop, Random(0)),
         throwsA(
           isA<StateError>().having(
             (e) => e.message,
@@ -226,7 +226,7 @@ void main() {
       );
 
       // Plant and immediately set as ready
-      state = state.plantCrop(plotId, treeCrop);
+      state = state.plantCrop(plotId, treeCrop, Random(0));
       final readyPlotState = PlotState(
         cropId: treeCrop.id,
         growthTicksRemaining: 0,
@@ -253,7 +253,7 @@ void main() {
       );
 
       // Plant (grants base XP)
-      state = state.plantCrop(plotId, allotmentCrop);
+      state = state.plantCrop(plotId, allotmentCrop, Random(0));
 
       // Set as ready to harvest
       final readyPlotState = PlotState(
@@ -306,7 +306,7 @@ void main() {
         );
 
         // Plant the crop
-        state = state.plantCrop(plotId, allotmentCrop);
+        state = state.plantCrop(plotId, allotmentCrop, Random(0));
 
         // One tick from grown (no compost = 50% growth chance); the crop
         // lives or dies as it finishes (Farming.growPlots).
@@ -345,7 +345,7 @@ void main() {
       );
 
       // Plant the crop
-      state = state.plantCrop(plotId, allotmentCrop);
+      state = state.plantCrop(plotId, allotmentCrop, Random(0));
 
       // Set as ready to harvest with 50 compost = 100% success
       final compost50 = testCompost(compostValue: 50);
@@ -370,7 +370,7 @@ void main() {
           ItemStack(seed, count: allotmentCrop.seedCost),
         ]),
       );
-      state = state.plantCrop(plotId, allotmentCrop);
+      state = state.plantCrop(plotId, allotmentCrop, Random(0));
       state = state.copyWith(
         plotStates: {
           plotId: PlotState(
@@ -429,7 +429,7 @@ void main() {
           ItemStack(seed, count: allotmentCrop.seedCost),
         ]),
       );
-      stateWithout = stateWithout.plantCrop(plotId, allotmentCrop);
+      stateWithout = stateWithout.plantCrop(plotId, allotmentCrop, Random(0));
       // Compost with 50 value (100% success), no harvest bonus
       final compostNoBonus = testCompost(compostValue: 50);
       final plotStateWithout = PlotState(
@@ -452,7 +452,7 @@ void main() {
           ItemStack(seed, count: allotmentCrop.seedCost),
         ]),
       );
-      stateWith = stateWith.plantCrop(plotId, allotmentCrop);
+      stateWith = stateWith.plantCrop(plotId, allotmentCrop, Random(0));
       // Compost with 50 value (100% success) and 50% harvest bonus
       final compostWithBonus = testCompost(compostValue: 50, harvestBonus: 50);
       final plotStateWith = PlotState(
@@ -532,7 +532,7 @@ void main() {
       );
 
       // Plant the crop
-      state = state.plantCrop(plotId, allotmentCrop);
+      state = state.plantCrop(plotId, allotmentCrop, Random(0));
 
       // Manually set up plot with compost (as if compost was applied)
       final compost = testCompost(compostValue: 25, harvestBonus: 5);
@@ -1075,7 +1075,7 @@ void main() {
           ItemStack(seed, count: allotmentCrop.seedCost),
         ]),
       );
-      state = state.plantCrop(allotmentPlotId, allotmentCrop);
+      state = state.plantCrop(allotmentPlotId, allotmentCrop, Random(0));
       state = state.copyWith(
         plotStates: {
           allotmentPlotId: PlotState(
@@ -1115,7 +1115,7 @@ void main() {
           ItemStack(seed, count: allotmentCrop.seedCost),
         ]),
       );
-      state = state.plantCrop(allotmentPlotId, allotmentCrop);
+      state = state.plantCrop(allotmentPlotId, allotmentCrop, Random(0));
       state = state.copyWith(
         plotStates: {
           allotmentPlotId: PlotState(

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
@@ -64,7 +66,7 @@ void main() {
       );
 
       // Plant crop
-      updatedState = updatedState.plantCrop(plotId, crop);
+      updatedState = updatedState.plantCrop(plotId, crop, Random(0));
 
       // Try to apply compost to growing crop - should fail
       expect(
@@ -116,7 +118,7 @@ void main() {
       expect(updatedState.plotStates[plotId]!.compostApplied, 20);
 
       // Plant crop - compost should be preserved
-      updatedState = updatedState.plantCrop(plotId, crop);
+      updatedState = updatedState.plantCrop(plotId, crop, Random(0));
 
       final plotState = updatedState.plotStates[plotId]!;
       expect(plotState.compostApplied, 20);
@@ -211,7 +213,7 @@ void main() {
 
       // Apply compost and plant
       updatedState = updatedState.applyCompost(plotId, compost);
-      updatedState = updatedState.plantCrop(plotId, crop);
+      updatedState = updatedState.plantCrop(plotId, crop, Random(0));
 
       // Simulate growth completion - the compost should already be on the plot
       // from the applyCompost call, so we just need to set growth to 0

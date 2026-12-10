@@ -124,10 +124,12 @@ void main() {
       () => farmer(
         seeds: 10,
         realmOpen: false,
-      ).plantCrop(allotmentPlot.id, potato),
+      ).plantCrop(allotmentPlot.id, potato, Random(0)),
       throwsStateError,
     );
-    final planted = farmer(seeds: 10).plantCrop(allotmentPlot.id, potato);
+    final planted = farmer(
+      seeds: 10,
+    ).plantCrop(allotmentPlot.id, potato, Random(0));
     expect(planted.plotStates[allotmentPlot.id]!.cropId, potato.id);
   });
 

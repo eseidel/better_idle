@@ -1732,7 +1732,7 @@ void main() {
       expect(state.plotStates[plotId], isNull);
 
       // Plant the crop
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
 
       // Verify seed was consumed
       expect(state.inventory.countOfItem(seed), 5);
@@ -1754,7 +1754,7 @@ void main() {
         unlockedPlots: {}, // No plots unlocked
       );
 
-      expect(() => state.plantCrop(plotId, crop), throwsStateError);
+      expect(() => state.plantCrop(plotId, crop, Random(0)), throwsStateError);
     });
 
     test('plantCrop throws when plot is not empty', () {
@@ -1766,10 +1766,10 @@ void main() {
       );
 
       // Plant first crop
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
 
       // Try to plant again in the same plot
-      expect(() => state.plantCrop(plotId, crop), throwsStateError);
+      expect(() => state.plantCrop(plotId, crop, Random(0)), throwsStateError);
     });
 
     test('plantCrop throws when not enough seeds', () {
@@ -1780,7 +1780,7 @@ void main() {
         ]),
       );
 
-      expect(() => state.plantCrop(plotId, crop), throwsStateError);
+      expect(() => state.plantCrop(plotId, crop, Random(0)), throwsStateError);
     });
 
     test('harvestCrop yields product and clears plot', () {
@@ -1793,7 +1793,7 @@ void main() {
       );
 
       // Plant the crop
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
 
       // Manually set the crop as ready (growthTicksRemaining = 0)
       final readyPlotState = PlotState(
@@ -1835,7 +1835,7 @@ void main() {
       );
 
       // Plant the crop
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
 
       // Check if this crop's category gives XP on plant or harvest
       final category = testRegistries.farming.categoryById(crop.categoryId);
@@ -1875,7 +1875,7 @@ void main() {
       );
 
       // Plant the crop (still growing)
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
 
       // Verify crop is NOT ready
       expect(state.plotStates[plotId]!.isGrowing, true);
@@ -1905,7 +1905,7 @@ void main() {
       );
 
       // Plant first crop without harvest bonus
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
       final compostNoBonus = testCompost(compostValue: 50);
       var readyPlotState = PlotState(
         cropId: crop.id,
@@ -1926,7 +1926,7 @@ void main() {
       );
 
       // Plant second crop with harvest bonus (50%)
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
       final compostWithBonus = testCompost(compostValue: 50, harvestBonus: 50);
       readyPlotState = PlotState(
         cropId: crop.id,

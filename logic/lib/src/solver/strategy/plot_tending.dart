@@ -82,7 +82,13 @@ GlobalState tendPlots(
         }
       }
       if (best == null) break;
-      final planted = _plant(s, plotId, best, partialCompost: partialCompost);
+      final planted = _plant(
+        s,
+        plotId,
+        best,
+        random,
+        partialCompost: partialCompost,
+      );
       if (planted == null) continue;
       s = planted;
       growing[best] = growing[best]! + 1;
@@ -97,7 +103,8 @@ GlobalState tendPlots(
 GlobalState? _plant(
   GlobalState state,
   MelvorId plotId,
-  CropRates choice, {
+  CropRates choice,
+  Random random, {
   required bool partialCompost,
 }) {
   final crop = choice.crop;
@@ -130,7 +137,7 @@ GlobalState? _plant(
       s = s.applyCompost(plotId, compost);
     }
   }
-  return s.plantCrop(plotId, crop);
+  return s.plantCrop(plotId, crop, random);
 }
 
 /// [state] after buying one [item] from the shop, buying the items its

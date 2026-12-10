@@ -305,7 +305,7 @@ void main() {
           ItemStack(seed, count: crop.seedCost),
         ]),
       );
-      state = state.plantCrop(plotId, crop);
+      state = state.plantCrop(plotId, crop, Random(0));
       final builder = StateUpdateBuilder(state);
       consumeTicks(builder, crop.growthTicks + 10, random: _FixedRandom(0));
       final (harvested, changes) = builder.state.harvestCrop(
