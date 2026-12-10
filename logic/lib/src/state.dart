@@ -5,6 +5,7 @@ import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/activity/mining_persistent_state.dart';
 import 'package:logic/src/agility_state.dart';
+import 'package:logic/src/agility_modifiers.dart';
 import 'package:logic/src/archaeology.dart';
 import 'package:logic/src/archaeology_state.dart';
 import 'package:logic/src/astrology_state.dart';
@@ -1968,10 +1969,21 @@ class GlobalState {
                 : synergy.appliesTo(consumesOnType))
         ? synergy
         : null;
+    final provider = _masterableModifierProvider(
+      action,
+      conditionContext: conditionContext,
+      synergy: applicableSynergy,
+    );
+    if (action is! AgilityObstacle) return provider;
+    // Agility's bonuses for this obstacle depend on the player's other
+    // modifiers, so they are read from a first provider.
+    final extras = agilityObstacleModifiers(action, provider);
+    if (extras.modifiers.isEmpty) return provider;
     return _masterableModifierProvider(
       action,
       conditionContext: conditionContext,
       synergy: applicableSynergy,
+      actionModifiers: extras,
     );
   }
 
@@ -1989,6 +2001,7 @@ class GlobalState {
     Masterable action, {
     required ConditionContext conditionContext,
     required SummoningSynergy? synergy,
+    ModifierDataSet? actionModifiers,
   }) {
     return ModifierProvider(
       registries: registries,
@@ -2004,9 +2017,11 @@ class GlobalState {
       currentActionId: action.id,
       realm: action.placement.realm,
       conditionContext: _withStateContext(conditionContext),
-      actionModifiers: action is DigSite
-          ? digSiteMapModifiers(action)
-          : const ModifierDataSet([]),
+      actionModifiers:
+          actionModifiers ??
+          (action is DigSite
+              ? digSiteMapModifiers(action)
+              : const ModifierDataSet([])),
     );
   }
 

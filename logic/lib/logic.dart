@@ -8,6 +8,7 @@ export 'src/action_state.dart';
 export 'src/activity/active_activity.dart';
 export 'src/activity/combat_context.dart';
 export 'src/activity/mining_persistent_state.dart';
+export 'src/agility_modifiers.dart';
 export 'src/agility_state.dart';
 export 'src/archaeology.dart';
 export 'src/archaeology_state.dart';
