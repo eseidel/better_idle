@@ -69,6 +69,7 @@ abstract final class EffectGroupIds {
   static const stunLike = MelvorId('melvorD:StunLike');
   static const sleep = MelvorId('melvorD:Sleep');
   static const curse = MelvorId('melvorD:Curse');
+  static const debuff = MelvorId('melvorD:Debuff');
 }
 
 /// Combat effects the game applies by rule rather than from data.

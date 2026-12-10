@@ -141,6 +141,12 @@ class EffectBattle {
     (effect) => effect.def.effectGroups.contains(group),
   );
 
+  /// How many effects of [group] are active on [side]
+  /// (`Character.activeEffectGroups`, as `debuffCount` reads it).
+  int effectCountInGroup(CombatSide side, MelvorId group) => _live[side.index]
+      .where((effect) => effect.def.effectGroups.contains(group))
+      .length;
+
   /// Effect groups active on [side].
   Set<MelvorId> activeGroups(CombatSide side) => {
     for (final effect in _live[side.index]) ...effect.def.effectGroups,

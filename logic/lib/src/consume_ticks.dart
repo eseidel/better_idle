@@ -2430,13 +2430,17 @@ int combatCurrencyReward(
 
 /// The [currency] a monster drops (CombatManager.dropEnemyCurrency): the
 /// [roll] plus `flatCurrencyGainFromMonsterDrops`, with
-/// `currencyGainFromMonsterDrops` and, on a slayer task,
-/// `currencyGainFromSlayerTaskMonsterDrops`.
-int _monsterCurrencyDrop(
+/// `currencyGainFromMonsterDrops`, on a slayer task
+/// `currencyGainFromSlayerTaskMonsterDrops`, and
+/// `currencyGainFromMonsterDropsBasedOnDebuffs` per debuff effect on the
+/// monster ([monsterDebuffs]).
+@visibleForTesting
+int monsterCurrencyDrop(
   ModifierAccessors modifiers,
   Currency currency,
   int roll, {
   required bool isOnSlayerTask,
+  required int monsterDebuffs,
 }) {
   final base =
       roll + modifiers.flatCurrencyGainFromMonsterDrops(currency: currency);
@@ -2447,6 +2451,9 @@ int _monsterCurrencyDrop(
       currency: currency,
     );
   }
+  percent +=
+      modifiers.currencyGainFromMonsterDropsBasedOnDebuffs(currency: currency) *
+      monsterDebuffs;
   return combatCurrencyReward(modifiers, currency, base, percent: percent);
 }
 
@@ -3033,6 +3040,11 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
 
   // Check if monster died
   if (monsterHp <= 0) {
+    // Character.debuffCount, before the fight's end clears the effects.
+    final monsterDebuffs = round.battle.effectCountInGroup(
+      CombatSide.monster,
+      EffectGroupIds.debuff,
+    );
     round.endFight(monsterHp);
     final carriedEffects = round.battle.state;
     // Detect dungeon/stronghold context early — it affects drop behavior.
@@ -3071,6 +3083,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         paysCurrency: !isDungeon || seqContext!.isLastMonster,
         combatModifiers: combatModifiers,
         isOnSlayerTask: isOnSlayerTask,
+        monsterDebuffs: monsterDebuffs,
         monsterStats: round.monster.stats,
       );
     }
@@ -3174,20 +3187,30 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         combatModifiers,
       );
     }
+    // Pay for and count the kill toward the task and handle completion.
+    // CombatManager.onEnemyDeath: with doubleSlayerTaskKillChance the kill
+    // is paid and counted again, unless the first finished the task.
     if (isOnSlayerTask) {
-      _paySlayerTaskCurrency(
-        builder,
-        combatModifiers,
-        builder.registries.slayer.categoryById(slayerTask.categoryId),
-        action,
-        round.monster.maxHitpoints,
-      );
-    }
+      var updatedTask = slayerTask;
+      void rewardTaskKill() {
+        _paySlayerTaskCurrency(
+          builder,
+          combatModifiers,
+          builder.registries.slayer.categoryById(slayerTask.categoryId),
+          action,
+          round.monster.maxHitpoints,
+        );
+        builder.stats.addGeneral(GeneralStat.slayerTaskKills, 1);
+        updatedTask = updatedTask.recordKill();
+      }
 
-    // Track kill count and handle task completion.
-    if (isOnSlayerTask) {
-      builder.stats.addGeneral(GeneralStat.slayerTaskKills, 1);
-      final updatedTask = slayerTask.recordKill();
+      rewardTaskKill();
+      final doubleChance = combatModifiers.doubleSlayerTaskKillChance;
+      if (doubleChance > 0 &&
+          random.nextDouble() * 100 < doubleChance &&
+          !updatedTask.isComplete) {
+        rewardTaskKill();
+      }
 
       if (updatedTask.isComplete) {
         final category = builder.registries.slayer.categoryById(
@@ -4234,17 +4257,19 @@ void _dropKillRewards(
   required bool paysCurrency,
   required ModifierProvider combatModifiers,
   required bool isOnSlayerTask,
+  required int monsterDebuffs,
   required MonsterCombatStats monsterStats,
 }) {
   final isDungeon = dungeon != null;
 
   // Grant GP drop with combat currency modifiers applied.
   if (paysCurrency) {
-    final gp = _monsterCurrencyDrop(
+    final gp = monsterCurrencyDrop(
       combatModifiers,
       Currency.gp,
       action.rollGpDrop(random),
       isOnSlayerTask: isOnSlayerTask,
+      monsterDebuffs: monsterDebuffs,
     );
     if (gp > 0) builder.addCurrency(Currency.gp, gp);
   }
