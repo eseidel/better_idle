@@ -2385,7 +2385,17 @@ int _adjustedCombatCurrency(
     }
 
     // Track monster kill for task progress
-    builder.trackMonsterKill(action.id.localId);
+    builder
+      ..trackMonsterKill(action.id.localId)
+      ..rewardKillPets(
+        action,
+        random,
+        slayerArea: switch (builder.state.activeActivity) {
+          CombatActivity(:final SlayerAreaCombatContext context) =>
+            builder.registries.slayer.areas.byId(context.slayerAreaId),
+          _ => null,
+        },
+      );
 
     // Handle dungeon/stronghold sequence progression
     if (seqContext != null) {

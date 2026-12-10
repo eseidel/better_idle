@@ -271,6 +271,9 @@ class StatisticsTally {
     _isEmpty = false;
   }
 
+  /// Kills of [monsterId] recorded since the last [clear].
+  int monsterKillCount(MelvorId monsterId) => _monsterKills[monsterId] ?? 0;
+
   /// Records a player kill of [monsterId].
   void recordMonsterKill(MelvorId monsterId) {
     _monsterKills[monsterId] = (_monsterKills[monsterId] ?? 0) + 1;
