@@ -199,4 +199,139 @@ void main() {
       expectSameResumes(state, actionFor(magic), const Duration(hours: 2));
     });
   });
+
+  group('cooking', () {
+    const shrimp = BenchCase('cooking', 'Shrimp');
+    CookingAction recipe(String name) =>
+        findAction(batchRegistries, BenchCase('cooking', name))
+            as CookingAction;
+
+    /// The late-game save cooking Shrimp, its food in the food slots, with
+    /// [passive] recipes in the other areas and [inputs] of each of their
+    /// ingredients.
+    GlobalState cookingSave({
+      Map<CookingArea, String> passive = const {},
+      int inputs = 10000000,
+      Equipment? equipment,
+    }) {
+      var state = withCookedFoodEquipped(
+        saveFor(shrimp, BenchSave.lateGame),
+        actionFor(shrimp),
+      );
+      if (equipment != null) state = state.copyWith(equipment: equipment);
+      var cooking = state.cooking;
+      var inventory = state.inventory;
+      for (final MapEntry(key: area, value: name) in passive.entries) {
+        final action = recipe(name);
+        cooking = cooking.withAreaState(
+          area,
+          CookingAreaState(recipeId: action.id),
+        );
+        for (final id in action.recipe.inputs.keys) {
+          inventory = inventory.adding(
+            ItemStack(batchRegistries.items.byId(id), count: inputs),
+          );
+        }
+      }
+      return state
+          .copyWith(cooking: cooking, inventory: inventory)
+          .startAction(actionFor(shrimp), random: Random(1));
+    }
+
+    int batched(GlobalState state) => batchCompletions(
+      StateUpdateBuilder(state, batchCompletions: true),
+      actionFor(shrimp),
+      ticksFromDuration(const Duration(hours: 1)),
+      Random(1),
+    );
+
+    test('burnt cooks give coal and nothing else, as stepped', () {
+      // The late-game mastery bonus makes every cook succeed; take most of
+      // it away so some burn.
+      final ring = Item(
+        id: const MelvorId('test:burning_ring'),
+        name: 'burning ring',
+        itemType: 'Equipment',
+        sellsFor: 1,
+        validSlots: const [EquipmentSlot.ring],
+        modifiers: ModifierDataSet([
+          for (final (name, value) in const [
+            ('successfulCookChance', -50),
+            ('flatCoalGainedOnCookingFailure', 2),
+          ])
+            ModifierData(
+              name: name,
+              entries: [ModifierEntry(value: value)],
+            ),
+        ]),
+      );
+      final state = cookingSave(
+        equipment: withCookedFoodEquipped(
+          saveFor(shrimp, BenchSave.lateGame),
+          actionFor(shrimp),
+        ).equipment.equipGear(ring, EquipmentSlot.ring).$1,
+      );
+      expect(
+        state.cookingSuccessChance(actionFor(shrimp) as CookingAction),
+        lessThan(100),
+      );
+      expect(batched(state), greaterThan(0));
+      expectSameResumes(state, actionFor(shrimp), const Duration(hours: 2));
+    });
+
+    test('passive areas cook alongside a batch, as stepped', () {
+      final state = cookingSave(
+        passive: {CookingArea.furnace: 'Bread', CookingArea.pot: 'Basic Soup'},
+      );
+      expect(batched(state), greaterThan(0));
+      expectSameResumes(state, actionFor(shrimp), const Duration(hours: 2));
+    });
+
+    test('a passive area running out of ingredients is stepped', () {
+      final state = cookingSave(
+        passive: {CookingArea.furnace: 'Bread'},
+        inputs: 50,
+      );
+      expect(batched(state), 0);
+      expectSameResumes(state, actionFor(shrimp), const Duration(hours: 2));
+    });
+
+    test('cooked food goes to its food slot, as stepped', () {
+      final state = cookingSave();
+      expect(state.settings[GameplaySetting.autoEquipFood], isTrue);
+      final cook = actionFor(shrimp) as CookingAction;
+      // Late-game cooks are mostly perfect: count both foods.
+      final foods = [
+        for (final id in [cook.productId, ?cook.perfectCookId])
+          batchRegistries.items.byId(id),
+      ];
+      int inSlot(ResumeOutcome o) {
+        var total = 0;
+        for (final food in foods) {
+          final slot = o.after.equipment.foodSlotWithItem(food);
+          if (slot >= 0) total += o.after.equipment.foodSlots[slot]!.count;
+        }
+        return total;
+      }
+
+      final stepped = resumes(
+        state,
+        const Duration(hours: 2),
+        batch: false,
+        runs: 30,
+      );
+      final batchedRuns = resumes(
+        state,
+        const Duration(hours: 2),
+        batch: true,
+        runs: 30,
+      );
+      expect(inSlot(stepped.first), greaterThan(2));
+      expectSameDistribution(
+        'food in the slot',
+        [for (final o in stepped) inSlot(o)],
+        [for (final o in batchedRuns) inSlot(o)],
+      );
+    });
+  });
 }

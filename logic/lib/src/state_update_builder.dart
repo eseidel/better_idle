@@ -1922,8 +1922,12 @@ class StateUpdateBuilder {
   /// regen, mining rocks, farming plots, Township, passive cooking. Null if
   /// none is running. A batch of completions ends here, since these can
   /// change the action's rates (logic/doc/batching.md). A batch that models
-  /// a rock's timers itself leaves it out with [exceptRock].
-  Tick? ticksUntilNextBackgroundEvent({ActionId? exceptRock}) {
+  /// a rock's timers itself leaves it out with [exceptRock], and one that
+  /// runs the passive cooking areas itself sets [exceptPassiveCooking].
+  Tick? ticksUntilNextBackgroundEvent({
+    ActionId? exceptRock,
+    bool exceptPassiveCooking = false,
+  }) {
     Tick? minTicks;
 
     void updateMin(Tick? ticks) {
@@ -1966,7 +1970,7 @@ class StateUpdateBuilder {
 
     // 7. Passive cooking timers (only when actively cooking)
     final activity = _state.activeActivity;
-    if (activity is CookingActivity) {
+    if (activity is CookingActivity && !exceptPassiveCooking) {
       for (final entry in activity.areaProgress.entries) {
         final area = entry.key;
         final progress = entry.value;
