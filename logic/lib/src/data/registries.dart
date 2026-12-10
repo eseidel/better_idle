@@ -18,6 +18,7 @@ import 'package:logic/src/data/slayer.dart';
 import 'package:logic/src/data/summoning_synergy.dart';
 import 'package:logic/src/data/township.dart';
 import 'package:logic/src/data/xp.dart';
+import 'package:logic/src/golbin_raid/raid_data.dart';
 import 'package:logic/src/types/drop.dart';
 import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/mastery.dart';
@@ -79,6 +80,7 @@ class Registries {
     required this.combatEffects,
     required this.achievements,
     required this.readables,
+    required this.golbinRaid,
     required Map<MelvorId, int> bankSortIndex,
     this.expansions = const {},
     RealmRegistry? realms,
@@ -108,6 +110,7 @@ class Registries {
     CombatEffectRegistry? combatEffects,
     AchievementRegistry? achievements,
     ReadableRegistry? readables,
+    GolbinRaidRegistry? golbinRaid,
     Map<MelvorId, int>? bankSortIndex,
     Set<Expansion> expansions = const {},
     RealmRegistry? realms,
@@ -161,6 +164,7 @@ class Registries {
       achievements: achievements,
       readables: readables,
       realms: realms,
+      golbinRaid: golbinRaid,
     );
   }
 
@@ -193,8 +197,10 @@ class Registries {
     AchievementRegistry? achievements,
     ReadableRegistry? readables,
     RealmRegistry? realms,
+    GolbinRaidRegistry? golbinRaid,
   }) : pets = const PetRegistry.empty(),
        realms = realms ?? RealmRegistry.base,
+       golbinRaid = golbinRaid ?? const GolbinRaidRegistry.empty(),
        achievements = achievements ?? const AchievementRegistry.empty(),
        prayers = prayers ?? const PrayerRegistry.empty(),
        gameModes = gameModes ?? const GameModeRegistry.empty(),
@@ -244,6 +250,9 @@ class Registries {
   final SummoningSynergyRegistry summoningSynergies;
   final TownshipRegistry township;
   final ModifierMetadataRegistry modifierMetadata;
+
+  /// Golbin Raid's starting kit, item offers, crate and modifiers.
+  final GolbinRaidRegistry golbinRaid;
   final ItemUpgradeRegistry itemUpgrades;
   final SlayerRegistry slayer;
   final Map<MelvorId, int> _bankSortIndex;
