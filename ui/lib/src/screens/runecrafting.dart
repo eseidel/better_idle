@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
@@ -8,6 +9,7 @@ import 'package:ui/src/widgets/input_items_row.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/selected_action.dart';
@@ -25,28 +27,26 @@ class RunecraftingPage extends StatefulWidget {
 }
 
 class _RunecraftingPageState extends State<RunecraftingPage>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
+  Realm? _realm;
+
+  /// The tab controller for [_tabsRealm]'s categories; each realm
+  /// remembers its own tab.
   TabController? _tabController;
-  List<RunecraftingCategory>? _categories;
+  Realm? _tabsRealm;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _initTabController();
-  }
-
-  void _initTabController() {
-    final categories = context.state.registries.runecrafting.categories;
-    // Only rebuild the controller if categories changed
-    if (_categories == null || _categories!.length != categories.length) {
-      _tabController?.dispose();
-      _categories = categories;
-      _tabController = createRememberedTabController(
-        vsync: this,
-        length: categories.length,
-        preferenceKey: 'runecraftingTab',
-      );
-    }
+  TabController _tabsFor(Realm realm, int length) {
+    final controller = _tabController;
+    if (controller != null && _tabsRealm == realm) return controller;
+    controller?.dispose();
+    _tabsRealm = realm;
+    return _tabController = createRememberedTabController(
+      vsync: this,
+      length: length,
+      preferenceKey: realm == Realm.melvor
+          ? 'runecraftingTab'
+          : 'runecraftingTab.${realm.name}',
+    );
   }
 
   @override
@@ -58,25 +58,31 @@ class _RunecraftingPageState extends State<RunecraftingPage>
   @override
   Widget build(BuildContext context) {
     const skill = Skill.runecrafting;
-    final registries = context.state.registries;
-    final actions = registries.runecrafting.actions;
-    final categories = registries.runecrafting.categories;
-    final skillState = context.state.skillState(skill);
-    final skillLevel = skillState.skillLevel;
+    final state = context.state;
+    final runecrafting = state.registries.runecrafting;
+    final realm = _realm ??= initialRealm(state, skill);
+    final categories = [
+      for (final category in runecrafting.categories)
+        if (category.realm == realm) category,
+    ];
+    final actions = [
+      for (final action in runecrafting.actions)
+        if (action.placement.realm == realm) action,
+    ];
 
-    // Group actions by category
     final actionsByCategory =
         <RunecraftingCategory, List<RunecraftingAction>>{};
     for (final action in actions) {
       final category = action.categoryId != null
-          ? registries.runecrafting.categoryById(action.categoryId!)
+          ? runecrafting.categoryById(action.categoryId!)
           : null;
       if (category != null) {
         actionsByCategory.putIfAbsent(category, () => []).add(action);
       }
     }
 
-    final selectedAction = resolveSelectedAction(context.state, skill, actions);
+    final selectedAction = resolveSelectedAction(state, skill, actions);
+    final tabController = _tabsFor(realm, categories.length);
 
     return GameScaffold(
       title: const Text('Runecrafting'),
@@ -84,43 +90,46 @@ class _RunecraftingPageState extends State<RunecraftingPage>
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(skillState: skillState),
-          const MasteryPoolProgress(skill: skill),
-          if (_tabController != null)
-            TabBar(
-              controller: _tabController,
-              isScrollable: true,
-              tabs: categories.map((category) {
-                return Tab(
+          RealmSelector(
+            skill: skill,
+            realms: state.realmsForSkill(skill),
+            selected: realm,
+            onChanged: (realm) => setState(() => _realm = realm),
+          ),
+          SkillProgress(skillState: state.skillState(skill), realm: realm),
+          MasteryPoolProgress(skill: skill, realm: realm),
+          TabBar(
+            controller: tabController,
+            isScrollable: true,
+            tabs: [
+              for (final category in categories)
+                Tab(
                   icon: CachedImage(assetPath: category.media, size: 24),
                   text: category.name,
-                );
-              }).toList(),
-            ),
+                ),
+            ],
+          ),
           Expanded(
-            child: _tabController != null
-                ? TabBarView(
-                    controller: _tabController,
-                    children: categories.map((category) {
-                      final categoryActions = actionsByCategory[category] ?? [];
-                      return _CategoryTab(
-                        scrollPreferenceKey:
-                            'runecraftingScroll.${category.id.toJson()}',
-                        actions: categoryActions,
-                        selectedAction: selectedAction,
-                        skillLevel: skillLevel,
-                        onSelectAction: (action) {
-                          context.dispatch(
-                            SetSelectedSkillAction(
-                              skill: skill,
-                              actionId: action.id.localId,
-                            ),
-                          );
-                        },
+            child: TabBarView(
+              controller: tabController,
+              children: [
+                for (final category in categories)
+                  _CategoryTab(
+                    scrollPreferenceKey:
+                        'runecraftingScroll.${category.id.toJson()}',
+                    actions: actionsByCategory[category] ?? const [],
+                    selectedAction: selectedAction,
+                    onSelectAction: (action) {
+                      context.dispatch(
+                        SetSelectedSkillAction(
+                          skill: skill,
+                          actionId: action.id.localId,
+                        ),
                       );
-                    }).toList(),
-                  )
-                : const Center(child: CircularProgressIndicator()),
+                    },
+                  ),
+              ],
+            ),
           ),
         ],
       ),
@@ -134,7 +143,6 @@ class _CategoryTab extends StatelessWidget {
     required this.scrollPreferenceKey,
     required this.actions,
     required this.selectedAction,
-    required this.skillLevel,
     required this.onSelectAction,
   });
 
@@ -142,7 +150,6 @@ class _CategoryTab extends StatelessWidget {
   final String scrollPreferenceKey;
   final List<RunecraftingAction> actions;
   final RunecraftingAction? selectedAction;
-  final int skillLevel;
   final void Function(RunecraftingAction) onSelectAction;
 
   @override
@@ -170,7 +177,6 @@ class _CategoryTab extends StatelessWidget {
             _RecipeList(
               actions: actions,
               selectedAction: selectedAction,
-              skillLevel: skillLevel,
               onSelect: onSelectAction,
             ),
           ],
@@ -185,13 +191,11 @@ class _RecipeList extends StatelessWidget {
   const _RecipeList({
     required this.actions,
     required this.selectedAction,
-    required this.skillLevel,
     required this.onSelect,
   });
 
   final List<RunecraftingAction> actions;
   final RunecraftingAction? selectedAction;
-  final int skillLevel;
   final void Function(RunecraftingAction) onSelect;
 
   @override
@@ -202,7 +206,7 @@ class _RecipeList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: actions.map((action) {
         final isSelected = action.id == selectedAction?.id;
-        final isUnlocked = skillLevel >= action.unlockLevel;
+        final isUnlocked = state.meetsLevelRequirements(action);
 
         if (!isUnlocked) {
           return Card(
@@ -217,7 +221,7 @@ class _RecipeList extends StatelessWidget {
                   ),
                   const SkillImage(skill: Skill.runecrafting, size: 14),
                   Text(
-                    ' Level ${action.unlockLevel}',
+                    ' ${levelRequirementText(state, action)}',
                     style: const TextStyle(color: Style.textColorSecondary),
                   ),
                 ],

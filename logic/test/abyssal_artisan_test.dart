@@ -6,8 +6,8 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// Into the Abyss's abyssal Smithing, Fletching, Crafting and Herblore
-/// recipes (artisanSkill.js): realm-scoped, gated on level 99 and an
+/// Into the Abyss's abyssal Smithing, Fletching, Crafting, Herblore and
+/// Runecrafting recipes (artisanSkill.js): realm-scoped, gated on level 99 and an
 /// abyssal level, granting abyssal XP and abyssal mastery only.
 void main() {
   late Registries abyss;
@@ -23,6 +23,7 @@ void main() {
     Skill.fletching: ('melvorItA:Abyssium_Arrows', 620),
     Skill.crafting: ('melvorItA:Abyssal_Leather_Boots', 928),
     Skill.herblore: ('melvorItA:Harvesters_Potion', 1340),
+    Skill.runecrafting: ('melvorItA:Abyss_Rune', 664),
   };
 
   SkillAction recipe(Skill skill) =>
