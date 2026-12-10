@@ -751,18 +751,7 @@ XpPerAction _xpPerAction(
   required int masteryXp,
   int? baseXp,
 }) {
-  // Apply skillXP modifier (percentage points, e.g., -10 = 10% reduction)
-  var xpModifier = modifiers.skillXP(skillId: action.skill.id);
-
-  // nonCombatSkillXP: percentage XP bonus for all non-combat skills.
-  if (!action.skill.isCombatSkill) {
-    xpModifier += modifiers.nonCombatSkillXP;
-  }
-
-  // altMagicSkillXP: percentage XP bonus for alt magic specifically.
-  if (action.skill == Skill.altMagic) {
-    xpModifier += modifiers.altMagicSkillXP;
-  }
+  var xpModifier = skillXpModifierPercent(modifiers, action.skill);
 
   // Apply bonfire XP bonus for firemaking actions
   if (action.skill == Skill.firemaking && state.bonfire.isActive) {
@@ -2255,13 +2244,13 @@ int _adjustedCombatCurrency(
           builder.state.attackStyle,
         );
         for (final entry in xpGrant.xpGrants.entries) {
-          builder.addSkillXp(entry.key, entry.value);
+          builder.addModifiedSkillXp(entry.key, entry.value, combatModifiers);
         }
-        final prayerXp = builder.state.prayer.xpForDamage(
-          damage,
-          builder.registries.prayers,
+        builder.addModifiedSkillXp(
+          Skill.prayer,
+          builder.state.prayer.xpForDamage(damage, builder.registries.prayers),
+          combatModifiers,
         );
-        if (prayerXp > 0) builder.addSkillXp(Skill.prayer, prayerXp);
       } else if (!hit) {
         // Miss: no damage dealt, no XP granted
         builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
@@ -2508,8 +2497,11 @@ int _adjustedCombatCurrency(
     //   Off-task, outside area:   0% XP,  0% SC
     if (isOnSlayerTask || isInSlayerArea) {
       final xpPercent = (isOnSlayerTask ? 10 : 0) + (isInSlayerArea ? 5 : 0);
-      final slayerXp = action.maxHp * xpPercent ~/ 100;
-      builder.addSkillXp(Skill.slayer, slayerXp);
+      builder.addModifiedSkillXp(
+        Skill.slayer,
+        action.maxHp * xpPercent / 100,
+        combatModifiers,
+      );
     }
     if (isOnSlayerTask) {
       // SC = 10% of monster max HP per on-task kill, with currency modifiers.
