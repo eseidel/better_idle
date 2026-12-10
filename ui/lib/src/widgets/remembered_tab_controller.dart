@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 
 /// A [TabController] that opens on the tab the player last used and saves

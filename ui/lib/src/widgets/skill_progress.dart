@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SkillProgress extends StatelessWidget {
   const SkillProgress({required this.skillState, super.key});

@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/screens/gravestone.dart';
 import 'package:ui/src/widgets/game_mode_widgets.dart';
 

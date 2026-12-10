@@ -1,8 +1,8 @@
 import 'dart:math';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/main.dart';
 import 'package:ui/src/logic/game_loop.dart';
 import 'package:ui/src/logic/game_store.dart';

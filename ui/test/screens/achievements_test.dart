@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/game_store.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/screens/completion_log.dart' show CompletionLogFilter;

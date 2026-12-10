@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
 import 'package:ui/src/widgets/mastery_pool_xp_badge_cell.dart';

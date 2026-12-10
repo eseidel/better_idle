@@ -709,12 +709,12 @@ void main() {
       const herbsId = MelvorId('melvorF:Herbs');
       const biomeId = MelvorId('melvorD:Grasslands');
       const buildingId = MelvorId('melvorD:Test_Building');
-      final ring = Item(
-        id: const MelvorId('test:educationRing'),
+      const ring = Item(
+        id: MelvorId('test:educationRing'),
         name: 'Education Ring',
         itemType: 'Equipment',
         sellsFor: 0,
-        validSlots: const [EquipmentSlot.ring],
+        validSlots: [EquipmentSlot.ring],
         modifiers: ModifierDataSet([
           ModifierData(
             name: 'flatTownshipEducation',
@@ -742,8 +742,8 @@ void main() {
       );
       var initial = GlobalState.empty(registries);
       initial = initial.copyWith(
-        equipment: Equipment(
-          foodSlots: const [null, null, null],
+        equipment: const Equipment(
+          foodSlots: [null, null, null],
           selectedFoodSlot: 0,
           gearSlots: {EquipmentSlot.ring: ring},
         ),
@@ -757,11 +757,10 @@ void main() {
               ),
             ),
       );
-      final store = Store<GlobalState>(initialState: initial);
-
-      store.dispatch(
-        HealTownshipAction(resource: HealingResource.herbs, amount: 5),
-      );
+      final store = Store<GlobalState>(initialState: initial)
+        ..dispatch(
+          HealTownshipAction(resource: HealingResource.herbs, amount: 5),
+        );
 
       // Base education makes 150/hr (15 per percent); +10 education makes
       // it 160/hr (16 per percent).

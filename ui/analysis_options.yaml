@@ -12,3 +12,6 @@ linter:
   rules:
     # TODO(eseidel): Remove this and fix all discarded futures.
     discarded_futures: false
+    # async_redux's dispatch returns FutureOr<ActionStatus> and is meant to be
+    # fire-and-forget, so this lint flags every ordinary dispatch.
+    unawaited_futures: false

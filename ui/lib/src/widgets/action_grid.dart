@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart' hide Action;
 import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
