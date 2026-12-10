@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/disabled_button_tooltip.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
@@ -40,8 +41,8 @@ class ActionDisplayFrame extends StatelessWidget {
   }
 }
 
-/// Stands in for a selected action the player's [skill] level cannot do
-/// yet.
+/// Stands in for a selected action the player's [skill] level (or abyssal
+/// level) cannot do yet.
 class LockedActionCard extends StatelessWidget {
   const LockedActionCard({
     required this.action,
@@ -77,7 +78,7 @@ class LockedActionCard extends StatelessWidget {
             children: [
               const Text('Unlocked at '),
               SkillImage(skill: skill, size: 16),
-              Text(' Level ${action.unlockLevel}'),
+              Text(' ${levelRequirementText(context.state, action)}'),
             ],
           ),
         ],

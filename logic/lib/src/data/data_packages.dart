@@ -67,9 +67,13 @@ const _realmScopedLists = {
 /// XP, so their abyssal and eternal content loads.
 const _realmAwareSkills = {
   'melvorD:Cooking',
-  'melvorD:Woodcutting',
+  'melvorD:Crafting',
   'melvorD:Fishing',
+  'melvorD:Fletching',
+  'melvorD:Herblore',
   'melvorD:Mining',
+  'melvorD:Smithing',
+  'melvorD:Woodcutting',
 };
 
 /// Returns [file] without the expansion content no system here implements:

@@ -1,117 +1,26 @@
 import 'package:logic/logic.dart';
-import 'package:material_ui/material_ui.dart' hide Action;
-import 'package:ui/src/logic/redux_actions.dart';
-import 'package:ui/src/widgets/categorized_action_list.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/widgets/categorized_skill_page.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
-import 'package:ui/src/widgets/game_scaffold.dart';
-import 'package:ui/src/widgets/mastery_pool.dart';
-import 'package:ui/src/widgets/production_action_display.dart';
-import 'package:ui/src/widgets/remembered_view.dart';
-import 'package:ui/src/widgets/selected_action.dart';
-import 'package:ui/src/widgets/skill_fab.dart';
-import 'package:ui/src/widgets/skill_overflow_menu.dart';
-import 'package:ui/src/widgets/skill_progress.dart';
 
-class SmithingPage extends StatefulWidget {
+class SmithingPage extends StatelessWidget {
   const SmithingPage({super.key});
 
   @override
-  State<SmithingPage> createState() => _SmithingPageState();
-}
-
-class _SmithingPageState extends State<SmithingPage> {
-  final _collapsed = CollapsedSections(preferenceKey: 'smithingCollapsed');
-  final _scrollController = RememberedScrollController(
-    preferenceKey: 'smithingScroll',
-  );
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    _collapsed.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    const skill = Skill.smithing;
-    final registries = context.state.registries;
-    final actions = registries.smithing.actions;
-    final skillState = context.state.skillState(skill);
-    final skillLevel = skillState.skillLevel;
-
-    // Group actions by category
-    final actionsByCategory = <SmithingCategory, List<SmithingAction>>{};
-    for (final action in actions) {
-      final category = action.categoryId != null
-          ? registries.smithing.categoryById(action.categoryId!)
-          : null;
-      if (category != null) {
-        actionsByCategory.putIfAbsent(category, () => []).add(action);
-      }
-    }
-
-    final selectedAction = resolveSelectedAction(context.state, skill, actions);
-
-    return GameScaffold(
-      title: const Text('Smithing'),
-      actions: const [SkillOverflowMenu(skill: skill)],
-      floatingActionButton: const SkillFab(skill: skill),
-      body: Column(
-        children: [
-          SkillProgress(skillState: skillState),
-          const MasteryPoolProgress(skill: skill),
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  ProductionActionDisplay(
-                    action: selectedAction!,
-                    productId: selectedAction.productId,
-                    skill: Skill.smithing,
-                    headerText: 'Create',
-                    buttonText: 'Create',
-                    showRecycleBadge: true,
-                    skillLevel: skillLevel,
-                    onStart: () {
-                      context.dispatch(
-                        ToggleActionAction(action: selectedAction),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  CategorizedActionList<SmithingCategory, SmithingAction>(
-                    actionsByCategory: actionsByCategory,
-                    selectedAction: selectedAction,
-                    collapsed: _collapsed,
-                    skill: skill,
-                    skillLevel: skillLevel,
-                    onSelect: (action) {
-                      context.dispatch(
-                        SetSelectedSkillAction(
-                          skill: skill,
-                          actionId: action.id.localId,
-                        ),
-                      );
-                      _scrollController.animateTo(
-                        0,
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeOut,
-                      );
-                    },
-                    categoryId: (c) => c.id,
-                    categoryName: (c) => c.name,
-                    categoryMedia: (c) => c.media,
-                    actionProductId: (a) => a.productId,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+    final smithing = context.state.registries.smithing;
+    return CategorizedSkillPage<SmithingCategory, SmithingAction>(
+      skill: Skill.smithing,
+      actions: smithing.actions,
+      categoryOf: (action) => switch (action.categoryId) {
+        final id? => smithing.categoryById(id),
+        null => null,
+      },
+      categoryId: (c) => c.id,
+      categoryName: (c) => c.name,
+      categoryMedia: (c) => c.media,
+      verb: 'Create',
+      showRecycleBadge: true,
     );
   }
 }

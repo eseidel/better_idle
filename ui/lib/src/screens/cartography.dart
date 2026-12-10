@@ -98,7 +98,6 @@ class _PaperTabState extends State<_PaperTab> {
     const skill = Skill.cartography;
     final state = context.state;
     final recipes = state.registries.cartography.paperRecipes;
-    final skillState = state.skillState(skill);
     final selected = resolveSelectedAction(state, skill, recipes);
     final paperMedia = recipes.isEmpty
         ? ''
@@ -118,7 +117,6 @@ class _PaperTabState extends State<_PaperTab> {
               buttonText: 'Make',
               showRecycleBadge: true,
               showMastery: false,
-              skillLevel: skillState.skillLevel,
               onStart: () =>
                   context.dispatch(ToggleActionAction(action: selected)),
             ),
@@ -128,7 +126,6 @@ class _PaperTabState extends State<_PaperTab> {
             selectedAction: selected,
             collapsed: _collapsed,
             skill: skill,
-            skillLevel: skillState.skillLevel,
             onSelect: (recipe) {
               context.dispatch(
                 SetSelectedSkillAction(

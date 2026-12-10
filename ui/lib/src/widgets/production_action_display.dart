@@ -36,7 +36,6 @@ class ProductionActionDisplay extends StatelessWidget {
     required this.headerText,
     required this.buttonText,
     required this.showRecycleBadge,
-    this.skillLevel,
     this.effectText,
     this.showInputShopBadge = false,
     this.onInputItemTap,
@@ -51,7 +50,6 @@ class ProductionActionDisplay extends StatelessWidget {
   final String headerText;
   final String buttonText;
   final bool showRecycleBadge;
-  final int? skillLevel;
 
   /// Optional effect text shown below the action name (e.g., for summoning).
   final String? effectText;
@@ -67,12 +65,9 @@ class ProductionActionDisplay extends StatelessWidget {
   /// no per-action mastery, such as Cartography's paper making.
   final bool showMastery;
 
-  bool get _isUnlocked =>
-      skillLevel == null || skillLevel! >= action.unlockLevel;
-
   @override
   Widget build(BuildContext context) {
-    if (!_isUnlocked) {
+    if (!context.state.meetsLevelRequirements(action)) {
       return LockedActionCard(action: action, skill: skill);
     }
     return _buildUnlocked(context);

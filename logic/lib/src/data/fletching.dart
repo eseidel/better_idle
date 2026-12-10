@@ -1,6 +1,7 @@
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
 
 const _fletchingDuration = Duration(seconds: 2);
@@ -50,6 +51,7 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
     required this.baseQuantity,
     required this.categoryId,
     super.subcategoryIds,
+    super.placement,
   }) : super(skill: Skill.fletching, duration: _fletchingDuration);
 
   factory FletchingAction.fromJson(
@@ -96,6 +98,7 @@ class FletchingAction extends SkillAction with ArtisanMasteryTime {
     );
     return FletchingAction(
       id: ActionId(Skill.fletching.id, localId),
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
       name: productId.name,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,

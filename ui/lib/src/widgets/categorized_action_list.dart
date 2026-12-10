@@ -1,5 +1,6 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/input_items_row.dart';
@@ -27,7 +28,6 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
     required this.categoryMedia,
     required this.actionProductId,
     this.skill,
-    this.skillLevel,
     this.title = 'Available Actions',
     super.key,
   });
@@ -51,11 +51,10 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
   /// Extracts the product ID from an action.
   final MelvorId Function(A) actionProductId;
 
-  /// The skill for showing lock icons. If null, locking is disabled.
+  /// The skill for showing lock icons. If null, every action is shown
+  /// unlocked; otherwise an action is locked until the player meets its
+  /// level and abyssal level ([GlobalState.meetsLevelRequirements]).
   final Skill? skill;
-
-  /// The current skill level. If null, all actions are shown as unlocked.
-  final int? skillLevel;
 
   /// The title shown above the action list.
   final String title;
@@ -69,6 +68,9 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
   }
 
   Widget _buildList(BuildContext context) {
+    final state = context.state;
+    bool isUnlocked(A action) =>
+        skill == null || state.meetsLevelRequirements(action);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -87,20 +89,18 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
           final unlockedActions = <A>[];
           final lockedActions = <A>[];
           for (final action in actions) {
-            final isUnlocked =
-                skillLevel == null || skillLevel! >= action.unlockLevel;
-            if (isUnlocked) {
+            if (isUnlocked(action)) {
               unlockedActions.add(action);
             } else {
               lockedActions.add(action);
             }
           }
 
-          // Find the next locked action (lowest unlock level).
+          // The next locked action: the lowest abyssal level, then level.
           A? nextLocked;
           if (lockedActions.isNotEmpty && skill != null) {
             nextLocked = lockedActions.reduce(
-              (a, b) => a.unlockLevel <= b.unlockLevel ? a : b,
+              (a, b) => _requirement(a) <= _requirement(b) ? a : b,
             );
           }
 
@@ -158,7 +158,7 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
                       if (isFullyLocked && nextLocked != null) ...[
                         const Spacer(),
                         Text(
-                          'Level ${nextLocked.unlockLevel}',
+                          levelRequirementText(state, nextLocked),
                           style: const TextStyle(
                             color: Style.textColorSecondary,
                             fontSize: 12,
@@ -173,10 +173,7 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
               if (!isCollapsed && !isFullyLocked)
                 ...visibleActions.map((action) {
                   final isSelected = action.id == selectedAction?.id;
-                  final isUnlocked =
-                      skillLevel == null || skillLevel! >= action.unlockLevel;
-
-                  if (!isUnlocked && skill != null) {
+                  if (!isUnlocked(action)) {
                     return Card(
                       margin: const EdgeInsets.only(
                         left: 16,
@@ -197,7 +194,7 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
                             ),
                             SkillImage(skill: skill!, size: 14),
                             Text(
-                              ' Level ${action.unlockLevel}',
+                              ' ${levelRequirementText(state, action)}',
                               style: const TextStyle(
                                 color: Style.textColorSecondary,
                               ),
@@ -208,7 +205,7 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
                     );
                   }
 
-                  final productItem = context.state.registries.items.byId(
+                  final productItem = state.registries.items.byId(
                     actionProductId(action),
                   );
                   return Card(
@@ -236,3 +233,7 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
     );
   }
 }
+
+/// Orders locked actions by what unlocks them: abyssal level, then level.
+int _requirement(SkillAction action) =>
+    action.placement.abyssalLevel * 1000 + action.unlockLevel;

@@ -4,6 +4,7 @@ import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:meta/meta.dart';
 
 const _craftingDuration = Duration(seconds: 2);
@@ -52,6 +53,7 @@ class CraftingAction extends SkillAction with ArtisanMasteryTime {
     required this.baseQuantity,
     required this.categoryId,
     super.subcategoryIds,
+    super.placement,
   }) : super(skill: Skill.crafting, duration: _craftingDuration);
 
   factory CraftingAction.fromJson(
@@ -83,6 +85,7 @@ class CraftingAction extends SkillAction with ArtisanMasteryTime {
     );
     return CraftingAction(
       id: ActionId(Skill.crafting.id, localId),
+      placement: RealmPlacement.fromJson(json, namespace: namespace),
       name: productId.name,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
