@@ -6,6 +6,7 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
+import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
@@ -18,7 +19,6 @@ class FletchingPage extends StatefulWidget {
 }
 
 class _FletchingPageState extends State<FletchingPage> {
-  FletchingAction? _selectedAction;
   final Set<MelvorId> _collapsedCategories = {};
   final ScrollController _scrollController = ScrollController();
 
@@ -47,13 +47,7 @@ class _FletchingPageState extends State<FletchingPage> {
       }
     }
 
-    // Default to first unlocked action if none selected
-    final unlockedActions = actions
-        .where((FletchingAction a) => skillLevel >= a.unlockLevel)
-        .toList();
-    final selectedAction =
-        _selectedAction ??
-        (unlockedActions.isNotEmpty ? unlockedActions.first : actions.first);
+    final selectedAction = resolveSelectedAction(context.state, skill, actions);
 
     return GameScaffold(
       title: const Text('Fletching'),
@@ -70,7 +64,7 @@ class _FletchingPageState extends State<FletchingPage> {
               child: Column(
                 children: [
                   ProductionActionDisplay(
-                    action: selectedAction,
+                    action: selectedAction!,
                     productId: selectedAction.productId,
                     skill: Skill.fletching,
                     headerText: 'Fletch',
@@ -91,9 +85,12 @@ class _FletchingPageState extends State<FletchingPage> {
                     skill: skill,
                     skillLevel: skillLevel,
                     onSelect: (action) {
-                      setState(() {
-                        _selectedAction = action;
-                      });
+                      context.dispatch(
+                        SetSelectedSkillAction(
+                          skill: skill,
+                          actionId: action.id.localId,
+                        ),
+                      );
                       _scrollController.animateTo(
                         0,
                         duration: const Duration(milliseconds: 300),
