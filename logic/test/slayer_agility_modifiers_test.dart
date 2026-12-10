@@ -314,7 +314,7 @@ void main() {
   });
 
   group('halveAgilityObstacleNegatives modifier', () {
-    // Melvor: Agility.getObstacleNegMult halves an obstacle's negative
+    // Melvor (agility.js, obstacle negative multiplier): halves an obstacle's negative
     // modifiers once the mastery bonus "halveAgilityObstacleNegatives" is
     // active for that obstacle (mastery level 99, per the agility data).
     late AgilityObstacle obstacle;
