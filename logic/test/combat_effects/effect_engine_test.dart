@@ -87,7 +87,7 @@ EffectBattle _battle({
   int playerHp = 1000,
   int monsterHp = 1000,
   double roll = 0.999,
-  bool Function(ModifierCondition)? conditionHolds,
+  bool Function(CombatSide, ModifierCondition)? conditionHolds,
 }) {
   return EffectBattle(
     registry: _registry,
@@ -422,9 +422,21 @@ void main() {
       );
       final unmet = _battle(roll: 0)..processApplicator(player, conditional);
       expect(unmet.state.monster.isEmpty, isTrue);
-      final met = _battle(conditionHolds: (_) => true)
+      final met = _battle(conditionHolds: (_, _) => true)
         ..processApplicator(player, conditional);
       expect(met.state.monster.isEmpty, isFalse);
+
+      // The condition is asked of the applicator's holder.
+      final holders = <CombatSide>[];
+      _battle(
+          conditionHolds: (holder, _) {
+            holders.add(holder);
+            return false;
+          },
+        )
+        ..processApplicator(player, conditional)
+        ..processApplicator(monster, conditional);
+      expect(holders, [player, monster]);
     });
 
     test('a table roll applies one of its rows', () {

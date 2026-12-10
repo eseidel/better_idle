@@ -85,11 +85,12 @@ class EffectBattle {
     required CombatantView monster,
     required int playerHp,
     required int monsterHp,
-    bool Function(ModifierCondition condition)? conditionHolds,
+    bool Function(CombatSide holder, ModifierCondition condition)?
+    conditionHolds,
   }) : _initial = state,
        _views = [player, monster],
        _hp = [playerHp, monsterHp],
-       _conditionHolds = conditionHolds ?? ((_) => false) {
+       _conditionHolds = conditionHolds ?? ((_, _) => false) {
     for (final side in CombatSide.values) {
       _live[side.index] = [
         for (final active in state[side].effects)
@@ -103,7 +104,13 @@ class EffectBattle {
   final CombatEffectsState _initial;
   final List<CombatantView> _views;
   final List<int> _hp;
-  final bool Function(ModifierCondition condition) _conditionHolds;
+
+  /// Whether a condition holds for the applicator's holder. Applicator
+  /// conditions name characters relative to the holder: `Player` is the
+  /// holder itself and `Enemy` its target
+  /// (`Character.checkEffectApplicatorCondition`, character.js).
+  final bool Function(CombatSide holder, ModifierCondition condition)
+  _conditionHolds;
   final List<List<_LiveEffect>> _live = [[], []];
   final List<bool> _interrupted = [false, false];
   final List<bool> _modifiersChanged = [false, false];
@@ -231,7 +238,7 @@ class EffectBattle {
     num chanceMultiplier = 1,
   }) {
     final condition = applicator.condition;
-    final chance = condition == null || _conditionHolds(condition)
+    final chance = condition == null || _conditionHolds(by, condition)
         ? applicator.chance * chanceMultiplier
         : 0;
     if (chance < 100 && !_rollPercent(chance)) return;
