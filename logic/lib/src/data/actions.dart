@@ -454,13 +454,25 @@ class DropsRegistry {
     SkillAction action,
     RecipeSelection selection,
   ) {
-    return [
-      ...action.rewardsForSelection(selection),
-      ...forSkill(action.skill), // Skill-level drops (may include DropTables)
-      if (action is MiningAction) ..._miningGemDrops(action),
-      // Fishing junk/special drops based on area's chances.
-      if (action is FishingAction) ..._fishingDrops(action),
-    ];
+    final drops = <Droppable>[];
+    forEachDropForAction(action, selection, drops.add);
+    return drops;
+  }
+
+  /// Calls [f] with each drop [allDropsForAction] lists, in the same order,
+  /// without building the list: the tick loop rolls them on every
+  /// completion.
+  void forEachDropForAction(
+    SkillAction action,
+    RecipeSelection selection,
+    void Function(Droppable drop) f,
+  ) {
+    action.rewardsForSelection(selection).forEach(f);
+    // Skill-level drops (may include DropTables).
+    forSkill(action.skill).forEach(f);
+    if (action is MiningAction) _miningGemDrops(action).forEach(f);
+    // Fishing junk/special drops based on area's chances.
+    if (action is FishingAction) _fishingDrops(action).forEach(f);
   }
 
   /// The gem rolls of a mining swing (`Mining.actionRewards`): every rock

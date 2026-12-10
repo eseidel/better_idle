@@ -24,13 +24,22 @@ class StateUpdateBuilder {
   /// [build] so the tick loop never copies the statistics maps.
   final StatisticsTally _stats = StatisticsTally();
 
+  // Caches per skill and realm are lists indexed by [_skillRealmIndex]:
+  // they are read on every completion, and record keys hash slowly on the
+  // web.
+  static List<int?> _perSkillAndRealm() =>
+      List.filled(Skill.values.length * Realm.values.length, null);
+
+  static int _skillRealmIndex(Skill skill, Realm realm) =>
+      skill.index * Realm.values.length + realm.index;
+
   /// Cached total mastery levels per skill and realm, lazily populated and
   /// incrementally updated when mastery XP changes.
-  final Map<(Skill, Realm), int> _totalMasteryLevelCache = {};
+  final List<int?> _totalMasteryLevelCache = _perSkillAndRealm();
 
   /// Cached unlocked action counts per skill and realm, lazily populated and
   /// invalidated when a skill or abyssal level changes.
-  final Map<(Skill, Realm), int> _unlockedActionsCache = {};
+  final List<int?> _unlockedActionsCache = _perSkillAndRealm();
 
   // Collections this builder copied out of the state during the current run.
   // The state holds them, and nothing outside the builder has seen them, so
@@ -85,9 +94,8 @@ class StateUpdateBuilder {
   /// Delegates to [GlobalState.totalMasteryLevelForSkill] on first access,
   /// then caches and incrementally updates via [addActionMasteryXp].
   int totalMasteryLevelForSkill(Skill skill, {Realm realm = Realm.melvor}) {
-    final cached = _totalMasteryLevelCache.putIfAbsent((skill, realm), () {
-      return _state.totalMasteryLevelForSkill(skill, realm: realm);
-    });
+    final cached = _totalMasteryLevelCache[_skillRealmIndex(skill, realm)] ??=
+        _state.totalMasteryLevelForSkill(skill, realm: realm);
     assert(() {
       final actual = _state.totalMasteryLevelForSkill(skill, realm: realm);
       if (cached != actual) {
@@ -105,9 +113,8 @@ class StateUpdateBuilder {
   /// Delegates to [GlobalState.unlockedActionsCount] on first access,
   /// then caches and invalidates via [addSkillXp] on level-ups.
   int unlockedActionsCount(Skill skill, {Realm realm = Realm.melvor}) {
-    final cached = _unlockedActionsCache.putIfAbsent((skill, realm), () {
-      return _state.unlockedActionsCount(skill, realm: realm);
-    });
+    final cached = _unlockedActionsCache[_skillRealmIndex(skill, realm)] ??=
+        _state.unlockedActionsCount(skill, realm: realm);
     assert(() {
       final actual = _state.unlockedActionsCount(skill, realm: realm);
       if (cached != actual) {
@@ -427,7 +434,9 @@ class StateUpdateBuilder {
   }
 
   void _forgetUnlockedActions(Skill skill) {
-    _unlockedActionsCache.removeWhere((key, _) => key.$1 == skill);
+    for (final realm in Realm.values) {
+      _unlockedActionsCache[_skillRealmIndex(skill, realm)] = null;
+    }
   }
 
   /// Adds [amount] abyssal XP to [skill].
@@ -482,10 +491,10 @@ class StateUpdateBuilder {
     }
   }
 
-  (Skill, Realm) _masteryCacheKey(ActionId actionId) {
+  int _masteryCacheKey(ActionId actionId) {
     final action = _state.registries.actionById(actionId);
     final realm = action is Masterable ? action.placement.realm : Realm.melvor;
-    return (action.skill, realm);
+    return _skillRealmIndex(action.skill, realm);
   }
 
   void addActionTicks(ActionId actionId, Tick ticks) {
@@ -503,7 +512,7 @@ class StateUpdateBuilder {
     _actionStates[actionId] = newState;
     // Invalidate mastery cache if level changed (defensive).
     if (newState.masteryLevel != oldLevel) {
-      _totalMasteryLevelCache.remove(_masteryCacheKey(actionId));
+      _totalMasteryLevelCache[_masteryCacheKey(actionId)] = null;
     }
   }
 

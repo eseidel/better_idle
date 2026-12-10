@@ -830,7 +830,7 @@ bool rollAndCollectDrops(
       .floor();
 
   // The primary product IDs are the keys in the action's output map.
-  final primaryProductIds = action.recipe.outputs.keys.toSet();
+  final primaryProducts = action.recipe.outputs;
   final primaryQuantity = PrimaryQuantityModifiers(modifiers, action);
   var totalPrimary = 0;
 
@@ -840,7 +840,9 @@ bool rollAndCollectDrops(
   final randomProductsAreOffItems =
       action.skill == Skill.woodcutting || action.skill == Skill.firemaking;
 
-  for (final drop in registries.drops.allDropsForAction(action, selection)) {
+  // Each drop source is walked in place rather than through
+  // allDropsForAction, which builds a list on every completion.
+  void rollDrop(Droppable drop) {
     ItemStack? itemStack;
     var isPrimary = false;
 
@@ -886,7 +888,7 @@ bool rollAndCollectDrops(
       // Only roll if rate < 1.0 to preserve random sequence for other drops
       if (effectiveRate >= 1.0 || random.nextDouble() < effectiveRate) {
         itemStack = drop.toItemStack(registries.items);
-        if (primaryProductIds.contains(drop.itemId)) {
+        if (primaryProducts.containsKey(drop.itemId)) {
           isPrimary = true;
           itemStack = ItemStack(
             itemStack.item,
@@ -972,7 +974,7 @@ bool rollAndCollectDrops(
       // fishingCookedChance: chance to receive cooked fish instead of raw.
       // Only applies to the primary fishing product (the raw fish).
       if (action is FishingAction &&
-          primaryProductIds.contains(itemStack.item.id)) {
+          primaryProducts.containsKey(itemStack.item.id)) {
         final cookedChance = modifiers.fishingCookedChance;
         if (cookedChance > 0 && random.nextDouble() < cookedChance / 100.0) {
           final cookedId = registries.cooking.cookedForRaw(itemStack.item.id);
@@ -1006,6 +1008,8 @@ bool rollAndCollectDrops(
       }
     }
   }
+
+  registries.drops.forEachDropForAction(action, selection, rollDrop);
 
   // Items that modifiers add on top of the action's own drops.
   if (!rollModifierRewards(builder, action, modifiers, random)) {
