@@ -800,6 +800,12 @@ class StateUpdateBuilder {
     updateMiningState(actionId, newMining);
   }
 
+  /// Adds [hp] to the vein [rock] (see [MiningAction.isVein]).
+  void addVeinHp(MiningAction rock, int hp) {
+    final current = _state.miningState.rockState(rock.id.localId);
+    updateMiningState(rock.id, current.copyWith(veinHp: current.veinHp + hp));
+  }
+
   /// Updates the mining state for an action.
   void updateMiningState(ActionId actionId, MiningState newMining) {
     _state = _state.copyWith(

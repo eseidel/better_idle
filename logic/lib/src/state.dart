@@ -1828,6 +1828,11 @@ class GlobalState {
         }
       }
 
+      if (action is MiningAction &&
+          action.isVein &&
+          miningState.rockState(action.id.localId).veinHp <= 0) {
+        return 'No ${action.name} vein found';
+      }
       if (action is DigSite) {
         final reason = cannotExcavateReason(action);
         if (reason != null) return reason;

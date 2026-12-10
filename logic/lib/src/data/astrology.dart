@@ -184,6 +184,7 @@ class AstrologyAction extends SkillAction {
     required this.standardModifiers,
     required this.uniqueModifiers,
     this.masteryXpModifier,
+    this.canLocateMeteorites = true,
   }) : super(skill: Skill.astrology, duration: _astrologyStudyDuration);
 
   factory AstrologyAction.fromJson(
@@ -234,6 +235,7 @@ class AstrologyAction extends SkillAction {
       standardModifiers: standardModifiers,
       uniqueModifiers: uniqueModifiers,
       masteryXpModifier: json['masteryXPModifier'] as String?,
+      canLocateMeteorites: json['canLocateMeteorites'] as bool? ?? true,
     );
   }
 
@@ -252,6 +254,10 @@ class AstrologyAction extends SkillAction {
   /// The modifier (`skillMasteryXPPerDeedree`, ...) that gives mastery XP for
   /// every fully upgraded modifier of this constellation, or null.
   final String? masteryXpModifier;
+
+  /// Whether studying this constellation can locate a meteorite (Melvor:
+  /// `AstrologyRecipe.canLocateMeteorite`); Into the Abyss's can't.
+  final bool canLocateMeteorites;
 }
 
 /// Registry for astrology skill data.

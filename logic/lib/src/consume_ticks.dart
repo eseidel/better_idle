@@ -1476,6 +1476,9 @@ bool completeAction(
   if (action is MiningAction) {
     _completeMiningSwing(builder, action, modifierProvider, random);
   }
+  if (action is AstrologyAction) {
+    rollForMeteorite(builder, action, modifierProvider, random);
+  }
 
   return canRepeatAction;
 }
@@ -3562,12 +3565,24 @@ int _lifestealHealing(
 
 /// Applies mining swing damage. If the node's HP reaches zero, depletes
 /// it and sets the respawn timer. [_processMiningForeground] handles the
-/// respawn wait on the next iteration.
+/// respawn wait on the next iteration. A vein ([MiningAction.isVein])
+/// loses HP instead and never respawns; the action stops once it's empty.
+/// Then the swing may find a gem vein (Melvor: `Mining.postAction`).
 ///
 /// noMiningNodeDamageChance spares the node the swing's damage entirely
 /// (Melvor: `Mining.postAction`). The roll only happens when the chance is
 /// positive, so runs without the modifier keep their random sequence.
 void _completeMiningSwing(
+  StateUpdateBuilder builder,
+  MiningAction action,
+  ModifierAccessors modifiers,
+  Random random,
+) {
+  _damageMiningNode(builder, action, modifiers, random);
+  rollForGemVein(builder, action, modifiers, random);
+}
+
+void _damageMiningNode(
   StateUpdateBuilder builder,
   MiningAction action,
   ModifierAccessors modifiers,
@@ -3581,6 +3596,10 @@ void _completeMiningSwing(
   }
 
   final miningState = builder.state.miningState.rockState(action.id.localId);
+  if (action.isVein) {
+    builder.addVeinHp(action, -min(1, miningState.veinHp));
+    return;
+  }
   final newTotalHpLost = miningState.totalHpLost + 1;
   final newMiningState = miningState.copyWith(totalHpLost: newTotalHpLost);
 

@@ -389,7 +389,15 @@ class MiningActionCell extends StatelessWidget {
               backgroundColor: Style.progressBackgroundColor,
               color: Style.progressForegroundColorMuted,
             ),
-          ] else ...[
+          ] else if (action.isVein)
+            // A vein has only the HP found for it: no max, no respawn.
+            Text(
+              currentHp > 0 ? 'Vein: $currentHp HP' : 'No vein found',
+              style: currentHp > 0
+                  ? null
+                  : TextStyle(color: Style.textColorMuted),
+            )
+          else ...[
             Text('$currentHp / $maxHp'),
             LinearProgressIndicator(
               value: currentHp / maxHp,
