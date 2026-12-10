@@ -1798,17 +1798,26 @@ class GlobalState {
   }
 
   /// Starts a dungeon run, fighting monsters in order.
-  GlobalState startDungeon(Dungeon dungeon) => _startSequence(
-    type: SequenceType.dungeon,
-    id: dungeon.id,
-    monsterIds: dungeon.monsterIds,
-  );
+  ///
+  /// [random] fills any random monster slots (e.g. Into the Mist).
+  GlobalState startDungeon(Dungeon dungeon, {required Random random}) =>
+      _startSequence(
+        type: SequenceType.dungeon,
+        id: dungeon.id,
+        monsterIds: registries.combat.rollMonsterIds(
+          dungeon.monsterIds,
+          random,
+        ),
+      );
 
   /// Starts a stronghold run, fighting monsters in order.
-  GlobalState startStronghold(Stronghold stronghold) => _startSequence(
+  GlobalState startStronghold(
+    Stronghold stronghold, {
+    required Random random,
+  }) => _startSequence(
     type: SequenceType.stronghold,
     id: stronghold.id,
-    monsterIds: stronghold.monsterIds,
+    monsterIds: registries.combat.rollMonsterIds(stronghold.monsterIds, random),
   );
 
   GlobalState _startSequence({

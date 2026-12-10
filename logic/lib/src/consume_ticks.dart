@@ -1963,8 +1963,20 @@ int _adjustedCombatCurrency(
         }
       }
 
-      // Advance to the next monster (wraps to 0 after last)
-      final nextContext = seqContext.advanceToNextMonster();
+      // Advance to the next monster (wraps to 0 after last). A new run
+      // re-rolls any random monster slots.
+      var nextContext = seqContext.advanceToNextMonster();
+      if (seqContext.isLastMonster) {
+        final combat = builder.registries.combat;
+        final definition = switch (seqContext.sequenceType) {
+          SequenceType.dungeon => dungeon!.monsterIds,
+          SequenceType.stronghold =>
+            combat.strongholds.byId(seqContext.sequenceId).monsterIds,
+        };
+        nextContext = nextContext.copyWith(
+          monsterIds: combat.rollMonsterIds(definition, random),
+        );
+      }
       final nextMonsterId = nextContext.currentMonsterId;
       final nextMonster = builder.registries.combat.monsterById(nextMonsterId);
       final fullMonsterAttackTicks = ticksFromDuration(
@@ -1992,7 +2004,7 @@ int _adjustedCombatCurrency(
       );
       // Update to the next monster's action and its combat state
       builder
-        ..switchToAction(nextMonster, remainingTicks: resetPlayerTicks)
+        ..advanceSequence(nextContext, remainingTicks: resetPlayerTicks)
         ..updateCombatState(nextMonster.id, currentCombat);
       return (ForegroundResult.continued, ticksConsumed);
     }

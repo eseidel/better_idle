@@ -103,31 +103,27 @@ class StateUpdateBuilder {
     );
   }
 
-  /// Switches to a new combat action during dungeon progression.
-  /// Unlike setActionProgress, this allows changing to a different action ID.
+  /// Moves a dungeon or stronghold run on to the monster [context] points at.
   ///
-  /// This preserves the dungeon context from the current activity while
-  /// switching to the new monster.
-  /// Switches to a new monster during dungeon/stronghold progression.
-  ///
-  /// Preserves the sequence context while updating progress ticks.
-  /// Only called during dungeon progression where the activity is always
-  /// a [CombatActivity] with [SequenceCombatContext].
-  void switchToAction(Action action, {required int remainingTicks}) {
-    final totalTicks = remainingTicks;
+  /// Replaces the sequence context (which carries the run's monster list,
+  /// re-rolled when a new run starts) and resets the attack progress ticks.
+  void advanceSequence(
+    SequenceCombatContext context, {
+    required int remainingTicks,
+  }) {
     final currentActivity = _state.activeActivity;
-
     assert(
       currentActivity is CombatActivity &&
           currentActivity.context is SequenceCombatContext,
-      'switchToAction should only be called during dungeon/stronghold combat',
+      'advanceSequence should only be called during dungeon/stronghold combat',
     );
 
     final combatActivity = currentActivity! as CombatActivity;
     _state = _state.copyWith(
       activeActivity: combatActivity.copyWith(
-        progressTicks: totalTicks - remainingTicks,
-        totalTicks: totalTicks,
+        context: context,
+        progressTicks: 0,
+        totalTicks: remainingTicks,
       ),
     );
   }
