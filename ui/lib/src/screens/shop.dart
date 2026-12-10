@@ -15,7 +15,11 @@ import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
 
 class ShopPage extends StatefulWidget {
-  const ShopPage({super.key});
+  const ShopPage({this.focus, super.key});
+
+  /// A purchase to open the shop at: its category is expanded, the list
+  /// scrolls to it and the row is highlighted.
+  final MelvorId? focus;
 
   @override
   State<ShopPage> createState() => _ShopPageState();
@@ -26,6 +30,32 @@ class _ShopPageState extends State<ShopPage> {
   final _scrollController = RememberedScrollController(
     preferenceKey: 'shopScroll',
   );
+
+  /// On the [ShopPage.focus] row, so the list can scroll to it.
+  final GlobalKey _focusKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    final focus = widget.focus;
+    if (focus == null) return;
+    final state = StoreProvider.backdoorInheritedWidget<GlobalState>(
+      context,
+    ).state;
+    final purchase = state.registries.shop.byId(focus);
+    if (purchase != null) {
+      final categoryId = purchase.category.toJson();
+      if (_collapsed.isCollapsed(categoryId)) _collapsed.toggle(categoryId);
+      // Hiding unaffordable purchases could hide the one asked for.
+      _showAffordableOnly = false;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _focusKey.currentContext;
+      if (target != null && target.mounted) {
+        Scrollable.ensureVisible(target, alignment: 0.2);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -69,6 +99,9 @@ class _ShopPageState extends State<ShopPage> {
         builder: (context, viewModel) {
           return ListView(
             controller: _scrollController,
+            // Build every row when opened at a purchase, so the list can
+            // scroll to it; the shop is a few hundred rows at most.
+            cacheExtent: widget.focus == null ? null : 1e6,
             children: _buildCategoryRows(context, viewModel),
           );
         },
@@ -160,8 +193,11 @@ class _ShopPageState extends State<ShopPage> {
       // Build description from purchase
       final descriptionSpan = _buildDescriptionSpan(purchase, viewModel);
 
+      final isFocus = purchase.id == widget.focus;
       rows.add(
         _ShopItemRow(
+          key: isFocus ? _focusKey : null,
+          highlighted: isFocus,
           media: purchase.media,
           name: purchase.name,
           resolvedCost: resolved,
@@ -490,10 +526,15 @@ class _ShopItemRow extends StatelessWidget {
     this.media,
     this.descriptionSpan,
     this.unmetRequirements = const [],
+    this.highlighted = false,
+    super.key,
   });
 
   /// The asset path for the purchase icon.
   final String? media;
+
+  /// Marks the row the player came to the shop for.
+  final bool highlighted;
 
   final String name;
 
@@ -516,7 +557,8 @@ class _ShopItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      child: Padding(
+      child: Container(
+        color: highlighted ? Style.selectedColorLight : null,
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [

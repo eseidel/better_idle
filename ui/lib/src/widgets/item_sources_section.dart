@@ -2,16 +2,22 @@ import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/monster_drops_dialog.dart';
+import 'package:ui/src/widgets/openable_contents_dialog.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skills.dart';
 import 'package:ui/src/widgets/style.dart';
 
 /// Where an item comes from and what uses it (#896), on its item sheet.
 ///
-/// Melvor sends players to its wiki for this. Here each skill action is one
-/// tap from its page, already selected, so "how do I get more of this?" and
-/// "what is this for?" never leave the game.
+/// Melvor sends players to its wiki for this. Here every source is one tap
+/// from where to get it: a skill action opens its page already selected, a
+/// monster becomes the combat page's one-tap fight, a chest shows what else
+/// it holds, and a shop purchase opens the shop at that row. So "how do I
+/// get more of this?" and "what is this for?" never leave the game.
 class ItemSourcesSection extends StatelessWidget {
   const ItemSourcesSection({
     required this.item,
@@ -26,106 +32,180 @@ class ItemSourcesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sources = ItemSources.of(context.state.registries);
+    final state = context.state;
+    final registries = state.registries;
+    final sources = ItemSources.of(registries);
     final id = item.id;
-    final producers = sources.producersOf(id);
-    final consumers = sources.consumersOf(id);
-    final monsters = sources.monstersDropping(id);
-    final containers = sources.containersOf(id);
-    final shop = sources.shopPurchasesOf(id);
-    final otherSources = [
-      if (monsters.isNotEmpty)
-        'Dropped by ${_list(monsters.map((m) => m.name))}',
-      if (containers.isNotEmpty)
-        'Found in ${_list(containers.map((i) => i.name))}',
-      if (shop.isNotEmpty) 'Sold in the shop',
+    final comesFrom = [
+      for (final action in sources.producersOf(id))
+        _actionLink(context, action),
+      for (final monster in sources.monstersDropping(id))
+        _monsterLink(context, monster),
+      for (final container in sources.containersOf(id))
+        _containerLink(context, container),
+      for (final purchase in sources.shopPurchasesOf(id))
+        _shopLink(context, purchase),
     ];
-    if (producers.isEmpty && consumers.isEmpty && otherSources.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    final usedIn = [
+      for (final action in sources.consumersOf(id))
+        _actionLink(context, action),
+    ];
+    if (comesFrom.isEmpty && usedIn.isEmpty) return const SizedBox.shrink();
+    final heading = Theme.of(context).textTheme.titleMedium;
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (producers.isNotEmpty || otherSources.isNotEmpty) ...[
-            Text('Comes from', style: Theme.of(context).textTheme.titleMedium),
-            _ActionList(actions: producers, onClose: onClose),
-            for (final line in otherSources)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  line,
-                  style: const TextStyle(color: Style.textColorSecondary),
-                ),
-              ),
+          if (comesFrom.isNotEmpty) ...[
+            Text('Comes from', style: heading),
+            _LinkList(links: comesFrom),
             const SizedBox(height: 12),
           ],
-          if (consumers.isNotEmpty) ...[
-            Text('Used in', style: Theme.of(context).textTheme.titleMedium),
-            _ActionList(actions: consumers, onClose: onClose),
+          if (usedIn.isNotEmpty) ...[
+            Text('Used in', style: heading),
+            _LinkList(links: usedIn),
           ],
         ],
       ),
     );
   }
 
-  /// Names the first few of [names], then how many more.
-  static String _list(Iterable<String> names) {
-    const shown = 3;
-    final all = names.toList();
-    if (all.length <= shown) return all.join(', ');
-    return '${all.take(shown).join(', ')} and ${all.length - shown} more';
+  /// Closes the sheet and goes to [location].
+  void _goTo(BuildContext context, String location) {
+    final router = GoRouter.of(context);
+    onClose();
+    router.go(location);
+  }
+
+  /// Opens the action's skill page with the action selected.
+  _Link _actionLink(BuildContext context, SkillAction action) => _Link(
+    leading: SkillImage(skill: action.skill, size: 24),
+    title: action.name,
+    subtitle: '${action.skill.name} ${action.unlockLevel}',
+    met: context.state.meetsLevelRequirements(action),
+    onTap: () {
+      context.dispatch(
+        SetSelectedSkillAction(
+          skill: action.skill,
+          actionId: action.id.localId,
+        ),
+      );
+      _goTo(context, '/${action.skill.routeName}');
+    },
+  );
+
+  /// A monster fought in an area becomes the combat page's "Fight" button;
+  /// one met only in a dungeon or stronghold shows its drops instead, since
+  /// it can't be fought on its own.
+  _Link _monsterLink(BuildContext context, CombatAction monster) {
+    final area = context.state.registries.monsterArea(monster.id.localId);
+    return _Link(
+      leading: CachedImage(assetPath: monster.media, size: 24),
+      title: monster.name,
+      subtitle: area == null
+          ? 'Combat level ${monster.combatLevel}'
+          : 'Combat level ${monster.combatLevel} · ${area.name}',
+      onTap: area == null
+          ? () => showDialog<void>(
+              context: context,
+              builder: (_) => MonsterDropsDialog(monster: monster),
+            )
+          : () {
+              context.dispatch(
+                SetSelectedSkillAction(
+                  skill: lastMonsterSkill,
+                  actionId: monster.id.localId,
+                ),
+              );
+              _goTo(context, '/combat');
+            },
+    );
+  }
+
+  /// Shows everything [container] can hold.
+  _Link _containerLink(BuildContext context, Item container) => _Link(
+    leading: ItemImage(item: container, size: 24),
+    title: container.name,
+    subtitle: 'Found when opened',
+    onTap: () => showDialog<void>(
+      context: context,
+      builder: (_) => OpenableContentsDialog(item: container),
+    ),
+  );
+
+  /// Opens the shop scrolled to [purchase].
+  _Link _shopLink(BuildContext context, ShopPurchase purchase) {
+    final category = context.state.registries.shop.categoryFor(purchase);
+    return _Link(
+      leading: purchase.media != null
+          ? CachedImage(assetPath: purchase.media, size: 24)
+          : const Icon(Icons.shopping_cart, size: 24),
+      title: purchase.name,
+      subtitle: category == null ? 'Shop' : 'Shop · ${category.name}',
+      onTap: () => _goTo(
+        context,
+        Uri(
+          path: '/shop',
+          queryParameters: {'purchase': purchase.id.toJson()},
+        ).toString(),
+      ),
+    );
   }
 }
 
-/// Skill actions, a few at first with the rest a tap away. Tapping one
-/// opens its skill page with that action selected.
-class _ActionList extends StatefulWidget {
-  const _ActionList({required this.actions, required this.onClose});
+/// One tappable row of [_LinkList].
+class _Link {
+  const _Link({
+    required this.leading,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.met = true,
+  });
 
-  final List<SkillAction> actions;
-  final VoidCallback onClose;
+  final Widget leading;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
 
-  @override
-  State<_ActionList> createState() => _ActionListState();
+  /// False dims the row: the player can't do it yet.
+  final bool met;
 }
 
-class _ActionListState extends State<_ActionList> {
+/// Links, a few at first with the rest a tap away.
+class _LinkList extends StatefulWidget {
+  const _LinkList({required this.links});
+
+  final List<_Link> links;
+
+  @override
+  State<_LinkList> createState() => _LinkListState();
+}
+
+class _LinkListState extends State<_LinkList> {
   static const _collapsedCount = 4;
   bool _expanded = false;
 
-  void _open(SkillAction action) {
-    final router = GoRouter.of(context);
-    context.dispatch(
-      SetSelectedSkillAction(skill: action.skill, actionId: action.id.localId),
-    );
-    widget.onClose();
-    router.go('/${action.skill.routeName}');
-  }
-
   @override
   Widget build(BuildContext context) {
-    final state = context.state;
-    final actions = widget.actions;
-    final hidden = actions.length - _collapsedCount;
+    final links = widget.links;
+    final hidden = links.length - _collapsedCount;
     final shown = _expanded || hidden <= 0
-        ? actions
-        : actions.take(_collapsedCount);
+        ? links
+        : links.take(_collapsedCount);
     return Column(
       children: [
-        for (final action in shown)
+        for (final link in shown)
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            leading: SkillImage(skill: action.skill, size: 24),
-            title: Text(action.name),
-            subtitle: Text('${action.skill.name} ${action.unlockLevel}'),
-            textColor: state.meetsLevelRequirements(action)
-                ? null
-                : Style.textColorSecondary,
+            leading: link.leading,
+            title: Text(link.title),
+            subtitle: Text(link.subtitle),
+            textColor: link.met ? null : Style.textColorSecondary,
             trailing: const Icon(Icons.chevron_right),
-            onTap: () => _open(action),
+            onTap: link.onTap,
           ),
         if (!_expanded && hidden > 0)
           Align(
