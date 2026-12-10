@@ -93,6 +93,7 @@ class Registries {
     RealmRegistry? realms,
     DamageTypeRegistry? damageTypes,
     this.skillTrees = const SkillTreeRegistry.empty(),
+    this.harvesting = const HarvestingRegistry.empty(),
   }) : _bankSortIndex = bankSortIndex,
        realms = realms ?? RealmRegistry.base,
        damageTypes = damageTypes ?? DamageTypeRegistry.base,
@@ -229,6 +230,7 @@ class Registries {
     ArchaeologyRegistry? archaeology,
     CartographyRegistry? cartography,
   }) : pets = const PetRegistry.empty(),
+       harvesting = const HarvestingRegistry.empty(),
        realms = realms ?? RealmRegistry.base,
        damageTypes = damageTypes ?? DamageTypeRegistry.base,
        golbinRaid = golbinRaid ?? const GolbinRaidRegistry.empty(),
@@ -310,6 +312,9 @@ class Registries {
   final AltMagicRegistry altMagic;
   final ArchaeologyRegistry archaeology;
   final CartographyRegistry cartography;
+
+  /// Harvesting's veins (Into the Abyss); empty without it.
+  final HarvestingRegistry harvesting;
   final CombatRegistry combat;
 
   /// Combat spells: spellbooks, attack spells, curses and auras.
@@ -424,6 +429,7 @@ class Registries {
         ...altMagic.actions,
         ...archaeology.digSites,
         ...cartography.actions,
+        ...harvesting.veins,
         ...combat.monsters,
       ];
 
