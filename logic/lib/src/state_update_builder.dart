@@ -1178,7 +1178,7 @@ class StateUpdateBuilder {
         consumesOnType != null &&
         synergy.appliesTo(consumesOnType);
 
-    for (final slot in [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
+    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
       final tablet = equipment.gearInSlot(slot);
       if (tablet == null) continue;
 
@@ -1394,7 +1394,14 @@ class StateUpdateBuilder {
   ///
   /// When charges reach the potion's max charges, consumes one potion from
   /// inventory and resets charges. Clears selection when inventory is depleted.
-  void consumePotionCharge(SkillAction action, Random random) {
+  ///
+  /// [modifiers], the action's provider if the caller already has one, saves
+  /// building another.
+  void consumePotionCharge(
+    SkillAction action,
+    Random random, {
+    ModifierProvider? modifiers,
+  }) {
     final skill = action.skill;
     final skillId = skill.id;
     final potionId = _state.selectedPotions[skillId];
@@ -1403,7 +1410,7 @@ class StateUpdateBuilder {
     final potion = registries.items.byId(potionId);
 
     // Check charge preservation chance
-    final modifiers = _state.createActionModifierProvider(
+    modifiers ??= _state.createActionModifierProvider(
       action,
       conditionContext: ConditionContext.empty, // Skill action, no combat.
       consumesOnType: null,

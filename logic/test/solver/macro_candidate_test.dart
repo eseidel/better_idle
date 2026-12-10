@@ -2671,4 +2671,31 @@ void main() {
       });
     });
   });
+
+  group('TrainConsumingSkillUntil planning', () {
+    test('stops at a watched goal that comes before the primary stop', () {
+      // Without this the macro ran to the boundary past the goal, and the
+      // search for WC 50 + FM 50 blew up on the overshoot (#321).
+      final logs = testRegistries.items.byName('Normal Logs');
+      final state = GlobalState.empty(testRegistries).copyWith(
+        inventory: Inventory.empty(
+          testRegistries.items,
+        ).adding(ItemStack(logs, count: 500)),
+      );
+      final goalXp = startXpForLevel(5);
+      const goal = ReachSkillLevelGoal(Skill.firemaking, 5);
+      final macro = TrainConsumingSkillUntil(
+        Skill.firemaking,
+        const StopAtLevel(Skill.firemaking, 10),
+        watchedStops: [StopAtGoal(Skill.firemaking, goalXp)],
+      );
+      final outcome = macro.plan(
+        MacroPlanContext(state: state, goal: goal, boundaries: const {}),
+      );
+      expect(outcome, isA<MacroPlanned>());
+      final result = (outcome as MacroPlanned).result;
+      expect(result.state.skillState(Skill.firemaking).xp, goalXp);
+      expect(result.waitFor, WaitForSkillXp(Skill.firemaking, goalXp));
+    });
+  });
 }

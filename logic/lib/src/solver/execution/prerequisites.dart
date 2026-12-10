@@ -13,7 +13,6 @@ import 'package:logic/src/solver/candidates/macro_candidate.dart';
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/core/value_model.dart';
 import 'package:logic/src/state.dart';
-import 'package:logic/src/tick.dart';
 
 /// Result of checking if an action's prerequisites are satisfied.
 sealed class EnsureExecResult {
@@ -64,9 +63,8 @@ ActionId? findProducerActionForItem(GlobalState state, MelvorId item) {
   double bestRate = 0;
 
   for (final action in producers) {
-    final ticksPerAction = ticksFromDuration(action.meanDuration).toDouble();
-    final outputsPerAction = action.recipe.outputs[item] ?? 1;
-    final outputsPerTick = outputsPerAction / ticksPerAction;
+    final outputsPerTick =
+        estimateRatesForAction(state, action.id).itemFlowsPerTick[item] ?? 0;
 
     if (outputsPerTick > bestRate) {
       bestRate = outputsPerTick;
