@@ -135,6 +135,73 @@ void main() {
       expect(stats.totalMonsterKills, stats.monsterKillCount(plant.id.localId));
     });
 
+    test('combat counts per-monster hits, damage and sightings', () {
+      final plant = testRegistries.combatAction('Plant');
+      var state = GlobalState.empty(
+        testRegistries,
+      ).startAction(plant, random: Random(0));
+      state = _run(state, 600);
+
+      final stats = state.statistics;
+      final id = plant.id.localId;
+      int stat(MonsterStat s) => stats.monsterStat(id, s);
+      // Only the Plant was fought, so its counters match the general ones.
+      expect(stat(MonsterStat.damageDealt), greaterThan(0));
+      expect(
+        stat(MonsterStat.damageDealt),
+        stats.generalStat(GeneralStat.damageDealt),
+      );
+      expect(
+        stat(MonsterStat.playerHits),
+        stats.generalStat(GeneralStat.attacksHit),
+      );
+      expect(
+        stat(MonsterStat.playerMisses),
+        stats.generalStat(GeneralStat.attacksMissed),
+      );
+      expect(
+        stat(MonsterStat.damageTaken),
+        stats.generalStat(GeneralStat.damageTaken),
+      );
+      expect(
+        stat(MonsterStat.monsterHits) + stat(MonsterStat.monsterMisses),
+        greaterThan(0),
+      );
+      // Every kill was seen first; the fight in progress may be one more.
+      expect(
+        stat(MonsterStat.seen),
+        inInclusiveRange(
+          stats.monsterKillCount(id),
+          stats.monsterKillCount(id) + 1,
+        ),
+      );
+      expect(stat(MonsterStat.ranAway), 0);
+    });
+
+    test('leaving a live fight counts as running away; dying does not', () {
+      final plant = testRegistries.combatAction('Plant');
+      final id = plant.id.localId;
+      var state = GlobalState.empty(
+        testRegistries,
+      ).startAction(plant, random: Random(0));
+      // Still spawning: nothing to run from.
+      expect(
+        state.clearAction().statistics.monsterStat(id, MonsterStat.ranAway),
+        0,
+      );
+      // Run until the plant has spawned and is alive.
+      while (state.combatProgress!.isSpawning) {
+        state = _run(state, 1);
+      }
+      expect(
+        state.clearAction().statistics.monsterStat(id, MonsterStat.ranAway),
+        1,
+      );
+      final died = StateUpdateBuilder(state)
+        ..stopAction(ActionStopReason.playerDied);
+      expect(died.build().statistics.monsterStat(id, MonsterStat.ranAway), 0);
+    });
+
     test('auto-eat counts food eaten and HP healed', () {
       final shrimp = testRegistries.items.byName('Shrimp');
       final state = GlobalState.test(

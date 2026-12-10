@@ -2652,6 +2652,7 @@ void _startFight(
     rolledAttackType: rolledAttackType,
   );
   final monsterHp = round.startFight(spawnHp);
+  builder.stats.addMonster(monster.id.localId, MonsterStat.seen);
   builder.updateCombatProgress(
     CombatProgressState(
       monsterHp: monsterHp,
@@ -3012,9 +3013,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
                 .floor();
         monsterHp -= damage;
         totalDamage += damage;
-        builder.stats
-          ..addGeneral(GeneralStat.attacksHit, 1)
-          ..addGeneral(GeneralStat.damageDealt, damage);
+        builder.stats.recordPlayerHit(action.id.localId, damage);
         final first = firstHit || (attacks.player?.hitsLanded ?? 0) == 0;
         if (first) {
           final reflected = _monsterReflect(
@@ -3056,7 +3055,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
         _grantCombatXp(builder, damage, combatModifiers);
       } else if (!hit) {
         // Miss: no damage dealt, no XP granted
-        builder.stats.addGeneral(GeneralStat.attacksMissed, 1);
+        builder.stats.recordPlayerMiss(action.id.localId);
         monsterHp = round.onMiss(CombatSide.player, monsterHp);
       }
       monsterHp = round.afterAttack(
@@ -3506,7 +3505,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       health = health.takeDamage(reducedDamage);
       builder
         ..setHealth(health)
-        ..stats.addGeneral(GeneralStat.damageTaken, reducedDamage)
+        ..stats.recordMonsterHit(action.id.localId, reducedDamage)
         // Player.onBeingHit: points for every hit taken.
         ..addPrayerPoints(max(0, defenceModifiers.flatPrayerPointsWhenHit))
         ..addSoulPoints(max(0, defenceModifiers.flatSoulPointsWhenHit));
@@ -3557,6 +3556,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       );
     } else {
       // Miss: no damage taken
+      builder.stats.addMonster(action.id.localId, MonsterStat.monsterMisses);
       monsterHp = round.onMiss(CombatSide.monster, monsterHp);
     }
     var continues = false;
@@ -3745,7 +3745,7 @@ Tick? _familiarTicks(GlobalState state, CombatProgressState combat) {
       monsterHp,
     );
     hpLeft -= damage;
-    builder.stats.addGeneral(GeneralStat.damageDealt, damage);
+    builder.stats.recordDamageToMonster(action.id.localId, damage);
     final lifesteal = (modifiers.summoningAttackLifesteal / 100 * damage)
         .floor();
     if (lifesteal > 0) {

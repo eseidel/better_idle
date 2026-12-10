@@ -138,6 +138,24 @@ List<StatLine> _combatLines(GlobalState state) {
   ];
 }
 
+/// The lifetime lines for one monster (Melvor's completion-log monster
+/// stats, `MonsterStats` in statistics.js).
+List<StatLine> monsterStatLines(Statistics stats, MelvorId monsterId) {
+  int stat(MonsterStat s) => stats.monsterStat(monsterId, s);
+  return [
+    StatLine('Killed', _count(stats.monsterKillCount(monsterId))),
+    StatLine('Killed you', _count(stats.killedByCount(monsterId))),
+    StatLine('Seen', _count(stat(MonsterStat.seen))),
+    StatLine('Ran away', _count(stat(MonsterStat.ranAway))),
+    StatLine('Damage dealt', _count(stat(MonsterStat.damageDealt))),
+    StatLine('Damage taken', _count(stat(MonsterStat.damageTaken))),
+    StatLine('Your hits', _count(stat(MonsterStat.playerHits))),
+    StatLine('Your misses', _count(stat(MonsterStat.playerMisses))),
+    StatLine('Its hits', _count(stat(MonsterStat.monsterHits))),
+    StatLine('Its misses', _count(stat(MonsterStat.monsterMisses))),
+  ];
+}
+
 List<StatLine> _raidLines(GlobalState state) {
   int raid(RaidStat stat) => state.statistics.raidStat(stat);
   return [

@@ -59,6 +59,38 @@ void main() {
     expect(find.byTooltip('Chicken\n3 kills'), findsOneWidget);
   });
 
+  testScreen('tapping a monster shows its lifetime stats', (t) async {
+    const chicken = MelvorId('melvorD:Chicken');
+    final state = GlobalState.test(
+      t.registries,
+      statistics: const Statistics.empty().adding(
+        StatisticsTally()
+          ..recordMonsterKill(chicken)
+          ..recordMonsterKill(chicken)
+          ..recordMonsterKill(chicken)
+          ..addMonster(chicken, MonsterStat.seen, 4)
+          ..addMonster(chicken, MonsterStat.ranAway),
+      ),
+    );
+    await t.pumpRoute('/completion_log', state);
+    await t.tap(find.textContaining('Monsters '));
+    await t.tap(find.text('Done'));
+    await t.tap(find.byTooltip('Chicken\n3 kills'));
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    Finder inDialog(String text) => find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text(text),
+    );
+    for (final label in ['Seen', 'Ran away', 'Killed', 'Damage dealt']) {
+      expect(inDialog(label), findsOneWidget);
+    }
+    // Killed 3, seen 4, ran away 1; every other counter is zero.
+    expect(inDialog('3'), findsOneWidget);
+    expect(inDialog('4'), findsOneWidget);
+    expect(inDialog('1'), findsOneWidget);
+  });
+
   testScreen('remembers the tab and filter across navigation', (t) async {
     await t.pumpRoute('/completion_log', t.state());
     await t.tap(find.textContaining('Pets '));

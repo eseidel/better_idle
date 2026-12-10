@@ -39,6 +39,29 @@ void main() {
       expect(loaded.killedByCount(cow), 1);
     });
 
+    test('round-trips per-monster counters through JSON', () {
+      final tally = StatisticsTally()
+        ..recordPlayerHit(cow, 7)
+        ..recordPlayerMiss(cow)
+        ..recordMonsterHit(cow, 3)
+        ..addMonster(cow, MonsterStat.seen);
+      final loaded = Statistics.fromJson(
+        const Statistics.empty().adding(tally).toJson(),
+      );
+      expect(loaded.monsterStat(cow, MonsterStat.damageDealt), 7);
+      expect(loaded.monsterStat(cow, MonsterStat.playerHits), 1);
+      expect(loaded.monsterStat(cow, MonsterStat.playerMisses), 1);
+      expect(loaded.monsterStat(cow, MonsterStat.damageTaken), 3);
+      expect(loaded.monsterStat(cow, MonsterStat.monsterHits), 1);
+      expect(loaded.monsterStat(cow, MonsterStat.seen), 1);
+      expect(loaded.monsterStat(chicken, MonsterStat.seen), 0);
+      // The general counters see the same hits.
+      expect(loaded.generalStat(GeneralStat.damageDealt), 7);
+      expect(loaded.generalStat(GeneralStat.attacksHit), 1);
+      expect(loaded.generalStat(GeneralStat.attacksMissed), 1);
+      expect(loaded.generalStat(GeneralStat.damageTaken), 3);
+    });
+
     test('fromJson skips unknown skills and counters', () {
       final loaded = Statistics.fromJson(const {
         'general': {'deaths': 1, 'notAStat': 5},
