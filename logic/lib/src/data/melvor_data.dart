@@ -1861,6 +1861,7 @@ Map<Skill, List<Droppable>> parseSkillDrops(
             _ => throw ArgumentError('Unknown chance type: $chanceType'),
           };
 
+          final realmsJson = rareDropMap['realms'] as List<dynamic>? ?? [];
           drops.add(
             RareDrop(
               itemId: itemId,
@@ -1868,6 +1869,10 @@ Map<Skill, List<Droppable>> parseSkillDrops(
               count: quantity,
               requiredItemId: requiredItemId,
               altItemId: altItemId,
+              realms: {
+                for (final realm in realmsJson)
+                  Realm.fromJsonField(realm, namespace: namespace),
+              },
             ),
           );
         }
