@@ -1538,6 +1538,11 @@ class GlobalState {
     return inputs;
   }
 
+  /// The currency [action] costs per completion right now
+  /// (Melvor: `ArtisanSkill.getRecipeCosts`).
+  CurrencyCosts effectiveCurrencyCosts(SkillAction action) =>
+      action.recipe.currencyCosts;
+
   /// The most HP the mining rock [action] can have right now.
   int miningRockMaxHp(MiningAction action) => action.maxHp(
     createActionModifierProvider(
@@ -1582,16 +1587,16 @@ class GlobalState {
         if (reason != null) return reason;
       }
 
-      // Summoning requires marks and affordable currency costs.
-      if (action is SummoningAction) {
-        if (!summoning.canCraftTablet(action.productId)) {
-          return 'Need at least 1 mark to craft tablets';
+      for (final cost in effectiveCurrencyCosts(action).costs) {
+        if (currency(cost.currency) < cost.amount) {
+          return 'Need ${cost.amount} ${cost.currency.name}';
         }
-        for (final cost in action.currencyCosts.costs) {
-          if (currency(cost.currency) < cost.amount) {
-            return 'Need ${cost.amount} ${cost.currency.name}';
-          }
-        }
+      }
+
+      // Summoning requires a mark to craft tablets.
+      if (action is SummoningAction &&
+          !summoning.canCraftTablet(action.productId)) {
+        return 'Need at least 1 mark to craft tablets';
       }
     }
 

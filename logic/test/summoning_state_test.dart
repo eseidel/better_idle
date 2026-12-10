@@ -128,9 +128,9 @@ void main() {
 
       final action = SummoningAction.fromJson(json, namespace: 'melvorF');
 
-      expect(action.currencyCosts.gpCost, 1000);
-      expect(action.currencyCosts.costs, hasLength(1));
-      expect(action.currencyCosts.costs.first.currency, Currency.gp);
+      expect(action.recipe.currencyCosts.gpCost, 1000);
+      expect(action.recipe.currencyCosts.costs, hasLength(1));
+      expect(action.recipe.currencyCosts.costs.first.currency, Currency.gp);
     });
 
     test('currencyCosts defaults to empty when absent', () {
@@ -150,7 +150,7 @@ void main() {
 
       final action = SummoningAction.fromJson(json, namespace: 'melvorF');
 
-      expect(action.currencyCosts.isEmpty, isTrue);
+      expect(action.recipe.currencyCosts.isEmpty, isTrue);
     });
   });
 
@@ -476,7 +476,7 @@ void main() {
     test('canStartAction returns false when missing required currency', () {
       // Find a familiar with a currency cost (e.g. Leprechaun costs 1000 GP).
       final pricedAction = testRegistries.summoning.actions.firstWhere(
-        (a) => a.currencyCosts.gpCost > 0,
+        (a) => a.recipe.currencyCosts.gpCost > 0,
       );
 
       final summoningState = const SummoningState.empty().withMarks(
@@ -502,16 +502,16 @@ void main() {
         testRegistries,
         summoning: summoningState,
         inventory: inventory,
-        gp: pricedAction.currencyCosts.gpCost,
+        gp: pricedAction.recipe.currencyCosts.gpCost,
       );
       expect(flush.canStartAction(pricedAction), isTrue);
     });
 
     test('crafting deducts the currency cost', () {
       final pricedAction = testRegistries.summoning.actions.firstWhere(
-        (a) => a.currencyCosts.gpCost > 0,
+        (a) => a.recipe.currencyCosts.gpCost > 0,
       );
-      final cost = pricedAction.currencyCosts.gpCost;
+      final cost = pricedAction.recipe.currencyCosts.gpCost;
 
       final summoningState = const SummoningState.empty().withMarks(
         pricedAction.productId,

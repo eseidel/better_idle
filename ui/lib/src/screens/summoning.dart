@@ -638,7 +638,6 @@ class _SummoningActionDisplay extends StatelessWidget {
       showRecycleBadge: true,
       effectText: effectText,
       showInputShopBadge: true,
-      currencyCosts: action.currencyCosts,
       onStart: onStart,
       onInputItemTap: (item) => _onShardTap(context, item),
     );
@@ -964,7 +963,8 @@ class _RecipesDisplay extends StatelessWidget {
                   entry.value,
                 ),
               ],
-              for (final cost in action.currencyCosts.costs) ...[
+              for (final cost
+                  in state.effectiveCurrencyCosts(action).costs) ...[
                 const SizedBox(width: 6),
                 _buildCurrencyCell(state, cost),
               ],

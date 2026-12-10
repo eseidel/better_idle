@@ -26,7 +26,6 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
     required this.markMedia,
     required this.markSkillIds,
     required this.shardItemIds,
-    this.currencyCosts = CurrencyCosts.empty,
   }) : super(skill: Skill.summoning, duration: _summoningDuration);
 
   factory SummoningAction.fromJson(
@@ -97,10 +96,6 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
         ? alternativeRecipes.first.inputs
         : shardInputs;
 
-    final currencyCosts = CurrencyCosts.fromJson(
-      json['currencyCosts'] as List<dynamic>?,
-    );
-
     return SummoningAction(
       id: ActionId(Skill.summoning.id, localId),
       name: productId.name,
@@ -110,12 +105,14 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
         inputs: baseInputs,
         outputs: {productId: baseQuantity},
         alternatives: alternativeRecipes,
+        currencyCosts: CurrencyCosts.fromJson(
+          json['currencyCosts'] as List<dynamic>?,
+        ),
       ),
       productId: productId,
       tier: tier,
       markMedia: json['markMedia'] as String?,
       markSkillIds: markSkillIds,
-      currencyCosts: currencyCosts,
       shardItemIds: shardInputs.keys.toSet(),
     );
   }
@@ -134,9 +131,6 @@ class SummoningAction extends SkillAction with ArtisanMasteryTime {
   /// discover marks for this familiar.
   final List<MelvorId> markSkillIds;
 
-  /// Currency costs (e.g., GP) charged each time a tablet is crafted.
-  /// Charged regardless of preservation rolls.
-  final CurrencyCosts currencyCosts;
   final Set<MelvorId> shardItemIds;
 
   /// The summon/recipe ID for this familiar (e.g., "melvorF:GolbinThief").
