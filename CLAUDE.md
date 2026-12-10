@@ -16,6 +16,8 @@ Inspired by Melvor Idle, built with Flutter for mobile. Two packages:
 - `node tool/combat_crosscheck.mjs` - regenerate test/combat_crosscheck/expected.json
   by running Melvor's own combat stat code (from logic/; reads the web archive
   at ~/Code/personal/melvor_data/web_archive, or the path given)
+- `node tool/skill_crosscheck.mjs` - the same for skill formulas, writing
+  test/skill_crosscheck/expected.json
 - `dart format .` and `dart fix --apply .` - run from repo root
 - `dart analyze --fatal-infos` - the bar for new code. CI currently enforces
   only `--fatal-warnings`; `logic` carries 45 pre-existing infos (see #283)
