@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/screens/achievements.dart';
 import 'package:ui/src/screens/agility.dart';
 import 'package:ui/src/screens/alt_magic.dart';
+import 'package:ui/src/screens/ancient_relics.dart';
 import 'package:ui/src/screens/archaeology.dart';
 import 'package:ui/src/screens/astrology.dart';
 import 'package:ui/src/screens/bank.dart';
@@ -137,6 +138,7 @@ final GoRouter router = GoRouter(
             ),
           ],
         ),
+        _route('ancient_relics', const AncientRelicsPage()),
         _route('save_slots', const SaveSlotsPage()),
       ],
     ),

@@ -6,6 +6,7 @@ import 'package:logic/src/combat_effects/merged_applicator.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
 import 'package:logic/src/data/damage_type.dart';
+import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/items.dart';
 import 'package:logic/src/data/melvor_id.dart';
@@ -194,10 +195,10 @@ class _Bucket {
 /// The modifiers from every source whose contribution does not depend on
 /// what is being asked, flattened into an index by modifier name.
 ///
-/// Those sources are shop purchases, claimed tokens, found pets, found
-/// Ancient Relics, astrology constellations, the Archaeology museum's
-/// rewards, active agility pillars, Cartography's points of interest and
-/// travel events,
+/// Those sources are the game mode's player modifiers, shop purchases,
+/// claimed tokens, found pets, found Ancient Relics, astrology
+/// constellations, the Archaeology museum's rewards, active agility
+/// pillars, Cartography's points of interest and travel events,
 /// equipped gear other than summoning tablets (its modifiers and equipment
 /// stats) and the item synergies that gear completes. The rest depend on the
 /// query or on live state and stay in the provider: mastery and the mastery
@@ -218,6 +219,7 @@ class ModifierTable {
     this.enemyModifiers,
     this.applicators,
     this._obstacleEntries,
+    this.disabledModifiers,
   ) : _conditionalsByName = _indexByName(gearConditionalModifiers);
 
   /// Builds the table from the main player's [sources].
@@ -239,6 +241,7 @@ class ModifierTable {
       :skillTrees,
       :masteryBonuses,
       :foundRelics,
+      :gameMode,
     ) = sources;
     // Each purchase counts once per time it was bought (Melvor: shop.js
     // computeProvidedStats), so 50 bank slots give bankSpace 50. Raid
@@ -289,6 +292,7 @@ class ModifierTable {
         for (final node in nodes) ...node.modifiers.modifiers,
         ...masteryBonuses.modifiers,
         for (final relic in relics) ...relic.modifiers.modifiers,
+        ...gameMode.playerModifiers.modifiers,
       ],
       conditionalModifiers: [
         // The purchases with conditional modifiers can be bought only once.
@@ -312,6 +316,7 @@ class ModifierTable {
             ...constellationState.activeModifiers(constellation, enemy: true),
         ...?townshipSeason?.enemyModifiers.modifiers,
         for (final relic in relics) ...relic.enemyModifiers.modifiers,
+        ...gameMode.enemyModifiers.modifiers,
       ],
       applicators: [
         for (final petId in unlockedPets)
@@ -325,6 +330,7 @@ class ModifierTable {
       ],
       gearSlots: gearSlots,
       obstacleEntries: _activeObstacleEntries(registries, agility),
+      disabledModifiers: gameMode.disabledModifiers,
     );
   }
 
@@ -343,10 +349,12 @@ class ModifierTable {
     Iterable<EffectApplicator> applicators = const [],
     Iterable<ConditionalModifier> conditionalModifiers = const [],
     Map<String, List<ObstacleModifierEntry>> obstacleEntries = const {},
+    Set<String> disabledModifiers = const {},
   }) {
     final buckets = <String, _Bucket>{};
     void addAll(Iterable<ModifierData> modifiers) {
       for (final mod in modifiers) {
+        if (disabledModifiers.contains(mod.name)) continue;
         final bucket = buckets[mod.name] ??= _Bucket();
         mod.entries.forEach(bucket.add);
       }
@@ -398,6 +406,7 @@ class ModifierTable {
       List.unmodifiable(enemy),
       MergedApplicator.mergeAll(allApplicators),
       obstacleEntries,
+      disabledModifiers,
     );
   }
 
@@ -467,6 +476,15 @@ class ModifierTable {
   /// player in combat.
   final List<MergedApplicator> applicators;
 
+  /// Modifiers that count for nothing, from any source, in the save's game
+  /// mode ([GameMode.disabledModifiers]). The table holds none of them, and
+  /// the provider skips them in its other sources.
+  final Set<String> disabledModifiers;
+
+  /// Whether modifier [name] counts for nothing ([disabledModifiers]).
+  bool isDisabled(String name) =>
+      disabledModifiers.isNotEmpty && disabledModifiers.contains(name);
+
   /// The total of modifier [name] that applies to [query].
   num sum(String name, ModifierQuery query) => _buckets[name]?.sum(query) ?? 0;
 
@@ -532,6 +550,7 @@ class ModifierSources {
     this.skillTrees = const SkillTreeState.empty(),
     this.masteryBonuses = GlobalMasteryBonuses.none,
     this.foundRelics = const {},
+    this.gameMode = GameMode.defaultStandard,
   });
 
   final ShopState shop;
@@ -568,6 +587,10 @@ class ModifierSources {
   /// The Ancient Relics found.
   final Set<MelvorId> foundRelics;
 
+  /// The save's game mode: its player and enemy modifiers, and the
+  /// modifiers it disables.
+  final GameMode gameMode;
+
   @override
   bool operator ==(Object other) =>
       other is ModifierSources &&
@@ -586,7 +609,8 @@ class ModifierSources {
       identical(other.standingOnPoi, standingOnPoi) &&
       identical(other.skillTrees, skillTrees) &&
       other.masteryBonuses == masteryBonuses &&
-      identical(other.foundRelics, foundRelics);
+      identical(other.foundRelics, foundRelics) &&
+      identical(other.gameMode, gameMode);
 
   @override
   int get hashCode => Object.hash(
@@ -606,6 +630,7 @@ class ModifierSources {
     identityHashCode(skillTrees),
     masteryBonuses,
     identityHashCode(foundRelics),
+    identityHashCode(gameMode),
   );
 }
 

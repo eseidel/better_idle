@@ -12,6 +12,7 @@ import 'package:logic/src/data/data_packages.dart';
 import 'package:logic/src/data/game_mode.dart';
 import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
+import 'package:logic/src/data/level_cap_increases.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/modifier_items.dart';
 import 'package:logic/src/data/pets.dart';
@@ -321,6 +322,7 @@ class MelvorData {
 
     _gameModes = parseGameModes(dataFiles);
     _ancientRelics = parseAncientRelics(dataFiles);
+    _levelCapIncreases = parseSkillLevelCapIncreases(dataFiles);
     _readables = parseReadables(items, strings, dataFiles: dataFiles);
 
     // Parse item synergies (at data root)
@@ -421,6 +423,7 @@ class MelvorData {
   late final AttackStyleRegistry _attackStyles;
   late final GameModeRegistry _gameModes;
   late final AncientRelicRegistry _ancientRelics;
+  late final SkillLevelCapIncreaseRegistry _levelCapIncreases;
   late final ItemSynergyRegistry _itemSynergies;
   late final ReadableRegistry _readables;
   late final CombatEffectRegistry _combatEffects;
@@ -473,6 +476,7 @@ class MelvorData {
       attackStyles: _attackStyles,
       gameModes: _gameModes,
       ancientRelics: _ancientRelics,
+      levelCapIncreases: _levelCapIncreases,
       itemSynergies: _itemSynergies,
       combatEffects: _combatEffects,
       expansions: _expansions,

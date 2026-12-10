@@ -82,13 +82,16 @@ void main() {
           GameMode.fromJson(json(extra), namespace: 'test');
 
       expect(parse({}).isSelectable, isTrue);
-      expect(parse({'levelCapIncreases': <String>[]}).isSelectable, isFalse);
       expect(
-        parse({
-          'playerModifiers': {'masteryXP': 800},
-        }).isSelectable,
+        parse({'levelCapCost': <String, dynamic>{}}).isSelectable,
         isFalse,
       );
+      // Mode modifiers are applied, so they no longer block a mode.
+      final speedy = parse({
+        'playerModifiers': {'masteryXP': 800},
+      });
+      expect(speedy.isSelectable, isTrue);
+      expect(speedy.playerModifiers.byName('masteryXP'), isNotNull);
       // Skills this game lacks are dropped rather than failing the load.
       expect(
         parse({

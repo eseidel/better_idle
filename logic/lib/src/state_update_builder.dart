@@ -1094,13 +1094,19 @@ class StateUpdateBuilder {
         final current = _state.dungeonCompletions[sequenceId] ?? 0;
         final updated = Map<MelvorId, int>.from(_state.dungeonCompletions)
           ..[sequenceId] = current + 1;
-        _state = _state.copyWith(dungeonCompletions: updated);
+        // A completion can meet a level cap increase's requirements
+        // (`Game.increaseSkillLevelCaps` listens on dungeon completions).
+        _state = _state
+            .copyWith(dungeonCompletions: updated)
+            .grantingLevelCapIncreases();
         _changes.recordingDungeonCompletion(sequenceId);
       case SequenceType.stronghold:
         final current = _state.strongholdCompletions[sequenceId] ?? 0;
         final updated = Map<MelvorId, int>.from(_state.strongholdCompletions)
           ..[sequenceId] = current + 1;
-        _state = _state.copyWith(strongholdCompletions: updated);
+        _state = _state
+            .copyWith(strongholdCompletions: updated)
+            .grantingLevelCapIncreases();
         _changes.recordingStrongholdCompletion(sequenceId);
       case SequenceType.event:
         throw ArgumentError.value(

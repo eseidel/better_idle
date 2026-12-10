@@ -47,6 +47,7 @@ import 'package:logic/src/data/xp.dart';
 import 'package:logic/src/golbin_raid/raid_state.dart';
 import 'package:logic/src/harvesting_state.dart';
 import 'package:logic/src/json.dart';
+import 'package:logic/src/level_caps_state.dart';
 import 'package:logic/src/passive_cooking.dart';
 import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
@@ -500,6 +501,7 @@ class GlobalState {
     this.unlockedPlots = const {},
     this.unlockedPets = const {},
     this.foundRelics = const {},
+    this.levelCaps = const LevelCapState.empty(),
     this.earnedAchievements = const {},
     this.dungeonCompletions = const {},
     this.strongholdCompletions = const {},
@@ -551,7 +553,11 @@ class GlobalState {
         ItemStack(registries.items.byId(start.itemId), count: start.quantity),
       );
     }
-    return GlobalState._newGame(registries, mode, inventory);
+    return GlobalState._newGame(
+      registries,
+      mode,
+      inventory,
+    ).withLevelCapsApplied();
   }
 
   GlobalState._newGame(
@@ -608,6 +614,7 @@ class GlobalState {
     Set<MelvorId> unlockedPlots = const {},
     Set<MelvorId> unlockedPets = const {},
     Set<MelvorId> foundRelics = const {},
+    LevelCapState levelCaps = const LevelCapState.empty(),
     Set<MelvorId> earnedAchievements = const {},
     Map<MelvorId, int> dungeonCompletions = const {},
     Map<MelvorId, int> strongholdCompletions = const {},
@@ -720,7 +727,8 @@ class GlobalState {
       purchasedSkills: purchasedSkills,
       abyssalLevelCapsBought: abyssalLevelCapsBought,
       combatEvent: combatEvent,
-    );
+      levelCaps: levelCaps,
+    ).withLevelCapsApplied();
   }
 
   /// Reads a save written by [toJson]. [registries] must include every
@@ -737,7 +745,7 @@ class GlobalState {
         'Save needs expansions the game data was loaded without',
       );
     }
-    return GlobalState._fromJson(registries, json);
+    return GlobalState._fromJson(registries, json).withLevelCapsApplied();
   }
 
   GlobalState._fromJson(this.registries, Map<String, dynamic> json)
@@ -872,6 +880,9 @@ class GlobalState {
           const EquipmentSets(),
       unlockedPets = _unlockedPetsFromJson(json),
       foundRelics = _idSetFromJson(json['foundRelics']),
+      levelCaps = LevelCapState.fromJson(
+        json['levelCaps'] as Map<String, dynamic>? ?? const {},
+      ),
       earnedAchievements = _idSetFromJson(json['earnedAchievements']);
 
   /// Parses activeActivity from JSON.
@@ -1097,6 +1108,7 @@ class GlobalState {
       ),
       'unlockedPlots': unlockedPlots.map((e) => e.toJson()).toList(),
       'unlockedPets': unlockedPets.map((e) => e.toJson()).toList(),
+      if (!levelCaps.isEmpty) 'levelCaps': levelCaps.toJson(),
       if (foundRelics.isNotEmpty)
         'foundRelics': foundRelics.map((e) => e.toJson()).toList(),
       'earnedAchievements': earnedAchievements.map((e) => e.toJson()).toList(),
@@ -1245,6 +1257,10 @@ class GlobalState {
   /// The Ancient Relics found (Ancient Relics mode). A set's master relic
   /// is never listed: it applies once the rest of its set is here.
   final Set<MelvorId> foundRelics;
+
+  /// The game mode's per-skill level caps and their pending raises
+  /// (Ancient Relics mode). See [LevelCapRules].
+  final LevelCapState levelCaps;
 
   /// Achievements this save has earned. Earning is permanent: an
   /// achievement stays earned even if its condition later stops holding.
@@ -1464,7 +1480,8 @@ class GlobalState {
   final CombatEventState? combatEvent;
 
   /// Whether [skill] can be trained. In modes with skill locks only the
-  /// mode's starting skills and the ones bought since are; elsewhere every
+  /// mode's starting skills, the ones bought since, and those whose
+  /// unlock requirements are met (`Skill.autoUnlock`) are; elsewhere every
   /// skill is. Alt. Magic follows Magic, and combat (fighting monsters) is
   /// never locked.
   bool isSkillUnlocked(Skill skill) {
@@ -1472,7 +1489,11 @@ class GlobalState {
     final starting = gameMode.startingSkills;
     if (starting == null || skill == Skill.combat) return true;
     final leveled = skill == Skill.altMagic ? Skill.magic : skill;
-    return starting.contains(leveled) || purchasedSkills.contains(leveled);
+    if (starting.contains(leveled) || purchasedSkills.contains(leveled)) {
+      return true;
+    }
+    final requirements = gameMode.skillUnlockRequirements[leveled];
+    return requirements != null && requirements.every((r) => r.isMet(this));
   }
 
   /// The GP cost to unlock one more skill, or null if this mode does not
@@ -1568,12 +1589,16 @@ class GlobalState {
     }
   }
 
-  /// The most XP [skill] may have: non-combat skills stop at the player's
-  /// combat level in modes that cap them (`Skill.capXPForGamemode`), and
-  /// are otherwise uncapped (null).
+  /// The most XP [skill] may have (`Skill.capXPForGamemode`): non-combat
+  /// skills stop at the player's combat level in modes that cap them,
+  /// skills stop at their level cap in modes without XP over it, and are
+  /// otherwise uncapped (null).
   int? xpCapFor(Skill skill) {
-    if (!gameMode.capNonCombatSkillLevels || skill.isCombatSkill) return null;
-    return startXpForLevel(combatLevel + 1) - 1;
+    if (gameMode.capNonCombatSkillLevels) {
+      if (skill.isCombatSkill) return null;
+      return startXpForLevel(combatLevel + 1) - 1;
+    }
+    return levelCapXpLimit(skill);
   }
 
   /// Whether hit points are regenerating right now.
@@ -2240,6 +2265,7 @@ class GlobalState {
         skillTrees: skillTrees,
         masteryBonuses: registries.modifierTables.masteryBonusesFor(this),
         foundRelics: foundRelics,
+        gameMode: gameMode,
       ),
     );
   }
@@ -3991,7 +4017,7 @@ class GlobalState {
 
   SkillState skillState(Skill skill) =>
       skillStates[skill] ??
-      _emptySkillState(registries.skillLevelCap, abyssalLevelCapFor(skill));
+      _emptySkillState(levelCapFor(skill), abyssalLevelCapFor(skill));
 
   /// Whether the player can enter [realm]: it is loaded and its unlock
   /// requirements are met (`Realm.isUnlocked` in realms.js). The Melvor
@@ -4265,7 +4291,11 @@ class GlobalState {
     if (amount == 0 || !registries.realms.hasAbyssalLevels(skill)) return null;
     if (!isSkillUnlocked(skill)) return null;
     final oldState = skillState(skill);
-    return oldState.copyWith(abyssalXp: oldState.abyssalXp + amount);
+    var newXp = oldState.abyssalXp + amount;
+    final cap = abyssalLevelCapXpLimit(skill);
+    if (cap != null) newXp = max(oldState.abyssalXp, min(newXp, cap));
+    if (newXp == oldState.abyssalXp) return null;
+    return oldState.copyWith(abyssalXp: newXp);
   }
 
   /// Returns the most mastery pool XP [skill]'s [realm] pool can hold: the
@@ -7497,6 +7527,7 @@ class GlobalState {
     Set<MelvorId>? unlockedPlots,
     Set<MelvorId>? unlockedPets,
     Set<MelvorId>? foundRelics,
+    LevelCapState? levelCaps,
     Set<MelvorId>? earnedAchievements,
     Map<MelvorId, int>? dungeonCompletions,
     Map<MelvorId, int>? strongholdCompletions,
@@ -7569,6 +7600,7 @@ class GlobalState {
       unlockedPlots: unlockedPlots ?? this.unlockedPlots,
       unlockedPets: unlockedPets ?? this.unlockedPets,
       foundRelics: foundRelics ?? this.foundRelics,
+      levelCaps: levelCaps ?? this.levelCaps,
       earnedAchievements: earnedAchievements ?? this.earnedAchievements,
       dungeonCompletions: dungeonCompletions ?? this.dungeonCompletions,
       strongholdCompletions:

@@ -337,6 +337,16 @@ class PurchaseAbyssalLevelCapAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.purchaseAbyssalLevelCaps(skill);
 }
 
+/// Picks [skill] for the next pick of level cap increase [increaseId].
+class ChooseLevelCapIncreaseAction extends ReduxAction<GlobalState> {
+  ChooseLevelCapIncreaseAction({required this.increaseId, required this.skill});
+  final MelvorId increaseId;
+  final Skill skill;
+
+  @override
+  GlobalState reduce() => state.choosingLevelCapIncrease(increaseId, skill);
+}
+
 class PurchaseShopItemAction extends ReduxAction<GlobalState> {
   PurchaseShopItemAction({required this.purchaseId, this.count = 1});
   final MelvorId purchaseId;

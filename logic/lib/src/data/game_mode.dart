@@ -1,8 +1,10 @@
 import 'dart:math';
 
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/level_cap_increases.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
+import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
 /// Which column of the combat triangle a game mode reads.
@@ -47,6 +49,14 @@ class GameMode {
     required this.startingSkills,
     required this.skillUnlockCosts,
     this.allowAncientRelicDrops = false,
+    this.playerModifiers = const ModifierDataSet([]),
+    this.enemyModifiers = const ModifierDataSet([]),
+    this.disabledModifiers = const {},
+    this.disableItemDoubling = false,
+    this.skillUnlockRequirements = const {},
+    this.defaultInitialLevelCap,
+    this.levelCapIncreases = const [],
+    this.allowXPOverLevelCap = true,
     this.media,
     this.isSupported = true,
     this.defaultInitialAbyssalLevelCap,
@@ -60,13 +70,12 @@ class GameMode {
   }) {
     final allowSkillUnlock = json['allowSkillUnlock'] as bool? ?? false;
     final startingSkillsJson = json['startingSkills'] as List<dynamic>?;
-    final playerModifiers = json['playerModifiers'] as Map? ?? const {};
-    final enemyModifiers = json['enemyModifiers'] as Map? ?? const {};
+    ModifierDataSet modifierSet(String key) => ModifierDataSet.fromJson(
+      json[key] as Map<String, dynamic>? ?? const {},
+      namespace: namespace,
+    );
     return GameMode(
-      isSupported:
-          playerModifiers.isEmpty &&
-          enemyModifiers.isEmpty &&
-          !_unsupportedKeys.any(json.containsKey),
+      isSupported: !_unsupportedKeys.any(json.containsKey),
       id: MelvorId.fromJsonWithNamespace(
         json['id'] as String,
         defaultNamespace: namespace,
@@ -117,25 +126,55 @@ class GameMode {
         _ => null,
       },
       allowAncientRelicDrops: json['allowAncientRelicDrops'] as bool? ?? false,
+      playerModifiers: modifierSet('playerModifiers'),
+      enemyModifiers: modifierSet('enemyModifiers'),
+      disabledModifiers: {
+        for (final key in json['disabledModifiers'] as List<dynamic>? ?? [])
+          modifierNameFromKey(key as String),
+      },
+      // `disablePreservation` is read by nothing in Melvor (its modes turn
+      // preservation off through playerModifiers and disabledModifiers),
+      // so it is not modelled.
+      disableItemDoubling: json['disableItemDoubling'] as bool? ?? false,
+      defaultInitialLevelCap: json['defaultInitialLevelCap'] as int?,
+      levelCapIncreases: [
+        for (final id in json['levelCapIncreases'] as List<dynamic>? ?? [])
+          MelvorId.fromJsonWithNamespace(
+            id as String,
+            defaultNamespace: namespace,
+          ),
+      ],
+      allowXPOverLevelCap: json['allowXPOverLevelCap'] as bool? ?? true,
+      skillUnlockRequirements: {
+        for (final entry
+            in (json['skillUnlockRequirements'] as List<dynamic>? ?? [])
+                .cast<Map<String, dynamic>>())
+          ?Skill.maybeFromId(
+            MelvorId.fromJsonWithNamespace(
+              entry['skillID'] as String,
+              defaultNamespace: namespace,
+            ),
+          ): [
+            for (final req
+                in (entry['requirements'] as List<dynamic>)
+                    .cast<Map<String, dynamic>>())
+              ShopRequirement.fromJson(req, namespace: namespace),
+          ],
+      },
     );
   }
 
   /// Data keys for rules that depend on systems this game does not have yet
-  /// (purchasable level caps, disabled modifiers, mode-wide combat effects).
+  /// (purchasable level caps, per-skill starting caps, mode-wide combat
+  /// effects).
   static const _unsupportedKeys = [
-    'levelCapIncreases',
     'levelCapCost',
-    'defaultInitialLevelCap',
     'initialLevelCaps',
-    'disabledModifiers',
-    'disablePreservation',
-    'disableItemDoubling',
     'enemyPassives',
     'enemySpecialAttacks',
     'playerCombatEffects',
     'enemyCombatEffects',
     'overrideMaxHitpoints',
-    'skillUnlockRequirements',
   ];
 
   /// Melvor's Standard mode, used when the data has none (test fixtures).
@@ -201,6 +240,41 @@ class GameMode {
 
   /// Whether training skills finds Ancient Relics (Ancient Relics mode).
   final bool allowAncientRelicDrops;
+
+  /// Modifiers the mode gives the player throughout (the speed run modes'
+  /// faster intervals, Ancient Relics' turned-off doubling and
+  /// preservation).
+  final ModifierDataSet playerModifiers;
+
+  /// Modifiers the mode gives every enemy.
+  final ModifierDataSet enemyModifiers;
+
+  /// Modifiers that count for nothing in this mode, from any source
+  /// (`Modifier.disabled`, which `ModifierTable.addModifier` skips).
+  final Set<String> disabledModifiers;
+
+  /// Whether Thieving's stealth adds nothing to the doubling chance
+  /// (`Thieving.getUncappedDoublingChance`).
+  final bool disableItemDoubling;
+
+  /// Skills that unlock by themselves once their requirements are met
+  /// (`Skill.autoUnlock`): Ancient Relics opens Fishing and Cooking with
+  /// Impending Darkness.
+  final Map<Skill, List<ShopRequirement>> skillUnlockRequirements;
+
+  /// Every skill's starting level cap, when the mode caps levels.
+  final int? defaultInitialLevelCap;
+
+  /// The [SkillLevelCapIncrease]s that raise this mode's caps.
+  final List<MelvorId> levelCapIncreases;
+
+  /// Whether skills keep earning XP at their level cap. When false, XP
+  /// stops at the cap (`Skill.capXPForGamemode`).
+  final bool allowXPOverLevelCap;
+
+  /// Whether the mode caps skill levels below the game's own caps. Abyssal
+  /// level caps are [initialAbyssalLevelCap].
+  bool get capsLevels => defaultInitialLevelCap != null;
 
   /// False when the mode's rules need a system this game does not have yet.
   final bool isSupported;

@@ -1514,15 +1514,17 @@ bool completeThievingAction(
     // Roll drops with doubling applied
     final actionState = builder.state.actionState(action.id);
     final selection = actionState.recipeSelection(action);
-    // Sleight of hand: stealth adds to the doubling chance (Melvor:
-    // `Thieving.getUncappedDoublingChance`).
+    // Sleight of hand: stealth adds to the doubling chance unless the mode
+    // disables item doubling (Melvor: `Thieving.getUncappedDoublingChance`).
     rollAndCollectDrops(
       builder,
       action,
       modifierProvider,
       random,
       selection,
-      bonusDoublingPercent: action.sleightOfHandPercent(stealth),
+      bonusDoublingPercent: builder.state.gameMode.disableItemDoubling
+          ? 0
+          : action.sleightOfHandPercent(stealth),
       pickpocket: pickpocket,
     );
     _rollThievingEasterEgg(builder, action, random);

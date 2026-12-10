@@ -32,6 +32,8 @@ void main() {
     aod,
     gameMode: gameMode ?? ancientRelicsMode(),
     foundRelics: foundRelics,
+    // The mode starts every skill capped at 10; these tests level past it.
+    levelCaps: const LevelCapState(standard: {Skill.woodcutting: 99}),
     skillStates: {
       Skill.woodcutting: SkillState(
         xp: startXpForLevel(woodcuttingLevel),
