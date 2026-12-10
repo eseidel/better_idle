@@ -213,11 +213,10 @@ _commonFromJson(Map<String, dynamic> json, {required String namespace}) {
             requiredItem,
             defaultNamespace: namespace,
           ),
-    requirements: [
-      for (final req in requirementsJson.cast<Map<String, dynamic>>())
-        ShopRequirement.fromJson(req, namespace: namespace) ??
-            UnsupportedRequirement('${req['type']}'),
-    ],
+    requirements: ShopRequirement.parseEntryRequirements(
+      requirementsJson,
+      namespace: namespace,
+    ),
   );
 }
 

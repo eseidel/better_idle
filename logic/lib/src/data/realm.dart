@@ -73,10 +73,10 @@ class RealmDefinition {
       realm: realm,
       name: json['name'] as String,
       media: json['media'] as String?,
-      unlockRequirements: [
-        for (final req in requirements.cast<Map<String, dynamic>>())
-          ?ShopRequirement.fromJson(req, namespace: namespace),
-      ],
+      unlockRequirements: ShopRequirement.parseEntryRequirements(
+        requirements,
+        namespace: namespace,
+      ),
       showIfLocked: json['showIfLocked'] as bool? ?? true,
     );
   }

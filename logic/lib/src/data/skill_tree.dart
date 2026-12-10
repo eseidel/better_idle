@@ -45,13 +45,10 @@ class SkillTreeNode {
             defaultNamespace: namespace,
           ),
       ],
-      requirements: [
-        for (final req
-            in (json['requirements'] as List<dynamic>? ?? const [])
-                .cast<Map<String, dynamic>>())
-          ShopRequirement.fromJson(req, namespace: namespace) ??
-              UnsupportedRequirement('${req['type']}'),
-      ],
+      requirements: ShopRequirement.parseEntryRequirements(
+        json['requirements'] as List<dynamic>?,
+        namespace: namespace,
+      ),
       modifiers: modifiersJson == null
           ? const ModifierDataSet([])
           : ModifierDataSet.fromJson(modifiersJson, namespace: namespace),
@@ -125,13 +122,10 @@ class SkillTree {
       skill: skill,
       name: json['name'] as String,
       media: json['media'] as String?,
-      unlockRequirements: [
-        for (final req
-            in (json['unlockRequirements'] as List<dynamic>? ?? const [])
-                .cast<Map<String, dynamic>>())
-          ShopRequirement.fromJson(req, namespace: namespace) ??
-              UnsupportedRequirement('${req['type']}'),
-      ],
+      unlockRequirements: ShopRequirement.parseEntryRequirements(
+        json['unlockRequirements'] as List<dynamic>?,
+        namespace: namespace,
+      ),
       nodes: [
         for (final node
             in (json['nodes'] as List<dynamic>).cast<Map<String, dynamic>>())

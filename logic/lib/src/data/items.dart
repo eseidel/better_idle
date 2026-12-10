@@ -772,15 +772,10 @@ class Item {
 
     // Parse equipment requirements (same format as shop requirements).
     final equipReqsJson = json['equipRequirements'] as List<dynamic>? ?? [];
-    final equipRequirements = equipReqsJson
-        .map(
-          (e) => ShopRequirement.fromJson(
-            e as Map<String, dynamic>,
-            namespace: namespace,
-          ),
-        )
-        .whereType<ShopRequirement>()
-        .toList();
+    final equipRequirements = ShopRequirement.parseEntryRequirements(
+      equipReqsJson,
+      namespace: namespace,
+    );
 
     // Parse potion-specific fields (only for Potion itemType).
     final isPotion = json['itemType'] == 'Potion';
