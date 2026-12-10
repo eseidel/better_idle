@@ -10,6 +10,7 @@ import 'package:logic/src/data/item_synergies.dart';
 import 'package:logic/src/data/item_upgrades.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/pets.dart';
+import 'package:logic/src/data/readables.dart';
 import 'package:logic/src/data/prayer.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
@@ -43,7 +44,13 @@ class MelvorData {
   ///
   /// Later files override items from earlier files with the same name.
   /// Skill data from later files is merged with earlier files by skillID.
-  MelvorData(List<Map<String, dynamic>> dataFiles) {
+  ///
+  /// [strings] is the language file (text key to text) that readable items
+  /// take their words from; without it readable items have no text.
+  MelvorData(
+    List<Map<String, dynamic>> dataFiles, {
+    Map<String, String> strings = const {},
+  }) {
     final items = <Item>[];
     final skillDataById = <String, List<SkillDataEntry>>{};
     final combatAreas = <CombatArea>[];
@@ -243,6 +250,8 @@ class MelvorData {
     _prayers = parsePrayers(dataFiles);
 
     _gameModes = parseGameModes(dataFiles);
+    _readables = parseReadables(items, strings);
+
     // Parse item synergies (at data root)
     _itemSynergies = parseItemSynergies(dataFiles);
 
@@ -272,7 +281,13 @@ class MelvorData {
         if (expansions.contains(expansion))
           await cache.ensureExpansionData(expansion),
     ];
-    return MelvorData(resolveDataPackages(packages));
+    final language = await cache.ensureLanguageData();
+    return MelvorData(
+      resolveDataPackages(packages),
+      strings: {
+        for (final entry in language.entries) entry.key: entry.value as String,
+      },
+    );
   }
 
   late final ItemRegistry _items;
@@ -318,6 +333,7 @@ class MelvorData {
   late final PrayerRegistry _prayers;
   late final GameModeRegistry _gameModes;
   late final ItemSynergyRegistry _itemSynergies;
+  late final ReadableRegistry _readables;
   late final CombatEffectRegistry _combatEffects;
   late final AchievementRegistry _achievements;
 
@@ -362,6 +378,7 @@ class MelvorData {
       combatEffects: _combatEffects,
       expansions: _expansions,
       achievements: _achievements,
+      readables: _readables,
     );
   }
 }

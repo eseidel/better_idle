@@ -12,6 +12,10 @@ const String demoDataPath = 'assets/data/melvorDemo.json';
 /// The path to the full game data file (expansion items).
 const String fullDataPath = 'assets/data/melvorFull.json';
 
+/// The path to the English language file, which holds the text (lore, notes
+/// and so on) that the data files only refer to by key.
+const String languageDataPath = 'lang/en.json';
+
 /// Abstract interface for fetching and caching game data from the Melvor CDN.
 abstract class Cache {
   /// Ensures the demo game data file is available and returns its parsed
@@ -25,6 +29,10 @@ abstract class Cache {
   /// Ensures [expansion]'s data file is available and returns its parsed
   /// content.
   Future<Map<String, dynamic>> ensureExpansionData(Expansion expansion);
+
+  /// Ensures the English language file is available and returns its parsed
+  /// content: a flat map of text key to text.
+  Future<Map<String, dynamic>> ensureLanguageData();
 
   /// Closes the HTTP client.
   void close();
