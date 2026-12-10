@@ -6,7 +6,6 @@ import 'package:logic/src/combat_effects/combat_round.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/farming_background.dart';
 import 'package:logic/src/modifier_rewards.dart';
-import 'package:logic/src/passive_cooking.dart';
 import 'package:logic/src/thieving_modifiers.dart';
 import 'package:meta/meta.dart';
 
@@ -669,15 +668,10 @@ void _applyPassiveCookingTicks(
     // Check if we have inputs to cook
     if (!builder.state.canStartAction(action)) continue;
 
-    final recipeDuration = ticksFromDuration(action.maxDuration);
+    final recipeDuration = builder.state.passiveCookingTicks(action);
 
-    // Passive cooking is 5x slower: effective ticks = ticks / 5
-    final effectiveTicks = ticks ~/ passiveCookingMultiplier;
-    if (effectiveTicks <= 0) continue;
-
-    // Apply effective ticks, looping to handle multiple completions and
-    // carrying over excess ticks rather than discarding them.
-    var ticksLeft = effectiveTicks;
+    // Loop to handle multiple completions, carrying excess ticks over.
+    var ticksLeft = ticks;
     var currentRemaining = progress.ticksRemaining;
 
     while (ticksLeft >= currentRemaining) {
@@ -1141,57 +1135,61 @@ bool completeThievingAction(
   }
 }
 
-/// Completes a cooking action with success/fail mechanics.
+/// Completes a cooking action with success/fail mechanics, returning
+/// whether the food was cooked rather than burnt.
 ///
-/// Cooking has unique mechanics compared to other skills:
-/// - Base 70% success rate, +0.6% per mastery level (capped at level 50)
-/// - On failure: consumes inputs, awards only 1 XP, no output produced
-/// - On success: normal XP/mastery, roll for perfect cook output
-/// - Passive cooking (from non-active areas) skips XP, mastery, and bonuses
-void completeCookingAction(
+/// Active cooks follow Melvor's `CraftingSkill.action` and
+/// `Cooking.actionRewards` (cooking.js): a preservation roll keeps the
+/// ingredients; a burnt cook gives no XP, mastery or product (only the
+/// `flatCoalGainedOnCookingFailure` coal). Passive cooks
+/// (`Cooking.passiveCookingAction`) never burn, never preserve and give only
+/// the base product.
+bool completeCookingAction(
   StateUpdateBuilder builder,
   CookingAction action,
   Random random, {
   required bool isPassive,
 }) {
   final registries = builder.registries;
-  final masteryLevel = builder.currentMasteryLevel(action);
   final modifiers = builder.state.createActionModifierProvider(
     action,
     conditionContext: ConditionContext.empty, // Skill action, no combat.
     consumesOnType: null,
   );
 
-  // Calculate success chance: 70% base + 0.6% per mastery level (capped at 50)
-  // Total possible from mastery: 70% + 30% = 100% at level 50
-  final masteryBonus = masteryLevel.clamp(0, 50) * 0.6;
-  // successfulCookChance adds percentage points
-  // (Cooking.getRecipeSuccessChance).
-  final baseSuccessChance =
-      70.0 +
-      masteryBonus +
-      modifiers.successfulCookChance(actionId: action.id.localId);
-  // cookingSuccessCap modifier can increase the cap above 100%
-  final successCap = 100.0 + modifiers.cookingSuccessCap;
-  final successChance = baseSuccessChance.clamp(0.0, successCap) / 100.0;
-
-  final success = random.nextDouble() < successChance;
-
-  // Always consume inputs (preservation doesn't apply to cooking failures)
+  final preserved = !isPassive && _rollPreservation(action, modifiers, random);
   final inputs = builder.state.effectiveInputs(action);
   for (final requirement in inputs.entries) {
     final item = registries.items.byId(requirement.key);
-    builder
-      ..removeInventory(ItemStack(item, count: requirement.value))
-      ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
+    if (preserved) {
+      builder.stats.addSkill(
+        action.skill,
+        SkillStat.itemsPreserved,
+        requirement.value,
+      );
+    } else {
+      builder
+        ..removeInventory(ItemStack(item, count: requirement.value))
+        ..stats.addSkill(action.skill, SkillStat.itemsUsed, requirement.value);
+    }
   }
 
-  if (!success) {
-    // Failed cook: award only 1 XP, no mastery, no output
-    // Note: Burnt items are NOT received in Melvor Idle
+  if (isPassive) {
+    final product = registries.items.byId(action.productId);
     builder
-      ..addSkillXp(Skill.cooking, 1)
-      ..stats.addSkill(action.skill, SkillStat.failures, 1);
+      ..addInventory(ItemStack(product, count: action.baseQuantity))
+      ..stats.addSkill(
+        action.skill,
+        SkillStat.itemsGained,
+        action.baseQuantity,
+      );
+    return true;
+  }
+
+  final successChance = builder.state.cookingSuccessChance(action) / 100;
+  if (random.nextDouble() >= successChance) {
+    // Burnt: Melvor gives no XP and no burnt item.
+    builder.stats.addSkill(action.skill, SkillStat.failures, 1);
     // flatCoalGainedOnCookingFailure: coal for a burnt meal.
     final coal = modifiers.flatCoalGainedOnCookingFailure;
     if (coal > 0) {
@@ -1199,61 +1197,43 @@ void completeCookingAction(
         ItemStack(registries.items.byId(smithingCoalId), count: coal),
       );
     }
-    return;
+    return false;
   }
 
-  // Success path
-  // Passive cooking gets NO XP, mastery, preservation, doubling, or perfect
-  if (!isPassive) {
-    final perAction = _xpPerActionCached(builder, action, modifiers);
-    builder.addActionXp(action, perAction);
-  }
+  builder.addActionXp(action, _xpPerActionCached(builder, action, modifiers));
 
-  // Determine output item (perfect cook or normal)
-  var isPerfect = false;
-  if (!isPassive && action.perfectCookId != null) {
-    // Roll for perfect cook using perfectCookChance modifier
-    final perfectChance =
-        modifiers.perfectCookChance(
-          actionId: action.id.localId,
-          categoryId: action.categoryId,
-        ) /
-        100.0;
-    isPerfect = random.nextDouble() < perfectChance;
-  }
+  final perfectCookId = action.perfectCookId;
+  final isPerfect =
+      perfectCookId != null &&
+      random.nextDouble() < builder.state.cookingPerfectChance(action) / 100;
   final outputItem = registries.items.byId(
-    isPerfect ? action.perfectCookId! : action.productId,
+    isPerfect ? perfectCookId : action.productId,
   );
 
-  var quantity = action.baseQuantity;
-  if (!isPassive) {
-    // Active cooking runs the whole primary product pipeline; a perfect
-    // cook may add one more (Cooking.getRandomFlatAdditionalPrimaryProduct
-    // Quantity).
-    final primaryQuantity = PrimaryQuantityModifiers(
-      modifiers,
-      action,
-      extraAdditionalChances: [
-        if (isPerfect) (1, modifiers.additionalPerfectItemChance),
-      ],
-    );
-    quantity = primaryQuantity.beforeDoubling(quantity, random);
-    final doublingChance = action.doublingChance(modifiers);
-    if (doublingChance > 0 && random.nextDouble() < doublingChance) {
-      quantity *= 2;
-    }
-    quantity = primaryQuantity.afterDoubling(quantity, random);
+  // The whole primary product pipeline; a perfect cook may add one more
+  // (Cooking.getRandomFlatAdditionalPrimaryProductQuantity).
+  final primaryQuantity = PrimaryQuantityModifiers(
+    modifiers,
+    action,
+    extraAdditionalChances: [
+      if (isPerfect) (1, modifiers.additionalPerfectItemChance),
+    ],
+  );
+  var quantity = primaryQuantity.beforeDoubling(action.baseQuantity, random);
+  final doublingChance = action.doublingChance(modifiers);
+  if (doublingChance > 0 && random.nextDouble() < doublingChance) {
+    quantity *= 2;
   }
+  quantity = primaryQuantity.afterDoubling(quantity, random);
 
   final product = ItemStack(outputItem, count: quantity);
   // With the unlock, new food goes to the food slots rather than the bank
   // (Cooking.actionRewards).
   final autoEquipped =
-      !isPassive &&
-      modifiers.autoEquipFoodUnlocked > 0 &&
-      builder.autoEquipFood(product);
+      modifiers.autoEquipFoodUnlocked > 0 && builder.autoEquipFood(product);
   if (!autoEquipped) builder.addInventory(product);
   builder.stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
+  return true;
 }
 
 /// Rolls for the skill's pets after completing a skill action.
@@ -1276,12 +1256,14 @@ void _rollSkillPets(
 }
 
 /// Everything that happens once a skill action completes whatever its
-/// outcome: item and potion charges are spent and pets are rolled for.
+/// outcome: item and potion charges are spent and, unless the action gave
+/// no rewards (a burnt cook), pets are rolled for.
 void _onActionCompleted(
   StateUpdateBuilder builder,
   SkillAction action,
   Random random, {
   ModifierProvider? modifiers,
+  bool rewarded = true,
 }) {
   final successful = !builder.state.isStunned;
   builder.consumeItemChargesForAction(action, successful: successful);
@@ -1295,7 +1277,7 @@ void _onActionCompleted(
       modifiers: modifiers,
     );
   }
-  _rollSkillPets(builder, action, random);
+  if (rewarded) _rollSkillPets(builder, action, random);
 }
 
 /// Rolls for summoning mark discovery after completing a skill action.
@@ -1712,11 +1694,16 @@ ForegroundResult _completeCookingForeground(
   CookingAction action,
   Random random,
 ) {
-  completeCookingAction(builder, action, random, isPassive: false);
+  final cooked = completeCookingAction(
+    builder,
+    action,
+    random,
+    isPassive: false,
+  );
 
-  // Roll for summoning mark discovery.
-  _rollMarkDiscovery(builder, action, random);
-  _onActionCompleted(builder, action, random);
+  // Melvor's addCommonRewards (marks, pets) runs only for a successful cook.
+  if (cooked) _rollMarkDiscovery(builder, action, random);
+  _onActionCompleted(builder, action, random, rewarded: cooked);
 
   return _restartOrStop(builder, action, true, random);
 }

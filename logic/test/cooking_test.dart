@@ -111,7 +111,8 @@ void main() {
       expect(state.skillState(Skill.cooking).xp, greaterThan(0));
     });
 
-    test('failed cook consumes inputs and grants only 1 XP', () {
+    // Melvor Cooking.actionRewards: a burnt cook gives no XP at all.
+    test('failed cook consumes inputs and grants no XP', () {
       var state = GlobalState.empty(testRegistries);
       state = state.copyWith(
         inventory: state.inventory.adding(ItemStack(rawShrimp, count: 10)),
@@ -130,8 +131,7 @@ void main() {
       expect(state.inventory.countOfItem(rawShrimp), 9);
       // No cooked shrimp produced on failure
       expect(state.inventory.countOfItem(cookedShrimp), 0);
-      // Only 1 XP on failure
-      expect(state.skillState(Skill.cooking).xp, 1);
+      expect(state.skillState(Skill.cooking).xp, 0);
     });
 
     test('passive cooking grants no XP or mastery', () {
@@ -179,6 +179,99 @@ void main() {
       expect(newState.inventory.countOfItem(cookedShrimp), 1);
       // Should get full XP (not just 1)
       expect(newState.skillState(Skill.cooking).xp, shrimpRecipe.xp);
+    });
+
+    GlobalState withShrimp({ModifierScope? preservation}) => GlobalState.test(
+      testRegistries,
+      inventory: Inventory.fromItems(testItems, [
+        ItemStack(rawShrimp, count: 10),
+      ]),
+      // Every cooking familiar can be found.
+      skillStates: {
+        Skill.summoning: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+      },
+      equipment: preservation == null
+          ? const Equipment.empty()
+          : ringWithModifier(
+              'skillPreservationChance',
+              80,
+              scope: preservation,
+            ),
+    );
+
+    // Melvor CraftingSkill.action (skill.js): Cooking rolls preservation
+    // like any artisan skill.
+    test('an active cook can preserve its ingredients', () {
+      final state = withShrimp(
+        preservation: ModifierScope(skillId: Skill.cooking.id),
+      );
+      // 0.5 is under the 80% preservation and the 70% success chance.
+      final builder = StateUpdateBuilder(state);
+      final cooked = completeCookingAction(
+        builder,
+        shrimpRecipe,
+        FixedRandom(0.5),
+        isPassive: false,
+      );
+      expect(cooked, isTrue);
+      expect(builder.state.inventory.countOfItem(rawShrimp), 10);
+      expect(builder.state.inventory.countOfItem(cookedShrimp), 1);
+    });
+
+    // Melvor Cooking.passiveCookingAction: no success roll and no
+    // preservation, just the base product.
+    test('a passive cook never burns and never preserves', () {
+      final state = withShrimp(
+        preservation: ModifierScope(skillId: Skill.cooking.id),
+      );
+      // 0.99 would burn an active cook; 0.0 would preserve one.
+      for (final roll in [0.99, 0.0]) {
+        final builder = StateUpdateBuilder(state);
+        final cooked = completeCookingAction(
+          builder,
+          shrimpRecipe,
+          FixedRandom(roll),
+          isPassive: true,
+        );
+        expect(cooked, isTrue);
+        expect(builder.state.inventory.countOfItem(rawShrimp), 9);
+        expect(builder.state.inventory.countOfItem(cookedShrimp), 1);
+      }
+    });
+
+    // Melvor addCommonRewards (marks, pets) runs only on a successful cook.
+    // A roll of 0 lands every chance, so only the burn can stop the mark.
+    test('a burnt cook finds no summoning mark', () {
+      int marksAfterCook({required bool burnt}) {
+        final state = withShrimp().copyWith(
+          // 100% success, or 0% (cookingSuccessCap -100 caps it at 0).
+          equipment: burnt
+              ? ringWithModifier('cookingSuccessCap', -100)
+              : const Equipment.empty(),
+        );
+        final started = state.startAction(shrimpRecipe, random: Random(0));
+        final builder = StateUpdateBuilder(started);
+        consumeTicks(
+          builder,
+          ticksFromDuration(shrimpRecipe.maxDuration) + 1,
+          random: FixedRandom(0),
+        );
+        final after = builder.build();
+        expect(after.inventory.countOfItem(rawShrimp), 9, reason: 'one cook');
+        return after.summoning.marks.length;
+      }
+
+      expect(marksAfterCook(burnt: false), greaterThan(0));
+      expect(marksAfterCook(burnt: true), 0);
+    });
+
+    test('the screen shows the cook success chance', () {
+      final state = withShrimp().copyWith(
+        actionStates: {
+          shrimpRecipe.id: ActionState(masteryXp: startXpForLevel(50)),
+        },
+      );
+      expect(state.cookingSuccessChance(shrimpRecipe), 100);
     });
   });
 
@@ -428,7 +521,8 @@ void main() {
             .progressForArea(CookingArea.fire)!
             .ticksRemaining;
 
-        // Consume 50 ticks (passive cooking is 5x slower)
+        // Melvor getRecipePassiveCookingInterval: 5x the 2s interval.
+        expect(initialProgress, 100);
         final builder = StateUpdateBuilder(state);
         consumeTicks(builder, 50, random: random);
         state = builder.build();
@@ -439,8 +533,8 @@ void main() {
             .progressForArea(CookingArea.fire)!
             .ticksRemaining;
         expect(newProgress, lessThan(initialProgress));
-        // Passive cooking is 5x slower, so 50 ticks = 10 effective progress
-        expect(newProgress, initialProgress - 10);
+        // Progress is in real ticks; the interval is what is 5x longer.
+        expect(newProgress, initialProgress - 50);
       },
     );
 
@@ -487,8 +581,7 @@ void main() {
       // Get Fire area progress and calculate ticks needed to complete
       final activity = state.activeActivity! as CookingActivity;
       final fireProgress = activity.progressForArea(CookingArea.fire)!;
-      // Need 5x the remaining ticks for passive cooking
-      final ticksNeeded = fireProgress.ticksRemaining * 5;
+      final ticksNeeded = fireProgress.ticksRemaining;
 
       // Consume enough ticks to complete passive cook
       final builder = StateUpdateBuilder(state);
@@ -539,7 +632,6 @@ void main() {
       final fireProgress0 = activity0.progressForArea(CookingArea.fire)!;
       final passiveTotal = fireProgress0.totalTicks;
       final activeDuration = activity0.totalTicks;
-      final effectivePerCycle = activeDuration ~/ 5;
 
       // Process several active cook cycles and track passive progress.
       // Excess ticks after passive completion should carry over, so
@@ -562,12 +654,10 @@ void main() {
         prevDone = passiveDone;
       }
 
-      // With effectivePerCycle=16 and passiveTotal=20, excess ticks carry
-      // over: done values are 16, 12, 8, 4, 0, 16, 12, 8, 4, 0
-      // Total effective = 16*10 = 160 ticks / 20 per cook = 8 completions.
-      expect(effectivePerCycle, 16);
-      expect(passiveTotal, 20);
-      expect(completionsSeen, 8);
+      // Excess ticks carry over, so 10 cycles of the active cook make
+      // exactly as many passive cooks as fit in their total ticks.
+      expect(passiveTotal, 100);
+      expect(completionsSeen, (10 * activeDuration) ~/ passiveTotal);
     });
 
     test('passive cooking does not run when active action is not cooking', () {

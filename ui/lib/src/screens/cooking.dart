@@ -548,20 +548,24 @@ class _AreaStatusCard extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            const Row(
+            Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                // Preserve (recycle) chance
-                RecycleChanceBadgeCell(chance: '0%'),
-                SizedBox(width: 8),
-                // Double chance
-                DoubleChanceBadgeCell(chance: '0%'),
-                SizedBox(width: 8),
-                // Perfect cook chance
-                _PerfectCookChanceBadgeCell(chance: '0%'),
-                SizedBox(width: 8),
-                // Cook success chance
-                _CookSuccessChanceBadgeCell(chance: '75%'),
+                RecycleChanceBadgeCell(
+                  chance: formatChance(state.displayPreservationChance(recipe)),
+                ),
+                const SizedBox(width: 8),
+                DoubleChanceBadgeCell(
+                  chance: formatChance(state.displayDoublingChance(recipe)),
+                ),
+                const SizedBox(width: 8),
+                _PerfectCookChanceBadgeCell(
+                  chance: formatChance(state.cookingPerfectChance(recipe)),
+                ),
+                const SizedBox(width: 8),
+                _CookSuccessChanceBadgeCell(
+                  chance: formatChance(state.cookingSuccessChance(recipe)),
+                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -596,8 +600,6 @@ class _AreaStatusCard extends StatelessWidget {
                       totalTicks: areaProgress.totalTicks,
                     ),
                     animate: true,
-                    // Passive cooking runs at 1/5 speed.
-                    tickDuration: const Duration(milliseconds: 500),
                     backgroundColor: Style.progressBackgroundColor,
                     color: Style.selectedColor,
                   );

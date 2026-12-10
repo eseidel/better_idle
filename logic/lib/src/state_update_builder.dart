@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
-import 'package:logic/src/passive_cooking.dart';
 
 /// Percent chance that a stack of combat loot doubles: the
 /// `globalItemDoublingChance` that skills also get plus
@@ -1521,10 +1520,7 @@ class StateUpdateBuilder {
         if (area == activity.activeArea) continue;
 
         // Check for passive cooking progress
-        if (progress.ticksRemaining > 0) {
-          // Passive cooking runs at 5x slower rate
-          updateMin(progress.ticksRemaining * passiveCookingMultiplier);
-        }
+        if (progress.ticksRemaining > 0) updateMin(progress.ticksRemaining);
       }
     }
 
