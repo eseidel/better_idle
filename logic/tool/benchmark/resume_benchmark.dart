@@ -13,7 +13,8 @@ import 'package:logic/logic.dart';
 
 /// Which save a benchmark case resumes.
 enum BenchSave {
-  /// A fresh game: no pets, purchases, gear or mastery.
+  /// A fresh game: no pets, purchases, gear or mastery, and the action's
+  /// skill just at the level the action needs.
   empty,
 
   /// A late-game save: every skill at 99, every pet, every shop purchase,
@@ -66,6 +67,17 @@ GlobalState buildSave(Registries registries, Action action, BenchSave save) {
   var state = GlobalState.empty(registries);
   if (save == BenchSave.lateGame) {
     state = _lateGame(registries, state, action);
+  } else if (action is SkillAction && action.unlockLevel > 1) {
+    // Just high enough to start the action.
+    state = state.copyWith(
+      skillStates: {
+        ...state.skillStates,
+        action.skill: SkillState(
+          xp: startXpForLevel(action.unlockLevel),
+          masteryPoolXp: 0,
+        ),
+      },
+    );
   }
   if (action is SkillAction && action.recipe.inputs.isNotEmpty) {
     var inventory = state.inventory;
@@ -77,6 +89,12 @@ GlobalState buildSave(Registries registries, Action action, BenchSave save) {
     state = state.copyWith(inventory: inventory);
   }
   if (action is CombatAction) state = _combatSupplies(registries, state);
+  if (action is SummoningAction) {
+    // Crafting a familiar's tablets takes one of its marks.
+    state = state.copyWith(
+      summoning: state.summoning.withMarks(action.productId, 1),
+    );
+  }
   return state.startAction(action, random: Random(1));
 }
 

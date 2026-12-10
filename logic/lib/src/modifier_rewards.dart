@@ -159,16 +159,19 @@ bool rollModifierRewards(
 const _standardRunes = MelvorId('melvorF:StandardRunes');
 const _combinationRunes = MelvorId('melvorF:CombinationRunes');
 
+/// One bonus rune roll of a runecrafting completion: with `percent` chance,
+/// `count` of a rune picked uniformly from `runes`.
+typedef BonusRuneRoll = ({num percent, int count, List<MelvorId> runes});
+
 /// elementalRuneChance: crafting standard or combination runes gives, with
 /// that chance, elementalRuneQuantity (at least 1) of a random elemental
 /// rune, and, if giveRandomComboRunesRunecrafting is set, a second roll of the
 /// same chance gives that many of a random combination rune
 /// (Melvor: `Runecrafting.actionRewards`).
-List<ItemStack> _bonusRunes(
-  StateUpdateBuilder builder,
+List<BonusRuneRoll> bonusRuneRolls(
+  Registries registries,
   RunecraftingAction action,
   ModifierAccessors modifiers,
-  Random random,
 ) {
   final chance = modifiers.elementalRuneChance;
   if (chance <= 0 ||
@@ -176,21 +179,15 @@ List<ItemStack> _bonusRunes(
           action.categoryId != _combinationRunes)) {
     return const [];
   }
-  final runecrafting = builder.registries.runecrafting;
+  final runecrafting = registries.runecrafting;
   final count = max(1, modifiers.elementalRuneQuantity);
-  final bonus = <ItemStack>[];
-  void roll(MelvorId? Function(Random) pick) {
-    if (!_rollPercent(random, chance)) return;
-    final id = pick(random);
-    if (id == null) return;
-    bonus.add(ItemStack(builder.registries.items.byId(id), count: count));
-  }
-
-  roll(runecrafting.randomElementalRune);
-  if (modifiers.giveRandomComboRunesRunecrafting > 0) {
-    roll(runecrafting.randomComboRune);
-  }
-  return bonus;
+  return [
+    if (runecrafting.elementalRunes.isNotEmpty)
+      (percent: chance, count: count, runes: runecrafting.elementalRunes),
+    if (modifiers.giveRandomComboRunesRunecrafting > 0 &&
+        runecrafting.comboRunes.isNotEmpty)
+      (percent: chance, count: count, runes: runecrafting.comboRunes),
+  ];
 }
 
 /// One item from [table] with a [chance] in percent, or null when the
@@ -225,6 +222,22 @@ ItemStack? _rockAbyssalGem(
   final gem = table.roll(builder.registries.items, random);
   return ItemStack(gem.item, count: count);
 }
+
+List<ItemStack> _bonusRunes(
+  StateUpdateBuilder builder,
+  RunecraftingAction action,
+  ModifierAccessors modifiers,
+  Random random,
+) => [
+  for (final roll in bonusRuneRolls(builder.registries, action, modifiers))
+    if (_rollPercent(random, roll.percent))
+      ItemStack(
+        builder.registries.items.byId(
+          roll.runes[random.nextInt(roll.runes.length)],
+        ),
+        count: roll.count,
+      ),
+];
 
 /// miningBarChance: a chance to also receive the bar the mined ore smelts
 /// into (Melvor: the Mole + Salamander synergy in `Mining.actionRewards`).

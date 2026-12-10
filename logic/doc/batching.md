@@ -1,8 +1,9 @@
 # Batching completions in fast-forward
 
-Status: Woodcutting is batched (`lib/src/batching/`); the other skills
-step. Builds on the cached modifier table (#383) and the tick loop updating
-its maps in place (#396).
+Status: Woodcutting, Fishing, Smithing, Fletching, Crafting, Herblore,
+Runecrafting, Summoning and Astrology are batched (`lib/src/batching/`);
+the rest step. Builds on the cached modifier table (#383) and the tick loop
+updating its maps in place (#396).
 
 ## Problem
 
@@ -142,29 +143,50 @@ modifier table, combat stats caching and in-place state instead.
    Woodcutting done (below); fishing next.
 4. Extend the event list as other systems land (Township tasks, item charges).
 
-## Woodcutting, as built
+## As built
 
-`batchWoodcutting` (`lib/src/batching/woodcutting_batch.dart`) runs from
+`batchCompletions` (`lib/src/batching/skill_batch.dart`) runs from
 `_processSkillForeground` when the builder allows batching
 (`consumeManyTicks(batch: true)`, the default for resumes; every other caller
-steps). Step 1 was skipped for now: the batch reads the same modifiers as
-`rollAndCollectDrops` but computes its odds itself, so the two must be kept
-in step. Two guards keep that honest:
+steps). It covers the skills `completeAction` completes with nothing of their
+own between completions: Woodcutting (one tree), Fishing, Smithing,
+Fletching, Crafting, Herblore, Runecrafting, Summoning and Astrology.
+Mining (rock HP), Thieving, Agility, Cooking (passive areas), Firemaking
+(the bonfire), Alt. Magic and Archaeology step.
 
-- Any modifier the batch does not model must be zero
-  (`zeroOnlyWoodcuttingModifiers`), or the completion steps.
-- A test records every modifier a stepped woodcutting completion reads and
-  fails if one is in neither list, so a modifier added to the drop code
-  later cannot be missed silently.
+The odds come from the same functions stepping rolls with
+(`itemDoublingChance`, `randomProductRate`, `fishingSpecialRate`,
+`preservationChance`, `intervalWithModifiers`, `bonusRuneRolls`; #703).
+Two guards catch a modifier the batch does not know:
+
+- Any modifier the batch does not model must be zero (`zeroOnlyModifiers`),
+  or the completion steps.
+- A test records every modifier a stepped completion of each batched skill
+  reads, on a fresh and a late-game save, and fails if one is in neither
+  `batchedModifiers` nor `zeroOnlyModifiers`.
 
 A stretch is batched only when at least 16 completions fit before the next
-deterministic event (levels, mastery, pool checkpoint, potion or tablet
-running out, Summoning level). Marks and pets are then drawn as geometric
+deterministic event: levels, mastery, pool checkpoint, potion or tablet
+running out, Summoning level, the inputs for one more completion, and the
+next background timer. Marks and pets are then drawn as geometric
 first-success indices and end the batch on the completion that finds them,
 so a draw is never thrown away (throwing away a draw that showed an early
-find would bias finds later). Gear that spends charges, a second tree,
-preservation, the primary-quantity chances, nest jewelry and
-modifier-named items all step for now.
+find would bias finds later).
 
-Moving `rollAndCollectDrops` onto the shared rates (step 1) would remove
-the duplication; it is the natural first step for fishing.
+What one stretch of n completions draws:
+
+- Primary products: the +1 chance and base percentage split n into two base
+  amounts, each doubled by a binomial, then the flat and chance additions;
+  fish split again into raw and cooked first.
+- Random products, rare drops (signet halves swapped in) and Herblore's
+  mastery tier: a binomial each, then a binomial for doubling.
+- Fishing junk and specials: a binomial for the roll, a multinomial over the
+  table, sums of uniform quantities, doubled stacks summed twice.
+- Inputs and currency costs: a binomial for the completions preservation
+  does not save.
+- Mastery tokens, arrow shafts, bonus runes: binomials, never doubled.
+- Fishing's random intervals: a multinomial over the base rolls, then a
+  fresh roll for the next completion, as a restart rolls.
+
+Gear that spends charges, a second tree, nest jewelry, gem and item-naming
+modifiers, and Fletching's sale gold step for now (#608).

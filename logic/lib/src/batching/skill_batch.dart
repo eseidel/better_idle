@@ -1,0 +1,941 @@
+import 'dart:math';
+
+import 'package:logic/logic.dart';
+import 'package:logic/src/batching/sampler.dart';
+import 'package:logic/src/data/modifier_items.dart';
+import 'package:logic/src/modifier_rewards.dart';
+
+/// The fewest completions worth resolving as a batch. Below this a stretch
+/// is stepped one completion at a time, as it is anyway near every event.
+const minBatchCompletions = 16;
+
+/// Modifiers a batched completion may read that the batch does not model.
+/// Each must be zero, or the completion is stepped.
+///
+/// The batching tests check that every modifier a stepped completion of each
+/// batched skill reads is either here or in [batchedModifiers], so a new one
+/// cannot be missed silently.
+const zeroOnlyModifiers = {
+  'additionalRandomGemChance',
+  'additionalRandomSkillItemChance',
+  'additionalRandomSkillItemChancePerInterval',
+  'flatAdditionalSkillItem',
+  'additionalItemBasedOnPrimaryQuantityChance',
+  'woodcuttingJewelryChance',
+  'woodcuttingDrakeNestJewelryChance',
+  'fletchingItemToCurrencyChance',
+};
+
+/// Modifiers a batched completion reads that the batch models.
+const batchedModifiers = {
+  // Doubling and quantities.
+  'skillItemDoublingChance',
+  'globalItemDoublingChance',
+  'doubleItemsSkill',
+  'halveWoodcuttingDoubleChance',
+  'flatBasePrimaryProductQuantity',
+  'flatBasePrimaryProductQuantityChance',
+  'basePrimaryProductQuantity',
+  'flatAdditionalPrimaryProductQuantity',
+  'additionalPrimaryProductChance',
+  'additional2PrimaryProductChance',
+  'additional3PrimaryProductChance',
+  'additional5PrimaryProductChance',
+  'additional8PrimaryProductChance',
+  // Other drops.
+  'offItemChance',
+  'randomProductChance',
+  'flatBaseRandomProductQuantity',
+  'flatMasteryTokens',
+  'allowSignetDrops',
+  'skillPetLocationChance',
+  'woodcuttingArrowShaftChance',
+  'elementalRuneChance',
+  'elementalRuneQuantity',
+  'giveRandomComboRunesRunecrafting',
+  'fishingCookedChance',
+  'cannotFishJunk',
+  'fishingSpecialChance',
+  'fishingAdditionalSpecialItemChance',
+  'bonusFishingSpecialChance',
+  'runecraftingBaseXPForRunes',
+  // Inputs (effectiveInputs, fixed for the stretch).
+  'skillCostReduction',
+  'skillPreservationChance',
+  'skillPreservationCap',
+  'smithingCoalCost',
+  'flatSmithingCoalCost',
+  'runecraftingRuneCostReduction',
+  'flatSummoningShardCost',
+  'flatTier1SummoningShardCost',
+  'flatTier2SummoningShardCost',
+  'flatTier3SummoningShardCost',
+  'nonShardSummoningCostReduction',
+  // XP.
+  'skillXP',
+  'nonCombatSkillXP',
+  'abyssalSkillXP',
+  'masteryXP',
+  'halveMasteryXP',
+  'masteryPoolCap',
+  'woodcuttingXPAddedAsFiremakingXP',
+  // Charges.
+  'summoningChargePreservationChance',
+  'summoningChargePreservationChanceBypass',
+  'potionChargePreservationChance',
+  'potionCharges',
+  'flatPotionCharges',
+  // Interval.
+  'skillInterval',
+  'flatSkillInterval',
+};
+
+/// Whether stretches of [action]'s completions can be batched. The rest step
+/// (logic/doc/batching.md): thieving and agility, mining's rocks, cooking's
+/// passive areas, firemaking's bonfire, alt magic, archaeology.
+bool isBatchable(SkillAction action) => switch (action) {
+  WoodcuttingTree() ||
+  FishingAction() ||
+  SmithingAction() ||
+  FletchingAction() ||
+  CraftingAction() ||
+  HerbloreAction() ||
+  RunecraftingAction() ||
+  SummoningAction() ||
+  AstrologyAction() => true,
+  _ => false,
+};
+
+/// Resolves as many completions of [action] as fit in [ticksAvailable] in
+/// one step, up to the next event that changes their rates
+/// (logic/doc/batching.md). Returns the ticks used, or 0 if the next
+/// completion should be stepped instead.
+///
+/// Only called with the action at the start of a completion. The batch
+/// leaves it at the start of the next one, as stepping each completion and
+/// restarting would.
+Tick batchCompletions(
+  StateUpdateBuilder builder,
+  SkillAction action,
+  Tick ticksAvailable,
+  Random random,
+) {
+  if (!isBatchable(action)) return 0;
+  final plan = _BatchPlan.tryCreate(builder, action, ticksAvailable);
+  if (plan == null) return 0;
+  return plan.apply(builder, Sampler(random));
+}
+
+/// One item a completion may give: how often and how many.
+class _ItemOdds {
+  _ItemOdds(this.item, {required this.chance, required this.count});
+
+  final Item item;
+
+  /// Chance per completion.
+  final double chance;
+
+  /// Count each time it drops, before doubling.
+  final int count;
+}
+
+/// A weighted table a completion rolls on with some chance (fishing junk
+/// and specials).
+class _TableOdds {
+  _TableOdds(this.chance, this.entries, this.items);
+
+  final double chance;
+  final List<DropTableEntry> entries;
+
+  /// The item of each entry.
+  final List<Item> items;
+}
+
+/// A primary product: always given, with the primary quantity modifiers.
+class _PrimaryOdds {
+  _PrimaryOdds(this.item, this.count, {this.cooked});
+
+  final Item item;
+
+  /// The count before the quantity modifiers.
+  final int count;
+
+  /// The cooked fish fishingCookedChance gives instead, if any.
+  final Item? cooked;
+}
+
+/// How the primary quantity modifiers change a primary product
+/// (`PrimaryQuantityModifiers`, as odds).
+class _PrimaryQuantity {
+  _PrimaryQuantity(ModifierAccessors modifiers, SkillAction action)
+    : flatBaseChance =
+          (_read(modifiers, 'flatBasePrimaryProductQuantityChance', action) /
+                  100)
+              .clamp(0.0, 1.0),
+      basePercent = _read(modifiers, 'basePrimaryProductQuantity', action),
+      flatAdditional = max(
+        0,
+        _read(modifiers, 'flatAdditionalPrimaryProductQuantity', action),
+      ).toInt(),
+      additionalChances = [
+        for (final (amount, name) in const [
+          (1, 'additionalPrimaryProductChance'),
+          (2, 'additional2PrimaryProductChance'),
+          (3, 'additional3PrimaryProductChance'),
+          (5, 'additional5PrimaryProductChance'),
+          (8, 'additional8PrimaryProductChance'),
+        ])
+          (amount, (_read(modifiers, name, action) / 100).clamp(0.0, 1.0)),
+      ];
+
+  static num _read(
+    ModifierAccessors modifiers,
+    String name,
+    SkillAction action,
+  ) => modifiers.actionModifier(
+    name,
+    skillId: action.skill.id,
+    actionId: action.id.localId,
+    categoryId: action.categoryId,
+  );
+
+  final double flatBaseChance;
+  final num basePercent;
+  final int flatAdditional;
+  final List<(int, double)> additionalChances;
+
+  int _base(int count) =>
+      basePercent != 0 ? (count * (1 + basePercent / 100)).floor() : count;
+
+  /// The total of [completions] primary stacks of [count], doubled with
+  /// [doubling].
+  int draw(Sampler sampler, int completions, int count, double doubling) {
+    if (completions == 0) return 0;
+    final plusOne = sampler.binomial(completions, flatBaseChance);
+    var total = 0;
+    for (final (times, base) in [
+      (completions - plusOne, _base(count)),
+      (plusOne, _base(count + 1)),
+    ]) {
+      if (times == 0) continue;
+      total += base * (times + sampler.binomial(times, doubling));
+    }
+    total += flatAdditional * completions;
+    for (final (amount, chance) in additionalChances) {
+      total += amount * sampler.binomial(completions, chance);
+    }
+    return total;
+  }
+}
+
+/// Called with why a batch was refused, for tests and tools that need to
+/// know why a resume steps. Null, and free, in play.
+void Function(String reason)? debugOnBatchRefused;
+
+Null _refuse(String reason) {
+  debugOnBatchRefused?.call(reason);
+  return null;
+}
+
+class _BatchPlan {
+  _BatchPlan._({
+    required this.action,
+    required this.firstTicks,
+    required this.durations,
+    required this.completions,
+    required this.primaries,
+    required this.primaryQuantity,
+    required this.cookedChance,
+    required this.doubling,
+    required this.drops,
+    required this.tables,
+    required this.inputs,
+    required this.currencyCosts,
+    required this.preservation,
+    required this.token,
+    required this.tokenCount,
+    required this.arrowShafts,
+    required this.runeRolls,
+    required this.xp,
+    required this.firemakingXp,
+    required this.marks,
+    required this.pets,
+    required this.modifiers,
+  });
+
+  final SkillAction action;
+
+  /// The ticks of the completion already rolled.
+  final Tick firstTicks;
+
+  /// The intervals later completions take, each equally likely; one for a
+  /// fixed duration.
+  final List<Tick> durations;
+
+  /// Completions until the next rate-changing event or the end of the time.
+  final int completions;
+
+  final List<_PrimaryOdds> primaries;
+  final _PrimaryQuantity primaryQuantity;
+
+  /// The chance a primary fish comes out cooked.
+  final double cookedChance;
+
+  /// The chance each dropped stack is doubled.
+  final double doubling;
+
+  /// Random products, rare drops and mastery-tiered products, each doubled
+  /// independently.
+  final List<_ItemOdds> drops;
+  final List<_TableOdds> tables;
+
+  /// Items and currencies one unpreserved completion spends.
+  final Map<Item, int> inputs;
+  final List<CurrencyStack> currencyCosts;
+  final double preservation;
+
+  /// The mastery token, never doubled.
+  final _ItemOdds? token;
+  final int tokenCount;
+
+  /// Arrow Shafts from the logs (a synergy), never doubled.
+  final _ItemOdds? arrowShafts;
+
+  /// Bonus runes from crafting runes (elementalRuneChance), never doubled.
+  final List<BonusRuneRoll> runeRolls;
+
+  final XpPerAction xp;
+  final int firemakingXp;
+  final List<(MelvorId, double)> marks;
+  final List<(MelvorId, double)> pets;
+  final ModifierProvider modifiers;
+
+  static _BatchPlan? tryCreate(
+    StateUpdateBuilder builder,
+    SkillAction action,
+    Tick ticksAvailable,
+  ) {
+    final state = builder.state;
+    final activity = state.activeActivity;
+    if (activity is! SkillActivity ||
+        activity.secondaryActionId != null ||
+        state.isStunned ||
+        activity.remainingTicks != activity.totalTicks) {
+      return _refuse('not at the start of a plain completion');
+    }
+    // Stepping restarts the action only while it can start; the bounds below
+    // cover what a stretch spends, not what it needed to begin.
+    if (!state.canStartAction(action)) {
+      return _refuse('the action cannot restart');
+    }
+    // Background timers (Township's season, farming, ...) can change the
+    // rates: the batch ends before the next one.
+    final background = builder.ticksUntilNextBackgroundEvent();
+    final ticks = background == null
+        ? ticksAvailable
+        : min(ticksAvailable, background);
+
+    // Gear that spends charges on the action changes from completion to
+    // completion; step it.
+    for (final item in state.equipment.gearSlots.values) {
+      if (item.consumesChargesOn.isNotEmpty &&
+          (state.itemCharges[item.id] ?? 0) > 0) {
+        return _refuse('gear spends charges');
+      }
+    }
+
+    final modifiers = state.createActionModifierProvider(
+      action,
+      conditionContext: ConditionContext.empty,
+      consumesOnType: null,
+    );
+
+    // The intervals: fixed, or each base roll's modified duration.
+    final durations = [
+      for (
+        var base = ticksFromDuration(action.minDuration);
+        base <= ticksFromDuration(action.maxDuration);
+        base++
+      )
+        state.intervalWithModifiers(action, base, modifiers),
+    ];
+    if (action.isFixedDuration && activity.totalTicks != durations.single) {
+      return _refuse('interval changed');
+    }
+    final firstTicks = activity.totalTicks;
+    final longest = durations.reduce(max);
+    if (firstTicks > ticks) return _refuse('first completion too long');
+    var completions = 1 + (ticks - firstTicks) ~/ longest;
+    if (completions < minBatchCompletions) {
+      return _refuse('too few completions fit');
+    }
+
+    for (final name in zeroOnlyModifiers) {
+      if (modifiers.actionModifier(
+            name,
+            skillId: action.skill.id,
+            actionId: action.id.localId,
+            categoryId: action.categoryId,
+          ) !=
+          0) {
+        return _refuse('$name is not zero');
+      }
+    }
+    if (_namedItemsNonZero(builder, action, modifiers)) {
+      return _refuse('a modifier names items');
+    }
+
+    final registries = builder.registries;
+    final offItem = offItemMultiplier(modifiers);
+    final flatProductBonus = modifiers
+        .flatBasePrimaryProductQuantity(
+          skillId: action.skill.id,
+          actionId: action.id.localId,
+          categoryId: action.categoryId,
+        )
+        .floor();
+
+    final primaries = <_PrimaryOdds>[];
+    final drops = <_ItemOdds>[];
+    final tables = <_TableOdds>[];
+    final selection = state.actionState(action.id).recipeSelection(action);
+    // Rare drops waiting on an item the player has never had.
+    final locked = <MelvorId>{};
+
+    _TableOdds? table(DropChance drop, double chance) {
+      final child = drop.child;
+      if (child is! DropTable) return null;
+      return _TableOdds(chance, child.entries, [
+        for (final entry in child.entries) registries.items.byId(entry.itemID),
+      ]);
+    }
+
+    for (final drop in registries.drops.allDropsForAction(action, selection)) {
+      switch (drop) {
+        case Drop() when drop.runtimeType == Drop:
+          final item = registries.items.byId(drop.itemId);
+          if (action.recipe.outputs.containsKey(drop.itemId)) {
+            if (drop.rate < 1) return _refuse('primary drop is not certain');
+            final cookedId = action is FishingAction
+                ? registries.cooking.cookedForRaw(drop.itemId)
+                : null;
+            primaries.add(
+              _PrimaryOdds(
+                item,
+                drop.count + flatProductBonus,
+                cooked: cookedId == null
+                    ? null
+                    : registries.items.byId(cookedId),
+              ),
+            );
+          } else {
+            drops.add(
+              _ItemOdds(
+                item,
+                chance: randomProductRate(drop, action, modifiers),
+                count: randomProductQuantity(
+                  modifiers,
+                  action,
+                  ItemStack(item, count: drop.count),
+                ),
+              ),
+            );
+          }
+        case RareDrop():
+          final required = drop.requiredItemId;
+          if (required != null && !state.inventory.hasEverAcquired(required)) {
+            locked.add(required);
+            continue;
+          }
+          final rate =
+              drop.chance.calculate(
+                skillLevel: state.skillState(action.skill).skillLevel,
+                totalMastery: builder.totalMasteryLevelForSkill(action.skill),
+              ) *
+              offItem;
+          drops.add(
+            _ItemOdds(
+              // Signet Ring halves replace the ring while allowed.
+              registries.items.byId(
+                modifiers.allowSignetDrops > 0
+                    ? (drop.altItemId ?? drop.itemId)
+                    : drop.itemId,
+              ),
+              chance: rate.clamp(0.0, 1.0),
+              count: drop.count,
+            ),
+          );
+        case TieredDrop():
+          // The tier follows the mastery level, which the batch holds.
+          final stack = drop.rollWithContext(
+            registries.items,
+            masteryLevel: builder.currentMasteryLevel(action),
+          );
+          drops.add(_ItemOdds(stack.item, chance: 1, count: stack.count));
+        case FishingJunkDrop():
+          if (modifiers.cannotFishJunk(actionId: action.id.localId) > 0) {
+            continue;
+          }
+          final odds = table(drop, drop.rate);
+          if (odds == null) return _refuse('junk table');
+          tables.add(odds);
+        case FishingSpecialDrop():
+          final odds = table(drop, fishingSpecialRate(drop, action, modifiers));
+          if (odds == null) return _refuse('special table');
+          tables.add(odds);
+        default:
+          return _refuse('unsupported drop');
+      }
+    }
+
+    final tokenDrop = registries.drops.masteryTokenForSkill(action.skill);
+    final token = tokenDrop == null
+        ? null
+        : _ItemOdds(
+            registries.items.byId(tokenDrop.itemId),
+            chance:
+                (tokenDrop.dropChance(
+                          builder.unlockedActionsCount(action.skill),
+                        ) *
+                        offItem)
+                    .clamp(0.0, 1.0),
+            count: 1,
+          );
+
+    final shaftChance = action is WoodcuttingTree
+        ? modifiers.woodcuttingArrowShaftChance
+        : 0;
+    final shaftOutput = shaftChance > 0
+        ? registries.fletching.arrowShaftsFromLog(
+            (action as WoodcuttingTree).productId,
+          )
+        : null;
+    final shafts = shaftOutput == null
+        ? null
+        : _ItemOdds(
+            registries.items.byId(shaftOutput.$1),
+            chance: (shaftChance / 100).clamp(0.0, 1.0),
+            count: shaftOutput.$2,
+          );
+
+    final runeRolls = action is RunecraftingAction
+        ? bonusRuneRolls(registries, action, modifiers)
+        : const <BonusRuneRoll>[];
+
+    // Every item the batch can give must fit in the bank.
+    final possible = {
+      for (final roll in runeRolls)
+        for (final rune in roll.runes) registries.items.byId(rune),
+      for (final p in primaries) ...[p.item, ?p.cooked],
+      for (final d in drops)
+        if (d.chance > 0) d.item,
+      for (final t in tables)
+        if (t.chance > 0) ...t.items,
+      if (token != null && token.chance > 0) token.item,
+      if (shafts != null) shafts.item,
+    };
+    final newStacks = possible
+        .where((item) => state.inventory.countOfItem(item) == 0)
+        .length;
+    if (newStacks > state.inventoryRemaining) return _refuse('bank too full');
+    // A drop that unlocks a locked rare drop changes the odds mid-batch.
+    if (possible.any((item) => locked.contains(item.id))) {
+      return _refuse('could unlock a rare drop');
+    }
+
+    // Inputs: stop while a whole set is left for the next completion, even
+    // if none were preserved.
+    final inputs = <Item, int>{
+      for (final MapEntry(:key, :value)
+          in state.effectiveInputs(action).entries)
+        registries.items.byId(key): value,
+    };
+    for (final MapEntry(key: item, value: count) in inputs.entries) {
+      completions = min(
+        completions,
+        state.inventory.countOfItem(item) ~/ count - 1,
+      );
+    }
+    final currencyCosts = state.effectiveCurrencyCosts(action).costs;
+    for (final cost in currencyCosts) {
+      if (cost.amount <= 0) continue;
+      completions = min(
+        completions,
+        state.currency(cost.currency) ~/ cost.amount - 1,
+      );
+    }
+
+    final xp = xpPerAction(state, action, modifiers);
+    final fmPercent = action is WoodcuttingTree
+        ? modifiers.woodcuttingXPAddedAsFiremakingXP
+        : 0;
+    final firemakingXp = fmPercent > 0
+        ? (xp.xp * fmPercent / 100.0).round()
+        : 0;
+
+    // Stop one short of every event that changes the rates; the event's
+    // completion is stepped.
+    completions = _beforeRateChanges(
+      builder,
+      action,
+      xp,
+      modifiers,
+      completions,
+    );
+    if (completions < minBatchCompletions) {
+      return _refuse('too few completions before a rate change');
+    }
+
+    return _BatchPlan._(
+      action: action,
+      firstTicks: firstTicks,
+      durations: durations,
+      completions: completions,
+      primaries: primaries,
+      primaryQuantity: _PrimaryQuantity(modifiers, action),
+      cookedChance: action is FishingAction
+          ? (modifiers.fishingCookedChance / 100).clamp(0.0, 1.0)
+          : 0,
+      doubling: itemDoublingChance(action, modifiers),
+      drops: drops,
+      tables: tables,
+      inputs: inputs,
+      currencyCosts: currencyCosts,
+      preservation: preservationChance(action, modifiers),
+      token: token,
+      tokenCount: 1 + max(0, modifiers.flatMasteryTokens),
+      arrowShafts: shafts,
+      runeRolls: runeRolls,
+      xp: xp,
+      firemakingXp: firemakingXp,
+      marks: markDiscoveryChances(
+        state,
+        action.skill,
+        realm: action.placement.realm,
+        intervalSeconds: action.masteryActionTime,
+      ),
+      pets: state.skillPetChances(
+        action.skill,
+        intervalSeconds: state.displayDurationSeconds(action),
+      ),
+      modifiers: modifiers,
+    );
+  }
+
+  /// Whether any modifier naming specific items gives something here.
+  static bool _namedItemsNonZero(
+    StateUpdateBuilder builder,
+    SkillAction action,
+    ModifierProvider modifiers,
+  ) {
+    final named = builder.registries.drops.modifierItems;
+    final skillId = action.skill.id;
+    for (final name in const [
+      additionalRandomSkillItemChanceName,
+      additionalRandomSkillItemChancePerIntervalName,
+      flatAdditionalSkillItemName,
+      additionalItemBasedOnPrimaryQuantityChanceName,
+    ]) {
+      for (final itemId in named.itemsFor(name, skillId)) {
+        final value = modifiers.getModifier(
+          name,
+          skillId: skillId,
+          actionId: action.id.localId,
+          itemId: itemId,
+        );
+        if (value != 0) return true;
+      }
+    }
+    return false;
+  }
+
+  /// How many of [completions] can run before one changes the rates: a
+  /// skill, mastery or Summoning level, a mastery pool checkpoint, the potion
+  /// or a tablet running out.
+  static int _beforeRateChanges(
+    StateUpdateBuilder builder,
+    SkillAction action,
+    XpPerAction xp,
+    ModifierProvider modifiers,
+    int completions,
+  ) {
+    var limit = completions;
+    final state = builder.state;
+    final registries = builder.registries;
+
+    void before(int current, int perCompletion, int? threshold) {
+      if (perCompletion <= 0 || threshold == null) return;
+      // Completions that keep current + k * perCompletion below threshold.
+      final k = (threshold - current - 1) ~/ perCompletion;
+      limit = min(limit, max(0, k));
+    }
+
+    int? nextLevelXp(int level, int cap) =>
+        level < min(cap, maxLevel) ? startXpForLevel(level + 1) : null;
+
+    final skillState = state.skillState(action.skill);
+    before(
+      skillState.xp,
+      xp.xp,
+      nextLevelXp(skillState.skillLevel, skillState.levelCap),
+    );
+    final actionState = state.actionState(action.id);
+    before(
+      actionState.masteryXp,
+      xp.masteryXp,
+      nextLevelXp(actionState.masteryLevel, masteryLevelCap),
+    );
+
+    // The next mastery pool checkpoint.
+    final realm = action.placement.realm;
+    final maxPool = maxMasteryPoolXpForSkill(
+      registries,
+      action.skill,
+      realm: realm,
+    );
+    final percent = skillState.masteryPoolPercent(
+      registries,
+      action.skill,
+      realm: realm,
+    );
+    int? nextCheckpoint;
+    for (final bonus
+        in registries.masteryPoolBonuses.forSkill(action.skill.id)?.bonuses ??
+            const <MasteryPoolBonus>[]) {
+      if (bonus.realm != realm || bonus.percent <= percent) continue;
+      final xpAt = (bonus.percent * maxPool / 100).ceil();
+      nextCheckpoint = nextCheckpoint == null
+          ? xpAt
+          : min(nextCheckpoint, xpAt);
+    }
+    before(skillState.masteryPoolXpIn(realm), xp.masteryPoolXp, nextCheckpoint);
+
+    // Summoning XP from tablets can unlock familiars' marks; a Summoning
+    // action's own XP is the skill's above.
+    final summoning = state.skillState(Skill.summoning);
+    before(
+      summoning.xp,
+      _summoningXpPerCompletion(builder, action),
+      nextLevelXp(summoning.skillLevel, summoning.levelCap),
+    );
+
+    // The potion: each completion spends at most one charge.
+    final potionId = state.selectedPotions[action.skill.id];
+    if (potionId != null) {
+      final potion = registries.items.byId(potionId);
+      final charges =
+          state.inventory.countOfItem(potion) *
+              state.potionMaxCharges(potion, modifiers) -
+          state.potionChargesUsedForSkill(action.skill.id);
+      limit = min(limit, max(0, charges - 1));
+    }
+
+    // Tablets: each completion spends at most two charges of each.
+    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
+      if (state.equipment.gearInSlot(slot) == null) continue;
+      final count = state.equipment.summonCounts[slot] ?? 0;
+      limit = min(limit, max(0, count ~/ 2 - 1));
+    }
+    return limit;
+  }
+
+  /// Summoning XP one completion grants through its tablets, an upper
+  /// bound (a relevant tablet with an active synergy).
+  static int _summoningXpPerCompletion(
+    StateUpdateBuilder builder,
+    SkillAction action,
+  ) {
+    final seconds = action.meanDuration.inMilliseconds / 1000.0;
+    var total = 0;
+    for (final slot in const [EquipmentSlot.summon1, EquipmentSlot.summon2]) {
+      final tablet = builder.state.equipment.gearInSlot(slot);
+      if (tablet == null) continue;
+      final summoningAction = builder.registries.summoning.actionForTablet(
+        tablet.id,
+      );
+      if (summoningAction == null) continue;
+      final level = summoningAction.unlockLevel;
+      total += (seconds * level * 10 / (level + 10) * 2).round();
+    }
+    return total;
+  }
+
+  /// Draws and applies [completions] completions, or fewer if a mark or pet
+  /// is found first, and returns the ticks they took.
+  Tick apply(StateUpdateBuilder builder, Sampler sampler) {
+    // Marks and pets are drawn first: the first find ends the batch, on the
+    // completion that finds it.
+    var n = completions;
+    final found = <(MelvorId, bool)>[];
+    final firsts = <(MelvorId, bool, int)>[
+      for (final (id, chance) in marks)
+        (id, true, sampler.geometric(chance, cap: completions) + 1),
+      for (final (id, chance) in pets)
+        (id, false, sampler.geometric(chance, cap: completions) + 1),
+    ];
+    for (final (_, _, at) in firsts) {
+      n = min(n, at);
+    }
+    for (final (id, isMark, at) in firsts) {
+      if (at == n && at <= completions) found.add((id, isMark));
+    }
+
+    // Inputs: the completions preservation does not save spend them.
+    final spent = inputs.isEmpty && currencyCosts.isEmpty
+        ? 0
+        : sampler.binomial(n, 1 - preservation);
+    for (final MapEntry(key: item, value: count) in inputs.entries) {
+      if (spent > 0) {
+        builder.removeInventory(ItemStack(item, count: count * spent));
+      }
+      builder.stats
+        ..addSkill(action.skill, SkillStat.itemsUsed, count * spent)
+        ..addSkill(action.skill, SkillStat.itemsPreserved, count * (n - spent));
+    }
+    for (final cost in currencyCosts) {
+      if (spent > 0) builder.addCurrency(cost.currency, -cost.amount * spent);
+    }
+
+    // Primary products, some fish cooked.
+    for (final primary in primaries) {
+      final cooked = primary.cooked == null
+          ? 0
+          : sampler.binomial(n, cookedChance);
+      for (final (item, times) in [
+        (primary.item, n - cooked),
+        if (primary.cooked case final cookedItem?) (cookedItem, cooked),
+      ]) {
+        _give(
+          builder,
+          item,
+          primaryQuantity.draw(sampler, times, primary.count, doubling),
+        );
+      }
+    }
+
+    for (final drop in drops) {
+      final times = sampler.binomial(n, drop.chance);
+      if (times == 0) continue;
+      final twice = sampler.binomial(times, doubling);
+      _give(builder, drop.item, drop.count * (times + twice));
+    }
+    for (final table in tables) {
+      final times = sampler.binomial(n, table.chance);
+      if (times == 0) continue;
+      final perEntry = sampler.multinomial(times, [
+        for (final entry in table.entries) entry.weight.toDouble(),
+      ]);
+      for (var i = 0; i < perEntry.length; i++) {
+        final m = perEntry[i];
+        if (m == 0) continue;
+        final entry = table.entries[i];
+        // Each stack's quantity is rolled, then the stack may be doubled.
+        final doubled = sampler.binomial(m, doubling);
+        final count =
+            2 *
+                sampler.sumOfUniformInts(
+                  doubled,
+                  entry.minQuantity,
+                  entry.maxQuantity,
+                ) +
+            sampler.sumOfUniformInts(
+              m - doubled,
+              entry.minQuantity,
+              entry.maxQuantity,
+            );
+        _give(builder, table.items[i], count);
+      }
+    }
+    final shafts = arrowShafts;
+    if (shafts != null) {
+      final times = sampler.binomial(n, shafts.chance);
+      if (times > 0) {
+        builder.addInventory(
+          ItemStack(shafts.item, count: times * shafts.count),
+        );
+      }
+    }
+    for (final roll in runeRolls) {
+      final times = sampler.binomial(n, (roll.percent / 100).clamp(0.0, 1.0));
+      if (times == 0) continue;
+      final perRune = sampler.multinomial(
+        times,
+        List<double>.filled(roll.runes.length, 1),
+      );
+      for (var i = 0; i < perRune.length; i++) {
+        if (perRune[i] == 0) continue;
+        builder.addInventory(
+          ItemStack(
+            builder.registries.items.byId(roll.runes[i]),
+            count: perRune[i] * roll.count,
+          ),
+        );
+      }
+    }
+    final tokenOdds = token;
+    if (tokenOdds != null) {
+      final times = sampler.binomial(n, tokenOdds.chance);
+      if (times > 0) {
+        builder.addInventory(
+          ItemStack(tokenOdds.item, count: times * tokenCount),
+        );
+      }
+    }
+
+    // The time the completions took: the one already rolled, then a roll
+    // for each of the rest.
+    var ticks = firstTicks;
+    if (durations.length == 1) {
+      ticks += (n - 1) * durations.single;
+    } else {
+      final perDuration = sampler.multinomial(
+        n - 1,
+        List<double>.filled(durations.length, 1),
+      );
+      for (var i = 0; i < durations.length; i++) {
+        ticks += perDuration[i] * durations[i];
+      }
+    }
+
+    builder
+      ..addActionXp(action, xp, times: n)
+      ..consumeSummonChargesForSkill(action, sampler.random, completions: n)
+      ..addActionTicks(action.id, ticks);
+    final potionEvent = consumesOnTypeForSkill(action.skill);
+    if (potionEvent != null) {
+      builder.consumePotionCharge(
+        potionEvent,
+        action,
+        sampler.random,
+        modifiers: modifiers,
+        completions: n,
+      );
+    }
+    if (firemakingXp > 0) {
+      builder.addSkillXp(Skill.firemaking, firemakingXp * n);
+    }
+    if (action case final SummoningAction summoning) {
+      builder.markTabletCrafted(summoning.productId);
+    }
+    builder.stats.addSkill(action.skill, SkillStat.actions, n);
+    for (final (id, isMark) in found) {
+      if (isMark) {
+        builder.addSummoningMark(id);
+      } else {
+        builder.unlockPet(id);
+      }
+    }
+    // The next completion starts with its own roll, as a restart rolls.
+    if (durations.length > 1) {
+      builder.restartCurrentAction(action, random: sampler.random);
+    }
+    return ticks;
+  }
+
+  void _give(StateUpdateBuilder builder, Item item, int count) {
+    if (count <= 0) return;
+    builder
+      ..addInventory(ItemStack(item, count: count))
+      ..stats.addSkill(action.skill, SkillStat.itemsGained, count);
+  }
+}

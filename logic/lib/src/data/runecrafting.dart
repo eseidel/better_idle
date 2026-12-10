@@ -185,6 +185,12 @@ class RunecraftingRegistry {
   late final List<MelvorId> _elementalRuneList = _elementalRuneIds.toList();
   late final List<MelvorId> _comboRuneList = _comboRuneIds.toList();
 
+  /// The elemental runes, in the order [randomElementalRune] picks from.
+  List<MelvorId> get elementalRunes => _elementalRuneList;
+
+  /// The combination runes, in the order [randomComboRune] picks from.
+  List<MelvorId> get comboRunes => _comboRuneList;
+
   /// A random elemental rune, or null if the data has none.
   MelvorId? randomElementalRune(math.Random random) =>
       _randomOf(_elementalRuneList, random);
