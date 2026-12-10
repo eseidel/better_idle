@@ -179,7 +179,7 @@ void main() {
       var poisoned = false;
       for (var i = 0; i < 200 && !poisoned; i++) {
         consumeTicks(builder, 5, random: Random(i));
-        final effects = builder.state.combatState?.effects.player;
+        final effects = builder.state.combatProgress?.effects.player;
         poisoned =
             effects?.effects.any(
               (e) => e.effectId == const MelvorId('melvorD:Poison'),

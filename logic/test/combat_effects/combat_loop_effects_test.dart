@@ -130,7 +130,7 @@ void main() {
     final builder = StateUpdateBuilder(state);
     // Spawn, then the monster's first attack lands (100% burn on hit).
     consumeTicks(builder, 60, random: Random(1));
-    final combat = builder.state.combatState!;
+    final combat = builder.state.combatProgress!;
     expect(combat.effects.player[burn], isNotNull);
     expect(combat.monsterAttackTicksRemaining, greaterThan(3));
 
@@ -155,7 +155,7 @@ void main() {
     final builder = StateUpdateBuilder(state);
     final hp = builder.state.playerHp;
     consumeTicks(builder, 1, random: Random(1));
-    final combat = builder.state.combatState!;
+    final combat = builder.state.combatProgress!;
     expect(builder.state.playerHp, hp);
     expect(combat.effects.monster[stun], isNull);
     expect(
@@ -175,7 +175,7 @@ void main() {
     final state = _fighting(monster, effects, monsterHp: 1, playerTicks: 1);
     final builder = StateUpdateBuilder(state);
     consumeTicks(builder, 1, random: Random(1));
-    final combat = builder.state.combatState!;
+    final combat = builder.state.combatProgress!;
     expect(combat.isSpawning, isTrue);
     expect(combat.effects.monster.isEmpty, isTrue);
     expect(combat.effects.player[burn], isNotNull);
@@ -200,15 +200,15 @@ void main() {
       skillStates: _sturdy,
     ).startAction(monster, random: Random(0));
     final builder = StateUpdateBuilder(state);
-    final spawn = builder.state.combatState!.spawnTicksRemaining!;
+    final spawn = builder.state.combatProgress!.spawnTicksRemaining!;
     consumeTicks(builder, spawn, random: Random(1));
     ActiveEffect? randomEvasion() => builder
         .state
-        .combatState!
+        .combatProgress!
         .effects
         .monster[CombatEffectIds.randomEvasion];
     expect(randomEvasion(), isNotNull);
-    expect(builder.state.combatState!.effects.player.isEmpty, isTrue);
+    expect(builder.state.combatProgress!.effects.player.isEmpty, isTrue);
     expect(randomEvasion()!.statGroups['stacks'] ?? 0, 0);
 
     // Watch the monster's turns (one per 24 ticks) for a few cycles.
@@ -230,10 +230,10 @@ void main() {
       skillStates: _sturdy,
     ).startAction(monster, random: Random(0));
     final builder = StateUpdateBuilder(state);
-    final spawn = builder.state.combatState!.spawnTicksRemaining!;
+    final spawn = builder.state.combatProgress!.spawnTicksRemaining!;
     consumeTicks(builder, spawn, random: Random(1));
     expect(
-      builder.state.combatState!.effects.monster[const MelvorId(
+      builder.state.combatProgress!.effects.monster[const MelvorId(
         'melvorD:EndOfTurnCurrentHealing',
       )],
       isNotNull,

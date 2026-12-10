@@ -304,7 +304,8 @@ extension CartographyTravel on GlobalState {
 
   /// The cheapest way from the player to [goal] over fully surveyed hexes,
   /// excluding where the player stands; null when there is none
-  /// (`WorldMap.computePath`).
+  /// (`WorldMap.computePath`). Fast travel between discovered points of one
+  /// group, such as ports, is a free step.
   List<MapHex>? travelPath(WorldMapProgress progress, MapHex goal) {
     final map = progress.map;
     final start = map.hexAt(progress.position);
@@ -319,9 +320,8 @@ extension CartographyTravel on GlobalState {
       final (soFar, hex) = open.removeFirst();
       if (hex == goal) break;
       if (soFar > cost[hex]!) continue;
-      for (final next in map.neighborsOf(hex.coord)) {
-        if (!progress.isFullySurveyed(next)) continue;
-        final total = soFar + _stepCost(next);
+      for (final (next, step) in _stepsFrom(progress, hex)) {
+        final total = soFar + step;
         if (total < (cost[next] ?? total + 1)) {
           cost[next] = total;
           from[next] = hex;
@@ -337,6 +337,41 @@ extension CartographyTravel on GlobalState {
     return path.reversed.toList();
   }
 
+  /// Where one step from [hex] leads and what it weighs
+  /// (`WorldMap.getHexNeighboursAndCosts`): fast travel first, free, then
+  /// each fully surveyed neighbor not reached that way.
+  Iterable<(MapHex, int)> _stepsFrom(
+    WorldMapProgress progress,
+    MapHex hex,
+  ) sync* {
+    final fast = fastTravelFrom(progress, hex).toSet();
+    for (final next in fast) {
+      yield (next, 0);
+    }
+    for (final next in progress.map.neighborsOf(hex.coord)) {
+      if (fast.contains(next) || !progress.isFullySurveyed(next)) continue;
+      yield (next, _stepCost(next));
+    }
+  }
+
+  /// The hexes [hex] fast-travels to for free: the other discovered points
+  /// of interest in its point's group, when its point is discovered
+  /// (`Hex.canFastTravelTo`). A point with an unlock cost stays closed: no
+  /// data has one, so nothing unlocks it.
+  Iterable<MapHex> fastTravelFrom(WorldMapProgress progress, MapHex hex) {
+    final map = progress.map;
+    final discovered = progress.state.discoveredPoints;
+    bool open(PointOfInterest poi) =>
+        poi.fastTravelUnlockCost == null && discovered.contains(poi.id);
+    final poi = map.poiAt(hex.coord);
+    final group = poi?.fastTravelGroupId;
+    if (poi == null || group == null || !open(poi)) return const [];
+    return [
+      for (final other in map.fastTravelGroup(group))
+        if (other != poi && open(other)) ?map.hexAt(other.coord),
+    ];
+  }
+
   /// What stepping onto [hex] weighs when finding the cheapest path; every
   /// hex costs only currency, which Melvor weighs equally.
   int _stepCost(MapHex hex) => hex.travelCost.currencies.costs.fold(
@@ -344,12 +379,19 @@ extension CartographyTravel on GlobalState {
     (total, cost) => total + cost.amount,
   );
 
-  /// What traveling [path] costs (`Cartography.getTravelCosts`).
-  ItemCurrencyCosts travelCost(List<MapHex> path) {
+  /// What traveling [path] from where the player stands costs
+  /// (`Cartography.getTravelCosts`): each hex entered, except by fast
+  /// travel.
+  ItemCurrencyCosts travelCost(WorldMapProgress progress, List<MapHex> path) {
     final multiplier = travelCostMultiplier;
     final items = <MelvorId, int>{};
     final currencies = <Currency, int>{};
+    var previous = progress.map.hexAt(progress.position);
     for (final hex in path) {
+      final fast =
+          previous != null && fastTravelFrom(progress, previous).contains(hex);
+      previous = hex;
+      if (fast) continue;
       final scaled = hex.travelCost.scaled(multiplier);
       for (final MapEntry(:key, :value) in scaled.items.entries) {
         items[key] = (items[key] ?? 0) + value;
@@ -374,7 +416,7 @@ extension CartographyTravel on GlobalState {
     if (!progress.isFullySurveyed(goal)) return 'Survey it first';
     final path = travelPath(progress, goal);
     if (path == null) return 'No surveyed way there';
-    return cannotAffordReason(travelCost(path));
+    return cannotAffordReason(travelCost(progress, path));
   }
 
   /// Whether [poi] on [map] is discovered.
@@ -435,7 +477,7 @@ extension CartographyTravel on GlobalState {
     final reason = cannotTravelReason(progress, goal);
     if (reason != null) throw StateError(reason);
     final path = travelPath(progress, goal)!;
-    var state = paying(travelCost(path));
+    var state = paying(travelCost(progress, path));
     final event = state.rollTravelEvent(path, random);
     if (event != null) {
       state = state._withTravelEvent(event);

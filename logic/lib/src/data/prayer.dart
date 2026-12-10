@@ -143,6 +143,12 @@ class Prayer {
   /// Abyssal, Eternal and Pure.
   final Set<DamageType>? allowedDamageTypes;
 
+  /// How strongly this prayer's modifiers apply: fully, or for an unholy
+  /// prayer, [unholyMultiplier] times, the Unholy Mark stacks on the enemy
+  /// (`Player.addPrayerModifiers`, `updateUnholyPrayerMultiplier`).
+  num modifierMultiplier(num unholyMultiplier) =>
+      book == PrayerBook.unholy ? unholyMultiplier : 1;
+
   /// Whether the player can turn this prayer on dealing [damageType]
   /// (`BasePrayer.canUseWithDamageType`).
   bool canUseWith(DamageType damageType) =>

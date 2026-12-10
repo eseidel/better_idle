@@ -581,8 +581,14 @@ sealed class EffectBehavior {
         chance: chance,
         priority: priority,
       ),
-      // Systems not modeled yet (unholy prayers, corruption).
-      'UpdatePrayerModifiers' || 'ApplyCorruption' => UnsupportedBehavior(
+      'UpdatePrayerModifiers' => UpdatePrayerModifiers(
+        expr('updateTo'),
+        triggers: triggers,
+        chance: chance,
+        priority: priority,
+      ),
+      // Systems not modeled yet (corruption).
+      'ApplyCorruption' => UnsupportedBehavior(
         type,
         triggers: triggers,
         chance: chance,
@@ -744,6 +750,28 @@ class StopTimer extends EffectBehavior {
     super.priority,
   });
   final String timer;
+}
+
+/// Sets how strongly the player's unholy prayers apply
+/// (combatEffects.js, `Player.updateUnholyPrayerMultiplier`).
+///
+/// The multiplier is not stored: the Unholy Mark sets it to its stacks
+/// whenever they change and to 0 when it goes, so it is read from the
+/// active effects instead (`EffectContributions.prayerMultiplier`).
+class UpdatePrayerModifiers extends EffectBehavior {
+  const UpdatePrayerModifiers(
+    this.updateTo, {
+    required super.triggers,
+    super.chance,
+    super.priority,
+  });
+  final EffectExpression updateTo;
+
+  @override
+  Iterable<EffectExpression> get expressions => [
+    ...super.expressions,
+    updateTo,
+  ];
 }
 
 /// A behavior for a system not modeled yet; does nothing.

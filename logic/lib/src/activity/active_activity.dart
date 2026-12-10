@@ -435,6 +435,21 @@ class CombatProgressState {
     this.monsterRegen,
   });
 
+  /// A fight against [monster] that has yet to start: the monster spawns
+  /// in [spawnTicks] and both attack timers are full.
+  factory CombatProgressState.start(
+    CombatAction monster,
+    Stats playerStats, {
+    required Tick spawnTicks,
+  }) {
+    return CombatProgressState(
+      monsterHp: 0,
+      playerAttackTicksRemaining: secondsToTicks(playerStats.attackSpeed),
+      monsterAttackTicksRemaining: secondsToTicks(monster.attackSpeed),
+      spawnTicksRemaining: spawnTicks,
+    );
+  }
+
   factory CombatProgressState.fromJson(Map<String, dynamic> json) {
     return CombatProgressState(
       monsterHp: json['monsterHp'] as int,
@@ -496,6 +511,7 @@ class CombatProgressState {
     CombatEffectsState? effects,
     CombatAttacksState? attacks,
     AttackType? rolledAttackType,
+    MonsterRegenState? monsterRegen,
   }) {
     return CombatProgressState(
       monsterHp: monsterHp ?? this.monsterHp,
@@ -509,9 +525,23 @@ class CombatProgressState {
       attacks: attacks ?? this.attacks,
       paused: paused,
       rolledAttackType: rolledAttackType ?? this.rolledAttackType,
-      monsterRegen: monsterRegen,
+      monsterRegen: monsterRegen ?? this.monsterRegen,
     );
   }
+
+  /// A copy whose familiar attacks in [ticks], or never when null.
+  CombatProgressState withSummonAttackTicks(int? ticks) => CombatProgressState(
+    monsterHp: monsterHp,
+    playerAttackTicksRemaining: playerAttackTicksRemaining,
+    monsterAttackTicksRemaining: monsterAttackTicksRemaining,
+    spawnTicksRemaining: spawnTicksRemaining,
+    effects: effects,
+    summonAttackTicksRemaining: ticks,
+    attacks: attacks,
+    paused: paused,
+    rolledAttackType: rolledAttackType,
+    monsterRegen: monsterRegen,
+  );
 
   Map<String, dynamic> toJson() {
     final effectsJson = effects.toJson();

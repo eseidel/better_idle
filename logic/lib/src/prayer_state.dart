@@ -13,7 +13,7 @@ enum PrayerBlocker {
   wrongDamageType("Can't be used with the damage your weapon deals"),
   tooManyActive('Only two prayers can be active at once'),
   mixedBooks("Can't mix prayers from different books"),
-  unsupportedBook('Unholy prayers are not supported yet'),
+  needsUnholyGear('Equip two unholy items to use unholy prayers'),
   notEnoughPoints('Not enough prayer points'),
   notEnoughSoulPoints('Not enough soul points'),
   raidLocked('Buy Prayer in the Golbin Raid shop first');
@@ -134,9 +134,10 @@ class PrayerState {
   /// turned off).
   ///
   /// Follows `Player.togglePrayer` and `Player.canEnablePrayer`: usable
-  /// with the player's [damageType], at most two prayers, all from one
-  /// book, and enough of the book's points for the dearest cost. Melvor
-  /// checks the levels in its menu; this checks them here.
+  /// with the player's [damageType], an unholy prayer only with
+  /// [unholyAllowed] (two unholy items worn), at most two prayers, all from
+  /// one book, and enough of the book's points for the dearest cost.
+  /// Melvor checks the levels in its menu; this checks them here.
   PrayerBlocker? blockerFor(
     Prayer prayer, {
     required int level,
@@ -144,14 +145,17 @@ class PrayerState {
     required PrayerRegistry prayers,
     int abyssalLevel = 0,
     DamageType damageType = DamageType.normal,
+    bool unholyAllowed = false,
   }) {
     if (isActive(prayer.id)) return null;
-    if (prayer.book == PrayerBook.unholy) return PrayerBlocker.unsupportedBook;
     if (level < prayer.level) return PrayerBlocker.levelTooLow;
     if (abyssalLevel < prayer.abyssalLevel) {
       return PrayerBlocker.abyssalLevelTooLow;
     }
     if (!prayer.canUseWith(damageType)) return PrayerBlocker.wrongDamageType;
+    if (prayer.book == PrayerBook.unholy && !unholyAllowed) {
+      return PrayerBlocker.needsUnholyGear;
+    }
     if (_resolve(prayers).any((p) => p.book != prayer.book)) {
       return PrayerBlocker.mixedBooks;
     }
@@ -172,6 +176,7 @@ class PrayerState {
     required PrayerRegistry prayers,
     int abyssalLevel = 0,
     DamageType damageType = DamageType.normal,
+    bool unholyAllowed = false,
   }) => activateOnly(
     lastActive,
     level: level,
@@ -179,6 +184,7 @@ class PrayerState {
     costs: costs,
     prayers: prayers,
     damageType: damageType,
+    unholyAllowed: unholyAllowed,
   );
 
   /// Turns off every prayer, then turns on those of [ids] the rules allow
@@ -191,6 +197,7 @@ class PrayerState {
     required PrayerRegistry prayers,
     int abyssalLevel = 0,
     DamageType damageType = DamageType.normal,
+    bool unholyAllowed = false,
   }) {
     var state = deactivateAll();
     for (final id in ids) {
@@ -203,6 +210,7 @@ class PrayerState {
                 costs: costs,
                 prayers: prayers,
                 damageType: damageType,
+                unholyAllowed: unholyAllowed,
               ) !=
               null) {
         continue;
@@ -221,16 +229,19 @@ class PrayerState {
   /// Mirrors `Player.consumePrayerPoints` and `Player.consumeSoulPoints`:
   /// each prayer is paid for, and rolled for preservation, separately, and
   /// as soon as the points left can't cover the dearest active prayer, every
-  /// prayer turns off and the rest go unpaid.
+  /// prayer turns off and the rest go unpaid. With [unholyOnly], only the
+  /// unholy prayers pay.
   PrayerState drain(
     PrayerTrigger trigger, {
     required PrayerRegistry prayers,
     required PrayerCosts costs,
     required Random random,
+    bool unholyOnly = false,
   }) {
     var state = this;
     for (final prayer in _resolve(prayers)) {
       if (!state.isActive(prayer.id) || costs.isFree(prayer)) continue;
+      if (unholyOnly && prayer.book != PrayerBook.unholy) continue;
       final base = prayer.costFor(trigger);
       if (base <= 0) continue;
       state = state
@@ -355,6 +366,7 @@ class PointCosts {
 class PrayerCosts {
   const PrayerCosts({
     this.prayerPoints = PointCosts.none,
+    this.unholyPrayerPoints = PointCosts.none,
     this.soulPoints = PointCosts.none,
     this.freeProtectItem = false,
   });
@@ -364,6 +376,15 @@ class PrayerCosts {
       flat: modifiers.flatPrayerPointCost,
       percent: modifiers.prayerPointCost,
       preservationChance: modifiers.prayerPointPreservationChance,
+    ),
+    // Player.applyPreservationToPrayerCost adds
+    // unholyPrayerPointPreservationChance for unholy prayers.
+    unholyPrayerPoints: PointCosts(
+      flat: modifiers.flatPrayerPointCost,
+      percent: modifiers.prayerPointCost,
+      preservationChance:
+          modifiers.prayerPointPreservationChance +
+          modifiers.unholyPrayerPointPreservationChance,
     ),
     soulPoints: PointCosts(
       flat: modifiers.flatSoulPointCost,
@@ -380,6 +401,9 @@ class PrayerCosts {
   /// What prayer point costs cost.
   final PointCosts prayerPoints;
 
+  /// What unholy prayers' prayer point costs cost.
+  final PointCosts unholyPrayerPoints;
+
   /// What soul point costs cost (abyssal prayers).
   final PointCosts soulPoints;
 
@@ -387,8 +411,11 @@ class PrayerCosts {
   final bool freeProtectItem;
 
   /// The cost modifiers for the points that pay for [prayer].
-  PointCosts of(Prayer prayer) =>
-      prayer.book.usesSoulPoints ? soulPoints : prayerPoints;
+  PointCosts of(Prayer prayer) => switch (prayer.book) {
+    PrayerBook.standard => prayerPoints,
+    PrayerBook.unholy => unholyPrayerPoints,
+    PrayerBook.abyssal => soulPoints,
+  };
 
   /// Whether [prayer] costs nothing to keep on.
   bool isFree(Prayer prayer) => freeProtectItem && prayer.isProtectItem;
