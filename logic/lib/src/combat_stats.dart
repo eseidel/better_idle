@@ -1034,47 +1034,26 @@ PlayerCombatStats computePlayerStats(
   return PlayerCombatStats.fromState(state, conditionContext: conditionContext);
 }
 
-/// XP grants from combat damage.
-///
-/// Melvor's source divides wiki XP rates by numberMultiplier (10):
-///   HP: 1.33 / 10 = 0.133,  Combat: 4 / 10 = 0.4,  Hybrid: 2 / 10 = 0.2
-///
-/// Verified against live Melvor: 10 damage → 4 attack XP, 1 HP XP.
-///
-/// Hitpoints XP is always granted: 0.133 XP per damage.
-/// Combat style XP depends on the selected [AttackStyle]:
-///
-/// Melee styles:
-/// - Stab: 0.4 XP per damage to Attack
-/// - Slash: 0.4 XP per damage to Strength
-/// - Block: 0.4 XP per damage to Defence
-///
-/// Ranged styles:
-/// - Accurate: 0.4 XP per damage to Ranged
-/// - Rapid: 0.4 XP per damage to Ranged
-/// - Longrange: 0.2 XP per damage to Ranged and Defence each
+/// The base combat XP an attack earns, before XP modifiers
+/// (Melvor: `Player.rewardXPAndPetsForDamage`).
 @immutable
 class CombatXpGrant {
   const CombatXpGrant(this.xpGrants);
 
-  /// Creates XP grants based on damage dealt and attack style.
+  /// XP for [damage] (internal HP, 10 per displayed point) dealt with
+  /// [style]: 1.33 Hitpoints XP per displayed damage, plus 4 XP per displayed
+  /// damage for the style's skill, or 2 each for a hybrid style's two.
   ///
-  /// Uses Melvor Idle formulas (wiki rates / numberMultiplier):
-  /// - Hitpoints: 0.133 XP per damage
-  /// - Single skill style: 0.4 XP per damage
-  /// - Hybrid style: 0.2 XP per damage per skill
-  ///
-  /// Minimum 1 XP is granted per skill when any damage is dealt.
+  /// Amounts are fractional, as in Melvor; the XP modifiers apply before
+  /// they are rounded.
   factory CombatXpGrant.fromDamage(int damage, AttackStyle style) {
     if (damage <= 0) {
       return const CombatXpGrant({});
     }
-    // Minimum 1 XP per skill when damage is dealt
-    final hitpointsXp = (damage * 0.133).floor().clamp(1, damage);
-    // Single skill: 0.4 XP per damage
-    final singleSkillXp = (damage * 0.4).floor().clamp(1, damage);
-    // Hybrid: 0.2 XP per damage per skill
-    final hybridXp = (damage * 0.2).floor().clamp(1, damage);
+    final displayed = damage / 10;
+    final hitpointsXp = displayed * 1.33;
+    final singleSkillXp = displayed * 4;
+    final hybridXp = displayed * 2;
 
     return switch (style) {
       // Melee styles
@@ -1095,7 +1074,7 @@ class CombatXpGrant {
         Skill.hitpoints: hitpointsXp,
         Skill.ranged: singleSkillXp,
       }),
-      // Longrange splits XP between Ranged and Defence // cspell:ignore longrange
+      // Long range splits XP between Ranged and Defence.
       AttackStyle.longRange => CombatXpGrant({
         Skill.hitpoints: hitpointsXp,
         Skill.ranged: hybridXp,
@@ -1115,14 +1094,11 @@ class CombatXpGrant {
     };
   }
 
-  /// Map of skill to XP amount to grant.
-  final Map<Skill, int> xpGrants;
+  /// Base XP for each skill, before XP modifiers.
+  final Map<Skill, double> xpGrants;
 
   /// Returns true if no XP would be granted.
   bool get isEmpty => xpGrants.isEmpty;
-
-  /// Total XP across all skills.
-  int get totalXp => xpGrants.values.fold(0, (a, b) => a + b);
 }
 
 /// Extension on [ModifierAccessors] for combat damage modifier helpers.

@@ -10,6 +10,16 @@ import 'package:logic/src/passive_cooking.dart';
 int combatLootDoublingPercent(ModifierAccessors modifiers) =>
     modifiers.globalItemDoublingChance + modifiers.combatLootDoublingChance;
 
+/// The percentage XP modifier for [skill]: `skillXP` scoped to it, plus
+/// `nonCombatSkillXP` outside combat skills and `altMagicSkillXP` for Alt.
+/// Magic (Melvor: `Skill.getXPModifier`).
+num skillXpModifierPercent(ModifierAccessors modifiers, Skill skill) {
+  var percent = modifiers.skillXP(skillId: skill.id);
+  if (!skill.isCombatSkill) percent += modifiers.nonCombatSkillXP;
+  if (skill == Skill.altMagic) percent += modifiers.altMagicSkillXP;
+  return percent;
+}
+
 class StateUpdateBuilder {
   StateUpdateBuilder(this._state);
 
@@ -348,6 +358,21 @@ class StateUpdateBuilder {
 
     // Track task progress for skillXP goals
     _updateTaskProgressForSkillXP(skill, earned);
+  }
+
+  /// Adds [baseXp] to [skill] after its XP modifiers
+  /// ([skillXpModifierPercent]), rounded to whole XP (Melvor: `Skill.addXP`,
+  /// `Skill.modifyXP`). For XP that comes as a fractional amount, like
+  /// combat XP per damage.
+  void addModifiedSkillXp(
+    Skill skill,
+    double baseXp,
+    ModifierAccessors modifiers,
+  ) {
+    if (baseXp <= 0) return;
+    final percent = skillXpModifierPercent(modifiers, skill);
+    final xp = (baseXp * (1 + percent / 100)).round();
+    if (xp > 0) addSkillXp(skill, xp);
   }
 
   /// Updates task progress for all uncompleted tasks with skillXP goals.
