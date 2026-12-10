@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
@@ -22,6 +23,8 @@ class _FixedRandom implements Random {
 }
 
 void main() {
+  _skillActionConsumableTests();
+
   late CombatAction cow;
   late Item whetstone;
 
@@ -286,6 +289,122 @@ void main() {
       // Verify spawn ticks use the base duration (no modifiers equipped)
       final combat = state.combatProgress;
       expect(combat!.spawnTicksRemaining, 30); // 3 seconds = 30 ticks
+    });
+  });
+}
+
+/// Consumables whose `consumesOn` is a skill action's event are spent when
+/// the action completes (Player.consumeItemQuantities).
+void _skillActionConsumableTests() {
+  group('Consumables spent by skill actions', () {
+    late Registries aod;
+
+    setUpAll(() async {
+      aod = await loadCachedRegistries(
+        expansions: {Expansion.atlasOfDiscovery},
+      );
+    });
+
+    GlobalState equipping(Registries registries, String id, int count) {
+      final item = registries.items.byId(MelvorId(id));
+      final (equipment, _) = const Equipment.empty().equipStackedItem(
+        item,
+        EquipmentSlot.consumable,
+        count,
+      );
+      return GlobalState.test(registries, equipment: equipment);
+    }
+
+    int left(GlobalState state) =>
+        state.equipment.stackCountInSlot(EquipmentSlot.consumable);
+
+    DigSite oldVillage() =>
+        aod.archaeology.byId(const MelvorId('melvorAoD:OldVillage'))!;
+
+    test('a Fishing Hook is spent by each completed catch', () {
+      final shrimp = testRegistries.fishingAction('Raw Shrimp');
+      final builder = StateUpdateBuilder(
+        equipping(testRegistries, 'melvorF:Fishing_Hook', 10),
+      );
+      completeAction(builder, shrimp, random: Random(1));
+      expect(left(builder.build()), 9);
+    });
+
+    test("another skill's consumable is kept", () {
+      final shrimp = testRegistries.fishingAction('Raw Shrimp');
+      final builder = StateUpdateBuilder(
+        equipping(testRegistries, 'melvorF:Woodcutting_Scroll_Of_XP', 10),
+      );
+      completeAction(builder, shrimp, random: Random(1));
+      expect(left(builder.build()), 10);
+    });
+
+    test('the Candelabra is spent by Archaeology, Cartography and '
+        'Alt. Magic actions', () {
+      final builder = StateUpdateBuilder(
+        equipping(aod, 'melvorAoD:Candelabra_Lit', 10),
+      );
+      final actions = <SkillAction>[
+        oldVillage(),
+        aod.cartography.survey!,
+        aod.cartography.paperRecipes.first,
+        aod.actionsForSkill(Skill.altMagic).first,
+      ];
+      for (final action in actions) {
+        expect(
+          builder.consumableFiresForAction(action),
+          isTrue,
+          reason: '${action.id}',
+        );
+        builder.consumeConsumableForAction(
+          action,
+          Random(1),
+          modifiers: StubModifierProvider({}),
+        );
+      }
+      expect(left(builder.build()), 10 - actions.length);
+    });
+
+    test('Old Scripture is spent only by an excavation that finds an '
+        'artefact', () {
+      // Its matcher is ArchaeologyAction with artifactFound: true
+      // (ArchaeologyActionEventMatcher.doesEventMatch).
+      final builder =
+          StateUpdateBuilder(equipping(aod, 'melvorAoD:Old_Scripture', 10))
+            ..consumeConsumableForAction(
+              oldVillage(),
+              Random(1),
+              modifiers: StubModifierProvider({}),
+            );
+      expect(left(builder.state), 10);
+      builder.consumeConsumableForAction(
+        oldVillage(),
+        Random(1),
+        foundArtefact: true,
+        modifiers: StubModifierProvider({}),
+      );
+      expect(left(builder.state), 9);
+    });
+
+    test('many completions at once spend one each, less those preserved', () {
+      final shrimp = testRegistries.fishingAction('Raw Shrimp');
+      final builder =
+          StateUpdateBuilder(
+            equipping(testRegistries, 'melvorF:Fishing_Hook', 1000),
+          )..consumeConsumableForAction(
+            shrimp,
+            Random(1),
+            modifiers: StubModifierProvider({}),
+            completions: 100,
+          );
+      expect(left(builder.state), 900);
+      builder.consumeConsumableForAction(
+        shrimp,
+        Random(1),
+        modifiers: StubModifierProvider({'consumablePreservationChance': 50}),
+        completions: 100,
+      );
+      expect(left(builder.state), inInclusiveRange(900 - 75, 900 - 25));
     });
   });
 }

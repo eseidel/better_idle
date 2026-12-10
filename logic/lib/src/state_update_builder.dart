@@ -1340,7 +1340,7 @@ class StateUpdateBuilder {
     bool successful = true,
     int completions = 1,
   }) {
-    final event = consumesOnTypeForSkill(action.skill);
+    final event = consumesOnTypeForAction(action);
     if (event == null) return;
     _consumeSummonCharges(
       (consumesOn) => consumesOn.any(
@@ -1472,7 +1472,7 @@ class StateUpdateBuilder {
 
   /// Maps an action to its corresponding [ConsumesOnType].
   ConsumesOnType? _consumesOnTypeForAction(Action action) {
-    if (action is SkillAction) return consumesOnTypeForSkill(action.skill);
+    if (action is SkillAction) return consumesOnTypeForAction(action);
     if (action is CombatAction) return ConsumesOnType.playerSummonAttack;
     return null;
   }
@@ -1485,9 +1485,6 @@ class StateUpdateBuilder {
   ///
   /// [attackType] is only used for PlayerAttack/EnemyAttack to filter by
   /// melee/ranged/magic.
-  ///
-  /// `consumablePreservationChance` (capped at 80%) may save the use
-  /// (`Player.consumeItemQuantities`).
   void consumeConsumable(
     ConsumesOnType triggerType, {
     required ModifierAccessors modifiers,
@@ -1495,14 +1492,89 @@ class StateUpdateBuilder {
     CombatType? attackType,
   }) {
     if (!_consumableFires(triggerType, attackType: attackType)) return;
+    _spendConsumable(modifiers, random);
+  }
 
-    final preserved = modifiers.consumablePreservationChance.clamp(0, 80);
-    if (preserved > 0 && random.nextDouble() * 100 < preserved) return;
+  /// Spends the equipped consumable when completing [action] fires it: its
+  /// `consumesOn` matches the event the action raises
+  /// (`consumesOnTypeForAction`) and admits the action, its realm and
+  /// outcome (Player.consumeItemQuantities on a SkillActionEvent).
+  ///
+  /// [successful] is whether the action succeeded, [foundArtefact] whether
+  /// an excavation found an artefact. [modifiers], a provider the caller
+  /// already has, saves building one. [completions] spends for that many
+  /// completions at once, as many single calls would (batched completions,
+  /// logic/doc/batching.md).
+  void consumeConsumableForAction(
+    SkillAction action,
+    Random random, {
+    bool successful = true,
+    bool foundArtefact = false,
+    ModifierAccessors? modifiers,
+    int completions = 1,
+  }) {
+    if (!consumableFiresForAction(
+      action,
+      successful: successful,
+      foundArtefact: foundArtefact,
+    )) {
+      return;
+    }
+    _spendConsumable(
+      modifiers ??
+          _state.createActionModifierProvider(
+            action,
+            conditionContext: ConditionContext.empty,
+            consumesOnType: null,
+          ),
+      random,
+      events: completions,
+    );
+  }
 
-    // Consume one from the stack
+  /// Whether completing [action] spends the equipped consumable (see
+  /// [consumeConsumableForAction]).
+  bool consumableFiresForAction(
+    SkillAction action, {
+    bool successful = true,
+    bool foundArtefact = false,
+  }) {
+    final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
+    if (consumable == null || consumable.consumesOn.isEmpty) return false;
+    final event = consumesOnTypeForAction(action);
+    if (event == null) return false;
+    return consumable.consumesOn.any(
+      (entry) => entry.firesFor(
+        event,
+        wasSuccessful: successful,
+        actionId: action.id.localId,
+        categoryId: action.categoryId,
+        realm: action.placement.realm.id,
+        foundArtefact: foundArtefact,
+      ),
+    );
+  }
+
+  /// Spends one of the equipped consumable for each of [events] that is not
+  /// saved by `consumablePreservationChance`, capped at 80%
+  /// (Player.consumeItemQuantities, getConsumablePreservationChance). Many
+  /// events at once draw the uses saved as a binomial.
+  void _spendConsumable(
+    ModifierAccessors modifiers,
+    Random random, {
+    int events = 1,
+  }) {
+    final keep = modifiers.consumablePreservationChance.clamp(0, 80) / 100;
+    final int spent;
+    if (events == 1) {
+      spent = keep > 0 && random.nextDouble() < keep ? 0 : 1;
+    } else {
+      spent = Sampler(random).binomial(events, 1 - keep);
+    }
+    if (spent == 0) return;
     final equipment = _state.equipment.consumeStackSlotCharges(
       EquipmentSlot.consumable,
-      1,
+      spent,
     );
     _state = _state.copyWith(equipment: equipment);
   }

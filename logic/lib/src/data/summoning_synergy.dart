@@ -30,6 +30,8 @@ ConsumesOnType? consumesOnTypeForSkill(Skill skill) => switch (skill) {
   Skill.astrology => ConsumesOnType.astrologyAction,
   Skill.farming => ConsumesOnType.farmingPlantAction,
   Skill.harvesting => ConsumesOnType.harvestingAction,
+  Skill.altMagic => ConsumesOnType.altMagicAction,
+  Skill.archaeology => ConsumesOnType.archaeologyAction,
   _ => null,
 };
 
@@ -139,7 +141,7 @@ class SummoningSynergy {
   /// Whether this synergy's modifiers are active while [action] runs: one of
   /// its triggers is the action's skill and admits the action.
   bool appliesToAction(SkillAction action) {
-    final type = consumesOnTypeForSkill(action.skill);
+    final type = consumesOnTypeForAction(action);
     if (type == null) return false;
     return consumesOn.any(
       (e) =>

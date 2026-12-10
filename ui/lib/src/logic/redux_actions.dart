@@ -1849,13 +1849,16 @@ class RefineDigSiteMapAction extends ReduxAction<GlobalState> {
     required this.site,
     required this.mapIndex,
     required this.choice,
-  });
+    Random? random,
+  }) : random = random ?? actionRandom;
   final DigSite site;
   final int mapIndex;
   final int choice;
+  final Random random;
 
   @override
-  GlobalState reduce() => state.refineDigSiteMap(site, mapIndex, choice);
+  GlobalState reduce() =>
+      state.refineDigSiteMap(site, mapIndex, choice, random);
 }
 
 /// Unlocks a skill tree node, if it can be unlocked now.
