@@ -2214,6 +2214,66 @@ int _adjustedCombatCurrency(
   return applyPercentBonus(base, totalPct);
 }
 
+/// Whether the fight against [monster], just spawned, waits for the player
+/// to resume it: a boss in a dungeon with `pauseOnBosses` (Melvor:
+/// `CombatManager.spawnEnemy`).
+bool _pausesBeforeFight(GlobalState state, CombatAction monster) {
+  if (!monster.isBoss) return false;
+  final activity = state.activeActivity;
+  if (activity is! CombatActivity) return false;
+  final context = activity.context;
+  return context is SequenceCombatContext &&
+      context.sequenceType == SequenceType.dungeon &&
+      state.registries.dungeons.byId(context.sequenceId).pauseOnBosses;
+}
+
+/// Starts the fight against [monster], now spawned: fresh attack timers and
+/// both sides' start-of-fight effects.
+void _startFight(
+  StateUpdateBuilder builder,
+  ActionId activeActionId,
+  CombatAction monster,
+  CombatActionState combat,
+  Random random,
+) {
+  final spawnHp = builder.state.enemyMaxHitpoints(monster);
+  final context = builder.state.buildCombatConditionContext(
+    enemyAction: monster,
+    enemyCurrentHp: spawnHp,
+  );
+  final pStats = computePlayerStats(builder.state, conditionContext: context);
+  final round = CombatRound(
+    builder,
+    monster,
+    combat.effects,
+    monsterHp: spawnHp,
+    random: random,
+  );
+  final monsterHp = round.startFight(spawnHp);
+  builder.updateCombatState(
+    activeActionId,
+    CombatActionState(
+      monsterId: monster.id,
+      monsterHp: monsterHp,
+      playerAttackTicksRemaining: secondsToTicks(pStats.attackSpeed),
+      monsterAttackTicksRemaining: secondsToTicks(monster.attackSpeed),
+      dungeonId: combat.dungeonId,
+      dungeonMonsterIndex: combat.dungeonMonsterIndex,
+      effects: round.battle.state,
+    ),
+  );
+}
+
+/// Resumes a dungeon paused before a boss: the fight starts (Melvor:
+/// `CombatManager.resumeDungeon`). Does nothing unless the fight is paused.
+void resumeDungeon(StateUpdateBuilder builder, Random random) {
+  final combat = builder.state.combatState;
+  final actionId = builder.state.currentActionId;
+  if (combat == null || !combat.paused || actionId == null) return;
+  final monster = builder.registries.actionById(actionId) as CombatAction;
+  _startFight(builder, actionId, monster, combat, random);
+}
+
 /// Processes one iteration of a CombatAction foreground.
 /// Returns how many ticks were consumed and whether to continue.
 (ForegroundResult, Tick) _processCombatForeground(
@@ -2236,42 +2296,33 @@ int _adjustedCombatCurrency(
   var currentCombat = combatState;
   var health = builder.state.health;
 
+  // A boss waiting for the player to resume the dungeon: time passes, the
+  // fight does not (Melvor: CombatManager.activeTick returns while paused).
+  if (currentCombat.paused) return (ForegroundResult.continued, remainingTicks);
+
   // Handle monster spawn
   final spawnTicks = currentCombat.spawnTicksRemaining;
   if (spawnTicks != null) {
     if (remainingTicks >= spawnTicks) {
-      // Monster spawns - preserve dungeon info if in a dungeon
-      final spawnHp = builder.state.enemyMaxHitpoints(action);
-      final context = builder.state.buildCombatConditionContext(
-        enemyAction: action,
-        enemyCurrentHp: spawnHp,
-      );
-      final pStats = computePlayerStats(
-        builder.state,
-        conditionContext: context,
-      );
-      final playerAttackTicks = secondsToTicks(pStats.attackSpeed);
-      final monsterAttackTicks = secondsToTicks(action.attackSpeed);
-
-      final effects = currentCombat.effects;
-      final round = CombatRound(
-        builder,
-        action,
-        effects,
-        monsterHp: spawnHp,
-        random: random,
-      );
-      final monsterHp = round.startFight(spawnHp);
-      currentCombat = CombatActionState(
-        monsterId: action.id,
-        monsterHp: monsterHp,
-        playerAttackTicksRemaining: playerAttackTicks,
-        monsterAttackTicksRemaining: monsterAttackTicks,
-        dungeonId: currentCombat.dungeonId,
-        dungeonMonsterIndex: currentCombat.dungeonMonsterIndex,
-        effects: round.battle.state,
-      );
-      builder.updateCombatState(activeActionId, currentCombat);
+      if (_pausesBeforeFight(builder.state, action)) {
+        builder.updateCombatState(
+          activeActionId,
+          CombatActionState(
+            monsterId: action.id,
+            monsterHp: builder.state.enemyMaxHitpoints(action),
+            playerAttackTicksRemaining:
+                currentCombat.playerAttackTicksRemaining,
+            monsterAttackTicksRemaining:
+                currentCombat.monsterAttackTicksRemaining,
+            dungeonId: currentCombat.dungeonId,
+            dungeonMonsterIndex: currentCombat.dungeonMonsterIndex,
+            effects: currentCombat.effects,
+            paused: true,
+          ),
+        );
+      } else {
+        _startFight(builder, activeActionId, action, currentCombat, random);
+      }
       return (ForegroundResult.continued, spawnTicks);
     } else {
       // Still waiting for spawn

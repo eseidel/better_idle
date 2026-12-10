@@ -221,6 +221,14 @@ class CombatPage extends StatelessWidget {
                   isInCombat: true,
                 ),
               ),
+              if (combatState?.paused ?? false)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () => context.dispatch(ResumeDungeonAction()),
+                    child: Text('Fight ${activeMonster.name}'),
+                  ),
+                ),
               if (state.isStunned)
                 const SizedBox(
                   width: double.infinity,
