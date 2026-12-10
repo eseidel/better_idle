@@ -112,6 +112,12 @@ class FiremakingAction extends SkillAction {
   /// Ash, Stardust from Magic Logs) and secondary ones (Generous Fire
   /// Spirit), rolled on every burn.
   final List<Drop> products;
+
+  /// Every product of a burn is doubled as a primary product is
+  /// (Firemaking.actionRewards, `modifySecondaryProductQuantity`).
+  @override
+  ItemDoubling doublingOf(Droppable drop) =>
+      drop is RareDrop ? ItemDoubling.none : ItemDoubling.primary;
 }
 
 /// Registry for firemaking skill data.

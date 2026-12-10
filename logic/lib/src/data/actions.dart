@@ -376,11 +376,9 @@ class SkillAction extends Action implements Masterable {
   List<Droppable> rewardsForSelection(RecipeSelection selection) =>
       rewardsAtLevel(this, selection);
 
-  /// Returns the item doubling probability (0.0-1.0) for this action.
-  ///
-  /// Combines skillItemDoublingChance (skill-scoped), globalItemDoublingChance
-  /// (unscoped), and doubleItemsSkill (skill/action/category-scoped).
-  /// All three are percentage points that stack additively.
+  /// The chance (0 to 1) this action's doubled items are doubled:
+  /// globalItemDoublingChance plus the scoped skillItemDoublingChance
+  /// (Melvor: `Skill.getDoublingChance`).
   double doublingChance(ModifierAccessors modifiers) {
     final skillChance = modifiers.skillItemDoublingChance(
       skillId: skill.id,
@@ -388,13 +386,56 @@ class SkillAction extends Action implements Masterable {
       categoryId: categoryId,
     );
     final globalChance = modifiers.globalItemDoublingChance;
-    final doubleItems = modifiers.doubleItemsSkill(
-      skillId: skill.id,
-      actionId: id.localId,
-      categoryId: categoryId,
-    );
-    return ((skillChance + globalChance + doubleItems) / 100.0).clamp(0.0, 1.0);
+    return ((skillChance + globalChance) / 100.0).clamp(0.0, 1.0);
   }
+
+  /// What the primary product is multiplied by after the doubling roll:
+  /// 2 to the power of doubleItemsSkill plus bypassDoubleItemsSkill
+  /// (Melvor: `Skill.applyPrimaryProductMultipliers`).
+  int itemMultiplier(ModifierAccessors modifiers) {
+    final doublings =
+        modifiers.doubleItemsSkill(
+          skillId: skill.id,
+          actionId: id.localId,
+          categoryId: categoryId,
+        ) +
+        modifiers.bypassDoubleItemsSkill(skillId: skill.id);
+    return doublings > 0 ? 1 << doublings : 1;
+  }
+
+  /// The mean factor the doubling chance and [itemMultiplier] scale the
+  /// primary product by, for estimates.
+  double expectedPrimaryMultiplier(ModifierAccessors modifiers) =>
+      (1 + doublingChance(modifiers)) * itemMultiplier(modifiers);
+
+  /// How item doubling treats [drop], one of this action's drops (see
+  /// [ItemDoubling]).
+  ItemDoubling doublingOf(Droppable drop) => switch (drop) {
+    // Rare drops come from Skill.addCommonRewards, which never doubles.
+    RareDrop() || MiningSuperiorGemDrop() => ItemDoubling.none,
+    TieredDrop() || FishingCatchDrop() => ItemDoubling.primary,
+    Drop(:final itemId) when recipe.outputs.containsKey(itemId) =>
+      ItemDoubling.primary,
+    _ => ItemDoubling.none,
+  };
+}
+
+/// How item doubling applies to one of an action's drops. Melvor doubles
+/// only the primary product (`Skill.applyPrimaryProductMultipliers`, from
+/// `modifyPrimaryProductQuantity`), plus a few skills' own items on the
+/// doubling roll alone.
+enum ItemDoubling {
+  /// Never doubled: random products such as Bird Nests, rare drops and
+  /// superior gems.
+  none,
+
+  /// Doubled on the doubling chance, without the item multiplier:
+  /// Thieving's loot, mining gems and Astrology's random items.
+  chance,
+
+  /// The doubling chance and then the item multiplier: the primary
+  /// product, fishing's catch and Firemaking's products.
+  primary,
 }
 
 class DropsRegistry {

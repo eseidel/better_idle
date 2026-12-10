@@ -35,6 +35,7 @@ const batchedModifiers = {
   'skillItemDoublingChance',
   'globalItemDoublingChance',
   'doubleItemsSkill',
+  'bypassDoubleItemsSkill',
   'halveWoodcuttingDoubleChance',
   'fishingMasteryDoublingChance',
   'flatBasePrimaryProductQuantity',
@@ -160,9 +161,17 @@ Tick batchCompletions(
 
 /// One item a completion may give: how often and how many.
 class _ItemOdds {
-  _ItemOdds(this.item, {required this.chance, required this.count});
+  _ItemOdds(
+    this.item, {
+    required this.chance,
+    required this.count,
+    this.doubling = ItemDoubling.none,
+  });
 
   final Item item;
+
+  /// How item doubling treats it.
+  final ItemDoubling doubling;
 
   /// Chance per completion.
   final double chance;
@@ -174,9 +183,12 @@ class _ItemOdds {
 /// A weighted table a completion rolls on with some chance (fishing junk
 /// and specials).
 class _TableOdds {
-  _TableOdds(this.chance, this.entries, this.items);
+  _TableOdds(this.chance, this.entries, this.items, this.doubling);
 
   final double chance;
+
+  /// How item doubling treats each draw.
+  final ItemDoubling doubling;
   final List<DropTableEntry> entries;
 
   /// The item of each entry.
@@ -263,14 +275,16 @@ class _PrimaryQuantity {
       basePercent != 0 ? (count * (1 + basePercent / 100)).floor() : count;
 
   /// The total of [completions] primary stacks of [count], doubled with
-  /// [doubling] and then, on its own roll, with [doublingAgain].
+  /// [doubling], multiplied by [multiplier] and then doubled, on its own
+  /// roll, with [doublingAgain].
   int draw(
     Sampler sampler,
     int completions,
     int count,
     double doubling,
-    double doublingAgain,
-  ) {
+    double doublingAgain, {
+    int multiplier = 1,
+  }) {
     if (completions == 0) return 0;
     final plusOne = sampler.binomial(completions, flatBaseChance);
     var total = 0;
@@ -280,7 +294,10 @@ class _PrimaryQuantity {
     ]) {
       if (times == 0) continue;
       final twice = sampler.binomial(times, doubling);
-      for (final (stacks, size) in [(times - twice, base), (twice, 2 * base)]) {
+      for (final (stacks, size) in [
+        (times - twice, base * multiplier),
+        (twice, 2 * base * multiplier),
+      ]) {
         total += size * (stacks + sampler.binomial(stacks, doublingAgain));
       }
     }
@@ -381,6 +398,7 @@ class _BatchPlan {
     required this.cookedChance,
     required this.doubling,
     required this.primaryDoublingAgain,
+    required this.itemMultiplier,
     required this.drops,
     required this.tables,
     required this.fishingCatch,
@@ -428,6 +446,10 @@ class _BatchPlan {
   /// The chance a primary stack is doubled again, on Fishing mastery's own
   /// roll.
   final double primaryDoublingAgain;
+
+  /// What primary stacks are multiplied by after the doubling roll
+  /// ([SkillAction.itemMultiplier]).
+  final int itemMultiplier;
 
   /// Random products, rare drops and mastery-tiered products, each doubled
   /// independently.
@@ -618,14 +640,16 @@ class _BatchPlan {
     // Rare drops waiting on an item the player has never had.
     final locked = <MelvorId>{};
 
-    _TableOdds tableOf(DropTable table, double chance) => _TableOdds(
-      chance,
-      table.entries,
-      [for (final entry in table.entries) registries.items.byId(entry.itemID)],
-    );
+    _TableOdds tableOf(DropTable table, double chance, ItemDoubling doubling) =>
+        _TableOdds(chance, table.entries, [
+          for (final entry in table.entries)
+            registries.items.byId(entry.itemID),
+        ], doubling);
     _TableOdds? table(DropChance drop, double chance) {
       final child = drop.child;
-      return child is DropTable ? tableOf(child, chance) : null;
+      return child is DropTable
+          ? tableOf(child, chance, action.doublingOf(drop))
+          : null;
     }
 
     for (final drop in registries.drops.allDropsForAction(action, selection)) {
@@ -656,6 +680,7 @@ class _BatchPlan {
                   action,
                   ItemStack(item, count: drop.count),
                 ),
+                doubling: action.doublingOf(drop),
               ),
             );
           }
@@ -715,8 +740,10 @@ class _BatchPlan {
           );
           fishingCatch = _CatchOdds(
             chances: chances,
-            junk: junk == null ? null : tableOf(junk, chances.junk),
-            special: tableOf(special, chances.special),
+            junk: junk == null
+                ? null
+                : tableOf(junk, chances.junk, ItemDoubling.primary),
+            special: tableOf(special, chances.special, ItemDoubling.primary),
             additionalSpecial: fishingAdditionalSpecialChance(modifiers),
             strengthXp: strength > 0
                 ? (strength * (1 + strengthPercent / 100)).round()
@@ -935,6 +962,7 @@ class _BatchPlan {
               1.0,
             )
           : 0,
+      itemMultiplier: action.itemMultiplier(modifiers),
       drops: drops,
       tables: tables,
       fishingCatch: fishingCatch,
@@ -1210,6 +1238,7 @@ class _BatchPlan {
           primary.count,
           doubling,
           primaryDoublingAgain,
+          multiplier: itemMultiplier,
         ),
       );
       if (primary.cooked case final cookedItem?) {
@@ -1224,8 +1253,15 @@ class _BatchPlan {
     for (final drop in drops) {
       final times = sampler.binomial(n, drop.chance);
       if (times == 0) continue;
+      if (drop.doubling == ItemDoubling.none) {
+        _give(builder, drop.item, drop.count * times);
+        continue;
+      }
       final twice = sampler.binomial(times, doubling);
-      _give(builder, drop.item, drop.count * (times + twice));
+      final multiplier = drop.doubling == ItemDoubling.primary
+          ? itemMultiplier
+          : 1;
+      _give(builder, drop.item, drop.count * (times + twice) * multiplier);
     }
     for (final table in tables) {
       _drawTable(builder, sampler, table, sampler.binomial(n, table.chance));
@@ -1406,13 +1442,18 @@ class _BatchPlan {
         entry.minQuantity,
         entry.maxQuantity,
       );
-      final doubled = sampler.binomial(m, doubling);
+      final doubled = table.doubling == ItemDoubling.none
+          ? 0
+          : sampler.binomial(m, doubling);
+      final multiplier = table.doubling == ItemDoubling.primary
+          ? itemMultiplier
+          : 1;
       var count = 0;
       for (final (stacks, size) in [(m - doubled, 1), (doubled, 2)]) {
         final again = sampler.binomial(stacks, doublingAgain);
         count += size * sum(stacks - again) + 2 * size * sum(again);
       }
-      _give(builder, table.items[i], count);
+      _give(builder, table.items[i], count * multiplier);
     }
   }
 

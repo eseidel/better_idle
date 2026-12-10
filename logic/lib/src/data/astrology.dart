@@ -5,6 +5,7 @@ import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/json.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
+import 'package:logic/src/types/drop.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_metadata.dart';
 import 'package:meta/meta.dart';
@@ -310,6 +311,12 @@ class AstrologyAction extends SkillAction {
   /// Whether studying this constellation can locate a starfall (Melvor:
   /// `AstrologyRecipe.canLocateStarfalls`); only Into the Abyss's can.
   final bool canLocateStarfalls;
+
+  /// A constellation's random items are doubled on the doubling chance
+  /// alone (Astrology.getRandomItemQuantity).
+  @override
+  ItemDoubling doublingOf(Droppable drop) =>
+      drop is RareDrop ? ItemDoubling.none : ItemDoubling.chance;
 }
 
 /// Registry for astrology skill data.

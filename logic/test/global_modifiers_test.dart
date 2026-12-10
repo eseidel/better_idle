@@ -65,27 +65,90 @@ void main() {
     });
   });
 
+  // Skill.applyPrimaryProductMultipliers: the doubling roll, then
+  // quantity *= 2 ** (doubleItemsSkill + bypassDoubleItemsSkill).
   group('doubleItemsSkill', () {
-    test('adds to doubling chance for matching skill', () {
-      const normalLogsId = MelvorId('melvorD:Normal_Logs');
+    const normalLogsId = MelvorId('melvorD:Normal_Logs');
 
-      // 100% from doubleItemsSkill alone should always double.
-      final modifiers = StubModifierProvider({'doubleItemsSkill': 100});
-
-      final state = GlobalState.test(testRegistries);
-      final builder = StateUpdateBuilder(state);
-      final random = Random(42);
-
+    int logsWith(Map<String, num> values) {
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
       rollAndCollectDrops(
         builder,
         normalTree,
-        modifiers,
-        random,
+        StubModifierProvider(values),
+        Random(42),
         const NoSelectedRecipe(),
       );
+      return builder.state.inventory.countById(normalLogsId);
+    }
 
-      final count = builder.state.inventory.countById(normalLogsId);
-      expect(count, 2, reason: 'Should double with 100% doubleItemsSkill');
+    test('multiplies the primary product by a power of 2', () {
+      expect(logsWith({'doubleItemsSkill': 1}), 2);
+      expect(logsWith({'doubleItemsSkill': 2}), 4);
+    });
+
+    test('multiplies after the doubling roll', () {
+      expect(
+        logsWith({'doubleItemsSkill': 1, 'skillItemDoublingChance': 100}),
+        4,
+      );
+    });
+
+    test('is not a doubling chance', () {
+      expect(
+        normalTree.doublingChance(
+          StubModifierProvider({'doubleItemsSkill': 1}),
+        ),
+        0,
+      );
+    });
+  });
+
+  // Melvor doubles only the primary product (modifyPrimaryProductQuantity),
+  // plus Thieving's loot, mining gems and Astrology's items on the chance.
+  group('what item doubling applies to', () {
+    test('a Bird Nest is never doubled', () {
+      const birdNestId = MelvorId('melvorD:Bird_Nest');
+      const normalLogsId = MelvorId('melvorD:Normal_Logs');
+      final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+      rollAndCollectDrops(
+        builder,
+        normalTree,
+        StubModifierProvider({
+          'skillItemDoublingChance': 100,
+          'randomProductChance': 100,
+        }),
+        Random(42),
+        const NoSelectedRecipe(),
+      );
+      expect(builder.state.inventory.countById(normalLogsId), 2);
+      expect(builder.state.inventory.countById(birdNestId), 1);
+    });
+
+    test('each kind of drop', () {
+      final drops = testRegistries.drops;
+      final rare = drops
+          .forSkill(Skill.woodcutting)
+          .whereType<RareDrop>()
+          .first;
+      expect(normalTree.doublingOf(rare), ItemDoubling.none);
+      expect(
+        normalTree.doublingOf(normalTree.randomProducts.first),
+        ItemDoubling.none,
+      );
+      expect(
+        normalTree.doublingOf(const Drop(MelvorId('melvorD:Normal_Logs'))),
+        ItemDoubling.primary,
+      );
+
+      final copper = testRegistries.miningAction('Copper');
+      expect(copper.doublingOf(drops.miningGems), ItemDoubling.chance);
+
+      final man = testRegistries.thievingAction('Man');
+      for (final drop in man.rewardsForSelection(const NoSelectedRecipe())) {
+        expect(man.doublingOf(drop), ItemDoubling.chance);
+      }
+      expect(man.doublingOf(rare), ItemDoubling.none);
     });
   });
 
@@ -324,16 +387,17 @@ void main() {
   });
 
   group('doublingChance combines all sources', () {
-    test('SkillAction.doublingChance sums all three modifiers', () {
-      // 30% skill + 20% global + 10% doubleItemsSkill = 60% total.
+    test('SkillAction.doublingChance sums the skill and global chances', () {
+      // 30% skill + 20% global = 50%; doubleItemsSkill is a multiplier.
       final modifiers = StubModifierProvider({
         'skillItemDoublingChance': 30,
         'globalItemDoublingChance': 20,
-        'doubleItemsSkill': 10,
+        'doubleItemsSkill': 1,
       });
 
-      final chance = normalTree.doublingChance(modifiers);
-      expect(chance, closeTo(0.6, 0.001));
+      expect(normalTree.doublingChance(modifiers), closeTo(0.5, 0.001));
+      expect(normalTree.itemMultiplier(modifiers), 2);
+      expect(normalTree.expectedPrimaryMultiplier(modifiers), closeTo(3, 1e-9));
     });
 
     test('clamps to 1.0 when total exceeds 100%', () {
