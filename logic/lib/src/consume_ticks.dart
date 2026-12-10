@@ -1156,15 +1156,15 @@ bool rollAndCollectDrops(
       itemStack = _rollEnchantedUrn(builder, itemStack, modifiers, random);
     }
 
-    // Crafting and Fishing may also pay part of the product's sale price.
+    // The product may also pay part of its sale price: any skill's under
+    // currencyGainBasedOnProduct, Crafting's and Fishing's on a chance.
     if (itemStack != null && isPrimary) {
-      final paid = rollProductCurrency(
-        modifiers,
-        action,
-        itemStack.item,
-        random,
-      );
-      if (paid != null) builder.addCurrency(paid.currency, paid.amount);
+      for (final paid in [
+        productBasedCurrency(modifiers, action, itemStack.item),
+        rollProductCurrency(modifiers, action, itemStack.item, random),
+      ]) {
+        if (paid != null) builder.addCurrency(paid.currency, paid.amount);
+      }
     }
 
     if (itemStack != null) {
@@ -2075,9 +2075,12 @@ bool completeExcavation(
   var allItemsAdded = true;
   if (table != null && random.nextDouble() * 100 < chance) {
     var stack = table.roll(registries.items, random);
+    final paid = productBasedCurrency(modifiers, site, stack.item);
+    if (paid != null) builder.addCurrency(paid.currency, paid.amount);
     if (random.nextDouble() < site.doublingChance(modifiers)) {
       stack = ItemStack(stack.item, count: stack.count * 2);
     }
+    stack = withConsumablesDoubled(stack, modifiers);
     if (builder.addInventory(stack)) {
       builder.stats.addSkill(site.skill, SkillStat.itemsGained, stack.count);
     } else {

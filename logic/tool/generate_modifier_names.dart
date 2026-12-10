@@ -349,18 +349,23 @@ String generateDartFile(Map<String, ModifierScopeInfo> scopes) {
     ..writeln(
       "  /// [subcategoryIds], when given, are the action's subcategories;",
     )
-    ..writeln('  /// otherwise they come from the registries.')
+    ..writeln(
+      '  /// otherwise they come from the registries. [currency] narrows',
+    )
+    ..writeln('  /// it to one currency, for a modifier on currency gained.')
     ..writeln('  num actionModifier(')
     ..writeln('    String name, {')
     ..writeln('    required MelvorId? skillId,')
     ..writeln('    required MelvorId? actionId,')
     ..writeln('    required MelvorId? categoryId,')
     ..writeln('    Set<MelvorId>? subcategoryIds,')
+    ..writeln('    Currency? currency,')
     ..writeln('  }) => getModifier(')
     ..writeln('    name,')
     ..writeln('    skillId: skillId,')
     ..writeln('    actionId: actionId,')
     ..writeln('    categoryId: categoryId,')
+    ..writeln('    currencyId: currency?.id,')
     ..writeln('    subcategoryIds: subcategoryIds,')
     ..writeln('  );')
     ..writeln()

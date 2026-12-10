@@ -5,6 +5,7 @@ import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/state.dart';
+import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
@@ -14,6 +15,17 @@ import 'package:logic/src/types/statistics.dart';
 /// The most a map charge can be preserved, in percent
 /// (`getChanceToPreserveMapCharge`).
 const maxMapChargePreservationChance = 80;
+
+/// [found] after doubleConsumablesArchaeology: a consumable (gear for the
+/// Consumable slot) is doubled that many times; anything else is unchanged
+/// (Melvor: `Archaeology.applyPrimaryProductMultipliers`).
+ItemStack withConsumablesDoubled(ItemStack found, ModifierAccessors modifiers) {
+  final doublings = modifiers.doubleConsumablesArchaeology;
+  if (doublings <= 0 || !found.item.canEquipInSlot(EquipmentSlot.consumable)) {
+    return found;
+  }
+  return ItemStack(found.item, count: found.count * pow(2, doublings).toInt());
+}
 
 /// The percent chance that excavating with [toolLevel] at an artefact
 /// [value] finds an artefact (`DigSiteMap.getChanceForArtefact`).
