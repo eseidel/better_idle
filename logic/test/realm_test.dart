@@ -238,7 +238,7 @@ void main() {
     test('a skill this game lacks stays locked', () {
       final req = ShopRequirement.fromJson({
         'type': 'AbyssalLevel',
-        'skillID': 'melvorItA:Corruption',
+        'skillID': 'melvorItA:Not_A_Skill',
         'level': 1,
       }, namespace: 'melvorItA');
       expect(req, isA<UnsupportedRequirement>());

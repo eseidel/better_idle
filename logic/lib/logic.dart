@@ -45,6 +45,7 @@ export 'src/data/combat_effects/special_attack.dart'
     show AttackChance, AttackSelection, SpecialAttack;
 export 'src/data/combat_rules.dart';
 export 'src/data/combat_spells.dart';
+export 'src/data/corruption.dart';
 export 'src/data/currency.dart';
 export 'src/data/damage_type.dart';
 export 'src/data/farming.dart';
@@ -98,8 +99,8 @@ export 'src/township_waves.dart';
 export 'src/types/bank_tabs.dart';
 export 'src/types/combat_event_state.dart';
 export 'src/types/drop.dart';
-export 'src/types/equipment.dart';
 export 'src/types/enemy_modifiers.dart';
+export 'src/types/equipment.dart';
 export 'src/types/equipment_sets.dart';
 export 'src/types/equipment_slot.dart';
 export 'src/types/fishing_catch.dart';

@@ -192,13 +192,23 @@ void main() {
       );
     });
 
+    // Into the Abyss gives every player the Corruption counter's
+    // applicator (Corruption.addProvidedStats).
+    const counter = MelvorId('melvorItA:CorruptionCounter');
+    Set<MelvorId> ownEffectIds(GlobalState state) =>
+        _effectIds(state)..remove(counter);
+
+    test('Into the Abyss adds the Corruption counter', () {
+      expect(_effectIds(GlobalState.test(expansions)), {counter});
+    });
+
     test('a found pet adds its effect', () {
       final state = GlobalState.test(
         expansions,
         unlockedPets: {const MelvorId('melvorItA:KarnPet')},
       );
-      expect(_effectIds(state), {const MelvorId('melvorD:Fear')});
-      expect(_effectIds(GlobalState.test(expansions)), isEmpty);
+      expect(ownEffectIds(state), {const MelvorId('melvorD:Fear')});
+      expect(ownEffectIds(GlobalState.test(expansions)), isEmpty);
     });
 
     test('an active prayer adds its effect while on', () {
@@ -206,7 +216,7 @@ void main() {
         expansions,
         prayer: PrayerState(active: {const MelvorId('melvorAoD:Maim')}),
       );
-      expect(_effectIds(state), {const MelvorId('melvorF:ModifierSlow')});
+      expect(ownEffectIds(state), {const MelvorId('melvorF:ModifierSlow')});
     });
 
     test('the active aura adds its effect', () {
@@ -220,11 +230,11 @@ void main() {
           auraId: MelvorId('melvorAoD:Crystallization'),
         ),
       );
-      expect(_effectIds(mage(AttackStyle.standard)), {
+      expect(ownEffectIds(mage(AttackStyle.standard)), {
         const MelvorId('melvorD:Crystallize'),
       });
       // Melee can't use auras without attack-augmenting gear.
-      expect(_effectIds(mage(AttackStyle.stab)), isEmpty);
+      expect(ownEffectIds(mage(AttackStyle.stab)), isEmpty);
     });
 
     test('are merged once while their sources are unchanged', () {
@@ -234,13 +244,14 @@ void main() {
         prayer: PrayerState(active: {const MelvorId('melvorAoD:Maim')}),
       );
       final applicators = CombatRound.playerApplicatorsOf(state);
-      expect(applicators, hasLength(2));
+      // The pet's, the prayer's and the Corruption counter's.
+      expect(applicators, hasLength(3));
       expect(
         CombatRound.playerApplicatorsOf(state.copyWith()),
         same(applicators),
       );
       final prayerOff = state.copyWith(prayer: const PrayerState());
-      expect(CombatRound.playerApplicatorsOf(prayerOff), hasLength(1));
+      expect(CombatRound.playerApplicatorsOf(prayerOff), hasLength(2));
     });
   });
 }

@@ -128,7 +128,7 @@ void main() {
     expect(foodHealing(state.withObstacleBuilt(tier1)), 5);
   });
 
-  test('a modifier scoped to a skill not implemented yet describes it', () {
+  test('a modifier scoped to Corruption describes it', () {
     final tier12 = abyss.agility.byId(const MelvorId('melvorItA:Tier_1_2'))!;
     expect(
       abyss.modifierMetadata.describeModifiers(tier12.modifiers),

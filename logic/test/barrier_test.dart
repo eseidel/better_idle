@@ -34,6 +34,9 @@ class _View implements CombatantView {
   num level(String skill) => 50;
 
   @override
+  num abyssalLevel(String skill) => 0;
+
+  @override
   num get resistance => 0;
 
   @override

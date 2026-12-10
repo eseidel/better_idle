@@ -13,6 +13,7 @@ import 'package:ui/src/screens/combat.dart';
 import 'package:ui/src/screens/completion_log.dart';
 import 'package:ui/src/screens/constellation_detail.dart';
 import 'package:ui/src/screens/cooking.dart';
+import 'package:ui/src/screens/corruption.dart';
 import 'package:ui/src/screens/crafting.dart';
 import 'package:ui/src/screens/debug.dart';
 import 'package:ui/src/screens/farming.dart';
@@ -104,6 +105,7 @@ final GoRouter router = GoRouter(
         _route('alt_magic', const AltMagicPage()),
         _route('archaeology', const ArchaeologyPage()),
         _route('cartography', const CartographyPage()),
+        _route('corruption', const CorruptionPage()),
         GoRoute(
           path: '/shop',
           name: 'shop',

@@ -67,7 +67,7 @@ void main() {
         'general': {'deaths': 1, 'notAStat': 5},
         'skills': {
           'melvorD:Cooking': {'actions': 2, 'notAStat': 5},
-          'melvorItA:Corruption': {'actions': 4},
+          'melvorItA:Not_A_Skill': {'actions': 4},
         },
       });
       expect(loaded.generalStat(GeneralStat.deaths), 1);

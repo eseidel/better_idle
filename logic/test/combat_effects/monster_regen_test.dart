@@ -288,5 +288,7 @@ class _NullView implements CombatantView {
   @override
   num level(String skill) => 1;
   @override
+  num abyssalLevel(String skill) => 0;
+  @override
   num applyDamageModifiers(num damage) => damage;
 }

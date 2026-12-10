@@ -43,6 +43,10 @@ abstract interface class CombatantView {
   /// A combat level by Melvor's skill name (`Hitpoints`, `Magic`, ...).
   num level(String skill);
 
+  /// An abyssal level by Melvor's skill name (`Corruption`, ...); 0 for one
+  /// the combatant doesn't have (`Character.abyssalLevels`).
+  num abyssalLevel(String skill);
+
   /// Percent of the opponent's damage this combatant resists.
   num get resistance;
 
@@ -54,6 +58,11 @@ abstract interface class CombatantView {
   /// (attack-type immunity), which also blocks the opponent's effects.
   bool get isImmuneToOpponent;
 }
+
+/// The effects of [count] different corruptions for [side] to take
+/// (`CorruptionEffectTable.getApplicators`).
+typedef CorruptionDraw =
+    List<MelvorId> Function(CombatSide side, int count, Random random);
 
 /// Where an application came from, carried into the new effect.
 typedef EffectSource = ({
@@ -102,6 +111,7 @@ class EffectBattle {
     bool Function(CombatSide holder, ModifierCondition condition)?
     conditionHolds,
     this.onDamage,
+    this.drawCorruptions,
   }) : _initial = state,
        _views = [player, monster],
        _hp = [playerHp, monsterHp],
@@ -123,6 +133,10 @@ class EffectBattle {
   /// `damageTakenAddedAsPrayerPoints`, and the DamageCharacter behavior's
   /// `currencyGainPerPoisonDamage`).
   final void Function(EffectDamage damage)? onDamage;
+
+  /// Picks the corruptions an `ApplyCorruption` behavior applies; without
+  /// it, nothing corrupts.
+  final CorruptionDraw? drawCorruptions;
   final CombatEffectsState _initial;
   final List<CombatantView> _views;
   final List<int> _hp;
@@ -594,9 +608,32 @@ class EffectBattle {
             view(holder).stat('maxBarrier').floor(),
           );
         }
-      // Corruption is not modeled.
-      case UnsupportedBehavior():
-        break;
+      case ApplyCorruption():
+        _corrupt(holder);
+    }
+  }
+
+  /// [side] takes one corruption, plus `extraCorruptions`, plus one more
+  /// with `bonusCorruptionChance` (combatEffects.js `ApplyCorruption`).
+  void _corrupt(CombatSide side) {
+    final draw = drawCorruptions;
+    if (draw == null) return;
+    final view = this.view(side);
+    var count = 1 + view.modifier('extraCorruptions').toInt();
+    if (random.nextDouble() * 100 < view.modifier('bonusCorruptionChance')) {
+      count++;
+    }
+    const source = (
+      kind: EffectSourceKind.effect,
+      damageDealt: 0,
+      damageTaken: 0,
+    );
+    for (final effectId in draw(side, count, random)) {
+      processApplicator(
+        side,
+        EffectApplicator(selection: SingleEffect(effectId)),
+        source: source,
+      );
     }
   }
 
@@ -913,8 +950,9 @@ class _Scope implements EffectScope {
       CharacterProperty.modifier => view.modifier(key!),
       CharacterProperty.stat => view.stat(key!),
       CharacterProperty.level => view.level(key!),
-      // Abyssal levels and equipment-stat reads come with the expansions.
-      CharacterProperty.abyssalLevel || CharacterProperty.equipStat => 0,
+      CharacterProperty.abyssalLevel => view.abyssalLevel(key!),
+      // Equipment-stat reads come with the expansions.
+      CharacterProperty.equipStat => 0,
     };
   }
 }

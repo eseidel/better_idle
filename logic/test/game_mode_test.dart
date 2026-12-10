@@ -95,7 +95,7 @@ void main() {
       // Skills this game lacks are dropped rather than failing the load.
       expect(
         parse({
-          'startingSkills': ['melvorD:Attack', 'melvorItA:Corruption'],
+          'startingSkills': ['melvorD:Attack', 'melvorItA:Not_A_Skill'],
         }).startingSkills,
         {Skill.attack},
       );

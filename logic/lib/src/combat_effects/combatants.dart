@@ -123,8 +123,20 @@ class PlayerCombatant with CombatantStatsView {
   @override
   num level(String skill) {
     for (final candidate in Skill.values) {
-      if (candidate.name == skill) {
+      // Corruption has only abyssal levels.
+      if (candidate.name == skill && candidate.hasLevel) {
         return state.skillState(candidate).skillLevel;
+      }
+    }
+    return 0;
+  }
+
+  /// The abyssal levels of the player's skills (`Player.computeAbyssalLevels`).
+  @override
+  num abyssalLevel(String skill) {
+    for (final candidate in Skill.values) {
+      if (candidate.name == skill) {
+        return state.skillState(candidate).abyssalLevel;
       }
     }
     return 0;
@@ -208,4 +220,10 @@ class MonsterCombatant with CombatantStatsView {
 
   @override
   num level(String skill) => action.levels.byMelvorName(skill);
+
+  /// A monster's only abyssal level is its Corruption level
+  /// (`Enemy.computeAbyssalLevels`).
+  @override
+  num abyssalLevel(String skill) =>
+      skill == 'Corruption' ? action.levels.corruption : 0;
 }

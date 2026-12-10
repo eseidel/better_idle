@@ -70,6 +70,10 @@ abstract final class EffectGroupIds {
   static const sleep = MelvorId('melvorD:Sleep');
   static const curse = MelvorId('melvorD:Curse');
   static const debuff = MelvorId('melvorD:Debuff');
+
+  /// Corruptions (Into the Abyss): a character with one is corrupted
+  /// (`Character.isCorrupted`).
+  static const corruption = MelvorId('melvorItA:Corruption');
 }
 
 /// Combat effects the game applies by rule rather than from data.
@@ -523,6 +527,11 @@ sealed class EffectBehavior {
         chance: chance,
         priority: priority,
       ),
+      'ApplyCorruption' => ApplyCorruption(
+        triggers: triggers,
+        chance: chance,
+        priority: priority,
+      ),
       'ProcessApplicator' => ProcessApplicator(
         EffectApplicator.fromJson(
           json['applicator'] as Map<String, dynamic>,
@@ -595,13 +604,6 @@ sealed class EffectBehavior {
         chance: chance,
         priority: priority,
       ),
-      // Systems not modeled yet (corruption).
-      'ApplyCorruption' => UnsupportedBehavior(
-        type,
-        triggers: triggers,
-        chance: chance,
-        priority: priority,
-      ),
       _ => throw FormatException('Unknown effect behavior: $type'),
     };
   }
@@ -621,6 +623,16 @@ sealed class EffectBehavior {
 /// Resets the holder's attack timer, cancelling the attack in progress.
 class InterruptTurn extends EffectBehavior {
   const InterruptTurn({required super.triggers, super.chance, super.priority});
+}
+
+/// Corrupts the holder: it takes corruptions from the Corruption skill's
+/// table (combatEffects.js `ApplyCorruption`).
+class ApplyCorruption extends EffectBehavior {
+  const ApplyCorruption({
+    required super.triggers,
+    super.chance,
+    super.priority,
+  });
 }
 
 /// Processes an applicator as the holder (e.g. stun applies stun immunity).
@@ -780,17 +792,6 @@ class UpdatePrayerModifiers extends EffectBehavior {
     ...super.expressions,
     updateTo,
   ];
-}
-
-/// A behavior for a system not modeled yet; does nothing.
-class UnsupportedBehavior extends EffectBehavior {
-  const UnsupportedBehavior(
-    this.type, {
-    required super.triggers,
-    super.chance,
-    super.priority,
-  });
-  final String type;
 }
 
 /// A combat effect definition, with its templates already merged in.

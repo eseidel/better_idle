@@ -15,7 +15,7 @@ void main() {
     test('a level in an unimplemented skill is never met', () {
       final requirement = ShopRequirement.fromJson({
         'type': 'SkillLevel',
-        'skillID': 'melvorItA:Corruption',
+        'skillID': 'melvorItA:Not_A_Skill',
         'level': 1,
       }, namespace: 'melvorItA');
       expect(requirement, isA<UnsupportedRequirement>());

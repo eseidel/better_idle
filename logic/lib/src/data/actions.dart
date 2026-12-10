@@ -97,6 +97,14 @@ enum Skill {
     'Harvesting',
     MelvorId('melvorItA:Harvesting'),
     expansion: Expansion.intoTheAbyss,
+  ),
+
+  /// Into the Abyss's Corruption: abyssal levels only, trained by killing
+  /// corrupted monsters (corruption.js).
+  corruption(
+    'Corruption',
+    MelvorId('melvorItA:Corruption'),
+    expansion: Expansion.intoTheAbyss,
   );
 
   const Skill(this.name, this.id, {this.expansion});
@@ -181,9 +189,14 @@ enum Skill {
 
   /// Whether this is a skill with its own level in Melvor.
   ///
-  /// False for [combat] (groups monster actions) and [altMagic] (whose
-  /// actions train [magic]).
-  bool get hasLevel => this != combat && this != altMagic;
+  /// False for [combat] (groups monster actions), [altMagic] (whose
+  /// actions train [magic]) and [corruption] (which has only abyssal
+  /// levels: `Corruption.maxLevelCap` is 1).
+  bool get hasLevel => this != combat && this != altMagic && this != corruption;
+
+  /// Whether this skill trains only abyssal levels, its normal level staying
+  /// 1 (`Harvesting.maxLevelCap`, `Corruption.maxLevelCap`).
+  bool get onlyAbyssalLevels => this == harvesting || this == corruption;
 
   /// Whether this skill's actions earn mastery. Alt. Magic actions don't
   /// (altMagic.js `hasMastery`), and combat and Township have none.
