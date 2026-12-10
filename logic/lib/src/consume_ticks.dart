@@ -1967,7 +1967,9 @@ int _adjustedCombatCurrency(
   final effectTicks = effects.ticksUntilNextTimer;
   final attackTicks = min(playerTicks, monsterTicks);
   final summonTicks = _familiarTicks(builder.state, currentCombat);
-  final nextEventTicks = [attackTicks, ?effectTicks, ?summonTicks].reduce(min);
+  var nextEventTicks = attackTicks;
+  if (effectTicks != null) nextEventTicks = min(nextEventTicks, effectTicks);
+  if (summonTicks != null) nextEventTicks = min(nextEventTicks, summonTicks);
 
   if (remainingTicks < nextEventTicks) {
     // Not enough ticks for any event, just update timers
