@@ -1160,55 +1160,32 @@ class GlobalState {
   }
 
   /// Returns true if all required inputs for the action are available.
-  bool canStartAction(Action action) {
-    // Only SkillActions have inputs to check
-    if (action is SkillAction) {
-      final inputs = effectiveInputs(action);
-
-      // Check inputs
-      for (final requirement in inputs.entries) {
-        final item = registries.items.byId(requirement.key);
-        final itemCount = inventory.countOfItem(item);
-        if (itemCount < requirement.value) {
-          return false;
-        }
-      }
-
-      // Check if summoning action requires marks and has affordable currency.
-      if (action is SummoningAction) {
-        if (!summoning.canCraftTablet(action.productId)) {
-          return false; // Need at least 1 mark to craft tablets
-        }
-        for (final cost in action.currencyCosts.costs) {
-          if (currency(cost.currency) < cost.amount) return false;
-        }
-      }
-    }
-
-    // CombatActions can always be started
-    return true;
-  }
+  bool canStartAction(Action action) => cannotStartReason(action) == null;
 
   /// Returns a human-readable reason why the action cannot be started,
   /// or null if the action can be started.
   String? cannotStartReason(Action action) {
+    // Only SkillActions have inputs to check; CombatActions can always start.
     if (action is SkillAction) {
       final inputs = effectiveInputs(action);
 
-      // Check inputs
       for (final requirement in inputs.entries) {
         final item = registries.items.byId(requirement.key);
         final itemCount = inventory.countOfItem(item);
         if (itemCount < requirement.value) {
-          return 'Need ${requirement.value} ${item.name}'
-              ' (have $itemCount)';
+          return 'Need ${requirement.value} ${item.name} (have $itemCount)';
         }
       }
 
-      // Check if summoning action requires marks
+      // Summoning requires marks and affordable currency costs.
       if (action is SummoningAction) {
         if (!summoning.canCraftTablet(action.productId)) {
           return 'Need at least 1 mark to craft tablets';
+        }
+        for (final cost in action.currencyCosts.costs) {
+          if (currency(cost.currency) < cost.amount) {
+            return 'Need ${cost.amount} ${cost.currency.name}';
+          }
         }
       }
     }
