@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/cache.dart';
+import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_spells.dart';
 import 'package:logic/src/data/data_packages.dart';
 import 'package:logic/src/data/game_mode.dart';
@@ -237,6 +238,8 @@ class MelvorData {
     _gameModes = parseGameModes(dataFiles);
     // Parse item synergies (at data root)
     _itemSynergies = parseItemSynergies(dataFiles);
+
+    _combatEffects = parseCombatEffects(dataFiles);
   }
 
   /// Loads MelvorData from an existing cache instance.
@@ -299,6 +302,7 @@ class MelvorData {
   late final PrayerRegistry _prayers;
   late final GameModeRegistry _gameModes;
   late final ItemSynergyRegistry _itemSynergies;
+  late final CombatEffectRegistry _combatEffects;
 
   /// Creates a Registries instance from this MelvorData.
   Registries toRegistries() {
@@ -338,6 +342,7 @@ class MelvorData {
       prayers: _prayers,
       gameModes: _gameModes,
       itemSynergies: _itemSynergies,
+      combatEffects: _combatEffects,
     );
   }
 }
