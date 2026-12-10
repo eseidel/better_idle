@@ -6,6 +6,7 @@ import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/pet_found_dialog.dart';
+import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -80,7 +81,11 @@ class CompletionLogPage extends StatefulWidget {
 
 class _CompletionLogPageState extends State<CompletionLogPage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+  late final TabController _tabController = createRememberedTabController(
+    vsync: this,
+    length: CompletionLogTab.values.length,
+    preferenceKey: CompletionLogTab.preferenceKey,
+  );
   CompletionLogFilter _filter =
       uiPreferences.getEnum(
         CompletionLogFilter.preferenceKey,
@@ -94,30 +99,6 @@ class _CompletionLogPageState extends State<CompletionLogPage>
   CompletionScope _scope =
       uiPreferences.getEnum(scopePreferenceKey, CompletionScope.values) ??
       CompletionScope.baseGame;
-
-  @override
-  void initState() {
-    super.initState();
-    final tab =
-        uiPreferences.getEnum(
-          CompletionLogTab.preferenceKey,
-          CompletionLogTab.values,
-        ) ??
-        CompletionLogTab.skills;
-    _tabController = TabController(
-      length: CompletionLogTab.values.length,
-      initialIndex: tab.index,
-      vsync: this,
-    )..addListener(_onTabChanged);
-  }
-
-  void _onTabChanged() {
-    if (_tabController.indexIsChanging) return;
-    uiPreferences.setEnum(
-      CompletionLogTab.preferenceKey,
-      CompletionLogTab.values[_tabController.index],
-    );
-  }
 
   void _setFilter(CompletionLogFilter filter) {
     uiPreferences.setEnum(CompletionLogFilter.preferenceKey, filter);
