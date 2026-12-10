@@ -4,6 +4,7 @@ import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
+import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/disabled_button_tooltip.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
@@ -159,7 +160,7 @@ class _CategorySection extends StatelessWidget {
     }).length;
 
     final canAffordHarvest = state.gp >= 2000;
-    final canAffordPlant = state.gp >= 5000;
+    final canAffordPlant = state.canAffordCosts(state.plantAllCost(null));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -647,7 +648,8 @@ class _CompostOption {
 
   bool get hasEnough => item == null || available >= count;
   int get successBoost => (item?.compostValue ?? 0) * count;
-  int get harvestBonus => (item?.harvestBonus ?? 0) * count;
+  // A plot's harvest bonus applies once, however much compost it has.
+  int get harvestBonus => item?.harvestBonus ?? 0;
 }
 
 List<_CompostOption> _getCompostOptions(GlobalState state) {
@@ -927,9 +929,8 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
 
     final selectedCompost = this.selectedCompost;
 
-    final gpCost = 5000 + (selectedCompost.item != null ? 2000 : 0);
-    final canAfford = widget.state.gp >= gpCost;
-    final gpColor = canAfford ? Style.successColor : Style.errorColor;
+    final cost = widget.state.plantAllCost(selectedCompost.item);
+    final canAfford = widget.state.canAffordCosts(cost);
 
     // Total compost needed for all empty plots
     final totalCompostNeeded = selectedCompost.count * widget.emptyCount;
@@ -942,17 +943,15 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // GP cost
             Row(
               children: [
                 const Text('Cost: '),
-                Text(
-                  '${gpCost}gp',
-                  style: TextStyle(color: gpColor, fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  ' (have ${widget.state.gp})',
-                  style: const TextStyle(color: Style.textColorSecondary),
+                CurrencyListDisplay.fromCosts(
+                  cost,
+                  canAfford: {
+                    for (final c in cost.costs)
+                      c.currency: widget.state.currency(c.currency) >= c.amount,
+                  },
                 ),
               ],
             ),

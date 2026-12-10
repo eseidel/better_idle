@@ -5662,9 +5662,10 @@ class GlobalState {
     );
 
     // Seeds come back as a round(random * farmingSeedReturn) count, which
-    // mastery raises to about 8 at level 99 (Farming.harvestPlot).
+    // mastery raises to about 8 at level 99, unless the compost disables
+    // seed refunds (Farming.harvestPlot).
     final maxSeeds = modifiers.farmingSeedReturn(actionId: crop.id.localId);
-    if (category.returnSeeds && maxSeeds > 1) {
+    if (category.returnSeeds && maxSeeds > 1 && !plotState.disablesSeedRefund) {
       final seed = registries.items.byId(crop.seedId);
       final seedsReturned = (random.nextDouble() * maxSeeds).round();
       if (seedsReturned > 0) {
@@ -5805,9 +5806,22 @@ class GlobalState {
     return (state, changes);
   }
 
+  /// What Plant All costs: 5,000 GP (Farming.getPlantAllCost), plus
+  /// [compost]'s Compost All cost when it composts the plots too
+  /// (Farming.compostAllOnClick). Abyssal Compost's is in Abyssal Pieces.
+  CurrencyCosts plantAllCost(Item? compost) {
+    final amounts = <Currency, int>{Currency.gp: 5000};
+    if (compost?.compostAllCost case final cost?) {
+      amounts[cost.currency] = (amounts[cost.currency] ?? 0) + cost.amount;
+    }
+    return CurrencyCosts([
+      for (final MapEntry(:key, :value) in amounts.entries)
+        CurrencyStack(key, value),
+    ]);
+  }
+
   /// Plants a crop in all empty plots of a category.
-  /// Returns null if can't afford GP cost or no empty plots exist.
-  /// GP cost is 5,000 base + 2,000 if compost is selected.
+  /// Returns null if [plantAllCost] is unaffordable or no empty plots exist.
   /// Stops planting if seeds or compost run out.
   GlobalState? plantAllCrops(
     MelvorId categoryId,
@@ -5816,8 +5830,8 @@ class GlobalState {
     int compostCount,
     Random random,
   ) {
-    final gpCost = 5000 + (compost != null ? 2000 : 0);
-    if (gp < gpCost) return null;
+    final cost = plantAllCost(compost);
+    if (!canAffordCosts(cost)) return null;
 
     final plots = registries.farming.plotsForCategory(categoryId);
     final emptyPlotIds = plots
@@ -5831,7 +5845,7 @@ class GlobalState {
 
     if (emptyPlotIds.isEmpty) return null;
 
-    var state = addCurrency(Currency.gp, -gpCost);
+    var state = copyWith(currencies: _payCosts(cost));
 
     for (final plotId in emptyPlotIds) {
       // Apply compost if selected and available
