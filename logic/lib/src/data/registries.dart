@@ -273,12 +273,12 @@ class Registries {
     return action;
   }
 
-  /// Map from Skill to every SkillAction for that skill, including the ones
-  /// the player cannot perform directly (cached).
-  late final Map<Skill, List<SkillAction>> _masteryActionsForSkill = () {
-    final map = <Skill, List<SkillAction>>{};
+  /// Map from Skill to every action that earns mastery in that skill,
+  /// including the ones the player cannot perform directly (cached).
+  late final Map<Skill, List<Masterable>> _masteryActionsForSkill = () {
+    final map = <Skill, List<Masterable>>{};
     for (final action in allActions) {
-      if (action is SkillAction) {
+      if (action is Masterable) {
         (map[action.skill] ??= []).add(action);
       }
     }
@@ -286,12 +286,15 @@ class Registries {
   }();
 
   /// Map from Skill to the SkillActions the player can actively perform.
-  late final Map<Skill, List<SkillAction>> _actionsForSkill = {
-    for (final entry in _masteryActionsForSkill.entries)
-      entry.key: entry.value
-          .where((action) => action.canBeActiveAction)
-          .toList(),
-  };
+  late final Map<Skill, List<SkillAction>> _actionsForSkill = () {
+    final map = <Skill, List<SkillAction>>{};
+    for (final action in allActions) {
+      if (action is SkillAction && action.canBeActiveAction) {
+        (map[action.skill] ??= []).add(action);
+      }
+    }
+    return map;
+  }();
 
   /// Returns the skill actions a player can select as their active action.
   ///
@@ -301,12 +304,12 @@ class Registries {
     return _actionsForSkill[skill] ?? const [];
   }
 
-  /// Returns every skill action that tracks mastery for a given skill.
+  /// Returns every action that earns mastery for a given skill.
   ///
   /// This is a superset of [actionsForSkill]: it also includes actions that
   /// only run in the background, like farming crops, which earn mastery even
   /// though they are never the active action.
-  List<SkillAction> masteryActionsForSkill(Skill skill) {
+  List<Masterable> masteryActionsForSkill(Skill skill) {
     return _masteryActionsForSkill[skill] ?? const [];
   }
 

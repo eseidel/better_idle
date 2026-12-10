@@ -2249,7 +2249,7 @@ class GlobalState {
   }
 
   /// Returns the mastery XP earned for one completed [action].
-  int masteryXpPerAction(SkillAction action) {
+  int masteryXpPerAction(Masterable action) {
     return calculateMasteryXpPerAction(
       registries: registries,
       action: action,

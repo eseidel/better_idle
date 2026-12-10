@@ -150,7 +150,7 @@ class _ActionMasteryRow extends StatelessWidget {
   });
 
   final Skill skill;
-  final SkillAction action;
+  final Masterable action;
   final GlobalState state;
   final int increment;
 
@@ -296,7 +296,7 @@ class _SpendButton extends StatelessWidget {
   });
 
   final Skill skill;
-  final SkillAction action;
+  final Masterable action;
   final int levels;
   final Color buttonColor;
   final bool canAfford;

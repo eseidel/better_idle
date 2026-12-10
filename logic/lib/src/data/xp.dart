@@ -223,7 +223,7 @@ int masteryPoolXpForMasteryXp(int masteryXp) =>
 /// - totalMasteryForSkill: totalItems × 99 (max mastery level)
 int calculateMasteryXpPerAction({
   required Registries registries,
-  required SkillAction action,
+  required Masterable action,
   required int unlockedActions,
   required int playerTotalMasteryLevel,
   required int itemMasteryLevel,
