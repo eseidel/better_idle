@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
@@ -137,6 +139,7 @@ class FarmingCrop extends SkillAction {
     required this.productId,
     required this.baseQuantity,
     required this.media,
+    this.masteryXPDivider = 1,
   }) : super(
          skill: Skill.farming,
          duration: Duration(milliseconds: baseInterval),
@@ -165,6 +168,7 @@ class FarmingCrop extends SkillAction {
   factory FarmingCrop.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
+    Map<MelvorId, int> masteryXPDividers = const {},
   }) {
     final seedId = MelvorId.fromJsonWithNamespace(
       (json['seedCost'] as Map<String, dynamic>)['id'] as String,
@@ -179,15 +183,16 @@ class FarmingCrop extends SkillAction {
       json['id'] as String,
       defaultNamespace: namespace,
     );
+    final categoryId = MelvorId.fromJsonWithNamespace(
+      json['categoryID'] as String,
+      defaultNamespace: namespace,
+    );
 
     return FarmingCrop(
       id: ActionId(Skill.farming.id, localId),
       // recipes do not have a name, so use the id
       name: json['id'] as String,
-      categoryId: MelvorId.fromJsonWithNamespace(
-        json['categoryID'] as String,
-        defaultNamespace: namespace,
-      ),
+      categoryId: categoryId,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
       seedCost: (json['seedCost'] as Map<String, dynamic>)['quantity'] as int,
@@ -196,6 +201,7 @@ class FarmingCrop extends SkillAction {
       productId: productId,
       baseQuantity: json['baseQuantity'] as int? ?? 1,
       media: json['media'] as String? ?? '',
+      masteryXPDivider: masteryXPDividers[categoryId] ?? 1,
     );
   }
 
@@ -207,6 +213,15 @@ class FarmingCrop extends SkillAction {
   final MelvorId productId;
   final int baseQuantity;
   final String media;
+
+  /// The category's `masteryXPDivider`, copied in at parse time.
+  final int masteryXPDivider;
+
+  /// Mastery charges growth time divided by the category divider, which puts
+  /// multi-hour trees and short allotments on a comparable scale.
+  @override
+  double get masteryActionTime =>
+      maxDuration.inSeconds / max(1, masteryXPDivider);
 
   /// Crops grow in the background; they are never the active action.
   @override
