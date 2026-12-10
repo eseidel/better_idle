@@ -111,6 +111,7 @@ class CombatRound extends EffectRound {
   }) : super(
          playerApplicators: playerApplicatorsOf(builder.state),
          monsterPassives: passives,
+         monsterApplicators: action.combatEffects,
          playerEffects: EffectContributions.of(effects.player, registry),
          monsterEffects: monster.modifiers.effects,
          hasEffects: !effects.isEmpty,

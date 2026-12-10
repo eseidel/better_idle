@@ -25,9 +25,11 @@ abstract class EffectRound {
     required this.playerEffects,
     required this.monsterEffects,
     required bool hasEffects,
+    this.monsterApplicators = const [],
   }) : _quiet =
            !hasEffects &&
            playerApplicators.isEmpty &&
+           monsterApplicators.isEmpty &&
            monsterPassives.every((passive) => passive.applicators.isEmpty);
 
   /// The applicators the player holds from gear and synergies, merged.
@@ -35,6 +37,9 @@ abstract class EffectRound {
 
   /// The monster's passives, its area's included.
   final List<CombatPassive> monsterPassives;
+
+  /// The applicators the monster brings itself, besides its passives'.
+  final List<EffectApplicator> monsterApplicators;
 
   /// What the player's and the monster's active effects add.
   final EffectContributions playerEffects;
@@ -96,6 +101,10 @@ abstract class EffectRound {
             battle.processApplicator(side, applicator, source: source);
           }
         }
+        for (final applicator in monsterApplicators) {
+          if (applicator.appliesWhen != trigger) continue;
+          battle.processApplicator(side, applicator, source: source);
+        }
     }
     final effects = switch (side) {
       CombatSide.player => playerEffects,
@@ -117,8 +126,9 @@ abstract class EffectRound {
   /// `endOfTurnEvasion2`.
   ///
   /// Melvor's data defines Random Evasion with behaviours that read
-  /// `endOfTurnEvasion2`, but nothing in the data applies it: the game
-  /// gives it to whoever holds the modifier.
+  /// `endOfTurnEvasion2`; besides the monsters whose own combatEffects
+  /// apply it (TotH's Phantom, Banshee, Spectre), the game gives it to
+  /// whoever holds the modifier.
   int startFight(int monsterHp) {
     final evasive = [
       for (final side in CombatSide.values)

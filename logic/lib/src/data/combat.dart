@@ -183,6 +183,7 @@ class CombatAction extends Action {
     this.damageType = DamageType.normal,
     this.attackSpellMaxHit,
     this.passives = const [],
+    this.combatEffects = const [],
     AttackSelection? attacks,
   }) : _attacks = attacks,
        super(skill: Skill.attack);
@@ -305,6 +306,14 @@ class CombatAction extends Action {
       attacks: combatEffects == null
           ? null
           : _attackSelection(json, combatEffects, namespace: namespace),
+      combatEffects: [
+        for (final applicator
+            in json['combatEffects'] as List<dynamic>? ?? const [])
+          EffectApplicator.fromJson(
+            applicator as Map<String, dynamic>,
+            namespace: namespace,
+          ),
+      ],
     );
   }
 
@@ -403,6 +412,11 @@ class CombatAction extends Action {
 
   /// The monster's passives: permanent modifiers and effect applicators.
   final List<CombatPassive> passives;
+
+  /// Effects the monster itself may apply (`Monster.combatEffects`), such
+  /// as Random Evasion at the start of a fight. Melvor merges them with its
+  /// passives' (Enemy.mergeEffectApplicators).
+  final List<EffectApplicator> combatEffects;
 
   final AttackSelection? _attacks;
 
