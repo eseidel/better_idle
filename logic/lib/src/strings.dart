@@ -133,6 +133,16 @@ String percentValueToString(num value) {
   return '${value.toStringAsFixed(0)}%';
 }
 
+/// Formats a percentage value with up to [maxDecimals] decimals, dropping
+/// trailing zeros: 30.0 → "30%", 2.5 → "2.5%", 0.05 → "0.05%".
+String compactPercentString(num value, {int maxDecimals = 2}) {
+  var text = value.toStringAsFixed(maxDecimals);
+  if (text.contains('.')) {
+    text = text.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+  return '$text%';
+}
+
 /// Formats a percentage value (0-100) as a chance string.
 /// Whole numbers omit the decimal: 5.0 → "5%", 0.0 → "0%".
 /// Fractional values show one decimal: 2.5 → "2.5%".

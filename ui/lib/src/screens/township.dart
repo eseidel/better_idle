@@ -16,18 +16,25 @@ import 'package:ui/src/widgets/style.dart';
 
 /// Township statistics that can be displayed with icons.
 enum TownshipStat {
-  population,
-  health,
-  happiness,
-  education,
-  worship,
-  storage;
+  population('Population', 'population'),
+  health('Health', 'health'),
+  happiness('Happiness', 'happiness'),
+  education('Education', 'education'),
+  worship('Worship', 'worship'),
+  storage('Storage', 'storage'),
+  soulStorage('Soul storage', 'soul_storage'),
+  fortification('Fortification', 'protected');
 
-  /// Returns the display label for this stat.
-  String get label => '${name[0].toUpperCase()}${name.substring(1)}';
+  const TownshipStat(this.label, this._icon);
 
-  /// Returns the asset path for this stat's icon.
-  String get assetPath => 'assets/media/skills/township/$name.png';
+  /// The display label for this stat.
+  final String label;
+
+  final String _icon;
+
+  /// Returns the asset path for this stat's icon (township.js
+  /// `townshipIcons`).
+  String get assetPath => 'assets/media/skills/township/$_icon.png';
 }
 
 class TownshipPage extends StatefulWidget {
@@ -1132,6 +1139,15 @@ class _TownshipStatsCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (stats.fortification > 0) ...[
+              const SizedBox(height: 4),
+              _StatItem(
+                stat: TownshipStat.fortification,
+                value:
+                    '${compactPercentString(stats.currentFortification)} '
+                    '(of ${compactPercentString(stats.fortification)})',
+              ),
+            ],
             const SizedBox(height: 4),
             Row(
               children: [
@@ -1525,18 +1541,36 @@ class _TownshipResourcesCard extends StatelessWidget {
     );
   }
 
+  /// How full each storage is; soul storage only once the town has some.
   Widget _buildStorageTitle(BuildContext context) {
     final township = viewModel.township;
-    final used = approximateCreditString(township.totalResourcesStored);
-    final capacity = approximateCreditString(viewModel.stats.storage);
-    return Row(
+    final stats = viewModel.stats;
+    Widget fill(TownshipStat stat, TownshipStorage kind) {
+      final used = approximateCreditString(township.resourcesStoredIn(kind));
+      final capacity = approximateCreditString(stats.capacity(kind));
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CachedImage(assetPath: stat.assetPath, size: 20),
+          const SizedBox(width: 6),
+          Text(
+            '${stat.label} ($used / $capacity)',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ],
+      );
+    }
+
+    final hasSoulStorage =
+        stats.soulStorage > 1 ||
+        township.resourcesStoredIn(TownshipStorage.soul) > 0;
+    return Wrap(
+      spacing: 16,
+      runSpacing: 4,
       children: [
-        CachedImage(assetPath: TownshipStat.storage.assetPath, size: 20),
-        const SizedBox(width: 6),
-        Text(
-          'Storage ($used / $capacity)',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+        fill(TownshipStat.storage, TownshipStorage.normal),
+        if (hasSoulStorage)
+          fill(TownshipStat.soulStorage, TownshipStorage.soul),
       ],
     );
   }
@@ -1692,7 +1726,11 @@ class _BiomeSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lockReason = viewModel.state.townshipTierLockReason(biome.tier);
+    final lockReason = viewModel.state.townshipBiomeLockReason(
+      biome,
+      describe: (requirement) =>
+          describeRequirement(requirement, viewModel.registries),
+    );
     final isUnlocked = lockReason == null;
     final buildings = viewModel.buildingsForBiome(biome.id);
 
@@ -2015,6 +2053,24 @@ class _BuildingCard extends StatelessWidget {
         _BenefitChip(
           assetPath: TownshipStat.storage.assetPath,
           value: '+${approximateCreditString(biomeData.storage)}',
+        ),
+      );
+    }
+
+    if (biomeData.soulStorage > 0) {
+      benefitWidgets.add(
+        _BenefitChip(
+          assetPath: TownshipStat.soulStorage.assetPath,
+          value: '+${approximateCreditString(biomeData.soulStorage)}',
+        ),
+      );
+    }
+
+    if (biomeData.fortification > 0) {
+      benefitWidgets.add(
+        _BenefitChip(
+          assetPath: TownshipStat.fortification.assetPath,
+          value: '+${compactPercentString(biomeData.fortification)}',
         ),
       );
     }

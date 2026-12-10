@@ -1599,8 +1599,8 @@ Iterable<_ItemConversion> _parseItemConversions(
 
 /// Parses all township data. Returns TownshipRegistry.
 TownshipRegistry parseTownship(List<SkillDataEntry>? allEntries) {
-  // Abyssal Township content waits for Into the Abyss support (#296).
-  final entries = allEntries.melvorRealmOnly;
+  // Abyssal biomes, buildings and tasks carry their realm and abyssal tier.
+  final entries = allEntries;
   if (entries == null) return const TownshipRegistry.empty();
 
   final buildings = <TownshipBuilding>[];

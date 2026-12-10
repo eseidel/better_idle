@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart' show compareByIndex;
 import 'package:logic/src/data/shop.dart' show ShopRequirement;
 import 'package:logic/src/types/inventory.dart';
@@ -24,6 +25,8 @@ class BuildingBiomeData {
     required this.storage,
     required this.production,
     this.worship = 0,
+    this.fortification = 0,
+    this.soulStorage = 0,
   });
 
   factory BuildingBiomeData.fromJson(
@@ -71,6 +74,8 @@ class BuildingBiomeData {
       storage: providesJson['storage'] as int? ?? 0,
       production: production,
       worship: (providesJson['worship'] as num?)?.toDouble() ?? 0,
+      fortification: (providesJson['fortification'] as num?)?.toDouble() ?? 0,
+      soulStorage: providesJson['soulStorage'] as int? ?? 0,
     );
   }
 
@@ -94,6 +99,14 @@ class BuildingBiomeData {
   /// Worship provided by this building in this biome (Statues, Chapel).
   final double worship;
 
+  /// Fortification, in percent, provided by this building in this biome
+  /// (Into the Abyss walls and altars).
+  final double fortification;
+
+  /// Soul storage provided by this building in this biome, which holds the
+  /// abyssal resources.
+  final int soulStorage;
+
   /// Resources produced per town update (resourceId -> amount per tick).
   final Map<MelvorId, double> production;
 }
@@ -112,6 +125,9 @@ class TownshipBuilding {
     this.upgradesFrom,
     this.canDegrade = true,
     this.modifiers = const ModifierDataSet([]),
+    this.realm = Realm.melvor,
+    this.abyssalTier = 0,
+    this.requirements = const [],
   });
 
   factory TownshipBuilding.fromJson(
@@ -184,6 +200,12 @@ class TownshipBuilding {
         json['modifiers'] as Map<String, dynamic>? ?? const {},
         namespace: namespace,
       ),
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
+      abyssalTier: json['abyssalTier'] as int? ?? 0,
+      requirements: ShopRequirement.parseEntryRequirements(
+        json['requirements'] as List<dynamic>?,
+        namespace: namespace,
+      ),
     );
   }
 
@@ -215,6 +237,16 @@ class TownshipBuilding {
   /// Modifiers the town gets from having this building, such as the Town
   /// Hall's `townshipTaxPerCitizen`. See [TownshipBuilding.modifierScale].
   final ModifierDataSet modifiers;
+
+  /// The realm the building belongs to; Into the Abyss's are abyssal.
+  final Realm realm;
+
+  /// Abyssal tier (0 for none), needing that
+  /// [TownshipAbyssalTierRequirement].
+  final int abyssalTier;
+
+  /// Other requirements to build it, such as completing a dungeon.
+  final List<ShopRequirement> requirements;
 
   /// How many times [modifiers] apply when [built] copies of this building
   /// stand at the given efficiencies (percent), one entry per biome.
@@ -249,6 +281,9 @@ class TownshipBiome {
     required this.id,
     required this.name,
     required this.tier,
+    this.realm = Realm.melvor,
+    this.abyssalTier = 0,
+    this.requirements = const [],
   });
 
   factory TownshipBiome.fromJson(
@@ -262,14 +297,65 @@ class TownshipBiome {
       ),
       name: json['name'] as String,
       tier: json['tier'] as int? ?? 1,
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
+      abyssalTier: json['abyssalTier'] as int? ?? 0,
+      requirements: ShopRequirement.parseEntryRequirements(
+        json['requirements'] as List<dynamic>?,
+        namespace: namespace,
+      ),
     );
   }
 
   final MelvorId id;
   final String name;
 
-  /// Biome tier (1-3); unlocks with the tier's [TownshipTierRequirement].
+  /// Biome tier; unlocks with the tier's [TownshipTierRequirement].
   final int tier;
+
+  /// The realm the biome belongs to; Into the Abyss's are abyssal.
+  final Realm realm;
+
+  /// Abyssal tier (0 for none), needing that
+  /// [TownshipAbyssalTierRequirement].
+  final int abyssalTier;
+
+  /// Other requirements to build here, such as completing a dungeon.
+  final List<ShopRequirement> requirements;
+}
+
+/// The abyssal Township level and fortification an abyssal tier needs
+/// (Melvor: `Township.abyssalTierRequirements`, checked by
+/// `checkAbyssalTierReqs`).
+@immutable
+class TownshipAbyssalTierRequirement {
+  const TownshipAbyssalTierRequirement({
+    required this.abyssalLevel,
+    required this.fortification,
+  });
+
+  /// Abyssal Township level needed.
+  final int abyssalLevel;
+
+  /// Current fortification (fortification scaled by health), in percent.
+  final double fortification;
+
+  /// Each abyssal tier's requirement.
+  static const Map<int, TownshipAbyssalTierRequirement> byTier = {
+    1: TownshipAbyssalTierRequirement(abyssalLevel: 1, fortification: 0),
+    2: TownshipAbyssalTierRequirement(abyssalLevel: 10, fortification: 0),
+    3: TownshipAbyssalTierRequirement(abyssalLevel: 20, fortification: 2.5),
+    4: TownshipAbyssalTierRequirement(abyssalLevel: 30, fortification: 7.5),
+    5: TownshipAbyssalTierRequirement(abyssalLevel: 40, fortification: 30),
+    6: TownshipAbyssalTierRequirement(abyssalLevel: 50, fortification: 70),
+    7: TownshipAbyssalTierRequirement(abyssalLevel: 60, fortification: 120),
+  };
+
+  /// The requirement of abyssal [tier], or null for tier 0 (none); throws
+  /// [ArgumentError] for a tier Melvor doesn't define.
+  static TownshipAbyssalTierRequirement? of(int tier) => tier <= 0
+      ? null
+      : byTier[tier] ??
+            (throw ArgumentError.value(tier, 'tier', 'Unknown abyssal tier'));
 }
 
 /// The Township level and population a building or biome tier needs
@@ -314,6 +400,7 @@ class TownshipResource {
     required this.type,
     this.media,
     this.startingAmount = 0,
+    this.storage = TownshipStorage.normal,
   });
 
   factory TownshipResource.fromJson(
@@ -332,6 +419,9 @@ class TownshipResource {
       type: json['type'] as String? ?? 'Raw',
       media: media,
       startingAmount: json['startingAmount'] as int? ?? 0,
+      storage: json['storageType'] == 'Soul'
+          ? TownshipStorage.soul
+          : TownshipStorage.normal,
     );
   }
 
@@ -347,8 +437,22 @@ class TownshipResource {
   /// Starting amount when Township is unlocked.
   final int startingAmount;
 
+  /// Which storage holds it.
+  final TownshipStorage storage;
+
   /// If true, this resource (like GP) deposits directly to player bank.
   bool get depositsToBank => type == 'Currency';
+}
+
+/// The two pools Township resources are stored in (Melvor: a resource's
+/// `storageType`).
+enum TownshipStorage {
+  /// Storage, from Barns and the like; holds the base game's resources.
+  normal,
+
+  /// Soul storage, from Into the Abyss's buildings; holds the abyssal
+  /// resources.
+  soul,
 }
 
 /// A biome-specific production modifier (e.g., +25% production in Mountains).
@@ -1139,6 +1243,7 @@ class TownshipTask {
     this.goals = const [],
     this.rewards = const [],
     this.requirements = const [],
+    this.realm = Realm.melvor,
   });
 
   factory TownshipTask.fromJson(
@@ -1160,6 +1265,7 @@ class TownshipTask {
         json['rewards'] as Map<String, dynamic>? ?? const {},
         namespace: namespace,
       ),
+      realm: Realm.fromJsonField(json['realm'], namespace: namespace),
     );
   }
 
@@ -1200,6 +1306,9 @@ class TownshipTask {
       requirements: requirements,
     );
   }
+
+  /// The realm the task belongs to; Into the Abyss's are abyssal.
+  final Realm realm;
 
   final MelvorId id;
 

@@ -40,6 +40,7 @@ class TownshipModifiers {
     this.resourceProductionPercent = const {},
     this.minimumEfficiency = 0,
     this.rareSeasonOrders = const [],
+    this.maxSoulStoragePercent = 0,
   });
 
   /// No modifiers.
@@ -53,6 +54,10 @@ class TownshipModifiers {
 
   /// Percentage increase to maximum storage (10 = +10%).
   final int maxStoragePercent;
+
+  /// Percentage increase to maximum soul storage
+  /// (`townshipMaxSoulStorage`).
+  final int maxSoulStoragePercent;
 
   /// Percentage change to the GP the town pays (`townshipGPProduction`).
   final int gpProductionPercent;
@@ -101,6 +106,8 @@ class TownshipStats {
     required this.worship,
     this.taxRate = 0,
     this.gpProductionPercent = 0,
+    this.soulStorage = 1,
+    this.fortification = 0,
   });
 
   /// Calculates stats from the town's buildings and the player's modifiers.
@@ -109,18 +116,23 @@ class TownshipStats {
     TownshipModifiers modifiers = TownshipModifiers.none,
   }) {
     // Melvor: computeTownHappiness, computeTownPopulation,
-    // computeTownEducation and computeBuildingStorage. What each building
-    // provides is scaled by the efficiency of its upgrade chain.
+    // computeTownEducation, computeBuildingStorage, computeSoulStorage and
+    // computeFortification. What each building provides is scaled by the
+    // efficiency of its upgrade chain.
     var basePopulation = 0.0;
     var happiness = 0.0;
     var education = 0.0;
     var buildingStorage = 0.0;
+    var buildingSoulStorage = 0.0;
+    var fortification = 0.0;
     for (final built in state.builtBuildings) {
       final scale = built.count * built.efficiency / 100;
       basePopulation += built.provides.population * scale;
       happiness += built.provides.happiness * scale;
       education += built.provides.education * scale;
       buildingStorage += built.provides.storage * scale;
+      buildingSoulStorage += built.provides.soulStorage * scale;
+      fortification += built.provides.fortification * scale;
     }
 
     // The season's happiness and education arrive through [modifiers].
@@ -136,6 +148,13 @@ class TownshipStats {
       1,
       ((TownshipState.baseStorage + buildingStorage.floor()) *
               (1 + modifiers.maxStoragePercent / 100))
+          .floor(),
+    );
+    // getMaxSoulStorage: there is no base soul storage.
+    final soulStorage = max(
+      1,
+      (buildingSoulStorage.floor() *
+              (1 + modifiers.maxSoulStoragePercent / 100))
           .floor(),
     );
     final health = state.health.clamp(minHealth, maxHealth);
@@ -157,6 +176,8 @@ class TownshipStats {
       worship: state.worship,
       taxRate: taxRate,
       gpProductionPercent: modifiers.gpProductionPercent,
+      soulStorage: soulStorage,
+      fortification: fortification,
     );
   }
 
@@ -181,6 +202,22 @@ class TownshipStats {
   final double health; // 0-100%
   final int storage;
   final int worship; // 0-2000
+
+  /// Most abyssal resources the town can hold, together.
+  final int soulStorage;
+
+  /// Fortification, in percent, the buildings provide.
+  final double fortification;
+
+  /// [fortification] scaled by health, never negative (Melvor:
+  /// `currentFortification`). Abyssal tiers need it.
+  double get currentFortification => max(0, fortification * health / 100);
+
+  /// The capacity of [kind] of storage.
+  int capacity(TownshipStorage kind) => switch (kind) {
+    TownshipStorage.normal => storage,
+    TownshipStorage.soul => soulStorage,
+  };
 
   /// Percent of [gpPerCitizen] each citizen pays per update: the Town Hall's
   /// `townshipTaxPerCitizen` plus the player's, capped at [maxTaxRate].
@@ -294,18 +331,24 @@ TownshipUpdateResult processTownUpdate(
   // fits in the storage left, then is held to its cap, which also discards
   // any excess left by a lowered cap. The town's tax pays the player GP
   // (Melvor: `Township.addResources`).
+  // Each resource fills its own storage, normal or soul
+  // (`getMaxRawCreationAmount`).
   final newResources = Map<MelvorId, int>.from(state.resources);
   final gpProduced = stats.gpPerUpdate;
-  var used = state.totalResourcesStored;
+  final used = {
+    for (final kind in TownshipStorage.values)
+      kind: state.resourcesStoredIn(kind),
+  };
   for (final resource in registry.resources) {
     if (resource.depositsToBank) continue;
+    final capacity = stats.capacity(resource.storage);
     final before = newResources[resource.id] ?? 0;
     final produced = (production[resource.id] ?? 0.0).floor();
-    final room = max<int>(0, stats.storage - used);
+    final room = max<int>(0, capacity - used[resource.storage]!);
     final added = before + min<int>(produced, room);
     final after = min<int>(
       added,
-      state.maxResourceAmount(resource.id, stats.storage),
+      state.maxResourceAmount(resource.id, capacity),
     );
     if (after == before) continue;
     if (after > 0) {
@@ -313,7 +356,7 @@ TownshipUpdateResult processTownUpdate(
     } else {
       newResources.remove(resource.id);
     }
-    used += after - before;
+    used[resource.storage] = used[resource.storage]! + after - before;
   }
 
   // 5. One XP per current citizen (Melvor: `baseXPRate`).

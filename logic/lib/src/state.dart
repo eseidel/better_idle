@@ -49,7 +49,8 @@ import 'package:logic/src/plot_state.dart';
 import 'package:logic/src/prayer_state.dart';
 import 'package:logic/src/skill_tree_state.dart';
 import 'package:logic/src/state_update_builder.dart';
-import 'package:logic/src/strings.dart' show approximateCreditString;
+import 'package:logic/src/strings.dart'
+    show approximateCreditString, compactPercentString;
 import 'package:logic/src/summoning_state.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_state.dart';
@@ -4406,10 +4407,10 @@ class GlobalState {
     }
 
     // Melvor: isBiomeUnlocked and canBuildTierOfBuilding.
-    final biomeLocked = townshipTierLockReason(biome.tier);
+    final biomeLocked = townshipBiomeLockReason(biome);
     if (biomeLocked != null) return '${biome.name}: $biomeLocked';
-    final tierLocked = townshipTierLockReason(building.tier);
-    if (tierLocked != null) return tierLocked;
+    final buildingLocked = townshipBuildingLockReason(building);
+    if (buildingLocked != null) return buildingLocked;
 
     // Check maxUpgrades limit (per-biome cap)
     if (township.isBuildingMaxed(biomeId, buildingId)) {
@@ -4425,19 +4426,14 @@ class GlobalState {
     final costs = townshipBuildingCosts(biomeData);
     for (final MapEntry(key: resourceId, value: cost) in costs.entries) {
       final required = cost * count;
-      // GP is a special case - check against player currencies
-      if (Currency.isGpId(resourceId)) {
-        if (gp < required) {
-          return 'Not enough GP (need $required)';
-        }
-      } else {
-        final available = township.resourceAmount(resourceId);
-        if (available < required) {
-          final resource = registries.township.resourceById(resourceId);
-          return 'Not enough ${resource.name} '
-              '(need $required, have $available)';
-        }
+      final available = _townshipCostAvailable(resourceId);
+      if (available >= required) continue;
+      // Currencies come from the player's purse, the rest from the town.
+      if (Currency.forTownshipResource(resourceId) case final currency?) {
+        return 'Not enough ${currency.abbreviation} (need $required)';
       }
+      final resource = registries.township.resourceById(resourceId);
+      return 'Not enough ${resource.name} (need $required, have $available)';
     }
 
     return null; // All checks passed
@@ -4456,10 +4452,7 @@ class GlobalState {
       biomeData,
     ).entries) {
       if (cost <= 0) continue;
-      final available = Currency.isGpId(resourceId)
-          ? gp
-          : township.resourceAmount(resourceId);
-      quantity = min(quantity, available ~/ cost);
+      quantity = min(quantity, _townshipCostAvailable(resourceId) ~/ cost);
     }
     return quantity;
   }
@@ -4499,14 +4492,22 @@ class GlobalState {
     var state = this;
     var newTownship = township;
     for (final MapEntry(key: resourceId, value: cost) in costs.entries) {
-      if (Currency.isGpId(resourceId)) {
-        state = state.addCurrency(Currency.gp, -cost);
+      if (Currency.forTownshipResource(resourceId) case final currency?) {
+        state = state.addCurrency(currency, -cost);
       } else {
         newTownship = newTownship.removeResource(resourceId, cost);
       }
     }
     return state.copyWith(township: newTownship);
   }
+
+  /// How much of a Township cost in [resourceId] the player has: their GP
+  /// or Abyssal Pieces for a currency, else the town's stock.
+  int _townshipCostAvailable(MelvorId resourceId) =>
+      switch (Currency.forTownshipResource(resourceId)) {
+        final currency? => this.currency(currency),
+        null => township.resourceAmount(resourceId),
+      };
 
   // ---------------------------------------------------------------------------
   // Township Stats
@@ -4521,6 +4522,7 @@ class GlobalState {
       flatHappiness: modifiers.flatTownshipHappiness,
       flatEducation: modifiers.flatTownshipEducation,
       maxStoragePercent: modifiers.townshipMaxStorage,
+      maxSoulStoragePercent: modifiers.townshipMaxSoulStorage,
       gpProductionPercent: modifiers.townshipGPProduction,
       taxPerCitizen: modifiers.townshipTaxPerCitizen,
       minimumEfficiency: modifiers.minimumTownshipBuildingEfficiency,
@@ -4600,10 +4602,67 @@ class GlobalState {
     return null;
   }
 
+  /// Why the town hasn't reached abyssal [tier], or null if it has (or the
+  /// tier is 0): its abyssal Township level and current fortification
+  /// must meet the [TownshipAbyssalTierRequirement] (Melvor:
+  /// `Township.checkAbyssalTierReqs`).
+  String? townshipAbyssalTierLockReason(int tier) {
+    final requirement = TownshipAbyssalTierRequirement.of(tier);
+    if (requirement == null) return null;
+    final level = skillState(Skill.town).abyssalLevel;
+    if (level < requirement.abyssalLevel) {
+      return 'Requires abyssal Township level ${requirement.abyssalLevel}';
+    }
+    if (townshipStats.currentFortification < requirement.fortification) {
+      return 'Requires ${compactPercentString(requirement.fortification)} '
+          'fortification';
+    }
+    return null;
+  }
+
+  /// Why the town can't build in [biome] yet, or null if it can (Melvor:
+  /// `Township.isBiomeUnlocked`). An unmet requirement is named by
+  /// [describe].
+  String? townshipBiomeLockReason(
+    TownshipBiome biome, {
+    String Function(ShopRequirement) describe = _requirementsNotMet,
+  }) => _townshipLockReason(
+    biome.tier,
+    biome.abyssalTier,
+    biome.requirements,
+    describe,
+  );
+
+  /// Why [building] can't be built yet wherever it goes, or null if it can
+  /// (Melvor: `canBuildTierOfBuilding`). An unmet requirement is named by
+  /// [describe].
+  String? townshipBuildingLockReason(
+    TownshipBuilding building, {
+    String Function(ShopRequirement) describe = _requirementsNotMet,
+  }) => _townshipLockReason(
+    building.tier,
+    building.abyssalTier,
+    building.requirements,
+    describe,
+  );
+
+  String? _townshipLockReason(
+    int tier,
+    int abyssalTier,
+    List<ShopRequirement> requirements,
+    String Function(ShopRequirement) describe,
+  ) =>
+      townshipTierLockReason(tier) ??
+      townshipAbyssalTierLockReason(abyssalTier) ??
+      requirements.where((r) => !r.isMet(this)).map(describe).firstOrNull;
+
+  static String _requirementsNotMet(ShopRequirement _) =>
+      'Requirements not met';
+
   /// Whether the town can build in [biome] (Melvor:
   /// `Township.isBiomeUnlocked`).
   bool isTownshipBiomeUnlocked(TownshipBiome biome) =>
-      townshipTierLockReason(biome.tier) == null;
+      townshipBiomeLockReason(biome) == null;
 
   // ---------------------------------------------------------------------------
   // Township Trading Methods
@@ -5006,14 +5065,9 @@ class GlobalState {
   /// Returns true if the player can afford the given costs
   /// (GP + township resources).
   bool canAffordTownshipCosts(Map<MelvorId, int> costs) {
-    for (final entry in costs.entries) {
-      if (Currency.isGpId(entry.key)) {
-        if (gp < entry.value) return false;
-      } else {
-        if (township.resourceAmount(entry.key) < entry.value) return false;
-      }
-    }
-    return true;
+    return costs.entries.every(
+      (cost) => _townshipCostAvailable(cost.key) >= cost.value,
+    );
   }
 
   /// Returns true if the player can afford all repair costs for a building.

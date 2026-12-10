@@ -55,6 +55,17 @@ enum Currency {
   /// Returns true if the given ID represents GP (either namespace).
   static bool isGpId(MelvorId id) => id == gp.id || id == gpAltId;
 
+  /// The currency a Township currency resource stands for: its GP and,
+  /// with Into the Abyss, its Abyssal Pieces (township.js switches on
+  /// `TownshipResourceIDs.GP` and `.AP`). Null for any other resource.
+  static Currency? forTownshipResource(MelvorId id) {
+    if (isGpId(id)) return gp;
+    if (id == _townshipAbyssalPiecesId) return abyssalPieces;
+    return null;
+  }
+
+  static const _townshipAbyssalPiecesId = MelvorId('melvorItA:AP');
+
   /// Look up a currency by its Melvor ID string.
   /// Throws if not found.
   static Currency fromIdString(String idString) {

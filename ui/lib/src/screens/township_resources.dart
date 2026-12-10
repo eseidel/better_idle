@@ -61,7 +61,7 @@ class TownshipResourceDialog extends StatelessWidget {
         final township = state.township;
         final resource = township.registry.resourceById(resourceId);
         final amount = township.resourceAmount(resourceId);
-        final storage = state.townshipStats.storage;
+        final storage = state.townshipStats.capacity(resource.storage);
         return AlertDialog(
           title: Row(
             children: [
