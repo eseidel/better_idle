@@ -6,6 +6,7 @@ import 'package:ui/src/screens/alt_magic.dart';
 import 'package:ui/src/screens/astrology.dart';
 import 'package:ui/src/screens/bank.dart';
 import 'package:ui/src/screens/combat.dart';
+import 'package:ui/src/screens/completion_log.dart';
 import 'package:ui/src/screens/constellation_detail.dart';
 import 'package:ui/src/screens/cooking.dart';
 import 'package:ui/src/screens/crafting.dart';
@@ -16,7 +17,6 @@ import 'package:ui/src/screens/fishing.dart';
 import 'package:ui/src/screens/fletching.dart';
 import 'package:ui/src/screens/herblore.dart';
 import 'package:ui/src/screens/mining.dart';
-import 'package:ui/src/screens/pets_log.dart';
 import 'package:ui/src/screens/runecrafting.dart';
 import 'package:ui/src/screens/save_slots.dart';
 import 'package:ui/src/screens/shop.dart';
@@ -82,7 +82,7 @@ final GoRouter router = GoRouter(
         _route('shop', const ShopPage()),
         _route('debug', const DebugPage()),
         _route('statistics', const StatisticsPage()),
-        _route('pets_log', const PetsLogPage()),
+        _route('completion_log', const CompletionLogPage()),
         _route('save_slots', const SaveSlotsPage()),
       ],
     ),

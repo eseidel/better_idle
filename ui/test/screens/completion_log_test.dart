@@ -1,0 +1,74 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:logic/logic.dart';
+import 'package:ui/src/screens/completion_log.dart';
+
+import '../helpers/ui_harness.dart';
+
+void main() {
+  testScreen('shows overall completion and each category', (t) async {
+    final state = t.state();
+    await t.pumpRoute('/completion_log', state);
+
+    expect(
+      find.text(
+        'Completion: ${formatCompletionPercent(state.completionPercent)}',
+      ),
+      findsOneWidget,
+    );
+    for (final tab in CompletionLogTab.values) {
+      expect(find.text(tab.labelWithPercent(state.completion)), findsOneWidget);
+    }
+  });
+
+  testScreen('item log filters found and missing items', (t) async {
+    final logs = t.registries.items.byName('Normal Logs');
+    final state = GlobalState.test(
+      t.registries,
+      // Found, then sold: still in the log.
+      inventory: Inventory.empty(
+        t.registries.items,
+      ).adding(ItemStack(logs, count: 1)).removing(ItemStack(logs, count: 1)),
+    );
+    await t.pumpRoute('/completion_log', state);
+    await t.tap(find.textContaining('Items '));
+
+    await t.tap(find.text('Done'));
+    expect(find.byTooltip('Normal Logs'), findsOneWidget);
+    expect(find.byTooltip('Oak Logs'), findsNothing);
+
+    await t.tap(find.text('Missing'));
+    expect(find.byTooltip('Normal Logs'), findsNothing);
+    expect(find.byTooltip('Oak Logs'), findsOneWidget);
+  });
+
+  testScreen('monster log shows kill counts', (t) async {
+    final state = GlobalState.test(
+      t.registries,
+      statistics: Statistics(
+        monsterKills: {const MelvorId('melvorD:Chicken'): 3},
+      ),
+    );
+    await t.pumpRoute('/completion_log', state);
+    await t.tap(find.textContaining('Monsters '));
+    await t.tap(find.text('Done'));
+
+    expect(find.byTooltip('Chicken\n3 kills'), findsOneWidget);
+  });
+
+  testScreen('remembers the tab and filter across navigation', (t) async {
+    await t.pumpRoute('/completion_log', t.state());
+    await t.tap(find.textContaining('Pets '));
+    await t.tap(find.text('Missing'));
+
+    await t.goTo('/bank');
+    await t.goTo('/completion_log');
+
+    final tabBar = t.tester.widget<TabBar>(find.byType(TabBar));
+    expect(tabBar.controller!.index, CompletionLogTab.pets.index);
+    final filter = t.tester.widget<SegmentedButton<CompletionLogFilter>>(
+      find.byType(SegmentedButton<CompletionLogFilter>),
+    );
+    expect(filter.selected, {CompletionLogFilter.missing});
+  });
+}
