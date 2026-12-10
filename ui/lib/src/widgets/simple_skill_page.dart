@@ -4,6 +4,7 @@ import 'package:ui/src/widgets/action_grid.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
+import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
@@ -12,8 +13,9 @@ import 'package:ui/src/widgets/skill_progress.dart';
 ///
 /// Used by Woodcutting, Mining, and Firemaking screens which share the same
 /// layout: skill progress, mastery pool progress, mastery unlocks button,
-/// and an action grid.
-class SimpleSkillPage extends StatelessWidget {
+/// and an action grid. Once the skill can be trained in another realm, a
+/// realm picker chooses which realm's actions, level and pool are shown.
+class SimpleSkillPage extends StatefulWidget {
   const SimpleSkillPage({
     required this.skill,
     required this.skillName,
@@ -26,20 +28,40 @@ class SimpleSkillPage extends StatelessWidget {
   final Size cellSize;
 
   @override
+  State<SimpleSkillPage> createState() => _SimpleSkillPageState();
+}
+
+class _SimpleSkillPageState extends State<SimpleSkillPage> {
+  Realm? _realm;
+
+  @override
   Widget build(BuildContext context) {
-    final actions = context.state.registries.actionsForSkill(skill).toList();
-    final skillState = context.state.skillState(skill);
+    final skill = widget.skill;
+    final state = context.state;
+    final realms = state.realmsForSkill(skill);
+    final realm = _realm ??= initialRealm(state, skill);
+    final actions = state.registries
+        .actionsForSkill(skill)
+        .where((a) => a.placement.realm == realm)
+        .toList();
+    final skillState = state.skillState(skill);
 
     return GameScaffold(
-      title: Text(skillName),
+      title: Text(widget.skillName),
       actions: [SkillOverflowMenu(skill: skill)],
       floatingActionButton: SkillFab(skill: skill),
       body: Column(
         children: [
-          SkillProgress(skillState: skillState),
-          MasteryPoolProgress(skill: skill),
+          RealmSelector(
+            skill: skill,
+            realms: realms,
+            selected: realm,
+            onChanged: (realm) => setState(() => _realm = realm),
+          ),
+          SkillProgress(skillState: skillState, realm: realm),
+          MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
-            child: ActionGrid(actions: actions, cellSize: cellSize),
+            child: ActionGrid(actions: actions, cellSize: widget.cellSize),
           ),
         ],
       ),

@@ -14,9 +14,10 @@ import 'package:meta/meta.dart';
 double masteryXpGlobalPercentIncrease(
   GlobalState state,
   Skill skill,
-  int levelsAdded,
-) {
-  final currentTotal = state.totalMasteryLevelForSkill(skill);
+  int levelsAdded, {
+  Realm realm = Realm.melvor,
+}) {
+  final currentTotal = state.totalMasteryLevelForSkill(skill, realm: realm);
   if (currentTotal == 0) return 0;
   return levelsAdded / currentTotal * 100;
 }

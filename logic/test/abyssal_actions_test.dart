@@ -31,6 +31,79 @@ void main() {
     dungeonCompletions: {const MelvorId('melvorItA:Into_The_Abyss'): 1},
   );
 
+  group('realmsForSkill', () {
+    test('lists the open realms the skill has actions in', () {
+      expect(GlobalState.test(testRegistries).realmsForSkill(Skill.mining), [
+        Realm.melvor,
+      ]);
+      // ItA loaded but the Abyssal realm still locked.
+      expect(GlobalState.test(abyss).realmsForSkill(Skill.woodcutting), [
+        Realm.melvor,
+      ]);
+      expect(abyssalWoodcutter().realmsForSkill(Skill.woodcutting), [
+        Realm.melvor,
+        Realm.abyssal,
+      ]);
+      // Cooking's abyssal recipes don't load yet.
+      expect(abyssalWoodcutter().realmsForSkill(Skill.cooking), [Realm.melvor]);
+    });
+  });
+
+  group('spending a realm pool', () {
+    GlobalState withAbyssalPool(int poolXp) {
+      final state = abyssalWoodcutter();
+      return state.copyWith(
+        skillStates: {
+          Skill.woodcutting: state
+              .skillState(Skill.woodcutting)
+              .withMasteryPoolXpIn(Realm.abyssal, poolXp),
+        },
+      );
+    }
+
+    test('an abyssal action draws on the abyssal pool', () {
+      final state = withAbyssalPool(1000);
+      final after = state.spendMasteryPoolXp(Skill.woodcutting, abyssia.id)!;
+      final skill = after.skillState(Skill.woodcutting);
+      expect(skill.masteryPoolXpIn(Realm.abyssal), lessThan(1000));
+      expect(skill.masteryPoolXp, 0);
+      expect(after.actionState(abyssia.id).masteryLevel, 2);
+      // The Melvor pool is empty, so a Melvor tree can't be raised.
+      expect(state.spendMasteryPoolXp(Skill.woodcutting, normalTree.id), null);
+    });
+
+    test('spreading spends only the chosen realm', () {
+      final state = withAbyssalPool(100000);
+      expect(state.spreadMasteryPoolXp(Skill.woodcutting), isNull);
+      final spread = state.spreadMasteryPoolXp(
+        Skill.woodcutting,
+        realm: Realm.abyssal,
+      )!;
+      expect(spread.levelsAdded, greaterThan(0));
+      expect(
+        spread.state.actionState(normalTree.id).masteryLevel,
+        1,
+        reason: 'Melvor trees are untouched',
+      );
+    });
+
+    test('checkpoints crossed are the realm own', () {
+      // A full abyssal pool spending half of it crosses an abyssal
+      // checkpoint; the empty Melvor pool crosses nothing.
+      const full = 12 * 500000;
+      final state = withAbyssalPool(full);
+      expect(
+        state.masteryPoolCheckpointCrossed(
+          Skill.woodcutting,
+          full ~/ 2,
+          realm: Realm.abyssal,
+        ),
+        isNotNull,
+      );
+      expect(state.masteryPoolCheckpointCrossed(Skill.woodcutting, 1), isNull);
+    });
+  });
+
   group('level requirements', () {
     test('an abyssal tree needs level 99 and its abyssal level', () {
       final state = abyssalWoodcutter();

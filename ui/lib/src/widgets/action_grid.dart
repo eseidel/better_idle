@@ -72,16 +72,26 @@ class ActionGrid extends StatelessWidget {
 // Shared Helper Widgets
 // ============================================================================
 
+/// The level [action] still needs: its skill level, or once that is met,
+/// its abyssal level.
+String levelRequirementText(GlobalState state, Masterable action) {
+  final skillState = state.skillState(action.skill);
+  if (skillState.skillLevel < action.unlockLevel) {
+    return 'Level ${action.unlockLevel}';
+  }
+  return 'Abyssal Level ${action.placement.abyssalLevel}';
+}
+
 /// Common container for locked action cells.
 class LockedActionCell extends StatelessWidget {
   const LockedActionCell({
-    required this.unlockLevel,
+    required this.action,
     required this.imageAsset,
     this.hasBorder = false,
     super.key,
   });
 
-  final int unlockLevel;
+  final Masterable action;
   final String imageAsset;
   final bool hasBorder;
 
@@ -101,7 +111,7 @@ class LockedActionCell extends StatelessWidget {
           const SizedBox(height: 8),
           CachedImage(assetPath: imageAsset, size: Style.featuredImageSize),
           const SizedBox(height: 8),
-          LockedLevelBadge(level: unlockLevel),
+          LockedLevelBadge(label: levelRequirementText(context.state, action)),
         ],
       ),
     );
@@ -222,12 +232,11 @@ class WoodcuttingActionCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skillState = context.state.skillState(action.skill);
-    final isUnlocked = skillState.skillLevel >= action.unlockLevel;
+    final isUnlocked = context.state.meetsLevelRequirements(action);
 
     if (!isUnlocked) {
       return LockedActionCell(
-        unlockLevel: action.unlockLevel,
+        action: action,
         imageAsset: 'assets/media/skills/woodcutting/woodcutting.png',
       );
     }
@@ -288,12 +297,11 @@ class MiningActionCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skillState = context.state.skillState(action.skill);
-    final isUnlocked = skillState.skillLevel >= action.unlockLevel;
+    final isUnlocked = context.state.meetsLevelRequirements(action);
 
     if (!isUnlocked) {
       return LockedActionCell(
-        unlockLevel: action.unlockLevel,
+        action: action,
         imageAsset: 'assets/media/skills/mining/mining.png',
         hasBorder: true,
       );
@@ -400,14 +408,10 @@ class AstrologyActionCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skillState = context.state.skillState(action.skill);
-    final isUnlocked = skillState.skillLevel >= action.unlockLevel;
+    final isUnlocked = context.state.meetsLevelRequirements(action);
 
     if (!isUnlocked) {
-      return LockedActionCell(
-        unlockLevel: action.unlockLevel,
-        imageAsset: action.media,
-      );
+      return LockedActionCell(action: action, imageAsset: action.media);
     }
     return _buildUnlocked(context);
   }
@@ -496,8 +500,7 @@ class ActionCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final skillState = context.state.skillState(action.skill);
-    final isUnlocked = skillState.skillLevel >= action.unlockLevel;
+    final isUnlocked = context.state.meetsLevelRequirements(action);
 
     if (!isUnlocked) {
       return _buildLocked(context);
@@ -516,7 +519,10 @@ class ActionCell extends StatelessWidget {
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: [const Text('Locked'), Text('Level ${action.unlockLevel}')],
+        children: [
+          const Text('Locked'),
+          Text(levelRequirementText(context.state, action)),
+        ],
       ),
     );
   }
@@ -555,9 +561,10 @@ class ActionCell extends StatelessWidget {
 
 /// A wide red lozenge (diamond-shaped) badge showing the required level.
 class LockedLevelBadge extends StatelessWidget {
-  const LockedLevelBadge({required this.level, super.key});
+  const LockedLevelBadge({required this.label, super.key});
 
-  final int level;
+  /// The level still needed, from [levelRequirementText].
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -569,7 +576,7 @@ class LockedLevelBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        'Level $level',
+        label,
         textAlign: TextAlign.center,
         style: const TextStyle(
           color: Colors.white,

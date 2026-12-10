@@ -2736,6 +2736,14 @@ class GlobalState {
     return definition.unlockRequirements.every((req) => req.isMet(this));
   }
 
+  /// The realms the player can train [skill] in: those that are open and in
+  /// which the skill has actions, in [Realm] order. Just Melvor for a base
+  /// game save.
+  List<Realm> realmsForSkill(Skill skill) => [
+    for (final realm in registries.masteryRealmsForSkill(skill))
+      if (isRealmUnlocked(realm)) realm,
+  ];
+
   /// Whether [skill]'s abyssal level is shown and can be earned: the skill
   /// has abyssal levels and the Abyssal realm is open.
   bool hasAbyssalProgress(Skill skill) =>
@@ -2915,14 +2923,22 @@ class GlobalState {
     final xpNeeded = nextLevelXp - currentXp;
     if (xpNeeded <= 0) return null;
 
-    final pool = skillState(skill).masteryPoolXp;
+    // Each action draws on its own realm's pool.
+    final realm = _realmOfAction(actionId);
+    final pool = skillState(skill).masteryPoolXpIn(realm);
     if (pool < xpNeeded) return null;
 
     // Deduct from pool and add to action mastery.
     return addSkillMasteryXp(
       skill,
       -xpNeeded,
+      realm: realm,
     ).addActionMasteryXp(actionId, xpNeeded);
+  }
+
+  Realm _realmOfAction(ActionId actionId) {
+    final action = registries.actionById(actionId);
+    return action is Masterable ? action.placement.realm : Realm.melvor;
   }
 
   /// Returns the XP cost to raise an action's mastery to the next level,
@@ -2955,11 +2971,12 @@ class GlobalState {
   SpreadMasteryResult? spreadMasteryPoolXp(
     Skill skill, {
     int floorPercent = 0,
+    Realm realm = Realm.melvor,
   }) {
-    final actions = registries.masteryActionsForSkill(skill);
+    final actions = registries.masteryActionsForSkill(skill, realm: realm);
     if (actions.isEmpty) return null;
 
-    final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill);
+    final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill, realm: realm);
     final poolFloor = maxPoolXp > 0 && floorPercent > 0
         ? (maxPoolXp * floorPercent / 100).ceil()
         : 0;
@@ -2985,7 +3002,7 @@ class GlobalState {
 
       if (cheapestAction == null || cheapestCost == null) break; // All at 99
 
-      final pool = current.skillState(skill).masteryPoolXp;
+      final pool = current.skillState(skill).masteryPoolXpIn(realm);
       if (pool - cheapestCost < poolFloor) break; // Would cross checkpoint
 
       final updated = current.spendMasteryPoolXp(skill, cheapestAction);
@@ -3006,9 +3023,13 @@ class GlobalState {
 
   /// Returns which mastery pool checkpoint would be crossed if [xpCost] were
   /// spent from the pool for [skill]. Returns null if no checkpoint is crossed.
-  int? masteryPoolCheckpointCrossed(Skill skill, int xpCost) {
-    final pool = skillState(skill).masteryPoolXp;
-    final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill);
+  int? masteryPoolCheckpointCrossed(
+    Skill skill,
+    int xpCost, {
+    Realm realm = Realm.melvor,
+  }) {
+    final pool = skillState(skill).masteryPoolXpIn(realm);
+    final maxPoolXp = maxMasteryPoolXpForSkill(registries, skill, realm: realm);
     if (maxPoolXp <= 0) return null;
 
     final currentPercent = (pool / maxPoolXp) * 100;
@@ -3019,6 +3040,7 @@ class GlobalState {
 
     // Check from highest to lowest checkpoint.
     for (final bonus in bonuses.bonuses.reversed) {
+      if (bonus.realm != realm) continue;
       if (currentPercent >= bonus.percent && afterPercent < bonus.percent) {
         return bonus.percent;
       }

@@ -5,33 +5,40 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/mastery_pool_checkpoints_dialog.dart';
 import 'package:ui/src/widgets/spend_mastery_dialog.dart';
 
-/// Shows progress toward filling the mastery pool for a skill.
+/// Shows progress toward filling a skill's mastery pool in [realm].
 ///
-/// The mastery pool fills as you gain mastery XP on any action within the
-/// skill. Progress is shown as a percentage of the total pool capacity.
+/// The mastery pool fills as you gain mastery XP on any action of the
+/// skill in that realm. Progress is shown as a percentage of the total pool
+/// capacity.
 class MasteryPoolProgress extends StatelessWidget {
-  const MasteryPoolProgress({required this.skill, super.key});
+  const MasteryPoolProgress({
+    required this.skill,
+    this.realm = Realm.melvor,
+    super.key,
+  });
 
   final Skill skill;
+  final Realm realm;
 
   @override
   Widget build(BuildContext context) {
     final state = context.state;
     final skillState = state.skillState(skill);
-    final currentXp = skillState.masteryPoolXp;
-    final maxXp = state.masteryPoolCap(skill);
+    final currentXp = skillState.masteryPoolXpIn(realm);
+    final maxXp = state.masteryPoolCap(skill, realm: realm);
     final buttons = [
       TextButton(
         onPressed: () => showDialog<void>(
           context: context,
-          builder: (context) => MasteryPoolCheckpointsDialog(skill: skill),
+          builder: (context) =>
+              MasteryPoolCheckpointsDialog(skill: skill, realm: realm),
         ),
         child: const Text('View Checkpoints'),
       ),
       TextButton(
         onPressed: () => showDialog<void>(
           context: context,
-          builder: (context) => SpendMasteryDialog(skill: skill),
+          builder: (context) => SpendMasteryDialog(skill: skill, realm: realm),
         ),
         child: const Text('Spend XP'),
       ),

@@ -1,13 +1,31 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// A skill's level and XP toward the next one.
+///
+/// In a realm other than Melvor it shows the abyssal level instead, which is
+/// what gates that realm's actions.
 class SkillProgress extends StatelessWidget {
-  const SkillProgress({required this.skillState, super.key});
+  const SkillProgress({
+    required this.skillState,
+    this.realm = Realm.melvor,
+    super.key,
+  });
   final SkillState skillState;
+  final Realm realm;
+
   @override
   Widget build(BuildContext context) {
-    final xpProgress = skillState.progress;
-    final currentXp = skillState.xp - xpProgress.lastLevelXp;
+    final abyssal = realm != Realm.melvor;
+    final xpProgress = abyssal
+        ? skillState.abyssalProgress
+        : skillState.progress;
+    final xp = abyssal ? skillState.abyssalXp : skillState.xp;
+    final levelCap = abyssal ? skillState.abyssalLevelCap : skillState.levelCap;
+    final levelLabel = abyssal ? 'Abyssal Level' : 'Skill Level';
+    final xpLabel = abyssal ? 'Abyssal XP' : 'Skill XP';
+
+    final currentXp = xp - xpProgress.lastLevelXp;
     final nextLevelXpNeeded = xpProgress.nextLevelXp != null
         ? xpProgress.nextLevelXp! - xpProgress.lastLevelXp
         : null;
@@ -25,14 +43,11 @@ class SkillProgress extends StatelessWidget {
           if (nextLevelXpNeeded != null)
             Row(
               children: [
-                Text('Skill Level', style: labelStyle),
+                Text(levelLabel, style: labelStyle),
                 const SizedBox(width: 8),
-                Text(
-                  '${xpProgress.level} / ${skillState.levelCap}',
-                  style: valueStyle,
-                ),
+                Text('${xpProgress.level} / $levelCap', style: valueStyle),
                 const SizedBox(width: 8),
-                Text('Skill XP', style: labelStyle),
+                Text(xpLabel, style: labelStyle),
                 const SizedBox(width: 8),
                 Text(
                   '${preciseNumberString(currentXp)} / ${preciseNumberString(nextLevelXpNeeded)}',
@@ -42,7 +57,7 @@ class SkillProgress extends StatelessWidget {
             )
           else
             Text(
-              'Level ${xpProgress.level} (Max)',
+              '${abyssal ? 'Abyssal ' : ''}Level ${xpProgress.level} (Max)',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
         ],
