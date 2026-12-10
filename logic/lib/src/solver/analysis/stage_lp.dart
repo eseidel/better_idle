@@ -314,6 +314,9 @@ StageLpSolution? solveStageLp(
       gpShort > 0 || buys.values.any((c) => c.containsKey(Currency.gp));
   if (needsGp) {
     for (final skill in Skill.values) {
+      // Fights earn GP and loot too, but each is a measurement at every
+      // combat level; they earn only for goals that train combat (#1047).
+      if (skill.isCombatSkill && !skills.contains(skill)) continue;
       for (final action in plannedActionsFor(state, skill)) {
         add(action, _maxChainDepth);
       }

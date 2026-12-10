@@ -8,7 +8,8 @@
 // which take minutes. A second table runs the same goals through the
 // strategic layer and its controller instead of the A*: the projected ticks
 // with no purchases and with the purchases it chose, then what running the
-// plan on the engine took.
+// plan on the engine took, and adds the goals only it plans
+// (strategicOnlyCases).
 // ignore_for_file: avoid_print
 
 import 'dart:math';
@@ -63,7 +64,7 @@ Future<void> main(List<String> args) async {
     '| Solves | Purchases | Wall |',
   );
   print('|---|---|---|---|---|---|---|---|---|');
-  for (final testCase in cases) {
+  for (final testCase in [...cases, ...strategicOnlyCases]) {
     final stopwatch = Stopwatch()..start();
     final run = runStrategy(
       initial,

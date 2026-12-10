@@ -27,11 +27,13 @@ library;
 
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/solver/analysis/feasibility.dart' show Reachability;
 import 'package:logic/src/solver/analysis/planned_action.dart';
 import 'package:logic/src/solver/analysis/stage_lp.dart' show xpNeededFor;
 import 'package:logic/src/solver/core/goal.dart';
 import 'package:logic/src/solver/strategy/investment.dart';
 import 'package:logic/src/solver/strategy/projection.dart';
+import 'package:logic/src/solver/strategy/unlocks.dart';
 import 'package:logic/src/state.dart';
 import 'package:meta/meta.dart';
 
@@ -246,6 +248,37 @@ StrategicPlan? planInvestments(
     milestones: milestones,
   );
 }
+
+/// Why the strategic layer can't plan [goal] from [state], naming the
+/// first goal skill it can't train and what stops it; null if no skill is
+/// blocked that way (the plan may still fail for another reason).
+String? whyCannotPlan(GlobalState state, Goal goal) {
+  for (final skill in xpNeededFor(state, goal).keys) {
+    final what = '${skill.name} ${_targetLevel(goal, skill)}';
+    if (skill == Skill.agility) {
+      if (const PlannedCourse().isUnlocked(state) ||
+          enablingInvestments(state, goal).isNotEmpty) {
+        continue;
+      }
+      return '$what needs an Agility obstacle built, and none can be';
+    }
+    if (canStart(state, skill) || unlocksFor(state, skill) != null) continue;
+    if (plannedActionsFor(state, skill).isEmpty && skill != Skill.farming) {
+      return '$what: the strategic layer has no actions that train '
+          '${skill.name}';
+    }
+    final reachable = Reachability(state, atCurrentLevels: true);
+    return "$what can't start: ${reachable.whyCannotTrain(skill)}";
+  }
+  return null;
+}
+
+int _targetLevel(Goal goal, Skill skill) => switch (goal) {
+  ReachSkillLevelGoal(:final targetLevel) => targetLevel,
+  MultiSkillGoal(:final subgoals) =>
+    subgoals.firstWhere((g) => g.skill == skill).targetLevel,
+  ReachGpGoal() => 0,
+};
 
 /// The investments [goal] can't train without from [state]: Agility trains
 /// only by running the course, so before anything is built the cheapest
