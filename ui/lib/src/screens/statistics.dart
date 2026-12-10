@@ -179,9 +179,22 @@ List<(String, GeneralStat)> _skillGeneralStats(Skill skill) => switch (skill) {
     ('Food gained', GeneralStat.farmingFoodGained),
     ('Herbs gained', GeneralStat.herbsGained),
     ('Logs gained', GeneralStat.logsGained),
+    ('Time waiting for crops', GeneralStat.ticksWaitingForCrops),
+    ('Time waiting for dead crops', GeneralStat.ticksWaitingForDeadCrops),
   ],
   _ => const [],
 };
+
+/// General counters that hold ticks, shown as durations.
+const Set<GeneralStat> _tickStats = {
+  GeneralStat.ticksWaitingForCrops,
+  GeneralStat.ticksWaitingForDeadCrops,
+};
+
+String _generalValue(Statistics stats, GeneralStat stat) {
+  final value = stats.generalStat(stat);
+  return _tickStats.contains(stat) ? _time(value) : _count(value);
+}
 
 /// What a failed action is called in [skill], or null if it can't fail.
 String? _failureLabel(Skill skill) => switch (skill) {
@@ -215,7 +228,7 @@ List<StatLine> _skillLines(GlobalState state, Skill skill) {
       StatLine('Vein HP located', _count(stat(SkillStat.veinHpFound))),
     ],
     for (final (label, general) in _skillGeneralStats(skill))
-      StatLine(label, _count(stats.generalStat(general))),
+      StatLine(label, _generalValue(stats, general)),
   ];
 }
 
