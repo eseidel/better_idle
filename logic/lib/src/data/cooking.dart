@@ -81,6 +81,7 @@ class CookingAction extends SkillAction {
     required this.categoryId,
     required this.subcategoryId,
     required this.baseQuantity,
+    super.subcategoryIds,
   }) : super(skill: Skill.cooking);
 
   factory CookingAction.fromJson(
@@ -145,6 +146,7 @@ class CookingAction extends SkillAction {
       categoryId: categoryId,
       subcategoryId: subcategoryId,
       baseQuantity: baseQuantity,
+      subcategoryIds: {?subcategoryId},
     );
   }
 
