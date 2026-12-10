@@ -316,11 +316,26 @@ CurrencyStack? fletchingSaleCurrency(
   ItemStack product,
   Random random,
 ) {
-  final currency = product.item.sellsForCurrency;
-  final chance = modifiers.fletchingItemToCurrencyChance(currency: currency);
+  final chance = fletchingSaleChance(modifiers, product.item);
   if (!_rollPercent(random, chance)) {
     return null;
   }
+  return fletchingSalePrice(modifiers, action, product);
+}
+
+/// The percent chance a fletched [product] is sold on the spot (see
+/// [fletchingSaleCurrency]).
+num fletchingSaleChance(ModifierAccessors modifiers, Item product) =>
+    modifiers.fletchingItemToCurrencyChance(currency: product.sellsForCurrency);
+
+/// What selling a fletched [product] on the spot pays (see
+/// [fletchingSaleCurrency]).
+CurrencyStack fletchingSalePrice(
+  ModifierAccessors modifiers,
+  FletchingAction action,
+  ItemStack product,
+) {
+  final currency = product.item.sellsForCurrency;
   final base = product.item.sellsFor * product.count * 1.5;
   return CurrencyStack(
     currency,
@@ -352,12 +367,29 @@ CurrencyStack? fletchingSaleCurrency(
 }
 
 /// The percent chance a completion of [action] pays part of [product]'s
-/// sale price (see [rollProductCurrency]).
-num productCurrencyChance(
+/// sale price, and what it pays then (see [rollProductCurrency]); null if
+/// it never does.
+(num percent, CurrencyStack paid)? productCurrencyOdds(
   ModifierAccessors modifiers,
   SkillAction action,
   Item product,
-) => _productCurrencyOdds(modifiers, action, product).$1;
+) {
+  final (chance, share) = _productCurrencyOdds(modifiers, action, product);
+  if (chance <= 0) return null;
+  final currency = product.sellsForCurrency;
+  return (
+    chance,
+    CurrencyStack(
+      currency,
+      skillCurrencyReward(
+        modifiers,
+        action,
+        product.sellsFor * share,
+        currency: currency,
+      ),
+    ),
+  );
+}
 
 /// The currency a completion of [action] may pay on top of its [product],
 /// in the product's sale currency and after the skill's currency
@@ -376,18 +408,9 @@ CurrencyStack? rollProductCurrency(
   Item product,
   Random random,
 ) {
-  final currency = product.sellsForCurrency;
-  final (chance, share) = _productCurrencyOdds(modifiers, action, product);
-  if (!_rollPercent(random, chance)) return null;
-  return CurrencyStack(
-    currency,
-    skillCurrencyReward(
-      modifiers,
-      action,
-      product.sellsFor * share,
-      currency: currency,
-    ),
-  );
+  final odds = productCurrencyOdds(modifiers, action, product);
+  if (odds == null || !_rollPercent(random, odds.$1)) return null;
+  return odds.$2;
 }
 
 /// currencyGainBasedOnProduct: that percent of one [product]'s sale price,

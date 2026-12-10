@@ -69,34 +69,28 @@ void main() {
     }
   });
 
-  test('a sale-price currency chance steps the completions', () {
-    // The batch does not model these sale-price payments yet.
-    for (final (name, c) in const [
-      ('fishingCurrencyGainChance', BenchCase('fishing', 'Raw Shrimp')),
-      ('crafting30CurrencyGainChance', BenchCase('crafting', 'Leather Gloves')),
-    ]) {
-      final builder = StateUpdateBuilder(
-        saveFor(
-          c,
-          BenchSave.lateGame,
-        ).copyWith(equipment: ringWithModifier(name, 10)),
-        batchCompletions: true,
-      );
-      final refusals = <String>[];
-      debugOnBatchRefused = refusals.add;
-      addTearDown(() => debugOnBatchRefused = null);
-      expect(
-        batchCompletions(
-          builder,
-          actionFor(c),
-          ticksFromDuration(const Duration(hours: 1)),
-          Random(1),
-        ),
-        0,
-        reason: name,
-      );
-      expect(refusals, contains('a sale-price currency chance is not zero'));
-    }
+  test('an urn that may come out enchanted steps', () {
+    const c = BenchCase('crafting', 'Small Urn');
+    final builder = StateUpdateBuilder(
+      saveFor(
+        c,
+        BenchSave.lateGame,
+      ).copyWith(equipment: ringWithModifier('craftingEnchantedUrnChance', 10)),
+      batchCompletions: true,
+    );
+    final refusals = <String>[];
+    debugOnBatchRefused = refusals.add;
+    addTearDown(() => debugOnBatchRefused = null);
+    expect(
+      batchCompletions(
+        builder,
+        actionFor(c),
+        ticksFromDuration(const Duration(hours: 1)),
+        Random(1),
+      ),
+      0,
+    );
+    expect(refusals, contains('an urn may come out enchanted'));
   });
 
   test('batches stop before a level up and step it', () {
