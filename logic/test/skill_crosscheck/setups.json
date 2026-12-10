@@ -41,7 +41,7 @@
   {"id": "smithing_abyssium_bar_ita", "skill": "Smithing", "action": "melvorItA:Abyssium_Bar", "abyssalLevel": 30, "masteryLevel": 70, "poolPercent": 95},
   {"id": "herblore_harvesters_potion_ita", "skill": "Herblore", "action": "melvorItA:Harvesters_Potion", "abyssalLevel": 1, "masteryLevel": 10},
   {"id": "woodcutting_normal_halve_interval", "skip": "#1132", "skill": "Woodcutting", "action": "melvorD:Normal", "modifiers": {"halveSkillInterval": 1}},
-  {"id": "woodcutting_normal_min_interval", "skip": "#1131", "skill": "Woodcutting", "action": "melvorD:Normal", "modifiers": {"skillInterval": -99}},
+  {"id": "woodcutting_normal_min_interval", "skill": "Woodcutting", "action": "melvorD:Normal", "modifiers": {"skillInterval": -99}},
   {"id": "smithing_imbued_bar_aod", "skill": "Smithing", "action": "melvorAoD:Imbued_Iron_Bar", "masteryLevel": 25, "poolPercent": 50},
   {"id": "fletching_arrow_shafts_quill_potion", "skill": "Fletching", "action": "melvorF:Arrow_Shafts", "masteryLevel": 50, "pets": ["melvorF:Quill"], "potion": "melvorF:Fletching_Potion_IV"},
   {"id": "fletching_elderwood_shortbow_gloves", "skill": "Fletching", "action": "melvorTotH:Elderwood_Shortbow", "masteryLevel": 99, "poolPercent": 95, "equipment": {"Gloves": "melvorTotH:Sharp_Fletcher_Gloves"}},
