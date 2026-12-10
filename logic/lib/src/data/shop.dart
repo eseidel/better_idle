@@ -699,10 +699,10 @@ class ShopPurchase extends Equatable {
       final item = items.byId(contains.items.first.itemId);
       if (item.description != null) return item.description;
       if (item.modifiers.modifiers.isNotEmpty) {
-        final descs = modifierMetadata.formatModifierDescriptions(
+        final modifierTexts = modifierMetadata.formatModifierDescriptions(
           item.modifiers,
         );
-        if (descs.isNotEmpty) return descs.join(', ');
+        if (modifierTexts.isNotEmpty) return modifierTexts.join(', ');
       }
     }
 
