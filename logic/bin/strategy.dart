@@ -7,7 +7,9 @@
 //
 // --all takes every skill the strategic layer trains to the given level.
 // --order searches for a milestone order before planning
-// investments (lib/src/solver/strategy/milestones.dart).
+// investments (lib/src/solver/strategy/milestones.dart). --rescore K
+// (with --order) runs the joint plan and the K best orders on the engine
+// and keeps the fastest there.
 // --plan-only skips the run. --stages prints the projection's stages.
 // ignore_for_file: avoid_print
 
@@ -44,7 +46,14 @@ Future<void> main(List<String> args) async {
     ..addOption('all', help: 'Train every skill in allSkills to this level')
     ..addFlag('plan-only', help: 'Plan without running the plan')
     ..addFlag('stages', help: "Print the projection's stages")
-    ..addFlag('order', help: 'Search for a milestone order first');
+    ..addFlag('order', help: 'Search for a milestone order first')
+    ..addOption(
+      'rescore',
+      defaultsTo: '0',
+      help:
+          'With --order: run this many of the best orders and keep the '
+          'fastest on the engine',
+    );
   final results = parser.parse(args);
   final all = results['all'] as String?;
   final goal = MultiSkillGoal.fromMap({
@@ -61,10 +70,17 @@ Future<void> main(List<String> args) async {
   final registries = await loadRegistries();
   final state = GlobalState.empty(registries);
   final stopwatch = Stopwatch()..start();
+  final seed = int.parse(results['seed'] as String);
   StrategicPlan? plan;
   StrategicPlan? joint;
+  StrategicRun? run;
   if (results['order'] as bool) {
-    final ordered = planWithMilestones(state, goal);
+    final ordered = planWithMilestones(
+      state,
+      goal,
+      rescore: int.parse(results['rescore'] as String),
+      seed: seed,
+    );
     if (ordered != null) {
       final search = ordered.search;
       joint = ordered.joint;
@@ -84,6 +100,10 @@ Future<void> main(List<String> args) async {
         print('  $order');
       }
       print('best order: ${search.best}');
+      for (final candidate in ordered.trialRuns) {
+        print('  ran $candidate');
+        if (identical(candidate.plan, plan)) run = candidate.run;
+      }
       print('chosen: ${plan.milestones.map((m) => m.describe()).join(' -> ')}');
     }
   } else {
@@ -94,9 +114,7 @@ Future<void> main(List<String> args) async {
     return;
   }
   final planWall = stopwatch.elapsedMilliseconds;
-  StrategicRun? run;
-  final seed = int.parse(results['seed'] as String);
-  if (!(results['plan-only'] as bool)) {
+  if (run == null && !(results['plan-only'] as bool)) {
     if (joint != null && !identical(joint, plan)) {
       final jointRun = runStrategy(
         state,
