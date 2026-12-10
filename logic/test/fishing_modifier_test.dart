@@ -85,6 +85,37 @@ void main() {
     });
   });
 
+  // Fishing.actionRewards: when the special item is a gem, Mole + Octopus
+  // (summoningSynergy_4_5) rolls its percent for one more from the random
+  // gem table.
+  group('Mole + Octopus synergy', () {
+    /// Gems in the inventory after one catch with [modifiers], for each
+    /// of 100 seeds.
+    List<int> gemsPerCatch(Map<String, num> modifiers) => [
+      for (var seed = 0; seed < 100; seed++)
+        () {
+          final builder = StateUpdateBuilder(GlobalState.test(testRegistries));
+          rollAndCollectDrops(
+            builder,
+            actionWithJunkAndSpecial,
+            StubModifierProvider({'fishingSpecialChance': 100, ...modifiers}),
+            Random(seed),
+            const NoSelectedRecipe(),
+          );
+          return builder.state.inventory.items
+              .where((stack) => stack.item.type == 'Gem')
+              .fold(0, (sum, stack) => sum + stack.count);
+        }(),
+    ];
+
+    test('a fished gem brings another', () {
+      final without = gemsPerCatch(const {});
+      final withSynergy = gemsPerCatch(const {'summoningSynergy_4_5': 100});
+      expect(without.toSet(), {0, 1});
+      expect(withSynergy.toSet(), {0, 2});
+    });
+  });
+
   group('fishingSpecialChance modifier', () {
     test('special items drop more often with fishingSpecialChance bonus', () {
       // Run with and without modifier, compare special item counts.
