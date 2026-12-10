@@ -1,0 +1,173 @@
+import 'dart:math';
+
+import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/combat_spells.dart';
+import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/state.dart';
+import 'package:logic/src/types/equipment_slot.dart';
+import 'package:logic/src/types/modifier_names.dart';
+
+/// Combat magic rules: which spells can be cast, which are in effect, and
+/// what each cast costs in runes.
+///
+/// The player's picks live in [GlobalState.spellSelection]; everything here
+/// resolves them against the current level, gear and spellbook rules each
+/// time it is read, so nothing goes stale when gear or levels change.
+extension CombatMagic on GlobalState {
+  /// Whether the player meets [spell]'s level, item and other requirements
+  /// (Player.canUseCombatSpell).
+  bool canCastSpell(CombatSpell spell) {
+    if (skillState(Skill.magic).skillLevel < spell.level) return false;
+    final requiredItem = spell.requiredItemId;
+    if (requiredItem != null && !_hasEquipped(requiredItem)) return false;
+    return spell.requirements.every((req) => req.isMet(this));
+  }
+
+  bool _hasEquipped(MelvorId itemId) =>
+      equipment.gearSlots.values.any((item) => item.id == itemId);
+
+  /// The attack spell magic attacks cast.
+  ///
+  /// The player's pick while they can cast it, otherwise the first castable
+  /// spell (Player.resetAttackSpell), so magic always has a spell to fall
+  /// back on. Null only if no spell is castable at all.
+  AttackSpell? get attackSpell {
+    final spells = registries.spells;
+    final chosenId = spellSelection.attackSpellId;
+    final chosen = chosenId == null ? null : spells.attackSpell(chosenId);
+    if (chosen != null && canCastSpell(chosen)) return chosen;
+    for (final spell in spells.attackSpells) {
+      if (canCastSpell(spell)) return spell;
+    }
+    return null;
+  }
+
+  /// The spellbook of [attackSpell], whose rules decide whether curses,
+  /// auras and damage modifiers apply.
+  Spellbook? get attackSpellbook {
+    final spell = attackSpell;
+    return spell == null ? null : registries.spells.spellbookOf(spell);
+  }
+
+  bool get _castsAttackSpells => attackStyle.combatType == CombatType.magic;
+
+  /// The selected curse, if it is in effect: the player attacks with magic,
+  /// the spellbook allows curses and the curse is castable
+  /// (Player.checkMagicUsage).
+  CurseSpell? get activeCurse {
+    final id = spellSelection.curseId;
+    if (id == null || !_castsAttackSpells) return null;
+    if (!(attackSpellbook?.allowCurses ?? false)) return null;
+    final curse = registries.spells.curse(id);
+    return curse != null && canCastSpell(curse) ? curse : null;
+  }
+
+  /// The selected aura, if it is in effect: the player attacks with magic,
+  /// the spellbook allows auras and the aura is castable
+  /// (Player.checkMagicUsage).
+  AuraSpell? get activeAura {
+    final id = spellSelection.auraId;
+    if (id == null || !_castsAttackSpells) return null;
+    if (!(attackSpellbook?.allowAuras ?? false)) return null;
+    final aura = registries.spells.aura(id);
+    return aura != null && canCastSpell(aura) ? aura : null;
+  }
+
+  /// Runes the equipped gear supplies toward every cast
+  /// (Player.computeRuneProvision). Gear in slots that don't provide stats
+  /// (the passive slot) supplies nothing; each `doubleRuneProvision`
+  /// doubles the supply.
+  RuneCost runesProvided(ModifierAccessors modifiers) {
+    final multiplier = 1 << modifiers.doubleRuneProvision.clamp(0, 30);
+    final provided = <MelvorId, int>{};
+    for (final MapEntry(key: slot, value: item)
+        in equipment.gearSlots.entries) {
+      if (item.providedRunes.isEmpty || slot == EquipmentSlot.passive) {
+        continue;
+      }
+      if (!(registries.equipmentSlots[slot]?.providesEquipStats ?? true)) {
+        continue;
+      }
+      for (final MapEntry(key: rune, value: count)
+          in item.providedRunes.entries) {
+        provided[rune] = (provided[rune] ?? 0) + count * multiplier;
+      }
+    }
+    return provided;
+  }
+
+  /// Runes one cast of [spell] consumes (Player.getRuneCosts).
+  ///
+  /// Uses combination runes when the player prefers them and the spell has
+  /// a recipe for them. Supplied runes reduce each cost, but a spell always
+  /// takes at least one of every rune it lists.
+  RuneCost runeCost(CombatSpell spell, ModifierAccessors modifiers) {
+    final provided = runesProvided(modifiers);
+    final base = spell.baseRuneCost(
+      useCombinationRunes: spellSelection.useCombinationRunes,
+    );
+    return {
+      for (final MapEntry(key: rune, value: count) in base.entries)
+        rune: max(1, count - (provided[rune] ?? 0)),
+    };
+  }
+
+  /// Whether the inventory holds every rune in [cost].
+  bool hasRunes(RuneCost cost) => cost.entries.every(
+    (entry) => inventory.countById(entry.key) >= entry.value,
+  );
+
+  /// How many attacks the held runes pay for, counting the attack spell
+  /// and the active aura together, or null when attacks cost no runes.
+  int? castsRemaining(ModifierAccessors modifiers) {
+    final spell = _castsAttackSpells ? attackSpell : null;
+    final aura = activeAura;
+    if (spell == null && aura == null) return null;
+    final perAttack = <MelvorId, int>{};
+    for (final cast in [?spell, ?aura]) {
+      for (final MapEntry(key: rune, value: count) in runeCost(
+        cast,
+        modifiers,
+      ).entries) {
+        perAttack[rune] = (perAttack[rune] ?? 0) + count;
+      }
+    }
+    var casts = -1;
+    for (final MapEntry(key: rune, value: count) in perAttack.entries) {
+      final affordable = inventory.countById(rune) ~/ count;
+      if (casts < 0 || affordable < casts) casts = affordable;
+    }
+    return casts < 0 ? null : casts;
+  }
+
+  /// Chooses [spell] as the magic attack spell.
+  GlobalState selectAttackSpell(AttackSpell spell) {
+    if (!canCastSpell(spell)) {
+      throw StateError('Cannot cast ${spell.name}');
+    }
+    return copyWith(spellSelection: spellSelection.withAttackSpell(spell.id));
+  }
+
+  /// Selects [curse], or clears it if it is already selected.
+  GlobalState toggleCurse(CurseSpell curse) {
+    if (spellSelection.curseId == curse.id) {
+      return copyWith(spellSelection: spellSelection.withCurse(null));
+    }
+    if (!canCastSpell(curse)) throw StateError('Cannot cast ${curse.name}');
+    return copyWith(spellSelection: spellSelection.withCurse(curse.id));
+  }
+
+  /// Selects [aura], or clears it if it is already selected.
+  GlobalState toggleAura(AuraSpell aura) {
+    if (spellSelection.auraId == aura.id) {
+      return copyWith(spellSelection: spellSelection.withAura(null));
+    }
+    if (!canCastSpell(aura)) throw StateError('Cannot cast ${aura.name}');
+    return copyWith(spellSelection: spellSelection.withAura(aura.id));
+  }
+
+  /// Sets whether spells are paid for with combination runes.
+  GlobalState setUseCombinationRunes({required bool enabled}) => copyWith(
+    spellSelection: spellSelection.withCombinationRunes(enabled: enabled),
+  );
+}
