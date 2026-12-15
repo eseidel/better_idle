@@ -393,24 +393,49 @@ class RateOracle {
     final stock = _inputStock(state, action, chunkCompletions + 2);
     final canonical = _canonical(state, action, stock);
     final tally = _Tally();
-    // A chunk ends early when the action stops (a death, a full bank); the
-    // next one starts afresh, so the tally covers the time it ran.
+    // A chunk ends early when the action stops (a full bank), and the
+    // tally covers the time it ran. A death doesn't end it: the player
+    // revives at a fifth of their HP and starts again, as the controller
+    // does. Health carries from one chunk to the next, so a target that
+    // can kill is measured at the health it is really robbed at. Ending
+    // the chunk at a death, from full health each time, measured King
+    // thieving at 1.9x its rate (#1085).
+    var health = const HealthState.full();
     for (var i = 0; i < chunks; i++) {
-      final GlobalState start;
+      GlobalState start;
       try {
-        start = _restart(canonical, action, stock, random);
+        start = _restart(canonical, action, stock, random, health: health);
       } on Object {
         return Rates.empty; // The action can't run from this state.
       }
-      final builder = StateUpdateBuilder(start);
-      consumeTicks(builder, chunkTicks, random: random);
-      tally.add(
-        start,
-        builder.build(),
-        action,
-        ticks: builder.ticksElapsed,
-        died: builder.stopReason == ActionStopReason.playerDied,
-      );
+      var left = chunkTicks;
+      while (left > 0) {
+        final builder = StateUpdateBuilder(start);
+        // Until a condition, so the elapsed ticks include the completion
+        // the action stopped on: the fatal steal took its time. One that
+        // stopped for anything else (a tablet with no mark) counts the
+        // time before it, as plain consumeTicks would.
+        consumeTicksUntil(
+          builder,
+          random: random,
+          stopCondition: _never,
+          maxTicks: left,
+        );
+        final end = builder.build();
+        final died = builder.stopReason == ActionStopReason.playerDied;
+        final ticks = died
+            ? builder.ticksElapsed
+            : builder.stoppedAtTick ?? builder.ticksElapsed;
+        tally.add(start, end, action, ticks: ticks, died: died);
+        left -= builder.ticksElapsed;
+        health = end.health;
+        if (!died || builder.ticksElapsed == 0) break;
+        try {
+          start = end.startAction(action, random: random);
+        } on Object {
+          break;
+        }
+      }
     }
     return tally.toRates(
       action,
@@ -476,16 +501,17 @@ class RateOracle {
     );
   }
 
-  /// [state] with the action (re)started at full health and a fresh stock.
+  /// [state] with the action (re)started at [health] and a fresh stock.
   static GlobalState _restart(
     GlobalState state,
     SkillAction action,
     Inventory stock,
-    Random random,
-  ) {
+    Random random, {
+    HealthState health = const HealthState.full(),
+  }) {
     var probe = state.copyWith(
       inventory: stock,
-      health: const HealthState.full(),
+      health: health,
       stunned: const StunnedState.fresh(),
     );
     if (probe.activeActivity != null) probe = probe.clearAction();
@@ -497,6 +523,8 @@ class RateOracle {
     }
     return probe.startAction(action, random: random);
   }
+
+  static bool _never(GlobalState _) => false;
 
   /// Enough of each input for [completions] runs of [action].
   static Inventory _inputStock(
