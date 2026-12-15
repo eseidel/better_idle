@@ -36,9 +36,14 @@ class ItemSourcesSection extends StatelessWidget {
     final registries = state.registries;
     final sources = ItemSources.of(registries);
     final id = item.id;
+    final wholeSkills = sources.wholeSkillsProducing(id);
+    final named = <(Skill, Realm)>{};
     final comesFrom = [
       for (final action in sources.producersOf(id))
-        _actionLink(context, action),
+        if (!wholeSkills.contains(_skillKey(action)))
+          _actionLink(context, action)
+        else if (named.add(_skillKey(action)))
+          _skillLink(context, action.skill, action.placement.realm),
       for (final monster in sources.monstersDropping(id))
         _monsterLink(context, monster),
       for (final container in sources.containersOf(id))
@@ -77,6 +82,20 @@ class ItemSourcesSection extends StatelessWidget {
     onClose();
     router.go(location);
   }
+
+  static (Skill, Realm) _skillKey(SkillAction action) =>
+      (action.skill, action.placement.realm);
+
+  /// Stands in for every action of [skill] in [realm], when each of them
+  /// yields the item (Ash from Firemaking): opens the skill's page.
+  _Link _skillLink(BuildContext context, Skill skill, Realm realm) => _Link(
+    leading: SkillImage(skill: skill, size: 24),
+    title: skill.name,
+    subtitle: realm == Realm.melvor
+        ? 'Every action'
+        : 'Every ${realm.id.name} action',
+    onTap: () => _goTo(context, '/${skill.routeName}'),
+  );
 
   /// Opens the action's skill page with the action selected.
   _Link _actionLink(BuildContext context, SkillAction action) => _Link(

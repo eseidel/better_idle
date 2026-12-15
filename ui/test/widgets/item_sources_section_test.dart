@@ -43,6 +43,30 @@ void main() {
     );
   });
 
+  testScreen('a drop from every Firemaking action names Firemaking once', (
+    t,
+  ) async {
+    final items = t.registries.items;
+    await t.pumpRoute(
+      '/bank',
+      t.state(
+        inventory: Inventory.fromItems(items, [
+          ItemStack(items.byName('Ash'), count: 5),
+        ]),
+      ),
+    );
+    await t.tap(find.byTooltip('Ash'));
+
+    expect(find.text('Firemaking'), findsOneWidget);
+    expect(find.text('Every action'), findsOneWidget);
+    final firstBurn = t.registries.actionsForSkill(Skill.firemaking).first;
+    expect(find.text(firstBurn.name), findsNothing);
+    expect(find.textContaining(RegExp(r'^Show \d+ more$')), findsNothing);
+
+    await t.tap(find.text('Firemaking'));
+    expect(router.state.uri.path, '/firemaking');
+  });
+
   testScreen('long lists start at four and expand in one tap', (t) async {
     await t.pumpRoute('/bank', withOakLogs(t));
     await t.tap(find.byTooltip('Oak Logs'));
