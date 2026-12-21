@@ -28,9 +28,10 @@ void main() {
     final tree = t.registries.allActions.firstWhere(
       (a) => a.skill == Skill.woodcutting && a.name == 'Normal Tree',
     );
-    return t.state().startAction(tree, random: Random(0)).copyWith(
-      updatedAt: start,
-    );
+    return t
+        .state()
+        .startAction(tree, random: Random(0))
+        .copyWith(updatedAt: start);
   }
 
   group('the pet found dialog', () {
@@ -76,6 +77,48 @@ void main() {
       store.dispatchSync(_UnlockPet(_beavis));
       await t.settle();
       expect(find.byType(PetFoundDialog), findsOneWidget);
+    });
+  });
+
+  group('the skill page app bar', () {
+    int woodcuttingPets(UiTester t) =>
+        t.registries.pets.petsForSkill(Skill.woodcutting.id).length;
+
+    testScreen('marks each pet not found yet', (t) async {
+      await t.pumpRoute('/woodcutting', t.state());
+      final missing = find.byTooltip('Pet not found yet');
+      expect(missing, findsNWidgets(woodcuttingPets(t)));
+      expect(find.byTooltip('Beavis'), findsNothing);
+
+      await t.tap(missing.first);
+      expect(find.text('Pet not found yet'), findsOneWidget);
+      expect(find.byType(PetFoundDialog), findsNothing);
+    });
+
+    testScreen('shows a found pet, which opens its details', (t) async {
+      final store = await t.pumpRoute('/woodcutting', t.state());
+      store.dispatchSync(_UnlockPet(_beavis));
+      await t.settle();
+      // Close the found dialog the unlock itself shows.
+      await t.tap(find.text('OK'));
+
+      expect(
+        find.byTooltip('Pet not found yet'),
+        findsNWidgets(woodcuttingPets(t) - 1),
+      );
+      await t.tap(find.byTooltip('Beavis'));
+      expect(find.byType(PetFoundDialog), findsOneWidget);
+      expect(find.text('Beavis'), findsOneWidget);
+    });
+
+    testScreen("shows only the skill's own pets", (t) async {
+      final state = t.state().copyWith(unlockedPets: {_beavis});
+      await t.pumpRoute('/fishing', state);
+      expect(find.byTooltip('Beavis'), findsNothing);
+      expect(
+        find.byTooltip('Pet not found yet'),
+        findsNWidgets(t.registries.pets.petsForSkill(Skill.fishing.id).length),
+      );
     });
   });
 }
