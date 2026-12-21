@@ -2,9 +2,9 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/action_display_parts.dart';
 import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
+import 'package:ui/src/widgets/action_inputs_row.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
-import 'package:ui/src/widgets/input_items_row.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_image.dart';
@@ -220,7 +220,7 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
                     child: ListTile(
                       leading: ItemImage(item: productItem),
                       title: Text(action.name),
-                      subtitle: InputItemsRow(items: action.recipe.inputs),
+                      subtitle: ActionInputsRow(action: action),
                       trailing: ActionRowTrailing(
                         action: action,
                         isSelected: isSelected,
