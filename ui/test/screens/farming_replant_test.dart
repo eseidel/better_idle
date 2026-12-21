@@ -1,11 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../helpers/ui_harness.dart';
 
-/// Harvest & Replant: one tap per category for a whole farming run.
+/// Harvest & Replant Same: one tap per category for a whole farming run.
 void main() {
-  testScreen('Harvest & Replant harvests and plants the same crops', (t) async {
+  testScreen('Harvest & Replant Same harvests and plants the same crops', (
+    t,
+  ) async {
     final farming = t.registries.farming;
     final allotments = t.registries.farmingCategories.firstWhere(
       (c) => c.name == 'Allotments',
@@ -32,7 +35,18 @@ void main() {
     );
 
     await t.pumpRoute('/farming', state);
-    await t.tap(find.text('Harvest & Replant (${plots.length})'));
+    final label = 'Harvest & Replant Same (${plots.length})';
+    // The button says what it does, since the label alone is terse.
+    final tooltip = find.ancestor(
+      of: find.text(label),
+      matching: find.byType(Tooltip),
+    );
+    expect(
+      t.tester.widget<Tooltip>(tooltip.first).message,
+      'Harvest ready crops, then plant the same seed in each plot again '
+      '(7,000 GP)',
+    );
+    await t.tap(find.text(label));
 
     final after = t.store.state;
     for (final plot in plots) {
