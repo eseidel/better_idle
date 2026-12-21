@@ -2565,18 +2565,29 @@ class _SortMenuState extends State<_SortMenu> {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<BankSortOrder>(
-      icon: const Icon(Icons.sort),
-      tooltip: 'Sort inventory',
-      initialValue: _order,
-      onSelected: _sort,
-      itemBuilder: (_) => [
-        for (final order in BankSortOrder.values)
-          CheckedPopupMenuItem(
-            value: order,
-            checked: order == _order,
-            child: Text(order.label),
-          ),
+    // One tap sorts by the remembered order; the arrow picks another.
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.sort),
+          tooltip: 'Sort: ${_order.label}',
+          onPressed: () => _sort(_order),
+        ),
+        PopupMenuButton<BankSortOrder>(
+          icon: const Icon(Icons.arrow_drop_down),
+          tooltip: 'Sort order',
+          initialValue: _order,
+          onSelected: _sort,
+          itemBuilder: (_) => [
+            for (final order in BankSortOrder.values)
+              CheckedPopupMenuItem(
+                value: order,
+                checked: order == _order,
+                child: Text(order.label),
+              ),
+          ],
+        ),
       ],
     );
   }
