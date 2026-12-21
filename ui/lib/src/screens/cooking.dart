@@ -10,6 +10,7 @@ import 'package:ui/src/widgets/count_badge_cell.dart';
 import 'package:ui/src/widgets/double_chance_badge_cell.dart';
 import 'package:ui/src/widgets/duration_badge_cell.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/gameplay_settings.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/labeled_section.dart';
@@ -44,7 +45,10 @@ class _CookingPageState extends State<CookingPage> {
 
     return GameScaffold(
       title: const Text('Cooking'),
-      actions: const [SkillOverflowMenu(skill: skill)],
+      actions: const [
+        GameplaySettingsButton(settings: [GameplaySetting.autoEquipFood]),
+        SkillOverflowMenu(skill: skill),
+      ],
       floatingActionButton: const SkillFab(skill: skill),
       body: RememberedScroll(
         preferenceKey: 'cookingScroll',
