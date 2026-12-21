@@ -26,6 +26,16 @@ void main() {
     expect(producers.map((a) => a.skill), contains(Skill.thieving));
   });
 
+  test('a skill-wide drop names the skill, not each action', () {
+    final ash = testItems.byName('Ash').id;
+    expect(sources.wholeSkillsProducing(ash), {
+      (Skill.firemaking, Realm.melvor),
+    });
+    // Only one tree yields Oak Logs, so Woodcutting is not named whole.
+    final oakLogs = testItems.byName('Oak Logs').id;
+    expect(sources.wholeSkillsProducing(oakLogs), isEmpty);
+  });
+
   test('consumers: actions that use an item up', () {
     final oakLogs = testItems.byName('Oak Logs').id;
     final skills = sources.consumersOf(oakLogs).map((a) => a.skill).toSet();

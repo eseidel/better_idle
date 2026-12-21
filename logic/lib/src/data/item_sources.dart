@@ -1,5 +1,6 @@
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
 import 'package:meta/meta.dart';
@@ -17,7 +18,9 @@ class ItemSources {
     required Map<MelvorId, List<CombatAction>> monsters,
     required Map<MelvorId, List<Item>> containers,
     required Map<MelvorId, List<ShopPurchase>> shop,
+    required Map<(Skill, Realm), int> actionCounts,
   }) : _producers = producers,
+       _actionCounts = actionCounts,
        _consumers = consumers,
        _monsters = monsters,
        _containers = containers,
@@ -30,8 +33,14 @@ class ItemSources {
   factory ItemSources._build(Registries registries) {
     final producers = <MelvorId, List<SkillAction>>{};
     final consumers = <MelvorId, List<SkillAction>>{};
+    final actionCounts = <(Skill, Realm), int>{};
     for (final skill in Skill.values) {
       for (final action in registries.actionsForSkill(skill)) {
+        actionCounts.update(
+          (skill, action.placement.realm),
+          (n) => n + 1,
+          ifAbsent: () => 1,
+        );
         for (final itemId in outputsFor(action).toSet()) {
           producers.putIfAbsent(itemId, () => []).add(action);
         }
@@ -87,6 +96,7 @@ class ItemSources {
       monsters: monsters,
       containers: containers,
       shop: shop,
+      actionCounts: actionCounts,
     );
   }
 
@@ -97,6 +107,7 @@ class ItemSources {
   final Map<MelvorId, List<CombatAction>> _monsters;
   final Map<MelvorId, List<Item>> _containers;
   final Map<MelvorId, List<ShopPurchase>> _shop;
+  final Map<(Skill, Realm), int> _actionCounts;
 
   /// Items an action yields: its outputs and its drops, and the stardust
   /// a constellation finds.
@@ -122,6 +133,25 @@ class ItemSources {
   /// that only drop it; each lowest unlock level first.
   List<SkillAction> producersOf(MelvorId itemId) =>
       _producers[itemId] ?? const [];
+
+  /// The skills (in a realm) every one of whose actions yields [itemId],
+  /// such as Firemaking for Ash: a skill-wide drop, where listing each
+  /// action says nothing the skill's name doesn't. Skills with a single
+  /// action are left out; that action names the source better.
+  Set<(Skill, Realm)> wholeSkillsProducing(MelvorId itemId) {
+    final counts = <(Skill, Realm), int>{};
+    for (final action in producersOf(itemId)) {
+      counts.update(
+        (action.skill, action.placement.realm),
+        (n) => n + 1,
+        ifAbsent: () => 1,
+      );
+    }
+    return {
+      for (final MapEntry(:key, value: n) in counts.entries)
+        if (n > 1 && n == _actionCounts[key]) key,
+    };
+  }
 
   /// Skill actions that use [itemId] up, lowest unlock level first.
   List<SkillAction> consumersOf(MelvorId itemId) =>
