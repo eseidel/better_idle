@@ -1,4 +1,5 @@
 import 'package:collection/collection.dart';
+import 'package:flutter/services.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
@@ -143,7 +144,10 @@ class _BankPageState extends State<BankPage> {
   }
 
   void _onItemTap(ItemStack stack) {
-    if (_isSelectionMode) {
+    // Shift-click starts multi-select on desktop, as long press does on touch.
+    if (!_isSelectionMode && HardwareKeyboard.instance.isShiftPressed) {
+      _onItemLongPress(stack);
+    } else if (_isSelectionMode) {
       // Toggle selection
       setState(() {
         if (_selectedItems.contains(stack.item)) {
