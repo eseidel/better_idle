@@ -30,15 +30,18 @@ class SkillMilestonesDialog extends StatelessWidget {
           Expanded(child: Text('${skill.name} Milestones')),
         ],
       ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
+      // AlertDialog sizes its content to its intrinsic width, which made the
+      // list only as wide as its longest name. Ask for a comfortable width;
+      // the dialog clamps it to the screen on phones.
+      content: SizedBox(
+        width: _dialogContentWidth,
         child: actions.isEmpty
             ? const Text(
                 'No milestones available for this skill.',
                 style: TextStyle(color: Style.textColorSecondary),
               )
             : SingleChildScrollView(
-                child: _SkillMilestonesTable(
+                child: _SkillMilestonesList(
                   actions: actions,
                   currentLevel: currentLevel,
                 ),
@@ -54,8 +57,16 @@ class SkillMilestonesDialog extends StatelessWidget {
   }
 }
 
-class _SkillMilestonesTable extends StatelessWidget {
-  const _SkillMilestonesTable({
+const double _dialogContentWidth = 520;
+const double _levelColumnWidth = 56;
+// ActionImage's default size.
+const double _iconSize = 24;
+
+/// One row per action: a fixed-width level column, the action's icon and
+/// its name. The name wraps inside an [Expanded] so a long one never moves
+/// the other columns, and the level and icon stay on its first line.
+class _SkillMilestonesList extends StatelessWidget {
+  const _SkillMilestonesList({
     required this.actions,
     required this.currentLevel,
   });
@@ -65,62 +76,86 @@ class _SkillMilestonesTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Table(
-      columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth()},
+    const bold = TextStyle(fontWeight: FontWeight.bold);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const TableRow(
+        const DecoratedBox(
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: Style.textColorSecondary)),
           ),
-          children: [
-            Center(
-              child: Padding(
-                padding: EdgeInsets.only(bottom: 8, right: 16),
-                child: Text(
-                  'Level',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+          child: Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: _levelColumnWidth,
+                  child: Text(
+                    'Level',
+                    style: bold,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
-              ),
+                SizedBox(width: 12),
+                Expanded(child: Text('Unlocks', style: bold)),
+              ],
             ),
-            Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                'Unlocks',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
+          ),
         ),
-        ...actions.map((action) {
-          final isUnlocked = currentLevel >= action.unlockLevel;
-          return TableRow(
-            children: [
-              Container(
-                padding: const EdgeInsets.only(top: 8, right: 16),
-                alignment: Alignment.center,
-                decoration: isUnlocked
-                    ? BoxDecoration(
-                        color: Style.successColor.withValues(alpha: 0.2),
-                      )
-                    : null,
-                child: Text(
-                  '${action.unlockLevel}',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  children: [
-                    ActionImage(action: action),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(action.name)),
-                  ],
-                ),
-              ),
-            ],
-          );
-        }),
+        for (final action in actions)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _MilestoneRow(
+              action: action,
+              isUnlocked: currentLevel >= action.unlockLevel,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _MilestoneRow extends StatelessWidget {
+  const _MilestoneRow({required this.action, required this.isUnlocked});
+
+  final SkillAction action;
+  final bool isUnlocked;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          key: const ValueKey('milestoneLevel'),
+          width: _levelColumnWidth,
+          height: _iconSize,
+          alignment: Alignment.center,
+          decoration: isUnlocked
+              ? BoxDecoration(
+                  color: Style.successColor.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(4),
+                )
+              : null,
+          child: Text(
+            '${action.unlockLevel}',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
+        const SizedBox(width: 12),
+        ActionImage(action: action),
+        const SizedBox(width: 8),
+        Expanded(
+          // A one-line name centers on the icon; a wrapped one starts level
+          // with it.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _iconSize),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(action.name),
+            ),
+          ),
+        ),
       ],
     );
   }
