@@ -588,6 +588,9 @@ class _GrowingPlotContent extends StatelessWidget {
     }
 
     final product = state.registries.items.byId(crop.productId);
+    // A growing plot shows its seed; the crop shows once it's grown
+    // (Melvor FarmingPlotElement.updatePlotState).
+    final seed = state.registries.items.byId(crop.seedId);
     final ticks = plotState.growthTicksRemaining ?? 0;
     final timeRemaining = _formatGrowthTime(ticks);
     final successChance = _getSuccessChance(plotState.compostApplied);
@@ -597,7 +600,7 @@ class _GrowingPlotContent extends StatelessWidget {
         children: [
           Row(
             children: [
-              ItemImage(item: product, size: 48),
+              ItemImage(item: seed, size: 48),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -611,7 +614,8 @@ class _GrowingPlotContent extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text('$timeRemaining remaining'),
-          Text('Success: $successChance%'),
+          // A sure harvest needs no line.
+          if (successChance < 100) Text('Success: $successChance%'),
           const Spacer(),
           Align(
             alignment: Alignment.centerRight,
@@ -648,7 +652,10 @@ class _ReadyPlotContent extends StatelessWidget {
         if (plotState.isDead)
           const Icon(Icons.cancel, size: 48, color: Colors.red)
         else
-          const Icon(Icons.check_circle, size: 48, color: Colors.green),
+          ItemImage(
+            item: state.registries.items.byId(crop.productId),
+            size: 48,
+          ),
         const SizedBox(height: 8),
         Text(
           crop.name,
