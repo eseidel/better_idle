@@ -7,6 +7,7 @@ import 'package:ui/src/widgets/compact_food_selector.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/gameplay_settings.dart';
 import 'package:ui/src/widgets/hp_bar.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/realm_selector.dart';
@@ -70,7 +71,12 @@ class _ThievingPageState extends State<ThievingPage> {
 
     return GameScaffold(
       title: const Text('Thieving'),
-      actions: const [SkillOverflowMenu(skill: skill)],
+      actions: const [
+        GameplaySettingsButton(
+          settings: [GameplaySetting.continueThievingOnStun],
+        ),
+        SkillOverflowMenu(skill: skill),
+      ],
       floatingActionButton: const SkillFab(skill: skill),
       body: Column(
         children: [

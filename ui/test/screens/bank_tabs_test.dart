@@ -71,7 +71,7 @@ void main() {
     final store = await t.pump(const BankPage(), bankState(t));
     await t.tester.longPress(find.byTooltip('Normal Logs'));
     await t.settle();
-    await t.tap(find.byTooltip('Move to tab'));
+    await t.tap(find.widgetWithText(OutlinedButton, 'Move to tab'));
     await t.tap(find.text('Tab 2'));
     expect(store.state.bankTabs.tabOf(logsOf(t).id), 1);
     expect(store.state.stacksInTab(1), hasLength(2));
@@ -91,7 +91,7 @@ void main() {
     // The move-to-tab sheet uses the name too.
     await t.tester.longPress(find.byTooltip('Lobster'));
     await t.settle();
-    await t.tap(find.byTooltip('Move to tab'));
+    await t.tap(find.widgetWithText(OutlinedButton, 'Move to tab'));
     expect(find.text('Food'), findsOneWidget);
     await t.tap(find.text('Tab 1'));
 
@@ -191,21 +191,48 @@ void main() {
     Finder entry(String label) =>
         find.widgetWithText(CheckedPopupMenuItem<BankSortOrder>, label);
 
-    await t.tap(find.byTooltip('Sort inventory'));
+    await t.tap(find.byTooltip('Sort order'));
     await t.tap(entry('Stack value: high to low'));
     expect(store.state.inventory.items.map((s) => s.item), [logs, lobster]);
 
-    await t.tap(find.byTooltip('Sort inventory'));
+    await t.tap(find.byTooltip('Sort order'));
     await t.tap(entry('Item value: high to low'));
     expect(store.state.inventory.items.map((s) => s.item), [lobster, logs]);
 
     // A fresh bank page opens the menu with the last order ticked.
     await t.pump(const BankPage(), store.state);
-    await t.tap(find.byTooltip('Sort inventory'));
+    await t.tap(find.byTooltip('Sort order'));
     final checked = t.tester.widget<CheckedPopupMenuItem<BankSortOrder>>(
       entry('Item value: high to low'),
     );
     expect(checked.checked, isTrue);
+  });
+
+  testScreen('one tap on sort sorts by the last order picked', (t) async {
+    final logs = logsOf(t);
+    final lobster = lobsterOf(t);
+    final store = await t.pump(
+      const BankPage(),
+      t.state(
+        inventory: Inventory.fromItems(t.registries.items, [
+          ItemStack(lobster, count: 1),
+          ItemStack(logs, count: 1000),
+        ]),
+      ),
+    );
+    await t.tap(find.byTooltip('Sort order'));
+    await t.tap(
+      find.widgetWithText(
+        CheckedPopupMenuItem<BankSortOrder>,
+        'Stack value: high to low',
+      ),
+    );
+    store.dispatch(MoveBankItemAction(item: lobster, onto: logs));
+    await t.settle();
+    expect(store.state.inventory.items.first.item, lobster);
+
+    await t.tap(find.byTooltip('Sort: Stack value: high to low'));
+    expect(store.state.inventory.items.map((s) => s.item), [logs, lobster]);
   });
 
   testScreen('rearranging drags an item into place; Custom restores it', (
@@ -248,10 +275,10 @@ void main() {
 
     Finder entry(String label) =>
         find.widgetWithText(CheckedPopupMenuItem<BankSortOrder>, label);
-    await t.tap(find.byTooltip('Sort inventory'));
+    await t.tap(find.byTooltip('Sort order'));
     await t.tap(entry('Item value: low to high'));
     expect(order().first, logs);
-    await t.tap(find.byTooltip('Sort inventory'));
+    await t.tap(find.byTooltip('Sort order'));
     await t.tap(entry('Custom'));
     expect(order(), [lobster, logs, oak]);
   });
