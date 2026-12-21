@@ -1,12 +1,15 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/save_slots.dart';
 import 'package:ui/src/services/display_settings.dart';
+import 'package:ui/src/services/save_slot_service.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/gameplay_settings.dart';
 import 'package:ui/src/widgets/onboarding.dart';
 
-/// Gameplay toggles (one switch per [GameplaySetting], saved with the game),
+/// The gameplay toggles that apply to every skill (saved with the game),
 /// then display toggles (per [DisplaySetting], shared by every save).
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -17,8 +20,13 @@ class SettingsPage extends StatelessWidget {
       title: const Text('Settings'),
       body: ListView(
         children: [
-          for (final setting in GameplaySetting.values)
-            GameplaySettingSwitch(setting: setting),
+          // Only what applies everywhere; the rest sit on the screen they
+          // affect (combat, cooking, thieving).
+          const GameplaySettingSwitch(
+            setting: GameplaySetting.continueIfBankFull,
+          ),
+          const Divider(),
+          const _ExpansionsSection(),
           const Divider(),
           for (final setting in DisplaySetting.values)
             DisplaySettingSwitch(setting: setting),
@@ -26,24 +34,6 @@ class SettingsPage extends StatelessWidget {
           const _TipsSwitch(),
         ],
       ),
-    );
-  }
-}
-
-/// A switch for one [GameplaySetting], with its description.
-class GameplaySettingSwitch extends StatelessWidget {
-  const GameplaySettingSwitch({required this.setting, super.key});
-
-  final GameplaySetting setting;
-
-  @override
-  Widget build(BuildContext context) {
-    return SwitchListTile(
-      title: Text(setting.label),
-      subtitle: Text(setting.description),
-      value: context.state.settings[setting],
-      onChanged: (value) =>
-          context.dispatch(SetGameplaySettingAction(setting, value: value)),
     );
   }
 }
@@ -132,6 +122,51 @@ class _TipsSwitchState extends State<_TipsSwitch> {
       value: OnboardingPreferences.tipsEnabled,
       onChanged: (value) =>
           setState(() => OnboardingPreferences.setTipsEnabled(enabled: value)),
+    );
+  }
+}
+
+/// The expansions this save plays, with a way to add the rest. Adding one
+/// is for good, so it asks first.
+class _ExpansionsSection extends StatelessWidget {
+  const _ExpansionsSection();
+
+  Future<void> _add(BuildContext context, Expansion expansion) async {
+    final manager = SaveSlotManager.of(context);
+    final confirmed = await confirmEnableExpansion(
+      context,
+      slot: manager.activeSlot,
+      expansion: expansion,
+    );
+    if (!confirmed) return;
+    await manager.enableExpansion(manager.activeSlot, expansion);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = context.state.registries.expansions;
+    final canAdd = SaveSlotManager.maybeOf(context) != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(
+          title: Text(
+            'Expansions',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        for (final expansion in Expansion.playable)
+          ListTile(
+            title: Text(expansion.displayName),
+            subtitle: Text(expansionSummary(expansion)),
+            trailing: active.contains(expansion)
+                ? const Chip(label: Text('On'))
+                : FilledButton(
+                    onPressed: canAdd ? () => _add(context, expansion) : null,
+                    child: const Text('Add'),
+                  ),
+          ),
+      ],
     );
   }
 }

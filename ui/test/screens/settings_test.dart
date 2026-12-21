@@ -1,31 +1,29 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/screens/settings.dart';
 import 'package:ui/src/services/display_settings.dart';
+import 'package:ui/src/services/save_slot_service.dart';
 
 import '../helpers/ui_harness.dart';
 
 void main() {
-  testScreen('lists every gameplay setting at its value', (t) async {
-    await t.pumpRoute('/settings', t.state());
-
-    for (final setting in GameplaySetting.values) {
-      final tile = t.tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, setting.label),
-      );
-      expect(tile.value, setting.defaultValue, reason: '$setting');
-    }
-  });
-
-  testScreen('one tap turns a setting off and it is saved', (t) async {
+  testScreen('holds only the gameplay setting for every skill', (t) async {
     final store = await t.pumpRoute('/settings', t.state());
 
-    await t.tap(find.text(GameplaySetting.autoSlayer.label));
-    expect(store.state.settings[GameplaySetting.autoSlayer], isFalse);
-    final tile = t.tester.widget<SwitchListTile>(
-      find.widgetWithText(SwitchListTile, GameplaySetting.autoSlayer.label),
-    );
-    expect(tile.value, isFalse);
+    for (final setting in GameplaySetting.values) {
+      final found = find.widgetWithText(SwitchListTile, setting.label);
+      expect(
+        found,
+        setting == GameplaySetting.continueIfBankFull
+            ? findsOneWidget
+            : findsNothing,
+        reason: '$setting',
+      );
+    }
+
+    await t.tap(find.text(GameplaySetting.continueIfBankFull.label));
+    expect(store.state.settings[GameplaySetting.continueIfBankFull], isTrue);
   });
 
   testScreen('virtual levels show past the cap once turned on', (t) async {
@@ -70,4 +68,42 @@ void main() {
     await t.goTo('/bank');
     expect(find.text('1,234,567'), findsWidgets);
   });
+
+  Widget withSlots(
+    Widget child, {
+    void Function(int slot, Expansion expansion)? onEnable,
+  }) => SaveSlotManager(
+    activeSlot: 2,
+    switchSlot: (_) async {},
+    deleteSlot: (_) async {},
+    startNewGame: (_, _) async {},
+    enableExpansion: (slot, expansion) async => onEnable?.call(slot, expansion),
+    child: child,
+  );
+
+  testScreen('a base-game save can add an expansion after confirming', (
+    t,
+  ) async {
+    final added = <(int, Expansion)>[];
+    await t.pump(
+      withSlots(
+        const SettingsPage(),
+        onEnable: (slot, expansion) => added.add((slot, expansion)),
+      ),
+      t.state(),
+    );
+    expect(find.text('Throne of the Herald'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Add'));
+    expect(find.text('Add Throne of the Herald to Slot 3?'), findsOneWidget);
+    await t.tap(find.text('Add expansion'));
+    expect(added, [(2, Expansion.throneOfTheHerald)]);
+  });
+
+  testScreen('a save playing an expansion shows it on, with nothing to add', (
+    t,
+  ) async {
+    await t.pump(withSlots(const SettingsPage()), t.state());
+    expect(find.widgetWithText(Chip, 'On'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Add'), findsNothing);
+  }, expansions: {Expansion.throneOfTheHerald});
 }
