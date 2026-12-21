@@ -60,4 +60,27 @@ void main() {
     expect(t.store.state.inventory.countOfItem(nest), 0);
     expect(find.text('Undo'), findsOneWidget);
   }, size: UiTester.wide);
+
+  testScreen('a single item has no quantity slider and still sells', (t) async {
+    final items = t.registries.items;
+    final dagger = items.byName('Bronze Dagger');
+    final logs = items.byName('Normal Logs');
+    final store = await t.pumpRoute(
+      '/bank',
+      t.state(
+        inventory: Inventory.fromItems(items, [
+          ItemStack(dagger, count: 1),
+          ItemStack(logs, count: 5),
+        ]),
+      ),
+    );
+
+    await t.tap(find.byTooltip('Normal Logs'));
+    expect(find.byType(Slider), findsWidgets);
+
+    await t.tap(find.byTooltip('Bronze Dagger'));
+    expect(find.byType(Slider), findsNothing);
+    await t.tap(find.widgetWithText(ElevatedButton, 'Sell'));
+    expect(store.state.inventory.countOfItem(dagger), 0);
+  }, size: UiTester.wide);
 }
