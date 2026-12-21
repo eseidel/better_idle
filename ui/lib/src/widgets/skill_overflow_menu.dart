@@ -29,7 +29,7 @@ class SkillOverflowMenu extends StatelessWidget {
                 size: 20,
               ),
               SizedBox(width: 12),
-              Text('Mastery Unlocks'),
+              Flexible(child: Text('Mastery Unlocks')),
             ],
           ),
         ),
@@ -39,7 +39,7 @@ class SkillOverflowMenu extends StatelessWidget {
             children: [
               SkillImage(skill: skill, size: 20),
               const SizedBox(width: 12),
-              const Text('Skill Milestones'),
+              const Flexible(child: Text('Skill Milestones')),
             ],
           ),
         ),
@@ -50,7 +50,7 @@ class SkillOverflowMenu extends StatelessWidget {
               children: [
                 Icon(Icons.account_tree, size: 20),
                 SizedBox(width: 12),
-                Text('Skill Tree'),
+                Flexible(child: Text('Skill Tree')),
               ],
             ),
           ),
