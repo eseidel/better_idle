@@ -191,27 +191,37 @@ class _CategorySection extends StatelessWidget {
     final canAffordReplant = state.canAffordCosts(state.harvestAndReplantCost);
     final canAffordPlant = state.canAffordCosts(state.plantAllCost(null));
 
+    const replantGp = GlobalState.harvestAllGpCost + GlobalState.plantAllGpCost;
+
     Widget harvestButton({required bool replant}) {
       final canAfford = replant ? canAffordReplant : canAffordHarvest;
+      final enabled = readyCount > 0 && canAfford;
       return DisabledButtonTooltip(
         message: readyCount == 0
             ? 'No crops ready to harvest'
             : !canAfford
             ? 'Not enough GP'
             : null,
-        child: FilledButton.tonal(
-          onPressed: readyCount > 0 && canAfford
-              ? () => context.dispatch(
-                  HarvestAllCropsAction(
-                    categoryId: category.id,
-                    replant: replant,
-                  ),
-                )
-              : null,
-          child: Text(
-            replant
-                ? 'Harvest & Replant ($readyCount)'
-                : 'Harvest All ($readyCount)',
+        child: Tooltip(
+          message: replant
+              ? 'Harvest ready crops, then plant the same seed in each plot '
+                    'again (${preciseNumberString(replantGp)} GP)'
+              : 'Harvest ready crops '
+                    '(${preciseNumberString(GlobalState.harvestAllGpCost)} GP)',
+          child: FilledButton.tonal(
+            onPressed: enabled
+                ? () => context.dispatch(
+                    HarvestAllCropsAction(
+                      categoryId: category.id,
+                      replant: replant,
+                    ),
+                  )
+                : null,
+            child: Text(
+              replant
+                  ? 'Harvest & Replant Same ($readyCount)'
+                  : 'Harvest All ($readyCount)',
+            ),
           ),
         ),
       );
@@ -581,8 +591,6 @@ class _GrowingPlotContent extends StatelessWidget {
     final ticks = plotState.growthTicksRemaining ?? 0;
     final timeRemaining = _formatGrowthTime(ticks);
     final successChance = _getSuccessChance(plotState.compostApplied);
-    final masteryXp = state.actionState(crop.id).masteryXp;
-
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -604,8 +612,6 @@ class _GrowingPlotContent extends StatelessWidget {
           const SizedBox(height: 8),
           Text('$timeRemaining remaining'),
           Text('Success: $successChance%'),
-          const SizedBox(height: 4),
-          MasteryProgressCell(masteryXp: masteryXp),
           const Spacer(),
           Align(
             alignment: Alignment.centerRight,
