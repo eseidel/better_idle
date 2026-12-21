@@ -665,6 +665,46 @@ void main() {
     );
   });
 
+  group('canBuyInShop', () {
+    test('is true for an item a visible purchase grants', () {
+      final state = GlobalState.test(testRegistries);
+      final compost = testItems.byName('Compost');
+      expect(state.canBuyInShop(compost.id), isTrue);
+      expect(state.shopPurchasesGranting(compost.id), isNotEmpty);
+    });
+
+    test('is false for an item no purchase grants', () {
+      final state = GlobalState.test(testRegistries);
+      final logs = testItems.byName('Normal Logs');
+      expect(state.canBuyInShop(logs.id), isFalse);
+      expect(state.shopPurchasesGranting(logs.id), isEmpty);
+    });
+
+    test('is false once the only purchase granting it is sold out', () {
+      final fresh = GlobalState.test(testRegistries);
+      final mode = fresh.gameMode;
+      // An item granted by a single purchase with a buy limit.
+      final purchase = testRegistries.shop.all.firstWhere((p) {
+        if (p.buyLimitIn(mode) == null) return false;
+        if (p.contains.items.length != 1) return false;
+        final itemId = p.contains.items.single.itemId;
+        return testRegistries.shop.purchasesContainingItem(itemId).length ==
+                1 &&
+            testRegistries.shop.isVisible(p, const {}, gameMode: mode);
+      });
+      final itemId = purchase.contains.items.single.itemId;
+      expect(fresh.canBuyInShop(itemId), isTrue);
+
+      final soldOut = fresh.copyWith(
+        shop: ShopState(
+          purchaseCounts: {purchase.id: purchase.buyLimitIn(mode)!},
+        ),
+      );
+      expect(soldOut.canBuyInShop(itemId), isFalse);
+      expect(soldOut.shopPurchasesGranting(itemId), isEmpty);
+    });
+  });
+
   group('ShopContents', () {
     test('fromJson parses itemCharges correctly', () {
       final json = {
