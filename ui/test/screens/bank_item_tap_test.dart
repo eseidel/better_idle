@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
@@ -81,5 +82,29 @@ void main() {
     await t.tap(find.byTooltip(root.name));
     expect(find.text('Choose an upgrade:'), findsNothing);
     expect(find.text('Choose different upgrade'), findsOneWidget);
+  });
+
+  testScreen('shift-clicking an item starts multi-select', (t) async {
+    final items = t.registries.items;
+    final dagger = items.byName('Bronze Dagger');
+    final logs = items.byName('Normal Logs');
+    await t.pumpRoute(
+      '/bank',
+      t.state(
+        inventory: Inventory.fromItems(items, [
+          ItemStack(dagger, count: 1),
+          ItemStack(logs, count: 1),
+        ]),
+      ),
+    );
+
+    await t.tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.tap(find.byTooltip('Bronze Dagger'));
+    await t.tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.text('Equip Gear'), findsNothing);
+
+    await t.tap(find.byTooltip('Normal Logs'));
+    expect(find.text('2 selected'), findsOneWidget);
   });
 }
