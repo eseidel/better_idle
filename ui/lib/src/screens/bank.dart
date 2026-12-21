@@ -1092,31 +1092,34 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
             const SizedBox(height: 16),
             Text('Sell Item', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                Text('0', style: Theme.of(context).textTheme.bodySmall),
-                Expanded(
-                  child: Slider(
-                    value: _sellCount,
-                    max: maxCount > 0 ? maxCount.toDouble() : 1.0,
-                    divisions: maxCount > 0 ? maxCount : null,
-                    label: preciseNumberString(sellCountInt),
-                    onChanged: maxCount > 0
-                        ? (value) {
-                            setState(() {
-                              _sellCount = value;
-                            });
-                          }
-                        : null,
+            if (maxCount > 1) ...[
+              Row(
+                children: [
+                  Text('0', style: Theme.of(context).textTheme.bodySmall),
+                  Expanded(
+                    child: Slider(
+                      value: _sellCount,
+                      max: maxCount > 0 ? maxCount.toDouble() : 1.0,
+                      divisions: maxCount > 0 ? maxCount : null,
+                      label: preciseNumberString(sellCountInt),
+                      onChanged: maxCount > 0
+                          ? (value) {
+                              setState(() {
+                                _sellCount = value;
+                              });
+                            }
+                          : null,
+                    ),
                   ),
-                ),
-                Text(
-                  formatCount(maxCount),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                  Text(
+                    formatCount(maxCount),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -1214,25 +1217,28 @@ class _EquipFoodSectionState extends State<_EquipFoodSection> {
             style: TextStyle(color: Style.textColorInfo),
           ),
         const SizedBox(height: 16),
-        Text(
-          'Quantity: ${formatCount(equipCountInt)}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 8),
-        Slider(
-          value: _equipCount.clamp(1, widget.maxCount.toDouble()),
-          min: 1,
-          max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
-          divisions: widget.maxCount > 1 ? widget.maxCount - 1 : null,
-          label: preciseNumberString(equipCountInt),
-          onChanged: widget.maxCount > 0
-              ? (value) {
-                  setState(() {
-                    _equipCount = value;
-                  });
-                }
-              : null,
-        ),
+        if (widget.maxCount > 1) ...[
+          Text(
+            'Quantity: ${formatCount(equipCountInt)}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          Slider(
+            value: _equipCount.clamp(1, widget.maxCount.toDouble()),
+            min: 1,
+            max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
+            divisions: widget.maxCount > 1 ? widget.maxCount - 1 : null,
+            label: preciseNumberString(equipCountInt),
+            onChanged: widget.maxCount > 0
+                ? (value) {
+                    setState(() {
+                      _equipCount = value;
+                    });
+                  }
+                : null,
+          ),
+        ],
+
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -1520,25 +1526,28 @@ class _OpenItemSectionState extends State<_OpenItemSection> {
       children: [
         ...contents,
         const SizedBox(height: 8),
-        Text(
-          'Quantity: ${formatCount(openCountInt)}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 8),
-        Slider(
-          value: _openCount.clamp(1, widget.maxCount.toDouble()),
-          min: 1,
-          max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
-          divisions: widget.maxCount > 1 ? widget.maxCount - 1 : null,
-          label: preciseNumberString(openCountInt),
-          onChanged: widget.maxCount > 0
-              ? (value) {
-                  setState(() {
-                    _openCount = value;
-                  });
-                }
-              : null,
-        ),
+        if (widget.maxCount > 1) ...[
+          Text(
+            'Quantity: ${formatCount(openCountInt)}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          Slider(
+            value: _openCount.clamp(1, widget.maxCount.toDouble()),
+            min: 1,
+            max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
+            divisions: widget.maxCount > 1 ? widget.maxCount - 1 : null,
+            label: preciseNumberString(openCountInt),
+            onChanged: widget.maxCount > 0
+                ? (value) {
+                    setState(() {
+                      _openCount = value;
+                    });
+                  }
+                : null,
+          ),
+        ],
+
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -2058,24 +2067,27 @@ class _ClaimMasteryTokenSectionState extends State<_ClaimMasteryTokenSection> {
             ),
           ),
         const SizedBox(height: 16),
-        Text(
-          'Quantity: ${formatCount(claimCountInt)}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 8),
-        Slider(
-          value: _claimCount,
-          max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
-          divisions: widget.maxCount > 0 ? widget.maxCount : null,
-          label: preciseNumberString(claimCountInt),
-          onChanged: widget.maxCount > 0
-              ? (value) {
-                  setState(() {
-                    _claimCount = value;
-                  });
-                }
-              : null,
-        ),
+        if (widget.maxCount > 1) ...[
+          Text(
+            'Quantity: ${formatCount(claimCountInt)}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          Slider(
+            value: _claimCount,
+            max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
+            divisions: widget.maxCount > 0 ? widget.maxCount : null,
+            label: preciseNumberString(claimCountInt),
+            onChanged: widget.maxCount > 0
+                ? (value) {
+                    setState(() {
+                      _claimCount = value;
+                    });
+                  }
+                : null,
+          ),
+        ],
+
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
