@@ -1,6 +1,10 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/screens/save_slots.dart';
 import 'package:ui/src/services/display_settings.dart';
+import 'package:ui/src/services/save_slot_service.dart';
+import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/gameplay_settings.dart';
 import 'package:ui/src/widgets/onboarding.dart';
@@ -21,6 +25,8 @@ class SettingsPage extends StatelessWidget {
           const GameplaySettingSwitch(
             setting: GameplaySetting.continueIfBankFull,
           ),
+          const Divider(),
+          const _ExpansionsSection(),
           const Divider(),
           for (final setting in DisplaySetting.values)
             DisplaySettingSwitch(setting: setting),
@@ -116,6 +122,51 @@ class _TipsSwitchState extends State<_TipsSwitch> {
       value: OnboardingPreferences.tipsEnabled,
       onChanged: (value) =>
           setState(() => OnboardingPreferences.setTipsEnabled(enabled: value)),
+    );
+  }
+}
+
+/// The expansions this save plays, with a way to add the rest. Adding one
+/// is for good, so it asks first.
+class _ExpansionsSection extends StatelessWidget {
+  const _ExpansionsSection();
+
+  Future<void> _add(BuildContext context, Expansion expansion) async {
+    final manager = SaveSlotManager.of(context);
+    final confirmed = await confirmEnableExpansion(
+      context,
+      slot: manager.activeSlot,
+      expansion: expansion,
+    );
+    if (!confirmed) return;
+    await manager.enableExpansion(manager.activeSlot, expansion);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = context.state.registries.expansions;
+    final canAdd = SaveSlotManager.maybeOf(context) != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ListTile(
+          title: Text(
+            'Expansions',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        for (final expansion in Expansion.playable)
+          ListTile(
+            title: Text(expansion.displayName),
+            subtitle: Text(expansionSummary(expansion)),
+            trailing: active.contains(expansion)
+                ? const Chip(label: Text('On'))
+                : FilledButton(
+                    onPressed: canAdd ? () => _add(context, expansion) : null,
+                    child: const Text('Add'),
+                  ),
+          ),
+      ],
     );
   }
 }
