@@ -55,8 +55,7 @@ class UpdateActivityProgressAction extends ReduxAction<GlobalState> {
         toastService.showDeath(changes.lostOnDeath);
       }
 
-      // Show pet found dialog for each newly unlocked pet
-      changes.petsUnlocked.forEach(toastService.showPetUnlocked);
+      // Pets found get their dialogs from AnnouncePets (game_store.dart).
 
       // Show level 99 milestone dialog for skills that crossed 99
       for (final entry in changes.skillLevelChanges.entries) {
