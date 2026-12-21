@@ -1,4 +1,5 @@
 import 'package:collection/collection.dart';
+import 'package:flutter/services.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
@@ -47,6 +48,52 @@ class _SaleValueDisplay extends StatelessWidget {
     return Wrap(
       spacing: 8,
       children: [for (final v in values) CurrencyDisplay.fromStack(v)],
+    );
+  }
+}
+
+/// What can be done to the bank's selected items: the item details' place
+/// while several items are selected.
+class _SelectionActions extends StatelessWidget {
+  const _SelectionActions({
+    required this.saleValue,
+    required this.allLocked,
+    required this.onSell,
+    required this.onMove,
+    required this.onToggleLock,
+  });
+
+  /// What selling the unlocked selected items earns.
+  final List<CurrencyStack> saleValue;
+  final bool allLocked;
+  final VoidCallback onSell;
+  final VoidCallback onMove;
+  final VoidCallback onToggleLock;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        FilledButton.icon(
+          onPressed: saleValue.isEmpty ? null : onSell,
+          icon: const Icon(Icons.sell),
+          label: const Text('Sell'),
+        ),
+        _SaleValueDisplay(saleValue),
+        OutlinedButton.icon(
+          onPressed: onMove,
+          icon: const Icon(Icons.drive_file_move_outline),
+          label: const Text('Move to tab'),
+        ),
+        OutlinedButton.icon(
+          onPressed: onToggleLock,
+          icon: Icon(allLocked ? Icons.lock_open : Icons.lock_outline),
+          label: Text(allLocked ? 'Unlock' : 'Lock'),
+        ),
+      ],
     );
   }
 }
@@ -143,7 +190,10 @@ class _BankPageState extends State<BankPage> {
   }
 
   void _onItemTap(ItemStack stack) {
-    if (_isSelectionMode) {
+    // Shift-click starts multi-select on desktop, as long press does on touch.
+    if (!_isSelectionMode && HardwareKeyboard.instance.isShiftPressed) {
+      _onItemLongPress(stack);
+    } else if (_isSelectionMode) {
       // Toggle selection
       setState(() {
         if (_selectedItems.contains(stack.item)) {
@@ -188,17 +238,22 @@ class _BankPageState extends State<BankPage> {
     });
   }
 
-  Future<void> _showSellConfirmation() async {
-    final inventory = context.state.inventory;
-    // Build list of selected stacks (items with current counts from inventory)
+  /// The selected items' current stacks, leaving out locked items.
+  List<ItemStack> _sellableSelectedStacks(GlobalState state) {
     final selectedStacks = <ItemStack>[];
-    final tabs = context.state.bankTabs;
     for (final item in _selectedItems) {
-      final stack = inventory.items.firstWhereOrNull((s) => s.item == item);
-      if (stack != null && !tabs.isLocked(item.id)) {
+      final stack = state.inventory.items.firstWhereOrNull(
+        (s) => s.item == item,
+      );
+      if (stack != null && !state.bankTabs.isLocked(item.id)) {
         selectedStacks.add(stack);
       }
     }
+    return selectedStacks;
+  }
+
+  Future<void> _showSellConfirmation() async {
+    final selectedStacks = _sellableSelectedStacks(context.state);
 
     if (selectedStacks.isEmpty) {
       _exitSelectionMode();
@@ -399,6 +454,16 @@ class _BankPageState extends State<BankPage> {
       ],
     );
 
+    final selectionActions = _SelectionActions(
+      saleValue: _isSelectionMode
+          ? state.saleValueOf(_sellableSelectedStacks(state))
+          : const [],
+      allLocked: _allSelectedLocked,
+      onSell: _showSellConfirmation,
+      onMove: _moveSelectedToTab,
+      onToggleLock: _toggleSelectedLock,
+    );
+
     // Handle back button in selection mode
     return PopScope(
       canPop: !_isSelectionMode,
@@ -416,33 +481,18 @@ class _BankPageState extends State<BankPage> {
                   onPressed: _exitSelectionMode,
                 ),
                 title: Text('${_selectedItems.length} selected'),
-                actions: [
-                  IconButton(
-                    icon: const Icon(Icons.drive_file_move_outline),
-                    tooltip: 'Move to tab',
-                    onPressed: _moveSelectedToTab,
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      _allSelectedLocked ? Icons.lock_open : Icons.lock_outline,
-                    ),
-                    tooltip: _allSelectedLocked ? 'Unlock' : 'Lock',
-                    onPressed: _toggleSelectedLock,
-                  ),
-                  TextButton(
-                    onPressed: _selectedItems.isNotEmpty
-                        ? _showSellConfirmation
-                        : null,
-                    child: const Text(
-                      'Sell',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ],
               )
             : GameAppBar(title: const Text('Bank')),
         drawer: !isWide && !_isSelectionMode
             ? const AppNavigationDrawer()
+            : null,
+        bottomNavigationBar: !isWide && _isSelectionMode
+            ? SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: selectionActions,
+                ),
+              )
             : null,
         endDrawer: !isWide && !_isSelectionMode && _selectedStack != null
             ? ItemDetailsDrawer(stack: _selectedStack!)
@@ -454,7 +504,12 @@ class _BankPageState extends State<BankPage> {
                   const VerticalDivider(width: 1),
                   SizedBox(
                     width: sidebarWidth,
-                    child: _selectedStack != null
+                    child: _isSelectionMode
+                        ? Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: selectionActions,
+                          )
+                        : _selectedStack != null
                         ? _ItemDetailsContent(
                             stack: _selectedStack!,
                             onClose: _clearSelection,
@@ -1037,31 +1092,34 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
             const SizedBox(height: 16),
             Text('Sell Item', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 16),
-            Row(
-              children: [
-                Text('0', style: Theme.of(context).textTheme.bodySmall),
-                Expanded(
-                  child: Slider(
-                    value: _sellCount,
-                    max: maxCount > 0 ? maxCount.toDouble() : 1.0,
-                    divisions: maxCount > 0 ? maxCount : null,
-                    label: preciseNumberString(sellCountInt),
-                    onChanged: maxCount > 0
-                        ? (value) {
-                            setState(() {
-                              _sellCount = value;
-                            });
-                          }
-                        : null,
+            if (maxCount > 1) ...[
+              Row(
+                children: [
+                  Text('0', style: Theme.of(context).textTheme.bodySmall),
+                  Expanded(
+                    child: Slider(
+                      value: _sellCount,
+                      max: maxCount > 0 ? maxCount.toDouble() : 1.0,
+                      divisions: maxCount > 0 ? maxCount : null,
+                      label: preciseNumberString(sellCountInt),
+                      onChanged: maxCount > 0
+                          ? (value) {
+                              setState(() {
+                                _sellCount = value;
+                              });
+                            }
+                          : null,
+                    ),
                   ),
-                ),
-                Text(
-                  formatCount(maxCount),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                  Text(
+                    formatCount(maxCount),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
@@ -1159,25 +1217,28 @@ class _EquipFoodSectionState extends State<_EquipFoodSection> {
             style: TextStyle(color: Style.textColorInfo),
           ),
         const SizedBox(height: 16),
-        Text(
-          'Quantity: ${formatCount(equipCountInt)}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 8),
-        Slider(
-          value: _equipCount.clamp(1, widget.maxCount.toDouble()),
-          min: 1,
-          max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
-          divisions: widget.maxCount > 1 ? widget.maxCount - 1 : null,
-          label: preciseNumberString(equipCountInt),
-          onChanged: widget.maxCount > 0
-              ? (value) {
-                  setState(() {
-                    _equipCount = value;
-                  });
-                }
-              : null,
-        ),
+        if (widget.maxCount > 1) ...[
+          Text(
+            'Quantity: ${formatCount(equipCountInt)}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          Slider(
+            value: _equipCount.clamp(1, widget.maxCount.toDouble()),
+            min: 1,
+            max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
+            divisions: widget.maxCount > 1 ? widget.maxCount - 1 : null,
+            label: preciseNumberString(equipCountInt),
+            onChanged: widget.maxCount > 0
+                ? (value) {
+                    setState(() {
+                      _equipCount = value;
+                    });
+                  }
+                : null,
+          ),
+        ],
+
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -1465,25 +1526,28 @@ class _OpenItemSectionState extends State<_OpenItemSection> {
       children: [
         ...contents,
         const SizedBox(height: 8),
-        Text(
-          'Quantity: ${formatCount(openCountInt)}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 8),
-        Slider(
-          value: _openCount.clamp(1, widget.maxCount.toDouble()),
-          min: 1,
-          max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
-          divisions: widget.maxCount > 1 ? widget.maxCount - 1 : null,
-          label: preciseNumberString(openCountInt),
-          onChanged: widget.maxCount > 0
-              ? (value) {
-                  setState(() {
-                    _openCount = value;
-                  });
-                }
-              : null,
-        ),
+        if (widget.maxCount > 1) ...[
+          Text(
+            'Quantity: ${formatCount(openCountInt)}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          Slider(
+            value: _openCount.clamp(1, widget.maxCount.toDouble()),
+            min: 1,
+            max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
+            divisions: widget.maxCount > 1 ? widget.maxCount - 1 : null,
+            label: preciseNumberString(openCountInt),
+            onChanged: widget.maxCount > 0
+                ? (value) {
+                    setState(() {
+                      _openCount = value;
+                    });
+                  }
+                : null,
+          ),
+        ],
+
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -2003,24 +2067,27 @@ class _ClaimMasteryTokenSectionState extends State<_ClaimMasteryTokenSection> {
             ),
           ),
         const SizedBox(height: 16),
-        Text(
-          'Quantity: ${formatCount(claimCountInt)}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: 8),
-        Slider(
-          value: _claimCount,
-          max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
-          divisions: widget.maxCount > 0 ? widget.maxCount : null,
-          label: preciseNumberString(claimCountInt),
-          onChanged: widget.maxCount > 0
-              ? (value) {
-                  setState(() {
-                    _claimCount = value;
-                  });
-                }
-              : null,
-        ),
+        if (widget.maxCount > 1) ...[
+          Text(
+            'Quantity: ${formatCount(claimCountInt)}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 8),
+          Slider(
+            value: _claimCount,
+            max: widget.maxCount > 0 ? widget.maxCount.toDouble() : 1.0,
+            divisions: widget.maxCount > 0 ? widget.maxCount : null,
+            label: preciseNumberString(claimCountInt),
+            onChanged: widget.maxCount > 0
+                ? (value) {
+                    setState(() {
+                      _claimCount = value;
+                    });
+                  }
+                : null,
+          ),
+        ],
+
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -2510,18 +2577,29 @@ class _SortMenuState extends State<_SortMenu> {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<BankSortOrder>(
-      icon: const Icon(Icons.sort),
-      tooltip: 'Sort inventory',
-      initialValue: _order,
-      onSelected: _sort,
-      itemBuilder: (_) => [
-        for (final order in BankSortOrder.values)
-          CheckedPopupMenuItem(
-            value: order,
-            checked: order == _order,
-            child: Text(order.label),
-          ),
+    // One tap sorts by the remembered order; the arrow picks another.
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.sort),
+          tooltip: 'Sort: ${_order.label}',
+          onPressed: () => _sort(_order),
+        ),
+        PopupMenuButton<BankSortOrder>(
+          icon: const Icon(Icons.arrow_drop_down),
+          tooltip: 'Sort order',
+          initialValue: _order,
+          onSelected: _sort,
+          itemBuilder: (_) => [
+            for (final order in BankSortOrder.values)
+              CheckedPopupMenuItem(
+                value: order,
+                checked: order == _order,
+                child: Text(order.label),
+              ),
+          ],
+        ),
       ],
     );
   }

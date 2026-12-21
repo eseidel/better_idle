@@ -191,27 +191,37 @@ class _CategorySection extends StatelessWidget {
     final canAffordReplant = state.canAffordCosts(state.harvestAndReplantCost);
     final canAffordPlant = state.canAffordCosts(state.plantAllCost(null));
 
+    const replantGp = GlobalState.harvestAllGpCost + GlobalState.plantAllGpCost;
+
     Widget harvestButton({required bool replant}) {
       final canAfford = replant ? canAffordReplant : canAffordHarvest;
+      final enabled = readyCount > 0 && canAfford;
       return DisabledButtonTooltip(
         message: readyCount == 0
             ? 'No crops ready to harvest'
             : !canAfford
             ? 'Not enough GP'
             : null,
-        child: FilledButton.tonal(
-          onPressed: readyCount > 0 && canAfford
-              ? () => context.dispatch(
-                  HarvestAllCropsAction(
-                    categoryId: category.id,
-                    replant: replant,
-                  ),
-                )
-              : null,
-          child: Text(
-            replant
-                ? 'Harvest & Replant ($readyCount)'
-                : 'Harvest All ($readyCount)',
+        child: Tooltip(
+          message: replant
+              ? 'Harvest ready crops, then plant the same seed in each plot '
+                    'again (${preciseNumberString(replantGp)} GP)'
+              : 'Harvest ready crops '
+                    '(${preciseNumberString(GlobalState.harvestAllGpCost)} GP)',
+          child: FilledButton.tonal(
+            onPressed: enabled
+                ? () => context.dispatch(
+                    HarvestAllCropsAction(
+                      categoryId: category.id,
+                      replant: replant,
+                    ),
+                  )
+                : null,
+            child: Text(
+              replant
+                  ? 'Harvest & Replant Same ($readyCount)'
+                  : 'Harvest All ($readyCount)',
+            ),
           ),
         ),
       );
@@ -578,18 +588,19 @@ class _GrowingPlotContent extends StatelessWidget {
     }
 
     final product = state.registries.items.byId(crop.productId);
+    // A growing plot shows its seed; the crop shows once it's grown
+    // (Melvor FarmingPlotElement.updatePlotState).
+    final seed = state.registries.items.byId(crop.seedId);
     final ticks = plotState.growthTicksRemaining ?? 0;
     final timeRemaining = _formatGrowthTime(ticks);
     final successChance = _getSuccessChance(plotState.compostApplied);
-    final masteryXp = state.actionState(crop.id).masteryXp;
-
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              ItemImage(item: product, size: 48),
+              ItemImage(item: seed, size: 48),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -603,9 +614,8 @@ class _GrowingPlotContent extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text('$timeRemaining remaining'),
-          Text('Success: $successChance%'),
-          const SizedBox(height: 4),
-          MasteryProgressCell(masteryXp: masteryXp),
+          // A sure harvest needs no line.
+          if (successChance < 100) Text('Success: $successChance%'),
           const Spacer(),
           Align(
             alignment: Alignment.centerRight,
@@ -642,7 +652,10 @@ class _ReadyPlotContent extends StatelessWidget {
         if (plotState.isDead)
           const Icon(Icons.cancel, size: 48, color: Colors.red)
         else
-          const Icon(Icons.check_circle, size: 48, color: Colors.green),
+          ItemImage(
+            item: state.registries.items.byId(crop.productId),
+            size: 48,
+          ),
         const SizedBox(height: 8),
         Text(
           crop.name,
