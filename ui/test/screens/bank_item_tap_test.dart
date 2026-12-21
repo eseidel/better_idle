@@ -107,4 +107,26 @@ void main() {
     await t.tap(find.byTooltip('Normal Logs'));
     expect(find.text('2 selected'), findsOneWidget);
   });
+
+  testScreen('selected items show sell, not details, in the side panel', (
+    t,
+  ) async {
+    final items = t.registries.items;
+    final logs = items.byName('Normal Logs');
+    await t.pumpRoute(
+      '/bank',
+      t.state(
+        inventory: Inventory.fromItems(items, [ItemStack(logs, count: 10)]),
+      ),
+    );
+
+    await t.tap(find.byTooltip('Normal Logs'));
+    expect(find.widgetWithText(FilledButton, 'Sell'), findsNothing);
+
+    await t.tester.longPress(find.byTooltip('Normal Logs'));
+    await t.settle();
+    expect(find.text('1 selected'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Sell'));
+    expect(find.text('Confirm Sale'), findsOneWidget);
+  }, size: UiTester.wide);
 }

@@ -71,7 +71,7 @@ void main() {
     final store = await t.pump(const BankPage(), bankState(t));
     await t.tester.longPress(find.byTooltip('Normal Logs'));
     await t.settle();
-    await t.tap(find.byTooltip('Move to tab'));
+    await t.tap(find.widgetWithText(OutlinedButton, 'Move to tab'));
     await t.tap(find.text('Tab 2'));
     expect(store.state.bankTabs.tabOf(logsOf(t).id), 1);
     expect(store.state.stacksInTab(1), hasLength(2));
@@ -91,7 +91,7 @@ void main() {
     // The move-to-tab sheet uses the name too.
     await t.tester.longPress(find.byTooltip('Lobster'));
     await t.settle();
-    await t.tap(find.byTooltip('Move to tab'));
+    await t.tap(find.widgetWithText(OutlinedButton, 'Move to tab'));
     expect(find.text('Food'), findsOneWidget);
     await t.tap(find.text('Tab 1'));
 
