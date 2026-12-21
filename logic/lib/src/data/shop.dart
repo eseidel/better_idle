@@ -1064,6 +1064,12 @@ class ShopRegistry {
     List<CookingCategory>? cookingCategories,
   }) : _cookingCategories = cookingCategories {
     _byId = {for (final p in _purchases) p.id: p};
+    for (final purchase in _purchases) {
+      for (final granted in purchase.contains.items) {
+        final forItem = _byGrantedItem.putIfAbsent(granted.itemId, () => []);
+        if (forItem.isEmpty || forItem.last != purchase) forItem.add(purchase);
+      }
+    }
     _buildUpgradeChains();
   }
 
@@ -1071,6 +1077,9 @@ class ShopRegistry {
   final List<ShopCategory> _categories;
   final List<CookingCategory>? _cookingCategories;
   late final Map<MelvorId, ShopPurchase> _byId;
+
+  /// Purchases keyed by each item their `contains.items` grants.
+  final Map<MelvorId, List<ShopPurchase>> _byGrantedItem = {};
 
   /// Ordered upgrade chains keyed by skill (for skillInterval upgrades).
   late final Map<Skill, List<MelvorId>> _skillUpgradeChains;
@@ -1192,12 +1201,10 @@ class ShopRegistry {
   /// Returns all purchases that contain the given item.
   ///
   /// This finds shop purchases where `contains.items` includes the specified
-  /// item ID. Used to find where summoning shards can be purchased.
-  List<ShopPurchase> purchasesContainingItem(MelvorId itemId) {
-    return _purchases.where((p) {
-      return p.contains.items.any((cost) => cost.itemId == itemId);
-    }).toList();
-  }
+  /// item ID, visible or not; see [GlobalState.shopPurchasesGranting] for the
+  /// ones the player can see now.
+  List<ShopPurchase> purchasesContainingItem(MelvorId itemId) =>
+      List.unmodifiable(_byGrantedItem[itemId] ?? const <ShopPurchase>[]);
 
   /// Returns purchases that affect the given skill via interval modifiers.
   List<ShopPurchase> purchasesAffectingSkill(Skill skill) {
@@ -1234,32 +1241,44 @@ class ShopRegistry {
     required GameMode gameMode,
     bool isGolbinRaid = false,
   }) {
-    final result = <ShopPurchase>[];
-    for (final purchase in _purchases) {
-      // Hide Golbin Raid purchases unless in a Golbin Raid.
-      final category = categoryFor(purchase);
-      if (category != null && category.isGolbinRaid && !isGolbinRaid) continue;
+    return [
+      for (final purchase in _purchases)
+        if (isVisible(
+          purchase,
+          purchaseCounts,
+          gameMode: gameMode,
+          isGolbinRaid: isGolbinRaid,
+        ))
+          purchase,
+    ];
+  }
 
-      // Check buy limit
-      final owned = purchaseCounts[purchase.id] ?? 0;
-      if (purchase.remainingIn(gameMode, owned: owned) == 0) continue;
-
-      // Check unlock requirements (must own prerequisite purchases)
-      // Only ShopPurchaseRequirement hides purchases, not SkillLevelRequirement
-      var unlocked = true;
-      for (final req in purchase.unlockRequirements) {
-        if (req is ShopPurchaseRequirement) {
-          if ((purchaseCounts[req.purchaseId] ?? 0) < req.count) {
-            unlocked = false;
-            break;
-          }
-        }
-      }
-      if (!unlocked) continue;
-
-      result.add(purchase);
+  /// Whether [purchase] shows in the shop; see [visiblePurchases].
+  bool isVisible(
+    ShopPurchase purchase,
+    Map<MelvorId, int> purchaseCounts, {
+    required GameMode gameMode,
+    bool isGolbinRaid = false,
+  }) {
+    // Hide Golbin Raid purchases unless in a Golbin Raid.
+    final category = categoryFor(purchase);
+    if (category != null && category.isGolbinRaid && !isGolbinRaid) {
+      return false;
     }
-    return result;
+
+    // Check buy limit
+    final owned = purchaseCounts[purchase.id] ?? 0;
+    if (purchase.remainingIn(gameMode, owned: owned) == 0) return false;
+
+    // Check unlock requirements (must own prerequisite purchases)
+    // Only ShopPurchaseRequirement hides purchases, not SkillLevelRequirement
+    for (final req in purchase.unlockRequirements) {
+      if (req is ShopPurchaseRequirement &&
+          (purchaseCounts[req.purchaseId] ?? 0) < req.count) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Returns skill upgrade purchases that are available for purchase.

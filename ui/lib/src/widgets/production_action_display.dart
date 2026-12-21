@@ -38,8 +38,6 @@ class ProductionActionDisplay extends StatelessWidget {
     required this.buttonText,
     required this.showRecycleBadge,
     this.effectText,
-    this.showInputShopBadge = false,
-    this.onInputItemTap,
     this.showMastery = true,
     super.key,
   });
@@ -54,13 +52,6 @@ class ProductionActionDisplay extends StatelessWidget {
 
   /// Optional effect text shown below the action name (e.g., for summoning).
   final String? effectText;
-
-  /// Whether to show shop badge icons on input items that are purchasable.
-  final bool showInputShopBadge;
-
-  /// Optional callback when an input item is tapped
-  /// (e.g., for purchase dialog).
-  final void Function(Item item)? onInputItemTap;
 
   /// Whether to show the action's mastery progress; false for skills with
   /// no per-action mastery, such as Cartography's paper making.
@@ -104,20 +95,12 @@ class ProductionActionDisplay extends StatelessWidget {
 
           // Row 3: Recipe selector (if action has alternative recipes)
           if (selection case SelectedRecipe(:final index)) ...[
-            RecipeSelector(
-              action: action,
-              selectedIndex: index,
-              onItemTap: onInputItemTap,
-            ),
+            RecipeSelector(action: action, selectedIndex: index),
             const SizedBox(height: 12),
           ],
 
           // Row 4: Requires | You Have
-          RequiresHaveRow(
-            inputs: inputs,
-            showShopBadge: showInputShopBadge,
-            onItemTap: onInputItemTap,
-          ),
+          RequiresHaveRow(inputs: inputs),
           const SizedBox(height: 12),
 
           if (state.effectiveCurrencyCosts(action).isNotEmpty) ...[

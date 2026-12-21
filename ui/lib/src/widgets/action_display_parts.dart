@@ -89,22 +89,12 @@ class LockedActionCard extends StatelessWidget {
 }
 
 /// What one action consumes beside how many the player has, in two
-/// columns: "Requires:" and "You Have:".
+/// columns: "Requires:" and "You Have:". An input the shop sells can be
+/// tapped to buy more.
 class RequiresHaveRow extends StatelessWidget {
-  const RequiresHaveRow({
-    required this.inputs,
-    this.showShopBadge = false,
-    this.onItemTap,
-    super.key,
-  });
+  const RequiresHaveRow({required this.inputs, super.key});
 
   final Map<MelvorId, int> inputs;
-
-  /// Whether to mark inputs that can be bought in the shop.
-  final bool showShopBadge;
-
-  /// Called when an input is tapped (e.g. to buy more).
-  final void Function(Item item)? onItemTap;
 
   @override
   Widget build(BuildContext context) {
@@ -114,11 +104,7 @@ class RequiresHaveRow extends StatelessWidget {
         Expanded(
           child: LabeledSection(
             label: 'Requires',
-            child: ItemCountBadgesRow.required(
-              items: inputs,
-              showShopBadge: showShopBadge,
-              onItemTap: onItemTap,
-            ),
+            child: ItemCountBadgesRow.required(items: inputs, buyable: true),
           ),
         ),
         const SizedBox(width: 16),
@@ -130,11 +116,7 @@ class RequiresHaveRow extends StatelessWidget {
                     'N/A',
                     style: TextStyle(color: Style.textColorSecondary),
                   )
-                : ItemCountBadgesRow.inventory(
-                    items: inputs,
-                    showShopBadge: showShopBadge,
-                    onItemTap: onItemTap,
-                  ),
+                : ItemCountBadgesRow.inventory(items: inputs, buyable: true),
           ),
         ),
       ],
@@ -148,15 +130,11 @@ class RecipeSelector extends StatelessWidget {
   const RecipeSelector({
     required this.action,
     required this.selectedIndex,
-    this.onItemTap,
     super.key,
   });
 
   final SkillAction action;
   final int selectedIndex;
-
-  /// Called when an input in an option is tapped.
-  final void Function(Item item)? onItemTap;
 
   @override
   Widget build(BuildContext context) {
@@ -170,10 +148,7 @@ class RecipeSelector extends StatelessWidget {
           for (var index = 0; index < recipes.length; index++)
             DropdownMenuItem(
               value: index,
-              child: _RecipeOption(
-                recipe: recipes[index],
-                onItemTap: onItemTap,
-              ),
+              child: _RecipeOption(recipe: recipes[index]),
             ),
         ],
         onChanged: (newIndex) {
@@ -189,10 +164,9 @@ class RecipeSelector extends StatelessWidget {
 }
 
 class _RecipeOption extends StatelessWidget {
-  const _RecipeOption({required this.recipe, this.onItemTap});
+  const _RecipeOption({required this.recipe});
 
   final AlternativeRecipe recipe;
-  final void Function(Item item)? onItemTap;
 
   @override
   Widget build(BuildContext context) {
@@ -207,16 +181,11 @@ class _RecipeOption extends StatelessWidget {
             child: Builder(
               builder: (context) {
                 final item = state.registries.items.byId(id);
-                final cell = ItemCountBadgeCell(
+                return ItemCountBadgeCell(
                   item: item,
                   count: required,
                   hasEnough: state.inventory.countOfItem(item) >= required,
                   inradius: 24,
-                );
-                if (onItemTap == null) return cell;
-                return GestureDetector(
-                  onTap: () => onItemTap!(item),
-                  child: cell,
                 );
               },
             ),

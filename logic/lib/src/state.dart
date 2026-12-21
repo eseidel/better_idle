@@ -7062,6 +7062,31 @@ class GlobalState {
     );
   }
 
+  /// The shop purchases that grant [itemId] and show in the shop now
+  /// (not sold out, prerequisites owned). Ones still locked behind a skill
+  /// level are included; buying them is refused until it is met.
+  List<ShopPurchase> shopPurchasesGranting(MelvorId itemId) => [
+    for (final purchase in registries.shop.purchasesContainingItem(itemId))
+      if (registries.shop.isVisible(
+        purchase,
+        shop.purchaseCounts,
+        gameMode: gameMode,
+      ))
+        purchase,
+  ];
+
+  /// Whether the shop sells [itemId] right now, so a screen showing the item
+  /// can offer to buy it.
+  bool canBuyInShop(MelvorId itemId) => registries.shop
+      .purchasesContainingItem(itemId)
+      .any(
+        (purchase) => registries.shop.isVisible(
+          purchase,
+          shop.purchaseCounts,
+          gameMode: gameMode,
+        ),
+      );
+
   /// How many more times [purchase] can be bought in this save's game mode,
   /// or null if there is no limit.
   int? shopPurchasesRemaining(ShopPurchase purchase) =>

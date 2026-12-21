@@ -10,35 +10,20 @@ import 'package:ui/src/widgets/cost_row.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
-/// A dialog that shows available shop purchases for a specific item.
+/// A dialog that lists the shop purchases granting [item] and buys them,
+/// so the player can restock an item from wherever it is shown without
+/// going to the shop.
 ///
-/// Used on the summoning page to allow purchasing shards directly
-/// without navigating to the shop.
-class ShardPurchaseDialog extends StatelessWidget {
-  const ShardPurchaseDialog({required this.item, super.key});
+/// Open it with [showItemPurchaseDialog], or show the item in an
+/// `ItemCountBadgeCell` with `buyable: true`, as an action's inputs are.
+class ItemPurchaseDialog extends StatelessWidget {
+  const ItemPurchaseDialog({required this.item, super.key});
 
   final Item item;
 
   @override
   Widget build(BuildContext context) {
-    final state = context.state;
-    final purchases = state.registries.shop.purchasesContainingItem(item.id);
-
-    // Filter to visible purchases only
-    final visiblePurchases = purchases.where((p) {
-      // Check buy limit
-      if (state.shopPurchasesRemaining(p) == 0) return false;
-
-      // Check unlock requirements
-      for (final req in p.unlockRequirements) {
-        if (req is ShopPurchaseRequirement) {
-          if (state.shop.purchaseCount(req.purchaseId) < req.count) {
-            return false;
-          }
-        }
-      }
-      return true;
-    }).toList();
+    final visiblePurchases = context.state.shopPurchasesGranting(item.id);
 
     return AlertDialog(
       title: Row(
@@ -461,10 +446,10 @@ class _QuantityButton extends StatelessWidget {
   }
 }
 
-/// Shows the shard purchase dialog for the given item.
-void showShardPurchaseDialog(BuildContext context, Item item) {
+/// Shows the [ItemPurchaseDialog] for [item].
+void showItemPurchaseDialog(BuildContext context, Item item) {
   showDialog<void>(
     context: context,
-    builder: (context) => ShardPurchaseDialog(item: item),
+    builder: (context) => ItemPurchaseDialog(item: item),
   );
 }

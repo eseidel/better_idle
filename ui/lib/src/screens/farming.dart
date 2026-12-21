@@ -12,7 +12,6 @@ import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
-import 'package:ui/src/widgets/shard_purchase_dialog.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -110,20 +109,10 @@ class _CompostIndicators extends StatelessWidget {
         runSpacing: 8,
         children: [
           for (final item in compostItems)
-            GestureDetector(
-              onTap: () {
-                final purchases = registries.shop.purchasesContainingItem(
-                  item.id,
-                );
-                if (purchases.isNotEmpty) {
-                  showShardPurchaseDialog(context, item);
-                }
-              },
-              child: ItemCountBadgeCell(
-                item: item,
-                count: state.inventory.countOfItem(item),
-                showShopBadge: true,
-              ),
+            ItemCountBadgeCell(
+              item: item,
+              count: state.inventory.countOfItem(item),
+              buyable: true,
             ),
         ],
       ),
