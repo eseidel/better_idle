@@ -6,26 +6,22 @@ import 'package:ui/src/services/display_settings.dart';
 import '../helpers/ui_harness.dart';
 
 void main() {
-  testScreen('lists every gameplay setting at its value', (t) async {
-    await t.pumpRoute('/settings', t.state());
-
-    for (final setting in GameplaySetting.values) {
-      final tile = t.tester.widget<SwitchListTile>(
-        find.widgetWithText(SwitchListTile, setting.label),
-      );
-      expect(tile.value, setting.defaultValue, reason: '$setting');
-    }
-  });
-
-  testScreen('one tap turns a setting off and it is saved', (t) async {
+  testScreen('holds only the gameplay setting for every skill', (t) async {
     final store = await t.pumpRoute('/settings', t.state());
 
-    await t.tap(find.text(GameplaySetting.autoSlayer.label));
-    expect(store.state.settings[GameplaySetting.autoSlayer], isFalse);
-    final tile = t.tester.widget<SwitchListTile>(
-      find.widgetWithText(SwitchListTile, GameplaySetting.autoSlayer.label),
-    );
-    expect(tile.value, isFalse);
+    for (final setting in GameplaySetting.values) {
+      final found = find.widgetWithText(SwitchListTile, setting.label);
+      expect(
+        found,
+        setting == GameplaySetting.continueIfBankFull
+            ? findsOneWidget
+            : findsNothing,
+        reason: '$setting',
+      );
+    }
+
+    await t.tap(find.text(GameplaySetting.continueIfBankFull.label));
+    expect(store.state.settings[GameplaySetting.continueIfBankFull], isTrue);
   });
 
   testScreen('virtual levels show past the cap once turned on', (t) async {

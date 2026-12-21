@@ -1,12 +1,11 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/display_settings.dart';
-import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/gameplay_settings.dart';
 import 'package:ui/src/widgets/onboarding.dart';
 
-/// Gameplay toggles (one switch per [GameplaySetting], saved with the game),
+/// The gameplay toggles that apply to every skill (saved with the game),
 /// then display toggles (per [DisplaySetting], shared by every save).
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -17,8 +16,11 @@ class SettingsPage extends StatelessWidget {
       title: const Text('Settings'),
       body: ListView(
         children: [
-          for (final setting in GameplaySetting.values)
-            GameplaySettingSwitch(setting: setting),
+          // Only what applies everywhere; the rest sit on the screen they
+          // affect (combat, cooking, thieving).
+          const GameplaySettingSwitch(
+            setting: GameplaySetting.continueIfBankFull,
+          ),
           const Divider(),
           for (final setting in DisplaySetting.values)
             DisplaySettingSwitch(setting: setting),
@@ -26,24 +28,6 @@ class SettingsPage extends StatelessWidget {
           const _TipsSwitch(),
         ],
       ),
-    );
-  }
-}
-
-/// A switch for one [GameplaySetting], with its description.
-class GameplaySettingSwitch extends StatelessWidget {
-  const GameplaySettingSwitch({required this.setting, super.key});
-
-  final GameplaySetting setting;
-
-  @override
-  Widget build(BuildContext context) {
-    return SwitchListTile(
-      title: Text(setting.label),
-      subtitle: Text(setting.description),
-      value: context.state.settings[setting],
-      onChanged: (value) =>
-          context.dispatch(SetGameplaySettingAction(setting, value: value)),
     );
   }
 }
