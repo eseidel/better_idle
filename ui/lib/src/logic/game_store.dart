@@ -19,6 +19,7 @@ Store<GlobalState> createGameStore({
       EarnAchievements(),
       AnnounceLevelCapPicks(),
       AnnounceRelics(),
+      AnnouncePets(),
     ]),
   );
 }
@@ -122,6 +123,38 @@ class AnnounceRelics extends WrapReduce<GlobalState> {
     } else {
       toastService.showToast(const Changes.empty().recordingRelicsFound(found));
     }
+    return newState;
+  }
+}
+
+/// Shows the pet found dialog for each pet a state change unlocked,
+/// whatever unlocked it: a skill action, a kill, a raid, a farming harvest,
+/// an archaeology find or a shop purchase.
+///
+/// Pets found while away wait for the welcome-back dialog to close (it holds
+/// the screen first), then get their dialogs too.
+class AnnouncePets extends WrapReduce<GlobalState> {
+  AnnouncePets({void Function(MelvorId)? onFound}) : _onFound = onFound;
+
+  final void Function(MelvorId)? _onFound;
+
+  @override
+  GlobalState process({
+    required GlobalState oldState,
+    required GlobalState newState,
+  }) {
+    final awayBefore = oldState.timeAway;
+    final awayAfter = newState.timeAway;
+    final unlocked = !identical(oldState.unlockedPets, newState.unlockedPets);
+    final dismissed = awayBefore != null && awayAfter == null;
+    if (!unlocked && !dismissed) return newState;
+    <MelvorId>{
+      if (dismissed) ...awayBefore.changes.petsUnlocked,
+      if (unlocked)
+        ...newState.unlockedPets
+            .difference(oldState.unlockedPets)
+            .difference(awayAfter?.changes.petsUnlocked ?? const {}),
+    }.forEach(_onFound ?? toastService.showPetUnlocked);
     return newState;
   }
 }

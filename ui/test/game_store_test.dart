@@ -108,6 +108,54 @@ void main() {
       ]);
     });
   });
+
+  group('AnnouncePets', () {
+    const petA = MelvorId('melvorD:Beavis');
+    const petB = MelvorId('melvorD:Ty');
+
+    ({Store<GlobalState> store, List<MelvorId> announced}) storeFor(
+      GlobalState state,
+    ) {
+      final announced = <MelvorId>[];
+      final store = Store<GlobalState>(
+        initialState: state,
+        wrapReduce: AnnouncePets(onFound: announced.add),
+      );
+      return (store: store, announced: announced);
+    }
+
+    test('announces a pet found outside the tick loop', () {
+      final (:store, :announced) = storeFor(
+        GlobalState.test(Registries.test()),
+      );
+      store.dispatch(_SetState((s) => s.copyWith(unlockedPets: {petA})));
+      expect(announced, [petA]);
+    });
+
+    test('holds pets found while away until the welcome back closes', () {
+      final registries = Registries.test();
+      final (:store, :announced) = storeFor(GlobalState.test(registries));
+      store.dispatch(
+        _SetState(
+          (s) => s.copyWith(
+            unlockedPets: {petA, petB},
+            timeAway: TimeAway.test(
+              registries,
+              changes: const Changes.empty().recordingPetUnlocked(petA),
+            ),
+          ),
+        ),
+      );
+      expect(announced, [petB]);
+
+      store.dispatch(DismissWelcomeBackDialogAction());
+      expect(announced, [petB, petA]);
+
+      // Each pet is announced once.
+      store.dispatch(DismissWelcomeBackDialogAction());
+      expect(announced, [petB, petA]);
+    });
+  });
 }
 
 /// Replaces the state through [change], as any non-tick action does.

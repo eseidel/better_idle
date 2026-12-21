@@ -6974,7 +6974,7 @@ class GlobalState {
       inventory.countOfItem(registries.items.byId(crop.seedId)) >=
       cropSeedCost(crop);
 
-  /// What Harvest & Replant costs: Harvest All's 2,000 GP plus, when
+  /// What Harvest & Replant Same costs: Harvest All's 2,000 GP plus, when
   /// anything is replanted, Plant All's 5,000 GP, so it costs what the two
   /// buttons do.
   CurrencyCosts get harvestAndReplantCost => const CurrencyCosts([

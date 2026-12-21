@@ -5,10 +5,12 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/mastery_unlocks_dialog.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_milestones_dialog.dart';
+import 'package:ui/src/widgets/skill_pets.dart';
 import 'package:ui/src/widgets/skill_tree_dialog.dart';
 
-/// An overflow menu for skill pages with mastery unlocks, skill milestones
-/// and, with Into the Abyss, the skill tree.
+/// A skill page's own app bar actions: the pets the skill can find
+/// ([SkillPets]), then an overflow menu with mastery unlocks, skill
+/// milestones and, with Into the Abyss, the skill tree.
 class SkillOverflowMenu extends StatelessWidget {
   const SkillOverflowMenu({required this.skill, super.key});
 
@@ -16,6 +18,16 @@ class SkillOverflowMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SkillPets(skill: skill),
+        _menu(context),
+      ],
+    );
+  }
+
+  Widget _menu(BuildContext context) {
     return PopupMenuButton<_SkillMenuItem>(
       icon: const Icon(Icons.more_vert),
       onSelected: (item) => _onItemSelected(context, item),
@@ -29,7 +41,7 @@ class SkillOverflowMenu extends StatelessWidget {
                 size: 20,
               ),
               SizedBox(width: 12),
-              Text('Mastery Unlocks'),
+              Flexible(child: Text('Mastery Unlocks')),
             ],
           ),
         ),
@@ -39,7 +51,7 @@ class SkillOverflowMenu extends StatelessWidget {
             children: [
               SkillImage(skill: skill, size: 20),
               const SizedBox(width: 12),
-              const Text('Skill Milestones'),
+              const Flexible(child: Text('Skill Milestones')),
             ],
           ),
         ),
@@ -50,7 +62,7 @@ class SkillOverflowMenu extends StatelessWidget {
               children: [
                 Icon(Icons.account_tree, size: 20),
                 SizedBox(width: 12),
-                Text('Skill Tree'),
+                Flexible(child: Text('Skill Tree')),
               ],
             ),
           ),

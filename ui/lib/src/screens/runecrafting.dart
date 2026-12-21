@@ -2,10 +2,10 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
+import 'package:ui/src/widgets/action_inputs_row.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
-import 'package:ui/src/widgets/input_items_row.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
@@ -240,7 +240,7 @@ class _RecipeList extends StatelessWidget {
           child: ListTile(
             leading: ItemImage(item: productItem),
             title: Text(action.name),
-            subtitle: InputItemsRow(items: action.recipe.inputs),
+            subtitle: ActionInputsRow(action: action),
             trailing: isSelected
                 ? const Icon(Icons.check_circle, color: Style.selectedColor)
                 : null,

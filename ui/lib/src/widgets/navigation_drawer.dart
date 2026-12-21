@@ -1,3 +1,4 @@
+import 'package:async_redux/async_redux.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
@@ -116,6 +117,25 @@ class _NavTile extends StatelessWidget {
   }
 }
 
+/// Marks the skill whose action is running, in the success green that
+/// outlines a running action's card, so it reads at a glance even on the
+/// row for the current page.
+class RunningSkillMarker extends StatelessWidget {
+  const RunningSkillMarker({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Tooltip(
+      message: 'Running',
+      child: Icon(
+        Icons.play_circle_filled,
+        size: 16,
+        color: Style.successColor,
+      ),
+    );
+  }
+}
+
 class SkillTile extends StatelessWidget {
   const SkillTile({required this.skill, super.key, this.selected = false});
 
@@ -126,8 +146,9 @@ class SkillTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentLocation = GoRouterState.of(context).uri.path;
     final routeName = skill.routeName;
-    final activeSkill = context.state.activeSkill();
-    final isActiveSkill = activeSkill == skill;
+    final isActiveSkill = context.getSelect<GlobalState, bool>(
+      (state) => state.activeSkill() == skill,
+    );
     final isSelected = selected || currentLocation == '/$routeName';
     final state = context.state;
     final skillState = state.skillState(skill);
@@ -204,8 +225,15 @@ class SkillTile extends StatelessWidget {
       leading: SkillImage(skill: skill, size: 24),
       title: titleWidget,
       // Harvesting and Corruption have only abyssal levels.
-      trailing: Text(
-        skillLevelLabel(skillState, abyssal: skill.onlyAbyssalLevels),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isActiveSkill) ...[
+            const RunningSkillMarker(),
+            const SizedBox(width: 6),
+          ],
+          Text(skillLevelLabel(skillState, abyssal: skill.onlyAbyssalLevels)),
+        ],
       ),
       selected: isSelected,
       tileColor: isActiveSkill && !isSelected ? Style.activeColorLight : null,

@@ -8,6 +8,7 @@ import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scoped_deps/scoped_deps.dart';
+import 'package:ui/src/logic/game_store.dart';
 import 'package:ui/src/services/action_random.dart';
 import 'package:ui/src/services/game_persist.dart';
 import 'package:ui/src/services/image_cache_service.dart';
@@ -169,7 +170,9 @@ class UiTester {
   );
 
   Future<Store<GlobalState>> _pump(GlobalState initial, Widget app) async {
-    await pumpApp(app, Store<GlobalState>(initialState: initial));
+    // The app's own store, so achievements, relics and pets announce
+    // themselves as they do in the game.
+    await pumpApp(app, createGameStore(initialState: initial));
     await settle();
     return _store;
   }
