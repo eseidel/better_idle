@@ -36,35 +36,46 @@ class ItemSourcesSection extends StatelessWidget {
     final registries = state.registries;
     final sources = ItemSources.of(registries);
     final id = item.id;
-    final wholeSkills = sources.wholeSkillsProducing(id);
-    final named = <(Skill, Realm)>{};
+    final known = sources.knownSourcesOf(state, id);
     final comesFrom = [
-      for (final action in sources.producersOf(id))
-        if (!wholeSkills.contains(_skillKey(action)))
-          _actionLink(context, action)
-        else if (named.add(_skillKey(action)))
-          _skillLink(context, action.skill, action.placement.realm),
-      for (final monster in sources.monstersDropping(id))
-        _monsterLink(context, monster),
-      for (final container in sources.containersOf(id))
-        _containerLink(context, container),
-      for (final purchase in sources.shopPurchasesOf(id))
-        _shopLink(context, purchase),
+      for (final source in known.known)
+        switch (source) {
+          ActionItemSource(:final action) => _actionLink(context, action),
+          WholeSkillItemSource(:final skill, :final realm) => _skillLink(
+            context,
+            skill,
+            realm,
+          ),
+          MonsterItemSource(:final monster) => _monsterLink(context, monster),
+          ContainerItemSource(:final container) => _containerLink(
+            context,
+            container,
+          ),
+          ShopItemSource(:final purchase) => _shopLink(context, purchase),
+        },
     ];
+    final hidden = known.hiddenCount;
     final usedIn = [
       for (final action in sources.consumersOf(id))
         _actionLink(context, action),
     ];
-    if (comesFrom.isEmpty && usedIn.isEmpty) return const SizedBox.shrink();
+    if (known.isEmpty && usedIn.isEmpty) return const SizedBox.shrink();
     final heading = Theme.of(context).textTheme.titleMedium;
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (comesFrom.isNotEmpty) ...[
+          if (!known.isEmpty) ...[
             Text('Comes from', style: heading),
             _LinkList(links: comesFrom),
+            // Undiscovered sources (rare drops, unopened chests) are only
+            // counted, so the sheet spoils nothing.
+            if (hidden > 0)
+              Text(
+                hidden == 1 ? '1 other source' : '$hidden other sources',
+                style: const TextStyle(color: Style.textColorSecondary),
+              ),
             const SizedBox(height: 12),
           ],
           if (usedIn.isNotEmpty) ...[
@@ -82,9 +93,6 @@ class ItemSourcesSection extends StatelessWidget {
     onClose();
     router.go(location);
   }
-
-  static (Skill, Realm) _skillKey(SkillAction action) =>
-      (action.skill, action.placement.realm);
 
   /// Stands in for every action of [skill] in [realm], when each of them
   /// yields the item (Ash from Firemaking): opens the skill's page.

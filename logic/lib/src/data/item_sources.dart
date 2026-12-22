@@ -3,6 +3,8 @@ import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/realm.dart';
 import 'package:logic/src/data/registries.dart';
 import 'package:logic/src/data/shop.dart';
+import 'package:logic/src/state.dart';
+import 'package:logic/src/types/statistics.dart';
 import 'package:meta/meta.dart';
 
 /// Where each item comes from and what uses it: the game's item graph,
@@ -167,4 +169,122 @@ class ItemSources {
   /// Shop purchases that give [itemId].
   List<ShopPurchase> shopPurchasesOf(MelvorId itemId) =>
       _shop[itemId] ?? const [];
+
+  /// The sources of [itemId] the player in [state] knows about, in the
+  /// order the item sheet lists them, and how many more there are.
+  ///
+  /// A source the player could know without luck is always known: an
+  /// action whose recipe outputs the item, or a shop purchase. A chance one
+  /// is known only once the player has found the item, and also:
+  ///  - an action's drop: done that action (earned its mastery), so a drop
+  ///    one thieving target shares with a tree stays hidden until that
+  ///    target is robbed; a skill-wide drop once any of its actions
+  ///    has been done;
+  ///  - a monster's drop: killed that monster;
+  ///  - a chest's contents: opened that chest.
+  /// The rest are only counted, so the sheet names no undiscovered source.
+  KnownItemSources knownSourcesOf(GlobalState state, MelvorId itemId) {
+    final found = state.hasFoundItem(itemId);
+    bool knowsAction(SkillAction action) =>
+        action.recipe.outputs.containsKey(itemId) ||
+        (found &&
+            (!action.skill.hasMastery ||
+                state.actionState(action.id).masteryXp > 0));
+
+    final known = <ItemSource>[];
+    var hidden = 0;
+    void add(ItemSource source, {required bool isKnown}) =>
+        isKnown ? known.add(source) : hidden++;
+
+    final producers = producersOf(itemId);
+    final wholeSkills = wholeSkillsProducing(itemId);
+    final listedSkills = <(Skill, Realm)>{};
+    for (final action in producers) {
+      final key = (action.skill, action.placement.realm);
+      if (!wholeSkills.contains(key)) {
+        add(ActionItemSource(action), isKnown: knowsAction(action));
+      } else if (listedSkills.add(key)) {
+        add(
+          WholeSkillItemSource(key.$1, key.$2),
+          isKnown: producers.any(
+            (a) =>
+                a.skill == key.$1 &&
+                a.placement.realm == key.$2 &&
+                knowsAction(a),
+          ),
+        );
+      }
+    }
+    for (final monster in monstersDropping(itemId)) {
+      add(
+        MonsterItemSource(monster),
+        isKnown: found && state.hasKilledMonster(monster.id.localId),
+      );
+    }
+    for (final container in containersOf(itemId)) {
+      add(
+        ContainerItemSource(container),
+        isKnown:
+            found &&
+            state.statistics.itemStat(container.id, ItemStat.timesOpened) > 0,
+      );
+    }
+    for (final purchase in shopPurchasesOf(itemId)) {
+      add(ShopItemSource(purchase), isKnown: true);
+    }
+    return KnownItemSources(known: known, hiddenCount: hidden);
+  }
+}
+
+/// One place an item comes from (see [ItemSources.knownSourcesOf]).
+@immutable
+sealed class ItemSource {
+  const ItemSource();
+}
+
+/// A skill action that outputs or drops the item.
+final class ActionItemSource extends ItemSource {
+  const ActionItemSource(this.action);
+  final SkillAction action;
+}
+
+/// Every action of [skill] in [realm] yields the item (Ash from
+/// Firemaking), so the skill stands in for its actions.
+final class WholeSkillItemSource extends ItemSource {
+  const WholeSkillItemSource(this.skill, this.realm);
+  final Skill skill;
+  final Realm realm;
+}
+
+/// A monster that drops the item, as loot or as its bones.
+final class MonsterItemSource extends ItemSource {
+  const MonsterItemSource(this.monster);
+  final CombatAction monster;
+}
+
+/// A chest or bag that can hold the item.
+final class ContainerItemSource extends ItemSource {
+  const ContainerItemSource(this.container);
+  final Item container;
+}
+
+/// A shop purchase that gives the item.
+final class ShopItemSource extends ItemSource {
+  const ShopItemSource(this.purchase);
+  final ShopPurchase purchase;
+}
+
+/// The sources of an item a player knows about, and a count of the rest.
+@immutable
+class KnownItemSources {
+  const KnownItemSources({required this.known, required this.hiddenCount});
+
+  /// Sources the player knows, in the item sheet's order.
+  final List<ItemSource> known;
+
+  /// Sources the player hasn't discovered yet.
+  final int hiddenCount;
+
+  /// Whether the item has no sources at all.
+  bool get isEmpty => known.isEmpty && hiddenCount == 0;
 }
