@@ -1133,8 +1133,12 @@ void main() {
     // BaseManager.computeAreaEffects skips Runic Ruins for magic users.
     test("Runic Ruins' magic evasion penalty spares magic users", () {
       num magicEvasionIn(AttackStyle style) {
-        final state = GlobalState.test(testRegistries, attackStyle: style)
-            .copyWith(
+        final state =
+            GlobalState.test(
+              testRegistries,
+              attackStyle: style,
+              equipment: armedFor(style),
+            ).copyWith(
               activeActivity: const CombatActivity(
                 context: SlayerAreaCombatContext(
                   slayerAreaId: MelvorId('melvorF:Runic_Ruins'),
