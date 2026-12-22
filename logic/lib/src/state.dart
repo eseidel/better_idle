@@ -497,7 +497,7 @@ class GlobalState {
     this.potionAutoReuseOff = const {},
     this.timeAway,
     this.stunned = const StunnedState.fresh(),
-    this.attackStyle = AttackStyle.stab,
+    this.selectedAttackStyles = const {},
     this.spellSelection = const SpellSelection.empty(),
     this.readItems = const <MelvorId>{},
     this.readLoreBooks = const <MelvorId>{},
@@ -620,7 +620,7 @@ class GlobalState {
     HealthState health = const HealthState.full(),
     Equipment equipment = const Equipment.empty(),
     StunnedState stunned = const StunnedState.fresh(),
-    AttackStyle attackStyle = AttackStyle.stab,
+    AttackStyle? attackStyle,
     SpellSelection spellSelection = const SpellSelection.empty(),
     SummoningState summoning = const SummoningState.empty(),
     TownshipState? township,
@@ -692,7 +692,9 @@ class GlobalState {
       health: health,
       equipment: equipment,
       stunned: stunned,
-      attackStyle: attackStyle,
+      selectedAttackStyles: {
+        if (attackStyle != null) attackStyle.combatType: attackStyle,
+      },
       spellSelection: spellSelection,
       summoning: summoning,
       township: township ?? TownshipState.initial(registries.township),
@@ -813,9 +815,11 @@ class GlobalState {
       stunned =
           StunnedState.maybeFromJson(json['stunned']) ??
           const StunnedState.fresh(),
-      attackStyle = json['attackStyle'] != null
-          ? AttackStyle.fromJson(json['attackStyle'] as String)
-          : AttackStyle.stab,
+      selectedAttackStyles = {
+        for (final MapEntry(:key, :value)
+            in ((json['attackStyles'] as Map<String, dynamic>?) ?? {}).entries)
+          CombatType.fromJson(key): AttackStyle.fromJson(value as String),
+      },
       spellSelection =
           SpellSelection.maybeFromJson(json['spellSelection']) ??
           const SpellSelection.empty(),
@@ -1147,7 +1151,10 @@ class GlobalState {
       'health': health.toJson(),
       'equipment': equipment.toJson(),
       'stunned': stunned.toJson(),
-      'attackStyle': attackStyle.toJson(),
+      'attackStyles': {
+        for (final MapEntry(:key, :value) in selectedAttackStyles.entries)
+          key.toJson(): value.toJson(),
+      },
       'spellSelection': spellSelection.toJson(),
       'agility': agility.toJson(),
       'cooking': cooking.toJson(),
@@ -1824,8 +1831,20 @@ class GlobalState {
   /// The player's stunned state.
   final StunnedState stunned;
 
-  /// The player's selected attack style for combat XP distribution.
-  final AttackStyle attackStyle;
+  /// The attack style the player last picked for each combat type.
+  final Map<CombatType, AttackStyle> selectedAttackStyles;
+
+  /// The combat type of the equipped weapon; melee when unarmed.
+  CombatType get combatType =>
+      equipment.gearInSlot(EquipmentSlot.weapon)?.attackType?.combatType ??
+      CombatType.melee;
+
+  /// The style the player attacks with: the one picked for the equipped
+  /// weapon's combat type, or that type's first style if none was picked.
+  AttackStyle get attackStyle {
+    final type = combatType;
+    return selectedAttackStyles[type] ?? type.attackStyles.first;
+  }
 
   /// The player's chosen attack spell, curse and aura.
   final SpellSelection spellSelection;
@@ -8002,7 +8021,7 @@ class GlobalState {
     HealthState? health,
     Equipment? equipment,
     StunnedState? stunned,
-    AttackStyle? attackStyle,
+    Map<CombatType, AttackStyle>? selectedAttackStyles,
     SpellSelection? spellSelection,
     AgilityState? agility,
     CookingState? cooking,
@@ -8079,7 +8098,7 @@ class GlobalState {
       health: health ?? this.health,
       equipment: equipment ?? this.equipment,
       stunned: stunned ?? this.stunned,
-      attackStyle: attackStyle ?? this.attackStyle,
+      selectedAttackStyles: selectedAttackStyles ?? this.selectedAttackStyles,
       spellSelection: spellSelection ?? this.spellSelection,
       agility: agility ?? this.agility,
       cooking: cooking ?? this.cooking,
@@ -8115,7 +8134,9 @@ class GlobalState {
 
   /// Sets the player's attack style for combat XP distribution.
   GlobalState setAttackStyle(AttackStyle style) {
-    return copyWith(attackStyle: style);
+    return copyWith(
+      selectedAttackStyles: {...selectedAttackStyles, style.combatType: style},
+    );
   }
 
   /// Sets the last selected action for a skill.
