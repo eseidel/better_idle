@@ -34,28 +34,82 @@ enum ConvertQuantity {
   };
 }
 
+/// Icon marking what opens the Township resource manager.
+const IconData townshipManageIcon = Icons.tune;
+
+/// [UiPreferences] key for the resource the manager last showed.
+const String managedResourcePreferenceKey = 'townshipManagedResource';
+
 /// Opens the manager for one Township resource: its storage cap,
 /// discarding and converting bank items into it. It stays live, so the
-/// numbers follow each tap.
+/// numbers follow each tap. With [resourceIds], it can switch between them.
 Future<void> showTownshipResourceDialog(
   BuildContext context,
-  MelvorId resourceId,
-) {
+  MelvorId resourceId, {
+  List<MelvorId> resourceIds = const [],
+}) {
   return showDialog<void>(
     context: context,
-    builder: (_) => TownshipResourceDialog(resourceId: resourceId),
+    builder: (_) => TownshipResourceDialog(
+      resourceId: resourceId,
+      resourceIds: resourceIds,
+    ),
   );
+}
+
+/// Opens the manager on whichever of [resourceIds] it showed last, able to
+/// switch between them all.
+Future<void> showTownshipStorageManager(
+  BuildContext context,
+  List<MelvorId> resourceIds,
+) {
+  final last = uiPreferences.getString(managedResourcePreferenceKey);
+  final initial = resourceIds.firstWhere(
+    (id) => id.toJson() == last,
+    orElse: () => resourceIds.first,
+  );
+  return showTownshipResourceDialog(context, initial, resourceIds: resourceIds);
 }
 
 /// Manages one Township resource: how much of storage it may fill and
 /// throwing some away (Melvor's cap and yeet menus, in one place).
-class TownshipResourceDialog extends StatelessWidget {
-  const TownshipResourceDialog({required this.resourceId, super.key});
+class TownshipResourceDialog extends StatefulWidget {
+  const TownshipResourceDialog({
+    required this.resourceId,
+    this.resourceIds = const [],
+    super.key,
+  });
 
+  /// The resource shown first.
   final MelvorId resourceId;
+
+  /// Resources the dialog can switch between; none shows no switcher.
+  final List<MelvorId> resourceIds;
+
+  @override
+  State<TownshipResourceDialog> createState() => _TownshipResourceDialogState();
+}
+
+class _TownshipResourceDialogState extends State<TownshipResourceDialog> {
+  late MelvorId _resourceId = widget.resourceId;
+
+  @override
+  void initState() {
+    super.initState();
+    _remember(_resourceId);
+  }
+
+  void _remember(MelvorId id) =>
+      uiPreferences.setString(managedResourcePreferenceKey, id.toJson());
+
+  void _select(MelvorId id) {
+    _remember(id);
+    setState(() => _resourceId = id);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final resourceId = _resourceId;
     return StoreConnector<GlobalState, GlobalState>(
       converter: (store) => store.state,
       builder: (context, state) {
@@ -72,21 +126,36 @@ class TownshipResourceDialog extends StatelessWidget {
               Text(resource.name),
             ],
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Stored: ${preciseNumberString(amount)}'),
-              const SizedBox(height: 16),
-              _CapControl(
-                resourceId: resourceId,
-                cap: township.resourceCap(resourceId),
-                maxAmount: township.maxResourceAmount(resourceId, storage),
-              ),
-              const SizedBox(height: 16),
-              _DiscardButtons(resourceId: resourceId, amount: amount),
-              _ConvertSection(state: state, resourceId: resourceId),
-            ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.resourceIds.length > 1) ...[
+                  _ResourceSwitcher(
+                    township: township,
+                    resourceIds: widget.resourceIds,
+                    selected: resourceId,
+                    onSelected: _select,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                Text('Stored: ${preciseNumberString(amount)}'),
+                const SizedBox(height: 16),
+                _CapControl(
+                  resourceId: resourceId,
+                  cap: township.resourceCap(resourceId),
+                  maxAmount: township.maxResourceAmount(resourceId, storage),
+                ),
+                const SizedBox(height: 16),
+                _DiscardButtons(
+                  resourceId: resourceId,
+                  name: resource.name,
+                  amount: amount,
+                ),
+                _ConvertSection(state: state, resourceId: resourceId),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -96,6 +165,45 @@ class TownshipResourceDialog extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Picks which resource the manager shows.
+class _ResourceSwitcher extends StatelessWidget {
+  const _ResourceSwitcher({
+    required this.township,
+    required this.resourceIds,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final TownshipState township;
+  final List<MelvorId> resourceIds;
+  final MelvorId selected;
+  final ValueChanged<MelvorId> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final id in resourceIds)
+          Builder(
+            builder: (context) {
+              final resource = township.registry.resourceById(id);
+              return ChoiceChip(
+                avatar: resource.media != null
+                    ? CachedImage(assetPath: resource.media, size: 16)
+                    : null,
+                label: Text(resource.name),
+                selected: id == selected,
+                onSelected: (_) => onSelected(id),
+              );
+            },
+          ),
+      ],
     );
   }
 }
@@ -143,16 +251,47 @@ class _CapControl extends StatelessWidget {
   }
 }
 
-/// One tap discards a fixed amount, or everything.
+/// One tap discards a fixed amount; discarding everything asks first.
 class _DiscardButtons extends StatelessWidget {
-  const _DiscardButtons({required this.resourceId, required this.amount});
+  const _DiscardButtons({
+    required this.resourceId,
+    required this.name,
+    required this.amount,
+  });
 
   final MelvorId resourceId;
+  final String name;
   final int amount;
 
   void _discard(BuildContext context, int count) => context.dispatch(
     DiscardTownshipResourceAction(resourceId: resourceId, amount: count),
   );
+
+  Future<void> _discardAll(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Discard all $name?'),
+        content: Text(
+          'This throws away ${preciseNumberString(amount)} $name. '
+          'It cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: Style.errorColor),
+            child: const Text('Discard all'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    _discard(context, amount);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -171,7 +310,7 @@ class _DiscardButtons extends StatelessWidget {
                 child: Text(formatCount(count)),
               ),
             OutlinedButton(
-              onPressed: amount > 0 ? () => _discard(context, amount) : null,
+              onPressed: amount > 0 ? () => _discardAll(context) : null,
               style: OutlinedButton.styleFrom(
                 foregroundColor: Style.errorColor,
               ),

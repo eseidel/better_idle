@@ -1577,6 +1577,7 @@ class _TownshipResourcesCard extends StatelessWidget {
       );
     }
 
+    final resourceIds = [for (final r in nonZeroResources) r.id];
     return Card(
       margin: const EdgeInsets.all(8),
       child: Padding(
@@ -1584,7 +1585,17 @@ class _TownshipResourcesCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            storageTitle,
+            Row(
+              children: [
+                Expanded(child: storageTitle),
+                TextButton.icon(
+                  onPressed: () =>
+                      showTownshipStorageManager(context, resourceIds),
+                  icon: const Icon(townshipManageIcon, size: 18),
+                  label: const Text('Manage storage'),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 16,
@@ -1597,7 +1608,11 @@ class _TownshipResourcesCard extends StatelessWidget {
                   amount: township.resourceAmount(resource.id),
                   ratePerHour: rates[resource.id] ?? 0,
                   cap: cap < TownshipState.maxResourceCap ? cap : null,
-                  onTap: () => showTownshipResourceDialog(context, resource.id),
+                  onTap: () => showTownshipResourceDialog(
+                    context,
+                    resource.id,
+                    resourceIds: resourceIds,
+                  ),
                 );
               }).toList(),
             ),
@@ -1666,7 +1681,7 @@ class _ResourceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: name,
+      message: 'Manage $name',
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(4),
@@ -1719,6 +1734,12 @@ class _ResourceChip extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+          const SizedBox(width: 6),
+          const Icon(
+            townshipManageIcon,
+            size: 14,
+            color: Style.textColorSecondary,
           ),
         ],
       ),

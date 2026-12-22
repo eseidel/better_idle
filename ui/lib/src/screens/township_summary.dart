@@ -402,13 +402,20 @@ class _Resources extends StatelessWidget {
     if (report.resources.isEmpty) {
       return const Text('Build production buildings to gather resources.');
     }
+    final resourceIds = [for (final r in report.resources) r.resource.id];
     return Column(
       children: [
         for (final resource in report.resources)
-          InkWell(
-            onTap: () =>
-                showTownshipResourceDialog(context, resource.resource.id),
-            child: _ResourceBlock(resource: resource),
+          Tooltip(
+            message: 'Manage ${resource.resource.name}',
+            child: InkWell(
+              onTap: () => showTownshipResourceDialog(
+                context,
+                resource.resource.id,
+                resourceIds: resourceIds,
+              ),
+              child: _ResourceBlock(resource: resource),
+            ),
           ),
       ],
     );
@@ -447,6 +454,12 @@ class _ResourceBlock extends StatelessWidget {
               Text(
                 '${formatCount(resource.stored)} / '
                 '${formatCount(resource.maxAmount)}',
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                townshipManageIcon,
+                size: 16,
+                color: Style.textColorSecondary,
               ),
             ],
           ),
