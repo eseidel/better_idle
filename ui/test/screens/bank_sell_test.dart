@@ -83,4 +83,28 @@ void main() {
     await t.tap(find.widgetWithText(ElevatedButton, 'Sell'));
     expect(store.state.inventory.countOfItem(dagger), 0);
   }, size: UiTester.wide);
+
+  testScreen('the last row scrolls clear of the sale snack bar', (t) async {
+    final items = t.registries.items;
+    final sellable = items.all.where((i) => i.sellsFor > 0).take(120).toList();
+    await t.pumpRoute(
+      '/bank',
+      t.state(
+        inventory: Inventory.fromItems(items, [
+          for (final item in sellable) ItemStack(item, count: 1),
+        ]),
+      ),
+    );
+    await sell(t, sellable.first.name);
+    expect(find.byType(SnackBar), findsOneWidget);
+
+    final grid = find.byType(GridView);
+    await t.tester.drag(grid, const Offset(0, -100000));
+    await t.tester.pump();
+    final last = find.byTooltip(sellable.last.name);
+    expect(
+      t.tester.getRect(last).bottom,
+      lessThanOrEqualTo(t.tester.getRect(find.byType(SnackBar)).top),
+    );
+  }, size: UiTester.wide);
 }

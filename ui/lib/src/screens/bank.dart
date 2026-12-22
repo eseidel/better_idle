@@ -554,11 +554,16 @@ class ItemGrid extends StatelessWidget {
   static const double _cellWidth = 64;
   static const double _cellHeight = 72;
 
+  // A one-line snack bar's height plus its margin.
+  static const double _snackBarClearance = 64;
+
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
       controller: controller,
-      padding: const EdgeInsets.all(12),
+      // Room below the last row so it can scroll clear of a snack bar
+      // (a sale's Undo), which would otherwise cover it.
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12 + _snackBarClearance),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: _cellWidth,
         crossAxisSpacing: 4,
