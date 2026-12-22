@@ -140,7 +140,7 @@ void main() {
       final state = GlobalState.empty(
         testRegistries,
         gameMode: hardcore,
-      ).copyWith(attackStyle: AttackStyle.slash);
+      ).setAttackStyle(AttackStyle.slash);
       expect(state.gameMode, hardcore);
       final loaded = GlobalState.fromJson(testRegistries, state.toJson());
       expect(loaded.gameMode, hardcore);

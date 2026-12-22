@@ -36,6 +36,7 @@ void main() {
     final state = GlobalState.test(
       testRegistries,
       attackStyle: AttackStyle.standard,
+      equipment: armedFor(AttackStyle.standard),
       skillStates: {
         Skill.magic: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
       },

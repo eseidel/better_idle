@@ -16,16 +16,11 @@ class AttackStyleSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.state;
+    // The equipped weapon decides the combat type, and the style shown is
+    // always one of that type's.
     final currentStyle = state.attackStyle;
-
-    // Determine combat type based on equipped weapon
-    final weapon = state.equipment.gearInSlot(EquipmentSlot.weapon);
-    final combatType = weapon?.attackType?.combatType ?? CombatType.melee;
+    final combatType = state.combatType;
     final availableStyles = combatType.attackStyles;
-
-    // If current style doesn't match weapon type, we'll show it anyway
-    // but highlight it as mismatched
-    final styleMatchesWeapon = currentStyle.combatType == combatType;
 
     return Card(
       child: Padding(
@@ -49,18 +44,6 @@ class AttackStyleSelector extends StatelessWidget {
                 ),
               ],
             ),
-            if (!styleMatchesWeapon) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Current style (${currentStyle.name}) '
-                'does not match weapon type',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Style.textColorWarning,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ],
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,

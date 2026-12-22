@@ -37,7 +37,9 @@ void main() {
     attackStyle: attackStyle,
     skillStates: magicLevel(level),
     spellSelection: spellSelection,
-    equipment: wearing(gear),
+    equipment: gear.containsKey(EquipmentSlot.weapon)
+        ? wearing(gear)
+        : armedFor(attackStyle, wearing(gear)),
     dungeonCompletions: dungeonCompletions,
     inventory: Inventory.fromItems(testItems, items),
   );
@@ -84,7 +86,10 @@ void main() {
     });
 
     test('remembers the pick across a save and load', () {
-      final state = mage().selectAttackSpell(attackSpell('melvorD:FireSurge'));
+      // A real staff: a save only keeps items the registries know.
+      final state = mage(
+        gear: {EquipmentSlot.weapon: item('melvorF:Staff_of_Air')},
+      ).selectAttackSpell(attackSpell('melvorD:FireSurge'));
       expect(state.attackSpell?.id, const MelvorId('melvorD:FireSurge'));
       final loaded = GlobalState.fromJson(testRegistries, state.toJson());
       expect(loaded.spellSelection, state.spellSelection);
@@ -341,7 +346,10 @@ void main() {
             ...magicLevel(99),
             Skill.hitpoints: const SkillState(xp: 13034431, masteryPoolXp: 0),
           },
-          equipment: boosted ? ring : const Equipment.empty(),
+          equipment: armedFor(
+            AttackStyle.standard,
+            boosted ? ring : const Equipment.empty(),
+          ),
           dungeonCompletions: veteran,
           inventory: Inventory.fromItems(testItems, [
             for (final runeId in spell.runes.keys)
@@ -474,7 +482,7 @@ void main() {
       // Melee attacks cost no runes.
       expect(
         state
-            .copyWith(attackStyle: AttackStyle.stab)
+            .copyWith(equipment: const Equipment.empty())
             .castsRemaining(noModifiers()),
         isNull,
       );
