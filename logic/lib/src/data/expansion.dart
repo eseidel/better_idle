@@ -36,9 +36,9 @@ enum Expansion {
   factory Expansion.fromJson(String json) =>
       values.firstWhere((e) => e.namespace == json);
 
-  /// Expansions a player can turn on for a save. Atlas of Discovery and Into
-  /// the Abyss need skills and systems that don't exist yet.
-  static const List<Expansion> playable = [throneOfTheHerald];
+  /// Expansions a player can turn on for a save. Into the Abyss waits until
+  /// its known gaps are closed (#296).
+  static const List<Expansion> playable = [throneOfTheHerald, atlasOfDiscovery];
 
   /// The namespace the expansion's data package registers its objects under.
   final String namespace;

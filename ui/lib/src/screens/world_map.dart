@@ -95,6 +95,16 @@ class _WorldMapTabState extends State<WorldMapTab> {
                       onPressed: () =>
                           mapKey.currentState?.centerOn(progress.position),
                     ),
+                    IconButton.filledTonal(
+                      tooltip: 'Places',
+                      icon: const Icon(Icons.list),
+                      onPressed: () async {
+                        final poi = await _showPlaces(context, state, map);
+                        if (poi == null || !mounted) return;
+                        _setSelected(map, poi.coord);
+                        mapKey.currentState?.centerOn(poi.coord);
+                      },
+                    ),
                     // Here rather than floating, where it would cover the
                     // survey control.
                     IconButton.filledTonal(
@@ -132,6 +142,93 @@ class _WorldMapTabState extends State<WorldMapTab> {
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Lists the discovered places of [map] and returns the one tapped.
+Future<PointOfInterest?> _showPlaces(
+  BuildContext context,
+  GlobalState state,
+  WorldMap map,
+) => showModalBottomSheet<PointOfInterest>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (context) => DraggableScrollableSheet(
+    expand: false,
+    initialChildSize: 0.6,
+    maxChildSize: 0.9,
+    builder: (context, controller) =>
+        _Places(state: state, map: map, controller: controller),
+  ),
+);
+
+/// The discovered places: those with a bonus first, since they are what a
+/// player looks for, then dig sites, ports and the rest, each by name.
+class _Places extends StatelessWidget {
+  const _Places({
+    required this.state,
+    required this.map,
+    required this.controller,
+  });
+
+  final GlobalState state;
+  final WorldMap map;
+  final ScrollController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final here = state.standingOnPoi;
+    int rank(PointOfInterest poi) {
+      if (poi.activeModifiers.modifiers.isNotEmpty) return 0;
+      if (poi.type == PoiType.digSite) return 1;
+      return poi.fastTravelGroupId != null || poi.type == PoiType.portal
+          ? 2
+          : 3;
+    }
+
+    String? about(PointOfInterest poi) {
+      if (poi.activeModifiers.modifiers.isNotEmpty) {
+        return state.registries.modifierMetadata
+            .describeModifiers(
+              poi.activeModifiers,
+              numberMultiplier: state.numberMultiplier,
+            )
+            .join(', ');
+      }
+      if (poi.type == PoiType.digSite) return 'Dig site';
+      if (poi.type == PoiType.portal) return 'Portal';
+      return poi.fastTravelGroupId == null ? null : 'Port';
+    }
+
+    final places =
+        [
+          for (final poi in map.pointsOfInterest)
+            if (state.isPoiDiscovered(map, poi)) poi,
+        ]..sort((a, b) {
+          final byRank = rank(a).compareTo(rank(b));
+          return byRank != 0 ? byRank : a.name.compareTo(b.name);
+        });
+    return ListView(
+      controller: controller,
+      children: [
+        ListTile(
+          title: Text('Places', style: Theme.of(context).textTheme.titleMedium),
+          trailing: Text('${places.length} / ${map.pointsOfInterest.length}'),
+        ),
+        for (final poi in places)
+          ListTile(
+            leading: CachedImage(assetPath: poi.media, size: 40),
+            title: Text(poi.name),
+            subtitle: switch (about(poi)) {
+              final text? => Text(text),
+              null => null,
+            },
+            trailing: poi == here ? const Text('Here') : null,
+            onTap: () => Navigator.of(context).pop(poi),
+          ),
       ],
     );
   }

@@ -134,6 +134,46 @@ void main() {
     expect(shown.length, lessThan(tiles.length));
   });
 
+  testScreen('Places lists what was discovered and goes to the one tapped', (
+    t,
+  ) async {
+    final registries = await aod(t);
+    final map = registries.cartography.worldMapById(melvorId)!;
+    final bonus = map.pointsOfInterest.firstWhere(
+      (p) => p.activeModifiers.modifiers.isNotEmpty,
+    );
+    final plain = map.pointsOfInterest.firstWhere(
+      (p) =>
+          p.activeModifiers.modifiers.isEmpty &&
+          p.type == PoiType.other &&
+          p.fastTravelGroupId == null,
+    );
+    await t.pump(
+      tab,
+      GlobalState.test(
+        registries,
+        cartography: CartographyState(
+          maps: {
+            melvorId: WorldMapState(discoveredPoints: {plain.id, bonus.id}),
+          },
+        ),
+      ),
+    );
+    await t.tap(find.byTooltip('Places'));
+    expect(find.text('2 / ${map.pointsOfInterest.length}'), findsOneWidget);
+    // The place with a bonus comes first.
+    expect(
+      t.tester.getTopLeft(find.text(bonus.name)).dy,
+      lessThan(t.tester.getTopLeft(find.text(plain.name)).dy),
+    );
+
+    await t.tap(find.text(plain.name));
+    expect(find.text('Places'), findsNothing);
+    // Its panel is open.
+    expect(find.text(plain.name), findsOneWidget);
+    expect(find.textContaining('Survey 0 /'), findsOneWidget);
+  });
+
   testScreen('Quick Equip is on the map, clear of the survey control', (
     t,
   ) async {

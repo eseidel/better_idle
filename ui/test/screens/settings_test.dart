@@ -93,17 +93,28 @@ void main() {
       t.state(),
     );
     expect(find.text('Throne of the Herald'), findsOneWidget);
-    await t.tap(find.widgetWithText(FilledButton, 'Add'));
-    expect(find.text('Add Throne of the Herald to Slot 3?'), findsOneWidget);
-    await t.tap(find.text('Add expansion'));
-    expect(added, [(2, Expansion.throneOfTheHerald)]);
+    for (final expansion in Expansion.playable) {
+      final name = expansion.displayName;
+      await t.tap(
+        find.descendant(
+          of: find.widgetWithText(ListTile, name),
+          matching: find.widgetWithText(FilledButton, 'Add'),
+        ),
+      );
+      expect(find.text('Add $name to Slot 3?'), findsOneWidget);
+      await t.tap(find.text('Add expansion'));
+    }
+    expect(added, [for (final expansion in Expansion.playable) (2, expansion)]);
   });
 
   testScreen('a save playing an expansion shows it on, with nothing to add', (
     t,
   ) async {
     await t.pump(withSlots(const SettingsPage()), t.state());
-    expect(find.widgetWithText(Chip, 'On'), findsOneWidget);
+    expect(
+      find.widgetWithText(Chip, 'On'),
+      findsNWidgets(Expansion.playable.length),
+    );
     expect(find.widgetWithText(FilledButton, 'Add'), findsNothing);
-  }, expansions: {Expansion.throneOfTheHerald});
+  }, expansions: {...Expansion.playable});
 }

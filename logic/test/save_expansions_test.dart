@@ -71,8 +71,11 @@ void main() {
     });
   });
 
-  test('only Throne of the Herald is playable', () {
-    expect(Expansion.playable, [Expansion.throneOfTheHerald]);
+  test('every expansion but Into the Abyss is playable', () {
+    expect(Expansion.playable, [
+      Expansion.throneOfTheHerald,
+      Expansion.atlasOfDiscovery,
+    ]);
     for (final expansion in Expansion.values) {
       expect(Expansion.fromJson(expansion.toJson()), expansion);
     }
