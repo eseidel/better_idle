@@ -15,6 +15,9 @@ Store<GlobalState> createGameStore({
     initialState: checkAchievements(initialState).state,
     persistor: persistor,
     wrapReduce: ProcessEachChange([
+      // Before StampUserActions: both tell the player's changes by their
+      // unchanged clock.
+      LogActivityChanges(),
       StampUserActions(),
       EarnAchievements(),
       AnnounceLevelCapPicks(),
@@ -156,6 +159,32 @@ class AnnouncePets extends WrapReduce<GlobalState> {
             .difference(awayAfter?.changes.petsUnlocked ?? const {}),
     }.forEach(_onFound ?? toastService.showPetUnlocked);
     return newState;
+  }
+}
+
+/// Logs the player starting, switching or stopping an activity, whichever
+/// action did it.
+///
+/// Only the player's changes are logged here, told apart from ticks the way
+/// [StampUserActions] does: they leave [GlobalState.updatedAt] alone. The
+/// tick loop logs its own stops, with the reason (`StateUpdateBuilder
+/// .stopAction`).
+class LogActivityChanges extends WrapReduce<GlobalState> {
+  LogActivityChanges({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.timestamp;
+
+  final DateTime Function() _clock;
+
+  @override
+  GlobalState process({
+    required GlobalState oldState,
+    required GlobalState newState,
+  }) {
+    if (newState.updatedAt != oldState.updatedAt) return newState;
+    if (identical(newState.activeActivity, oldState.activeActivity)) {
+      return newState;
+    }
+    return newState.loggingActivityChange(oldState, at: _clock());
   }
 }
 

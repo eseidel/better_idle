@@ -367,6 +367,11 @@ class NavigationContent extends StatelessWidget {
             if (state.registries.hasSkill(skill)) SkillTile(skill: skill),
           const _SectionHeader(title: 'Other'),
           const _NavTile(
+            routeName: 'activity_log',
+            leading: Icon(Icons.history),
+            title: Text('Activity Log'),
+          ),
+          const _NavTile(
             routeName: 'statistics',
             leading: Icon(Icons.bar_chart),
             title: Text('Statistics'),

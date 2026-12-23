@@ -5,6 +5,7 @@ import 'package:logic/src/action_state.dart';
 import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/activity/mining_persistent_state.dart';
+import 'package:logic/src/activity_log.dart';
 import 'package:logic/src/agility_modifiers.dart';
 import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/ancient_relics_state.dart';
@@ -527,6 +528,7 @@ class GlobalState {
     this.abyssalLevelCapsBought = const {},
     this.unlockedCorruptions = const {},
     this.combatEvent,
+    this.activityLog = const ActivityLog.empty(),
   });
 
   /// A brand new save playing [gameMode] (Standard if omitted), with the
@@ -648,6 +650,7 @@ class GlobalState {
     Map<Skill, int> abyssalLevelCapsBought = const {},
     Set<MelvorId> unlockedCorruptions = const {},
     CombatEventState? combatEvent,
+    ActivityLog activityLog = const ActivityLog.empty(),
   }) {
     // Support both gp parameter (for existing tests) and currencies map
     final currenciesMap = currencies ?? (gp > 0 ? {Currency.gp: gp} : const {});
@@ -722,6 +725,7 @@ class GlobalState {
       abyssalLevelCapsBought: abyssalLevelCapsBought,
       unlockedCorruptions: unlockedCorruptions,
       combatEvent: combatEvent,
+      activityLog: activityLog,
       levelCaps: levelCaps,
     ).withLevelCapsApplied();
   }
@@ -747,6 +751,7 @@ class GlobalState {
     : gameMode = _gameModeFromJson(registries, json['gameMode']),
       gravestone = Gravestone.maybeFromJson(json['gravestone']),
       combatEvent = CombatEventState.maybeFromJson(json['combatEvent']),
+      activityLog = ActivityLog.fromJson(json['activityLog']),
       purchasedSkills = _purchasedSkillsFromJson(json['purchasedSkills']),
       abyssalLevelCapsBought = _abyssalLevelCapsBoughtFromJson(
         json['abyssalLevelCapsBought'],
@@ -1194,6 +1199,7 @@ class GlobalState {
           for (final id in unlockedCorruptions) id.toJson(),
         ],
       if (combatEvent != null) 'combatEvent': combatEvent!.toJson(),
+      if (!activityLog.isEmpty) 'activityLog': activityLog.toJson(),
     };
   }
 
@@ -1512,6 +1518,73 @@ class GlobalState {
 
   /// The combat event (Impending Darkness) in progress, or null.
   final CombatEventState? combatEvent;
+
+  /// The last things the player chose to do and why actions stopped.
+  final ActivityLog activityLog;
+
+  /// This state with [message] added to [activityLog] at [at].
+  GlobalState logActivity(String message, {required DateTime at}) => copyWith(
+    activityLog: activityLog.adding(
+      ActivityLogEntry(time: at, message: message),
+    ),
+  );
+
+  /// What the player is doing now, e.g. "Runecrafting – Air Rune" or
+  /// "Dungeon – Chicken Coop", or null when idle.
+  String? get activityLabel {
+    final activity = activeActivity;
+    if (activity == null) return null;
+    final combat = registries.combat;
+    return switch (activity) {
+      SkillActivity(:final skill, :final secondaryActionId?) =>
+        '${skill.name} – ${_actionName(currentActionId!)} + '
+            '${_actionName(ActionId(skill.id, secondaryActionId))}',
+      SkillActivity(:final skill) =>
+        '${skill.name} – ${_actionName(currentActionId!)}',
+      CookingActivity() => 'Cooking – ${_actionName(currentActionId!)}',
+      AgilityActivity() => 'Agility course',
+      CombatActivity(:final context) => switch (context) {
+        MonsterCombatContext(:final monsterId) ||
+        SlayerAreaCombatContext(
+          :final monsterId,
+        ) => 'Combat – ${combat.monsterById(monsterId).name}',
+        SequenceCombatContext(sequenceType: SequenceType.dungeon) =>
+          'Dungeon – ${combat.dungeons.byId(context.sequenceId).name}',
+        SequenceCombatContext(sequenceType: SequenceType.stronghold) =>
+          'Stronghold – ${_strongholdName(context)}',
+        SequenceCombatContext(sequenceType: SequenceType.event) =>
+          'Combat event – ${_slayerAreaName(context.sequenceId)}',
+      },
+    };
+  }
+
+  String _strongholdName(SequenceCombatContext context) => registries
+      .combat
+      .strongholds
+      .byId(context.sequenceId)
+      .nameAt(context.strongholdTier);
+
+  String _actionName(ActionId id) => registries.actionById(id).name;
+
+  String _slayerAreaName(MelvorId id) =>
+      registries.slayer.areas.byId(id)?.name ?? id.name;
+
+  /// This state with the player's change of activity since [before]
+  /// logged at [at]: "Started X" for a new activity, "Stopped X" (or "Fled
+  /// X" from a fight) when it now does nothing. A change within an activity
+  /// (the next monster of a dungeon, another recipe) is not logged.
+  GlobalState loggingActivityChange(
+    GlobalState before, {
+    required DateTime at,
+  }) {
+    if (identical(activeActivity, before.activeActivity)) return this;
+    final was = before.activityLabel;
+    final now = activityLabel;
+    if (was == now) return this;
+    if (now != null) return logActivity('Started $now', at: at);
+    final verb = before.activeActivity is CombatActivity ? 'Fled' : 'Stopped';
+    return logActivity('$verb $was', at: at);
+  }
 
   /// Whether [skill] can be trained. In modes with skill locks only the
   /// mode's starting skills, the ones bought since, and those whose
@@ -8052,6 +8125,7 @@ class GlobalState {
     DateTime? updatedAt,
     CombatEventState? combatEvent,
     bool clearCombatEvent = false,
+    ActivityLog? activityLog,
   }) {
     if (clearActiveActivity && activeActivity != null) {
       throw StateError('Cannot both set and clear activeActivity');
@@ -8129,6 +8203,7 @@ class GlobalState {
           abyssalLevelCapsBought ?? this.abyssalLevelCapsBought,
       unlockedCorruptions: unlockedCorruptions ?? this.unlockedCorruptions,
       combatEvent: clearCombatEvent ? null : (combatEvent ?? this.combatEvent),
+      activityLog: activityLog ?? this.activityLog,
     );
   }
 
