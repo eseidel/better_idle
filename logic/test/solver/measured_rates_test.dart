@@ -181,6 +181,66 @@ void main() {
       expect(RateKey(built, logs), isNot(RateKey(ropeOnly, logs)));
     });
 
+    test('investments that keep the key keep the rates', () {
+      // The key drops what can't touch the action's skill. If the filter
+      // missed something, two states with one key would act differently.
+      final obstacles = testRegistries.agility.obstacles;
+      final fillers = <AgilityObstacle>[];
+      final courses = <(GlobalState, GlobalState)>[];
+      while (obstacles.any((o) => o.category == fillers.length)) {
+        final before = fillers.isEmpty
+            ? fresh
+            : CourseInvestment(0, [...fillers]).apply(fresh);
+        final slot = obstacles.where((o) => o.category == fillers.length);
+        for (final obstacle in slot) {
+          final after = CourseInvestment(0, [
+            ...fillers,
+            obstacle,
+          ]).apply(fresh);
+          courses.add((before, after));
+        }
+        fillers.add(slot.first);
+      }
+      final constellations = [
+        for (final constellation in testRegistries.astrology.actions)
+          for (final type in AstrologyModifierType.values)
+            for (var i = 0; i < constellation.modifiersOf(type).length; i++)
+              (
+                fresh,
+                AstrologyInvestment(constellation, type, i, 1).apply(fresh),
+              ),
+      ];
+      // Agility keys the whole course, and its rates come from it.
+      final actions = [
+        for (final skill in Skill.values)
+          if (skill != Skill.agility)
+            ...testRegistries.actionsForSkill(skill).whereType<SkillAction>(),
+      ];
+      (double, double, double, int) rates(GlobalState s, SkillAction action) {
+        final modifiers = s.skillModifiers(action);
+        return (
+          s.meanDurationWithModifiers(action).toDouble(),
+          xpPerAction(s, action, modifiers).xp,
+          action.expectedPrimaryMultiplier(modifiers),
+          s.masteryXpPerAction(action).round(),
+        );
+      }
+
+      var kept = 0;
+      for (final (before, after) in [...courses, ...constellations]) {
+        for (final action in actions) {
+          if (RateKey(before, action) != RateKey(after, action)) continue;
+          kept++;
+          expect(
+            rates(after, action),
+            rates(before, action),
+            reason: action.name,
+          );
+        }
+      }
+      expect(kept, greaterThan(1000));
+    });
+
     test('a purchase for another skill keeps the key (#788)', () {
       final shrimp = testRegistries.fishingAction('Raw Shrimp');
       final axe = fresh.copyWith(
