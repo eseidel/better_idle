@@ -429,4 +429,69 @@ void main() {
       expect(json.containsKey('archaeology'), isFalse);
     });
   });
+
+  group('artefactFindChances', () {
+    double tinySum(GlobalState state) => state
+        .artefactFindChances(site('OldVillage'), ArtefactSize.tiny)
+        .values
+        .fold(0, (a, b) => a + b);
+
+    test('splits the find chance by weight, and between chosen tools', () {
+      final one = readyToDig();
+      final chance = one.artefactChance(site('OldVillage'), ArtefactSize.tiny);
+      expect(tinySum(one), closeTo(chance / 100, 1e-9));
+      final chances = one.artefactFindChances(
+        site('OldVillage'),
+        ArtefactSize.tiny,
+      );
+      expect(
+        chances[const MelvorId('melvorAoD:Ancient_Carrot_Seeds')],
+        closeTo(chance / 100 * 4 / 2022, 1e-9),
+      );
+      // Each dig uses one of the chosen tools.
+      final all = readyToDig(tools: ArtefactSize.values.toSet());
+      expect(tinySum(all), closeTo(chance / 400, 1e-9));
+      // None chosen means every tool, as excavating starts.
+      expect(tinySum(readyToDig(tools: {})), closeTo(chance / 400, 1e-9));
+      expect(tinySum(readyToDig(tools: {ArtefactSize.large})), 0);
+    });
+
+    test('matches what digging finds', () {
+      final state = readyToDig(
+        charges: 100000,
+        tools: {ArtefactSize.tiny, ArtefactSize.large},
+      );
+      final random = Random(1);
+      final builder = StateUpdateBuilder(state);
+      const digs = 20000;
+      for (var i = 0; i < digs; i++) {
+        completeExcavation(builder, site('OldVillage'), random);
+      }
+      const seeds = MelvorId('melvorAoD:Ancient_Wildberry_Seeds');
+      final expected = state.artefactFindChances(
+        site('OldVillage'),
+        ArtefactSize.tiny,
+      )[seeds]!;
+      expect(
+        builder.build().inventory.countById(seeds) / digs,
+        closeTo(expected, expected * 0.1),
+      );
+    });
+  });
+
+  test('a refinement can be tried before it is bought', () {
+    final state = readyToDig();
+    final map = state.archaeology
+        .digSite(const MelvorId('melvorAoD:OldVillage'))
+        .maps
+        .single;
+    final tried = state.refinedDigSiteMap(map, 0);
+    expect(tried.artefactValues[ArtefactSize.tiny], 64);
+    expect(
+      state.artefactChanceOn(tried, site('OldVillage'), ArtefactSize.tiny),
+      greaterThan(
+        state.artefactChanceOn(map, site('OldVillage'), ArtefactSize.tiny),
+      ),
+    );
+  });
 }

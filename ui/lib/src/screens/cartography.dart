@@ -1,8 +1,10 @@
+import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/screens/dig_site_maps.dart';
 import 'package:ui/src/screens/world_map.dart';
+import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/categorized_action_list.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
@@ -19,6 +21,14 @@ import 'package:ui/src/widgets/skill_progress.dart';
 class CartographyPage extends StatefulWidget {
   const CartographyPage({super.key});
 
+  static const _tabKey = 'cartographyTab';
+
+  /// Goes to the world map, whichever tab was open last.
+  static void goToWorldMap(BuildContext context) {
+    uiPreferences.setInt(_tabKey, 0);
+    context.go('/cartography');
+  }
+
   @override
   State<CartographyPage> createState() => _CartographyPageState();
 }
@@ -28,7 +38,7 @@ class _CartographyPageState extends State<CartographyPage>
   late final TabController _tabController = createRememberedTabController(
     vsync: this,
     length: 3,
-    preferenceKey: 'cartographyTab',
+    preferenceKey: CartographyPage._tabKey,
   );
 
   @override

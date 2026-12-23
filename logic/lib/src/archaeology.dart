@@ -35,6 +35,13 @@ ItemStack withConsumablesDoubled(ItemStack found, ModifierAccessors modifiers) {
 double artefactChancePercent({required int toolLevel, required int value}) =>
     5 * (1 + (toolLevel + 1) / 4) / (value + 31) * 100;
 
+/// The size of artefact that map [refinement] makes likelier, or null when
+/// it does something else.
+ArtefactSize? refinedArtefactSize(ModifierData refinement) => ArtefactSize
+    .values
+    .where((size) => refinement.name == '${size.jsonName}ArtefactValue')
+    .firstOrNull;
+
 /// Archaeology's player actions: making and choosing maps, choosing tools,
 /// and donating to the museum.
 extension ArchaeologyActions on GlobalState {
@@ -102,6 +109,12 @@ extension ArchaeologyActions on GlobalState {
   /// if it can.
   String? cannotRefineMapReason(DigSite site, int mapIndex) {
     final map = archaeology.digSite(site.id.localId).maps[mapIndex];
+    return noRefinementSlotReason(map) ??
+        cannotAffordReason(nextRefinementCost(site, map));
+  }
+
+  /// Why [map] has no room for another refinement, or null if it has.
+  String? noRefinementSlotReason(DigSiteMap map) {
     final slot = map.refinements.length;
     if (slot >= registries.cartography.refinementChoices.length) {
       return 'Every refinement slot is filled';
@@ -112,7 +125,7 @@ extension ArchaeologyActions on GlobalState {
           ? 'Every refinement slot is filled'
           : 'Upgrade the map to ${next.label} for another refinement';
     }
-    return cannotAffordReason(nextRefinementCost(site, map));
+    return null;
   }
 
   /// Refines the map at [mapIndex] of [site] with [choice] of its next
@@ -134,18 +147,7 @@ extension ArchaeologyActions on GlobalState {
     final id = site.id.localId;
     final siteState = archaeology.digSite(id);
     final map = siteState.maps[mapIndex];
-    final refinement = registries
-        .cartography
-        .refinementChoices[map.refinements.length][choice];
-    final value = refinement.entries.single.value.toInt();
-    final refined = map.refined(
-      choice,
-      addedCharges: refinement.name == 'flatDigSiteMapCharges' ? value : 0,
-      valueChanges: {
-        for (final size in ArtefactSize.values)
-          if (refinement.name == '${size.jsonName}ArtefactValue') size: value,
-      },
-    );
+    final refined = refinedDigSiteMap(map, choice);
     final paid = paying(nextRefinementCost(site, map)).copyWith(
       archaeology: archaeology.withDigSite(
         id,
@@ -164,6 +166,20 @@ extension ArchaeologyActions on GlobalState {
           random: random,
         ))
         .build();
+  }
+
+  /// [map] with [choice] in its next refinement slot, paid or not.
+  DigSiteMap refinedDigSiteMap(DigSiteMap map, int choice) {
+    final refinement = registries
+        .cartography
+        .refinementChoices[map.refinements.length][choice];
+    final value = refinement.entries.single.value.toInt();
+    final size = refinedArtefactSize(refinement);
+    return map.refined(
+      choice,
+      addedCharges: refinement.name == 'flatDigSiteMapCharges' ? value : 0,
+      valueChanges: {?size: value},
+    );
   }
 
   /// The modifiers [site]'s excavated map gives while it is dug: its
@@ -244,12 +260,35 @@ extension ArchaeologyActions on GlobalState {
   /// artefact, on the site's selected map, or 0 without one.
   double artefactChance(DigSite site, ArtefactSize size) {
     final map = archaeology.digSite(site.id.localId).selectedMap;
-    if (map == null) return 0;
+    return map == null ? 0 : artefactChanceOn(map, site, size);
+  }
+
+  /// [artefactChance] on [map], chosen or not.
+  double artefactChanceOn(DigSiteMap map, DigSite site, ArtefactSize size) {
     final modifiers = skillModifiers(site);
     return artefactChancePercent(
       toolLevel: size.toolLevel(modifiers),
       value: effectiveArtefactValue(map, size, site, modifiers),
     );
+  }
+
+  /// How likely one excavation at [site] is, from 0 to 1, to find each of
+  /// the artefacts of [size]. Each excavation uses one of the chosen tools
+  /// at random, so fewer tools find more of their own sizes. With no tool
+  /// chosen every one is used, as when excavating starts that way; a tool
+  /// left out finds nothing.
+  Map<MelvorId, double> artefactFindChances(DigSite site, ArtefactSize size) {
+    final chosen = archaeology.digSite(site.id.localId).selectedTools;
+    final tools = chosen.isEmpty ? ArtefactSize.values : chosen;
+    final entries = site.artefacts[size] ?? const <DropTableEntry>[];
+    final total = entries.fold(0, (sum, entry) => sum + entry.weight);
+    final perDig = tools.contains(size)
+        ? artefactChance(site, size) / 100 / tools.length
+        : 0.0;
+    return {
+      for (final entry in entries)
+        entry.itemID: perDig.clamp(0, 1) * entry.weight / total,
+    };
   }
 
   /// The museum rewards earned so far.

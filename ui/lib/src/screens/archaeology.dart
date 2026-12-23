@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/cartography.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/action_grid.dart';
 import 'package:ui/src/widgets/cached_image.dart';
@@ -99,6 +100,8 @@ class _DigSitesTabState extends State<_DigSitesTab> {
       for (final site in state.registries.archaeology.digSites)
         if (state.isDigSiteDiscovered(site)) site,
     ];
+    final undiscovered =
+        state.registries.archaeology.digSites.length - sites.length;
     final level = state.skillState(Skill.archaeology).skillLevel;
     final selected = resolveSelectedAction(state, Skill.archaeology, sites);
     if (selected == null) {
@@ -155,6 +158,17 @@ class _DigSitesTabState extends State<_DigSitesTab> {
               },
             ),
           if (nextLocked != null) _LockedSiteTile(site: nextLocked),
+          if (undiscovered > 0)
+            Card(
+              margin: const EdgeInsets.symmetric(vertical: 4),
+              child: ListTile(
+                leading: const Icon(Icons.map),
+                title: Text('$undiscovered more to discover'),
+                subtitle: const Text('Find them on the world map'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => CartographyPage.goToWorldMap(context),
+              ),
+            ),
         ],
       ),
     );
@@ -350,6 +364,8 @@ class _DigSiteDetail extends StatelessWidget {
               ),
             ],
           ),
+          // Below the button, which it would push away when open.
+          _Finds(site: site),
         ],
       ),
     );
@@ -453,6 +469,111 @@ class _ToolPicker extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// What each tool can find at a dig site, how rare it is, and what the
+/// museum still lacks.
+class _Finds extends StatefulWidget {
+  const _Finds({required this.site});
+
+  final DigSite site;
+
+  @override
+  State<_Finds> createState() => _FindsState();
+}
+
+class _FindsState extends State<_Finds> {
+  static const _openKey = 'archaeologyFindsOpen';
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final site = widget.site;
+    final data = state.registries.archaeology;
+    final donated = state.archaeology.donatedArtefacts;
+    final artefacts = site.artefactIds.toSet();
+    final tools = state.archaeology.digSite(site.id.localId).selectedTools;
+    return Material(
+      type: MaterialType.transparency,
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        shape: const Border(),
+        initiallyExpanded: uiPreferences.getBool(_openKey) ?? false,
+        onExpansionChanged: (open) =>
+            uiPreferences.setBool(_openKey, value: open),
+        title: const Text(
+          'Finds',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          'Museum ${artefacts.where(donated.contains).length} / '
+          '${artefacts.length}',
+        ),
+        children: [
+          for (final size in ArtefactSize.values) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                (data.toolFor(size)?.name ?? size.jsonName) +
+                    (tools.isEmpty || tools.contains(size) ? '' : ' (off)'),
+                style: const TextStyle(color: Style.textColorSecondary),
+              ),
+            ),
+            for (final MapEntry(key: id, value: chance)
+                in state.artefactFindChances(site, size).entries)
+              _FindRow(
+                item: state.registries.items.byId(id),
+                chance: chance,
+                donated: donated.contains(id),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FindRow extends StatelessWidget {
+  const _FindRow({
+    required this.item,
+    required this.chance,
+    required this.donated,
+  });
+
+  final Item item;
+  final double chance;
+  final bool donated;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          ItemImage(item: item, size: 28),
+          const SizedBox(width: 8),
+          Expanded(child: Text(item.name)),
+          if (chance > 0)
+            Text(
+              '1 in ${preciseNumberString((1 / chance).round())} digs',
+              style: const TextStyle(color: Style.textColorSecondary),
+            ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 20,
+            child: donated
+                ? const Icon(
+                    Icons.check,
+                    size: 18,
+                    color: Style.successColor,
+                    semanticLabel: 'In the museum',
+                  )
+                : null,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -172,14 +172,32 @@ class _Refinements extends StatelessWidget {
     final state = context.state;
     final registries = state.registries;
     final metadata = registries.modifierMetadata;
-    String describe(ModifierData choice) => metadata
-        .describeModifiers(
-          ModifierDataSet([choice]),
-          numberMultiplier: state.numberMultiplier,
-        )
-        .join(', ');
+    String describe(ModifierData choice) =>
+        switch (refinedArtefactSize(choice)) {
+          // The game's own words, "-5 Tiny Artefact value", don't say that this
+          // finds more of them.
+          final size? => 'More ${size.jsonName} artefacts',
+          null =>
+            metadata
+                .describeModifiers(
+                  ModifierDataSet([choice]),
+                  numberMultiplier: state.numberMultiplier,
+                )
+                .join(', '),
+        };
+    // What the next slot's [choice] changes the chance of a find to.
+    String effect(int choice, ModifierData modifier) {
+      final size = refinedArtefactSize(modifier);
+      if (size == null) return '';
+      String chance(DigSiteMap map) =>
+          formatChance(state.artefactChanceOn(map, site, size));
+      return ': ${chance(map)} → '
+          '${chance(state.refinedDigSiteMap(map, choice))}';
+    }
+
     final choices = registries.cartography.refinementChoices;
     final filled = map.refinements;
+    final noSlot = state.noRefinementSlotReason(map);
     final reason = state.cannotRefineMapReason(site, mapIndex);
     final slot = filled.length;
 
@@ -193,7 +211,7 @@ class _Refinements extends StatelessWidget {
         for (final (i, choice) in filled.indexed)
           Text('${i + 1}. ${describe(choices[i][choice])}'),
         const SizedBox(height: 8),
-        if (reason == null) ...[
+        if (noSlot == null) ...[
           CostRow.fromItemCurrencyCosts(
             state.nextRefinementCost(site, map),
             state,
@@ -203,11 +221,7 @@ class _Refinements extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: OutlinedButton(
-                onPressed:
-                    state.cannotAffordReason(
-                          state.nextRefinementCost(site, map),
-                        ) ==
-                        null
+                onPressed: reason == null
                     ? () => context.dispatch(
                         RefineDigSiteMapAction(
                           site: site,
@@ -216,11 +230,11 @@ class _Refinements extends StatelessWidget {
                         ),
                       )
                     : null,
-                child: Text(describe(modifier)),
+                child: Text(describe(modifier) + effect(choice, modifier)),
               ),
             ),
         ] else if (slot < choices.length)
-          Text(reason, style: TextStyle(color: Style.textColorMuted)),
+          Text(noSlot, style: TextStyle(color: Style.textColorMuted)),
       ],
     );
   }
