@@ -53,6 +53,60 @@ void main() {
     });
   });
 
+  group('LogActivityChanges', () {
+    final tree = SkillAction(
+      id: ActionId.test(Skill.woodcutting, 'Test Tree'),
+      skill: Skill.woodcutting,
+      name: 'Test Tree',
+      unlockLevel: 1,
+      duration: const Duration(seconds: 3),
+      xp: 10,
+    );
+
+    Store<GlobalState> logging(GlobalState state) => Store<GlobalState>(
+      initialState: state,
+      wrapReduce: LogActivityChanges(clock: () => wallClock),
+    );
+
+    test('logs the player starting and stopping an action', () {
+      final registries = Registries.test(actions: [tree]);
+      final store = logging(GlobalState.test(registries, updatedAt: t0))
+        ..dispatch(ToggleActionAction(action: tree, random: Random(0)));
+      expect(
+        store.state.activityLog.entries.single.message,
+        'Started Woodcutting – Test Tree',
+      );
+      expect(store.state.activityLog.entries.single.time, wallClock);
+
+      store.dispatch(ToggleActionAction(action: tree, random: Random(0)));
+      expect(
+        store.state.activityLog.entries.last.message,
+        'Stopped Woodcutting – Test Tree',
+      );
+    });
+
+    test('leaves ticks to the tick loop', () {
+      final registries = Registries.test(actions: [tree]);
+      final state = GlobalState.test(
+        registries,
+        updatedAt: t0,
+      ).startAction(tree, random: Random(0));
+      final (timeAway, computed) = consumeManyTicks(
+        state.copyWith(),
+        50,
+        random: Random(0),
+      );
+      final store = logging(state)
+        ..dispatch(
+          ResumeFromPauseAction.precomputed(
+            computedState: computed.clearAction(),
+            computedTimeAway: timeAway,
+          ),
+        );
+      expect(store.state.activityLog.isEmpty, isTrue);
+    });
+  });
+
   group('AnnounceRelics', () {
     const relicA = MelvorId('melvorAoD:Relic_A');
     const relicB = MelvorId('melvorAoD:Relic_B');
@@ -106,6 +160,54 @@ void main() {
       expect(announced, [
         {relicB},
       ]);
+    });
+  });
+
+  group('AnnouncePets', () {
+    const petA = MelvorId('melvorD:Beavis');
+    const petB = MelvorId('melvorD:Ty');
+
+    ({Store<GlobalState> store, List<MelvorId> announced}) storeFor(
+      GlobalState state,
+    ) {
+      final announced = <MelvorId>[];
+      final store = Store<GlobalState>(
+        initialState: state,
+        wrapReduce: AnnouncePets(onFound: announced.add),
+      );
+      return (store: store, announced: announced);
+    }
+
+    test('announces a pet found outside the tick loop', () {
+      final (:store, :announced) = storeFor(
+        GlobalState.test(Registries.test()),
+      );
+      store.dispatch(_SetState((s) => s.copyWith(unlockedPets: {petA})));
+      expect(announced, [petA]);
+    });
+
+    test('holds pets found while away until the welcome back closes', () {
+      final registries = Registries.test();
+      final (:store, :announced) = storeFor(GlobalState.test(registries));
+      store.dispatch(
+        _SetState(
+          (s) => s.copyWith(
+            unlockedPets: {petA, petB},
+            timeAway: TimeAway.test(
+              registries,
+              changes: const Changes.empty().recordingPetUnlocked(petA),
+            ),
+          ),
+        ),
+      );
+      expect(announced, [petB]);
+
+      store.dispatch(DismissWelcomeBackDialogAction());
+      expect(announced, [petB, petA]);
+
+      // Each pet is announced once.
+      store.dispatch(DismissWelcomeBackDialogAction());
+      expect(announced, [petB, petA]);
     });
   });
 }

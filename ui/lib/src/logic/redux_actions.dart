@@ -9,6 +9,16 @@ import 'package:ui/src/widgets/requirements.dart';
 
 export 'package:async_redux/async_redux.dart';
 
+/// [state] with [message] added to its activity log now. Starting and
+/// stopping activities are logged for every action by `LogActivityChanges`
+/// (game_store.dart); this is for the other choices worth remembering.
+GlobalState _logged(GlobalState state, String message) =>
+    state.logActivity(message, at: DateTime.timestamp());
+
+/// "Oak Logs", or "10 Oak Logs" for more than one.
+String _countedName(ItemStack stack) =>
+    stack.count == 1 ? stack.item.name : '${stack.count} ${stack.item.name}';
+
 class UpdateActivityProgressAction extends ReduxAction<GlobalState> {
   UpdateActivityProgressAction({required this.now, Random? random})
     : random = random ?? actionRandom;
@@ -55,8 +65,7 @@ class UpdateActivityProgressAction extends ReduxAction<GlobalState> {
         toastService.showDeath(changes.lostOnDeath);
       }
 
-      // Show pet found dialog for each newly unlocked pet
-      changes.petsUnlocked.forEach(toastService.showPetUnlocked);
+      // Pets found get their dialogs from AnnouncePets (game_store.dart).
 
       // Show level 99 milestone dialog for skills that crossed 99
       for (final entry in changes.skillLevelChanges.entries) {
@@ -260,8 +269,9 @@ class SellItemAction extends ReduxAction<GlobalState> {
     final (newState, sale) = state.sellItemWithReceipt(
       ItemStack(item, count: count),
     );
-    if (sale != null) onSold?.call(sale);
-    return newState;
+    if (sale == null) return newState;
+    onSold?.call(sale);
+    return _logged(newState, 'Sold ${_countedName(sale.stack)}');
   }
 }
 
@@ -288,7 +298,14 @@ class SellMultipleItemsAction extends ReduxAction<GlobalState> {
 
   @override
   GlobalState reduce() {
-    return state.sellItems(stacks);
+    final sold = state.sellItems(stacks);
+    if (stacks.isEmpty) return sold;
+    return _logged(
+      sold,
+      stacks.length == 1
+          ? 'Sold ${_countedName(stacks.single)}'
+          : 'Sold ${stacks.length} items',
+    );
   }
 }
 
@@ -358,7 +375,11 @@ class PurchaseShopItemAction extends ReduxAction<GlobalState> {
     for (var i = 0; i < count; i++) {
       newState = newState.purchaseShopItem(purchaseId);
     }
-    return newState;
+    final name = state.registries.shop.byId(purchaseId)?.name ?? '$purchaseId';
+    return _logged(
+      newState,
+      count == 1 ? 'Bought $name' : 'Bought $count $name',
+    );
   }
 }
 
@@ -525,11 +546,12 @@ class StartSlayerTaskAction extends ReduxAction<GlobalState> {
     if (state.isStunned) {
       return null;
     }
-    final rolled = state.startSlayerTask(category: category, random: random);
-    if (!fight) return rolled;
-    final monster = rolled.registries.combat.monsterById(
-      rolled.slayerTask!.monsterId,
+    final task = state.startSlayerTask(category: category, random: random);
+    final monster = task.registries.combat.monsterById(
+      task.slayerTask!.monsterId,
     );
+    final rolled = _logged(task, 'Slayer task: ${monster.name}');
+    if (!fight) return rolled;
     return _startFight(rolled, monster, random) ?? rolled;
   }
 }
@@ -621,7 +643,8 @@ class EquipFoodAction extends ReduxAction<GlobalState> {
   @override
   GlobalState? reduce() {
     if (_equipmentLocked(state)) return null;
-    return state.equipFood(ItemStack(item, count: count));
+    final stack = ItemStack(item, count: count);
+    return _logged(state.equipFood(stack), 'Equipped ${_countedName(stack)}');
   }
 }
 
@@ -670,7 +693,10 @@ class UnequipFoodAction extends ReduxAction<GlobalState> {
     if (!state.inventory.canAdd(food.item, capacity: state.inventoryCapacity)) {
       return null;
     }
-    return state.unequipFood(slotIndex);
+    return _logged(
+      state.unequipFood(slotIndex),
+      'Unequipped ${food.item.name}',
+    );
   }
 }
 
@@ -878,7 +904,7 @@ class EquipGearAction extends ReduxAction<GlobalState> {
         _rejected(state.equipConflictError(item, slot))) {
       return null;
     }
-    return state.equipGear(item, slot);
+    return _logged(state.equipGear(item, slot), 'Equipped ${item.name}');
   }
 }
 
@@ -899,7 +925,7 @@ class QuickEquipAction extends ReduxAction<GlobalState> {
         toastService.showError('All food slots are full');
         return null;
       }
-      return state.equipFood(stack);
+      return _logged(state.equipFood(stack), 'Equipped ${_countedName(stack)}');
     }
 
     if (item.isEquippable) {
@@ -912,7 +938,7 @@ class QuickEquipAction extends ReduxAction<GlobalState> {
           _rejected(state.equipConflictError(item, slot))) {
         return null;
       }
-      return state.equipGear(item, slot);
+      return _logged(state.equipGear(item, slot), 'Equipped ${item.name}');
     }
 
     return null;
@@ -926,9 +952,12 @@ class UnequipGearAction extends ReduxAction<GlobalState> {
 
   @override
   GlobalState? reduce() {
-    if (state.equipment.gearInSlot(slot) == null) return null;
+    final gear = state.equipment.gearInSlot(slot);
+    if (gear == null) return null;
     if (_rejected(state.gearSlotChangeError(slot))) return null;
-    return state.unequipGear(slot);
+    final unequipped = state.unequipGear(slot);
+    if (unequipped == null) return null;
+    return _logged(unequipped, 'Unequipped ${gear.name}');
   }
 }
 
@@ -940,7 +969,10 @@ class SwitchEquipmentSetAction extends ReduxAction<GlobalState> {
   @override
   GlobalState? reduce() {
     if (_rejected(state.equipmentSetSwitchError(index))) return null;
-    return state.switchEquipmentSet(index);
+    return _logged(
+      state.switchEquipmentSet(index),
+      'Equipment set ${index + 1}',
+    );
   }
 }
 
@@ -1655,7 +1687,10 @@ class SelectPotionAction extends ReduxAction<GlobalState> {
 
   @override
   GlobalState reduce() {
-    return state.selectPotion(skillId, potionId);
+    return _logged(
+      state.selectPotion(skillId, potionId),
+      'Potion: ${state.registries.items.byId(potionId).name}',
+    );
   }
 }
 

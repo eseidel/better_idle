@@ -229,17 +229,34 @@ class StateUpdateBuilder {
   /// The tick loop calls this once per run with the time it covered, so the
   /// state's clock is simulation time rather than the wall clock.
   void advanceClock(Tick ticks) {
+    _elapsedAtClock = _ticksElapsed;
     if (ticks <= 0) return;
     _state = _state.copyWith(
       updatedAt: _state.updatedAt.add(durationFromTicks(ticks)),
     );
   }
 
+  /// [_ticksElapsed] when [advanceClock] last ran: the clock already
+  /// covers those ticks.
+  Tick _elapsedAtClock = 0;
+
+  /// Stops the action for [reason], logging why in the activity log.
   void stopAction(ActionStopReason reason) {
     _stopReason = reason;
     _stoppedAtTick = _ticksElapsed;
+    final label = _state.activityLabel;
+    // The simulated time the run has reached, not yet on the clock.
+    final at = _state.updatedAt.add(
+      durationFromTicks(_ticksElapsed - _elapsedAtClock),
+    );
     // Dying is not running away (CombatManager.stop(false)).
     _state = _state.clearAction(fled: reason != ActionStopReason.playerDied);
+    if (label != null) {
+      _state = _state.logActivity(
+        'Stopped $label: ${stopReasonLabel(reason)}',
+        at: at,
+      );
+    }
   }
 
   void setActionProgress(Action action, {required int remainingTicks}) {

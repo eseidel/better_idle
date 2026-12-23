@@ -154,6 +154,7 @@ void main() {
       GlobalState mage(AttackStyle style) => GlobalState.test(
         registries,
         attackStyle: style,
+        equipment: armedFor(style),
         spellSelection: SpellSelection(attackSpellId: spell.id),
       );
       expect(_effectIds(mage(AttackStyle.standard)), {_poison});
@@ -223,6 +224,7 @@ void main() {
       GlobalState mage(AttackStyle style) => GlobalState.test(
         expansions,
         attackStyle: style,
+        equipment: armedFor(style),
         skillStates: {
           Skill.magic: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
         },

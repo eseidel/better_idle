@@ -256,3 +256,23 @@ class NullCombatantView implements CombatantView {
   @override
   num applyDamageModifiers(num damage) => damage;
 }
+
+/// [base] with a bare weapon of [style]'s combat type: no stats, no ammo.
+/// The equipped weapon decides the combat type, so a test fighting with a
+/// ranged or magic style needs one. Unarmed is melee.
+Equipment armedFor(
+  AttackStyle style, [
+  Equipment base = const Equipment.empty(),
+]) {
+  final type = style.combatType;
+  if (type == CombatType.melee) return base;
+  final weapon = Item(
+    id: MelvorId('test:bare_${type.name}_weapon'),
+    name: 'Bare ${type.name} weapon',
+    itemType: 'Weapon',
+    sellsFor: 1,
+    validSlots: const [EquipmentSlot.weapon],
+    attackType: AttackType.values.byName(type.name),
+  );
+  return base.equipGear(weapon, EquipmentSlot.weapon).$1;
+}

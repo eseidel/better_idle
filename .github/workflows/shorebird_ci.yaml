@@ -30,19 +30,36 @@ jobs:
           # diff to resolve.
           fetch-depth: 0
       - uses: dart-lang/setup-dart@v1
-      - run: dart pub global activate shorebird_ci
+      - run: dart pub global activate shorebird_ci 0.3.6
       # Verify first so we fail fast if CI coverage is broken and
       # don't waste time computing affected packages.
       - name: Verify CI coverage
         run: shorebird_ci verify
       - id: affected
+        env:
+          # The commit main was at before this push. A push has already
+          # moved origin/main to HEAD, so diffing against origin/main (the
+          # default --base) finds nothing and tests nothing.
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "::notice::Manual dispatch: running CI against all packages."
-            EXTRA_ARGS=--all
-          else
-            EXTRA_ARGS=
-          fi
+          case "${{ github.event_name }}" in
+            workflow_dispatch)
+              echo "::notice::Manual dispatch: running CI against all packages."
+              EXTRA_ARGS=--all
+              ;;
+            push)
+              # All zeros on a new branch; not in the clone after a force push.
+              if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                echo "::notice::No previous commit to diff this push against: running CI against all packages."
+                EXTRA_ARGS=--all
+              else
+                EXTRA_ARGS="--base $BEFORE"
+              fi
+              ;;
+            *)
+              EXTRA_ARGS=
+              ;;
+          esac
           DART=$(shorebird_ci affected_packages --sdk dart $EXTRA_ARGS)
           echo "dart_packages=$DART" >> $GITHUB_OUTPUT
           FLUTTER=$(shorebird_ci affected_packages --sdk flutter $EXTRA_ARGS)

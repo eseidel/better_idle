@@ -208,10 +208,18 @@ class _AppLifecycleManagerState extends State<AppLifecycleManager>
     }
   }
 
+  /// Shows [timeAway] in the welcome-back dialog, with what the game is
+  /// doing now.
+  void _showResult(TimeAway timeAway) {
+    _welcomeBackState
+      ..result.value = timeAway
+      ..currently.value = widget.store.state.activityLabel;
+  }
+
   void _showDialogIfNeeded(TimeAway timeAway) {
     // If dialog is already showing, update the result in-place.
     if (_isDialogShowing) {
-      _welcomeBackState.result.value = timeAway;
+      _showResult(timeAway);
       return;
     }
 
@@ -234,11 +242,11 @@ class _AppLifecycleManagerState extends State<AppLifecycleManager>
     // If Navigator can pop, there's already a route (possibly our dialog)
     if (navigator.canPop()) {
       _isDialogShowing = true;
-      _welcomeBackState.result.value = timeAway;
+      _showResult(timeAway);
       return;
     }
 
-    _welcomeBackState.result.value = timeAway;
+    _showResult(timeAway);
     _isDialogShowing = true;
     _showWelcomeBackDialog(navigatorContext);
   }

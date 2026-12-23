@@ -1,3 +1,4 @@
+import 'package:async_redux/async_redux.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/widgets/router.dart';
@@ -7,14 +8,23 @@ import '../helpers/ui_harness.dart';
 /// The item sheet says where an item comes from and what uses it, each
 /// action one tap from its page (#896).
 void main() {
-  GlobalState withOakLogs(UiTester t) {
-    final items = t.registries.items;
-    return t.state(
-      inventory: Inventory.fromItems(items, [
-        ItemStack(items.byName('Oak Logs'), count: 5),
-      ]),
-    );
-  }
+  /// A bank holding [name], found the way a player finds items.
+  Inventory found(UiTester t, String name) => Inventory.empty(
+    t.registries.items,
+  ).adding(ItemStack(t.registries.items.byName(name), count: 5));
+
+  /// Statistics for a player who has opened [chest].
+  Statistics opened(UiTester t, String chest) => Statistics(
+    items: {
+      t.registries.items.byName(chest).id: const {ItemStat.timesOpened: 1},
+    },
+  );
+
+  GlobalState withOakLogs(UiTester t) => GlobalState.test(
+    t.registries,
+    inventory: found(t, 'Oak Logs'),
+    statistics: opened(t, 'Pile of Logs'),
+  );
 
   testScreen('lists sources and uses of an item', (t) async {
     await t.pumpRoute('/bank', withOakLogs(t));
@@ -24,6 +34,35 @@ void main() {
     expect(find.text('Oak Tree'), findsOneWidget);
     expect(find.text('Pile of Logs'), findsOneWidget);
     expect(find.text('Used in'), findsOneWidget);
+  });
+
+  testScreen('undiscovered sources are only counted until found', (t) async {
+    final items = t.registries.items;
+    final oakLogs = items.byName('Oak Logs').id;
+    // In the bank, but the chest that holds them was never opened.
+    await t.pumpRoute(
+      '/bank',
+      GlobalState.test(t.registries, inventory: found(t, 'Oak Logs')),
+    );
+    await t.tap(find.byTooltip('Oak Logs'));
+
+    final hidden = ItemSources.of(
+      t.registries,
+    ).knownSourcesOf(t.store.state, oakLogs).hiddenCount;
+    expect(hidden, greaterThan(1));
+    expect(find.text('Oak Tree'), findsOneWidget);
+    expect(find.text('Pile of Logs'), findsNothing);
+    expect(find.text('$hidden other sources'), findsOneWidget);
+
+    t.store.dispatch(
+      _SetState((s) => s.copyWith(statistics: opened(t, 'Pile of Logs'))),
+    );
+    await t.tester.pumpAndSettle();
+    expect(find.text('Pile of Logs'), findsOneWidget);
+    expect(
+      find.text(hidden == 2 ? '1 other source' : '${hidden - 1} other sources'),
+      findsOneWidget,
+    );
   });
 
   testScreen('tapping a source opens its skill with the action selected', (
@@ -43,6 +82,29 @@ void main() {
     );
   });
 
+  testScreen('a drop from every Firemaking action names Firemaking once', (
+    t,
+  ) async {
+    final firstBurn = t.registries.actionsForSkill(Skill.firemaking).first;
+    await t.pumpRoute(
+      '/bank',
+      GlobalState.test(
+        t.registries,
+        inventory: found(t, 'Ash'),
+        actionStates: {firstBurn.id: ActionState(masteryXp: 10)},
+      ),
+    );
+    await t.tap(find.byTooltip('Ash'));
+
+    expect(find.text('Firemaking'), findsOneWidget);
+    expect(find.text('Every action'), findsOneWidget);
+    expect(find.text(firstBurn.name), findsNothing);
+    expect(find.textContaining(RegExp(r'^Show \d+ more$')), findsNothing);
+
+    await t.tap(find.text('Firemaking'));
+    expect(router.state.uri.path, '/firemaking');
+  });
+
   testScreen('long lists start at four and expand in one tap', (t) async {
     await t.pumpRoute('/bank', withOakLogs(t));
     await t.tap(find.byTooltip('Oak Logs'));
@@ -57,12 +119,15 @@ void main() {
     expect(find.text(uses[4].name), findsOneWidget);
   });
 
+  /// Feathers found, and a Chicken (which drops them) killed.
   GlobalState withFeathers(UiTester t) {
-    final items = t.registries.items;
-    return t.state(
-      inventory: Inventory.fromItems(items, [
-        ItemStack(items.byName('Feathers'), count: 5),
-      ]),
+    final chicken = t.registries.combat.monsters.firstWhere(
+      (m) => m.name == 'Chicken',
+    );
+    return GlobalState.test(
+      t.registries,
+      inventory: found(t, 'Feathers'),
+      statistics: Statistics(monsterKills: {chicken.id.localId: 1}),
     );
   }
 
@@ -98,4 +163,12 @@ void main() {
     expect(router.state.uri.queryParameters['purchase'], purchase.id.toJson());
     expect(find.text(purchase.name), findsOneWidget);
   });
+}
+
+class _SetState extends ReduxAction<GlobalState> {
+  _SetState(this.change);
+  final GlobalState Function(GlobalState) change;
+
+  @override
+  GlobalState reduce() => change(state);
 }

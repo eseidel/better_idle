@@ -46,7 +46,6 @@ class SkillActionDisplay extends StatelessWidget {
     this.durationBuilder,
     this.productId,
     this.showProgressBar = false,
-    this.onInputItemTap,
     super.key,
   });
 
@@ -83,9 +82,6 @@ class SkillActionDisplay extends StatelessWidget {
 
   /// Whether to show the action progress bar when active.
   final bool showProgressBar;
-
-  /// Callback when an input item is tapped. Used to show purchase dialogs.
-  final void Function(Item item)? onInputItemTap;
 
   bool get _isUnlocked =>
       skill == null || skillLevel == null || skillLevel! >= action.unlockLevel;
@@ -184,11 +180,7 @@ class SkillActionDisplay extends StatelessWidget {
 
           // Recipe selector (if action has alternative recipes)
           if (selection case SelectedRecipe(:final index)) ...[
-            RecipeSelector(
-              action: action,
-              selectedIndex: index,
-              onItemTap: onInputItemTap,
-            ),
+            RecipeSelector(action: action, selectedIndex: index),
             const SizedBox(height: 12),
           ],
 
@@ -198,7 +190,7 @@ class SkillActionDisplay extends StatelessWidget {
 
           if (showInputsOutputs) ...[
             if (inputs.isNotEmpty) ...[
-              RequiresHaveRow(inputs: inputs, onItemTap: onInputItemTap),
+              RequiresHaveRow(inputs: inputs),
               const SizedBox(height: 8),
             ],
             if (outputs.isNotEmpty) ...[

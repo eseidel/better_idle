@@ -1024,6 +1024,7 @@ void main() {
       final lowRanged = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.accurate,
+        equipment: armedFor(AttackStyle.accurate),
         skillStates: const {
           Skill.ranged: SkillState(xp: 0, masteryPoolXp: 0), // Level 1
         },
@@ -1032,6 +1033,7 @@ void main() {
       final highRanged = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.accurate,
+        equipment: armedFor(AttackStyle.accurate),
         skillStates: const {
           Skill.ranged: SkillState(xp: 13034431, masteryPoolXp: 0), // Level 99
         },
@@ -1047,6 +1049,7 @@ void main() {
       final lowRanged = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.accurate,
+        equipment: armedFor(AttackStyle.accurate),
         skillStates: const {
           Skill.ranged: SkillState(xp: 0, masteryPoolXp: 0), // Level 1
         },
@@ -1055,6 +1058,7 @@ void main() {
       final highRanged = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.accurate,
+        equipment: armedFor(AttackStyle.accurate),
         skillStates: const {
           Skill.ranged: SkillState(xp: 13034431, masteryPoolXp: 0), // Level 99
         },
@@ -1070,10 +1074,12 @@ void main() {
       final accurateState = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.accurate,
+        equipment: armedFor(AttackStyle.accurate),
       );
       final rapidState = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.rapid,
+        equipment: armedFor(AttackStyle.rapid),
       );
 
       final accurateStats = testCombatStats(accurateState);
@@ -1092,6 +1098,7 @@ void main() {
       final rapidState = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.rapid,
+        equipment: armedFor(AttackStyle.rapid),
         skillStates: const {
           Skill.ranged: SkillState(xp: 1154, masteryPoolXp: 0), // Level 10
         },
@@ -1099,6 +1106,7 @@ void main() {
       final accurateState = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.accurate,
+        equipment: armedFor(AttackStyle.accurate),
         skillStates: const {
           Skill.ranged: SkillState(xp: 1154, masteryPoolXp: 0), // Level 10
         },
@@ -1115,8 +1123,13 @@ void main() {
     // Melvor: Player.computeLevels adds getHiddenSkillLevels, which counts
     // each style's flatHiddenSkillLevel (attackStyles data).
     group('attack style hidden levels', () {
-      PlayerCombatStats statsFor(AttackStyle style) =>
-          testCombatStats(GlobalState.test(testRegistries, attackStyle: style));
+      PlayerCombatStats statsFor(AttackStyle style) => testCombatStats(
+        GlobalState.test(
+          testRegistries,
+          attackStyle: style,
+          equipment: armedFor(style),
+        ),
+      );
       // All levels 1, no gear: accuracy and evasion are (level + 9) * 64.
       int rating(int level) => (level + 9) * 64;
 
@@ -1190,6 +1203,7 @@ void main() {
       final lowMagic = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.standard,
+        equipment: armedFor(AttackStyle.standard),
         skillStates: const {
           Skill.magic: SkillState(xp: 0, masteryPoolXp: 0), // Level 1
         },
@@ -1198,6 +1212,7 @@ void main() {
       final highMagic = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.standard,
+        equipment: armedFor(AttackStyle.standard),
         skillStates: const {
           Skill.magic: SkillState(xp: 13034431, masteryPoolXp: 0), // Level 99
         },
@@ -1213,6 +1228,7 @@ void main() {
       final lowMagic = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.standard,
+        equipment: armedFor(AttackStyle.standard),
         skillStates: const {
           Skill.magic: SkillState(xp: 0, masteryPoolXp: 0), // Level 1
         },
@@ -1221,6 +1237,7 @@ void main() {
       final highMagic = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.standard,
+        equipment: armedFor(AttackStyle.standard),
         skillStates: const {
           Skill.magic: SkillState(xp: 13034431, masteryPoolXp: 0), // Level 99
         },
@@ -1350,12 +1367,13 @@ void main() {
       // Magic style should benefit from flatMagicMinHit
       final magicStateWithItem = GlobalState.test(
         testRegistries,
-        equipment: equipment,
+        equipment: armedFor(AttackStyle.standard, equipment),
         attackStyle: AttackStyle.standard,
       );
       final magicStateWithout = GlobalState.test(
         testRegistries,
         attackStyle: AttackStyle.standard,
+        equipment: armedFor(AttackStyle.standard),
       );
 
       final magicStatsWithItem = testCombatStats(magicStateWithItem);
@@ -1440,7 +1458,7 @@ void main() {
       // Magic style should benefit
       final magicStateWithItem = GlobalState.test(
         testRegistries,
-        equipment: equipment,
+        equipment: armedFor(AttackStyle.standard, equipment),
         attackStyle: AttackStyle.standard,
       );
 
@@ -1501,7 +1519,7 @@ void main() {
       // Magic style: gets all modifiers
       final magicState = GlobalState.test(
         testRegistries,
-        equipment: equipment,
+        equipment: armedFor(AttackStyle.standard, equipment),
         attackStyle: AttackStyle.standard,
       );
       final magicStats = testCombatStats(magicState);

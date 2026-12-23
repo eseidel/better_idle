@@ -99,10 +99,7 @@ void main() {
         EquipmentSlot.consumable,
         10,
       );
-      state = state.copyWith(
-        equipment: newEquipment,
-        attackStyle: AttackStyle.stab, // melee
-      );
+      state = state.copyWith(equipment: newEquipment);
 
       // Verify whetstone is equipped
       expect(state.equipment.stackCountInSlot(EquipmentSlot.consumable), 10);
@@ -146,8 +143,7 @@ void main() {
 
       final random = Random(42);
 
-      // Start combat with melee attack style (whetstone triggers on melee)
-      state = state.copyWith(attackStyle: AttackStyle.stab);
+      // Unarmed, so melee (whetstone triggers on melee).
       state = state.startAction(cow, random: random);
 
       // Process enough ticks to spawn monster and get a player attack
@@ -186,8 +182,12 @@ void main() {
 
         final random = Random(42);
 
-        // Use ranged attack style - whetstone should NOT be consumed
-        state = state.copyWith(attackStyle: AttackStyle.accurate);
+        // Fight with a bow - whetstone should NOT be consumed
+        final (withBow, _) = state.equipment.equipGear(
+          testItems.byName('Normal Shortbow'),
+          EquipmentSlot.weapon,
+        );
+        state = state.copyWith(equipment: withBow);
         state = state.startAction(cow, random: random);
 
         // Process enough ticks to get player attacks
@@ -213,10 +213,7 @@ void main() {
         EquipmentSlot.consumable,
         1,
       );
-      state = state.copyWith(
-        equipment: newEquipment,
-        attackStyle: AttackStyle.stab, // melee
-      );
+      state = state.copyWith(equipment: newEquipment);
 
       // Directly consume it
       final builder = StateUpdateBuilder(state)
@@ -411,7 +408,6 @@ void _skillActionConsumableTests() {
       // A player strong enough to kill a Chicken every attack.
       GlobalState fighting(String id) {
         final state = equipping(aod, id, 100).copyWith(
-          attackStyle: AttackStyle.stab,
           skillStates: {
             for (final skill in [
               Skill.attack,

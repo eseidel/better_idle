@@ -5,6 +5,7 @@ import 'package:logic/src/action_state.dart';
 import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/activity/combat_context.dart';
 import 'package:logic/src/activity/mining_persistent_state.dart';
+import 'package:logic/src/activity_log.dart';
 import 'package:logic/src/agility_modifiers.dart';
 import 'package:logic/src/agility_state.dart';
 import 'package:logic/src/ancient_relics_state.dart';
@@ -497,7 +498,7 @@ class GlobalState {
     this.potionAutoReuseOff = const {},
     this.timeAway,
     this.stunned = const StunnedState.fresh(),
-    this.attackStyle = AttackStyle.stab,
+    this.selectedAttackStyles = const {},
     this.spellSelection = const SpellSelection.empty(),
     this.readItems = const <MelvorId>{},
     this.readLoreBooks = const <MelvorId>{},
@@ -527,6 +528,7 @@ class GlobalState {
     this.abyssalLevelCapsBought = const {},
     this.unlockedCorruptions = const {},
     this.combatEvent,
+    this.activityLog = const ActivityLog.empty(),
   });
 
   /// A brand new save playing [gameMode] (Standard if omitted), with the
@@ -620,7 +622,7 @@ class GlobalState {
     HealthState health = const HealthState.full(),
     Equipment equipment = const Equipment.empty(),
     StunnedState stunned = const StunnedState.fresh(),
-    AttackStyle attackStyle = AttackStyle.stab,
+    AttackStyle? attackStyle,
     SpellSelection spellSelection = const SpellSelection.empty(),
     SummoningState summoning = const SummoningState.empty(),
     TownshipState? township,
@@ -648,6 +650,7 @@ class GlobalState {
     Map<Skill, int> abyssalLevelCapsBought = const {},
     Set<MelvorId> unlockedCorruptions = const {},
     CombatEventState? combatEvent,
+    ActivityLog activityLog = const ActivityLog.empty(),
   }) {
     // Support both gp parameter (for existing tests) and currencies map
     final currenciesMap = currencies ?? (gp > 0 ? {Currency.gp: gp} : const {});
@@ -692,7 +695,9 @@ class GlobalState {
       health: health,
       equipment: equipment,
       stunned: stunned,
-      attackStyle: attackStyle,
+      selectedAttackStyles: {
+        if (attackStyle != null) attackStyle.combatType: attackStyle,
+      },
       spellSelection: spellSelection,
       summoning: summoning,
       township: township ?? TownshipState.initial(registries.township),
@@ -720,6 +725,7 @@ class GlobalState {
       abyssalLevelCapsBought: abyssalLevelCapsBought,
       unlockedCorruptions: unlockedCorruptions,
       combatEvent: combatEvent,
+      activityLog: activityLog,
       levelCaps: levelCaps,
     ).withLevelCapsApplied();
   }
@@ -745,6 +751,7 @@ class GlobalState {
     : gameMode = _gameModeFromJson(registries, json['gameMode']),
       gravestone = Gravestone.maybeFromJson(json['gravestone']),
       combatEvent = CombatEventState.maybeFromJson(json['combatEvent']),
+      activityLog = ActivityLog.fromJson(json['activityLog']),
       purchasedSkills = _purchasedSkillsFromJson(json['purchasedSkills']),
       abyssalLevelCapsBought = _abyssalLevelCapsBoughtFromJson(
         json['abyssalLevelCapsBought'],
@@ -813,9 +820,11 @@ class GlobalState {
       stunned =
           StunnedState.maybeFromJson(json['stunned']) ??
           const StunnedState.fresh(),
-      attackStyle = json['attackStyle'] != null
-          ? AttackStyle.fromJson(json['attackStyle'] as String)
-          : AttackStyle.stab,
+      selectedAttackStyles = {
+        for (final MapEntry(:key, :value)
+            in ((json['attackStyles'] as Map<String, dynamic>?) ?? {}).entries)
+          CombatType.fromJson(key): AttackStyle.fromJson(value as String),
+      },
       spellSelection =
           SpellSelection.maybeFromJson(json['spellSelection']) ??
           const SpellSelection.empty(),
@@ -1147,7 +1156,10 @@ class GlobalState {
       'health': health.toJson(),
       'equipment': equipment.toJson(),
       'stunned': stunned.toJson(),
-      'attackStyle': attackStyle.toJson(),
+      'attackStyles': {
+        for (final MapEntry(:key, :value) in selectedAttackStyles.entries)
+          key.toJson(): value.toJson(),
+      },
       'spellSelection': spellSelection.toJson(),
       'agility': agility.toJson(),
       'cooking': cooking.toJson(),
@@ -1187,6 +1199,7 @@ class GlobalState {
           for (final id in unlockedCorruptions) id.toJson(),
         ],
       if (combatEvent != null) 'combatEvent': combatEvent!.toJson(),
+      if (!activityLog.isEmpty) 'activityLog': activityLog.toJson(),
     };
   }
 
@@ -1506,6 +1519,73 @@ class GlobalState {
   /// The combat event (Impending Darkness) in progress, or null.
   final CombatEventState? combatEvent;
 
+  /// The last things the player chose to do and why actions stopped.
+  final ActivityLog activityLog;
+
+  /// This state with [message] added to [activityLog] at [at].
+  GlobalState logActivity(String message, {required DateTime at}) => copyWith(
+    activityLog: activityLog.adding(
+      ActivityLogEntry(time: at, message: message),
+    ),
+  );
+
+  /// What the player is doing now, e.g. "Runecrafting – Air Rune" or
+  /// "Dungeon – Chicken Coop", or null when idle.
+  String? get activityLabel {
+    final activity = activeActivity;
+    if (activity == null) return null;
+    final combat = registries.combat;
+    return switch (activity) {
+      SkillActivity(:final skill, :final secondaryActionId?) =>
+        '${skill.name} – ${_actionName(currentActionId!)} + '
+            '${_actionName(ActionId(skill.id, secondaryActionId))}',
+      SkillActivity(:final skill) =>
+        '${skill.name} – ${_actionName(currentActionId!)}',
+      CookingActivity() => 'Cooking – ${_actionName(currentActionId!)}',
+      AgilityActivity() => 'Agility course',
+      CombatActivity(:final context) => switch (context) {
+        MonsterCombatContext(:final monsterId) ||
+        SlayerAreaCombatContext(
+          :final monsterId,
+        ) => 'Combat – ${combat.monsterById(monsterId).name}',
+        SequenceCombatContext(sequenceType: SequenceType.dungeon) =>
+          'Dungeon – ${combat.dungeons.byId(context.sequenceId).name}',
+        SequenceCombatContext(sequenceType: SequenceType.stronghold) =>
+          'Stronghold – ${_strongholdName(context)}',
+        SequenceCombatContext(sequenceType: SequenceType.event) =>
+          'Combat event – ${_slayerAreaName(context.sequenceId)}',
+      },
+    };
+  }
+
+  String _strongholdName(SequenceCombatContext context) => registries
+      .combat
+      .strongholds
+      .byId(context.sequenceId)
+      .nameAt(context.strongholdTier);
+
+  String _actionName(ActionId id) => registries.actionById(id).name;
+
+  String _slayerAreaName(MelvorId id) =>
+      registries.slayer.areas.byId(id)?.name ?? id.name;
+
+  /// This state with the player's change of activity since [before]
+  /// logged at [at]: "Started X" for a new activity, "Stopped X" (or "Fled
+  /// X" from a fight) when it now does nothing. A change within an activity
+  /// (the next monster of a dungeon, another recipe) is not logged.
+  GlobalState loggingActivityChange(
+    GlobalState before, {
+    required DateTime at,
+  }) {
+    if (identical(activeActivity, before.activeActivity)) return this;
+    final was = before.activityLabel;
+    final now = activityLabel;
+    if (was == now) return this;
+    if (now != null) return logActivity('Started $now', at: at);
+    final verb = before.activeActivity is CombatActivity ? 'Fled' : 'Stopped';
+    return logActivity('$verb $was', at: at);
+  }
+
   /// Whether [skill] can be trained. In modes with skill locks only the
   /// mode's starting skills, the ones bought since, and those whose
   /// unlock requirements are met (`Skill.autoUnlock`) are; elsewhere every
@@ -1824,8 +1904,20 @@ class GlobalState {
   /// The player's stunned state.
   final StunnedState stunned;
 
-  /// The player's selected attack style for combat XP distribution.
-  final AttackStyle attackStyle;
+  /// The attack style the player last picked for each combat type.
+  final Map<CombatType, AttackStyle> selectedAttackStyles;
+
+  /// The combat type of the equipped weapon; melee when unarmed.
+  CombatType get combatType =>
+      equipment.gearInSlot(EquipmentSlot.weapon)?.attackType?.combatType ??
+      CombatType.melee;
+
+  /// The style the player attacks with: the one picked for the equipped
+  /// weapon's combat type, or that type's first style if none was picked.
+  AttackStyle get attackStyle {
+    final type = combatType;
+    return selectedAttackStyles[type] ?? type.attackStyles.first;
+  }
 
   /// The player's chosen attack spell, curse and aura.
   final SpellSelection spellSelection;
@@ -6974,7 +7066,7 @@ class GlobalState {
       inventory.countOfItem(registries.items.byId(crop.seedId)) >=
       cropSeedCost(crop);
 
-  /// What Harvest & Replant costs: Harvest All's 2,000 GP plus, when
+  /// What Harvest & Replant Same costs: Harvest All's 2,000 GP plus, when
   /// anything is replanted, Plant All's 5,000 GP, so it costs what the two
   /// buttons do.
   CurrencyCosts get harvestAndReplantCost => const CurrencyCosts([
@@ -7061,6 +7153,31 @@ class GlobalState {
       unmetRequirements: unmetRequirements,
     );
   }
+
+  /// The shop purchases that grant [itemId] and show in the shop now
+  /// (not sold out, prerequisites owned). Ones still locked behind a skill
+  /// level are included; buying them is refused until it is met.
+  List<ShopPurchase> shopPurchasesGranting(MelvorId itemId) => [
+    for (final purchase in registries.shop.purchasesContainingItem(itemId))
+      if (registries.shop.isVisible(
+        purchase,
+        shop.purchaseCounts,
+        gameMode: gameMode,
+      ))
+        purchase,
+  ];
+
+  /// Whether the shop sells [itemId] right now, so a screen showing the item
+  /// can offer to buy it.
+  bool canBuyInShop(MelvorId itemId) => registries.shop
+      .purchasesContainingItem(itemId)
+      .any(
+        (purchase) => registries.shop.isVisible(
+          purchase,
+          shop.purchaseCounts,
+          gameMode: gameMode,
+        ),
+      );
 
   /// How many more times [purchase] can be bought in this save's game mode,
   /// or null if there is no limit.
@@ -7977,7 +8094,7 @@ class GlobalState {
     HealthState? health,
     Equipment? equipment,
     StunnedState? stunned,
-    AttackStyle? attackStyle,
+    Map<CombatType, AttackStyle>? selectedAttackStyles,
     SpellSelection? spellSelection,
     AgilityState? agility,
     CookingState? cooking,
@@ -8008,6 +8125,7 @@ class GlobalState {
     DateTime? updatedAt,
     CombatEventState? combatEvent,
     bool clearCombatEvent = false,
+    ActivityLog? activityLog,
   }) {
     if (clearActiveActivity && activeActivity != null) {
       throw StateError('Cannot both set and clear activeActivity');
@@ -8054,7 +8172,7 @@ class GlobalState {
       health: health ?? this.health,
       equipment: equipment ?? this.equipment,
       stunned: stunned ?? this.stunned,
-      attackStyle: attackStyle ?? this.attackStyle,
+      selectedAttackStyles: selectedAttackStyles ?? this.selectedAttackStyles,
       spellSelection: spellSelection ?? this.spellSelection,
       agility: agility ?? this.agility,
       cooking: cooking ?? this.cooking,
@@ -8085,12 +8203,15 @@ class GlobalState {
           abyssalLevelCapsBought ?? this.abyssalLevelCapsBought,
       unlockedCorruptions: unlockedCorruptions ?? this.unlockedCorruptions,
       combatEvent: clearCombatEvent ? null : (combatEvent ?? this.combatEvent),
+      activityLog: activityLog ?? this.activityLog,
     );
   }
 
   /// Sets the player's attack style for combat XP distribution.
   GlobalState setAttackStyle(AttackStyle style) {
-    return copyWith(attackStyle: style);
+    return copyWith(
+      selectedAttackStyles: {...selectedAttackStyles, style.combatType: style},
+    );
   }
 
   /// Sets the last selected action for a skill.

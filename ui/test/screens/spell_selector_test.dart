@@ -18,6 +18,17 @@ void main() {
     skillStates: {
       Skill.magic: SkillState(xp: startXpForLevel(level), masteryPoolXp: 0),
     },
+    // The weapon decides the combat type: a magic style needs a magic one.
+    equipment: attackStyle.combatType == CombatType.magic
+        ? const Equipment.empty()
+              .equipGear(
+                t.registries.items.byId(
+                  const MelvorId('melvorD:Frostburn_Wand'),
+                ),
+                EquipmentSlot.weapon,
+              )
+              .$1
+        : const Equipment.empty(),
     dungeonCompletions: dungeonCompletions,
     inventory: Inventory.fromItems(t.registries.items, [
       for (final MapEntry(key: name, value: count) in runes.entries)

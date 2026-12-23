@@ -765,10 +765,13 @@ void main() {
                 for (final name in ['Air', 'Mind', 'Body'])
                   ItemStack(testItems.byId(rune(name)), count: 10000),
               ]),
-              equipment: Equipment(
-                foodSlots: const [null, null, null],
-                selectedFoodSlot: 0,
-                gearSlots: {EquipmentSlot.ring: ring},
+              equipment: armedFor(
+                AttackStyle.standard,
+                Equipment(
+                  foodSlots: const [null, null, null],
+                  selectedFoodSlot: 0,
+                  gearSlots: {EquipmentSlot.ring: ring},
+                ),
               ),
             )
             .toggleCurse(

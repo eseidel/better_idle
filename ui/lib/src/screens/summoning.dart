@@ -8,13 +8,13 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/item_purchase_dialog.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
 import 'package:ui/src/widgets/realm_selector.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/selected_action.dart';
-import 'package:ui/src/widgets/shard_purchase_dialog.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
@@ -614,20 +614,8 @@ class _SummoningActionDisplay extends StatelessWidget {
       buttonText: 'Create',
       showRecycleBadge: true,
       effectText: effectText,
-      showInputShopBadge: true,
       onStart: onStart,
-      onInputItemTap: (item) => _onShardTap(context, item),
     );
-  }
-
-  void _onShardTap(BuildContext context, Item item) {
-    // Check if this item has any shop purchases available
-    final purchases = context.state.registries.shop.purchasesContainingItem(
-      item.id,
-    );
-    if (purchases.isNotEmpty) {
-      showShardPurchaseDialog(context, item);
-    }
   }
 
   Widget _buildNeedMarksDisplay(
@@ -832,10 +820,7 @@ class _ActionList extends StatelessWidget {
             ),
           ),
           subtitle: canCraft
-              ? _RecipesDisplay(
-                  action: action,
-                  onItemTap: (item) => _onShardTap(context, item),
-                )
+              ? _RecipesDisplay(action: action)
               : _MarkDiscoverySkillsRow(skillIds: action.markSkillIds),
           trailing: isSelected
               ? const Icon(Icons.check_circle, color: Style.selectedColor)
@@ -844,16 +829,6 @@ class _ActionList extends StatelessWidget {
         ),
       );
     }).toList();
-  }
-
-  void _onShardTap(BuildContext context, Item item) {
-    // Check if this item has any shop purchases available
-    final purchases = context.state.registries.shop.purchasesContainingItem(
-      item.id,
-    );
-    if (purchases.isNotEmpty) {
-      showShardPurchaseDialog(context, item);
-    }
   }
 }
 
@@ -876,10 +851,9 @@ class _TierHeader extends StatelessWidget {
 
 /// Displays the selected recipe for a summoning familiar in the list.
 class _RecipesDisplay extends StatelessWidget {
-  const _RecipesDisplay({required this.action, this.onItemTap});
+  const _RecipesDisplay({required this.action});
 
   final SummoningAction action;
-  final void Function(Item item)? onItemTap;
 
   @override
   Widget build(BuildContext context) {
@@ -958,10 +932,12 @@ class _RecipesDisplay extends StatelessWidget {
       ],
     );
 
-    if (onItemTap != null) {
-      return GestureDetector(onTap: () => onItemTap!(item), child: content);
-    }
-    return content;
+    // Shards are the usual shortfall, so they can be bought from the list.
+    if (!context.state.canBuyInShop(item.id)) return content;
+    return GestureDetector(
+      onTap: () => showItemPurchaseDialog(context, item),
+      child: content,
+    );
   }
 }
 

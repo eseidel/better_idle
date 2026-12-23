@@ -14,16 +14,22 @@ class WelcomeBackState {
   final result = ValueNotifier<TimeAway?>(null);
   final awayDuration = ValueNotifier<Duration>(Duration.zero);
 
+  /// What the game is doing now ([GlobalState.activityLabel]), or null
+  /// when idle.
+  final currently = ValueNotifier<String?>(null);
+
   /// Resets all notifiers to their initial state.
   void reset() {
     result.value = null;
     progress.value = 0;
+    currently.value = null;
   }
 
   void dispose() {
     progress.dispose();
     result.dispose();
     awayDuration.dispose();
+    currently.dispose();
   }
 }
 
@@ -142,6 +148,11 @@ class WelcomeBackDialog extends StatelessWidget {
               Text(
                 'You were away for ${approximateDuration(duration)}.',
                 style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              ValueListenableBuilder<String?>(
+                valueListenable: state.currently,
+                builder: (context, currently, _) =>
+                    Text('Currently: ${currently ?? 'Idle'}'),
               ),
               if (stoppedMessage(timeAway) case final stopped?)
                 Padding(

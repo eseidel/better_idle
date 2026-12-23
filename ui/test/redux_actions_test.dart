@@ -1668,13 +1668,22 @@ void main() {
       final store = Store<GlobalState>(initialState: initialState)
         ..dispatch(SetAttackStyleAction(attackStyle: AttackStyle.accurate));
 
-      expect(store.state.attackStyle, AttackStyle.accurate);
+      expect(
+        store.state.selectedAttackStyles[CombatType.ranged],
+        AttackStyle.accurate,
+      );
 
       store.dispatch(SetAttackStyleAction(attackStyle: AttackStyle.rapid));
-      expect(store.state.attackStyle, AttackStyle.rapid);
+      expect(
+        store.state.selectedAttackStyles[CombatType.ranged],
+        AttackStyle.rapid,
+      );
 
       store.dispatch(SetAttackStyleAction(attackStyle: AttackStyle.longRange));
-      expect(store.state.attackStyle, AttackStyle.longRange);
+      expect(
+        store.state.selectedAttackStyles[CombatType.ranged],
+        AttackStyle.longRange,
+      );
     });
 
     test('can set magic attack styles', () {
@@ -1683,10 +1692,16 @@ void main() {
       final store = Store<GlobalState>(initialState: initialState)
         ..dispatch(SetAttackStyleAction(attackStyle: AttackStyle.standard));
 
-      expect(store.state.attackStyle, AttackStyle.standard);
+      expect(
+        store.state.selectedAttackStyles[CombatType.magic],
+        AttackStyle.standard,
+      );
 
       store.dispatch(SetAttackStyleAction(attackStyle: AttackStyle.defensive));
-      expect(store.state.attackStyle, AttackStyle.defensive);
+      expect(
+        store.state.selectedAttackStyles[CombatType.magic],
+        AttackStyle.defensive,
+      );
     });
   });
 

@@ -28,6 +28,26 @@ void main() {
     expect(find.text('Found Ancient Relic: ${relic.name}'), findsOneWidget);
   }, expansions: {Expansion.atlasOfDiscovery});
 
+  testScreen('says what the game is doing now', (t) async {
+    final tree = t.registries
+        .actionsForSkill(Skill.woodcutting)
+        .firstWhere((a) => a.name == 'Normal Tree');
+    final start = t.state().startAction(tree, random: Random(0));
+    final (timeAway, cut) = consumeManyTicks(start, 100, random: Random(0));
+
+    final dialogState = WelcomeBackState();
+    addTearDown(dialogState.dispose);
+    dialogState
+      ..result.value = timeAway
+      ..currently.value = cut.activityLabel;
+    await t.pump(WelcomeBackDialog(state: dialogState), start);
+    expect(find.text('Currently: Woodcutting – Normal Tree'), findsOneWidget);
+
+    dialogState.currently.value = null;
+    await t.tester.pump();
+    expect(find.text('Currently: Idle'), findsOneWidget);
+  });
+
   testScreen('says the bank filled up and when', (t) async {
     final items = t.registries.items;
     final logs = items.byName('Normal Logs');
