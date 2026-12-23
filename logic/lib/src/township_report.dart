@@ -370,7 +370,11 @@ class TownshipReport {
     for (final biome in township.registry.biomes) {
       if (!state.isTownshipBiomeUnlocked(biome)) continue;
       for (final building in township.activeBuildingsForBiome(biome.id)) {
-        if (state.townshipBuildingLockReason(building) != null) continue;
+        final unmet = state.unmetTownshipBuildingRequirements(
+          building,
+          stats: stats,
+        );
+        if (unmet.isNotEmpty) continue;
         if (township.buildingsRemaining(biome.id, building.id) <= 0) continue;
         final after = TownshipStats.calculate(
           township.withBuildingsAdded(biome.id, building.id, 1),

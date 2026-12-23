@@ -155,7 +155,7 @@ void main() {
       )!;
       expect(
         state.townshipBiomeLockReason(plains),
-        'Requires Township level 99',
+        'Requires Township level 99 (now 1)',
       );
       expect(state.isTownshipBiomeUnlocked(plains), isFalse);
     });
@@ -330,7 +330,7 @@ void main() {
       final forge = registries.township.buildingById(forgeId)!;
       expect(
         town().townshipBuildingLockReason(forge),
-        'Requires abyssal Township level 10',
+        'Requires abyssal Township level 10 (now 1)',
       );
       final level10 = town(abyssalXp: startXpForAbyssalLevel(10));
       expect(level10.townshipBuildingLockReason(forge), isNull);
@@ -341,7 +341,7 @@ void main() {
       final level20 = startXpForAbyssalLevel(20);
       expect(
         town(abyssalXp: level20).townshipBiomeLockReason(deepBiome),
-        'Requires 2.5% fortification',
+        'Requires 2.5% fortification (now 0%)',
       );
       final fortified = town(
         abyssalXp: level20,
