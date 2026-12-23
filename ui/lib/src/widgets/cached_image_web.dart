@@ -12,6 +12,8 @@ class CachedImage extends StatelessWidget {
     this.size = 32,
     this.placeholder,
     this.fallback,
+    this.fit = BoxFit.contain,
+    this.cacheWidth,
     super.key,
   });
 
@@ -28,6 +30,13 @@ class CachedImage extends StatelessWidget {
   /// Widget to show if loading fails. Defaults to a question mark icon.
   final Widget? fallback;
 
+  /// How the image fills its [size] square.
+  final BoxFit fit;
+
+  /// The width in pixels to decode the image at, to hold a large one in
+  /// less memory. Null decodes it at its own size.
+  final int? cacheWidth;
+
   @override
   Widget build(BuildContext context) {
     if (assetPath == null) {
@@ -38,7 +47,8 @@ class CachedImage extends StatelessWidget {
       '$cdnBase/$assetPath',
       width: size,
       height: size,
-      fit: BoxFit.contain,
+      fit: fit,
+      cacheWidth: cacheWidth,
       loadingBuilder: (context, child, loadingProgress) {
         if (loadingProgress == null) return child;
         return _buildPlaceholder();

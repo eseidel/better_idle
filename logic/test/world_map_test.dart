@@ -40,6 +40,40 @@ void main() {
     WorldMap melvor() =>
         aod.cartography.worldMapById(const MelvorId('melvorAoD:Melvor'))!;
 
+    test('loads the painted background and the port marker', () {
+      final art = melvor().art!;
+      expect((art.columns, art.rows), (5, 5));
+      expect(art.tileMedia(1, 2), endsWith('/maps/melvor/tile_1_2@1x.png'));
+      final port = melvor().pointsOfInterest.firstWhere(
+        (p) => p.fastTravelGroupId != null,
+      );
+      expect(melvor().fastTravelMedia[port.fastTravelGroupId], isNotNull);
+    });
+
+    test("leaves out the data's placeholder descriptions", () {
+      final texts = melvor().pointsOfInterest.map((p) => p.description);
+      expect(texts.where((t) => t.contains('TODO')), isEmpty);
+      expect(texts.where((t) => t.isNotEmpty), isNotEmpty);
+    });
+
+    test('marks every point but the hidden ones without their clue', () {
+      final state = GlobalState.empty(aod);
+      final map = melvor();
+      final hidden = map.poiById(const MelvorId('melvorAoD:AncientMarket'))!;
+      for (final poi in map.pointsOfInterest) {
+        expect(
+          state.isPoiMarked(map, poi),
+          poi.hidden == null,
+          reason: poi.name,
+        );
+      }
+      final clue = aod.items.byId(const MelvorId('melvorAoD:Torn_Map'));
+      final found = state.copyWith(
+        inventory: state.inventory.adding(ItemStack(clue, count: 1)),
+      );
+      expect(found.isPoiMarked(map, hidden), isTrue);
+    });
+
     test('loads Melvor and its hexes', () {
       expect(testRegistries.cartography.worldMaps, isEmpty);
       final map = melvor();

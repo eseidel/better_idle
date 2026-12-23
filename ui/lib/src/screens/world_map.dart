@@ -2,8 +2,10 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
+import 'package:ui/src/widgets/quick_equip_dialog.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
 import 'package:ui/src/widgets/world_map_view.dart';
@@ -71,6 +73,11 @@ class _WorldMapTabState extends State<WorldMapTab> {
                     sightRange: state.sightRange,
                     queued: state.cartography.surveyQueue,
                     discovered: state.cartography.map(map.id).discoveredPoints,
+                    marked: {
+                      for (final poi in map.pointsOfInterest)
+                        if (state.isPoiMarked(map, poi)) poi.id,
+                    },
+                    level: state.skillState(Skill.cartography).skillLevel,
                     surveying: surveying ? state.nextSurveyHex(progress) : null,
                   ),
                   selected: selected,
@@ -80,11 +87,23 @@ class _WorldMapTabState extends State<WorldMapTab> {
               Positioned(
                 right: 8,
                 top: 8,
-                child: IconButton.filledTonal(
-                  tooltip: 'Find me',
-                  icon: const Icon(Icons.my_location),
-                  onPressed: () =>
-                      mapKey.currentState?.centerOn(progress.position),
+                child: Column(
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: 'Find me',
+                      icon: const Icon(Icons.my_location),
+                      onPressed: () =>
+                          mapKey.currentState?.centerOn(progress.position),
+                    ),
+                    // Here rather than floating, where it would cover the
+                    // survey control.
+                    IconButton.filledTonal(
+                      tooltip: 'Quick Equip',
+                      icon: const Icon(Icons.shield),
+                      onPressed: () =>
+                          showQuickEquipDialog(context, Skill.cartography),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -215,12 +234,18 @@ class _HexDetails extends StatelessWidget {
     final poi = map.poiAt(hex.coord);
     final discovered = poi != null && state.isPoiDiscovered(map, poi);
     final fullySurveyed = progress.isFullySurveyed(hex);
-    final showPoi =
-        poi != null &&
-        (discovered || (fullySurveyed && (poi.hidden?.showMarker ?? true)));
-    final title = showPoi
-        ? '${poi.name}${discovered ? '' : ' (undiscovered)'}'
-        : '${hex.isWater ? 'Sea' : 'Land'} ${hex.coord}';
+    final marked = poi != null && state.isPoiMarked(map, poi);
+    // What a marked point gives shows once its hex is surveyed.
+    final showPoi = marked && (discovered || fullySurveyed);
+    final title = switch (poi) {
+      final poi? when discovered => poi.name,
+      final poi? when showPoi => '${poi.name} (undiscovered)',
+      final poi? when marked =>
+        poi.type == PoiType.digSite
+            ? 'Undiscovered dig site'
+            : 'Undiscovered place',
+      _ => hex.isWater ? 'Sea' : 'Land',
+    };
     final level = progress.level(hex);
     final maxLevel = progress.maxLevel(hex);
     final xp = progress.xp(hex);
@@ -250,7 +275,25 @@ class _HexDetails extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (poi != null && discovered) ...[
+              CachedImage(assetPath: poi.media, size: 56),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  if (poi != null && discovered && poi.description.isNotEmpty)
+                    Text(poi.description, style: muted),
+                ],
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 4),
         Row(
           children: [

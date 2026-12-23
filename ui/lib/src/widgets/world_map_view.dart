@@ -1,10 +1,11 @@
 import 'dart:math';
 
 import 'package:collection/collection.dart';
-
+import 'package:flutter/scheduler.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/cached_image.dart';
 
 /// The hex radius, center to corner, in the map's own pixels.
 const double _hexSize = 24;
@@ -48,6 +49,8 @@ class WorldMapPicture {
     required this.sightRange,
     required this.queued,
     required this.discovered,
+    required this.marked,
+    required this.level,
     this.surveying,
   });
 
@@ -60,6 +63,12 @@ class WorldMapPicture {
   /// Discovered points of interest.
   final Set<MelvorId> discovered;
 
+  /// Points of interest the map shows, discovered or not.
+  final Set<MelvorId> marked;
+
+  /// The player's Cartography level, which some hexes ask for.
+  final int level;
+
   /// The hex being surveyed now, if any.
   final MapHex? surveying;
 
@@ -70,6 +79,9 @@ class WorldMapPicture {
       progress.xp(hex) > 0 ||
       hex.coord.distanceTo(progress.position) <= sightRange;
 
+  /// Whether [hex] can't be surveyed until Cartography reaches its level.
+  bool isLevelLocked(MapHex hex) => hex.cartographyLevel > level;
+
   // The game rebuilds widgets every tick; only a changed picture repaints.
   @override
   bool operator ==(Object other) =>
@@ -78,8 +90,10 @@ class WorldMapPicture {
       other.progress.state == progress.state &&
       other.sightRange == sightRange &&
       other.surveying == surveying &&
+      other.level == level &&
       const ListEquality<int>().equals(other.queued, queued) &&
-      const SetEquality<MelvorId>().equals(other.discovered, discovered);
+      const SetEquality<MelvorId>().equals(other.discovered, discovered) &&
+      const SetEquality<MelvorId>().equals(other.marked, marked);
 
   @override
   int get hashCode => Object.hash(
@@ -87,6 +101,7 @@ class WorldMapPicture {
     progress.state,
     sightRange,
     surveying,
+    level,
     const ListEquality<int>().hash(queued),
   );
 }
@@ -119,6 +134,22 @@ class WorldMapViewState extends State<WorldMapView> {
 
   late final Rect _bounds = _mapBounds(widget.picture.map);
 
+  /// The background tiles looked at so far, in map pixels. They load as
+  /// they come into view (the art is about 15 MB) and then stay.
+  late final Map<String, Rect> _tiles = _tileRects(widget.picture.map);
+  final Set<String> _seenTiles = {};
+
+  /// The markers, rebuilt only for a new picture: the game rebuilds this
+  /// widget every tick.
+  WorldMapPicture? _markersFor;
+  List<Widget> _markers = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _transform.addListener(_seeTiles);
+  }
+
   @override
   void dispose() {
     _transform.dispose();
@@ -138,6 +169,69 @@ class WorldMapViewState extends State<WorldMapView> {
     } else {
       centerOn(widget.picture.progress.position, scale: 1.5);
     }
+  }
+
+  /// Notes the tiles now in view, showing the new ones.
+  void _seeTiles() {
+    final viewport = _viewport;
+    if (viewport == null) return;
+    final view = Rect.fromPoints(
+      _transform.toScene(Offset.zero),
+      _transform.toScene(viewport.bottomRight(Offset.zero)),
+    ).shift(_bounds.topLeft);
+    final before = _seenTiles.length;
+    for (final MapEntry(key: media, value: rect) in _tiles.entries) {
+      if (rect.overlaps(view)) _seenTiles.add(media);
+    }
+    if (_seenTiles.length == before) return;
+    // The first view is set while building, which shows its tiles anyway.
+    if (WidgetsBinding.instance.schedulerPhase !=
+        SchedulerPhase.persistentCallbacks) {
+      setState(() {});
+    }
+  }
+
+  List<Widget> _markersOf(WorldMapPicture picture) {
+    if (_markersFor == picture) return _markers;
+    _markersFor = picture;
+    return _markers = [
+      for (final poi in picture.map.pointsOfInterest)
+        if (picture.marked.contains(poi.id))
+          Positioned.fromRect(
+            key: ValueKey(poi.id),
+            rect: Rect.fromCircle(
+              center: poi.coord.center - _bounds.topLeft,
+              radius: _markerSize / 2,
+            ),
+            child: CachedImage(
+              assetPath: _markerMedia(
+                picture.map,
+                poi,
+                discovered: picture.discovered.contains(poi.id),
+              ),
+              size: _markerSize,
+              placeholder: const SizedBox(),
+              fallback: const Icon(Icons.place, size: _markerSize),
+            ),
+          ),
+      Positioned.fromRect(
+        rect: Rect.fromCenter(
+          // The pin's tip is at its bottom.
+          center:
+              picture.progress.position.center -
+              _bounds.topLeft -
+              const Offset(0, _pinSize / 2),
+          width: _pinSize,
+          height: _pinSize,
+        ),
+        child: const CachedImage(
+          assetPath: '$_sprites/location_pin.png',
+          size: _pinSize,
+          placeholder: SizedBox(),
+          fallback: Icon(Icons.location_pin, size: _pinSize),
+        ),
+      ),
+    ];
   }
 
   void _set(double scale, Offset translation) {
@@ -187,12 +281,37 @@ class WorldMapViewState extends State<WorldMapView> {
             child: GestureDetector(
               onTapUp: _onTapUp,
               child: RepaintBoundary(
-                child: CustomPaint(
+                child: SizedBox.fromSize(
                   size: _bounds.size,
-                  painter: _WorldMapPainter(
-                    picture: widget.picture,
-                    selected: widget.selected,
-                    origin: _bounds.topLeft,
+                  child: Stack(
+                    children: [
+                      for (final media in _seenTiles)
+                        Positioned.fromRect(
+                          key: ValueKey(media),
+                          rect: _tiles[media]!.shift(-_bounds.topLeft),
+                          child: FittedBox(
+                            fit: BoxFit.fill,
+                            child: CachedImage(
+                              assetPath: media,
+                              fit: BoxFit.fill,
+                              cacheWidth: _tileCacheWidth,
+                              placeholder: const SizedBox.square(dimension: 32),
+                              fallback: const SizedBox.square(dimension: 32),
+                            ),
+                          ),
+                        ),
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _WorldMapPainter(
+                            picture: widget.picture,
+                            selected: widget.selected,
+                            origin: _bounds.topLeft,
+                            hasArt: _tiles.isNotEmpty,
+                          ),
+                        ),
+                      ),
+                      ..._markersOf(widget.picture),
+                    ],
                   ),
                 ),
               ),
@@ -214,6 +333,51 @@ Rect _mapBounds(WorldMap map) {
   return bounds.inflate(_hexSize);
 }
 
+/// Where Melvor keeps the map's markers.
+const _sprites = 'assets/media/skills/cartography/sprites';
+
+const double _markerSize = _hexSize * 1.1;
+const double _pinSize = _hexSize * 1.5;
+
+/// A tile is 2000 pixels wide, more than a screen shows of it.
+const _tileCacheWidth = 1000;
+
+/// The marker of [poi]: what it is once discovered, a question before.
+String _markerMedia(
+  WorldMap map,
+  PointOfInterest poi, {
+  required bool discovered,
+}) {
+  final digSite = poi.type == PoiType.digSite;
+  if (!discovered) {
+    // cspell:ignore undisc
+    return '$_sprites/${digSite ? 'undisc_dig_site' : 'undisc_POI'}.png';
+  }
+  if (digSite) return '$_sprites/dig_site.png';
+  return map.fastTravelMedia[poi.fastTravelGroupId] ??
+      (poi.activeModifiers.modifiers.isNotEmpty
+          ? '$_sprites/active_poi.png'
+          : '$_sprites/point_of_interest.png');
+}
+
+/// Each background tile's image and where it lies, in map pixels.
+Map<String, Rect> _tileRects(WorldMap map) {
+  final art = map.art;
+  if (art == null) return const {};
+  double x(double artX) => (artX - art.originX) / art.hexScaleX * _hexSize;
+  double y(double artY) => (artY - art.originY) / art.hexScaleY * _hexSize;
+  return {
+    for (var i = 0; i < art.columns; i++)
+      for (var j = 0; j < art.rows; j++)
+        art.tileMedia(i, j): Rect.fromLTRB(
+          x(i * art.tileWidth),
+          y(j * art.tileHeight),
+          x((i + 1) * art.tileWidth),
+          y((j + 1) * art.tileHeight),
+        ),
+  };
+}
+
 /// Hex corners around the origin, flat-topped.
 final List<Offset> _corners = [
   for (var i = 0; i < 6; i++)
@@ -225,11 +389,15 @@ class _WorldMapPainter extends CustomPainter {
     required this.picture,
     required this.selected,
     required this.origin,
+    required this.hasArt,
   });
 
   final WorldMapPicture picture;
   final MapHex? selected;
   final Offset origin;
+
+  /// Whether the map is painted beneath, so hexes only shade it.
+  final bool hasArt;
 
   static final Color _fog = Colors.grey.shade900;
   static final Color _water = Colors.blue.shade700;
@@ -250,24 +418,38 @@ class _WorldMapPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
       ..color = Colors.black26;
-    final queuedText = TextPainter(textDirection: TextDirection.ltr);
+    final label = TextPainter(textDirection: TextDirection.ltr);
 
     for (final hex in picture.map.hexes) {
       final center = hex.coord.center - origin;
       final path = _hexPath(center);
-      final base = hex.isWater ? _water : _land;
-      if (!picture.isKnown(hex)) {
-        fill.color = _fog;
-      } else if (progress.isFullySurveyed(hex)) {
-        fill.color = base;
-      } else {
-        // Brighter as the survey nears its end.
-        final level = progress.level(hex) / max(1, hex.maxSurveyLevel);
-        fill.color = Color.lerp(_fog, base, 0.35 + 0.4 * level)!;
+      final known = picture.isKnown(hex);
+      final surveyed = known && progress.isFullySurveyed(hex);
+      // How much is still in the dark: all of an unknown hex, less of one
+      // as its survey nears its end.
+      final dark = !known
+          ? 1.0
+          : surveyed
+          ? 0.0
+          : 0.65 - 0.4 * progress.level(hex) / max(1, hex.maxSurveyLevel);
+      fill.color = hasArt
+          ? _fog.withValues(alpha: 0.72 * dark)
+          : Color.lerp(hex.isWater ? _water : _land, _fog, dark)!;
+      canvas.drawPath(path, fill);
+      if (known || !hasArt) canvas.drawPath(path, edge);
+      if (known && !surveyed && picture.isLevelLocked(hex)) {
+        label
+          ..text = TextSpan(
+            text: 'Lv. ${hex.cartographyLevel}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+            ),
+          )
+          ..layout()
+          ..paint(canvas, center + Offset(-label.width / 2, _hexSize * 0.35));
       }
-      canvas
-        ..drawPath(path, fill)
-        ..drawPath(path, edge);
 
       if (progress.isMapSurveyed && progress.isMastered(hex)) {
         canvas.drawPath(
@@ -278,7 +460,6 @@ class _WorldMapPainter extends CustomPainter {
             ..color = _mastered,
         );
       }
-      _paintPoi(canvas, hex, center);
     }
 
     for (final (position, index) in picture.queued.indexed) {
@@ -291,7 +472,7 @@ class _WorldMapPainter extends CustomPainter {
           ..strokeWidth = 2
           ..color = Colors.orangeAccent,
       );
-      queuedText
+      label
         ..text = TextSpan(
           text: '${position + 1}',
           style: const TextStyle(
@@ -301,10 +482,7 @@ class _WorldMapPainter extends CustomPainter {
           ),
         )
         ..layout();
-      queuedText.paint(
-        canvas,
-        center + Offset(-queuedText.width / 2, _hexSize * 0.35),
-      );
+      label.paint(canvas, center + Offset(-label.width / 2, _hexSize * 0.35));
     }
 
     if (picture.surveying case final hex?) {
@@ -325,46 +503,6 @@ class _WorldMapPainter extends CustomPainter {
           ..color = Colors.white,
       );
     }
-
-    // The player, on top.
-    final player = progress.position.center - origin;
-    canvas
-      ..drawCircle(player, _hexSize * 0.4, Paint()..color = Colors.red)
-      ..drawCircle(
-        player,
-        _hexSize * 0.4,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = Colors.white,
-      );
-  }
-
-  /// A dot for a discovered point of interest, a ring for one found by
-  /// surveying but not yet visited.
-  void _paintPoi(Canvas canvas, MapHex hex, Offset center) {
-    final poi = picture.map.poiAt(hex.coord);
-    if (poi == null) return;
-    final hidden = poi.hidden;
-    final discovered = picture.discovered.contains(poi.id);
-    if (!discovered) {
-      final surveyed = picture.progress.isFullySurveyed(hex);
-      final marked = hidden?.showMarker ?? true;
-      if (!surveyed || !marked) return;
-    }
-    final color = switch (poi.type) {
-      PoiType.digSite => Colors.brown.shade300,
-      PoiType.portal => Colors.purpleAccent,
-      PoiType.other => Colors.white,
-    };
-    canvas.drawCircle(
-      center,
-      _hexSize * 0.25,
-      Paint()
-        ..color = color
-        ..style = discovered ? PaintingStyle.fill : PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
   }
 
   @override

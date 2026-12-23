@@ -43,7 +43,13 @@ class _CartographyPageState extends State<CartographyPage>
     return GameScaffold(
       title: const Text('Cartography'),
       actions: const [SkillOverflowMenu(skill: skill)],
-      floatingActionButton: const SkillFab(skill: skill),
+      // The world map has its own Quick Equip, clear of the survey control.
+      floatingActionButton: ListenableBuilder(
+        listenable: _tabController,
+        builder: (context, child) =>
+            _tabController.index == 0 ? const SizedBox.shrink() : child!,
+        child: const SkillFab(skill: skill),
+      ),
       bottom: TabBar(
         controller: _tabController,
         tabs: const [
