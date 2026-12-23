@@ -1998,6 +1998,40 @@ class ToggleSurveyQueueAction extends ReduxAction<GlobalState> {
   }
 }
 
+/// Explores to [hex]: surveys and travels there without the player. Tells
+/// [onJourney] about each journey made right away.
+class ExploreAction extends ReduxAction<GlobalState> {
+  ExploreAction({required this.hex, this.onJourney, Random? random})
+    : random = random ?? actionRandom;
+  final MapHex hex;
+  final void Function(Journey journey)? onJourney;
+  final Random random;
+
+  @override
+  GlobalState reduce() {
+    final name = state.hexName(state.activeWorldMap!, hex);
+    final (state: next, :journeys, ended: _) = state.startingExploration(
+      hex,
+      random: random,
+    );
+    for (final journey in journeys) {
+      onJourney?.call(journey);
+    }
+    final logged = _logged(next, 'Exploring to $name');
+    final survey = state.registries.cartography.survey!;
+    return logged.isActionActive(survey) || !logged.canStartAction(survey)
+        ? logged
+        : logged.startAction(survey, random: random);
+  }
+}
+
+/// Gives up exploring; surveying goes on around the player.
+class StopExploringAction extends ReduxAction<GlobalState> {
+  @override
+  GlobalState reduce() =>
+      state.copyWith(cartography: state.cartography.withExploration(null));
+}
+
 /// Travels to [hex], then tells [onJourney] what happened on the way.
 class TravelAction extends ReduxAction<GlobalState> {
   TravelAction({required this.hex, this.onJourney, Random? random})

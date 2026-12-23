@@ -81,6 +81,45 @@ void main() {
     expect(find.text('Stop'), findsOneWidget);
   });
 
+  testScreen('Explore surveys and travels to a far place by itself', (t) async {
+    final registries = await aod(t);
+    final store = await t.pump(tab, player(registries, gp: 5000));
+    await tapHex(t, const HexCoord(13, 11));
+    expect(find.text('Undiscovered dig site'), findsOneWidget);
+    // Out of reach, so surveying it by hand isn't offered.
+    expect(find.widgetWithText(OutlinedButton, 'Survey'), findsNothing);
+    expect(find.textContaining(', up to'), findsOneWidget);
+
+    await t.tap(find.widgetWithText(FilledButton, 'Explore'));
+    final survey = registries.cartography.survey!;
+    expect(store.state.isActionActive(survey), isTrue);
+    expect(store.state.cartography.exploration, isNotNull);
+    expect(find.text('Exploring to Undiscovered dig site'), findsOneWidget);
+    expect(find.textContaining(' left'), findsOneWidget);
+
+    await t.tap(find.text('Pause'));
+    expect(
+      find.text('Paused exploring to Undiscovered dig site'),
+      findsOneWidget,
+    );
+    await t.tap(find.byTooltip('Stop exploring'));
+    expect(store.state.cartography.exploration, isNull);
+    expect(find.text('Survey the hexes around you.'), findsOneWidget);
+  });
+
+  testScreen('Explore says when the way costs more than the player has', (
+    t,
+  ) async {
+    final registries = await aod(t);
+    await t.pump(tab, player(registries, gp: 10));
+    await tapHex(t, const HexCoord(13, 11));
+    final button = t.tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Explore'),
+    );
+    expect(button.onPressed, isNull);
+    expect(find.text('Need 1090 gp'), findsOneWidget);
+  });
+
   testScreen('travel pays the way and tells what was found', (t) async {
     final registries = await aod(t);
     final store = await t.pump(

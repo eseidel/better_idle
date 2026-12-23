@@ -216,6 +216,50 @@ class CartographyBonuses {
   );
 }
 
+/// A far hex the player is exploring toward: the way there is surveyed and
+/// traveled without them.
+@immutable
+class Exploration {
+  const Exploration({required this.goal, required this.allowance, this.target});
+
+  factory Exploration.fromJson(Map<String, dynamic> json) => Exploration(
+    goal: json['goal'] as int,
+    allowance: json['allowance'] as int,
+    target: json['target'] as int?,
+  );
+
+  /// The hex to reach, by index in the active map.
+  final int goal;
+
+  /// How much more traveling may spend, of whatever the map's hexes cost.
+  final int allowance;
+
+  /// The hex being surveyed on the way, by index.
+  final int? target;
+
+  Exploration surveying(int target) =>
+      Exploration(goal: goal, allowance: allowance, target: target);
+
+  Exploration paying(int cost) =>
+      Exploration(goal: goal, allowance: allowance - cost, target: target);
+
+  Map<String, dynamic> toJson() => {
+    'goal': goal,
+    'allowance': allowance,
+    'target': ?target,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is Exploration &&
+      other.goal == goal &&
+      other.allowance == allowance &&
+      other.target == target;
+
+  @override
+  int get hashCode => Object.hash(goal, allowance, target);
+}
+
 /// Cartography's world map progress: which map the player is on, what they
 /// have surveyed and found on each, and which hexes they mean to survey.
 @immutable
@@ -224,6 +268,7 @@ class CartographyState {
     this.activeMapId,
     this.maps = const {},
     this.surveyQueue = const [],
+    this.exploration,
     this.bonuses = CartographyBonuses.none,
   });
 
@@ -242,6 +287,12 @@ class CartographyState {
       },
       surveyQueue: (json['surveyQueue'] as List<dynamic>? ?? const [])
           .cast<int>(),
+      exploration: switch (json['exploration']) {
+        final Map<String, dynamic> exploration => Exploration.fromJson(
+          exploration,
+        ),
+        _ => null,
+      },
       bonuses: CartographyBonuses.fromJson(json),
     );
   }
@@ -260,6 +311,9 @@ class CartographyState {
   /// empty, surveying picks the nearest hex it can.
   final List<int> surveyQueue;
 
+  /// The far hex of the active map being explored toward, if any.
+  final Exploration? exploration;
+
   /// What journeys have granted that changes the player's modifiers.
   final CartographyBonuses bonuses;
 
@@ -267,6 +321,7 @@ class CartographyState {
       activeMapId == null &&
       maps.isEmpty &&
       surveyQueue.isEmpty &&
+      exploration == null &&
       bonuses.isEmpty;
 
   WorldMapState map(MelvorId id) => maps[id] ?? WorldMapState.empty;
@@ -277,8 +332,14 @@ class CartographyState {
   CartographyState withSurveyQueue(List<int> queue) =>
       _copyWith(surveyQueue: queue);
 
-  CartographyState withActiveMap(MelvorId id) =>
-      _copyWith(activeMapId: id, surveyQueue: const []);
+  CartographyState withExploration(Exploration? exploration) =>
+      _copyWith(exploration: () => exploration);
+
+  CartographyState withActiveMap(MelvorId id) => _copyWith(
+    activeMapId: id,
+    surveyQueue: const [],
+    exploration: () => null,
+  );
 
   CartographyState withBonuses(CartographyBonuses bonuses) =>
       _copyWith(bonuses: bonuses);
@@ -287,11 +348,13 @@ class CartographyState {
     MelvorId? activeMapId,
     Map<MelvorId, WorldMapState>? maps,
     List<int>? surveyQueue,
+    Exploration? Function()? exploration,
     CartographyBonuses? bonuses,
   }) => CartographyState(
     activeMapId: activeMapId ?? this.activeMapId,
     maps: maps ?? this.maps,
     surveyQueue: surveyQueue ?? this.surveyQueue,
+    exploration: exploration == null ? this.exploration : exploration(),
     bonuses: bonuses ?? this.bonuses,
   );
 
@@ -303,6 +366,7 @@ class CartographyState {
           key.toJson(): value.toJson(),
       },
     if (surveyQueue.isNotEmpty) 'surveyQueue': surveyQueue,
+    'exploration': ?exploration?.toJson(),
     ...bonuses.toJson(),
   };
 
@@ -312,6 +376,7 @@ class CartographyState {
       other.activeMapId == activeMapId &&
       const MapEquality<MelvorId, WorldMapState>().equals(other.maps, maps) &&
       const ListEquality<int>().equals(other.surveyQueue, surveyQueue) &&
+      other.exploration == exploration &&
       other.bonuses == bonuses;
 
   @override
@@ -319,6 +384,7 @@ class CartographyState {
     activeMapId,
     const MapEquality<MelvorId, WorldMapState>().hash(maps),
     const ListEquality<int>().hash(surveyQueue),
+    exploration,
     bonuses,
   );
 }

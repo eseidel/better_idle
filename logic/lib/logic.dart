@@ -73,6 +73,7 @@ export 'src/data/summoning.dart';
 export 'src/data/summoning_synergy.dart';
 export 'src/data/township.dart';
 export 'src/data/xp.dart';
+export 'src/exploration.dart';
 export 'src/familiar_attack.dart';
 export 'src/firemaking_oil_state.dart';
 export 'src/food_healing.dart';

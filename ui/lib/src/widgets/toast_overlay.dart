@@ -269,6 +269,12 @@ class _ToastOverlayState extends State<ToastOverlay>
         final relic = context.state.registries.ancientRelics.byId(relicId);
         bubbles.add(_buildBubble('Ancient Relic found: ${relic.name}'));
       }
+
+      // Places discovered while exploring.
+      for (final poiId in currentData.placesFound) {
+        final poi = context.state.registries.cartography.poiById(poiId);
+        if (poi != null) bubbles.add(_buildBubble('Discovered ${poi.name}'));
+      }
     }
 
     bubbles.addAll(_messages.map(_buildBubble));
