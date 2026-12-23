@@ -71,7 +71,10 @@ class _WorldMapTabState extends State<WorldMapTab> {
                   picture: WorldMapPicture(
                     progress: progress,
                     sightRange: state.sightRange,
-                    queued: state.cartography.surveyQueue,
+                    queued: [
+                      ...state.cartography.surveyQueue,
+                      ?state.cartography.exploration?.goal,
+                    ],
                     discovered: state.cartography.map(map.id).discoveredPoints,
                     marked: {
                       for (final poi in map.pointsOfInterest)
@@ -136,7 +139,15 @@ class _WorldMapTabState extends State<WorldMapTab> {
                 ),
                 const SizedBox(height: 8),
               ],
-              _SurveyControl(survey: survey, surveying: surveying),
+              _SurveyControl(
+                survey: survey,
+                surveying: surveying,
+                progress: progress,
+                onShowGoal: (goal) {
+                  _setSelected(map, goal.coord);
+                  mapKey.currentState?.centerOn(goal.coord);
+                },
+              ),
               const SizedBox(height: 4),
               _MapProgress(progress: progress),
             ],
@@ -276,16 +287,72 @@ class _MapProgress extends StatelessWidget {
   }
 }
 
+/// How long the surveying left on [route] takes.
+String _surveyTime(GlobalState state, ExplorationRoute route) =>
+    compactDurationFromTicks(
+      route.surveysLeft *
+          state.meanDurationWithModifiers(state.registries.cartography.survey!),
+    );
+
 /// Starts or stops surveying nearby, saying why it can't when it can't.
+/// While exploring it says where to and how long is left.
 class _SurveyControl extends StatelessWidget {
-  const _SurveyControl({required this.survey, required this.surveying});
+  const _SurveyControl({
+    required this.survey,
+    required this.surveying,
+    required this.progress,
+    required this.onShowGoal,
+  });
 
   final SurveyAction survey;
   final bool surveying;
+  final WorldMapProgress progress;
+
+  /// Called with the exploration's goal when the player taps its name.
+  final void Function(MapHex goal) onShowGoal;
 
   @override
   Widget build(BuildContext context) {
-    final reason = surveying ? null : context.state.cannotStartReason(survey);
+    final state = context.state;
+    final reason = surveying ? null : state.cannotStartReason(survey);
+    final exploration = state.cartography.exploration;
+    if (exploration != null && reason == null) {
+      final goal = progress.map.hexes[exploration.goal];
+      final route = state.explorationRoute(progress, goal);
+      return Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => onShowGoal(goal),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${surveying ? 'Exploring to' : 'Paused exploring to'} '
+                    '${state.hexName(progress.map, goal)}',
+                  ),
+                  if (route != null)
+                    Text(
+                      '${_surveyTime(state, route)} left',
+                      style: TextStyle(color: Style.textColorMuted),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Stop exploring',
+            icon: const Icon(Icons.close),
+            onPressed: () => context.dispatch(StopExploringAction()),
+          ),
+          FilledButton(
+            onPressed: () =>
+                context.dispatch(ToggleActionAction(action: survey)),
+            child: Text(surveying ? 'Pause' : 'Resume'),
+          ),
+        ],
+      );
+    }
     return Row(
       children: [
         Expanded(
@@ -334,15 +401,9 @@ class _HexDetails extends StatelessWidget {
     final marked = poi != null && state.isPoiMarked(map, poi);
     // What a marked point gives shows once its hex is surveyed.
     final showPoi = marked && (discovered || fullySurveyed);
-    final title = switch (poi) {
-      final poi? when discovered => poi.name,
-      final poi? when showPoi => '${poi.name} (undiscovered)',
-      final poi? when marked =>
-        poi.type == PoiType.digSite
-            ? 'Undiscovered dig site'
-            : 'Undiscovered place',
-      _ => hex.isWater ? 'Sea' : 'Land',
-    };
+    final title = showPoi && !discovered
+        ? '${poi.name} (undiscovered)'
+        : state.hexName(map, hex);
     final level = progress.level(hex);
     final maxLevel = progress.maxLevel(hex);
     final xp = progress.xp(hex);
@@ -354,6 +415,13 @@ class _HexDetails extends StatelessWidget {
     final queued = state.cartography.surveyQueue.contains(hex.index);
     final surveyReason = state.cannotSurveyReason(progress, hex);
     final here = hex.coord == progress.position;
+    final exploring = state.cartography.exploration?.goal == hex.index;
+    final route = here || fullySurveyed || unmet.isNotEmpty || exploring
+        ? null
+        : state.explorationRoute(progress, hex);
+    final exploreReason = here || fullySurveyed || unmet.isNotEmpty || exploring
+        ? null
+        : state.cannotExploreReason(progress, hex, route);
     final travelReason = state.cannotTravelReason(progress, hex);
     final path = here ? null : state.travelPath(progress, hex);
     final portalDestination =
@@ -419,7 +487,25 @@ class _HexDetails extends StatelessWidget {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (!progress.isMaxLevel(hex))
+            if (route != null) ...[
+              FilledButton(
+                onPressed: exploreReason == null
+                    ? () => context.dispatch(
+                        ExploreAction(
+                          hex: hex,
+                          onJourney: (journey) =>
+                              _showJourney(context, journey),
+                        ),
+                      )
+                    : null,
+                child: const Text('Explore'),
+              ),
+              Text('${_surveyTime(state, route)}, up to'),
+              CostRow.fromItemCurrencyCosts(route.cost, state),
+            ],
+            // A hex out of reach is explored to, not surveyed.
+            if (!progress.isMaxLevel(hex) &&
+                (queued || fullySurveyed || surveyReason == null))
               OutlinedButton(
                 onPressed: queued || unmet.isEmpty
                     ? () => context.dispatch(ToggleSurveyQueueAction(hex: hex))
@@ -467,8 +553,9 @@ class _HexDetails extends StatelessWidget {
               ),
           ],
         ),
-        if (!progress.isMaxLevel(hex) && surveyReason != null && !queued)
-          Text(surveyReason, style: muted),
+        if (exploreReason ?? (fullySurveyed ? surveyReason : null)
+            case final reason? when !progress.isMaxLevel(hex) && !queued)
+          Text(reason, style: muted),
         if (discoverReason != null) Text(discoverReason, style: muted),
       ],
     );

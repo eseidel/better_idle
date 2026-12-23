@@ -2274,13 +2274,15 @@ bool completeSurvey(
     }
   }
   builder.setCartography(cartography);
-  return rollAndCollectDrops(
+  final fit = rollAndCollectDrops(
     builder,
     action,
     modifiers,
     random,
     const NoSelectedRecipe(),
   );
+  if (cartography.exploration != null) builder.advanceExploration(random);
+  return fit;
 }
 
 /// Handles an Archaeology excavation, which spends a map charge and may

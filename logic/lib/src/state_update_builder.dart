@@ -245,19 +245,21 @@ class StateUpdateBuilder {
     _stopReason = reason;
     _stoppedAtTick = _ticksElapsed;
     final label = _state.activityLabel;
-    // The simulated time the run has reached, not yet on the clock.
-    final at = _state.updatedAt.add(
-      durationFromTicks(_ticksElapsed - _elapsedAtClock),
-    );
     // Dying is not running away (CombatManager.stop(false)).
     _state = _state.clearAction(fled: reason != ActionStopReason.playerDied);
     if (label != null) {
-      _state = _state.logActivity(
-        'Stopped $label: ${stopReasonLabel(reason)}',
-        at: at,
-      );
+      _log('Stopped $label: ${stopReasonLabel(reason)}');
     }
   }
+
+  /// Logs [message] at the simulated time the run has reached, which is not
+  /// yet on the clock.
+  void _log(String message) => _state = _state.logActivity(
+    message,
+    at: _state.updatedAt.add(
+      durationFromTicks(_ticksElapsed - _elapsedAtClock),
+    ),
+  );
 
   void setActionProgress(Action action, {required int remainingTicks}) {
     _state = _state.updateActiveActivity(
@@ -757,6 +759,39 @@ class StateUpdateBuilder {
 
   void setCartography(CartographyState cartography) {
     _state = _state.copyWith(cartography: cartography);
+  }
+
+  /// Moves the exploration along once its hex is surveyed, recording what
+  /// the journeys spent and found.
+  void advanceExploration(Random random) {
+    final before = _state;
+    final progress = before.worldMapProgress(before.activeWorldMap!);
+    if (before.explorationTarget(progress) != null) return;
+    final (:state, :journeys, :ended) = before.advancingExploration(
+      random: random,
+    );
+    _state = state;
+    for (final currency in Currency.values) {
+      final change = state.currency(currency) - before.currency(currency);
+      if (change != 0) _changes.addingCurrency(currency, change);
+    }
+    final items = {
+      for (final stack in before.inventory.items) stack.item,
+      for (final stack in state.inventory.items) stack.item,
+    };
+    for (final item in items) {
+      final change =
+          state.inventory.countOfItem(item) -
+          before.inventory.countOfItem(item);
+      if (change != 0) _changes.adding(ItemStack(item, count: change));
+    }
+    for (final journey in journeys) {
+      if (journey.discovered case final poi?) {
+        _changes.recordingPlaceFound(poi.id);
+        _log('Discovered ${poi.name}');
+      }
+    }
+    if (ended != null) _log(ended);
   }
 
   /// Relights the bonfire of [bonfireAction]'s logs once it burns out.

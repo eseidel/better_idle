@@ -8,6 +8,7 @@ import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/item_costs.dart';
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/exploration.dart';
 import 'package:logic/src/item_currency_payments.dart';
 import 'package:logic/src/state.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -221,7 +222,11 @@ extension CartographyActions on GlobalState {
   /// itself when it can be, otherwise the surveyable hex nearest it, so a
   /// far hex is surveyed toward. With nothing queued, the surveyable hex
   /// nearest the player.
+  ///
+  /// Exploring overrides both with the next hex on the way.
   MapHex? nextSurveyHex(WorldMapProgress progress) {
+    final exploring = explorationTarget(progress);
+    if (exploring != null) return exploring;
     final map = progress.map;
     final target = cartography.surveyQueue
         .map((index) => map.hexes[index])
@@ -243,16 +248,19 @@ extension CartographyActions on GlobalState {
   }
 
   /// The survey queue with [hex] added, or removed when it was queued.
+  /// Choosing hexes by hand ends any exploration.
   CartographyState togglingSurveyQueue(MapHex hex) {
     final queue = cartography.surveyQueue;
-    return cartography.withSurveyQueue(
-      queue.contains(hex.index)
-          ? [
-              for (final index in queue)
-                if (index != hex.index) index,
-            ]
-          : [...queue, hex.index],
-    );
+    return cartography
+        .withExploration(null)
+        .withSurveyQueue(
+          queue.contains(hex.index)
+              ? [
+                  for (final index in queue)
+                    if (index != hex.index) index,
+                ]
+              : [...queue, hex.index],
+        );
   }
 
   /// Why the survey action can't start, or null when it can.
@@ -384,18 +392,18 @@ extension CartographyTravel on GlobalState {
     ];
   }
 
-  /// What stepping onto [hex] weighs when finding the cheapest path; every
-  /// hex costs only currency, which Melvor weighs equally.
-  int _stepCost(MapHex hex) => hex.travelCost.currencies.costs.fold(
-    0,
-    (total, cost) => total + cost.amount,
-  );
+  /// What stepping onto [hex] weighs when finding the cheapest path.
+  int _stepCost(MapHex hex) => travelAmount(hex.travelCost);
 
   /// What traveling [path] from where the player stands costs
   /// (`Cartography.getTravelCosts`): each hex entered, except by fast
-  /// travel.
-  ItemCurrencyCosts travelCost(WorldMapProgress progress, List<MapHex> path) {
-    final multiplier = travelCostMultiplier;
+  /// travel. [multiplier] is [travelCostMultiplier] unless given.
+  ItemCurrencyCosts travelCost(
+    WorldMapProgress progress,
+    List<MapHex> path, {
+    double? multiplier,
+  }) {
+    final scale = multiplier ?? travelCostMultiplier;
     final items = <MelvorId, int>{};
     final currencies = <Currency, int>{};
     var previous = progress.map.hexAt(progress.position);
@@ -404,7 +412,7 @@ extension CartographyTravel on GlobalState {
           previous != null && fastTravelFrom(progress, previous).contains(hex);
       previous = hex;
       if (fast) continue;
-      final scaled = hex.travelCost.scaled(multiplier);
+      final scaled = hex.travelCost.scaled(scale);
       for (final MapEntry(:key, :value) in scaled.items.entries) {
         items[key] = (items[key] ?? 0) + value;
       }
@@ -493,7 +501,8 @@ extension CartographyTravel on GlobalState {
 
   /// Travels to [goal], paying the way, maybe meeting a travel event on
   /// water, and discovering what is there when it can be
-  /// (`Cartography.movePlayer`).
+  /// (`Cartography.movePlayer`). Going somewhere by hand ends any
+  /// exploration.
   Journey travelTo(MapHex goal, {required Random random}) {
     final map = activeWorldMap!;
     final progress = worldMapProgress(map);
@@ -511,7 +520,8 @@ extension CartographyTravel on GlobalState {
     state = state.copyWith(
       cartography: cartography
           .withMap(map.id, cartography.map(map.id).movedTo(goal.coord))
-          .withBonuses(cartography.bonuses.afterJourney(event?.id)),
+          .withBonuses(cartography.bonuses.afterJourney(event?.id))
+          .withExploration(null),
     );
     final poi = map.poiAt(goal.coord);
     final arrived = state.worldMapProgress(map);

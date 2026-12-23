@@ -323,6 +323,20 @@ class WelcomeBackDialog extends StatelessWidget {
                   ),
               ],
 
+              // Places discovered while exploring.
+              if (changes.placesFound.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                for (final poiId in changes.placesFound)
+                  if (registries.cartography.poiById(poiId) case final poi?)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, bottom: 4),
+                      child: Text(
+                        'Discovered ${poi.name}',
+                        style: const TextStyle(color: Style.successColor),
+                      ),
+                    ),
+              ],
+
               // 5. Items gained, by type (with per hour estimate)
               // Subtract foodEaten from inventoryChanges so food consumption
               // only appears in its dedicated section (section 9). If there
