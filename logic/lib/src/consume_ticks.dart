@@ -1334,6 +1334,22 @@ bool rollAndCollectDrops(
     } else if (drop is MiningGemDrop) {
       if (random.nextDouble() < miningGemRate(drop, modifiers)) {
         itemStack = drop.child.roll(registries.items, random);
+        // Mole + Octopus: a chance at another gem with each gem, doubled on
+        // its own roll (Mining.actionRewards).
+        final anotherGem = modifiers.summoningSynergy45;
+        if (anotherGem > 0 && random.nextDouble() * 100 < anotherGem) {
+          final extra = drop.child.roll(registries.items, random);
+          if (extra != null) {
+            final doubled =
+                doublingChance > 0 && random.nextDouble() < doublingChance;
+            final stack = doubled
+                ? ItemStack(extra.item, count: extra.count * 2)
+                : extra;
+            if (!builder.addSkillProduct(action.skill, stack)) {
+              allItemsAdded = false;
+            }
+          }
+        }
       }
     } else if (drop is MiningSuperiorGemDrop) {
       if (random.nextDouble() < miningSuperiorGemRate(drop, modifiers)) {
