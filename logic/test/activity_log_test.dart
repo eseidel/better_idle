@@ -38,6 +38,14 @@ void main() {
       expect(log.entries.last.message, '149');
     });
 
+    test('entries compare by time and message', () {
+      final a = ActivityLogEntry(time: t0, message: 'a');
+      expect(a, ActivityLogEntry(time: t0, message: 'a'));
+      expect(a.hashCode, ActivityLogEntry(time: t0, message: 'a').hashCode);
+      expect(a, isNot(ActivityLogEntry(time: t0, message: 'b')));
+      expect(a.toString(), contains('a'));
+    });
+
     test('round-trips through the save', () {
       final state = GlobalState.test(
         testRegistries,
@@ -76,6 +84,98 @@ void main() {
         testRegistries,
       ).startDungeon(coop, random: Random(0));
       expect(dungeon.activityLabel, 'Dungeon – Chicken Coop');
+    });
+
+    test('names both trees of multi-tree woodcutting', () {
+      final state =
+          GlobalState.test(
+            testRegistries,
+            skillStates: {
+              Skill.woodcutting: SkillState(
+                xp: startXpForLevel(10),
+                masteryPoolXp: 0,
+              ),
+            },
+          ).startMultiTreeWoodcutting(
+            testRegistries.woodcuttingAction('Normal Tree') as WoodcuttingTree,
+            testRegistries.woodcuttingAction('Oak Tree') as WoodcuttingTree,
+            random: Random(0),
+          );
+      expect(
+        state.activityLabel,
+        allOf(contains('Normal Tree'), contains('Oak Tree')),
+      );
+    });
+
+    test('names cooking and agility', () {
+      final shrimp = testRegistries.cookingAction('Shrimp');
+      final cooking = GlobalState.test(
+        testRegistries,
+        inventory: Inventory.fromItems(testItems, [
+          ItemStack(testItems.byName('Raw Shrimp'), count: 10),
+        ]),
+      ).startAction(shrimp, random: Random(0));
+      expect(cooking.activityLabel, 'Cooking – Shrimp');
+
+      final agility = GlobalState.test(
+        testRegistries,
+        activeActivity: const AgilityActivity(
+          obstacleIds: [],
+          currentObstacleIndex: 0,
+          progressTicks: 0,
+          totalTicks: 1,
+        ),
+      );
+      expect(agility.activityLabel, 'Agility course');
+    });
+
+    test('names strongholds, event areas and slayer area fights', () {
+      const progress = CombatProgressState(
+        monsterHp: 0,
+        playerAttackTicksRemaining: 1,
+        monsterAttackTicksRemaining: 1,
+      );
+      final chicken = testRegistries.combatAction('Chicken').id.localId;
+      String? labelOf(CombatContext context) => GlobalState.test(
+        testRegistries,
+        activeActivity: CombatActivity(
+          context: context,
+          progress: progress,
+          progressTicks: 0,
+          totalTicks: 1,
+        ),
+      ).activityLabel;
+
+      final stronghold = testRegistries.combat.strongholds.all.first;
+      expect(
+        labelOf(
+          SequenceCombatContext(
+            sequenceType: SequenceType.stronghold,
+            sequenceId: stronghold.id,
+            currentMonsterIndex: 0,
+            monsterIds: [chicken],
+          ),
+        ),
+        'Stronghold – ${stronghold.name}',
+      );
+      final area = testRegistries.slayer.areas.all.first;
+      expect(
+        labelOf(
+          SequenceCombatContext(
+            sequenceType: SequenceType.event,
+            sequenceId: area.id,
+            currentMonsterIndex: 0,
+            monsterIds: [chicken],
+          ),
+        ),
+        'Combat event – ${area.name}',
+      );
+      expect(
+        labelOf(
+          SlayerAreaCombatContext(slayerAreaId: area.id, monsterId: chicken),
+        ),
+        'Combat – Chicken',
+      );
     });
 
     test('is null when idle', () {
