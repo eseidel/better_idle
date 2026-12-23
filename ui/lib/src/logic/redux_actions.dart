@@ -2014,9 +2014,7 @@ class ExploreAction extends ReduxAction<GlobalState> {
       hex,
       random: random,
     );
-    for (final journey in journeys) {
-      onJourney?.call(journey);
-    }
+    if (onJourney case final tell?) journeys.forEach(tell);
     final logged = _logged(next, 'Exploring to $name');
     final survey = state.registries.cartography.survey!;
     return logged.isActionActive(survey) || !logged.canStartAction(survey)
