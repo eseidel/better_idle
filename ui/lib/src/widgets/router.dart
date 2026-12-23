@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/screens/achievements.dart';
+import 'package:ui/src/screens/activity_log.dart';
 import 'package:ui/src/screens/agility.dart';
 import 'package:ui/src/screens/alt_magic.dart';
 import 'package:ui/src/screens/ancient_relics.dart';
@@ -121,6 +122,7 @@ final GoRouter router = GoRouter(
         ),
         _route('golbin_raid', const GolbinRaidPage()),
         _route('debug', const DebugPage()),
+        _route('activity_log', const ActivityLogPage()),
         _route('statistics', const StatisticsPage()),
         _route('settings', const SettingsPage()),
         _route('completion_log', const CompletionLogPage()),
@@ -148,7 +150,12 @@ final GoRouter router = GoRouter(
 );
 
 /// Pages that stay reachable once a permadeath character has died.
-const _pagesAfterDeath = {'/save_slots', '/statistics', '/completion_log'};
+const _pagesAfterDeath = {
+  '/save_slots',
+  '/statistics',
+  '/completion_log',
+  '/activity_log',
+};
 
 /// Swaps the page at [path] for what the game mode allows: the gravestone
 /// once a permadeath character has died, or the unlock offer for a locked
