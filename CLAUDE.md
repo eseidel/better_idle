@@ -122,6 +122,11 @@ testScreen('tapping a tree starts it', (t) async {
 
 ## Rules
 
+- **Never check in Melvor assets**: no images, audio, data files or text copied
+  from the game, in the repo or in PRs. They aren't ours. The app loads them
+  from Melvor's own servers when it runs, and tests read a local cache that
+  git ignores. This is a fan-made game with a better UI, not a way around
+  Melvor's copyright.
 - Create tools in the `tool` directory so they can use package: imports.
 - Never support legacy paths or formats unless explicitly requested.
 - Run `dart format .` from the repo root before committing. CI enforces formatting.

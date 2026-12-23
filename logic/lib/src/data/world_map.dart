@@ -236,7 +236,11 @@ class PointOfInterest {
     return PointOfInterest(
       id: id('id'),
       name: json['name'] as String,
-      description: json['description'] as String? ?? '',
+      description: switch (json['description']) {
+        // The data never got a text for some points.
+        final String text when !text.startsWith('TODO') => text,
+        _ => '',
+      },
       media: json['media'] as String,
       coord: HexCoord.fromJson(json['coords'] as Map<String, dynamic>),
       type:
@@ -376,6 +380,71 @@ class WorldMapMasteryBonus {
   final List<MelvorId> petIds;
 }
 
+/// A map's painted background: a grid of image tiles, and how its hexes lie
+/// on them (`WorldMap.tiles`, `hexScale` and `origin`).
+@immutable
+class WorldMapArt {
+  const WorldMapArt({
+    required this.columns,
+    required this.rows,
+    required this.tileWidth,
+    required this.tileHeight,
+    required this.tilePath,
+    required this.hexScaleX,
+    required this.hexScaleY,
+    required this.originX,
+    required this.originY,
+  });
+
+  factory WorldMapArt.fromJson(Map<String, dynamic> json) {
+    final tiles = json['bgTiles'] as Map<String, dynamic>;
+    ({num x, num y}) point(Map<String, dynamic> from, String key) {
+      final value = from[key] as Map<String, dynamic>;
+      return (x: value['x'] as num, y: value['y'] as num);
+    }
+
+    final dimensions = point(tiles, 'dimensions');
+    final tileSize = point(tiles, 'tileSize');
+    final hexScale = point(json, 'hexScale');
+    final origin = point(json, 'origin');
+    return WorldMapArt(
+      columns: dimensions.x.toInt(),
+      rows: dimensions.y.toInt(),
+      tileWidth: tileSize.x.toDouble(),
+      tileHeight: tileSize.y.toDouble(),
+      tilePath: tiles['tilePath'] as String,
+      hexScaleX: hexScale.x.toDouble(),
+      hexScaleY: hexScale.y.toDouble(),
+      originX: origin.x.toDouble(),
+      originY: origin.y.toDouble(),
+    );
+  }
+
+  final int columns;
+  final int rows;
+
+  /// Each tile's size in art pixels.
+  final double tileWidth;
+  final double tileHeight;
+
+  /// The CDN folder the tiles are in.
+  final String tilePath;
+
+  /// A hex's radius, center to corner, in art pixels. The art is stretched,
+  /// so it differs by axis.
+  final double hexScaleX;
+  final double hexScaleY;
+
+  /// Where the center of hex (0, 0) is, in art pixels.
+  final double originX;
+  final double originY;
+
+  /// The image of the tile in [column] and [row]
+  /// (`WorldMap.getTileTexturePath`).
+  String tileMedia(int column, int row) =>
+      '${tilePath}tile_${column}_$row@1x.png';
+}
+
 /// A world map of hexes (`WorldMap` in hexMap.js).
 @immutable
 class WorldMap {
@@ -386,6 +455,8 @@ class WorldMap {
     required this.hexes,
     required this.pointsOfInterest,
     required List<WorldMapMasteryBonus> masteryBonuses,
+    this.art,
+    this.fastTravelMedia = const {},
   }) : masteryBonuses = [...masteryBonuses]
          ..sort((a, b) => a.masteredHexes.compareTo(b.masteredHexes));
 
@@ -419,6 +490,14 @@ class WorldMap {
         for (final bonus in list('masteryBonuses'))
           WorldMapMasteryBonus.fromJson(bonus, namespace: namespace),
       ],
+      art: json['bgTiles'] == null ? null : WorldMapArt.fromJson(json),
+      fastTravelMedia: {
+        for (final group in list('fastTravelGroups'))
+          MelvorId.fromJsonWithNamespace(
+            group['id'] as String,
+            defaultNamespace: namespace,
+          ): group['media'] as String,
+      },
     );
   }
 
@@ -435,6 +514,12 @@ class WorldMap {
 
   /// Mastery rewards from the fewest mastered hexes needed to the most.
   final List<WorldMapMasteryBonus> masteryBonuses;
+
+  /// The painted background, if the map has one.
+  final WorldMapArt? art;
+
+  /// The map marker of each fast travel group's points.
+  final Map<MelvorId, String> fastTravelMedia;
 
   late final Map<HexCoord, MapHex> _byCoord = {
     for (final hex in hexes) hex.coord: hex,

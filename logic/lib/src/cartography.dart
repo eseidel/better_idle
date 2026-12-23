@@ -435,6 +435,17 @@ extension CartographyTravel on GlobalState {
   bool isPoiDiscovered(WorldMap map, PointOfInterest poi) =>
       cartography.map(map.id).discoveredPoints.contains(poi.id);
 
+  /// Whether the map marks [poi] (`CartographyMapDisplay.updatePOIMarker`).
+  /// Every point is marked from the start, so the player has somewhere to
+  /// head for, except a hidden one: that needs its clue found, and some
+  /// are never marked.
+  bool isPoiMarked(WorldMap map, PointOfInterest poi) {
+    final hidden = poi.hidden;
+    return hidden == null ||
+        isPoiDiscovered(map, poi) ||
+        (hidden.showMarker && hidden.requirements.every((r) => r.isMet(this)));
+  }
+
   /// Why the player, standing on [poi], can't discover it, or null when
   /// they can: its hex must be fully surveyed, and a hidden point's
   /// requirements met and gear worn (`Cartography.isHiddenPOIMet`).

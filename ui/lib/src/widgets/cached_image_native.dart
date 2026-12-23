@@ -14,6 +14,8 @@ class CachedImage extends StatefulWidget {
     this.size = 32,
     this.placeholder,
     this.fallback,
+    this.fit = BoxFit.contain,
+    this.cacheWidth,
     super.key,
   });
 
@@ -29,6 +31,13 @@ class CachedImage extends StatefulWidget {
 
   /// Widget to show if loading fails. Defaults to a question mark icon.
   final Widget? fallback;
+
+  /// How the image fills its [size] square.
+  final BoxFit fit;
+
+  /// The width in pixels to decode the image at, to hold a large one in
+  /// less memory. Null decodes it at its own size.
+  final int? cacheWidth;
 
   @override
   State<CachedImage> createState() => _CachedImageState();
@@ -105,7 +114,8 @@ class _CachedImageState extends State<CachedImage> {
         _cachedFile!,
         width: widget.size,
         height: widget.size,
-        fit: BoxFit.contain,
+        fit: widget.fit,
+        cacheWidth: widget.cacheWidth,
         errorBuilder: (context, error, stackTrace) {
           return _buildFallback();
         },

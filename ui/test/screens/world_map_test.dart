@@ -6,6 +6,8 @@ import 'package:logic/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/screens/world_map.dart';
 import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/cached_image.dart';
+import 'package:ui/src/widgets/quick_equip_dialog.dart';
 import 'package:ui/src/widgets/world_map_view.dart';
 
 import '../helpers/ui_harness.dart';
@@ -65,7 +67,7 @@ void main() {
     expect(find.textContaining('Surveyed 1 / 944 hexes.'), findsOneWidget);
 
     await tapHex(t, const HexCoord(14, 10));
-    expect(find.text('Land (14, 10)'), findsOneWidget);
+    expect(find.text('Undiscovered place'), findsOneWidget);
     expect(find.text('Survey 0 / 1'), findsOneWidget);
 
     await t.tap(find.widgetWithText(OutlinedButton, 'Survey'));
@@ -96,6 +98,50 @@ void main() {
     expect(find.text('You discovered A New Start.'), findsOneWidget);
     await t.tap(find.text('OK'));
     expect(find.text('A New Start'), findsOneWidget);
+    final found = store.state.standingOnPoi!;
+    expect(found.description, isNotEmpty);
+    expect(find.text(found.description), findsOneWidget);
+  });
+
+  testScreen('undiscovered places are marked before they are surveyed', (
+    t,
+  ) async {
+    final registries = await aod(t);
+    final map = registries.cartography.worldMapById(melvorId)!;
+    await t.pump(tab, player(registries));
+    Finder marker(PointOfInterest poi) => find.byKey(ValueKey(poi.id));
+    final open = map.pointsOfInterest.firstWhere((p) => p.hidden == null);
+    final hidden = map.pointsOfInterest.firstWhere((p) => p.hidden != null);
+    expect(marker(open), findsOneWidget);
+    expect(marker(hidden), findsNothing);
+  });
+
+  testScreen('the painted tiles in view load, and the rest wait', (t) async {
+    final registries = await aod(t);
+    final art = registries.cartography.worldMapById(melvorId)!.art!;
+    await t.pump(tab, player(registries));
+    final tiles = {
+      for (var i = 0; i < art.columns; i++)
+        for (var j = 0; j < art.rows; j++) art.tileMedia(i, j),
+    };
+    final shown = {
+      for (final image in t.tester.widgetList<CachedImage>(
+        find.byType(CachedImage),
+      ))
+        if (tiles.contains(image.assetPath)) image.assetPath,
+    };
+    expect(shown, isNotEmpty);
+    expect(shown.length, lessThan(tiles.length));
+  });
+
+  testScreen('Quick Equip is on the map, clear of the survey control', (
+    t,
+  ) async {
+    final registries = await aod(t);
+    await t.pumpRoute('/cartography', player(registries));
+    expect(find.byType(FloatingActionButton), findsNothing);
+    await t.tap(find.widgetWithIcon(IconButton, Icons.shield).last);
+    expect(find.byType(QuickEquipDialog), findsOneWidget);
   });
 
   testScreen('a point of interest shows what it gives', (t) async {
@@ -180,17 +226,17 @@ void main() {
     final registries = await aod(t);
     await t.pump(tab, player(registries));
     await tapHex(t, const HexCoord(14, 10));
-    expect(find.text('Land (14, 10)'), findsOneWidget);
+    expect(find.text('Undiscovered place'), findsOneWidget);
 
     await t.pump(const Scaffold(body: SizedBox()), player(registries));
     await t.pump(tab, player(registries));
-    expect(find.text('Land (14, 10)'), findsOneWidget);
+    expect(find.text('Undiscovered place'), findsOneWidget);
 
     // Tapping it again clears the selection, and that is remembered too.
     await tapHex(t, const HexCoord(14, 10));
-    expect(find.text('Land (14, 10)'), findsNothing);
+    expect(find.text('Undiscovered place'), findsNothing);
     await t.pump(const Scaffold(body: SizedBox()), player(registries));
     await t.pump(tab, player(registries));
-    expect(find.text('Land (14, 10)'), findsNothing);
+    expect(find.text('Undiscovered place'), findsNothing);
   });
 }
