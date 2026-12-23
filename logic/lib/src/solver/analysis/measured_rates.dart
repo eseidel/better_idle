@@ -266,6 +266,10 @@ class RateOracle {
   static const chunks = 8;
   static const chunkCompletions = 25;
 
+  /// How many chunks a target that kills is measured over: at [chunks] the
+  /// King and Bob the Farmer came out 14-19% off their long-run rates.
+  static const deadlyChunks = 64;
+
   /// Fixed seed so that a measurement is a function of its [RateKey].
   static const _seed = 0x5eed;
 
@@ -447,7 +451,10 @@ class RateOracle {
     // the chunk at a death, from full health each time, measured King
     // thieving at 1.9x its rate (#1085).
     var health = const HealthState.full();
-    for (var i = 0; i < chunks; i++) {
+    // Deaths make a target's rate noisy (a run of failed steals costs most
+    // of a chunk), so one that kills is sampled for longer.
+    var samples = chunks;
+    for (var i = 0; i < samples; i++) {
       GlobalState start;
       try {
         start = _restart(canonical, action, stock, random, health: health);
@@ -475,6 +482,7 @@ class RateOracle {
         tally.add(start, end, action, ticks: ticks, died: died);
         left -= builder.ticksElapsed;
         health = end.health;
+        if (died) samples = deadlyChunks;
         if (!died || builder.ticksElapsed == 0) break;
         try {
           start = end.startAction(action, random: random);

@@ -136,31 +136,35 @@ void main() {
           .ratesFor(state, king)
           .xpPerTickBySkill[Skill.thieving]!;
 
-      // The engine robbing the King for an hour, restarting after deaths.
+      // The engine robbing the King for ten hours, restarting after
+      // deaths, with its level and mastery held where the measurement is.
+      const total = 360000;
       final random = Random(1);
       var now = state.startAction(king, random: random);
       var ticks = 0;
-      while (ticks < 36000) {
+      var xp = 0.0;
+      while (ticks < total) {
         final builder = StateUpdateBuilder(now);
         consumeTicksUntil(
           builder,
           random: random,
           stopCondition: (s) => s.currentActionId != king.id,
-          maxTicks: 36000 - ticks,
+          maxTicks: min(2000, total - ticks),
         );
-        now = builder.build();
+        final end = builder.build();
         ticks += builder.ticksElapsed;
+        xp +=
+            end.skillState(Skill.thieving).xp -
+            now.skillState(Skill.thieving).xp;
+        now = end.copyWith(
+          skillStates: state.skillStates,
+          actionStates: state.actionStates,
+        );
         if (now.currentActionId != king.id) {
           now = now.startAction(king, random: random);
         }
       }
-      final xp =
-          now.skillState(Skill.thieving).xp -
-          state.skillState(Skill.thieving).xp;
-      // The run's mastery climbs past the measurement's band, so it is a
-      // little faster.
-      expect(measured, closeTo(xp / ticks, xp / ticks * 0.25));
-      expect(measured, lessThan(xp / ticks * 1.05));
+      expect(measured, closeTo(xp / ticks, xp / ticks * 0.15));
     });
 
     test('thieving depends on level (stealth)', () {
