@@ -227,4 +227,84 @@ void main() {
     expect(t.store.state.currency(Currency.gp), 0);
     expect(find.text('Refinements 1 / 1'), findsOneWidget);
   });
+
+  const sieveMap = DigSiteMap(
+    charges: 3000,
+    artefactValues: {
+      ArtefactSize.tiny: 69,
+      ArtefactSize.small: 69,
+      ArtefactSize.medium: 69,
+      ArtefactSize.large: 69,
+    },
+  );
+
+  testScreen('Finds lists what each tool finds and how rarely', (t) async {
+    final registries = await aod(t);
+    await t.pumpRoute(
+      '/archaeology',
+      player(
+        registries,
+        archaeology: ArchaeologyState(
+          digSites: {
+            oldVillageId: const DigSiteState(
+              maps: [sieveMap],
+              selectedMapIndex: 0,
+              selectedTools: {ArtefactSize.tiny},
+            ),
+          },
+          donatedArtefacts: {const MelvorId('melvorAoD:Broken_Trowel')},
+        ),
+      ),
+    );
+    expect(find.text('Museum 1 / 16'), findsOneWidget);
+    await t.tap(find.text('Finds'));
+    expect(find.text('Ancient Wildberry Seeds'), findsOneWidget);
+    // Only the Sieve is on, so only its finds have a chance.
+    expect(find.textContaining('digs'), findsNWidgets(4));
+    expect(find.text('Trowel (off)'), findsOneWidget);
+    expect(find.bySemanticsLabel('In the museum'), findsOneWidget);
+  });
+
+  testScreen('undiscovered dig sites point to the world map', (t) async {
+    final registries = await aod(t);
+    final map = registries.cartography.worldMaps.first;
+    final oldVillage = map.pointsOfInterest.firstWhere(
+      (poi) => poi.digSiteId == oldVillageId,
+    );
+    await t.pumpRoute(
+      '/archaeology',
+      GlobalState.test(
+        registries,
+        cartography: CartographyState(
+          maps: {
+            map.id: WorldMapState(discoveredPoints: {oldVillage.id}),
+          },
+        ),
+      ),
+    );
+    await t.tester.ensureVisible(find.text('17 more to discover'));
+    await t.tap(find.text('17 more to discover'));
+    expect(find.text('Survey the hexes around you.'), findsOneWidget);
+  });
+
+  testScreen('a map refinement says what it does to the odds', (t) async {
+    final registries = await aod(t);
+    await t.pumpRoute(
+      '/cartography',
+      player(
+        registries,
+        archaeology: ArchaeologyState(
+          digSites: {
+            oldVillageId: const DigSiteState(
+              maps: [sieveMap],
+              selectedMapIndex: 0,
+            ),
+          },
+        ),
+      ),
+    );
+    await t.tap(find.text('Maps'));
+    expect(find.textContaining('More tiny artefacts: '), findsOneWidget);
+    expect(find.textContaining(' → '), findsNWidgets(4));
+  });
 }
