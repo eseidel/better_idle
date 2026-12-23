@@ -407,6 +407,20 @@ class TownshipTierRequirement {
       byTier[tier] ?? (throw ArgumentError.value(tier, 'tier', 'Unknown'));
 }
 
+/// Something a building or biome needs that the town doesn't have yet.
+@immutable
+class TownshipUnmetRequirement {
+  /// Needs [need], such as "15,000 population"; the town is at [have].
+  const TownshipUnmetRequirement(String need, {required String have})
+    : message = 'Requires $need (now $have)';
+
+  /// A requirement whose [message] already says it all.
+  const TownshipUnmetRequirement.described(this.message);
+
+  /// What to tell the player.
+  final String message;
+}
+
 /// A Township resource definition.
 @immutable
 class TownshipResource {

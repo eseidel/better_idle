@@ -791,7 +791,7 @@ class TownshipViewModel {
   TownshipState get township => _state.township;
 
   /// Township stats with player modifiers (equipment, potions, pets).
-  TownshipStats get stats => _state.townshipStats;
+  late final TownshipStats stats = _state.townshipStats;
 
   /// Access to all game registries.
   Registries get registries => _state.registries;
@@ -834,6 +834,47 @@ class TownshipViewModel {
 
   List<TownshipBuilding> buildingsForBiome(MelvorId biomeId) =>
       township.activeBuildingsForBiome(biomeId);
+
+  /// What the town still lacks to build in [biome], in words.
+  List<String> biomeLocks(TownshipBiome biome) => [
+    for (final unmet in _state.unmetTownshipBiomeRequirements(
+      biome,
+      describe: _describe,
+      stats: stats,
+    ))
+      unmet.message,
+  ];
+
+  /// What the town still lacks to build [building] anywhere, in words.
+  List<String> buildingLocks(TownshipBuilding building) => [
+    for (final unmet in _state.unmetTownshipBuildingRequirements(
+      building,
+      describe: _describe,
+      stats: stats,
+    ))
+      unmet.message,
+  ];
+
+  String _describe(ShopRequirement requirement) =>
+      describeRequirement(requirement, registries);
+
+  /// What is missing to pay [costs], such as "Need 1,200 more Stone".
+  List<String> shortfalls(Map<MelvorId, int> costs) => [
+    for (final MapEntry(key: id, value: cost) in costs.entries)
+      if (cost > _available(id)) _shortfall(id, cost - _available(id)),
+  ];
+
+  String _shortfall(MelvorId id, int missing) =>
+      'Need ${preciseNumberString(missing)} more ${_costName(id)}';
+
+  int _available(MelvorId id) => switch (Currency.forTownshipResource(id)) {
+    final currency? => _state.currency(currency),
+    null => township.resourceAmount(id),
+  };
+
+  String _costName(MelvorId id) =>
+      Currency.forTownshipResource(id)?.abbreviation ??
+      township.registry.resourceById(id).name;
 
   String? canBuild(MelvorId biomeId, MelvorId buildingId, {int count = 1}) =>
       _state.cannotBuildTownshipBuildingReason(
@@ -1098,6 +1139,9 @@ class _ChangeDeityDialog extends StatelessWidget {
   }
 }
 
+String _oneDecimalPercent(double value) =>
+    compactPercentString(value, maxDecimals: 1);
+
 class _TownshipStatsCard extends StatelessWidget {
   const _TownshipStatsCard({required this.viewModel});
 
@@ -1149,7 +1193,7 @@ class _TownshipStatsCard extends StatelessWidget {
                   child: _StatItem(
                     stat: TownshipStat.happiness,
                     value:
-                        '${percentValueToString(stats.happiness)}'
+                        '${_oneDecimalPercent(stats.happiness)}'
                         '$happinessIndicator',
                   ),
                 ),
@@ -1762,14 +1806,15 @@ class _AffordableBuildingsGrid extends StatelessWidget {
     final needsRepair = township.buildingNeedsRepair(biomeId, building.id);
     return needsRepair
         ? viewModel.canAffordRepair(biomeId, building.id)
-        : viewModel.canAffordBuildingCosts(biomeId, building.id);
+        : viewModel.canAffordBuildingCosts(biomeId, building.id) &&
+              viewModel.buildingLocks(building).isEmpty;
   }
 
   @override
   Widget build(BuildContext context) {
     final cards = <Widget>[];
     for (final biome in viewModel.township.registry.biomes) {
-      if (!viewModel.state.isTownshipBiomeUnlocked(biome)) continue;
+      if (viewModel.biomeLocks(biome).isNotEmpty) continue;
       for (final building in viewModel.buildingsForBiome(biome.id)) {
         if (_isAffordable(biome.id, building)) {
           cards.add(
@@ -1813,12 +1858,8 @@ class _BiomeSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lockReason = viewModel.state.townshipBiomeLockReason(
-      biome,
-      describe: (requirement) =>
-          describeRequirement(requirement, viewModel.registries),
-    );
-    final isUnlocked = lockReason == null;
+    final locks = viewModel.biomeLocks(biome);
+    final isUnlocked = locks.isEmpty;
     final buildings = viewModel.buildingsForBiome(biome.id);
 
     return Column(
@@ -1855,12 +1896,16 @@ class _BiomeSection extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (lockReason != null)
-                  Text(
-                    lockReason,
-                    style: TextStyle(
-                      color: Style.unmetRequirementColor,
-                      fontSize: 12,
+                if (!isUnlocked)
+                  Flexible(
+                    flex: 2,
+                    child: Text(
+                      locks.join('\n'),
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        color: Style.unmetRequirementColor,
+                        fontSize: 12,
+                      ),
                     ),
                   )
                 else
@@ -1927,7 +1972,7 @@ class _BuildingCard extends StatelessWidget {
     final township = viewModel.township;
     final buildingState = township.buildingState(biomeId, building.id);
     final needsRepair = township.buildingNeedsRepair(biomeId, building.id);
-    final efficiencyStr = percentValueToString(buildingState.efficiency);
+    final efficiencyStr = _oneDecimalPercent(buildingState.efficiency);
 
     // Resolve statue building name/media based on selected deity
     final registry = township.registry;
@@ -1939,6 +1984,31 @@ class _BuildingCard extends StatelessWidget {
       viewModel.state.maxTownshipBuildQuantity(biomeId, building.id),
     );
 
+    final isMaxed = township.isBuildingMaxed(biomeId, building.id);
+    final locks = needsRepair || isMaxed
+        ? const <String>[]
+        : viewModel.buildingLocks(building);
+
+    // Why the button is off. A lock comes first: until it is met, being
+    // short of resources doesn't matter.
+    final blockers = isMaxed && !needsRepair
+        ? const <String>[]
+        : locks.isNotEmpty
+        ? locks
+        : viewModel.shortfalls(
+            needsRepair
+                ? viewModel.state.townshipRepairCosts(biomeId, building.id)
+                : {
+                    for (final MapEntry(:key, :value)
+                        in viewModel.state
+                            .townshipBuildingCosts(
+                              building.dataForBiome(biomeId)!,
+                            )
+                            .entries)
+                      key: value * buildCount,
+                  },
+          );
+
     // Determine if we can perform the action (build or repair)
     final canPerformAction = needsRepair
         ? viewModel.canAffordRepair(biomeId, building.id)
@@ -1949,6 +2019,10 @@ class _BuildingCard extends StatelessWidget {
 
     final actionLabel = needsRepair
         ? 'Repair'
+        : isMaxed
+        ? 'Maxed'
+        : locks.isNotEmpty
+        ? 'Locked'
         : buildCount > 1
         ? 'Build $buildCount'
         : 'Build';
@@ -2024,6 +2098,18 @@ class _BuildingCard extends StatelessWidget {
               // Benefits section (hide when repairing)
               if (!needsRepair) _buildBenefitsSection(context),
               if (!needsRepair) const SizedBox(height: 4),
+              for (final blocker in blockers)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    blocker,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Style.unmetRequirementColor,
+                    ),
+                  ),
+                ),
               // Build/Repair button
               SizedBox(
                 width: double.infinity,
@@ -2165,7 +2251,7 @@ class _BuildingCard extends StatelessWidget {
     // Production bonuses
     for (final entry in biomeData.production.entries) {
       final resource = registry.resourceById(entry.key);
-      final perHour = entry.value.toStringAsFixed(0);
+      final perHour = fractionalNumberString(entry.value);
       benefitWidgets.add(
         _BenefitChip(assetPath: resource.media, value: '+$perHour/h'),
       );
@@ -2177,7 +2263,7 @@ class _BuildingCard extends StatelessWidget {
       benefitWidgets.add(
         _BenefitChip(
           assetPath: TownshipStat.happiness.assetPath,
-          value: '$sign${percentValueToString(biomeData.happiness)}',
+          value: '$sign${compactPercentString(biomeData.happiness)}',
         ),
       );
     }
@@ -2188,7 +2274,7 @@ class _BuildingCard extends StatelessWidget {
       benefitWidgets.add(
         _BenefitChip(
           assetPath: TownshipStat.education.assetPath,
-          value: '$sign${percentValueToString(biomeData.education)}',
+          value: '$sign${compactPercentString(biomeData.education)}',
         ),
       );
     }

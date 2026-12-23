@@ -58,7 +58,7 @@ import 'package:logic/src/prayer_state.dart';
 import 'package:logic/src/skill_tree_state.dart';
 import 'package:logic/src/state_update_builder.dart';
 import 'package:logic/src/strings.dart'
-    show approximateCreditString, compactPercentString;
+    show approximateCreditString, compactPercentString, preciseNumberString;
 import 'package:logic/src/summoning_state.dart';
 import 'package:logic/src/tick.dart';
 import 'package:logic/src/township_state.dart';
@@ -5270,79 +5270,119 @@ class GlobalState {
   TownshipStats get townshipStats =>
       TownshipStats.calculate(township, modifiers: townshipModifiers);
 
-  /// Why the town hasn't reached building or biome [tier], or null if it
-  /// has: its Township level and current population (population scaled by
-  /// health) must both meet the tier's [TownshipTierRequirement] (Melvor:
+  /// What the town still lacks for building or biome [tier]: its Township
+  /// level and current population (population scaled by health) must both
+  /// meet the tier's [TownshipTierRequirement] (Melvor:
   /// `Township.checkTierReqs`).
-  String? townshipTierLockReason(int tier) {
+  Iterable<TownshipUnmetRequirement> _unmetTownshipTier(
+    int tier,
+    TownshipStats stats,
+  ) sync* {
     final requirement = TownshipTierRequirement.of(tier);
     final level = skillState(Skill.town).skillLevel;
     if (level < requirement.level) {
-      return 'Requires Township level ${requirement.level}';
+      yield TownshipUnmetRequirement(
+        'Township level ${requirement.level}',
+        have: '$level',
+      );
     }
-    final population = township.unmodifiedStats.effectivePopulation;
+    final population = stats.effectivePopulation;
     if (population < requirement.population) {
-      return 'Requires ${requirement.population} population';
+      // Healing alone would do, so say that health is what holds it back.
+      final needsHealing = stats.population >= requirement.population;
+      yield TownshipUnmetRequirement(
+        '${preciseNumberString(requirement.population)} population',
+        have:
+            preciseNumberString(population) +
+            (needsHealing
+                ? ' at ${compactPercentString(stats.health)} health'
+                : ''),
+      );
     }
-    return null;
   }
 
-  /// Why the town hasn't reached abyssal [tier], or null if it has (or the
-  /// tier is 0): its abyssal Township level and current fortification
-  /// must meet the [TownshipAbyssalTierRequirement] (Melvor:
+  /// What the town still lacks for abyssal [tier] (nothing for tier 0): its
+  /// abyssal Township level and current fortification must meet the
+  /// [TownshipAbyssalTierRequirement] (Melvor:
   /// `Township.checkAbyssalTierReqs`).
-  String? townshipAbyssalTierLockReason(int tier) {
+  Iterable<TownshipUnmetRequirement> _unmetTownshipAbyssalTier(
+    int tier,
+    TownshipStats stats,
+  ) sync* {
     final requirement = TownshipAbyssalTierRequirement.of(tier);
-    if (requirement == null) return null;
+    if (requirement == null) return;
     final level = skillState(Skill.town).abyssalLevel;
     if (level < requirement.abyssalLevel) {
-      return 'Requires abyssal Township level ${requirement.abyssalLevel}';
+      yield TownshipUnmetRequirement(
+        'abyssal Township level ${requirement.abyssalLevel}',
+        have: '$level',
+      );
     }
-    if (townshipStats.currentFortification < requirement.fortification) {
-      return 'Requires ${compactPercentString(requirement.fortification)} '
-          'fortification';
+    if (stats.currentFortification < requirement.fortification) {
+      yield TownshipUnmetRequirement(
+        '${compactPercentString(requirement.fortification)} fortification',
+        have: compactPercentString(stats.currentFortification),
+      );
     }
-    return null;
   }
 
-  /// Why the town can't build in [biome] yet, or null if it can (Melvor:
-  /// `Township.isBiomeUnlocked`). An unmet requirement is named by
-  /// [describe].
-  String? townshipBiomeLockReason(
+  /// Everything the town still lacks to build in [biome], empty once it can
+  /// (Melvor: `Township.isBiomeUnlocked`). Requirements from the game data
+  /// are named by [describe]. Pass [stats] when checking many at once.
+  List<TownshipUnmetRequirement> unmetTownshipBiomeRequirements(
     TownshipBiome biome, {
-    String Function(ShopRequirement) describe = _requirementsNotMet,
-  }) => _townshipLockReason(
+    String Function(ShopRequirement)? describe,
+    TownshipStats? stats,
+  }) => _unmetTownshipRequirements(
     biome.tier,
     biome.abyssalTier,
     biome.requirements,
     describe,
+    stats,
   );
 
-  /// Why [building] can't be built yet wherever it goes, or null if it can
-  /// (Melvor: `canBuildTierOfBuilding`). An unmet requirement is named by
-  /// [describe].
-  String? townshipBuildingLockReason(
+  /// Everything the town still lacks to build [building] in any biome,
+  /// empty once it can (Melvor: `canBuildTierOfBuilding`). Requirements from
+  /// the game data are named by [describe]. Pass [stats] when checking many
+  /// at once.
+  List<TownshipUnmetRequirement> unmetTownshipBuildingRequirements(
     TownshipBuilding building, {
-    String Function(ShopRequirement) describe = _requirementsNotMet,
-  }) => _townshipLockReason(
+    String Function(ShopRequirement)? describe,
+    TownshipStats? stats,
+  }) => _unmetTownshipRequirements(
     building.tier,
     building.abyssalTier,
     building.requirements,
     describe,
+    stats,
   );
 
-  String? _townshipLockReason(
+  List<TownshipUnmetRequirement> _unmetTownshipRequirements(
     int tier,
     int abyssalTier,
     List<ShopRequirement> requirements,
-    String Function(ShopRequirement) describe,
-  ) =>
-      townshipTierLockReason(tier) ??
-      townshipAbyssalTierLockReason(abyssalTier) ??
-      requirements.where((r) => !r.isMet(this)).map(describe).firstOrNull;
+    String Function(ShopRequirement)? describe,
+    TownshipStats? stats,
+  ) {
+    final current = stats ?? townshipStats;
+    return [
+      ..._unmetTownshipTier(tier, current),
+      ..._unmetTownshipAbyssalTier(abyssalTier, current),
+      for (final requirement in requirements)
+        if (!requirement.isMet(this))
+          TownshipUnmetRequirement.described(
+            describe?.call(requirement) ?? 'Requirements not met',
+          ),
+    ];
+  }
 
-  static String _requirementsNotMet(ShopRequirement _) =>
-      'Requirements not met';
+  /// Why the town can't build in [biome] yet, or null if it can.
+  String? townshipBiomeLockReason(TownshipBiome biome) =>
+      unmetTownshipBiomeRequirements(biome).firstOrNull?.message;
+
+  /// Why [building] can't be built yet wherever it goes, or null if it can.
+  String? townshipBuildingLockReason(TownshipBuilding building) =>
+      unmetTownshipBuildingRequirements(building).firstOrNull?.message;
 
   /// Whether the town can build in [biome] (Melvor:
   /// `Township.isBiomeUnlocked`).
