@@ -10,4 +10,5 @@
 library;
 
 export 'src/data/entry_requirement_fixtures.dart';
+export 'src/data/late_game_fixture.dart';
 export 'src/data/registries_io.dart' show loadCachedRegistries;
