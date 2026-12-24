@@ -130,6 +130,11 @@ testScreen('tapping a tree starts it', (t) async {
 - Create tools in the `tool` directory so they can use package: imports.
 - Never support legacy paths or formats unless explicitly requested.
 - Run `dart format .` from the repo root before committing. CI enforces formatting.
+- Whoever lands a PR also removes its worktree and local branch: from the main
+  checkout, `git worktree remove <path>`, then `git branch -D <branch>`. Claude
+  Code keeps a subagent's worktree once it has changes, even after the PR
+  merges, so the session that started the subagent does this. Delete scratch
+  files first; if there is unmerged work, leave the worktree and say so.
 
 ## Engineering Practices
 
