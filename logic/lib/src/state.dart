@@ -6661,10 +6661,10 @@ class GlobalState {
 
     // Validate compost limit (max 50, which gives 100% success chance)
     final newCompostValue = plotState.compostApplied + compostValue;
-    if (newCompostValue > 50) {
+    if (newCompostValue > PlotState.maxCompost) {
       throw StateError(
         'Cannot apply more compost: already at ${plotState.compostApplied}, '
-        'max is 50',
+        'max is ${PlotState.maxCompost}',
       );
     }
 
@@ -6690,6 +6690,54 @@ class GlobalState {
       plotStates: newPlotStates,
       statistics: stat == null ? statistics : statistics.addingGeneral(stat, 1),
     );
+  }
+
+  /// Whether composting the empty plot [plotId] with [compost] throws away
+  /// what a harvest left in it, because [compost] has a better harvest bonus
+  /// (Melvor `Farming.compostPlot`).
+  bool _replacesCompost(MelvorId plotId, Item compost) {
+    final plot = plotStates[plotId] ?? const PlotState.empty();
+    return plot.harvestBonusApplied < (compost.harvestBonus ?? 0);
+  }
+
+  /// How many [compost] the empty plot [plotId] still takes, given what a
+  /// harvest left in it: none when that is full or has a better harvest
+  /// bonus (Melvor `Farming.compostPlot`).
+  int compostNeeded(MelvorId plotId, Item compost) {
+    final value = compost.compostValue;
+    if (value == null || value == 0) return 0;
+    if (_replacesCompost(plotId, compost)) return PlotState.maxCompost ~/ value;
+    final plot = plotStates[plotId] ?? const PlotState.empty();
+    if (plot.harvestBonusApplied > (compost.harvestBonus ?? 0)) return 0;
+    return max(0, PlotState.maxCompost - plot.compostApplied) ~/ value;
+  }
+
+  /// The empty plot [plotId] once filled with [compost], or as it is now
+  /// when that is null: what planting in it gets.
+  PlotState plotWithCompost(MelvorId plotId, Item? compost) {
+    final plot = plotStates[plotId] ?? const PlotState.empty();
+    if (compost == null) return plot;
+    return PlotState(
+      compostItems: [
+        if (!_replacesCompost(plotId, compost)) ...plot.compostItems,
+        for (var i = 0; i < compostNeeded(plotId, compost); i++) compost,
+      ],
+    );
+  }
+
+  /// Fills the empty plot [plotId] with as much [compost] as it needs
+  /// ([compostNeeded]) and the bank holds.
+  GlobalState compostPlot(MelvorId plotId, Item compost) {
+    final count = min(
+      compostNeeded(plotId, compost),
+      inventory.countOfItem(compost),
+    );
+    if (count == 0) return this;
+    var state = _replacesCompost(plotId, compost) ? clearPlot(plotId) : this;
+    for (var i = 0; i < count; i++) {
+      state = state.applyCompost(plotId, compost);
+    }
+    return state;
   }
 
   /// The seeds planting [crop] costs: its seed cost scaled by
@@ -7058,7 +7106,6 @@ class GlobalState {
     MelvorId categoryId,
     FarmingCrop crop,
     Item? compost,
-    int compostCount,
     Random random,
   ) {
     final cost = plantAllCost(compost);
@@ -7079,21 +7126,9 @@ class GlobalState {
     var state = _payCosts(cost);
 
     for (final plotId in emptyPlotIds) {
-      // Apply compost if selected and available
-      if (compost != null) {
-        var applied = 0;
-        for (var i = 0; i < compostCount; i++) {
-          if (state.inventory.countOfItem(compost) < 1) break;
-          state = state.applyCompost(plotId, compost);
-          applied++;
-        }
-        if (applied == 0 && compostCount > 0) {
-          // No compost left, skip compost for remaining plots
-        }
-      }
-
-      // Plant crop if seeds are available (use effective cost with modifier)
+      // Checked before composting, so no compost goes on a plot left empty.
       if (!state.hasSeedsFor(crop)) break;
+      if (compost != null) state = state.compostPlot(plotId, compost);
       state = state.plantCrop(plotId, crop, random);
     }
 

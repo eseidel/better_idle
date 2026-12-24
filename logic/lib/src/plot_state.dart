@@ -31,6 +31,10 @@ class PlotState {
     );
   }
 
+  /// The most compost a plot holds: 50% on top of the base 50% chance to
+  /// grow makes a sure harvest.
+  static const maxCompost = 50;
+
   /// The crop planted in this plot (null if empty).
   final ActionId? cropId;
 

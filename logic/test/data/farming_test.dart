@@ -844,7 +844,6 @@ void main() {
         allotmentCategory.id,
         allotmentCrop,
         null,
-        0,
         Random(0),
       );
       expect(result, isNotNull);
@@ -876,7 +875,6 @@ void main() {
         allotmentCategory.id,
         allotmentCrop,
         null,
-        0,
         Random(0),
       );
       expect(result, isNull);
@@ -899,7 +897,6 @@ void main() {
         allotmentCategory.id,
         allotmentCrop,
         null,
-        0,
         Random(0),
       );
       expect(result, isNull);
@@ -920,7 +917,6 @@ void main() {
         allotmentCategory.id,
         allotmentCrop,
         null,
-        0,
         Random(0),
       );
       expect(result, isNotNull);
@@ -950,7 +946,6 @@ void main() {
         allotmentCategory.id,
         allotmentCrop,
         compost,
-        5,
         Random(0),
       );
       expect(result, isNotNull);
@@ -985,7 +980,6 @@ void main() {
         allotmentCategory.id,
         allotmentCrop,
         compost,
-        5,
         Random(0),
       );
       expect(result, isNotNull);
@@ -1331,7 +1325,6 @@ void main() {
         allotments.id,
         potatoes,
         abyssalCompost,
-        10,
         Random(0),
       );
 

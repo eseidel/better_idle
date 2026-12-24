@@ -1162,27 +1162,26 @@ class DebugAddCurrencyAction extends ReduxAction<GlobalState> {
 
 /// Plants a crop in a farming plot.
 class PlantCropAction extends ReduxAction<GlobalState> {
-  PlantCropAction({required this.plotId, required this.crop, Random? random})
-    : random = random ?? actionRandom;
+  PlantCropAction({
+    required this.plotId,
+    required this.crop,
+    this.compost,
+    Random? random,
+  }) : random = random ?? actionRandom;
   final MelvorId plotId;
   final FarmingCrop crop;
+
+  /// What to fill the plot with first, on top of any compost left in it.
+  final Item? compost;
   final Random random;
 
   @override
   GlobalState reduce() {
-    return state.plantCrop(plotId, crop, random);
-  }
-}
-
-/// Applies compost to a growing crop.
-class ApplyCompostAction extends ReduxAction<GlobalState> {
-  ApplyCompostAction({required this.plotId, required this.compost});
-  final MelvorId plotId;
-  final Item compost;
-
-  @override
-  GlobalState reduce() {
-    return state.applyCompost(plotId, compost);
+    final compost = this.compost;
+    final composted = compost == null
+        ? state
+        : state.compostPlot(plotId, compost);
+    return composted.plantCrop(plotId, crop, random);
   }
 }
 
@@ -1262,19 +1261,17 @@ class PlantAllCropsAction extends ReduxAction<GlobalState> {
     required this.categoryId,
     required this.crop,
     this.compost,
-    this.compostCount = 0,
     Random? random,
   }) : random = random ?? actionRandom;
 
   final MelvorId categoryId;
   final FarmingCrop crop;
   final Item? compost;
-  final int compostCount;
   final Random random;
 
   @override
   GlobalState? reduce() {
-    return state.plantAllCrops(categoryId, crop, compost, compostCount, random);
+    return state.plantAllCrops(categoryId, crop, compost, random);
   }
 }
 
