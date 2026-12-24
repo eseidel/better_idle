@@ -122,17 +122,19 @@ class _SaveSlotsPageState extends State<SaveSlotsPage> {
   }
 }
 
-/// Asks the player to confirm turning [expansion] on for the save in
-/// [slot], saying what it adds and that it is for good.
+/// Asks the player to confirm turning [expansion] on, saying what it adds and
+/// that it is for good. The save is named by its [slot], or is "this save"
+/// when none is given.
 Future<bool> confirmEnableExpansion(
   BuildContext context, {
-  required int slot,
   required Expansion expansion,
+  int? slot,
 }) async {
+  final save = slot == null ? 'this save' : 'Slot ${slot + 1}';
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('Add ${expansion.displayName} to Slot ${slot + 1}?'),
+      title: Text('Add ${expansion.displayName} to $save?'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

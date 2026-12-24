@@ -135,7 +135,6 @@ class _ExpansionsSection extends StatelessWidget {
     final manager = SaveSlotManager.of(context);
     final confirmed = await confirmEnableExpansion(
       context,
-      slot: manager.activeSlot,
       expansion: expansion,
     );
     if (!confirmed) return;
