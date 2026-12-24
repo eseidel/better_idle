@@ -782,6 +782,20 @@ class _CompostOption {
     return bonuses.max == 0 ? null : _range(bonuses);
   }
 
+  /// What this compost does, or null for none.
+  String? get effect {
+    final item = this.item;
+    final value = item?.compostValue;
+    if (item == null || value == null) return null;
+    final limit = (PlotState.maxCompost / value).ceil();
+    final bonus = item.harvestBonus ?? 0;
+    return [
+      '${item.name}: +$value% success chance',
+      if (limit > 1) 'each, up to $limit per plot',
+      if (bonus > 0) 'and +$bonus% harvest',
+    ].join(' ');
+  }
+
   static String _range(Iterable<int> values) => values.min == values.max
       ? '${values.min}'
       : '${values.min}–${values.max}';
@@ -847,6 +861,7 @@ mixin _RememberedCompost<T extends StatefulWidget> on State<T> {
           for (var i = 0; i < compostOptions.length; i++)
             ButtonSegment(
               value: i,
+              tooltip: compostOptions[i].effect,
               label: _CompostLabel(option: compostOptions[i]),
             ),
         ],
@@ -854,6 +869,13 @@ mixin _RememberedCompost<T extends StatefulWidget> on State<T> {
         onSelectionChanged: (selected) => selectCompost(selected.first),
       ),
       const SizedBox(height: 8),
+      if (selected.effect case final effect?) ...[
+        Text(
+          effect,
+          style: const TextStyle(fontSize: 12, color: Style.textColorSecondary),
+        ),
+        const SizedBox(height: 4),
+      ],
       Text('Success chance: ${selected.successChance}%'),
       if (selected.harvestBonus case final bonus?)
         Text('Harvest bonus: +$bonus%'),

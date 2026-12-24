@@ -86,7 +86,11 @@ void main() {
     };
 
     test('defaults to 5 as FarmingRecipe does in farming2.js', () {
-      final crop = FarmingCrop.fromJson(cropJson(), namespace: 'melvorD');
+      final crop = FarmingCrop.fromJson(
+        cropJson(),
+        namespace: 'melvorD',
+        productName: (id) => id.name,
+      );
       expect(crop.baseQuantity, 5);
     });
 
@@ -94,9 +98,20 @@ void main() {
       final crop = FarmingCrop.fromJson(
         cropJson(baseQuantity: 2),
         namespace: 'melvorD',
+        productName: (id) => id.name,
       );
       expect(crop.baseQuantity, 2);
     });
+  });
+
+  test('crops are named for the tree that grows, or what they give', () {
+    String name(String id) => testRegistries.farming.crops
+        .firstWhere((c) => c.id.localId == MelvorId(id))
+        .name;
+    expect(name('melvorD:Snape_Grass'), 'Snape Grass');
+    expect(name('melvorD:Garum_Herb'), 'Garum Herb');
+    expect(name('melvorD:Oak_Logs'), 'Oak Tree');
+    expect(name('melvorF:Apple'), 'Apple Tree');
   });
 
   group('Farming XP', () {

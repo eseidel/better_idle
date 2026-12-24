@@ -5,7 +5,8 @@ import 'package:ui/src/widgets/item_image.dart';
 
 import '../helpers/ui_harness.dart';
 
-/// A harvest can leave its compost in the plot for the next crop.
+/// The compost picker says what each kind does, and a harvest can leave its
+/// compost in the plot for the next crop.
 void main() {
   testScreen('a plot shows the compost left in it, and plants with it', (
     t,
@@ -39,6 +40,34 @@ void main() {
     await t.tap(find.text('Plant Crop'));
     // The plot is a sure harvest before any more compost is chosen.
     expect(find.text('Success chance: 100%'), findsOneWidget);
+    await t.tap(
+      find
+          .descendant(
+            of: find.byType(SegmentedButton<int>),
+            matching: find.byWidgetPredicate(
+              (w) => w is ItemImage && w.item == compost,
+            ),
+          )
+          .first,
+    );
+    expect(
+      find.text('Compost: +10% success chance each, up to 5 per plot'),
+      findsOneWidget,
+    );
+    await t.tap(
+      find
+          .descendant(
+            of: find.byType(SegmentedButton<int>),
+            matching: find.byWidgetPredicate(
+              (w) => w is ItemImage && w.item == items.byName('Weird Gloop'),
+            ),
+          )
+          .first,
+    );
+    expect(
+      find.text('Weird Gloop: +50% success chance and +20% harvest'),
+      findsOneWidget,
+    );
     await t.tap(
       find
           .descendant(
