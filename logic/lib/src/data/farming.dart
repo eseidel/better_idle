@@ -180,7 +180,9 @@ class FarmingCrop extends Action implements Masterable {
   factory FarmingCrop.fromJson(
     Map<String, dynamic> json, {
     required String namespace,
+    required String Function(MelvorId productId) productName,
     Map<MelvorId, int> masteryXPDividers = const {},
+    Map<String, String> strings = const {},
   }) {
     final seedId = MelvorId.fromJsonWithNamespace(
       (json['seedCost'] as Map<String, dynamic>)['id'] as String,
@@ -202,8 +204,9 @@ class FarmingCrop extends Action implements Masterable {
 
     return FarmingCrop(
       id: ActionId(Skill.farming.id, localId),
-      // recipes do not have a name, so use the id
-      name: json['id'] as String,
+      // As FarmingRecipe.name does in farming2.js: trees are named for what
+      // grows ("Oak Tree"), other crops for what they give.
+      name: strings[json['grownNameLang']] ?? productName(productId),
       categoryId: categoryId,
       unlockLevel: json['level'] as int,
       xp: json['baseExperience'] as int,
@@ -214,7 +217,7 @@ class FarmingCrop extends Action implements Masterable {
       // FarmingRecipe in farming2.js defaults baseQuantity to 5; the data only
       // carries the field for crops that override it.
       baseQuantity: json['baseQuantity'] as int? ?? defaultBaseQuantity,
-      media: json['media'] as String? ?? '',
+      media: json['grownMedia'] as String? ?? '',
       masteryXPDivider: masteryXPDividers[categoryId] ?? 1,
       placement: RealmPlacement.fromJson(json, namespace: namespace),
     );
@@ -243,6 +246,8 @@ class FarmingCrop extends Action implements Masterable {
 
   /// Harvest base quantity when the data does not state one (farming2.js).
   static const int defaultBaseQuantity = 5;
+
+  /// The picture of what grows, or '' for crops shown as their product.
   final String media;
 
   /// The category's `masteryXPDivider`, copied in at parse time.

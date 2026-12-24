@@ -26,6 +26,13 @@ void main() {
     expect(store.state.actionState(tree.id).masteryLevel, 4);
   });
 
+  testScreen('names farming crops as the player knows them', (t) async {
+    await t.pump(const SpendMasteryDialog(skill: Skill.farming), t.state());
+    expect(find.text('Snape Grass'), findsOneWidget);
+    expect(find.text('Oak Tree'), findsOneWidget);
+    expect(find.textContaining('_'), findsNothing);
+  });
+
   testScreen('remembers the chosen increment', (t) async {
     await t.pump(
       const SpendMasteryDialog(skill: Skill.woodcutting),

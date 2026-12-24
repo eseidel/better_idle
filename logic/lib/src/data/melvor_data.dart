@@ -210,7 +210,11 @@ class MelvorData {
     _cooking = parseCooking(skillDataById['melvorD:Cooking']);
     _fishing = parseFishing(skillDataById['melvorD:Fishing']);
     _smithing = parseSmithing(skillDataById['melvorD:Smithing']);
-    _farming = parseFarming(skillDataById['melvorD:Farming']);
+    _farming = parseFarming(
+      skillDataById['melvorD:Farming'],
+      productName: (id) => _items.byId(id).name,
+      strings: strings,
+    );
     _fletching = parseFletching(skillDataById['melvorD:Fletching']);
     _crafting = parseCrafting(skillDataById['melvorD:Crafting']);
     _herblore = parseHerblore(skillDataById['melvorD:Herblore']);
@@ -858,7 +862,14 @@ SmithingRegistry parseSmithing(List<SkillDataEntry>? entries) {
 }
 
 /// Parses all farming data. Returns FarmingRegistry.
-FarmingRegistry parseFarming(List<SkillDataEntry>? entries) {
+///
+/// Crops take their names from [productName] and the language file's
+/// [strings]; the data gives them none.
+FarmingRegistry parseFarming(
+  List<SkillDataEntry>? entries, {
+  required String Function(MelvorId productId) productName,
+  Map<String, String> strings = const {},
+}) {
   if (entries == null) {
     return FarmingRegistry(
       crops: const [],
@@ -910,7 +921,9 @@ FarmingRegistry parseFarming(List<SkillDataEntry>? entries) {
           (json) => FarmingCrop.fromJson(
             json as Map<String, dynamic>,
             namespace: entry.namespace,
+            productName: productName,
             masteryXPDividers: dividers,
+            strings: strings,
           ),
         ),
       );

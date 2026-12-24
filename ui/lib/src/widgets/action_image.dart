@@ -19,6 +19,7 @@ String? mediaForAction(Masterable action) {
   if (action is AgilityObstacle) return 'assets/media/main/stamina.png';
   if (action is AstrologyAction) return action.media;
   if (action is AltMagicAction) return action.media;
+  if (action is FarmingCrop) return action.media;
   // For other action types, return null (no direct media).
   return null;
 }
@@ -36,6 +37,7 @@ MelvorId? primaryItemIdForAction(Masterable action) {
   if (action is CraftingAction) return action.productId;
   if (action is HerbloreAction) return action.productId;
   if (action is RunecraftingAction) return action.productId;
+  if (action is FarmingCrop) return action.productId;
   // Fall back to first output or input.
   if (action is! SkillAction) return null;
   if (action.recipe.outputs.isNotEmpty) return action.recipe.outputs.keys.first;

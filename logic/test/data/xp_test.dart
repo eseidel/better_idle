@@ -412,7 +412,7 @@ void main() {
         (crop) => crop.name == 'Potatoes',
       );
       final oak = testRegistries.farming.crops.firstWhere(
-        (crop) => crop.name == 'Oak_Logs',
+        (crop) => crop.name == 'Oak Tree',
       );
       // Melvor reads growthTime (seconds) as ms: a thousandth of the real
       // interval.
