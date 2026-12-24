@@ -630,7 +630,12 @@ void _applyBackgroundTicks(
     final plotId = entry.key;
     final plotState = entry.value;
 
-    final farmingBg = FarmingPlotGrowth(plotId, plotState.cropId!, plotState);
+    // An empty plot is still listed when it holds compost, which a harvest
+    // can leave behind.
+    final cropId = plotState.cropId;
+    if (cropId == null) continue;
+
+    final farmingBg = FarmingPlotGrowth(plotId, cropId, plotState);
     if (!farmingBg.isActive) {
       continue;
     }

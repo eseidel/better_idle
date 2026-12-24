@@ -104,7 +104,7 @@ void main() {
         .plotsForCategory(allotment)
         .where((plot) => state.unlockedPlots.contains(plot.id))
         .length;
-    final planted = state.plantAllCrops(allotment, crop, null, 0, Random(0))!;
+    final planted = state.plantAllCrops(allotment, crop, null, Random(0))!;
     expect(plots, greaterThan(0));
     expect(left(planted), 50 - plots);
   });

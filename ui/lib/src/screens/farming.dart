@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
@@ -171,10 +172,11 @@ class _CategorySection extends StatelessWidget {
       final ps = state.plotStates[plot.id];
       return ps != null && ps.isReadyToHarvest;
     }).length;
-    final emptyCount = unlockedPlots.where((plot) {
-      final ps = state.plotStates[plot.id];
-      return ps == null || ps.isEmpty;
-    }).length;
+    final emptyPlotIds = [
+      for (final plot in unlockedPlots)
+        if (state.plotStates[plot.id]?.isEmpty ?? true) plot.id,
+    ];
+    final emptyCount = emptyPlotIds.length;
 
     final canAffordHarvest = state.gp >= GlobalState.harvestAllGpCost;
     final canAffordReplant = state.canAffordCosts(state.harvestAndReplantCost);
@@ -246,7 +248,7 @@ class _CategorySection extends StatelessWidget {
                             category: category,
                             realm: realm,
                             state: state,
-                            emptyCount: emptyCount,
+                            emptyPlotIds: emptyPlotIds,
                             outerContext: context,
                           ),
                         )
@@ -436,13 +438,13 @@ class _PlotCard extends StatelessWidget {
                 if (!isUnlocked)
                   _LockedPlotContent(plot: plot)
                 else if (plotState == null || plotState.isEmpty)
-                  const _EmptyPlotContent()
+                  _EmptyPlotContent(plotState: plotState)
                 else if (plotState.isGrowing)
                   _GrowingPlotContent(plot: plot, plotState: plotState)
                 else if (plotState.isReadyToHarvest)
                   _ReadyPlotContent(plotState: plotState)
                 else
-                  const _EmptyPlotContent(),
+                  _EmptyPlotContent(plotState: plotState),
               ],
             ),
           ),
@@ -504,17 +506,61 @@ class _LockedPlotContent extends StatelessWidget {
 }
 
 class _EmptyPlotContent extends StatelessWidget {
-  const _EmptyPlotContent();
+  const _EmptyPlotContent({required this.plotState});
+
+  final PlotState? plotState;
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    final plotState = this.plotState;
+    return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(Icons.add_circle_outline, size: 48),
-        SizedBox(height: 8),
-        Text('Plant Crop'),
+        const Icon(Icons.add_circle_outline, size: 48),
+        const SizedBox(height: 8),
+        const Text('Plant Crop'),
+        if (plotState != null && plotState.compostItems.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _PlotCompost(plotState: plotState),
+        ],
       ],
+    );
+  }
+}
+
+/// The compost in a plot, as counts and icons, e.g. what a harvest left in an
+/// empty one.
+class _PlotCompost extends StatelessWidget {
+  const _PlotCompost({required this.plotState});
+
+  final PlotState plotState;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = <Item, int>{};
+    for (final item in plotState.compostItems) {
+      counts[item] = (counts[item] ?? 0) + 1;
+    }
+    final bonus = plotState.harvestBonusApplied;
+    return Tooltip(
+      message: [
+        for (final MapEntry(key: item, value: count) in counts.entries)
+          '$count ${item.name}',
+        '+${plotState.compostApplied}% success chance',
+        if (bonus > 0) '+$bonus% harvest',
+      ].join('\n'),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final MapEntry(key: item, value: count) in counts.entries) ...[
+            Text('$count'),
+            const SizedBox(width: 4),
+            ItemImage(item: item, size: 20),
+            const SizedBox(width: 4),
+          ],
+          const Text('in plot'),
+        ],
+      ),
     );
   }
 }
@@ -534,11 +580,6 @@ class _GrowingPlotContent extends StatelessWidget {
 
   final FarmingPlot plot;
   final PlotState plotState;
-
-  int _getSuccessChance(int compostValue) {
-    // Base success chance is 50%, compost value is already in percent
-    return (50 + compostValue).clamp(0, 100);
-  }
 
   void _showDestroyDialog(BuildContext context, Item product) {
     showDialog<void>(
@@ -582,7 +623,7 @@ class _GrowingPlotContent extends StatelessWidget {
     final seed = state.registries.items.byId(crop.seedId);
     final ticks = plotState.growthTicksRemaining ?? 0;
     final timeRemaining = _formatGrowthTime(ticks);
-    final successChance = _getSuccessChance(plotState.compostApplied);
+    final successChance = _successChance(plotState);
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -606,14 +647,18 @@ class _GrowingPlotContent extends StatelessWidget {
           // A sure harvest needs no line.
           if (successChance < 100) Text('Success: $successChance%'),
           const Spacer(),
-          Align(
-            alignment: Alignment.centerRight,
-            child: IconButton(
-              onPressed: () => _showDestroyDialog(context, product),
-              icon: const Icon(Icons.delete_outline),
-              tooltip: 'Destroy crop',
-              color: Colors.red,
-            ),
+          Row(
+            children: [
+              if (plotState.compostItems.isNotEmpty)
+                _PlotCompost(plotState: plotState),
+              const Spacer(),
+              IconButton(
+                onPressed: () => _showDestroyDialog(context, product),
+                icon: const Icon(Icons.delete_outline),
+                tooltip: 'Destroy crop',
+                color: Colors.red,
+              ),
+            ],
           ),
         ],
       ),
@@ -699,49 +744,61 @@ class _CropListTile extends StatelessWidget {
   }
 }
 
-/// Represents a compost option for the crop selection dialog.
+/// One choice of compost in the planting dialogs, for the empty plots being
+/// planted.
 class _CompostOption {
-  const _CompostOption({
-    required this.item,
-    required this.count,
-    required this.available,
-  });
+  _CompostOption(GlobalState state, List<MelvorId> plotIds, this.item)
+    : available = item == null ? 0 : state.inventory.countOfItem(item),
+      needed = [
+        for (final id in plotIds)
+          if (item == null) 0 else state.compostNeeded(id, item),
+      ],
+      plots = [for (final id in plotIds) state.plotWithCompost(id, item)];
 
   final Item? item; // null for "None"
-  final int count; // number to apply (e.g., 5 for Compost, 1 for Weird Gloop)
   final int available; // how many the player has
 
-  bool get hasEnough => item == null || available >= count;
-  int get successBoost => (item?.compostValue ?? 0) * count;
-  // A plot's harvest bonus applies once, however much compost it has.
-  int get harvestBonus => item?.harvestBonus ?? 0;
-}
+  /// How many each plot takes, less whatever a harvest left in it.
+  final List<int> needed;
 
-List<_CompostOption> _getCompostOptions(GlobalState state) {
-  final registries = state.registries;
-  final inventory = state.inventory;
-  final options = <_CompostOption>[
-    const _CompostOption(item: null, count: 0, available: 0),
-  ];
+  /// Each plot once composted.
+  final List<PlotState> plots;
 
-  for (final item in registries.items.all) {
-    final compostValue = item.compostValue;
-    if (compostValue == null || compostValue == 0) continue;
+  int get totalNeeded => needed.sum;
 
-    final available = inventory.countOfItem(item);
-    if (compostValue <= 10) {
-      options.add(_CompostOption(item: item, count: 5, available: available));
-    } else {
-      options.add(_CompostOption(item: item, count: 1, available: available));
-    }
+  /// The most any one plot takes.
+  int get perPlot => needed.max;
+
+  /// Whether the player can compost every plot.
+  bool get hasEnough => available >= totalNeeded;
+
+  /// The plots' chance to grow, a range when compost left in some of them
+  /// sets them apart.
+  String get successChance => _range(plots.map(_successChance));
+
+  /// The plots' harvest bonus, or null for none.
+  String? get harvestBonus {
+    final bonuses = plots.map((plot) => plot.harvestBonusApplied);
+    return bonuses.max == 0 ? null : _range(bonuses);
   }
 
-  return options;
+  static String _range(Iterable<int> values) => values.min == values.max
+      ? '${values.min}'
+      : '${values.min}–${values.max}';
 }
 
-/// Base success chance is 50%; each point of compost adds 1%.
-int _compostSuccessChance(_CompostOption option) =>
-    (50 + option.successBoost).clamp(0, 100);
+/// No compost, then each kind there is.
+List<_CompostOption> _compostOptions(
+  GlobalState state,
+  List<MelvorId> plotIds,
+) => [
+  _CompostOption(state, plotIds, null),
+  for (final item in state.registries.items.all)
+    if ((item.compostValue ?? 0) > 0) _CompostOption(state, plotIds, item),
+];
+
+/// A plot's percent chance to grow: 50, plus 1 for each point of compost.
+int _successChance(PlotState plot) => (50 + plot.compostApplied).clamp(0, 100);
 
 /// Remembers the player's compost choice across both planting dialogs, the
 /// farming screen and app restarts, so planting the next crop with the same
@@ -797,9 +854,9 @@ mixin _RememberedCompost<T extends StatefulWidget> on State<T> {
         onSelectionChanged: (selected) => selectCompost(selected.first),
       ),
       const SizedBox(height: 8),
-      Text('Success chance: ${_compostSuccessChance(selected)}%'),
-      if (selected.harvestBonus > 0)
-        Text('Harvest bonus: +${selected.harvestBonus}%'),
+      Text('Success chance: ${selected.successChance}%'),
+      if (selected.harvestBonus case final bonus?)
+        Text('Harvest bonus: +$bonus%'),
       ...details,
       const Divider(),
     ];
@@ -817,14 +874,21 @@ class _CompostLabel extends StatelessWidget {
     if (item == null) {
       return const Text('None', style: TextStyle(fontSize: 12));
     }
-    final countColor = option.hasEnough ? null : Style.errorColor;
+    // One plot's worth, so Plant All shows red only when even that is short.
+    final countColor = option.available >= option.perPlot
+        ? null
+        : Style.errorColor;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          '${option.count}',
-          style: TextStyle(fontSize: 12, color: countColor),
-        ),
+        // Nothing to add: the compost already there is as good or better.
+        if (option.perPlot == 0)
+          const Icon(Icons.check, size: 12)
+        else
+          Text(
+            '${option.perPlot}',
+            style: TextStyle(fontSize: 12, color: countColor),
+          ),
         const SizedBox(width: 4),
         ItemImage(item: item, size: 16),
       ],
@@ -856,7 +920,7 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
     with _RememberedCompost {
   @override
   List<_CompostOption> buildCompostOptions() =>
-      _getCompostOptions(widget.state);
+      _compostOptions(widget.state, [widget.plot.id]);
 
   @override
   Widget build(BuildContext context) {
@@ -869,6 +933,7 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
     );
 
     final selectedCompost = this.selectedCompost;
+    final plotState = widget.state.plotStates[widget.plot.id];
 
     return AlertDialog(
       title: const Text('Select Crop'),
@@ -878,6 +943,10 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (plotState != null && plotState.compostItems.isNotEmpty) ...[
+              _PlotCompost(plotState: plotState),
+              const SizedBox(height: 8),
+            ],
             ...compostPicker(),
             // Crop list
             Flexible(
@@ -930,23 +999,13 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
   }
 
   void _plantCrop(FarmingCrop crop, _CompostOption compostOption) {
-    final outerContext = widget.outerContext;
-
-    // Apply compost first if selected
-    if (compostOption.item != null) {
-      for (var i = 0; i < compostOption.count; i++) {
-        outerContext.dispatch(
-          ApplyCompostAction(
-            plotId: widget.plot.id,
-            compost: compostOption.item!,
-          ),
-        );
-      }
-    }
-
-    // Then plant the crop
-    outerContext.dispatch(PlantCropAction(plotId: widget.plot.id, crop: crop));
-
+    widget.outerContext.dispatch(
+      PlantCropAction(
+        plotId: widget.plot.id,
+        crop: crop,
+        compost: compostOption.item,
+      ),
+    );
     Navigator.of(context).pop();
   }
 }
@@ -957,14 +1016,14 @@ class _PlantAllDialog extends StatefulWidget {
     required this.category,
     required this.realm,
     required this.state,
-    required this.emptyCount,
+    required this.emptyPlotIds,
     required this.outerContext,
   });
 
   final FarmingCategory category;
   final Realm realm;
   final GlobalState state;
-  final int emptyCount;
+  final List<MelvorId> emptyPlotIds;
   final BuildContext outerContext;
 
   @override
@@ -975,7 +1034,7 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
     with _RememberedCompost {
   @override
   List<_CompostOption> buildCompostOptions() =>
-      _getCompostOptions(widget.state);
+      _compostOptions(widget.state, widget.emptyPlotIds);
 
   @override
   Widget build(BuildContext context) {
@@ -991,7 +1050,7 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
     final canAfford = widget.state.canAffordCosts(cost);
 
     // Total compost needed for all empty plots
-    final totalCompostNeeded = selectedCompost.count * widget.emptyCount;
+    final totalCompostNeeded = selectedCompost.totalNeeded;
 
     return AlertDialog(
       title: const Text('Plant All'),
@@ -1045,7 +1104,8 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
                           seed,
                         );
                         final seedCost = widget.state.cropSeedCost(crop);
-                        final totalSeedsNeeded = seedCost * widget.emptyCount;
+                        final totalSeedsNeeded =
+                            seedCost * widget.emptyPlotIds.length;
                         final plotsPlantable = seedCount ~/ seedCost;
 
                         return _CropListTile(
@@ -1082,7 +1142,6 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
         categoryId: widget.category.id,
         crop: crop,
         compost: compostOption.item,
-        compostCount: compostOption.count,
       ),
     );
     Navigator.of(context).pop();

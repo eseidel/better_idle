@@ -3817,23 +3817,6 @@ void main() {
     });
   });
 
-  group('ApplyCompostAction', () {
-    test('applies compost to empty plot before planting', () {
-      final compost = Item.test('Compost', gp: 2, compostValue: 10);
-      final registries = Registries.test(items: [compost]);
-      const plotId = MelvorId('melvorD:Test_Plot');
-      var state = GlobalState.empty(registries);
-      state = state.copyWith(
-        unlockedPlots: {plotId},
-        inventory: state.inventory.adding(ItemStack(compost, count: 3)),
-      );
-      final store = Store<GlobalState>(initialState: state)
-        ..dispatch(ApplyCompostAction(plotId: plotId, compost: compost));
-
-      expect(store.state.inventory.countOfItem(compost), 2);
-    });
-  });
-
   group('StartBonfireAction', () {
     test('starts bonfire with enough logs', () {
       final logItem = Item.test('Normal Logs', gp: 1);
