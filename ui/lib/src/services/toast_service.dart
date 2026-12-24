@@ -7,6 +7,11 @@ class ToastService {
   final _toastController = StreamController<Changes>.broadcast();
   Stream<Changes> get toastStream => _toastController.stream;
 
+  final _actionGainController = StreamController<Changes>.broadcast();
+
+  /// What the running action gained, which repeats for as long as it runs.
+  Stream<Changes> get actionGainStream => _actionGainController.stream;
+
   final _errorController = StreamController<String>.broadcast();
   Stream<String> get errorStream => _errorController.stream;
 
@@ -25,8 +30,14 @@ class ToastService {
   final _achievementController = StreamController<Achievement>.broadcast();
   Stream<Achievement> get achievementStream => _achievementController.stream;
 
+  /// Shows what something the player just did changed.
   void showToast(Changes changes) {
     _toastController.add(changes);
+  }
+
+  /// Shows what the running action changed, staying quiet about repeats.
+  void showActionGain(Changes changes) {
+    _actionGainController.add(changes);
   }
 
   void showError(String message) {

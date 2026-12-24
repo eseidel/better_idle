@@ -57,7 +57,7 @@ class UpdateActivityProgressAction extends ReduxAction<GlobalState> {
       return newState.copyWith(timeAway: timeAway);
     } else {
       // No timeAway - show toast normally
-      toastService.showToast(changes);
+      toastService.showActionGain(changes);
 
       // Show death dialog if player died during this tick. A permadeath
       // shows the gravestone page instead.

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/toast_service.dart';
+import 'package:ui/src/widgets/gain_popup.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -48,6 +49,61 @@ void main() {
     expect(find.text('Level cap increase earned: pick a skill'), findsNothing);
   });
 
+  testScreen('a running action shows a gain once, then only new ones', (
+    t,
+  ) async {
+    await t.pumpRoute('/woodcutting', t.state());
+    Future<void> chop({Counts<MelvorId>? finds}) async {
+      toastService.showActionGain(
+        const Changes.empty().copyWith(
+          inventoryChanges: finds,
+          skillXpChanges: const Counts<Skill>.empty().addCount(
+            Skill.woodcutting,
+            7,
+          ),
+        ),
+      );
+      await t.tester.pump();
+    }
+
+    // Quick actions keep gaining, but the strip still goes away.
+    await chop();
+    expect(find.text('+7 XP'), findsOneWidget);
+    for (var i = 0; i < 4; i++) {
+      await t.tester.pump(const Duration(milliseconds: 500));
+      await chop();
+    }
+    await t.tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining(RegExp(r'^\+\d+ XP')), findsNothing);
+
+    // A new item shows, without the XP that was already seen.
+    final nest = t.registries.items.byName('Bird Nest');
+    await chop(finds: const Counts<MelvorId>.empty().addCount(nest.id, 1));
+    expect(find.text('+1'), findsOneWidget);
+    expect(find.text('+7 XP'), findsNothing);
+
+    // After a break, the XP shows again.
+    await t.tester.pump(GainPopup.quietPeriod);
+    await t.settle();
+    await chop();
+    expect(find.text('+7 XP'), findsOneWidget);
+  });
+
+  testScreen('what the player does by hand always shows', (t) async {
+    await t.pumpRoute('/woodcutting', t.state());
+    final gain = const Changes.empty().copyWith(
+      skillXpChanges: const Counts<Skill>.empty().addCount(Skill.farming, 9),
+    );
+    for (var i = 0; i < 2; i++) {
+      toastService.showToast(gain);
+      await t.tester.pump();
+      expect(find.text('+9 XP'), findsOneWidget);
+      await t.tester.pump(GainPopup.showFor);
+      await t.settle();
+      expect(find.text('+9 XP'), findsNothing);
+    }
+  });
+
   Changes logsAndXp(Item logs) => const Changes.empty().copyWith(
     inventoryChanges: const Counts<MelvorId>.empty().addCount(logs.id, 3),
     skillXpChanges: const Counts<Skill>.empty().addCount(Skill.woodcutting, 7),
@@ -59,7 +115,7 @@ void main() {
       ItemStack(logs, count: 40),
     ]);
     await t.pumpRoute('/woodcutting', t.state(inventory: inventory));
-    // The toast hides two seconds after the last pop-up, then fades out.
+    // The strip hides after a moment, then fades out.
     Future<void> hideToast() async {
       await t.tester.pump(const Duration(seconds: 2));
       await t.tester.pump(const Duration(milliseconds: 400));
