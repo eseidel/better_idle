@@ -22,6 +22,14 @@ Inspired by Melvor Idle, built with Flutter for mobile. Two packages:
 - `dart analyze --fatal-infos` - the bar for new code. CI currently enforces
   only `--fatal-warnings`; `logic` carries 45 pre-existing infos (see #283)
 - `npx cspell` - spell check, must pass
+- `tool/new_worktree.sh <branch>` - a worktree ready to work in, off the latest
+  main, in `.claude/worktrees/`
+- `tool/land.sh <pr>...` - merge PRs when CI passes, wait for the web deploy,
+  and remove their worktrees and branches
+- `node tool/screenshot/screenshot.mjs --save save.json /farming "tap:Spend XP"
+  shot` - drive the web build with a save, take screenshots, and time how long
+  each step freezes the page (from ui/; setup is in the file's header).
+  `dart run tool/late_game_save.dart` (from logic/) prints a save to use
 
 ## Gotchas
 
@@ -127,11 +135,13 @@ testScreen('tapping a tree starts it', (t) async {
   from Melvor's own servers when it runs, and tests read a local cache that
   git ignores. This is a fan-made game with a better UI, not a way around
   Melvor's copyright.
-- Create tools in the `tool` directory so they can use package: imports.
+- Create tools in the `tool` directory so they can use package: imports. Check
+  in any script worth running twice, with its usage in its header; scratch
+  folders don't survive a reboot.
 - Never support legacy paths or formats unless explicitly requested.
 - Run `dart format .` from the repo root before committing. CI enforces formatting.
-- Whoever lands a PR also removes its worktree and local branch: from the main
-  checkout, `git worktree remove <path>`, then `git branch -D <branch>`. Claude
+- Whoever lands a PR also removes its worktree and local branch: `tool/land.sh`
+  does, or from the main checkout, `git worktree remove <path>`, then `git branch -D <branch>`. Claude
   Code keeps a subagent's worktree once it has changes, even after the PR
   merges, so the session that started the subagent does this. Delete scratch
   files first; if there is unmerged work, leave the worktree and say so.
