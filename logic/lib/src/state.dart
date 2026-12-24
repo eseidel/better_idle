@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:logic/src/action_lock.dart';
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/activity/active_activity.dart';
@@ -4685,44 +4686,60 @@ class GlobalState {
         ? (maxPoolXp * floorPercent / 100).ceil()
         : 0;
 
-    var current = this;
-    var totalLevelsAdded = 0;
-    var totalXpSpent = 0.0;
+    final levels = [for (final a in actions) actionState(a.id).masteryLevel];
+    final xps = [for (final a in actions) actionState(a.id).masteryXp];
 
-    // Greedy loop: find the cheapest next-level-up and spend on it.
-    while (true) {
-      // Find the action with the cheapest next level-up cost.
-      ActionId? cheapestAction;
-      double? cheapestCost;
-
-      for (final action in actions) {
-        final cost = current.masteryLevelUpCost(action.id);
-        if (cost == null) continue; // Already at 99
-        if (cheapestCost == null || cost < cheapestCost) {
-          cheapestAction = action.id;
-          cheapestCost = cost;
-        }
-      }
-
-      if (cheapestAction == null || cheapestCost == null) break; // All at 99
-
-      final pool = current.skillState(skill).masteryPoolXpIn(realm);
-      if (pool - cheapestCost < poolFloor) break; // Would cross checkpoint
-
-      final updated = current.spendMasteryPoolXp(skill, cheapestAction);
-      if (updated == null) break;
-
-      current = updated;
-      totalLevelsAdded++;
-      totalXpSpent += cheapestCost;
+    // The whole spread is worked out on plain numbers and applied once: a
+    // full pool buys thousands of levels, and a state copy for each would
+    // take seconds. Equal costs go to the action listed first.
+    double costOf(int index) => startXpForLevel(levels[index] + 1) - xps[index];
+    final byCost = PriorityQueue<int>((a, b) {
+      final order = costOf(a).compareTo(costOf(b));
+      return order != 0 ? order : a.compareTo(b);
+    });
+    for (var i = 0; i < actions.length; i++) {
+      if (levels[i] < masteryLevelCap) byCost.add(i);
     }
 
-    if (totalLevelsAdded == 0) return null;
+    final startPool = skillState(skill).masteryPoolXpIn(realm);
+    var pool = startPool;
+    var levelsAdded = 0;
+    final raised = <int>{};
+    while (byCost.isNotEmpty) {
+      final cost = costOf(byCost.first);
+      if (pool - cost < poolFloor) break; // Would cross checkpoint
+      final index = byCost.removeFirst();
+      pool -= cost;
+      levels[index]++;
+      xps[index] = startXpForLevel(levels[index]).toDouble();
+      levelsAdded++;
+      raised.add(index);
+      if (levels[index] < masteryLevelCap) byCost.add(index);
+    }
+    if (levelsAdded == 0) return null;
+
+    final newActionStates = Map<ActionId, ActionState>.from(actionStates);
+    for (final index in raised) {
+      final id = actions[index].id;
+      newActionStates[id] = actionState(id).copyWith(masteryXp: xps[index]);
+    }
     return SpreadMasteryResult(
-      state: current,
-      levelsAdded: totalLevelsAdded,
-      xpSpent: totalXpSpent,
+      state: _updateSkillState(
+        skill,
+        skillState(skill).withMasteryPoolXpIn(realm, pool),
+      ).copyWith(actionStates: newActionStates),
+      levelsAdded: levelsAdded,
+      xpSpent: startPool - pool,
     );
+  }
+
+  /// Whether [spreadMasteryPoolXp] with no floor would add any levels.
+  bool canSpreadMasteryPoolXp(Skill skill, {Realm realm = Realm.melvor}) {
+    final pool = skillState(skill).masteryPoolXpIn(realm);
+    return registries.masteryActionsForSkill(skill, realm: realm).any((action) {
+      final cost = masteryLevelUpCost(action.id);
+      return cost != null && cost <= pool;
+    });
   }
 
   /// [spreadMasteryPoolXp], also spending the [skill]'s held mastery tokens:

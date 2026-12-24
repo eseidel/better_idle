@@ -100,6 +100,10 @@ class _SpendMasteryDialogState extends State<SpendMasteryDialog> {
                           realm: widget.realm,
                           state: state,
                           claimTokens: useTokens,
+                          canSpread: shown.canSpreadMasteryPoolXp(
+                            widget.skill,
+                            realm: widget.realm,
+                          ),
                         ),
                       ],
                     ),
@@ -127,18 +131,17 @@ class _SpendMasteryDialogState extends State<SpendMasteryDialog> {
                   ),
                 const SizedBox(height: 8),
                 Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        for (final action in actions)
-                          _ActionMasteryRow(
-                            skill: widget.skill,
-                            action: action,
-                            state: shown,
-                            increment: _selectedIncrement,
-                            claimTokens: useTokens,
-                          ),
-                      ],
+                  // Built lazily: this redraws on every tick, and a skill can
+                  // have well over a hundred actions.
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: actions.length,
+                    itemBuilder: (context, index) => _ActionMasteryRow(
+                      skill: widget.skill,
+                      action: actions[index],
+                      state: shown,
+                      increment: _selectedIncrement,
+                      claimTokens: useTokens,
                     ),
                   ),
                 ),
@@ -424,6 +427,7 @@ class _SpreadButton extends StatelessWidget {
     required this.realm,
     required this.state,
     required this.claimTokens,
+    required this.canSpread,
   });
   final Skill skill;
   final Realm realm;
@@ -432,7 +436,10 @@ class _SpreadButton extends StatelessWidget {
   /// Whether to spend held mastery tokens too.
   final bool claimTokens;
 
-  SpreadMasteryResult? _preview({int floorPercent = 0}) => claimTokens
+  /// Whether spending everything would add any levels.
+  final bool canSpread;
+
+  SpreadMasteryResult? _preview({required int floorPercent}) => claimTokens
       ? state.spreadMasteryPoolXpClaimingTokens(
           skill,
           floorPercent: floorPercent,
@@ -446,10 +453,8 @@ class _SpreadButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Check if any spread is possible at all (spend all mode).
-    final anySpread = _preview();
     return ElevatedButton(
-      onPressed: anySpread != null ? () => _showSpreadOptions(context) : null,
+      onPressed: canSpread ? () => _showSpreadOptions(context) : null,
       child: const Text('Distribute'),
     );
   }
