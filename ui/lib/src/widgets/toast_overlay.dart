@@ -2,18 +2,18 @@ import 'dart:async';
 
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/toast_service.dart';
-import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
-import 'package:ui/src/widgets/item_image.dart';
+import 'package:ui/src/widgets/gain_popup.dart';
+import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/pet_found_dialog.dart';
 import 'package:ui/src/widgets/router.dart' show navigatorKey;
-import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_milestone_dialog.dart';
 import 'package:ui/src/widgets/style.dart';
 import 'package:ui/src/widgets/you_died_dialog.dart';
 
+/// Shows the [ToastService]'s news over the app: gains in a [GainPopup] in the
+/// corner, and messages, errors and achievements as bubbles in the middle.
 class ToastOverlay extends StatefulWidget {
   const ToastOverlay({required this.child, required this.service, super.key});
 
@@ -28,10 +28,10 @@ class _ToastOverlayState extends State<ToastOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _opacity;
-  Changes? _currentData;
   String? _errorMessage;
   Timer? _hideTimer;
   StreamSubscription<Changes>? _toastSubscription;
+  StreamSubscription<Changes>? _actionGainSubscription;
   StreamSubscription<String>? _errorSubscription;
   StreamSubscription<String>? _messageSubscription;
   StreamSubscription<Counts<MelvorId>>? _deathSubscription;
@@ -59,7 +59,10 @@ class _ToastOverlayState extends State<ToastOverlay>
     );
     _opacity = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
 
-    _toastSubscription = widget.service.toastStream.listen(_showToast);
+    _toastSubscription = widget.service.toastStream.listen(_showFinds);
+    _actionGainSubscription = widget.service.actionGainStream.listen(
+      _showFinds,
+    );
     _errorSubscription = widget.service.errorStream.listen(_showError);
     _messageSubscription = widget.service.messageStream.listen(_showMessage);
     _deathSubscription = widget.service.deathStream.listen(_showDeathDialog);
@@ -77,6 +80,7 @@ class _ToastOverlayState extends State<ToastOverlay>
   @override
   void dispose() {
     _toastSubscription?.cancel();
+    _actionGainSubscription?.cancel();
     _errorSubscription?.cancel();
     _messageSubscription?.cancel();
     _deathSubscription?.cancel();
@@ -163,16 +167,26 @@ class _ToastOverlayState extends State<ToastOverlay>
     });
   }
 
-  void _showToast(Changes data) {
-    setState(() {
-      final currentData = _currentData;
-      if (currentData == null) {
-        _currentData = data;
-      } else {
-        _currentData = currentData.merge(data);
-      }
-    });
-    _resetHideTimer();
+  /// Announces the rare finds in [changes].
+  void _showFinds(Changes changes) {
+    final registries = context.read().registries;
+    // Veins located (gem veins, meteorites, starfalls), as Melvor's
+    // MENU_TEXT_GEM_VEIN_LOCATED notification.
+    for (final MapEntry(key: id, value: hp) in changes.veinHpFound.entries) {
+      final rock = registries.mining.byId(id);
+      if (rock != null) _showMessage('Vein located: ${rock.name} (+$hp HP)');
+    }
+    // Ancient Relics (Skill.rollForAncientRelics and level-up unlocks notify
+    // in Melvor too).
+    for (final id in changes.relicsFound) {
+      final relic = registries.ancientRelics.byId(id);
+      _showMessage('Ancient Relic found: ${relic.name}');
+    }
+    // Places discovered while exploring.
+    for (final id in changes.placesFound) {
+      final poi = registries.cartography.poiById(id);
+      if (poi != null) _showMessage('Discovered ${poi.name}');
+    }
   }
 
   void _showAchievement(Achievement achievement) {
@@ -199,7 +213,6 @@ class _ToastOverlayState extends State<ToastOverlay>
       _controller.reverse().then((_) {
         if (mounted) {
           setState(() {
-            _currentData = null;
             _errorMessage = null;
             _achievements.clear();
             _messages.clear();
@@ -211,79 +224,9 @@ class _ToastOverlayState extends State<ToastOverlay>
 
   @override
   Widget build(BuildContext context) {
-    final currentData = _currentData;
     final errorMessage = _errorMessage;
-    final hasData = currentData != null && !currentData.isEmpty;
-    final hasError = errorMessage != null;
-
-    if (!hasData && !hasError && _achievements.isEmpty && _messages.isEmpty) {
-      return widget.child;
-    }
-
-    final bubbles = <Widget>[
-      for (final achievement in _achievements.take(_maxAchievementBubbles))
-        _buildAchievementBubble(achievement.name),
-      if (_achievements.length > _maxAchievementBubbles)
-        _buildAchievementBubble(
-          '${_achievements.length - _maxAchievementBubbles} more',
-        ),
-    ];
-
-    // Add inventory change bubbles
-    if (currentData != null) {
-      if (DisplaySetting.itemNotifications.isOn) {
-        final showHeld = DisplaySetting.itemQuantityInNotifications.isOn;
-        final state = context.state;
-        for (final entry in currentData.inventoryChanges.entries) {
-          final item = state.registries.items.byId(entry.key);
-          final held = showHeld ? state.inventory.countOfItem(item) : null;
-          bubbles.add(_buildItemBubble(item, entry.value, held: held));
-        }
-      }
-
-      if (DisplaySetting.xpNotifications.isOn) {
-        for (final entry in currentData.skillXpChanges.entries) {
-          bubbles.add(_buildSkillXpBubble(entry.key, entry.value));
-        }
-      }
-
-      if (DisplaySetting.currencyNotifications.isOn) {
-        for (final entry in currentData.currenciesGained.entries) {
-          bubbles.add(_buildCurrencyBubble(entry.key, entry.value));
-        }
-      }
-
-      // Veins located (gem veins, meteorites, starfalls), as Melvor's
-      // MENU_TEXT_GEM_VEIN_LOCATED notification.
-      for (final entry in currentData.veinHpFound.entries) {
-        final rock = context.state.registries.mining.byId(entry.key);
-        if (rock == null) continue;
-        bubbles.add(
-          _buildBubble('Vein located: ${rock.name} (+${entry.value} HP)'),
-        );
-      }
-
-      // Ancient Relics found (Skill.rollForAncientRelics and level-up
-      // unlocks notify in Melvor too).
-      for (final relicId in currentData.relicsFound) {
-        final relic = context.state.registries.ancientRelics.byId(relicId);
-        bubbles.add(_buildBubble('Ancient Relic found: ${relic.name}'));
-      }
-
-      // Places discovered while exploring.
-      for (final poiId in currentData.placesFound) {
-        final poi = context.state.registries.cartography.poiById(poiId);
-        if (poi != null) bubbles.add(_buildBubble('Discovered ${poi.name}'));
-      }
-    }
-
-    bubbles.addAll(_messages.map(_buildBubble));
-
-    // Add error bubble at the bottom
-    if (errorMessage != null) {
-      bubbles.add(_buildBubble(errorMessage, isError: true));
-    }
-
+    final media = MediaQuery.of(context);
+    final isWide = media.size.width >= sidebarBreakpoint;
     return Stack(
       children: [
         widget.child,
@@ -297,10 +240,33 @@ class _ToastOverlayState extends State<ToastOverlay>
                 opacity: _opacity,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  children: bubbles,
+                  children: [
+                    for (final achievement in _achievements.take(
+                      _maxAchievementBubbles,
+                    ))
+                      _buildAchievementBubble(achievement.name),
+                    if (_achievements.length > _maxAchievementBubbles)
+                      _buildAchievementBubble(
+                        '${_achievements.length - _maxAchievementBubbles} more',
+                      ),
+                    ..._messages.map(_buildBubble),
+                    if (errorMessage != null)
+                      _buildBubble(errorMessage, isError: true),
+                  ],
                 ),
               ),
             ),
+          ),
+        ),
+        // In the corner beside the sidebar, short of the floating button.
+        Positioned(
+          left: (isWide ? sidebarWidth : 0) + 8,
+          right: 88,
+          bottom: media.padding.bottom + 8,
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            heightFactor: 1,
+            child: GainPopup(service: widget.service),
           ),
         ),
       ],
@@ -355,86 +321,6 @@ class _ToastOverlayState extends State<ToastOverlay>
           text,
           style: const TextStyle(color: Style.textColorPrimary),
           textAlign: TextAlign.center,
-        ),
-      ),
-    );
-  }
-
-  /// A bubble for [count] of [item] gained or spent, with the bank total
-  /// [held] after it when the player asks for it.
-  Widget _buildItemBubble(Item item, int count, {int? held}) {
-    return Material(
-      color: Style.transparentColor,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(25),
-          color: Style.toastBackgroundDefault,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ItemImage(item: item, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              held == null
-                  ? signedCountString(count)
-                  : '${signedCountString(count)} '
-                        '(${formatCount(held)})',
-              style: const TextStyle(color: Style.textColorPrimary),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSkillXpBubble(Skill skill, int xp) {
-    return Material(
-      color: Style.transparentColor,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(25),
-          color: Style.toastBackgroundDefault,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SkillImage(skill: skill, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              '${signedCountString(xp)} XP',
-              style: const TextStyle(color: Style.textColorPrimary),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCurrencyBubble(Currency currency, int amount) {
-    return Material(
-      color: Style.transparentColor,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(25),
-          color: Style.toastBackgroundDefault,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CachedImage(assetPath: currency.assetPath, size: 20),
-            const SizedBox(width: 8),
-            Text(
-              signedCountString(amount),
-              style: const TextStyle(color: Style.textColorPrimary),
-            ),
-          ],
         ),
       ),
     );
