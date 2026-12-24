@@ -28,8 +28,10 @@ wait_for_merge() {
       DIRTY) echo "#$pr conflicts with main"; return 1 ;;
       BEHIND) quiet gh pr update-branch "$pr" >/dev/null ;;
     esac
-    failed=$(quiet gh pr checks "$pr" --json name,bucket,link \
-      -q '.[] | select(.bucket == "fail") | "\(.name) \(.link)"')
+    # Codecov doesn't block merging, and fails until every package reports.
+    failed=$(quiet gh pr checks "$pr" --json name,bucket,link -q '.[]
+      | select(.bucket == "fail" and (.name | startswith("codecov") | not))
+      | "\(.name) \(.link)"')
     if [ -n "$failed" ]; then
       echo "#$pr failed checks:"; echo "$failed"; return 1
     fi
