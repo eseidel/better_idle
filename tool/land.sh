@@ -1,4 +1,5 @@
 #!/bin/bash
+# cspell:ignore startswith
 # Lands pull requests and waits until the web build has them:
 #
 #   tool/land.sh <pr>...
