@@ -193,6 +193,19 @@ class UiTester {
     );
   }
 
+  /// Pumps [game], the app's own widget tree with its store already in it.
+  /// Pumping a second one replaces the first with no empty frame between, as
+  /// the app does when it swaps saves on the web.
+  Future<void> pumpGame(Widget game) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ImageCacheServiceProvider(service: _NoImages(), child: game),
+    );
+    await settle();
+  }
+
   /// Navigates the pumped app to [location] (as a drawer tap would), keeping
   /// the same store. Pair with a second call back to test that a screen
   /// remembers its selections, filters and sort across navigation.

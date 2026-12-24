@@ -706,26 +706,44 @@ class _GameAppState extends State<_GameApp> {
       deleteSlot: deleteSlot,
       startNewGame: startNewGame,
       enableExpansion: enableExpansion,
-      child: StoreProvider<GlobalState>(
-        store: _store!,
-        child: AppLifecycleManager(
-          store: _store!,
-          gameLoop: _gameLoop!,
-          child: MaterialApp.router(
-            routerConfig: router,
-            themeMode: ThemeMode.dark,
-            darkTheme: ThemeData.dark().copyWith(
-              dialogTheme: const DialogThemeData(
-                constraints: BoxConstraints(maxWidth: 560),
-              ),
+      child: GameView(store: _store!, gameLoop: _gameLoop!),
+    );
+  }
+}
+
+/// The whole game's UI over [store].
+@visibleForTesting
+class GameView extends StatelessWidget {
+  const GameView({required this.store, required this.gameLoop, super.key});
+
+  final Store<GlobalState> store;
+  final GameLoop gameLoop;
+
+  @override
+  Widget build(BuildContext context) {
+    return StoreProvider<GlobalState>(
+      // StoreProvider listens only to the first store it is given. The key
+      // builds a new one when the store is replaced (adding an expansion,
+      // switching saves), which on the web can happen within one frame.
+      key: ObjectKey(store),
+      store: store,
+      child: AppLifecycleManager(
+        store: store,
+        gameLoop: gameLoop,
+        child: MaterialApp.router(
+          routerConfig: router,
+          themeMode: ThemeMode.dark,
+          darkTheme: ThemeData.dark().copyWith(
+            dialogTheme: const DialogThemeData(
+              constraints: BoxConstraints(maxWidth: 560),
             ),
-            builder: (context, child) {
-              return ToastOverlay(
-                service: toastService,
-                child: child ?? const SizedBox.shrink(),
-              );
-            },
           ),
+          builder: (context, child) {
+            return ToastOverlay(
+              service: toastService,
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
         ),
       ),
     );
