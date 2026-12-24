@@ -9,6 +9,7 @@
 import 'package:async_redux/async_redux.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logic/logic.dart';
+import 'package:logic/testing.dart';
 import 'package:ui/src/widgets/router.dart';
 import 'package:ui/src/widgets/spend_mastery_dialog.dart';
 
@@ -30,31 +31,6 @@ class _Touch extends ReduxAction<GlobalState> {
   );
 }
 
-GlobalState _lateGame(Registries registries) {
-  var state = GlobalState.test(
-    registries,
-    inventory: Inventory.fromItems(registries.items, [
-      for (final item in registries.items.all) ItemStack(item, count: 500),
-    ]),
-    skillStates: {
-      for (final skill in Skill.values)
-        skill: SkillState(xp: startXpForLevel(110), masteryPoolXp: 0),
-    },
-    currencies: {for (final c in Currency.values) c: 1000000000},
-  );
-  state = state.copyWith(
-    actionStates: {
-      for (final action in registries.allActions)
-        action.id: ActionState(masteryXp: startXpForLevel(40)),
-    },
-  );
-  for (final skill in Skill.values) {
-    final cap = maxMasteryPoolXpForSkill(registries, skill);
-    if (cap > 0) state = state.addSkillMasteryXp(skill, cap);
-  }
-  return state;
-}
-
 Future<void> _time(UiTester t, String name, Map<String, double> times) async {
   final samples = <int>[];
   for (var i = 0; i < _redraws; i++) {
@@ -72,7 +48,7 @@ Future<void> _time(UiTester t, String name, Map<String, double> times) async {
 void main() {
   testScreen('redraw times', (t) async {
     final times = <String, double>{};
-    final state = _lateGame(t.registries);
+    final state = lateGameState(t.registries);
     await t.pumpRoute('/bank', state);
     final routes = <String>{};
     void collect(List<RouteBase> list) {
