@@ -265,6 +265,47 @@ void main() {
     });
   });
 
+  test('spreading matches buying the cheapest level one at a time', () {
+    final actions = testRegistries.masteryActionsForSkill(Skill.smithing);
+    var state = GlobalState.empty(
+      testRegistries,
+    ).addSkillMasteryXp(Skill.smithing, 2000000.5);
+    for (final (i, action) in actions.indexed) {
+      state = state.addActionMasteryXp(action.id, (i * 977.3) % 30000);
+    }
+    var expected = state;
+    var levels = 0;
+    while (true) {
+      ActionId? cheapest;
+      for (final action in actions) {
+        final cost = expected.masteryLevelUpCost(action.id);
+        if (cost == null) continue;
+        if (cheapest == null || cost < expected.masteryLevelUpCost(cheapest)!) {
+          cheapest = action.id;
+        }
+      }
+      final next = expected.spendMasteryPoolXp(Skill.smithing, cheapest!);
+      if (next == null) break;
+      expected = next;
+      levels++;
+    }
+
+    final result = state.spreadMasteryPoolXp(Skill.smithing)!;
+    expect(state.canSpreadMasteryPoolXp(Skill.smithing), isTrue);
+    expect(result.state.canSpreadMasteryPoolXp(Skill.smithing), isFalse);
+    expect(result.levelsAdded, levels);
+    expect(
+      result.state.skillState(Skill.smithing).masteryPoolXp,
+      closeTo(expected.skillState(Skill.smithing).masteryPoolXp, 1e-3),
+    );
+    for (final action in actions) {
+      expect(
+        result.state.actionState(action.id).masteryLevel,
+        expected.actionState(action.id).masteryLevel,
+      );
+    }
+  });
+
   group('spreadMasteryPoolXpClaimingTokens', () {
     test('keeps claiming tokens as spreading makes room', () {
       const tokenId = MelvorId('melvorD:Mastery_Token_Woodcutting');
