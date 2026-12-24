@@ -2941,7 +2941,9 @@ void main() {
 
         // Advance time by 10 seconds (enough to complete several actions).
         final now = state.updatedAt.add(const Duration(seconds: 10));
-        store.dispatch(UpdateActivityProgressAction(now: now));
+        store.dispatch(
+          UpdateActivityProgressAction(now: now, random: Random(42)),
+        );
 
         // XP should have been gained from completed actions.
         expect(store.state.skillState(Skill.woodcutting).xp, greaterThan(0));
@@ -2970,7 +2972,9 @@ void main() {
 
         final store = Store<GlobalState>(initialState: state);
         final now = state.updatedAt.add(const Duration(seconds: 5));
-        store.dispatch(UpdateActivityProgressAction(now: now));
+        store.dispatch(
+          UpdateActivityProgressAction(now: now, random: Random(42)),
+        );
 
         // Allow async stream events to be delivered.
         await Future<void>.delayed(Duration.zero);
@@ -3005,7 +3009,9 @@ void main() {
 
         final store = Store<GlobalState>(initialState: state);
         final now = state.updatedAt.add(const Duration(seconds: 5));
-        store.dispatch(UpdateActivityProgressAction(now: now));
+        store.dispatch(
+          UpdateActivityProgressAction(now: now, random: Random(42)),
+        );
 
         // Allow async stream events to be delivered.
         await Future<void>.delayed(Duration.zero);
@@ -3040,7 +3046,9 @@ void main() {
         final store = Store<GlobalState>(initialState: state);
 
         final now = state.updatedAt.add(const Duration(seconds: 10));
-        store.dispatch(UpdateActivityProgressAction(now: now));
+        store.dispatch(
+          UpdateActivityProgressAction(now: now, random: Random(42)),
+        );
 
         // timeAway should still be present (accumulated).
         expect(store.state.timeAway, isNotNull);
