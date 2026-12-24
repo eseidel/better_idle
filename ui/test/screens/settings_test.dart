@@ -101,7 +101,7 @@ void main() {
           matching: find.widgetWithText(FilledButton, 'Add'),
         ),
       );
-      expect(find.text('Add $name to Slot 3?'), findsOneWidget);
+      expect(find.text('Add $name to this save?'), findsOneWidget);
       await t.tap(find.text('Add expansion'));
     }
     expect(added, [for (final expansion in Expansion.playable) (2, expansion)]);
