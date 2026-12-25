@@ -248,6 +248,24 @@ void main() {
     expect(compactPercentString(120), '120%');
   });
 
+  group('progressPercentString', () {
+    test('truncates rather than rounding up', () {
+      expect(progressPercentString(0), '0%');
+      expect(progressPercentString(0.499), '49%');
+      expect(progressPercentString(0.5), '50%');
+      expect(progressPercentString(0.99999), '99%');
+      expect(progressPercentString(1), '100%');
+      expect(progressPercentString(0.99999, decimals: 2), '99.99%');
+    });
+
+    test('shows whole percentages exactly', () {
+      for (var i = 0; i <= 100; i++) {
+        expect(progressPercentString(i / 100), '$i%');
+        expect(progressPercentString(i / 100, decimals: 2), '$i.00%');
+      }
+    });
+  });
+
   group('percentValueToString', () {
     test('formats integer values as percentage', () {
       expect(percentValueToString(0), '0%');

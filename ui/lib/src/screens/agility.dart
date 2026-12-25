@@ -1068,9 +1068,9 @@ class _ObstacleSelectionTile extends StatelessWidget {
     final canBuild = unmet.isEmpty && state.canAfford(costs);
     final buildCount = state.agility.buildCount(obstacle.id);
 
-    // Calculate mastery percentage (0-100)
-    final masteryPercent = actionState.masteryXp > 0
-        ? (actionState.masteryLevel / 99 * 100).clamp(0, 100)
+    // Mastery level as a fraction of the maximum
+    final masteryProgress = actionState.masteryXp > 0
+        ? (actionState.masteryLevel / 99).clamp(0.0, 1.0)
         : 0.0;
 
     return Card(
@@ -1103,7 +1103,7 @@ class _ObstacleSelectionTile extends StatelessWidget {
                 const SizedBox(width: 4),
                 Text(
                   '${actionState.masteryLevel} '
-                  '(${masteryPercent.toStringAsFixed(1)}%)',
+                  '(${progressPercentString(masteryProgress, decimals: 1)})',
                 ),
               ],
             ),

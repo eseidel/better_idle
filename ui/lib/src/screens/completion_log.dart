@@ -58,9 +58,10 @@ enum CompletionLogFilter {
   };
 }
 
-/// Formats a completion percent the way Melvor does (two decimals).
+/// Formats a completion percent the way Melvor does (two decimals),
+/// but never rounded up, so 100% means done.
 String formatCompletionPercent(double percent) =>
-    '${percent.toStringAsFixed(2)}%';
+    progressPercentString(percent / 100, decimals: 2);
 
 /// The Completion Log: overall completion and, per category, what is done
 /// and what is missing.

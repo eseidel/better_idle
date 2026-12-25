@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:intl/intl.dart';
 
 String _rounded(int whole, int part, int units, String unitName) {
@@ -170,6 +172,16 @@ String signedCountString(int value) {
 /// Example: 0.5 → "50%"
 String percentToString(double value) {
   return '${(value * 100).toStringAsFixed(0)}%';
+}
+
+/// Formats progress toward a goal (0.0-1.0) as a percentage string, cutting
+/// off extra digits rather than rounding, so a goal never looks reached early.
+/// Example: 0.499 → "49%"
+String progressPercentString(double progress, {int decimals = 0}) {
+  final scale = pow(10, decimals);
+  // The nudge undoes floating point error: 0.29 * 100 is 28.999999999999996.
+  final truncated = (progress * 100 * scale + 1e-6).floor() / scale;
+  return '${truncated.toStringAsFixed(decimals)}%';
 }
 
 /// Formats a percentage value (0-100) as a percentage string.

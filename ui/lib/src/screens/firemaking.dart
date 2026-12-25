@@ -524,10 +524,6 @@ class _LogCard extends StatelessWidget {
   }
 }
 
-String _formatPercent(double progress) {
-  return '${(progress * 100).toStringAsFixed(2)}%';
-}
-
 /// A badge showing an item with its drop percentage.
 class _DropBadge extends StatelessWidget {
   const _DropBadge({required this.item, required this.percent});
@@ -716,3 +712,6 @@ class _BonfireXpBonusText extends StatelessWidget {
     );
   }
 }
+
+String _formatPercent(double progress) =>
+    progressPercentString(progress, decimals: 2);
