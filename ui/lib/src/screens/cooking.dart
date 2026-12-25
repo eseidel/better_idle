@@ -962,13 +962,12 @@ class _RecipeCard extends StatelessWidget {
   }
 }
 
-String _formatPercent(double progress) {
-  return '${(progress * 100).toStringAsFixed(2)}%';
-}
-
 extension on String {
   String capitalize() {
     if (isEmpty) return this;
     return this[0].toUpperCase() + substring(1);
   }
 }
+
+String _formatPercent(double progress) =>
+    progressPercentString(progress, decimals: 2);

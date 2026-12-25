@@ -103,7 +103,7 @@ class MasteryPoolBar extends StatelessWidget {
               Text(
                 '${preciseNumberString(currentXp.floor())}'
                 ' / ${preciseNumberString(maxXp)}'
-                ' (${percentToString(progress)})',
+                ' (${progressPercentString(progress)})',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
