@@ -2030,11 +2030,20 @@ class GlobalState {
   /// Returns true if there is loot waiting to be collected.
   bool get hasLoot => loot.isNotEmpty;
 
+  /// The alternative recipe of [action] at [recipeIndex], or without one the
+  /// recipe the player has selected.
+  RecipeSelection _recipeSelection(SkillAction action, int? recipeIndex) =>
+      recipeIndex != null
+      ? SelectedRecipe(index: recipeIndex)
+      : actionState(action.id).recipeSelection(action);
+
   /// Returns the effective inputs for a skill action, applying any cost
   /// reduction modifiers (e.g., runecraftingRuneCostReduction).
-  Map<MelvorId, int> effectiveInputs(SkillAction action) {
-    final actionStateVal = actionState(action.id);
-    final selection = actionStateVal.recipeSelection(action);
+  ///
+  /// [recipeIndex] asks about one of the action's alternative recipes rather
+  /// than the selected one.
+  Map<MelvorId, int> effectiveInputs(SkillAction action, {int? recipeIndex}) {
+    final selection = _recipeSelection(action, recipeIndex);
     var inputs = action.recipe.inputsFor(selection);
     if (action is MapUpgradeAction) {
       final site = action.site;
@@ -2163,6 +2172,24 @@ class GlobalState {
           reducedSummoningCost(cost.amount, reduction),
         ),
     ]);
+  }
+
+  /// How many of its product [action] can make with the items and currency the
+  /// player has, or null when it consumes nothing. Counts no lucky extras:
+  /// preservation and doubling can stretch the materials further.
+  ///
+  /// [recipeIndex] is as for [effectiveInputs].
+  int? maxProducible(SkillAction action, {int? recipeIndex}) {
+    final inputs = effectiveInputs(action, recipeIndex: recipeIndex);
+    final timesCovered = [
+      for (final MapEntry(key: id, value: count) in inputs.entries)
+        if (count > 0) inventory.countById(id) ~/ count,
+      for (final cost in effectiveCurrencyCosts(action).costs)
+        if (cost.amount > 0) currency(cost.currency) ~/ cost.amount,
+    ];
+    final outputs = displayOutputs(action, recipeIndex: recipeIndex);
+    if (timesCovered.isEmpty || outputs.isEmpty) return null;
+    return timesCovered.reduce(min) * outputs.values.first;
   }
 
   /// The most HP the mining rock [action] can have right now.
@@ -4139,12 +4166,12 @@ class GlobalState {
   }
 
   /// Returns the outputs for display, including mastery flat product bonuses.
-  Map<MelvorId, int> displayOutputs(SkillAction action) {
-    final actionSt = actionState(action.id);
-    final selection = actionSt.recipeSelection(action);
+  ///
+  /// [recipeIndex] is as for [effectiveInputs].
+  Map<MelvorId, int> displayOutputs(SkillAction action, {int? recipeIndex}) {
     final baseOutputs = action.recipe.outputsFor(
-      selection,
-      masteryLevel: actionSt.masteryLevel,
+      _recipeSelection(action, recipeIndex),
+      masteryLevel: actionState(action.id).masteryLevel,
     );
     final modifiers = skillModifiers(action);
     final flatProductBonus = modifiers

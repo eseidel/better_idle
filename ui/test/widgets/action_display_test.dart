@@ -65,6 +65,28 @@ void main() {
     expect((selection as SelectedRecipe).index, 1);
   });
 
+  testScreen('each alternative recipe says how many it can make', (t) async {
+    final shafts = t.registries.fletching.actions.firstWhere(
+      (a) => a.name == 'Arrow Shafts',
+    );
+    final logs = shafts.recipe.alternatives!.first.inputs;
+    final state = maxLevel(
+      t,
+      Skill.fletching,
+      inventory: Inventory.fromItems(t.registries.items, [
+        for (final MapEntry(key: id, value: count) in logs.entries)
+          ItemStack(t.registries.items.byId(id), count: count * 2),
+      ]),
+    ).setSelectedSkillAction(Skill.fletching, shafts.id.localId);
+    final canMake = state.maxProducible(shafts, recipeIndex: 0)!;
+    expect(canMake, greaterThan(0));
+
+    await t.pumpRoute('/fletching', state);
+    await t.tap(find.byType(DropdownButton<int>));
+    expect(find.text('Makes $canMake'), findsWidgets);
+    expect(find.text('Makes 0'), findsWidgets);
+  });
+
   testScreen('a locked action says what level unlocks it', (t) async {
     final locked = t.registries.smithing.actions.firstWhere(
       (a) => a.unlockLevel > 1,

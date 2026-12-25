@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
@@ -704,18 +705,20 @@ class _ReadyPlotContent extends StatelessWidget {
   }
 }
 
-/// A crop row in the planting dialogs, showing the crop's mastery progress
-/// alongside its seed requirements.
+/// A crop row in the planting dialogs: how many plots the player's seeds
+/// plant, how long the crop grows, and its mastery progress.
 class _CropListTile extends StatelessWidget {
   const _CropListTile({
     required this.crop,
-    required this.detail,
     required this.enabled,
     required this.onTap,
+    this.plotCount = 1,
   });
 
   final FarmingCrop crop;
-  final String detail;
+
+  /// How many plots are being planted.
+  final int plotCount;
   final bool enabled;
   final VoidCallback? onTap;
 
@@ -724,6 +727,12 @@ class _CropListTile extends StatelessWidget {
     final state = context.state;
     final product = state.registries.items.byId(crop.productId);
     final actionState = state.actionState(crop.id);
+    final plantable =
+        state.inventory.countById(crop.seedId) ~/ state.cropSeedCost(crop);
+    final plants = plantable < plotCount
+        ? '$plantable of $plotCount'
+        : formatCount(plantable);
+    final growth = _formatGrowthTime(state.cropGrowthTicks(crop));
 
     return ListTile(
       leading: ItemImage(item: product, size: 40),
@@ -732,7 +741,7 @@ class _CropListTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(detail),
+          Text('Plants $plants · $growth'),
           const SizedBox(height: 4),
           MasteryProgressCell(masteryXp: actionState.masteryXp),
         ],
@@ -946,8 +955,6 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
 
   @override
   Widget build(BuildContext context) {
-    final registries = widget.state.registries;
-
     // The realm's crops the player can plant (has the levels and seeds).
     final availableCrops = widget.state.plantableCrops(
       widget.category.id,
@@ -982,24 +989,10 @@ class _CropSelectionDialogState extends State<_CropSelectionDialog>
                       itemCount: availableCrops.length,
                       itemBuilder: (context, index) {
                         final crop = availableCrops[index];
-                        final seed = registries.items.byId(crop.seedId);
-                        final seedCount = widget.state.inventory.countOfItem(
-                          seed,
-                        );
-                        final seedCost = widget.state.cropSeedCost(crop);
-
                         final canPlant = selectedCompost.hasEnough;
-                        final growth = _formatGrowthTime(
-                          widget.state.cropGrowthTicks(crop),
-                        );
 
                         return _CropListTile(
                           crop: crop,
-                          detail:
-                              'Level ${crop.unlockLevel} · '
-                              '$seedCost ${seed.name} '
-                              '(have $seedCount) · '
-                              '$growth',
                           enabled: canPlant,
                           onTap: canPlant
                               ? () => _plantCrop(crop, selectedCompost)
@@ -1060,7 +1053,6 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
 
   @override
   Widget build(BuildContext context) {
-    final registries = widget.state.registries;
     final availableCrops = widget.state.plantableCrops(
       widget.category.id,
       realm: widget.realm,
@@ -1099,8 +1091,9 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
               details: [
                 if (selectedCompost.item != null)
                   Text(
-                    'Need $totalCompostNeeded ${selectedCompost.item!.name} '
-                    '(have ${selectedCompost.available})',
+                    '${selectedCompost.item!.name}: '
+                    '${formatCount(selectedCompost.available)} / '
+                    '${formatCount(totalCompostNeeded)}',
                     style: TextStyle(
                       color: selectedCompost.available >= totalCompostNeeded
                           ? null
@@ -1121,23 +1114,10 @@ class _PlantAllDialogState extends State<_PlantAllDialog>
                       itemCount: availableCrops.length,
                       itemBuilder: (context, index) {
                         final crop = availableCrops[index];
-                        final seed = registries.items.byId(crop.seedId);
-                        final seedCount = widget.state.inventory.countOfItem(
-                          seed,
-                        );
-                        final seedCost = widget.state.cropSeedCost(crop);
-                        final totalSeedsNeeded =
-                            seedCost * widget.emptyPlotIds.length;
-                        final plotsPlantable = seedCount ~/ seedCost;
 
                         return _CropListTile(
                           crop: crop,
-                          detail:
-                              'Level ${crop.unlockLevel} · '
-                              '$seedCost seeds each · '
-                              'need $totalSeedsNeeded '
-                              '(have $seedCount, '
-                              'enough for $plotsPlantable)',
+                          plotCount: widget.emptyPlotIds.length,
                           enabled: canAfford,
                           onTap: canAfford
                               ? () => _plantAll(crop, selectedCompost)

@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/action_display_parts.dart';
 import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/cached_image.dart';
@@ -815,6 +816,7 @@ class _RecipeCard extends StatelessWidget {
     final masteryProgress = masteryProgressForXp(actionState.masteryXp);
     final perAction = xpPerAction(state, recipe, state.skillModifiers(recipe));
     final durationSeconds = recipe.minDuration.inSeconds;
+    final canMake = state.maxProducible(recipe);
 
     return SizedBox(
       width: _cardWidth,
@@ -923,6 +925,17 @@ class _RecipeCard extends StatelessWidget {
                             Text(xpPerActionLabel(perAction)),
                           ],
                         ),
+                        if (canMake != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Makes ${formatCount(canMake)}',
+                            style: TextStyle(
+                              color: canMake > 0
+                                  ? null
+                                  : Style.textColorSecondary,
+                            ),
+                          ),
+                        ],
                         if (healsFor != null) ...[
                           const SizedBox(height: 4),
                           Row(

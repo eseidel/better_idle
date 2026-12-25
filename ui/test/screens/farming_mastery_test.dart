@@ -38,5 +38,8 @@ void main() {
 
     await t.tap(find.text('Plant Crop').first);
     expect(find.byType(MasteryProgressCell), findsWidgets);
+    // Ten seeds, in brief: how many plots they plant.
+    final plantable = 10 ~/ state.cropSeedCost(potatoes);
+    expect(find.textContaining('Plants $plantable · '), findsOneWidget);
   });
 }

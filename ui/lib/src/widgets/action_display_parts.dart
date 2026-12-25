@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart' hide Action;
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/action_grid.dart' show levelRequirementText;
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/disabled_button_tooltip.dart';
@@ -125,7 +126,8 @@ class RequiresHaveRow extends StatelessWidget {
 }
 
 /// Picks between an action's alternative recipes; each option shows its
-/// inputs, bordered by whether the player has enough.
+/// inputs, bordered by whether the player has enough, and how many the
+/// player's materials can make.
 class RecipeSelector extends StatelessWidget {
   const RecipeSelector({
     required this.action,
@@ -148,7 +150,7 @@ class RecipeSelector extends StatelessWidget {
           for (var index = 0; index < recipes.length; index++)
             DropdownMenuItem(
               value: index,
-              child: _RecipeOption(recipe: recipes[index]),
+              child: _RecipeOption(action: action, index: index),
             ),
         ],
         onChanged: (newIndex) {
@@ -164,18 +166,20 @@ class RecipeSelector extends StatelessWidget {
 }
 
 class _RecipeOption extends StatelessWidget {
-  const _RecipeOption({required this.recipe});
+  const _RecipeOption({required this.action, required this.index});
 
-  final AlternativeRecipe recipe;
+  final SkillAction action;
+  final int index;
 
   @override
   Widget build(BuildContext context) {
-    if (recipe.inputs.isEmpty) return const Text('Unknown');
     final state = context.state;
+    final inputs = state.effectiveInputs(action, recipeIndex: index);
+    if (inputs.isEmpty) return const Text('Unknown');
+    final canMake = state.maxProducible(action, recipeIndex: index);
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        for (final MapEntry(key: id, value: required) in recipe.inputs.entries)
+        for (final MapEntry(key: id, value: required) in inputs.entries)
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: Builder(
@@ -188,6 +192,17 @@ class _RecipeOption extends StatelessWidget {
                   inradius: 24,
                 );
               },
+            ),
+          ),
+        if (canMake != null)
+          Expanded(
+            child: Text(
+              'Makes ${formatCount(canMake)}',
+              textAlign: TextAlign.end,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: canMake > 0 ? null : Style.textColorSecondary,
+              ),
             ),
           ),
       ],
