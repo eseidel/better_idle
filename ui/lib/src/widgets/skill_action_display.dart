@@ -178,8 +178,10 @@ class SkillActionDisplay extends StatelessWidget {
             const SizedBox(height: 12),
           ],
 
-          // Recipe selector (if action has alternative recipes)
-          if (selection case SelectedRecipe(:final index)) ...[
+          // Recipe selector (if there is more than one)
+          if (selection case SelectedRecipe(
+            :final index,
+          ) when action.recipe.hasChoice) ...[
             RecipeSelector(action: action, selectedIndex: index),
             const SizedBox(height: 12),
           ],

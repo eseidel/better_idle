@@ -39,8 +39,12 @@ class Recipe {
   /// inputs (Melvor's recipe `currencyCosts`). Preservation keeps it too.
   final CurrencyCosts currencyCosts;
 
-  /// Whether the player has alternative input sets to choose from.
+  /// Whether the inputs come from [alternatives], of which there may be only
+  /// one.
   bool get hasAlternatives => alternatives != null && alternatives!.isNotEmpty;
+
+  /// Whether the player has more than one alternative to choose from.
+  bool get hasChoice => (alternatives?.length ?? 0) > 1;
 
   /// Whether this recipe neither consumes nor produces anything.
   bool get isEmpty =>

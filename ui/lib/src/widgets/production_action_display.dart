@@ -23,7 +23,7 @@ import 'package:ui/src/widgets/xp_badges_row.dart';
 /// Layout:
 /// - Row 1: 1/3 product icon with count, 2/3 "Action\nName" + effect + badges
 /// - Row 2: Mastery progress bar
-/// - Row 3: Recipe selector (if action has alternative recipes)
+/// - Row 3: Recipe selector (if there is more than one)
 /// - Row 4: Two columns - "Requires:" with items | "You Have:" with items
 /// - Row 5: Two columns - "Produces:" with items | "Grants:" with XP badges
 /// - Row 6: Action progress bar (shown when action is active)
@@ -93,8 +93,10 @@ class ProductionActionDisplay extends StatelessWidget {
             const SizedBox(height: 12),
           ],
 
-          // Row 3: Recipe selector (if action has alternative recipes)
-          if (selection case SelectedRecipe(:final index)) ...[
+          // Row 3: Recipe selector (if there is more than one)
+          if (selection case SelectedRecipe(
+            :final index,
+          ) when action.recipe.hasChoice) ...[
             RecipeSelector(action: action, selectedIndex: index),
             const SizedBox(height: 12),
           ],

@@ -209,10 +209,12 @@ class _CategorySection extends StatelessWidget {
                     ),
                   )
                 : null,
-            child: Text(
+            child: _FeeLabel(
               replant
                   ? 'Harvest & Replant Same ($readyCount)'
                   : 'Harvest All ($readyCount)',
+              fee: replant ? replantGp : GlobalState.harvestAllGpCost,
+              canAfford: canAfford,
             ),
           ),
         ),
@@ -254,7 +256,11 @@ class _CategorySection extends StatelessWidget {
                           ),
                         )
                       : null,
-                  child: Text('Plant All ($emptyCount)'),
+                  child: _FeeLabel(
+                    'Plant All ($emptyCount)',
+                    fee: GlobalState.plantAllGpCost,
+                    canAfford: canAffordPlant,
+                  ),
                 ),
               ),
             ],
@@ -272,6 +278,30 @@ class _CategorySection extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A button label with the GP it costs beside it, red when the player is
+/// short.
+class _FeeLabel extends StatelessWidget {
+  const _FeeLabel(this.label, {required this.fee, required this.canAfford});
+
+  final String label;
+  final int fee;
+  final bool canAfford;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Flexible(child: Text(label)),
+      const SizedBox(width: 8),
+      CurrencyDisplay.fromStack(
+        CurrencyStack(Currency.gp, fee),
+        // Green would read as a gain here, so only a shortfall is colored.
+        canAfford: canAfford ? null : false,
+      ),
+    ],
+  );
 }
 
 class _PlotCard extends StatelessWidget {
