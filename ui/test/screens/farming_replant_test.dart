@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/widgets/style.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -57,5 +58,32 @@ void main() {
       after.gp,
       10000 - GlobalState.harvestAllGpCost - GlobalState.plantAllGpCost,
     );
+  });
+
+  testScreen('the farming buttons say what they cost', (t) async {
+    final farming = t.registries.farming;
+    await t.pumpRoute(
+      '/farming',
+      t
+          .state(currencies: {Currency.gp: 100})
+          .copyWith(unlockedPlots: farming.initialPlots()),
+    );
+    final buttons = {
+      'Harvest All': '2,000',
+      'Harvest & Replant Same': '7,000',
+      'Plant All': '5,000',
+    };
+    for (final MapEntry(key: label, value: fee) in buttons.entries) {
+      final button = find
+          .ancestor(
+            of: find.textContaining(label),
+            matching: find.byWidgetPredicate((w) => w is FilledButton),
+          )
+          .first;
+      final cost = find.descendant(of: button, matching: find.text(fee));
+      expect(cost, findsOneWidget, reason: label);
+      // Too dear for 100 GP.
+      expect(t.tester.widget<Text>(cost).style?.color, Style.errorColor);
+    }
   });
 }

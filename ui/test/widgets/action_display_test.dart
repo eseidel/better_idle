@@ -87,6 +87,24 @@ void main() {
     expect(find.text('Makes 0'), findsWidgets);
   });
 
+  testScreen('a familiar with one recipe offers no recipe picker', (t) async {
+    for (final (name, picker) in [
+      ('Occultist', findsNothing),
+      ('GolbinThief', findsOneWidget),
+    ]) {
+      final familiar = t.registries.summoning.actions.firstWhere(
+        (a) => a.summonId.localId == name,
+      );
+      final state = maxLevel(t, Skill.summoning)
+          .copyWith(summoning: SummoningState(marks: {familiar.productId: 1}))
+          .setSelectedSkillAction(Skill.summoning, familiar.id.localId);
+      await t.pumpRoute('/summoning', state);
+      await t.tap(find.text('Tablets'));
+      expect(find.byType(ActionStartButton), findsOneWidget);
+      expect(find.byType(RecipeSelector), picker, reason: name);
+    }
+  });
+
   testScreen('a locked action says what level unlocks it', (t) async {
     final locked = t.registries.smithing.actions.firstWhere(
       (a) => a.unlockLevel > 1,
