@@ -146,6 +146,12 @@ class _ThievingPageState extends State<ThievingPage> {
   }
 }
 
+void _showDrops(BuildContext context, ThievingAction action) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => ThievingDropsDialog(action: action),
+    );
+
 class _SelectedActionDisplay extends StatelessWidget {
   const _SelectedActionDisplay({required this.action, required this.onStart});
 
@@ -298,10 +304,7 @@ class _SelectedActionDisplay extends StatelessWidget {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => ThievingDropsDialog(action: action),
-                  ),
+                  onPressed: () => _showDrops(context, action),
                   child: const Text('Drops'),
                 ),
               ),
@@ -532,12 +535,21 @@ class _ActionList extends StatelessWidget {
                         'Max Hit '
                         '${action.maxHit(context.state.numberMultiplier)}',
                       ),
-                      trailing: isSelected
-                          ? const Icon(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isSelected)
+                            const Icon(
                               Icons.check_circle,
                               color: Style.selectedColor,
-                            )
-                          : null,
+                            ),
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: () => _showDrops(context, action),
+                            child: const Text('Drops'),
+                          ),
+                        ],
+                      ),
                       onTap: () => onSelect(action),
                     ),
                   );
