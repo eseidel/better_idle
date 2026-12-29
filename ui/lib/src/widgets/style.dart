@@ -6,7 +6,6 @@ class Style {
   static Color cellBackgroundColorLight = Colors.grey.shade200;
   static Color cellBackgroundColorDepleted = Colors.grey.shade700;
   static Color cellBackgroundColorLocked = Colors.grey.shade900;
-  static Color cellBackgroundColorStunned = Colors.orange.shade900;
 
   // Cell borders
   static Color cellBorderColor = Colors.grey.shade600;
@@ -130,9 +129,6 @@ class Style {
 
   // Progress bar text colors
   static const Color progressTextDark = Colors.black87;
-
-  // Stunned text color
-  static Color stunnedTextColor = Colors.red.shade800;
 
   // Currency/stat value text color (used in nav drawer for GP, SC, HP, Prayer)
   static const Color currencyValueColor = Colors.green;
