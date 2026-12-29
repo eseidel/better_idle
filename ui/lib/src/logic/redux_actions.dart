@@ -1391,13 +1391,7 @@ class AssignCookingRecipeAction extends ReduxAction<GlobalState> {
   final CookingAction recipe;
 
   @override
-  GlobalState reduce() {
-    // Create area state with recipe assigned (no progress until cooking starts)
-    final areaState = CookingAreaState(recipeId: recipe.id);
-    return state.copyWith(
-      cooking: state.cooking.withAreaState(area, areaState),
-    );
-  }
+  GlobalState reduce() => state.assignCookingRecipe(area, recipe);
 }
 
 /// Starts cooking in a specific area (makes it the active cooking action).

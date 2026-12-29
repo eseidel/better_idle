@@ -3387,7 +3387,7 @@ class GlobalState {
 
     // Prepare state for activity switch (handles cooking cleanup, etc.)
     final stayingInCooking = action is CookingAction;
-    final prepared = _prepareForActivitySwitch(
+    var prepared = _prepareForActivitySwitch(
       stayingInCooking: stayingInCooking,
       restarting: currentActionId == action.id,
     );
@@ -3413,6 +3413,17 @@ class GlobalState {
 
       totalTicks = skillDuration(action);
       final activeArea = CookingArea.fromCategoryId(action.categoryId)!;
+
+      // The area shows what it cooks, however the cook was started (the
+      // resume button starts a recipe the area may no longer have selected).
+      if (prepared.cooking.areaState(activeArea).recipeId != actionId) {
+        prepared = prepared.copyWith(
+          cooking: prepared.cooking.withAreaState(
+            activeArea,
+            CookingAreaState(recipeId: actionId),
+          ),
+        );
+      }
 
       // Build area progress from CookingState recipe assignments.
       // Each area with a recipe gets initialized with full countdown.
@@ -7855,6 +7866,43 @@ class GlobalState {
   // =========================================================================
   // Cooking
   // =========================================================================
+
+  /// Selects [recipe] for [area].
+  ///
+  /// As in Melvor (`Cooking.onRecipeSelectionClick`), a new recipe in the area
+  /// being cooked actively stops cooking. An area cooking passively starts
+  /// over with the new recipe.
+  GlobalState assignCookingRecipe(CookingArea area, CookingAction recipe) {
+    final activity = activeActivity;
+    var next = this;
+    if (activity is CookingActivity) {
+      if (area == activity.activeArea) {
+        if (activity.activeRecipeId != recipe.id) {
+          if (isStunned) return this;
+          next = clearAction();
+        }
+      } else if (activity.progressForArea(area) case final progress?
+          when progress.recipeId != recipe.id) {
+        final ticks = passiveCookingTicks(recipe);
+        next = copyWith(
+          activeActivity: activity.withAreaProgress(
+            area,
+            CookingAreaProgress(
+              recipeId: recipe.id,
+              ticksRemaining: ticks,
+              totalTicks: ticks,
+            ),
+          ),
+        );
+      }
+    }
+    return next.copyWith(
+      cooking: next.cooking.withAreaState(
+        area,
+        CookingAreaState(recipeId: recipe.id),
+      ),
+    );
+  }
 
   /// Starts cooking in a specific area.
   /// Returns null if:

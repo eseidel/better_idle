@@ -128,24 +128,6 @@ class _CookingAreaCardState extends State<_CookingAreaCard> {
         .where(state.meetsLevelRequirements)
         .toList();
 
-    // Auto-select the first unlocked recipe if none is selected
-    if (areaState.recipeId == null && unlockedRecipes.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        context.dispatch(
-          AssignCookingRecipeAction(area: area, recipe: unlockedRecipes.first),
-        );
-      });
-    }
-
-    // Get the currently assigned recipe
-    final assignedRecipe = areaState.recipeId != null
-        ? areaRecipes.firstWhere(
-            (CookingAction r) => r.id == areaState.recipeId,
-            orElse: () => areaRecipes.first,
-          )
-        : null;
-
     // Check if this area is actively cooking
     final activeActionId = state.currentActionId;
     CookingAction? activeCookingAction;
@@ -158,6 +140,30 @@ class _CookingAreaCardState extends State<_CookingAreaCard> {
     final isActivelyCooking =
         activeCookingAction != null &&
         activeCookingAction.categoryId?.localId == area.name.capitalize();
+
+    // Auto-select the first unlocked recipe if none is selected
+    if (areaState.recipeId == null &&
+        !isActivelyCooking &&
+        unlockedRecipes.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.dispatch(
+          AssignCookingRecipeAction(area: area, recipe: unlockedRecipes.first),
+        );
+      });
+    }
+
+    // What the area cooks now, else its selected recipe. The two differ only
+    // in a save from before selecting a recipe stopped the cook.
+    final shownRecipeId = isActivelyCooking
+        ? activeCookingAction.id
+        : areaState.recipeId;
+    final assignedRecipe = shownRecipeId != null
+        ? areaRecipes.firstWhere(
+            (CookingAction r) => r.id == shownRecipeId,
+            orElse: () => areaRecipes.first,
+          )
+        : null;
 
     // Check if this area is passively cooking (has progress in CookingActivity)
     final activity = state.activeActivity;
@@ -264,7 +270,7 @@ class _AreaStatusCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Header row: Fire icon + name, Select Recipe button
+        // Header row: Fire icon + name
         _buildHeader(context, state),
         const SizedBox(height: 16),
         // Recipe details card (only if recipe assigned)
@@ -425,34 +431,25 @@ class _AreaStatusCard extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge,
           ),
         ),
-        // Select Recipe button
-        ElevatedButton(
-          onPressed: _isAreaAvailable(state)
-              ? () {
-                  showRecipeSelectionDialog(
-                    context: context,
-                    area: area,
-                    recipes: recipes,
-                    assignedRecipe: assignedRecipe,
-                  );
-                }
-              : null,
-          child: const Text('Select Recipe to Cook'),
-        ),
       ],
     );
   }
+
+  void _selectRecipe(BuildContext context) => showRecipeSelectionDialog(
+    context: context,
+    area: area,
+    recipes: recipes,
+    assignedRecipe: assignedRecipe,
+  );
 
   Widget _buildEmptyRecipeCard(BuildContext context) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Center(
-          child: Text(
-            'Select a recipe to start cooking',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(color: Style.textColorSecondary),
+          child: ElevatedButton(
+            onPressed: () => _selectRecipe(context),
+            child: const Text('Select a recipe'),
           ),
         ),
       ),
@@ -473,55 +470,83 @@ class _AreaStatusCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Product icon + name + healing value
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Product icon with count badge (left)
-              CountBadgeCell(
-                count: productCount > 0 ? productCount : null,
-                backgroundColor: Style.xpBadgeBackgroundColor,
-                child: Center(child: ItemImage(item: productItem)),
-              ),
-              const SizedBox(width: 16),
-              // Name and healing value (center)
-              Expanded(
-                child: Column(
-                  children: [
-                    Text(
-                      '${recipe.baseQuantity}x ${recipe.name}',
-                      style: Theme.of(context).textTheme.titleLarge,
-                      textAlign: TextAlign.center,
-                    ),
-                    if (healsFor != null)
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const CachedImage(
-                            assetPath:
-                                'assets/media/skills/hitpoints/hitpoints.png',
-                            size: 16,
-                          ),
-                          const SizedBox(width: 4),
-                          Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '+$healsFor',
-                                  style: const TextStyle(
-                                    color: Style.healColor,
-                                  ),
-                                ),
-                                const TextSpan(text: ' Base Healing Value'),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
+          // Product icon + name + healing value; tap to change the recipe.
+          Tooltip(
+            message: 'Change recipe',
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.onSurface,
+                // Room below for the count badge, which hangs off the icon.
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                visualDensity: VisualDensity.standard,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
                 ),
               ),
-            ],
+              onPressed: () => _selectRecipe(context),
+              child: Row(
+                children: [
+                  // Product icon with count badge (left)
+                  CountBadgeCell(
+                    count: productCount > 0 ? productCount : null,
+                    backgroundColor: Style.xpBadgeBackgroundColor,
+                    child: Center(child: ItemImage(item: productItem)),
+                  ),
+                  const SizedBox(width: 16),
+                  // Name and healing value (center)
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(
+                          '${recipe.baseQuantity}x ${recipe.name}',
+                          style: Theme.of(context).textTheme.titleLarge,
+                          textAlign: TextAlign.center,
+                        ),
+                        if (healsFor != null)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const CachedImage(
+                                assetPath:
+                                    'assets/media/skills/hitpoints/hitpoints.png',
+                                size: 16,
+                              ),
+                              const SizedBox(width: 4),
+                              Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: '+$healsFor',
+                                      style: const TextStyle(
+                                        color: Style.healColor,
+                                      ),
+                                    ),
+                                    const TextSpan(text: ' Base Healing Value'),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Column(
+                    children: [
+                      Icon(
+                        Icons.swap_horiz,
+                        size: 28,
+                        color: Style.selectedColor,
+                      ),
+                      Text(
+                        'Change',
+                        style: TextStyle(color: Style.selectedColor),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 16),
 

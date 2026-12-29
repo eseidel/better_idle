@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,12 +47,51 @@ void main() {
         ]),
       ),
     );
-    await t.tap(find.text('Select Recipe to Cook').first);
+    await t.tap(find.byTooltip('Change recipe').first);
     await t.tap(find.text('Select').first);
 
     expect(find.byType(RequiresHaveRow), findsOneWidget);
     await t.tap(find.widgetWithText(ElevatedButton, 'Active Cook'));
     expect(t.store.state.activeActivity, isNotNull);
     expect(find.widgetWithText(ElevatedButton, 'Stop'), findsOneWidget);
+  });
+
+  testScreen('selecting another recipe stops the cook', (t) async {
+    final shrimp = t.registries.items.byName('Raw Shrimp');
+    final fire = t.registries.cooking.actions
+        .where((a) => a.categoryId == CookingArea.fire.categoryId)
+        .toList();
+    final cooked = fire.firstWhere((a) => a.name == 'Shrimp');
+    final other = fire.firstWhere((a) => a.name == 'Sardine');
+    final cooking = t
+        .state(
+          inventory: Inventory.fromItems(t.registries.items, [
+            ItemStack(shrimp, count: 5),
+          ]),
+          skillStates: {
+            Skill.cooking: SkillState(
+              xp: startXpForLevel(20),
+              masteryPoolXp: 0,
+            ),
+          },
+        )
+        .startAction(cooked, random: Random(0));
+    await t.pumpRoute('/cooking', cooking);
+    await t.tap(find.byTooltip('Change recipe').first);
+    await t.tap(find.text('Select').at(1));
+
+    expect(t.store.state.activeActivity, isNull);
+    expect(t.store.state.cooking.fireArea.recipeId, isNot(cooked.id));
+
+    // A save from before that fix: cooking one recipe with another selected.
+    final stuck = cooking.copyWith(
+      cooking: cooking.cooking.withAreaState(
+        CookingArea.fire,
+        CookingAreaState(recipeId: other.id),
+      ),
+    );
+    await t.pumpRoute('/cooking', stuck);
+    await t.tap(find.widgetWithText(ElevatedButton, 'Stop'));
+    expect(t.store.state.activeActivity, isNull);
   });
 }
