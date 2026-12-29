@@ -1,6 +1,8 @@
+import 'package:collection/collection.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/equipment_set_selector.dart';
@@ -12,6 +14,23 @@ import 'package:ui/src/widgets/style.dart';
 String chargesLabel(int charges) => charges <= 0
     ? 'No charges left'
     : '$charges ${charges == 1 ? 'charge' : 'charges'} left';
+
+/// How much is left of [item], worn in [slot], and how to say so: ammo,
+/// tablets and other stacked gear run out by the piece, some gloves by the
+/// charge. Null for gear that isn't used up.
+({int count, String label})? remainingInSlot(
+  GlobalState state,
+  EquipmentSlot slot,
+  Item item,
+) {
+  if (slot.isStackSlot) {
+    final count = state.equipment.stackCountInSlot(slot);
+    return (count: count, label: '${preciseNumberString(count)} left');
+  }
+  if (!item.usesCharges) return null;
+  final charges = state.itemChargeCount(item.id);
+  return (count: charges, label: chargesLabel(charges));
+}
 
 /// Displays the player's equipped gear in a simple list format.
 class EquipmentSlotsList extends StatelessWidget {
@@ -30,6 +49,7 @@ class EquipmentSlotsList extends StatelessWidget {
     EquipmentSlot.amulet,
     EquipmentSlot.ring,
     EquipmentSlot.quiver,
+    EquipmentSlot.consumable,
     EquipmentSlot.passive,
   ];
 
@@ -67,6 +87,10 @@ class _EquipmentSlotTile extends StatelessWidget {
     final slotDef = state.registries.equipmentSlots[slot];
     final slotName = slotDef?.emptyName ?? slot.jsonName;
     final isLocked = !state.isSlotUnlocked(slot);
+    final remaining = switch (item) {
+      final item? => remainingInSlot(state, slot, item),
+      null => null,
+    };
 
     return ListTile(
       dense: true,
@@ -107,9 +131,7 @@ class _EquipmentSlotTile extends StatelessWidget {
       subtitle: isLocked
           ? const Text('Complete "Into the Mist"')
           : item != null
-          ? (item!.usesCharges
-                ? Text(chargesLabel(state.itemChargeCount(item!.id)))
-                : null)
+          ? (remaining == null ? null : Text(remaining.label))
           : Text(slotName),
       trailing: item != null && !isLocked
           ? IconButton(
@@ -239,14 +261,13 @@ class EquipmentGrid extends StatelessWidget {
     final slotRegistry = state.registries.equipmentSlots;
     final equipment = state.equipment;
 
-    // Find grid dimensions from slot positions.
-    var maxCol = 0;
-    var maxRow = 0;
-    for (final slotDef in slotRegistry.all) {
-      final pos = slotDef.gridPosition;
-      if (pos.col > maxCol) maxCol = pos.col;
-      if (pos.row > maxRow) maxRow = pos.row;
-    }
+    // The columns and rows in use. The data's columns start at 1.
+    final cols = slotRegistry.all.map((def) => def.gridPosition.col);
+    final rows = slotRegistry.all.map((def) => def.gridPosition.row);
+    final minCol = cols.minOrNull ?? 0;
+    final maxCol = cols.maxOrNull ?? 0;
+    final minRow = rows.minOrNull ?? 0;
+    final maxRow = rows.maxOrNull ?? 0;
 
     // Build a map of grid positions to slot definitions.
     final positionMap = <(int, int), EquipmentSlotDef>{};
@@ -255,20 +276,22 @@ class EquipmentGrid extends StatelessWidget {
       positionMap[(pos.col, pos.row)] = slotDef;
     }
 
-    final gridWidth = (maxCol + 1) * (_cellSize + _cellSpacing) - _cellSpacing;
-    final gridHeight = (maxRow + 1) * (_cellSize + _cellSpacing) - _cellSpacing;
+    final gridWidth =
+        (maxCol - minCol + 1) * (_cellSize + _cellSpacing) - _cellSpacing;
+    final gridHeight =
+        (maxRow - minRow + 1) * (_cellSize + _cellSpacing) - _cellSpacing;
 
     return SizedBox(
       width: gridWidth,
       height: gridHeight,
       child: Stack(
         children: [
-          for (var row = 0; row <= maxRow; row++)
-            for (var col = 0; col <= maxCol; col++)
+          for (var row = minRow; row <= maxRow; row++)
+            for (var col = minCol; col <= maxCol; col++)
               if (positionMap.containsKey((col, row)))
                 Positioned(
-                  left: col * (_cellSize + _cellSpacing),
-                  top: row * (_cellSize + _cellSpacing),
+                  left: (col - minCol) * (_cellSize + _cellSpacing),
+                  top: (row - minRow) * (_cellSize + _cellSpacing),
                   child: _GridSlotCell(
                     slotDef: positionMap[(col, row)]!,
                     item: equipment.gearInSlot(positionMap[(col, row)]!.slot),
@@ -297,7 +320,10 @@ class _GridSlotCell extends StatelessWidget {
     final state = context.state;
     final isLocked = !state.isSlotUnlocked(slotDef.slot);
     final canUnequip = item != null && !isLocked;
-    final charges = item == null ? 0 : state.itemChargeCount(item!.id);
+    final remaining = switch (item) {
+      final item? => remainingInSlot(state, slotDef.slot, item),
+      null => null,
+    };
 
     return GestureDetector(
       onTap: canUnequip ? () => _showUnequipDialog(context) : null,
@@ -306,9 +332,7 @@ class _GridSlotCell extends StatelessWidget {
             ? '${slotDef.emptyName} (Locked)'
             : item == null
             ? '${slotDef.emptyName} (Empty)'
-            : item!.usesCharges
-            ? '${item!.name}\n${chargesLabel(charges)}'
-            : item!.name,
+            : [item!.name, ?remaining?.label].join('\n'),
         child: Container(
           width: size,
           height: size,
@@ -334,16 +358,16 @@ class _GridSlotCell extends StatelessWidget {
                       padding: const EdgeInsets.all(4),
                       child: ItemImage(item: item!, size: size - 8),
                     ),
-                    if (item!.usesCharges)
+                    if (remaining != null)
                       Positioned(
                         right: 2,
                         bottom: 0,
                         child: Text(
-                          '$charges',
+                          formatCount(remaining.count),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: charges > 0
+                            color: remaining.count > 0
                                 ? Style.textColorPrimary
                                 : Style.errorColor,
                           ),

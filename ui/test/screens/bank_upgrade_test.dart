@@ -29,6 +29,20 @@ void main() {
     expect(store.state.inventory.countById(silver.id), 10);
   }, size: UiTester.wide);
 
+  testScreen('an unaffordable upgrade shows what one costs', (t) async {
+    final helmet = t.registries.items.byName('Bronze Helmet');
+    await t.pumpRoute(
+      '/bank',
+      t.state(
+        inventory: Inventory.fromItems(t.registries.items, [
+          ItemStack(helmet, count: 1),
+        ]),
+      ),
+    );
+    await t.tap(find.byTooltip('Bronze Helmet'));
+    expect(find.text('10 Silver Bar'), findsOneWidget);
+  }, size: UiTester.wide);
+
   testScreen('an upgrade the full bank has no room for says so', (t) async {
     final helmet = t.registries.items.byName('Bronze Helmet');
     final silver = t.registries.items.byName('Silver Bar');

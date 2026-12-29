@@ -1,6 +1,7 @@
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/equipment_slots.dart';
@@ -79,6 +80,7 @@ class _QuickEquipDialogState extends State<QuickEquipDialog> {
     EquipmentSlot.amulet,
     EquipmentSlot.ring,
     EquipmentSlot.quiver,
+    EquipmentSlot.consumable,
     EquipmentSlot.passive,
   ];
 
@@ -206,6 +208,11 @@ class _SlotSection extends StatelessWidget {
       (item) => pins.contains(item.id) || _helpsSkill(item, skill),
     );
 
+    final remaining = switch (equippedItem) {
+      final item? => remainingInSlot(context.state, slot, item)?.label,
+      null => null,
+    };
+
     return ExpansionTile(
       initiallyExpanded: hasRelevantItems,
       leading: equippedItem != null
@@ -221,7 +228,10 @@ class _SlotSection extends StatelessWidget {
             ),
       title: Text(slotName),
       subtitle: equippedItem != null
-          ? Text(equippedItem!.name, style: const TextStyle(fontSize: 12))
+          ? Text(
+              [equippedItem!.name, ?remaining].join(' · '),
+              style: const TextStyle(fontSize: 12),
+            )
           : const Text(
               'Empty',
               style: TextStyle(fontSize: 12, color: Style.textColorSecondary),
@@ -277,6 +287,8 @@ class _EquippableItemTile extends StatelessWidget {
     final state = context.state;
     final unmetReqs = state.unmetEquipRequirements(item);
     final isRelevant = _helpsSkill(item, skill);
+    // A worn stack (ammo, consumables) can be topped up from the bank.
+    final canTap = unmetReqs.isEmpty && (!isEquipped || slot.isStackSlot);
 
     // Outside the ListTile, which ignores gestures while disabled, so an
     // equipped item can be pinned too.
@@ -310,11 +322,16 @@ class _EquippableItemTile extends StatelessWidget {
                   color: Style.unmetRequirementColor,
                 ),
               )
+            : slot.isStackSlot
+            ? Text(
+                '${formatCount(state.inventory.countOfItem(item))} in bank',
+                style: const TextStyle(fontSize: 12),
+              )
             : null,
         selected: isEquipped,
         trailing: isEquipped ? const Icon(Icons.check, size: 20) : null,
-        enabled: unmetReqs.isEmpty && !isEquipped,
-        onTap: unmetReqs.isEmpty && !isEquipped
+        enabled: canTap,
+        onTap: canTap
             ? () {
                 context.dispatch(EquipGearAction(item: item, slot: slot));
               }

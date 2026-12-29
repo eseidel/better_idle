@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:equatable/equatable.dart';
 import 'package:logic/src/data/actions.dart';
 import 'package:logic/src/data/currency.dart';
+import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/strings.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
@@ -452,6 +453,7 @@ class ModifierMetadataRegistry {
   List<String> describeModifiers(
     ModifierDataSet modifiers, {
     required int numberMultiplier,
+    String? Function(MelvorId actionId)? actionName,
   }) => [
     for (final mod in modifiers.modifiers)
       for (final entry in mod.entries)
@@ -460,6 +462,7 @@ class ModifierMetadataRegistry {
           value: entry.value,
           scope: entry.scope,
           numberMultiplier: numberMultiplier,
+          actionName: actionName,
         ),
   ];
 
@@ -470,11 +473,16 @@ class ModifierMetadataRegistry {
     required num value,
     required ModifierScope? scope,
     required int numberMultiplier,
+    String? Function(MelvorId actionId)? actionName,
   }) => formatDescription(
     name: name,
     value: value,
     numberMultiplier: numberMultiplier,
     skillName: scope?.skillName,
+    actionName: switch (scope?.actionId) {
+      final id? => actionName?.call(id),
+      null => null,
+    },
     currencyName: switch (scope?.currencyId) {
       final id? => Currency.fromId(id).name,
       null => null,

@@ -19,7 +19,10 @@ void main() {
     await t.tap(
       find.byWidgetPredicate((w) => w is StackCell && w.stack.item == token),
     );
-    expect(find.text('+1 Bank Space. Claimed so far: 0.'), findsOneWidget);
+    expect(
+      find.text('Claimed tokens keep their bonus. Claimed so far: 0.'),
+      findsOneWidget,
+    );
     await t.tap(find.text('Claim 3'));
 
     expect(store.state.inventory.countById(token.id), 0);

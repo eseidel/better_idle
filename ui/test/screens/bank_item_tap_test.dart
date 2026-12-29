@@ -24,7 +24,7 @@ void main() {
     await t.tester.tap(find.byTooltip('Bronze Dagger'));
     await t.tester.pump();
     await t.tester.pump();
-    expect(find.text('Equip Gear'), findsOneWidget);
+    expect(find.widgetWithText(ElevatedButton, 'Equip'), findsOneWidget);
   });
 
   testScreen('equipping is a button in the details', (t) async {
@@ -38,7 +38,7 @@ void main() {
     );
 
     await t.tap(find.byTooltip('Bronze Dagger'));
-    await t.tap(find.textContaining('Equip in'));
+    await t.tap(find.widgetWithText(ElevatedButton, 'Equip'));
     expect(t.store.state.equipment.gearInSlot(EquipmentSlot.weapon), dagger);
   });
 
@@ -102,7 +102,7 @@ void main() {
     await t.tap(find.byTooltip('Bronze Dagger'));
     await t.tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     expect(find.text('1 selected'), findsOneWidget);
-    expect(find.text('Equip Gear'), findsNothing);
+    expect(find.widgetWithText(ElevatedButton, 'Equip'), findsNothing);
 
     await t.tap(find.byTooltip('Normal Logs'));
     expect(find.text('2 selected'), findsOneWidget);
