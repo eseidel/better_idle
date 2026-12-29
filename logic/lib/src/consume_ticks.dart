@@ -1171,6 +1171,9 @@ double miningSuperiorGemRate(
 /// such as Thieving's sleight of hand.
 /// [fishingCatch] is what a fishing completion caught; rolled here when
 /// null.
+/// [primaryGiven] is how many of its product the action has already given
+/// (a cook, which may burn or come out perfect): only what comes on top is
+/// rolled (Skill.addCommonRewards).
 /// Returns false if any item was dropped due to full inventory.
 bool rollAndCollectDrops(
   StateUpdateBuilder builder,
@@ -1181,6 +1184,7 @@ bool rollAndCollectDrops(
   double bonusDoublingPercent = 0,
   PickpocketRewards pickpocket = PickpocketRewards.plain,
   FishingCatch? fishingCatch,
+  int? primaryGiven,
 }) {
   final registries = builder.registries;
   var allItemsAdded = true;
@@ -1209,15 +1213,23 @@ bool rollAndCollectDrops(
   // The primary product IDs are the keys in the action's output map.
   final primaryProductIds = action.recipe.outputs.keys.toSet();
   final primaryQuantity = PrimaryQuantityModifiers(modifiers, action);
-  var totalPrimary = 0;
+  var totalPrimary = primaryGiven ?? 0;
 
   final offItem = offItemMultiplier(modifiers);
 
-  for (final drop in registries.drops.allDropsForAction(
-    action,
-    selection,
-    gameModeId: builder.state.gameMode.id,
-  )) {
+  final gameModeId = builder.state.gameMode.id;
+  final drops = primaryGiven != null
+      ? registries.drops.forSkill(
+          action.skill,
+          realm: action.placement.realm,
+          gameModeId: gameModeId,
+        )
+      : registries.drops.allDropsForAction(
+          action,
+          selection,
+          gameModeId: gameModeId,
+        );
+  for (final drop in drops) {
     final isPickpocketDrop = pickpocketDrops.contains(drop);
     if (isPickpocketDrop && !pickpocket.givesItems) continue;
     ItemStack? itemStack;
@@ -1734,6 +1746,19 @@ bool completeCookingAction(
       builder.autoEquipFood(product);
   if (!autoEquipped) builder.addInventory(product);
   builder.stats.addSkill(action.skill, SkillStat.itemsGained, quantity);
+  if (productBasedCurrency(modifiers, action, outputItem) case final paid?) {
+    builder.addCurrency(paid.currency, paid.amount);
+  }
+  // Rare drops, mastery tokens and the items modifiers give
+  // (Cooking.actionRewards calls addCommonRewards).
+  rollAndCollectDrops(
+    builder,
+    action,
+    modifiers,
+    random,
+    const NoSelectedRecipe(),
+    primaryGiven: quantity,
+  );
   return true;
 }
 

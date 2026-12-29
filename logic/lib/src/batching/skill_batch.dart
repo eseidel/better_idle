@@ -307,7 +307,7 @@ class _PrimaryOdds {
 }
 
 /// A cook: it succeeds or burns, and a success may be perfect
-/// (`completeCookingAction`). A cook rolls no drops.
+/// (`completeCookingAction`). Only a success rolls drops.
 class _CookOdds {
   _CookOdds({
     required this.success,
@@ -911,7 +911,10 @@ class _BatchPlan {
         autoEquip: autoEquip,
       );
     }
-    final rollsDrops = cook == null;
+    if (cook != null &&
+        productBasedCurrency(modifiers, action, cook.product) != null) {
+      return _refuse('currency from cooked food');
+    }
     final stealth = action is ThievingAction
         ? state.thievingStealth(action, modifiers: modifiers)
         : 0;
@@ -949,13 +952,18 @@ class _BatchPlan {
     }
 
     for (final drop
-        in rollsDrops
+        in cook == null
             ? registries.drops.allDropsForAction(
                 action,
                 selection,
                 gameModeId: state.gameMode.id,
               )
-            : const <Droppable>[]) {
+            // A cook's food is drawn apart (_applyCooks).
+            : registries.drops.forSkill(
+                action.skill,
+                realm: action.placement.realm,
+                gameModeId: state.gameMode.id,
+              )) {
       switch (drop) {
         case Drop() when drop.runtimeType == Drop:
           final item = registries.items.byId(drop.itemId);
@@ -1097,15 +1105,13 @@ class _BatchPlan {
       }
     }
 
-    final tokenOdds = rollsDrops
-        ? masteryTokenOdds(
-            registries,
-            action.skill,
-            realm: action.placement.realm,
-            unlockedActions: builder.unlockedActionsCount(action.skill),
-            modifiers: modifiers,
-          )
-        : null;
+    final tokenOdds = masteryTokenOdds(
+      registries,
+      action.skill,
+      realm: action.placement.realm,
+      unlockedActions: builder.unlockedActionsCount(action.skill),
+      modifiers: modifiers,
+    );
     final token = tokenOdds == null
         ? null
         : _ItemOdds(
@@ -1144,18 +1150,17 @@ class _BatchPlan {
     ];
 
     final namedItems = [
-      if (rollsDrops)
-        for (final (item, percent) in namedItemChances(
-          registries,
-          action,
-          modifiers,
-          intervalSeconds: state.displayDurationSeconds(action),
-        ))
-          if (percent > 0)
-            _ItemOdds(item, chance: (percent / 100).clamp(0.0, 1.0), count: 1),
+      for (final (item, percent) in namedItemChances(
+        registries,
+        action,
+        modifiers,
+        intervalSeconds: state.displayDurationSeconds(action),
+      ))
+        if (percent > 0)
+          _ItemOdds(item, chance: (percent / 100).clamp(0.0, 1.0), count: 1),
     ];
     final flatItems = [
-      if (rollsDrops) ...flatNamedItems(registries, action, modifiers),
+      ...flatNamedItems(registries, action, modifiers),
       if (action is MiningAction) ?bonusCoal(registries, action, modifiers),
     ];
     if (action is MiningAction) {
@@ -1698,7 +1703,7 @@ class _BatchPlan {
     }
 
     for (final drop in drops) {
-      final times = sampler.binomial(n, drop.chance);
+      final times = sampler.binomial(rewarded, drop.chance);
       if (times == 0) continue;
       if (drop.doubling == ItemDoubling.none) {
         _give(builder, drop.item, drop.count * times);
@@ -1711,7 +1716,12 @@ class _BatchPlan {
       _give(builder, drop.item, drop.count * (times + twice) * multiplier);
     }
     for (final table in tables) {
-      _drawTable(builder, sampler, table, sampler.binomial(n, table.chance));
+      _drawTable(
+        builder,
+        sampler,
+        table,
+        sampler.binomial(rewarded, table.chance),
+      );
     }
     if (catchOdds != null) {
       // Junk and special items are doubled, then doubled again by Fishing
@@ -1783,13 +1793,15 @@ class _BatchPlan {
       }
     }
     for (final named in namedItems) {
-      final times = sampler.binomial(n, named.chance);
+      final times = sampler.binomial(rewarded, named.chance);
       if (times > 0) {
         builder.addInventory(ItemStack(named.item, count: times * named.count));
       }
     }
     for (final stack in flatItems) {
-      builder.addInventory(ItemStack(stack.item, count: stack.count * n));
+      builder.addInventory(
+        ItemStack(stack.item, count: stack.count * rewarded),
+      );
     }
     for (final roll in veinRolls) {
       _findVeins(builder, sampler, n, roll);
@@ -1807,7 +1819,7 @@ class _BatchPlan {
     }
     final tokenOdds = token;
     if (tokenOdds != null) {
-      final times = sampler.binomial(n, tokenOdds.chance);
+      final times = sampler.binomial(rewarded, tokenOdds.chance);
       if (times > 0) {
         builder.addInventory(
           ItemStack(tokenOdds.item, count: times * tokenCount),
