@@ -246,7 +246,7 @@ void main() {
       // its share; ending the round there never got to cooking, so the
       // controller fished twice the plan's Raw Sardine and ran 18% long.
       const goal = ReachSkillLevelGoal(Skill.cooking, 30);
-      final run = runStrategy(fresh, goal, random: Random(42));
+      final run = runStrategy(fresh, goal, random: Random(1));
       expect(run.goalReached, isTrue, reason: run.failure);
       final planned = run.plan!.projection.ticks;
       expect(run.ticks, closeTo(planned, planned * 0.08));

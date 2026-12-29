@@ -167,6 +167,48 @@ void main() {
     });
 
     // Melvor Cooking.actionRewards: a burnt cook gives no XP at all.
+    // Cooking.actionRewards calls addCommonRewards on a success.
+    group('common rewards', () {
+      const token = MelvorId('melvorD:Mastery_Token_Cooking');
+
+      GlobalState cooked(double roll, {bool isPassive = false}) {
+        final shrimp = testRegistries.cookingAction('Shrimp');
+        final raw = testItems.byName('Raw Shrimp');
+        final state = GlobalState.test(
+          testRegistries,
+          inventory: Inventory.fromItems(testItems, [
+            ItemStack(raw, count: 10),
+          ]),
+        );
+        final builder = StateUpdateBuilder(state);
+        completeCookingAction(
+          builder,
+          shrimp,
+          FixedRandom(roll),
+          isPassive: isPassive,
+        );
+        return builder.build();
+      }
+
+      test('a successful cook can give a mastery token and rare drops', () {
+        final after = cooked(0);
+        expect(after.inventory.countById(token), 1);
+        expect(
+          after.inventory.countById(const MelvorId('melvorD:Gold_Topaz_Ring')),
+          1,
+        );
+      });
+
+      test('a burnt cook gives none', () {
+        expect(cooked(0.9999999).inventory.countById(token), 0);
+      });
+
+      test('a passive cook gives none', () {
+        final after = cooked(0, isPassive: true);
+        expect(after.inventory.countById(token), 0);
+      });
+    });
+
     test('failed cook consumes inputs and grants no XP', () {
       var state = GlobalState.empty(testRegistries);
       state = state.copyWith(
