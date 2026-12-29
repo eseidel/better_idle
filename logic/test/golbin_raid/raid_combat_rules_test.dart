@@ -199,6 +199,33 @@ void main() {
     );
   });
 
+  // Character.attack reflects through applyDamageModifiers, so the golbin's
+  // damageTakenBasedOnHP raises reflected damage as it does the player's hits.
+  test('reflected damage grows with the hit points a golbin has lost', () {
+    int reflected(List<RaidModifier> golbin) {
+      final state = fight(
+        player: const [RaidModifier('reflectDamage', 100)],
+        // Enough hit points that they don't cap the damage.
+        golbin: [const RaidModifier('flatMaxHitpoints', 10000), ...golbin],
+      );
+      final run = runOf(state);
+      final maxHp = state.golbinMaxHp(run, (run.phase as RaidFighting).golbin);
+      return attacksBy(
+        state,
+        CombatSide.monster,
+        measure: golbinDamageTaken,
+        golbinHp: maxHp ~/ 2,
+      );
+    }
+
+    final base = reflected(const []);
+    expect(base, greaterThan(0));
+    expect(
+      reflected(const [RaidModifier('damageTakenBasedOnHP', 1)]),
+      greaterThan(1.2 * base),
+    );
+  });
+
   // Character.lifesteal: a golbin heals by its hit.
   test('a golbin heals by lifesteal', () {
     int healed(GlobalState state) => -attacksBy(

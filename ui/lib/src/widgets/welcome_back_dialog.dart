@@ -56,6 +56,7 @@ class WelcomeBackDialog extends StatelessWidget {
       ActionStopReason.playerDied => 'you died',
       ActionStopReason.slayerTaskComplete => 'your slayer task was done',
       ActionStopReason.outOfRunes => 'ran out of runes for your spell',
+      ActionStopReason.outOfAmmo => 'ran out of ammo for your weapon',
       ActionStopReason.stunned => 'you were stunned',
       ActionStopReason.sequenceComplete => 'the dungeon was cleared',
       ActionStopReason.combatEventAreaComplete => 'the area was cleared',
