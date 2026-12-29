@@ -63,7 +63,7 @@ void main() {
         drop.rollWithContext(
           testItems,
           Random(1),
-          skillLevel: 1,
+          actionLevel: 1,
           totalMastery: 0,
           hasRequiredItem: true,
           useAltItem: useAltItem,
@@ -159,7 +159,7 @@ void main() {
     double chance(CombatAction monster) => monster.combatLevel / 5000;
 
     test('drops a Gold Topaz Ring under the chance', () {
-      final roll = _FixedRandom((chance(dragon) - 1e-6) / 100);
+      final roll = FixedRandom((chance(dragon) - 1e-6) / 100);
       expect(
         rollSignetDrop(
           dragon,
@@ -172,7 +172,7 @@ void main() {
     });
 
     test('allowSignetDrops drops the signet half instead', () {
-      final roll = _FixedRandom(0);
+      final roll = FixedRandom(0);
       expect(
         rollSignetDrop(
           dragon,
@@ -185,7 +185,7 @@ void main() {
     });
 
     test('drops nothing at the chance', () {
-      final roll = _FixedRandom(chance(dragon) / 100);
+      final roll = FixedRandom(chance(dragon) / 100);
       expect(
         rollSignetDrop(
           dragon,
@@ -265,10 +265,10 @@ void main() {
   // drops no bones, loot or signet half, but still pays its currency.
   group('noCombatDropChance', () {
     test('rolls only with the modifier', () {
-      expect(rollNoCombatDrops(StubModifierProvider(), _FixedRandom(0)), false);
+      expect(rollNoCombatDrops(StubModifierProvider(), FixedRandom(0)), false);
       final ring = StubModifierProvider({'noCombatDropChance': 3});
-      expect(rollNoCombatDrops(ring, _FixedRandom(0.02)), isTrue);
-      expect(rollNoCombatDrops(ring, _FixedRandom(0.04)), isFalse);
+      expect(rollNoCombatDrops(ring, FixedRandom(0.02)), isTrue);
+      expect(rollNoCombatDrops(ring, FixedRandom(0.04)), isFalse);
     });
 
     test('a kill drops nothing but still pays its GP', () {
@@ -280,19 +280,4 @@ void main() {
       expect(deceived.currency(Currency.gp), greaterThan(0));
     });
   });
-}
-
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
 }

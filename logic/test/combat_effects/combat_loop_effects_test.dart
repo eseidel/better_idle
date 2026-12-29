@@ -54,8 +54,8 @@ CombatEffectsState _applied(CombatSide to, List<String> effectIds) {
     registry: _effects,
     random: Random(0),
     state: CombatEffectsState.none,
-    player: _NullView(),
-    monster: _NullView(),
+    player: const NullCombatantView(),
+    monster: const NullCombatantView(),
     playerHp: 1000,
     monsterHp: 1000,
     numberMultiplier: 10,
@@ -64,27 +64,6 @@ CombatEffectsState _applied(CombatSide to, List<String> effectIds) {
     battle.applyEffect(_effects.effect(MelvorId(id)), to: to, by: to.opponent);
   }
   return battle.state;
-}
-
-class _NullView implements CombatantView {
-  @override
-  int get maxHitpoints => 1000;
-  @override
-  bool get isBoss => false;
-  @override
-  bool get isImmuneToOpponent => false;
-  @override
-  num modifier(String name, {Set<MelvorId> effectGroups = const {}}) => 0;
-  @override
-  num stat(String name) => 0;
-  @override
-  num level(String skill) => 1;
-  @override
-  num abyssalLevel(String skill) => 0;
-  @override
-  num get resistance => 0;
-  @override
-  num applyDamageModifiers(num damage) => damage;
 }
 
 /// A state mid-fight against [monster] with [effects] active.

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/screens/bank.dart';
 
 import '../helpers/ui_harness.dart';
@@ -26,5 +27,42 @@ void main() {
 
     expect(store.state.inventory.countById(helmet.id), 0);
     expect(store.state.inventory.countById(silver.id), 10);
+  }, size: UiTester.wide);
+
+  testScreen('an upgrade the full bank has no room for says so', (t) async {
+    final helmet = t.registries.items.byName('Bronze Helmet');
+    final silver = t.registries.items.byName('Silver Bar');
+    // One upgrade leaves both of its costs in the bank.
+    final base = t.state(currencies: {Currency.gp: 5000});
+    final upgraded = t.registries.itemUpgrades
+        .upgradesForItem(helmet.id)
+        .map((u) => u.upgradedItemId);
+    final state = base.copyWith(
+      inventory: Inventory.fromItems(t.registries.items, [
+        ItemStack(helmet, count: 3),
+        ItemStack(silver, count: 40),
+        for (final item
+            in t.registries.items.all
+                .where(
+                  (i) => i != helmet && i != silver && !upgraded.contains(i.id),
+                )
+                .take(base.inventoryCapacity - 2))
+          ItemStack(item, count: 1),
+      ]),
+    );
+    await t.pumpRoute('/bank', state);
+
+    await t.tap(
+      find.byWidgetPredicate((w) => w is StackCell && w.stack.item == helmet),
+    );
+    expect(find.text('Your bank is full'), findsOneWidget);
+    expect(
+      t.tester
+          .widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Upgrade'),
+          )
+          .enabled,
+      isFalse,
+    );
   }, size: UiTester.wide);
 }

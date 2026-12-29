@@ -91,7 +91,7 @@ void main() {
         builder,
         rock('melvorItA:Abyssium_Ore'),
         StubModifierProvider(),
-        _FixedRandom(0.99),
+        FixedRandom(0.99),
       );
       expect(builder.state.miningState.rockStates, isEmpty);
     });
@@ -188,7 +188,7 @@ void main() {
         builder,
         constellation(canLocateStarfalls: true),
         StubModifierProvider(),
-        _FixedRandom(0.5),
+        FixedRandom(0.5),
       );
       expect(builder.state.miningState.rockStates, isEmpty);
     });
@@ -204,22 +204,6 @@ void main() {
       expect(builder.state.miningState.rockStates, isEmpty);
     });
   });
-}
-
-/// A Random whose nextDouble always returns [_value] and nextInt 0.
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
 }
 
 /// A Random whose nextDouble returns [_doubles] in turn, and nextInt 0.

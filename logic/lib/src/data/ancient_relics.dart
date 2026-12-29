@@ -213,7 +213,7 @@ class AncientRelicSet {
       if (found.contains(drop.relicId)) continue;
       if (!drop.requirements.every(meetsRequirements)) continue;
       final chance =
-          drop.chance.calculate(skillLevel: level) * (1 + chancePercent / 100);
+          drop.chance.calculate(actionLevel: level) * (1 + chancePercent / 100);
       if (random.nextDouble() < chance) return drop.relicId;
     }
     return null;

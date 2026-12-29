@@ -1,25 +1,7 @@
-import 'dart:math';
-
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
-
-/// A Random whose nextDouble always returns [_value].
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
 
 void main() {
   late MiningAction copper;
@@ -47,7 +29,7 @@ void main() {
       builder,
       action,
       StubModifierProvider({'offItemChance': offItemChance}),
-      _FixedRandom(random),
+      FixedRandom(random),
       const NoSelectedRecipe(),
     );
     return builder;
@@ -93,7 +75,7 @@ void main() {
         realm: Realm.melvor,
         unlockedActions: unlocked,
         modifiers: StubModifierProvider({'offItemChance': offItemChance}),
-        random: _FixedRandom(between),
+        random: FixedRandom(between),
       );
       expect(token(0), isNull);
       expect(token(100), isNotNull);
@@ -106,8 +88,8 @@ void main() {
       );
       ItemStack? rare(double multiplier) => drop.rollWithContext(
         testItems,
-        _FixedRandom(0.015),
-        skillLevel: 1,
+        FixedRandom(0.015),
+        actionLevel: 1,
         totalMastery: 0,
         hasRequiredItem: true,
         chanceMultiplier: multiplier,

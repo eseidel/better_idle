@@ -6,25 +6,6 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// Into the Abyss's abyssal Thieving NPCs (thieving2.js): realm-scoped,
-/// gated on an abyssal level and the player's damage type, paying Abyssal
-/// Pieces and abyssal XP.
-/// Returns [_value] for every roll.
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
-
 void main() {
   late Registries abyss;
   late ThievingAction turnedMan;
@@ -117,7 +98,7 @@ void main() {
     final builder = StateUpdateBuilder(state);
     // A roll of 0 succeeds and gives the least of each currency.
     expect(
-      completeThievingAction(builder, turnedMan, _FixedRandom(0)),
+      completeThievingAction(builder, turnedMan, FixedRandom(0)),
       ThievingOutcome.succeeded,
     );
     final after = builder.build();

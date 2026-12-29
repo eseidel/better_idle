@@ -1,25 +1,8 @@
-import 'dart:math';
-
 import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
-
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
 
 void main() {
   late SkillAction tree;
@@ -60,7 +43,7 @@ void main() {
         conditionContext: ConditionContext.empty,
         consumesOnType: null,
       ),
-      _FixedRandom(roll),
+      FixedRandom(roll),
       const NoSelectedRecipe(),
     );
     return builder.state.inventory;
@@ -120,9 +103,9 @@ void main() {
         }),
         tree,
       );
-      final base = quantity.beforeDoubling(1, _FixedRandom(0.99));
+      final base = quantity.beforeDoubling(1, FixedRandom(0.99));
       expect(base, 2);
-      expect(quantity.afterDoubling(base * 2, _FixedRandom(0.99)), 7);
+      expect(quantity.afterDoubling(base * 2, FixedRandom(0.99)), 7);
     });
 
     test('additional product chances add 1, 2, 3, 5 and 8 on success', () {
@@ -191,7 +174,7 @@ void main() {
         StubModifierProvider({
           'additionalItemBasedOnPrimaryQuantityChance': 100,
         }),
-        _FixedRandom(0),
+        FixedRandom(0),
         5,
       );
       expect(builder.state.inventory.countById(stardust), 5);

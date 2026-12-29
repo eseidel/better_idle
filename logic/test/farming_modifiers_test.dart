@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
+import 'test_helper.dart';
+
 void main() {
   // Shared test constants and helpers
   const categoryId = MelvorId('test:allotment');
@@ -77,7 +79,7 @@ void main() {
       final deadPlot = dead.plotStates[plotId]!.copyWith(isDead: true);
       final (newState, changes) = dead
           .copyWith(plotStates: {plotId: deadPlot})
-          .harvestCrop(plotId, _FixedRandom(0.99));
+          .harvestCrop(plotId, FixedRandom(0.99));
       expect(newState.plotStates[plotId], isNull);
       expect(changes, equals(const Changes.empty()));
     });
@@ -102,7 +104,7 @@ void main() {
       ).plantCrop(plotId, crop, Random(0));
       expect(planted.plotGrowthChance(planted.plotStates[plotId]!, crop), 100);
       final state = plantAndGrow(createState(modifierItem: modifierItem));
-      final failRandom = _FixedRandom(0.99);
+      final failRandom = FixedRandom(0.99);
       final (newState, changes) = state.harvestCrop(plotId, failRandom);
       // Crop should survive - plot cleared but items gained
       expect(newState.plotStates[plotId], isNull);
@@ -132,7 +134,7 @@ void main() {
 
     double harvestMasteryXp({Item? modifierItem}) {
       final state = plantAndGrow(createState(modifierItem: modifierItem));
-      final (harvested, _) = state.harvestCrop(plotId, _FixedRandom(0.01));
+      final (harvested, _) = state.harvestCrop(plotId, FixedRandom(0.01));
       return harvested.actionState(crop.id).masteryXp;
     }
 
@@ -195,7 +197,7 @@ void main() {
         );
         final (harvested, changes) = state.harvestCrop(
           plotId,
-          _FixedRandom(0.01),
+          FixedRandom(0.01),
         );
         final quantity = harvested.inventory.countOfItem(product);
         expect(quantity, greaterThan(0));
@@ -287,7 +289,7 @@ void main() {
       final plot = state.plotStates[plotId]!.copyWith(compostItems: [compost]);
       final (after, _) = state
           .copyWith(plotStates: {plotId: plot})
-          .harvestCrop(plotId, _FixedRandom(roll));
+          .harvestCrop(plotId, FixedRandom(roll));
       return after.plotStates[plotId];
     }
 
@@ -348,7 +350,7 @@ void main() {
       // Use a random that succeeds for harvest (< 0.5) but is near the edge
       // for seed return. Base chance is 30%, + 70% modifier = 100%.
       // So every seed roll should succeed.
-      final random = _FixedRandom(0.01); // succeeds for both harvest and seeds
+      final random = FixedRandom(0.01); // succeeds for both harvest and seeds
       final (newState, _) = state.harvestCrop(plotId, random);
 
       // With 100% seed return chance, should get seeds back equal to quantity
@@ -424,20 +426,4 @@ void main() {
       expect(newState.inventory.countOfItem(seed), equals(7));
     });
   });
-}
-
-/// A Random implementation that returns a fixed value for nextDouble().
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
 }

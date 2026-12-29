@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:logic/testing.dart';
@@ -7,22 +5,6 @@ import 'package:test/test.dart';
 
 import 'synergy_test_helper.dart';
 import 'test_helper.dart';
-
-/// A Random whose nextDouble always returns [_value].
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
 
 void main() {
   late SkillAction oak;
@@ -45,7 +27,7 @@ void main() {
       builder,
       oak,
       StubModifierProvider(modifiers),
-      _FixedRandom(0),
+      FixedRandom(0),
       const NoSelectedRecipe(),
     );
     return builder;
@@ -135,7 +117,7 @@ void main() {
           StateUpdateBuilder(GlobalState.test(abyss)),
           stack,
           StubModifierProvider(modifiers),
-          _FixedRandom(0),
+          FixedRandom(0),
         );
 
     test('turns the nest into jewelry in the same quantity', () {

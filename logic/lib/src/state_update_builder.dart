@@ -172,6 +172,20 @@ class StateUpdateBuilder {
     return cached;
   }
 
+  /// The total mastery [drop]'s chance scales with: every skill's, in every
+  /// realm (Skill.getRareDropChance reads completion.masteryProgress). 0 for
+  /// drops that don't scale with it, to skip the sum.
+  int totalMasteryFor(RareDrop drop) {
+    if (drop.chance is! MasteryScalingChance) return 0;
+    var total = 0;
+    for (final skill in Skill.values) {
+      for (final realm in Realm.values) {
+        total += totalMasteryLevelForSkill(skill, realm: realm);
+      }
+    }
+    return total;
+  }
+
   /// Returns the cached unlocked action count for a skill.
   /// Delegates to [GlobalState.unlockedActionsCount] on first access,
   /// then caches and invalidates via [addSkillXp] on level-ups.

@@ -5,22 +5,6 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// A random whose doubles are always [value], to force preservation rolls.
-class _FixedRandom implements Random {
-  _FixedRandom(this.value);
-
-  final double value;
-
-  @override
-  double nextDouble() => value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
-
 void main() {
   setUpAll(loadTestRegistries);
 
@@ -211,9 +195,9 @@ void main() {
     test('preservation waives a cost and is capped at 80%', () {
       // Player.applyPreservationToPrayerCost clamps the chance to 0..80.
       const always = PointCosts(preservationChance: 100);
-      expect(always.roll(5, _FixedRandom(0.79)), 0);
-      expect(always.roll(5, _FixedRandom(0.81)), 5);
-      expect(PointCosts.none.roll(5, _FixedRandom(0)), 5);
+      expect(always.roll(5, FixedRandom(0.79)), 0);
+      expect(always.roll(5, FixedRandom(0.81)), 5);
+      expect(PointCosts.none.roll(5, FixedRandom(0)), 5);
     });
 
     test('preservation per point grows with the modified cost', () {
@@ -226,11 +210,11 @@ void main() {
         preservationChancePerPoint: 5,
       );
       // A cost of 3 + 1 = 4: 10% + 4 * 5% = 30%.
-      expect(perPoint.roll(3, _FixedRandom(0.29)), 0);
-      expect(perPoint.roll(3, _FixedRandom(0.31)), 4);
+      expect(perPoint.roll(3, FixedRandom(0.29)), 0);
+      expect(perPoint.roll(3, FixedRandom(0.31)), 4);
       // A cost of 20: 10% + 100% is capped at 80%.
-      expect(perPoint.roll(19, _FixedRandom(0.79)), 0);
-      expect(perPoint.roll(19, _FixedRandom(0.81)), 20);
+      expect(perPoint.roll(19, FixedRandom(0.79)), 0);
+      expect(perPoint.roll(19, FixedRandom(0.81)), 20);
     });
 
     test('per-point preservation reads the Book of Prayers modifier', () {

@@ -1896,16 +1896,11 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.20,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,
         magicEvasion: 100,
-        flatResistanceAgainstMelee: 0,
-        flatResistanceAgainstRanged: 0,
-        flatResistanceAgainstMagic: 0,
-        flatResistanceAgainstSlayerTasks: 0,
-        isFightingSlayerTask: false,
       );
 
       expect(stats.damageReductionAgainst(AttackType.melee), 0.20);
@@ -1918,16 +1913,12 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.20,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,
         magicEvasion: 100,
-        flatResistanceAgainstMelee: 10, // +10% DR vs melee
-        flatResistanceAgainstRanged: 0,
-        flatResistanceAgainstMagic: 0,
-        flatResistanceAgainstSlayerTasks: 0,
-        isFightingSlayerTask: false,
+        flatResistanceAgainstMelee: 10, // +10% DR vs melee,
       );
 
       expect(
@@ -1944,16 +1935,12 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.10,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,
         magicEvasion: 100,
-        flatResistanceAgainstMelee: 0,
         flatResistanceAgainstRanged: 15,
-        flatResistanceAgainstMagic: 0,
-        flatResistanceAgainstSlayerTasks: 0,
-        isFightingSlayerTask: false,
       );
 
       expect(
@@ -1968,16 +1955,12 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.10,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,
         magicEvasion: 100,
-        flatResistanceAgainstMelee: 0,
-        flatResistanceAgainstRanged: 0,
         flatResistanceAgainstMagic: 20,
-        flatResistanceAgainstSlayerTasks: 0,
-        isFightingSlayerTask: false,
       );
 
       expect(
@@ -1992,14 +1975,11 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.20,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,
         magicEvasion: 100,
-        flatResistanceAgainstMelee: 0,
-        flatResistanceAgainstRanged: 0,
-        flatResistanceAgainstMagic: 0,
         flatResistanceAgainstSlayerTasks: 5, // +5% DR on slayer tasks
         isFightingSlayerTask: true,
       );
@@ -2024,16 +2004,12 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.20,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,
         magicEvasion: 100,
-        flatResistanceAgainstMelee: 0,
-        flatResistanceAgainstRanged: 0,
-        flatResistanceAgainstMagic: 0,
         flatResistanceAgainstSlayerTasks: 5,
-        isFightingSlayerTask: false,
       );
 
       expect(stats.damageReductionAgainst(AttackType.melee), 0.20);
@@ -2044,14 +2020,12 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.10,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,
         magicEvasion: 100,
         flatResistanceAgainstMelee: 10,
-        flatResistanceAgainstRanged: 0,
-        flatResistanceAgainstMagic: 0,
         flatResistanceAgainstSlayerTasks: 5,
         isFightingSlayerTask: true,
       );
@@ -2073,16 +2047,12 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.90,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,
         magicEvasion: 100,
         flatResistanceAgainstMelee: 20,
-        flatResistanceAgainstRanged: 0,
-        flatResistanceAgainstMagic: 0,
-        flatResistanceAgainstSlayerTasks: 0,
-        isFightingSlayerTask: false,
       );
 
       // 90% + 20% = 110%, clamped to 95%
@@ -2094,7 +2064,7 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.20,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,
@@ -2102,8 +2072,6 @@ void main() {
         flatResistanceAgainstMelee: 10,
         flatResistanceAgainstRanged: 10,
         flatResistanceAgainstMagic: 10,
-        flatResistanceAgainstSlayerTasks: 0,
-        isFightingSlayerTask: false,
       );
 
       // Random attack type doesn't get any type-specific bonus

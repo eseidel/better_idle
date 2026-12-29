@@ -210,8 +210,8 @@ void main() {
         registry: _base,
         random: Random(0),
         state: CombatEffectsState.none,
-        player: _NullView(),
-        monster: _NullView(),
+        player: const NullCombatantView(),
+        monster: const NullCombatantView(),
         playerHp: 1000,
         monsterHp: 1000,
         numberMultiplier: 10,
@@ -341,6 +341,54 @@ void main() {
       expect(progress.monsterHp, 50000 - 30);
     });
 
+    // Player.rewardXPAndPetsForDamage: Prayer XP only while attackCount is 1.
+    test('only the first hit of an attack gives Prayer XP', () {
+      final barrage = _barrage();
+      final monster = _monster(SpecialAttack.normal);
+      final prayer = testRegistries.prayers.byId(
+        const MelvorId('melvorF:Thick_Skin'),
+      );
+      final sword = Item.test(
+        'Barrage Sword',
+        gp: 1,
+        specialAttacks: [(attackId: barrage.id, chance: 100)],
+      );
+      double prayerXpAfter(int hits) {
+        final state = GlobalState.test(
+          Registries.test(
+            actions: [monster],
+            combat: CombatRegistry.test([monster]),
+            combatEffects: _registry([barrage]),
+            prayers: testRegistries.prayers,
+          ),
+          skillStates: _sturdy,
+          prayer: PrayerState(points: 1000, active: {prayer.id}),
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {EquipmentSlot.weapon: sword},
+          ),
+          activeActivity: CombatActivity(
+            context: MonsterCombatContext(monsterId: monster.id.localId),
+            progress: const CombatProgressState(
+              monsterHp: 50000,
+              playerAttackTicksRemaining: 1,
+              monsterAttackTicksRemaining: 1000,
+            ),
+            progressTicks: 0,
+            totalTicks: 24,
+          ),
+        );
+        final builder = StateUpdateBuilder(state);
+        consumeTicks(builder, hits, random: Random(0));
+        expect(_progress(builder).attacks.player!.hitsDone, hits);
+        return builder.build().skillState(Skill.prayer).xp.toDouble();
+      }
+
+      expect(prayerXpAfter(1), greaterThan(0));
+      expect(prayerXpAfter(3), prayerXpAfter(1));
+    });
+
     test('disabledSpecialAttacks leaves only the normal attack', () {
       final barrage = _barrage();
       final registry = _registry([barrage]);
@@ -390,8 +438,8 @@ void main() {
         registry: _base,
         random: Random(0),
         state: CombatEffectsState.none,
-        player: _NullView(),
-        monster: _NullView(),
+        player: const NullCombatantView(),
+        monster: const NullCombatantView(),
         playerHp: 1000,
         monsterHp: 1000,
         numberMultiplier: 10,
@@ -480,8 +528,8 @@ void main() {
         registry: _base,
         random: Random(0),
         state: CombatEffectsState.none,
-        player: _NullView(),
-        monster: _NullView(),
+        player: const NullCombatantView(),
+        monster: const NullCombatantView(),
         playerHp: 1000,
         monsterHp: 1000,
         numberMultiplier: 10,
@@ -503,25 +551,4 @@ void main() {
     expect(attack.cantMissWith(20000), isTrue);
     expect(SpecialAttack.normal.cantMissWith(1e9), isFalse);
   });
-}
-
-class _NullView implements CombatantView {
-  @override
-  int get maxHitpoints => 1000;
-  @override
-  bool get isBoss => false;
-  @override
-  bool get isImmuneToOpponent => false;
-  @override
-  num modifier(String name, {Set<MelvorId> effectGroups = const {}}) => 0;
-  @override
-  num stat(String name) => 0;
-  @override
-  num level(String skill) => 1;
-  @override
-  num abyssalLevel(String skill) => 0;
-  @override
-  num get resistance => 0;
-  @override
-  num applyDamageModifiers(num damage) => damage;
 }

@@ -8,21 +8,6 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
-
 /// #678: rewards paid from an item's sale price are paid in, and asked for,
 /// the item's own sale currency (Melvor: `item.sellsFor.currency.modQuery`).
 void main() {
@@ -70,7 +55,7 @@ void main() {
         providerFor(ring, action),
         action,
         product,
-        _FixedRandom(0),
+        FixedRandom(0),
       );
       expect(
         sold,
@@ -94,7 +79,7 @@ void main() {
           providerFor(ring, action),
           action,
           product,
-          _FixedRandom(0),
+          FixedRandom(0),
         ),
         isNull,
       );
@@ -114,7 +99,7 @@ void main() {
           providerFor(ring, action),
           action,
           item,
-          _FixedRandom(0),
+          FixedRandom(0),
         ),
         CurrencyStack(item.sellsForCurrency, (item.sellsFor * 0.3).floor()),
       );
@@ -133,7 +118,7 @@ void main() {
           providerFor(ring, action),
           action,
           fish,
-          _FixedRandom(0),
+          FixedRandom(0),
         ),
         CurrencyStack(Currency.abyssalPieces, fish.sellsFor),
       );
@@ -147,7 +132,7 @@ void main() {
           providerFor(gpOnly, action),
           action,
           fish,
-          _FixedRandom(0),
+          FixedRandom(0),
         ),
         isNull,
       );
@@ -179,7 +164,7 @@ void main() {
         builder,
         action,
         providerFor(ring, action),
-        _FixedRandom(0.99),
+        FixedRandom(0.99),
         const NoSelectedRecipe(),
       );
       expect(
@@ -210,7 +195,7 @@ void main() {
           'thievingAutoSellPrice': 15,
           'flatThievingCurrencyGain': 1000,
         }),
-        _FixedRandom(0.99),
+        FixedRandom(0.99),
       );
       expect(result.item, isNull);
       expect(

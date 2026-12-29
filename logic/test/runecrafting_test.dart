@@ -5,22 +5,6 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// A Random whose nextDouble always returns [_value]; nextInt returns 0.
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
-
 void main() {
   late RunecraftingAction airRune;
   late RunecraftingAction staffOfAir;
@@ -252,7 +236,7 @@ void main() {
         builder,
         action,
         StubModifierProvider(modifiers),
-        _FixedRandom(roll),
+        FixedRandom(roll),
         const NoSelectedRecipe(),
       );
       return builder;

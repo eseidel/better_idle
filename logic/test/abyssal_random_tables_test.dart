@@ -1,26 +1,8 @@
-import 'dart:math';
-
 import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
-
-/// A Random whose nextDouble always returns [_value].
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
 
 /// Into the Abyss's random item tables: abyssal gems, fragments and
 /// firemaking oils. Abyssal rocks roll the abyssal gem table
@@ -57,7 +39,7 @@ void main() {
       builder,
       action,
       modifiers,
-      _FixedRandom(roll),
+      FixedRandom(roll),
       const NoSelectedRecipe(),
     );
     return builder;

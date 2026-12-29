@@ -1,26 +1,8 @@
-import 'dart:math';
-
 import 'package:logic/logic.dart';
 import 'package:logic/testing.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
-
-/// A Random whose nextDouble always returns [_value].
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
 
 /// Gem rolls on a mining swing (rockTicking.js, `Mining.actionRewards`):
 /// every rock rolls a 1% gem (`getRockGemChance`), which Pure Essence turns
@@ -63,7 +45,7 @@ void main() {
       builder,
       action,
       StubModifierProvider(modifiers),
-      _FixedRandom(roll),
+      FixedRandom(roll),
       const NoSelectedRecipe(),
     );
     return builder.state.inventory;
