@@ -2301,13 +2301,12 @@ class _BuildingCard extends StatelessWidget {
     final effects = [
       ...describe(building.modifiers),
       for (final conditional in building.conditionalModifiers)
-        if (conditional.modifiers case final modifiers?)
-          for (final line in describe(modifiers))
-            switch (conditional.condition) {
-              DamageTypeCondition(:final damageType) =>
-                '$line (with ${damageType.name} damage)',
-              _ => line,
-            },
+        for (final line in describe(conditional.modifiers))
+          switch (conditional.condition) {
+            DamageTypeCondition(:final damageType) =>
+              '$line (with ${damageType.name} damage)',
+            _ => line,
+          },
     ];
     if (benefitWidgets.length == 1 && effects.isEmpty) {
       // Prats Hats, Malcs Cats and the like.

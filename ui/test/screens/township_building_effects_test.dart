@@ -24,10 +24,10 @@ void main() {
       );
       expect(find.text('-0.25% Township repair costs'), findsWidgets);
       expect(find.textContaining('Potions'), findsWidgets);
-    // Prats Hats.
-    expect(find.text('Decoration: no effect'), findsWidgets);
-    // The Chapel's worship.
-    expect(find.text('+10'), findsWidgets);
+      // Prats Hats.
+      expect(find.text('Decoration: no effect'), findsWidgets);
+      // The Chapel's worship.
+      expect(find.text('+10'), findsWidgets);
     },
   );
 }
