@@ -2,8 +2,10 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
+import 'package:scoped_deps/scoped_deps.dart';
 import 'package:ui/src/logic/game_store.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/services/toast_service.dart';
 
 void main() {
   final t0 = DateTime.utc(2026);
@@ -51,6 +53,70 @@ void main() {
         );
       expect(store.state.updatedAt, t0.add(durationFromTicks(50)));
     });
+
+    test('keeps less than a tick for the next one', () {
+      final updatedAt = wallClock.subtract(const Duration(milliseconds: 99));
+      final store = storeWith(
+        GlobalState.test(Registries.test(), updatedAt: updatedAt),
+      )..dispatch(DismissWelcomeBackDialogAction());
+      expect(store.state.updatedAt, updatedAt);
+    });
+
+    test('moves a clock that is ahead back to now', () {
+      final store = storeWith(
+        GlobalState.test(
+          Registries.test(),
+          updatedAt: wallClock.add(const Duration(milliseconds: 50)),
+        ),
+      )..dispatch(DismissWelcomeBackDialogAction());
+      expect(store.state.updatedAt, wallClock);
+    });
+  });
+
+  group('PlayerAction', () {
+    void withToasts(void Function() body) =>
+        runScoped(body, values: {toastServiceRef});
+
+    final tree = SkillAction(
+      id: ActionId.test(Skill.woodcutting, 'Test Tree'),
+      skill: Skill.woodcutting,
+      name: 'Test Tree',
+      unlockLevel: 1,
+      duration: const Duration(seconds: 10),
+      xp: 10,
+    );
+    final registries = Registries.test(actions: [tree]);
+
+    // The loop sleeps until the next event, so the state can be behind when
+    // the player acts (#342).
+    test(
+      'plays out the time since the last tick first',
+      () => withToasts(() {
+        final state = GlobalState.test(
+          registries,
+          updatedAt: DateTime.timestamp().subtract(const Duration(seconds: 25)),
+        ).startAction(tree, random: Random(0));
+        final store = createGameStore(initialState: state)
+          ..dispatch(ToggleActionAction(action: tree, random: Random(0)));
+        expect(store.state.activeActivity, isNull);
+        expect(store.state.skillState(Skill.woodcutting).xp, 20);
+      }),
+    );
+
+    test(
+      'does not play idle time out against the change',
+      () => withToasts(() {
+        final state = GlobalState.test(
+          registries,
+          updatedAt: DateTime.timestamp().subtract(const Duration(hours: 1)),
+        );
+        final store = createGameStore(initialState: state)
+          ..dispatch(ToggleActionAction(action: tree, random: Random(0)))
+          ..dispatch(UpdateActivityProgressAction(now: DateTime.timestamp()));
+        expect(store.state.activeActivity, isNotNull);
+        expect(store.state.skillState(Skill.woodcutting).xp, 0);
+      }),
+    );
   });
 
   group('LogActivityChanges', () {
@@ -70,7 +136,7 @@ void main() {
 
     test('logs the player starting and stopping an action', () {
       final registries = Registries.test(actions: [tree]);
-      final store = logging(GlobalState.test(registries, updatedAt: t0))
+      final store = logging(GlobalState.test(registries))
         ..dispatch(ToggleActionAction(action: tree, random: Random(0)));
       expect(
         store.state.activityLog.entries.single.message,

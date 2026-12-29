@@ -80,7 +80,25 @@ class UpdateActivityProgressAction extends ReduxAction<GlobalState> {
   }
 }
 
-class ToggleActionAction extends ReduxAction<GlobalState> {
+/// Something the player did, as opposed to time passing.
+///
+/// The game loop sleeps until the next event, up to an hour away, so the
+/// state can be behind the clock when the player acts. This runs the ticks
+/// up to now first: the change then applies from now on, and the time before
+/// it is played out as it was. Every action but the ones that run ticks
+/// themselves should extend it.
+abstract class PlayerAction extends ReduxAction<GlobalState> {
+  @override
+  void before() {
+    // Nothing to play out; StampUserActions moves the clock.
+    if (!state.shouldTick) return;
+    final now = DateTime.timestamp();
+    if (ticksFromDuration(now.difference(state.updatedAt)) <= 0) return;
+    dispatchSync(UpdateActivityProgressAction(now: now));
+  }
+}
+
+class ToggleActionAction extends PlayerAction {
   ToggleActionAction({required this.action, Random? random})
     : random = random ?? actionRandom;
   final Action action;
@@ -128,7 +146,7 @@ class ToggleActionAction extends ReduxAction<GlobalState> {
 }
 
 /// Sets the selected recipe index for an action with alternative costs.
-class SetRecipeAction extends ReduxAction<GlobalState> {
+class SetRecipeAction extends PlayerAction {
   SetRecipeAction({required this.actionId, required this.recipeIndex});
   final ActionId actionId;
   final int recipeIndex;
@@ -140,7 +158,7 @@ class SetRecipeAction extends ReduxAction<GlobalState> {
 }
 
 /// Picks the item an Alt. Magic spell works on.
-class SelectAltMagicItemAction extends ReduxAction<GlobalState> {
+class SelectAltMagicItemAction extends PlayerAction {
   SelectAltMagicItemAction(this.spell, this.itemId);
   final AltMagicAction spell;
   final MelvorId itemId;
@@ -150,7 +168,7 @@ class SelectAltMagicItemAction extends ReduxAction<GlobalState> {
 }
 
 /// Sets the last selected action for a skill screen.
-class SetSelectedSkillAction extends ReduxAction<GlobalState> {
+class SetSelectedSkillAction extends PlayerAction {
   SetSelectedSkillAction({required this.skill, required this.actionId});
   final Skill skill;
   final MelvorId actionId;
@@ -163,7 +181,7 @@ class SetSelectedSkillAction extends ReduxAction<GlobalState> {
 
 /// Advances the game by a specified number of ticks and returns the changes.
 /// Unlike UpdateActivityProgressAction, this does not show toasts.
-class DebugAdvanceTicksAction extends ReduxAction<GlobalState> {
+class DebugAdvanceTicksAction extends PlayerAction {
   DebugAdvanceTicksAction({required this.ticks, Random? random})
     : random = random ?? actionRandom;
   final Tick ticks;
@@ -248,7 +266,7 @@ class ResumeFromPauseAction extends ReduxAction<GlobalState> {
 }
 
 /// Clears the welcome back dialog by removing timeAway from state.
-class DismissWelcomeBackDialogAction extends ReduxAction<GlobalState> {
+class DismissWelcomeBackDialogAction extends PlayerAction {
   @override
   GlobalState reduce() {
     return state.clearTimeAway();
@@ -256,7 +274,7 @@ class DismissWelcomeBackDialogAction extends ReduxAction<GlobalState> {
 }
 
 /// Sells a specified quantity of an item.
-class SellItemAction extends ReduxAction<GlobalState> {
+class SellItemAction extends PlayerAction {
   SellItemAction({required this.item, required this.count, this.onSold});
   final Item item;
   final int count;
@@ -276,7 +294,7 @@ class SellItemAction extends ReduxAction<GlobalState> {
 }
 
 /// Reverses a sale made by [SellItemAction], if it still can be.
-class UndoSaleAction extends ReduxAction<GlobalState> {
+class UndoSaleAction extends PlayerAction {
   UndoSaleAction(this.sale, {this.onBlocked});
   final ItemSale sale;
 
@@ -292,7 +310,7 @@ class UndoSaleAction extends ReduxAction<GlobalState> {
 }
 
 /// Sells multiple item stacks at once.
-class SellMultipleItemsAction extends ReduxAction<GlobalState> {
+class SellMultipleItemsAction extends PlayerAction {
   SellMultipleItemsAction({required this.stacks});
   final List<ItemStack> stacks;
 
@@ -310,7 +328,7 @@ class SellMultipleItemsAction extends ReduxAction<GlobalState> {
 }
 
 /// Upgrades items using an upgrade recipe.
-class UpgradeItemAction extends ReduxAction<GlobalState> {
+class UpgradeItemAction extends PlayerAction {
   UpgradeItemAction({required this.upgrade, required this.count});
   final ItemUpgrade upgrade;
   final int count;
@@ -322,7 +340,7 @@ class UpgradeItemAction extends ReduxAction<GlobalState> {
 }
 
 /// Upgrades all potions maximally, cascading from lowest to highest tier.
-class UpgradeAllPotionsAction extends ReduxAction<GlobalState> {
+class UpgradeAllPotionsAction extends PlayerAction {
   UpgradeAllPotionsAction({required this.onResult});
   final void Function(PotionUpgradeResult) onResult;
 
@@ -336,7 +354,7 @@ class UpgradeAllPotionsAction extends ReduxAction<GlobalState> {
 
 /// Purchases a shop item (skill upgrade or other purchase).
 /// Buys a locked skill in a mode that sells skill unlocks.
-class UnlockSkillAction extends ReduxAction<GlobalState> {
+class UnlockSkillAction extends PlayerAction {
   UnlockSkillAction(this.skill);
   final Skill skill;
 
@@ -346,7 +364,7 @@ class UnlockSkillAction extends ReduxAction<GlobalState> {
 
 /// Buys one abyssal level cap increase for [skill], in a mode that sells
 /// them.
-class PurchaseAbyssalLevelCapAction extends ReduxAction<GlobalState> {
+class PurchaseAbyssalLevelCapAction extends PlayerAction {
   PurchaseAbyssalLevelCapAction(this.skill);
   final Skill skill;
 
@@ -355,7 +373,7 @@ class PurchaseAbyssalLevelCapAction extends ReduxAction<GlobalState> {
 }
 
 /// Picks [skill] for the next pick of level cap increase [increaseId].
-class ChooseLevelCapIncreaseAction extends ReduxAction<GlobalState> {
+class ChooseLevelCapIncreaseAction extends PlayerAction {
   ChooseLevelCapIncreaseAction({required this.increaseId, required this.skill});
   final MelvorId increaseId;
   final Skill skill;
@@ -364,7 +382,7 @@ class ChooseLevelCapIncreaseAction extends ReduxAction<GlobalState> {
   GlobalState reduce() => state.choosingLevelCapIncrease(increaseId, skill);
 }
 
-class PurchaseShopItemAction extends ReduxAction<GlobalState> {
+class PurchaseShopItemAction extends PlayerAction {
   PurchaseShopItemAction({required this.purchaseId, this.count = 1});
   final MelvorId purchaseId;
   final int count;
@@ -389,7 +407,7 @@ class PurchaseShopItemAction extends ReduxAction<GlobalState> {
 /// combat page offers it as a one-tap fight.
 const Skill lastMonsterSkill = Skill.combat;
 
-class StartCombatAction extends ReduxAction<GlobalState> {
+class StartCombatAction extends PlayerAction {
   StartCombatAction({required this.combatAction, Random? random})
     : random = random ?? actionRandom;
   final CombatAction combatAction;
@@ -426,7 +444,7 @@ GlobalState? _startFight(
 }
 
 /// Stops combat by clearing the active action.
-class StopCombatAction extends ReduxAction<GlobalState> {
+class StopCombatAction extends PlayerAction {
   @override
   GlobalState? reduce() {
     // If stunned, do nothing (UI should prevent this, but be safe)
@@ -439,7 +457,7 @@ class StopCombatAction extends ReduxAction<GlobalState> {
 
 /// Collects all loot from the loot container to inventory.
 /// Items that don't fit stay in loot.
-class CollectAllLootAction extends ReduxAction<GlobalState> {
+class CollectAllLootAction extends PlayerAction {
   @override
   GlobalState? reduce() {
     if (state.loot.isEmpty) {
@@ -451,7 +469,7 @@ class CollectAllLootAction extends ReduxAction<GlobalState> {
 }
 
 /// Resumes a dungeon paused before a boss, starting the fight.
-class ResumeDungeonAction extends ReduxAction<GlobalState> {
+class ResumeDungeonAction extends PlayerAction {
   ResumeDungeonAction({Random? random}) : random = random ?? Random();
   final Random random;
 
@@ -465,7 +483,7 @@ class ResumeDungeonAction extends ReduxAction<GlobalState> {
 }
 
 /// Starts a dungeon run, fighting monsters in order.
-class StartDungeonAction extends ReduxAction<GlobalState> {
+class StartDungeonAction extends PlayerAction {
   StartDungeonAction({required this.dungeon, Random? random})
     : random = random ?? actionRandom;
   final Dungeon dungeon;
@@ -502,7 +520,7 @@ bool _canEnter(GlobalState state, CombatZone zone) {
 }
 
 /// Starts a stronghold run at [tier], or toasts which tier item is missing.
-class StartStrongholdAction extends ReduxAction<GlobalState> {
+class StartStrongholdAction extends PlayerAction {
   StartStrongholdAction({
     required this.stronghold,
     this.tier = StrongholdTier.standard,
@@ -530,7 +548,7 @@ class StartStrongholdAction extends ReduxAction<GlobalState> {
 /// Rolls a slayer task for the given category and, if [fight], starts
 /// fighting the monster it assigns (if it can be fought now; the task is
 /// kept either way).
-class StartSlayerTaskAction extends ReduxAction<GlobalState> {
+class StartSlayerTaskAction extends PlayerAction {
   StartSlayerTaskAction({
     required this.category,
     this.fight = false,
@@ -557,7 +575,7 @@ class StartSlayerTaskAction extends ReduxAction<GlobalState> {
 }
 
 /// Extends the active slayer task once, for a fee.
-class ExtendSlayerTaskAction extends ReduxAction<GlobalState> {
+class ExtendSlayerTaskAction extends PlayerAction {
   @override
   GlobalState? reduce() {
     if (!state.canExtendSlayerTask) return null;
@@ -566,7 +584,7 @@ class ExtendSlayerTaskAction extends ReduxAction<GlobalState> {
 }
 
 /// Starts combat with a monster in a slayer area.
-class StartSlayerAreaCombatAction extends ReduxAction<GlobalState> {
+class StartSlayerAreaCombatAction extends PlayerAction {
   StartSlayerAreaCombatAction({
     required this.area,
     required this.monster,
@@ -592,7 +610,7 @@ class StartSlayerAreaCombatAction extends ReduxAction<GlobalState> {
 /// Picks [passiveId], one of the enemy passives the running combat event
 /// offers. Starting the event itself goes through [StartDungeonAction] on
 /// the event's dungeon.
-class ChooseCombatEventPassiveAction extends ReduxAction<GlobalState> {
+class ChooseCombatEventPassiveAction extends PlayerAction {
   ChooseCombatEventPassiveAction({required this.passiveId});
   final MelvorId passiveId;
 
@@ -607,7 +625,7 @@ class ChooseCombatEventPassiveAction extends ReduxAction<GlobalState> {
 
 /// Starts fighting through [area], an active area of the running combat
 /// event.
-class StartCombatEventAreaAction extends ReduxAction<GlobalState> {
+class StartCombatEventAreaAction extends PlayerAction {
   StartCombatEventAreaAction({required this.area, Random? random})
     : random = random ?? Random();
   final SlayerArea area;
@@ -626,7 +644,7 @@ class StartCombatEventAreaAction extends ReduxAction<GlobalState> {
 }
 
 /// Gives up the running combat event, leaving any event fight.
-class StopCombatEventAction extends ReduxAction<GlobalState> {
+class StopCombatEventAction extends PlayerAction {
   @override
   GlobalState? reduce() {
     if (state.combatEvent == null) return null;
@@ -635,7 +653,7 @@ class StopCombatEventAction extends ReduxAction<GlobalState> {
 }
 
 /// Equips food from inventory to an equipment slot.
-class EquipFoodAction extends ReduxAction<GlobalState> {
+class EquipFoodAction extends PlayerAction {
   EquipFoodAction({required this.item, required this.count});
   final Item item;
   final int count;
@@ -661,7 +679,7 @@ bool _rejected(String? error) {
 }
 
 /// Eats the currently selected food to heal.
-class EatFoodAction extends ReduxAction<GlobalState> {
+class EatFoodAction extends PlayerAction {
   @override
   GlobalState? reduce() {
     return state.eatSelectedFood(Random());
@@ -669,7 +687,7 @@ class EatFoodAction extends ReduxAction<GlobalState> {
 }
 
 /// Selects a food equipment slot.
-class SelectFoodSlotAction extends ReduxAction<GlobalState> {
+class SelectFoodSlotAction extends PlayerAction {
   SelectFoodSlotAction({required this.slotIndex});
   final int slotIndex;
 
@@ -681,7 +699,7 @@ class SelectFoodSlotAction extends ReduxAction<GlobalState> {
 }
 
 /// Unequips food from an equipment slot back to inventory.
-class UnequipFoodAction extends ReduxAction<GlobalState> {
+class UnequipFoodAction extends PlayerAction {
   UnequipFoodAction({required this.slotIndex});
   final int slotIndex;
 
@@ -701,7 +719,7 @@ class UnequipFoodAction extends ReduxAction<GlobalState> {
 }
 
 /// Reads a readable item, marking it as read.
-class ReadItemAction extends ReduxAction<GlobalState> {
+class ReadItemAction extends PlayerAction {
   ReadItemAction({required this.itemId});
   final MelvorId itemId;
 
@@ -712,7 +730,7 @@ class ReadItemAction extends ReduxAction<GlobalState> {
 }
 
 /// Opens a lore book, marking it read.
-class ReadLoreBookAction extends ReduxAction<GlobalState> {
+class ReadLoreBookAction extends PlayerAction {
   ReadLoreBookAction({required this.bookId});
   final MelvorId bookId;
 
@@ -721,7 +739,7 @@ class ReadLoreBookAction extends ReduxAction<GlobalState> {
 }
 
 /// Claims token items, such as Bank Slot Tokens, for their bonus.
-class ClaimTokensAction extends ReduxAction<GlobalState> {
+class ClaimTokensAction extends PlayerAction {
   ClaimTokensAction({required this.item, required this.count});
   final Item item;
   final int count;
@@ -732,7 +750,7 @@ class ClaimTokensAction extends ReduxAction<GlobalState> {
 
 /// Uses one "8" for a 1 in 8 chance of eight more; [onResult] hears
 /// whether it won.
-class UseEightAction extends ReduxAction<GlobalState> {
+class UseEightAction extends PlayerAction {
   UseEightAction({required this.onResult, Random? random})
     : random = random ?? actionRandom;
   final void Function({required bool won}) onResult;
@@ -747,7 +765,7 @@ class UseEightAction extends ReduxAction<GlobalState> {
 }
 
 /// Opens openable items and receives the drops.
-class OpenItemAction extends ReduxAction<GlobalState> {
+class OpenItemAction extends PlayerAction {
   OpenItemAction({
     required this.item,
     required this.count,
@@ -776,7 +794,7 @@ class OpenItemAction extends ReduxAction<GlobalState> {
 }
 
 /// Sorts the bank in [order].
-class SortInventoryAction extends ReduxAction<GlobalState> {
+class SortInventoryAction extends PlayerAction {
   SortInventoryAction([this.order = BankSortOrder.standard]);
   final BankSortOrder order;
 
@@ -786,7 +804,7 @@ class SortInventoryAction extends ReduxAction<GlobalState> {
 
 /// Moves [item] into [onto]'s place in the bank, remembered as the custom
 /// sort order.
-class MoveBankItemAction extends ReduxAction<GlobalState> {
+class MoveBankItemAction extends PlayerAction {
   MoveBankItemAction({required this.item, required this.onto});
   final Item item;
   final Item onto;
@@ -796,7 +814,7 @@ class MoveBankItemAction extends ReduxAction<GlobalState> {
 }
 
 /// Remembers which bank tab is being viewed.
-class SelectBankTabAction extends ReduxAction<GlobalState> {
+class SelectBankTabAction extends PlayerAction {
   SelectBankTabAction(this.tab);
   final int tab;
 
@@ -805,7 +823,7 @@ class SelectBankTabAction extends ReduxAction<GlobalState> {
 }
 
 /// Adds a bank tab and switches to it.
-class AddBankTabAction extends ReduxAction<GlobalState> {
+class AddBankTabAction extends PlayerAction {
   @override
   GlobalState reduce() {
     final added = state.addBankTab();
@@ -814,7 +832,7 @@ class AddBankTabAction extends ReduxAction<GlobalState> {
 }
 
 /// Removes a bank tab; its items go to the first tab.
-class RemoveBankTabAction extends ReduxAction<GlobalState> {
+class RemoveBankTabAction extends PlayerAction {
   RemoveBankTabAction(this.tab);
   final int tab;
 
@@ -823,7 +841,7 @@ class RemoveBankTabAction extends ReduxAction<GlobalState> {
 }
 
 /// Names a bank tab; a blank name clears it.
-class RenameBankTabAction extends ReduxAction<GlobalState> {
+class RenameBankTabAction extends PlayerAction {
   RenameBankTabAction({required this.tab, required this.name});
   final int tab;
   final String name;
@@ -834,7 +852,7 @@ class RenameBankTabAction extends ReduxAction<GlobalState> {
 
 /// Picks the item a bank tab shows as its icon; null goes back to its
 /// first item.
-class SetBankTabIconAction extends ReduxAction<GlobalState> {
+class SetBankTabIconAction extends PlayerAction {
   SetBankTabIconAction({required this.tab, required this.item});
   final int tab;
   final Item? item;
@@ -844,7 +862,7 @@ class SetBankTabIconAction extends ReduxAction<GlobalState> {
 }
 
 /// Moves a bank tab to a new position.
-class MoveBankTabAction extends ReduxAction<GlobalState> {
+class MoveBankTabAction extends PlayerAction {
   MoveBankTabAction({required this.from, required this.to});
   final int from;
   final int to;
@@ -854,7 +872,7 @@ class MoveBankTabAction extends ReduxAction<GlobalState> {
 }
 
 /// Moves items to a bank tab.
-class MoveItemsToBankTabAction extends ReduxAction<GlobalState> {
+class MoveItemsToBankTabAction extends PlayerAction {
   MoveItemsToBankTabAction({required this.items, required this.tab});
   final List<Item> items;
   final int tab;
@@ -864,7 +882,7 @@ class MoveItemsToBankTabAction extends ReduxAction<GlobalState> {
 }
 
 /// Locks or unlocks items so they cannot be sold.
-class SetItemsLockedAction extends ReduxAction<GlobalState> {
+class SetItemsLockedAction extends PlayerAction {
   SetItemsLockedAction({required this.items, required this.locked});
   final List<Item> items;
   final bool locked;
@@ -874,7 +892,7 @@ class SetItemsLockedAction extends ReduxAction<GlobalState> {
 }
 
 /// Locks or unlocks every item in a bank tab.
-class SetBankTabLockedAction extends ReduxAction<GlobalState> {
+class SetBankTabLockedAction extends PlayerAction {
   SetBankTabLockedAction({required this.tab, required this.locked});
   final int tab;
   final bool locked;
@@ -884,7 +902,7 @@ class SetBankTabLockedAction extends ReduxAction<GlobalState> {
 }
 
 /// Sells every unlocked item in a bank tab.
-class SellUnlockedInTabAction extends ReduxAction<GlobalState> {
+class SellUnlockedInTabAction extends PlayerAction {
   SellUnlockedInTabAction(this.tab);
   final int tab;
 
@@ -893,7 +911,7 @@ class SellUnlockedInTabAction extends ReduxAction<GlobalState> {
 }
 
 /// Equips gear from inventory to an equipment slot.
-class EquipGearAction extends ReduxAction<GlobalState> {
+class EquipGearAction extends PlayerAction {
   EquipGearAction({required this.item, required this.slot});
   final Item item;
   final EquipmentSlot slot;
@@ -911,7 +929,7 @@ class EquipGearAction extends ReduxAction<GlobalState> {
 /// Equips an item in one step (the food picker's tap).
 /// For food: equips all to food slot. For gear/summons: equips to first valid
 /// slot. Returns error string on failure, null on success.
-class QuickEquipAction extends ReduxAction<GlobalState> {
+class QuickEquipAction extends PlayerAction {
   QuickEquipAction({required this.stack});
   final ItemStack stack;
 
@@ -946,7 +964,7 @@ class QuickEquipAction extends ReduxAction<GlobalState> {
 }
 
 /// Unequips gear from an equipment slot back to inventory.
-class UnequipGearAction extends ReduxAction<GlobalState> {
+class UnequipGearAction extends PlayerAction {
   UnequipGearAction({required this.slot});
   final EquipmentSlot slot;
 
@@ -962,7 +980,7 @@ class UnequipGearAction extends ReduxAction<GlobalState> {
 }
 
 /// Wears equipment set [index], or toasts why the player can't.
-class SwitchEquipmentSetAction extends ReduxAction<GlobalState> {
+class SwitchEquipmentSetAction extends PlayerAction {
   SwitchEquipmentSetAction(this.index);
   final int index;
 
@@ -977,7 +995,7 @@ class SwitchEquipmentSetAction extends ReduxAction<GlobalState> {
 }
 
 /// Names equipment set [index]; a blank name restores the default.
-class RenameEquipmentSetAction extends ReduxAction<GlobalState> {
+class RenameEquipmentSetAction extends PlayerAction {
   RenameEquipmentSetAction(this.index, this.name);
   final int index;
   final String name;
@@ -987,7 +1005,7 @@ class RenameEquipmentSetAction extends ReduxAction<GlobalState> {
 }
 
 /// Builds an agility obstacle in a course slot.
-class BuildAgilityObstacleAction extends ReduxAction<GlobalState> {
+class BuildAgilityObstacleAction extends PlayerAction {
   BuildAgilityObstacleAction({required this.slot, required this.obstacleId});
   final int slot;
   final ActionId obstacleId;
@@ -999,7 +1017,7 @@ class BuildAgilityObstacleAction extends ReduxAction<GlobalState> {
 }
 
 /// Saves a realm's agility course as one of its blueprints.
-class SaveAgilityBlueprintAction extends ReduxAction<GlobalState> {
+class SaveAgilityBlueprintAction extends PlayerAction {
   SaveAgilityBlueprintAction({
     required this.realm,
     required this.index,
@@ -1014,7 +1032,7 @@ class SaveAgilityBlueprintAction extends ReduxAction<GlobalState> {
 }
 
 /// Rebuilds a realm's agility course from one of its blueprints.
-class LoadAgilityBlueprintAction extends ReduxAction<GlobalState> {
+class LoadAgilityBlueprintAction extends PlayerAction {
   LoadAgilityBlueprintAction({required this.realm, required this.index});
   final Realm realm;
   final int index;
@@ -1024,7 +1042,7 @@ class LoadAgilityBlueprintAction extends ReduxAction<GlobalState> {
 }
 
 /// Destroys the agility obstacle in a slot of a realm's course.
-class DestroyAgilityObstacleAction extends ReduxAction<GlobalState> {
+class DestroyAgilityObstacleAction extends PlayerAction {
   DestroyAgilityObstacleAction({required this.slot, required this.realm});
   final int slot;
   final Realm realm;
@@ -1036,7 +1054,7 @@ class DestroyAgilityObstacleAction extends ReduxAction<GlobalState> {
 }
 
 /// Builds an agility pillar in its pillar slot.
-class BuildAgilityPillarAction extends ReduxAction<GlobalState> {
+class BuildAgilityPillarAction extends PlayerAction {
   BuildAgilityPillarAction({required this.pillarId});
   final MelvorId pillarId;
 
@@ -1049,7 +1067,7 @@ class BuildAgilityPillarAction extends ReduxAction<GlobalState> {
 }
 
 /// Destroys the agility pillar in a pillar slot of a realm's course.
-class DestroyAgilityPillarAction extends ReduxAction<GlobalState> {
+class DestroyAgilityPillarAction extends PlayerAction {
   DestroyAgilityPillarAction({required this.slot, required this.realm});
   final int slot;
   final Realm realm;
@@ -1060,7 +1078,7 @@ class DestroyAgilityPillarAction extends ReduxAction<GlobalState> {
 
 /// Starts running [realm]'s agility course.
 /// Completes obstacles in sequence, looping when the course ends.
-class StartAgilityCourseAction extends ReduxAction<GlobalState> {
+class StartAgilityCourseAction extends PlayerAction {
   StartAgilityCourseAction({required this.realm, Random? random})
     : random = random ?? actionRandom;
   final Realm realm;
@@ -1082,7 +1100,7 @@ class StartAgilityCourseAction extends ReduxAction<GlobalState> {
 }
 
 /// Stops running the agility course.
-class StopAgilityCourseAction extends ReduxAction<GlobalState> {
+class StopAgilityCourseAction extends PlayerAction {
   @override
   GlobalState? reduce() {
     // If not running agility course, do nothing
@@ -1097,7 +1115,7 @@ class StopAgilityCourseAction extends ReduxAction<GlobalState> {
 // Debug actions
 
 /// Fills inventory with random items (one of each type not already present).
-class DebugFillInventoryAction extends ReduxAction<GlobalState> {
+class DebugFillInventoryAction extends PlayerAction {
   @override
   GlobalState reduce() {
     var inventory = state.inventory;
@@ -1121,7 +1139,7 @@ class DebugFillInventoryAction extends ReduxAction<GlobalState> {
 
 /// Adds a specific item to inventory for debugging.
 /// Returns null if inventory is full (cannot add new item type).
-class DebugAddItemAction extends ReduxAction<GlobalState> {
+class DebugAddItemAction extends PlayerAction {
   DebugAddItemAction({required this.item, this.count = 1});
   final Item item;
   final int count;
@@ -1138,14 +1156,14 @@ class DebugAddItemAction extends ReduxAction<GlobalState> {
 }
 
 /// Resets the game state to a fresh empty state.
-class DebugResetStateAction extends ReduxAction<GlobalState> {
+class DebugResetStateAction extends PlayerAction {
   @override
   GlobalState reduce() {
     return GlobalState.empty(state.registries);
   }
 }
 
-class DebugAddCurrencyAction extends ReduxAction<GlobalState> {
+class DebugAddCurrencyAction extends PlayerAction {
   DebugAddCurrencyAction(this.currency, this.amount);
   final Currency currency;
   final int amount;
@@ -1161,7 +1179,7 @@ class DebugAddCurrencyAction extends ReduxAction<GlobalState> {
 // ============================================================================
 
 /// Plants a crop in a farming plot.
-class PlantCropAction extends ReduxAction<GlobalState> {
+class PlantCropAction extends PlayerAction {
   PlantCropAction({
     required this.plotId,
     required this.crop,
@@ -1186,7 +1204,7 @@ class PlantCropAction extends ReduxAction<GlobalState> {
 }
 
 /// Harvests a ready crop from a plot.
-class HarvestCropAction extends ReduxAction<GlobalState> {
+class HarvestCropAction extends PlayerAction {
   HarvestCropAction({required this.plotId, Random? random})
     : random = random ?? actionRandom;
   final MelvorId plotId;
@@ -1205,7 +1223,7 @@ class HarvestCropAction extends ReduxAction<GlobalState> {
 }
 
 /// Unlocks a farming plot.
-class UnlockPlotAction extends ReduxAction<GlobalState> {
+class UnlockPlotAction extends PlayerAction {
   UnlockPlotAction({required this.plotId});
   final MelvorId plotId;
 
@@ -1216,7 +1234,7 @@ class UnlockPlotAction extends ReduxAction<GlobalState> {
 }
 
 /// Clears a farming plot, destroying any growing crop and compost.
-class ClearPlotAction extends ReduxAction<GlobalState> {
+class ClearPlotAction extends PlayerAction {
   ClearPlotAction({required this.plotId});
   final MelvorId plotId;
 
@@ -1229,7 +1247,7 @@ class ClearPlotAction extends ReduxAction<GlobalState> {
 /// Harvests all ready crops in a category (costs 2,000 GP). With [replant],
 /// plants each harvested plot again with its crop
 /// ([GlobalState.harvestAndReplantCrops]).
-class HarvestAllCropsAction extends ReduxAction<GlobalState> {
+class HarvestAllCropsAction extends PlayerAction {
   HarvestAllCropsAction({
     required this.categoryId,
     this.replant = false,
@@ -1256,7 +1274,7 @@ class HarvestAllCropsAction extends ReduxAction<GlobalState> {
 }
 
 /// Plants a crop in all empty plots of a category (costs 5,000+ GP).
-class PlantAllCropsAction extends ReduxAction<GlobalState> {
+class PlantAllCropsAction extends PlayerAction {
   PlantAllCropsAction({
     required this.categoryId,
     required this.crop,
@@ -1276,7 +1294,7 @@ class PlantAllCropsAction extends ReduxAction<GlobalState> {
 }
 
 /// Sets the player's attack style for combat XP distribution.
-class SetAttackStyleAction extends ReduxAction<GlobalState> {
+class SetAttackStyleAction extends PlayerAction {
   SetAttackStyleAction({required this.attackStyle});
   final AttackStyle attackStyle;
 
@@ -1287,7 +1305,7 @@ class SetAttackStyleAction extends ReduxAction<GlobalState> {
 }
 
 /// Chooses the spell cast by magic attacks.
-class SelectAttackSpellAction extends ReduxAction<GlobalState> {
+class SelectAttackSpellAction extends PlayerAction {
   SelectAttackSpellAction({required this.spell});
   final AttackSpell spell;
 
@@ -1296,7 +1314,7 @@ class SelectAttackSpellAction extends ReduxAction<GlobalState> {
 }
 
 /// Chooses the aura kept active while attacking with magic, or none.
-class SelectAuraAction extends ReduxAction<GlobalState> {
+class SelectAuraAction extends PlayerAction {
   SelectAuraAction({required this.aura});
   final AuraSpell? aura;
 
@@ -1305,7 +1323,7 @@ class SelectAuraAction extends ReduxAction<GlobalState> {
 }
 
 /// Chooses the curse cast on each enemy while attacking, or none.
-class SelectCurseAction extends ReduxAction<GlobalState> {
+class SelectCurseAction extends PlayerAction {
   SelectCurseAction({required this.curse});
   final CurseSpell? curse;
 
@@ -1314,7 +1332,7 @@ class SelectCurseAction extends ReduxAction<GlobalState> {
 }
 
 /// Sets whether spells are paid for with combination runes.
-class SetUseCombinationRunesAction extends ReduxAction<GlobalState> {
+class SetUseCombinationRunesAction extends PlayerAction {
   SetUseCombinationRunesAction({required this.enabled});
   final bool enabled;
 
@@ -1327,7 +1345,7 @@ class SetUseCombinationRunesAction extends ReduxAction<GlobalState> {
 // ============================================================================
 
 /// Turns gameplay [setting] on or off.
-class SetGameplaySettingAction extends ReduxAction<GlobalState> {
+class SetGameplaySettingAction extends PlayerAction {
   SetGameplaySettingAction(this.setting, {required this.value});
   final GameplaySetting setting;
   final bool value;
@@ -1337,7 +1355,7 @@ class SetGameplaySettingAction extends ReduxAction<GlobalState> {
 }
 
 /// Turns a prayer on or off. A prayer that can't be turned on is ignored.
-class TogglePrayerAction extends ReduxAction<GlobalState> {
+class TogglePrayerAction extends PlayerAction {
   TogglePrayerAction({required this.prayer});
   final Prayer prayer;
 
@@ -1349,19 +1367,19 @@ class TogglePrayerAction extends ReduxAction<GlobalState> {
 }
 
 /// Turns every prayer off.
-class DeactivatePrayersAction extends ReduxAction<GlobalState> {
+class DeactivatePrayersAction extends PlayerAction {
   @override
   GlobalState reduce() => state.deactivatePrayers();
 }
 
 /// Turns the last set of prayers back on.
-class RestorePrayersAction extends ReduxAction<GlobalState> {
+class RestorePrayersAction extends PlayerAction {
   @override
   GlobalState reduce() => state.restorePrayers();
 }
 
 /// Buries bones from the bank for prayer points.
-class BuryBonesAction extends ReduxAction<GlobalState> {
+class BuryBonesAction extends PlayerAction {
   BuryBonesAction({required this.item, required this.count});
   final Item item;
   final int count;
@@ -1371,7 +1389,7 @@ class BuryBonesAction extends ReduxAction<GlobalState> {
 }
 
 /// Releases souls from the bank for soul points.
-class ReleaseSoulsAction extends ReduxAction<GlobalState> {
+class ReleaseSoulsAction extends PlayerAction {
   ReleaseSoulsAction({required this.item, required this.count});
   final Item item;
   final int count;
@@ -1385,7 +1403,7 @@ class ReleaseSoulsAction extends ReduxAction<GlobalState> {
 // ============================================================================
 
 /// Assigns a recipe to a cooking area.
-class AssignCookingRecipeAction extends ReduxAction<GlobalState> {
+class AssignCookingRecipeAction extends PlayerAction {
   AssignCookingRecipeAction({required this.area, required this.recipe});
   final CookingArea area;
   final CookingAction recipe;
@@ -1395,7 +1413,7 @@ class AssignCookingRecipeAction extends ReduxAction<GlobalState> {
 }
 
 /// Starts cooking in a specific area (makes it the active cooking action).
-class StartCookingAction extends ReduxAction<GlobalState> {
+class StartCookingAction extends PlayerAction {
   StartCookingAction({required this.area, Random? random})
     : random = random ?? actionRandom;
   final CookingArea area;
@@ -1412,7 +1430,7 @@ class StartCookingAction extends ReduxAction<GlobalState> {
 // ============================================================================
 
 /// Selects a deity for Township worship.
-class SelectTownshipDeityAction extends ReduxAction<GlobalState> {
+class SelectTownshipDeityAction extends PlayerAction {
   SelectTownshipDeityAction({required this.deityId});
   final MelvorId deityId;
 
@@ -1423,7 +1441,7 @@ class SelectTownshipDeityAction extends ReduxAction<GlobalState> {
 }
 
 /// Builds a Township building in a biome.
-class BuildTownshipBuildingAction extends ReduxAction<GlobalState> {
+class BuildTownshipBuildingAction extends PlayerAction {
   BuildTownshipBuildingAction({
     required this.biomeId,
     required this.buildingId,
@@ -1451,7 +1469,7 @@ class BuildTownshipBuildingAction extends ReduxAction<GlobalState> {
 }
 
 /// Repairs a Township building in a biome.
-class RepairTownshipBuildingAction extends ReduxAction<GlobalState> {
+class RepairTownshipBuildingAction extends PlayerAction {
   RepairTownshipBuildingAction({
     required this.biomeId,
     required this.buildingId,
@@ -1470,7 +1488,7 @@ class RepairTownshipBuildingAction extends ReduxAction<GlobalState> {
 }
 
 /// Repairs every Township building in one biome.
-class RepairTownshipBiomeAction extends ReduxAction<GlobalState> {
+class RepairTownshipBiomeAction extends PlayerAction {
   RepairTownshipBiomeAction({required this.biomeId, Random? random})
     : random = random ?? Random();
   final MelvorId biomeId;
@@ -1483,7 +1501,7 @@ class RepairTownshipBiomeAction extends ReduxAction<GlobalState> {
 }
 
 /// Fights the next abyssal wave (Melvor: `processAbyssalWaveOnClick`).
-class FightAbyssalWaveAction extends ReduxAction<GlobalState> {
+class FightAbyssalWaveAction extends PlayerAction {
   FightAbyssalWaveAction({Random? random}) : random = random ?? Random();
 
   /// Rolls for Township's abyssal relics.
@@ -1501,7 +1519,7 @@ class FightAbyssalWaveAction extends ReduxAction<GlobalState> {
 }
 
 /// Repairs all Township buildings across all biomes.
-class RepairAllTownshipBuildingsAction extends ReduxAction<GlobalState> {
+class RepairAllTownshipBuildingsAction extends PlayerAction {
   RepairAllTownshipBuildingsAction({Random? random})
     : random = random ?? Random();
 
@@ -1515,7 +1533,7 @@ class RepairAllTownshipBuildingsAction extends ReduxAction<GlobalState> {
 }
 
 /// Repairs the Township buildings whose costs are all in [storage].
-class RepairTownshipStorageAction extends ReduxAction<GlobalState> {
+class RepairTownshipStorageAction extends PlayerAction {
   RepairTownshipStorageAction(this.storage, {Random? random})
     : random = random ?? Random();
   final TownshipStorage storage;
@@ -1528,7 +1546,7 @@ class RepairTownshipStorageAction extends ReduxAction<GlobalState> {
 }
 
 /// Claims a completed Township task and shows rewards in a toast.
-class ClaimTownshipTaskAction extends ReduxAction<GlobalState> {
+class ClaimTownshipTaskAction extends PlayerAction {
   ClaimTownshipTaskAction(this.taskId);
   final MelvorId taskId;
 
@@ -1546,7 +1564,7 @@ class ClaimTownshipTaskAction extends ReduxAction<GlobalState> {
 }
 
 /// Discards an assigned casual Township task for its GP skip cost.
-class SkipCasualTaskAction extends ReduxAction<GlobalState> {
+class SkipCasualTaskAction extends PlayerAction {
   SkipCasualTaskAction(this.taskId);
   final MelvorId taskId;
 
@@ -1556,7 +1574,7 @@ class SkipCasualTaskAction extends ReduxAction<GlobalState> {
 
 /// Buys items from the Township Trading Post. A [quantity] beyond what the
 /// player can afford is clamped, so "Max" is a single tap.
-class BuyTownshipTradeAction extends ReduxAction<GlobalState> {
+class BuyTownshipTradeAction extends PlayerAction {
   BuyTownshipTradeAction({required this.tradeId, required this.quantity});
 
   final MelvorId tradeId;
@@ -1586,7 +1604,7 @@ class BuyTownshipTradeAction extends ReduxAction<GlobalState> {
 }
 
 /// Caps a Township resource at a share of storage.
-class SetTownshipResourceCapAction extends ReduxAction<GlobalState> {
+class SetTownshipResourceCapAction extends PlayerAction {
   SetTownshipResourceCapAction({required this.resourceId, required this.cap});
 
   final MelvorId resourceId;
@@ -1601,7 +1619,7 @@ class SetTownshipResourceCapAction extends ReduxAction<GlobalState> {
 
 /// Converts bank items into a Township resource at the Trading Post. A
 /// [quantity] beyond what fits is clamped, so "All but one" is one tap.
-class ConvertToTownshipAction extends ReduxAction<GlobalState> {
+class ConvertToTownshipAction extends PlayerAction {
   ConvertToTownshipAction({
     required this.itemId,
     required this.resourceId,
@@ -1633,7 +1651,7 @@ class ConvertToTownshipAction extends ReduxAction<GlobalState> {
 }
 
 /// Throws away up to [amount] of a Township resource to free storage.
-class DiscardTownshipResourceAction extends ReduxAction<GlobalState> {
+class DiscardTownshipResourceAction extends PlayerAction {
   DiscardTownshipResourceAction({
     required this.resourceId,
     required this.amount,
@@ -1648,7 +1666,7 @@ class DiscardTownshipResourceAction extends ReduxAction<GlobalState> {
   );
 }
 
-class HealTownshipAction extends ReduxAction<GlobalState> {
+class HealTownshipAction extends PlayerAction {
   HealTownshipAction({required this.resource, required this.amount});
 
   final HealingResource resource;
@@ -1671,7 +1689,7 @@ class HealTownshipAction extends ReduxAction<GlobalState> {
 // ============================================================================
 
 /// Drinks a potion from the bank for a specific skill.
-class SelectPotionAction extends ReduxAction<GlobalState> {
+class SelectPotionAction extends PlayerAction {
   SelectPotionAction(this.skillId, this.potionId);
   final MelvorId skillId;
   final MelvorId potionId;
@@ -1686,7 +1704,7 @@ class SelectPotionAction extends ReduxAction<GlobalState> {
 }
 
 /// Stops using the potion for a specific skill.
-class ClearPotionSelectionAction extends ReduxAction<GlobalState> {
+class ClearPotionSelectionAction extends PlayerAction {
   ClearPotionSelectionAction(this.skillId);
   final MelvorId skillId;
 
@@ -1697,7 +1715,7 @@ class ClearPotionSelectionAction extends ReduxAction<GlobalState> {
 }
 
 /// Turns drinking a skill's potion again when it runs out on or off.
-class SetPotionAutoReuseAction extends ReduxAction<GlobalState> {
+class SetPotionAutoReuseAction extends PlayerAction {
   SetPotionAutoReuseAction(this.skillId, {required this.reuse});
   final MelvorId skillId;
   final bool reuse;
@@ -1707,7 +1725,7 @@ class SetPotionAutoReuseAction extends ReduxAction<GlobalState> {
 }
 
 /// Starts a bonfire from a firemaking action.
-class StartBonfireAction extends ReduxAction<GlobalState> {
+class StartBonfireAction extends PlayerAction {
   StartBonfireAction(this.action, {Random? random})
     : random = random ?? actionRandom;
   final FiremakingAction action;
@@ -1721,7 +1739,7 @@ class StartBonfireAction extends ReduxAction<GlobalState> {
 }
 
 /// Stops the current bonfire.
-class StopBonfireAction extends ReduxAction<GlobalState> {
+class StopBonfireAction extends PlayerAction {
   @override
   GlobalState reduce() {
     return state.stopBonfire();
@@ -1731,7 +1749,7 @@ class StopBonfireAction extends ReduxAction<GlobalState> {
 /// Chooses [oil] for the Firemaking logs and, if they aren't coated and
 /// the bank holds enough, oils them with it at once: picking an oil is
 /// one tap, not Melvor's select-then-oil.
-class SelectFiremakingOilAction extends ReduxAction<GlobalState> {
+class SelectFiremakingOilAction extends PlayerAction {
   SelectFiremakingOilAction(this.oil);
   final Item oil;
 
@@ -1744,13 +1762,13 @@ class SelectFiremakingOilAction extends ReduxAction<GlobalState> {
 }
 
 /// Oils the Firemaking logs with the chosen oil.
-class OilLogsAction extends ReduxAction<GlobalState> {
+class OilLogsAction extends PlayerAction {
   @override
   GlobalState? reduce() => state.canOilLogs ? state.oilLogs() : null;
 }
 
 /// Stops oiling the Firemaking logs, keeping the chosen oil.
-class StopOilingLogsAction extends ReduxAction<GlobalState> {
+class StopOilingLogsAction extends PlayerAction {
   @override
   GlobalState reduce() => state.stopOilingLogs();
 }
@@ -1760,7 +1778,7 @@ class StopOilingLogsAction extends ReduxAction<GlobalState> {
 // ============================================================================
 
 /// Purchases one level of an astrology modifier for a constellation.
-class PurchaseAstrologyModifierAction extends ReduxAction<GlobalState> {
+class PurchaseAstrologyModifierAction extends PlayerAction {
   PurchaseAstrologyModifierAction({
     required this.constellationId,
     required this.modifierType,
@@ -1790,7 +1808,7 @@ class PurchaseAstrologyModifierAction extends ReduxAction<GlobalState> {
 
 /// Spends mastery pool XP on up to [levels] of an action's mastery levels:
 /// as many as the pool covers.
-class SpendMasteryPoolAction extends ReduxAction<GlobalState> {
+class SpendMasteryPoolAction extends PlayerAction {
   SpendMasteryPoolAction({
     required this.skill,
     required this.actionId,
@@ -1811,7 +1829,7 @@ class SpendMasteryPoolAction extends ReduxAction<GlobalState> {
 }
 
 /// Spreads mastery pool XP greedily across all actions in a skill.
-class SpreadMasteryPoolAction extends ReduxAction<GlobalState> {
+class SpreadMasteryPoolAction extends PlayerAction {
   SpreadMasteryPoolAction({
     required this.skill,
     this.floorPercent = 0,
@@ -1845,7 +1863,7 @@ class SpreadMasteryPoolAction extends ReduxAction<GlobalState> {
 }
 
 /// Claims a single mastery token for a skill.
-class ClaimMasteryTokenAction extends ReduxAction<GlobalState> {
+class ClaimMasteryTokenAction extends PlayerAction {
   ClaimMasteryTokenAction({required this.skill});
   final Skill skill;
 
@@ -1856,7 +1874,7 @@ class ClaimMasteryTokenAction extends ReduxAction<GlobalState> {
 }
 
 /// Claims all mastery tokens for a skill.
-class ClaimAllMasteryTokensAction extends ReduxAction<GlobalState> {
+class ClaimAllMasteryTokensAction extends PlayerAction {
   ClaimAllMasteryTokensAction({required this.skill});
   final Skill skill;
 
@@ -1867,7 +1885,7 @@ class ClaimAllMasteryTokensAction extends ReduxAction<GlobalState> {
 }
 
 /// Claims a specific number of mastery tokens for a skill.
-class ClaimMasteryTokensAction extends ReduxAction<GlobalState> {
+class ClaimMasteryTokensAction extends PlayerAction {
   ClaimMasteryTokensAction({required this.skill, required this.count});
   final Skill skill;
   final int count;
@@ -1885,7 +1903,7 @@ class ClaimMasteryTokensAction extends ReduxAction<GlobalState> {
 }
 
 /// Makes a new map of [site] for its cost.
-class CreateDigSiteMapAction extends ReduxAction<GlobalState> {
+class CreateDigSiteMapAction extends PlayerAction {
   CreateDigSiteMapAction({required this.site, Random? random})
     : random = random ?? actionRandom;
   final DigSite site;
@@ -1896,7 +1914,7 @@ class CreateDigSiteMapAction extends ReduxAction<GlobalState> {
 }
 
 /// Chooses which of [site]'s maps excavations spend.
-class SelectDigSiteMapAction extends ReduxAction<GlobalState> {
+class SelectDigSiteMapAction extends PlayerAction {
   SelectDigSiteMapAction({required this.site, required this.index});
   final DigSite site;
   final int index;
@@ -1906,7 +1924,7 @@ class SelectDigSiteMapAction extends ReduxAction<GlobalState> {
 }
 
 /// Turns one of [site]'s excavation tools on or off.
-class ToggleArchaeologyToolAction extends ReduxAction<GlobalState> {
+class ToggleArchaeologyToolAction extends PlayerAction {
   ToggleArchaeologyToolAction({required this.site, required this.size});
   final DigSite site;
   final ArtefactSize size;
@@ -1917,7 +1935,7 @@ class ToggleArchaeologyToolAction extends ReduxAction<GlobalState> {
 
 /// Starts or stops excavating [site]. A site with no tools chosen yet
 /// starts with every tool, saving the player a tap per tool.
-class ToggleExcavationAction extends ReduxAction<GlobalState> {
+class ToggleExcavationAction extends PlayerAction {
   ToggleExcavationAction({required this.site, Random? random})
     : random = random ?? actionRandom;
   final DigSite site;
@@ -1947,7 +1965,7 @@ GlobalState withDefaultArchaeologyTools(GlobalState state, DigSite site) {
 }
 
 /// Donates one of each of [itemIds] to the museum.
-class DonateArtefactsAction extends ReduxAction<GlobalState> {
+class DonateArtefactsAction extends PlayerAction {
   DonateArtefactsAction(this.itemIds);
   final List<MelvorId> itemIds;
 
@@ -1962,7 +1980,7 @@ class DonateArtefactsAction extends ReduxAction<GlobalState> {
 }
 
 /// Donates the bank's generic artefacts for Museum Tokens.
-class DonateGenericArtefactsAction extends ReduxAction<GlobalState> {
+class DonateGenericArtefactsAction extends PlayerAction {
   DonateGenericArtefactsAction({required this.keepOne});
   final bool keepOne;
 
@@ -1972,7 +1990,7 @@ class DonateGenericArtefactsAction extends ReduxAction<GlobalState> {
 
 /// Queues [hex] for surveying, or takes it off the queue, and starts
 /// surveying when a hex is queued and the player isn't already.
-class ToggleSurveyQueueAction extends ReduxAction<GlobalState> {
+class ToggleSurveyQueueAction extends PlayerAction {
   ToggleSurveyQueueAction({required this.hex, Random? random})
     : random = random ?? actionRandom;
   final MapHex hex;
@@ -1991,7 +2009,7 @@ class ToggleSurveyQueueAction extends ReduxAction<GlobalState> {
 
 /// Explores to [hex]: surveys and travels there without the player. Tells
 /// [onJourney] about each journey made right away.
-class ExploreAction extends ReduxAction<GlobalState> {
+class ExploreAction extends PlayerAction {
   ExploreAction({required this.hex, this.onJourney, Random? random})
     : random = random ?? actionRandom;
   final MapHex hex;
@@ -2015,14 +2033,14 @@ class ExploreAction extends ReduxAction<GlobalState> {
 }
 
 /// Gives up exploring; surveying goes on around the player.
-class StopExploringAction extends ReduxAction<GlobalState> {
+class StopExploringAction extends PlayerAction {
   @override
   GlobalState reduce() =>
       state.copyWith(cartography: state.cartography.withExploration(null));
 }
 
 /// Travels to [hex], then tells [onJourney] what happened on the way.
-class TravelAction extends ReduxAction<GlobalState> {
+class TravelAction extends PlayerAction {
   TravelAction({required this.hex, this.onJourney, Random? random})
     : random = random ?? actionRandom;
   final MapHex hex;
@@ -2039,7 +2057,7 @@ class TravelAction extends ReduxAction<GlobalState> {
 
 /// Steps through [portal] on [map], then tells [onJourney] what was found
 /// at the far end.
-class UsePortalAction extends ReduxAction<GlobalState> {
+class UsePortalAction extends PlayerAction {
   UsePortalAction({required this.map, required this.portal, this.onJourney});
   final WorldMap map;
   final PointOfInterest portal;
@@ -2054,7 +2072,7 @@ class UsePortalAction extends ReduxAction<GlobalState> {
 }
 
 /// Discovers [poi], which the player stands on, on [map].
-class DiscoverPoiAction extends ReduxAction<GlobalState> {
+class DiscoverPoiAction extends PlayerAction {
   DiscoverPoiAction({required this.map, required this.poi});
   final WorldMap map;
   final PointOfInterest poi;
@@ -2064,7 +2082,7 @@ class DiscoverPoiAction extends ReduxAction<GlobalState> {
 }
 
 /// Chooses which of [site]'s maps Cartography upgrades.
-class SelectDigSiteUpgradeMapAction extends ReduxAction<GlobalState> {
+class SelectDigSiteUpgradeMapAction extends PlayerAction {
   SelectDigSiteUpgradeMapAction({required this.site, required this.index});
   final DigSite site;
   final int index;
@@ -2075,7 +2093,7 @@ class SelectDigSiteUpgradeMapAction extends ReduxAction<GlobalState> {
 
 /// Fills the next refinement slot of [site]'s map at [mapIndex] with
 /// [choice], paying its cost.
-class RefineDigSiteMapAction extends ReduxAction<GlobalState> {
+class RefineDigSiteMapAction extends PlayerAction {
   RefineDigSiteMapAction({
     required this.site,
     required this.mapIndex,
@@ -2093,7 +2111,7 @@ class RefineDigSiteMapAction extends ReduxAction<GlobalState> {
 }
 
 /// Unlocks a skill tree node, if it can be unlocked now.
-class UnlockSkillTreeNodeAction extends ReduxAction<GlobalState> {
+class UnlockSkillTreeNodeAction extends PlayerAction {
   UnlockSkillTreeNodeAction({required this.tree, required this.node});
   final SkillTree tree;
   final SkillTreeNode node;
