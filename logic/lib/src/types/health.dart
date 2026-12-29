@@ -80,6 +80,15 @@ class HealthState {
     );
   }
 
+  /// This state with [lostHp] hit points lost, keeping the regen timer.
+  HealthState withLostHp(int lostHp) => lostHp <= 0
+      ? const HealthState.full()
+      : HealthState(
+          lostHp: lostHp,
+          hpRegenTicksRemaining: hpRegenTicksRemaining,
+          bufferedRegen: bufferedRegen,
+        );
+
   /// This state with the regen timer at [ticks].
   HealthState withRegenTicksRemaining(int ticks) => HealthState(
     lostHp: lostHp,

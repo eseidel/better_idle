@@ -1896,6 +1896,19 @@ class GlobalState {
   /// The player's current HP when their max HP is [maxHp].
   int _playerHpGiven(int maxHp) => (maxHp - health.lostHp).clamp(0, maxHp);
 
+  /// This state with the hit points the player had in [before], capped at
+  /// the max now (Character.computeMaxHP). [health] stores the hit points
+  /// lost, so whatever may change [maxPlayerHp] (gear, potions, prayers, a
+  /// fight's enemy) goes through here; otherwise losing max hit points would
+  /// take current ones too, down to 0, and gaining them would heal.
+  GlobalState keepingHpOf(GlobalState before) {
+    final maxHp = maxPlayerHp;
+    final maxBefore = before.maxPlayerHp;
+    if (maxHp == maxBefore) return this;
+    final hp = min(before._playerHpGiven(maxBefore), maxHp);
+    return copyWith(health: health.withLostHp(maxHp - hp));
+  }
+
   /// The current prayer points.
   int get prayerPoints => prayer.points;
 
@@ -3267,7 +3280,7 @@ class GlobalState {
       action,
       skillDuration: (a) =>
           rollDurationWithModifiers(a, random, registries.shop),
-    );
+    ).keepingHpOf(this);
   }
 
   /// Starts multi-tree woodcutting, cutting two trees simultaneously.
@@ -3333,7 +3346,10 @@ class GlobalState {
   /// Used during planning/solver to get consistent state projections.
   /// For actual gameplay execution, use [startAction] instead.
   GlobalState startActionDeterministic(Action action) {
-    return _startActionImpl(action, skillDuration: meanDurationWithModifiers);
+    return _startActionImpl(
+      action,
+      skillDuration: meanDurationWithModifiers,
+    ).keepingHpOf(this);
   }
 
   /// Throws if the player cannot start an action in [skill] right now.
@@ -4032,7 +4048,7 @@ class GlobalState {
 
     return _prepareForActivitySwitch(
       stayingInCooking: false,
-    )._withCombatStarted(monster, area: area);
+    )._withCombatStarted(monster, area: area).keepingHpOf(this);
   }
 
   /// This state with a fight against [monster] begun in [area], waiting for
@@ -4265,7 +4281,7 @@ class GlobalState {
       fled: fled,
     );
 
-    return prepared.copyWith(clearActiveActivity: true);
+    return prepared.copyWith(clearActiveActivity: true).keepingHpOf(this);
   }
 
   GlobalState clearTimeAway() {
@@ -6177,7 +6193,7 @@ class GlobalState {
   /// Mid-fight, the fight responds to the change
   /// ([CombatRound.afterGearChange]), with [random] rolling any chances.
   GlobalState equipGear(Item item, EquipmentSlot slot, {Random? random}) =>
-      _equipGear(item, slot)._afterGearChange(random);
+      _equipGear(item, slot).keepingHpOf(this)._afterGearChange(random);
 
   GlobalState _equipGear(Item item, EquipmentSlot slot) {
     _checkEquipmentUnlocked();
@@ -6271,7 +6287,7 @@ class GlobalState {
   /// Returns null if the slot is empty.
   /// Mid-fight, the fight responds as to [equipGear].
   GlobalState? unequipGear(EquipmentSlot slot, {Random? random}) =>
-      _unequipGear(slot)?._afterGearChange(random);
+      _unequipGear(slot)?.keepingHpOf(this)._afterGearChange(random);
 
   GlobalState? _unequipGear(EquipmentSlot slot) {
     _checkEquipmentUnlocked();
@@ -6366,7 +6382,9 @@ class GlobalState {
   /// Mid-fight, the fight responds to the new gear as to [equipGear].
   GlobalState switchEquipmentSet(int index, {Random? random}) {
     final switched = _switchEquipmentSet(index);
-    return identical(switched, this) ? this : switched._afterGearChange(random);
+    return identical(switched, this)
+        ? this
+        : switched.keepingHpOf(this)._afterGearChange(random);
   }
 
   /// This state, whose gear has just changed, with any fight in progress
@@ -8463,17 +8481,20 @@ class GlobalState {
   /// turned on; check [prayerBlocker] first.
   GlobalState togglePrayer(Prayer prayer) {
     if (this.prayer.isActive(prayer.id)) {
-      return copyWith(prayer: this.prayer.deactivate(prayer.id));
+      return copyWith(
+        prayer: this.prayer.deactivate(prayer.id),
+      ).keepingHpOf(this);
     }
     final blocker = prayerBlocker(prayer);
     if (blocker != null) {
       throw StateError("Can't activate ${prayer.name}: ${blocker.message}");
     }
-    return copyWith(prayer: this.prayer.activate(prayer.id));
+    return copyWith(prayer: this.prayer.activate(prayer.id)).keepingHpOf(this);
   }
 
   /// Turns every prayer off.
-  GlobalState deactivatePrayers() => copyWith(prayer: prayer.deactivateAll());
+  GlobalState deactivatePrayers() =>
+      copyWith(prayer: prayer.deactivateAll()).keepingHpOf(this);
 
   /// Turns back on the prayers that were last on, as far as the rules
   /// allow, replacing any that are on now.
@@ -8486,7 +8507,7 @@ class GlobalState {
       damageType: playerDamageType,
       unholyAllowed: unholyPrayersAllowed,
     ),
-  );
+  ).keepingHpOf(this);
 
   /// Prayer points from burying one [bone] (`Bank.getPrayerPointsPerBone`):
   /// its points plus `flatPrayerPointsFromBurying`, raised by
@@ -8916,7 +8937,7 @@ class GlobalState {
         ...potionChargesLeft,
         skillId: potionDisplayCharges(potion),
       },
-    );
+    ).keepingHpOf(this);
   }
 
   /// Stops using [skillId]'s potion; its charges are lost (Melvor:
@@ -8924,7 +8945,7 @@ class GlobalState {
   GlobalState clearSelectedPotion(MelvorId skillId) => copyWith(
     selectedPotions: {...selectedPotions}..remove(skillId),
     potionChargesLeft: {...potionChargesLeft}..remove(skillId),
-  );
+  ).keepingHpOf(this);
 
   /// Spends one charge of the potion selected for [action]'s skill when the
   /// potion's `consumesOn` matches [event] for [action] (Melvor:
@@ -9060,7 +9081,7 @@ class GlobalState {
           inventory: inventory.removing(ItemStack(potion, count: bottles)),
           selectedPotions: {...selectedPotions}..remove(skillId),
           potionChargesLeft: {...potionChargesLeft}..remove(skillId),
-        ),
+        ).keepingHpOf(this),
         bottles,
       );
     }
