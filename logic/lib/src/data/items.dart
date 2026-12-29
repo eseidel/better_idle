@@ -1144,6 +1144,11 @@ class Item {
   bool get isThrowingWeapon =>
       ammoTypeRequired == 'Javelins' || ammoTypeRequired == 'ThrowingKnives';
 
+  /// Whether this weapon can attack with [ammo] in the quiver: it needs no
+  /// ammo, or [ammo] is the kind it fires (Player.attack).
+  bool canFire(Item? ammo) =>
+      ammoTypeRequired == null || ammo?.ammoType == ammoTypeRequired;
+
   /// Whether this weapon also takes the shield slot (Equipment.isWeapon2H).
   bool get isTwoHanded => occupiesSlots.contains(EquipmentSlot.shield);
 

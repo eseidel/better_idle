@@ -6,6 +6,7 @@ Inspired by Melvor Idle, built with Flutter for mobile. Two packages:
 ## Commands
 
 - `dart test -r failures-only` - run tests (from logic/)
+- `tool/test_logic.sh` - run all of logic's tests in about half the time
 - `flutter test -r failures-only` - run tests (from ui/)
 - `dart run tool/warm_cache.dart` - pre-fetch Melvor data into .cache (from
   logic/). Tests read the cache and never populate it, so a cold cache fails

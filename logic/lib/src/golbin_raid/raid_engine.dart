@@ -1332,11 +1332,9 @@ extension GolbinRaid on GlobalState {
         }
       case CombatType.ranged when firstHit:
         final ammo = player.gear[EquipmentSlot.quiver];
-        final required = player.weapon?.ammoTypeRequired;
-        if (required != null &&
-            (ammo == null ||
-                ammo.ammoType != required ||
-                player.quiverCount <= 0)) {
+        final weapon = player.weapon;
+        if (weapon?.ammoTypeRequired != null &&
+            (!weapon!.canFire(ammo) || player.quiverCount <= 0)) {
           round.raid = run.copyWith(
             player: _withDefaultWeapon(player, modifiers),
           );
@@ -1526,7 +1524,12 @@ extension GolbinRaid on GlobalState {
       damageTaken: damage,
       triangle: triangle,
       damageDealtPercent: modifiers.damageDealt,
-      damageModifierPercent: round.playerDamageModifier(modifiers),
+      damageModifierPercent:
+          round.playerDamageModifier(modifiers) +
+          round.situationalDamageModifier(
+            CombatSide.player,
+            monsterHp: golbinHp,
+          ),
       resistance: playerStats.damageReductionAgainst(attackType),
       enemyHp: golbinHp,
       random: random,
