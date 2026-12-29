@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/widgets/equipment_stats.dart';
 import 'package:ui/src/widgets/style.dart';
 
 import '../helpers/ui_harness.dart';
@@ -30,7 +31,6 @@ void main() {
     );
 
     await t.tap(find.byTooltip('Iron Helmet'));
-    await t.tap(find.text('Show Item Stats'));
 
     expect(find.text('Change if worn'), findsOneWidget);
     // Iron Helmet 6 melee defence against Bronze Helmet's 4.
@@ -60,7 +60,6 @@ void main() {
     );
 
     await t.tap(find.byTooltip('Bronze 2H Sword'));
-    await t.tap(find.text('Show Item Stats'));
 
     // The shield comes off: its melee defence is lost though the sword
     // has none of its own.
@@ -71,4 +70,20 @@ void main() {
     );
     expect(speed.style!.color, Style.textColorError);
   });
+
+  testScreen(
+    'stats fit a narrow item sheet',
+    size: const Size(500, 1200),
+    strictLayout: true,
+    (t) async {
+      final sword = t.registries.items.byName('Bronze 2H Sword');
+      await t.pump(
+        Scaffold(
+          body: SizedBox(width: 304, child: EquipmentStatsSection(item: sword)),
+        ),
+        t.state(),
+      );
+      expect(find.text('Offensive'), findsOneWidget);
+    },
+  );
 }

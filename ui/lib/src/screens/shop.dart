@@ -8,6 +8,7 @@ import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
+import 'package:ui/src/widgets/description_text.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
@@ -233,83 +234,6 @@ class _ShopPageState extends State<ShopPage> {
     return rows;
   }
 
-  /// Parses simple HTML in description text and converts to TextSpan.
-  /// Handles:
-  /// - <br> tags (line breaks)
-  /// - <span class="text-warning"> tags (highlighted text in orange)
-  InlineSpan _parseDescription(String description, {ShopPurchase? purchase}) {
-    // First, substitute template variables like ${qty}, ${qty1}, ${qty2}, etc.
-    var processedDescription = description;
-
-    // Replace ${qty} with 1 (description shows per-unit values).
-    processedDescription = processedDescription.replaceAll(r'${qty}', '1');
-
-    if (purchase != null && purchase.contains.items.isNotEmpty) {
-      for (var i = 0; i < purchase.contains.items.length; i++) {
-        final quantity = purchase.contains.items[i].quantity;
-        final qtyVar = '\${qty${i + 1}}';
-        processedDescription = processedDescription.replaceAll(
-          qtyVar,
-          quantity.toString(),
-        );
-      }
-    }
-
-    final spans = <InlineSpan>[];
-    final regex = RegExp(
-      r'<br\s*/?>|<span class="text-warning">(.*?)</span>',
-      caseSensitive: false,
-      dotAll: true,
-    );
-
-    var lastEnd = 0;
-    for (final match in regex.allMatches(processedDescription)) {
-      // Add text before this match
-      if (match.start > lastEnd) {
-        spans.add(
-          TextSpan(text: processedDescription.substring(lastEnd, match.start)),
-        );
-      }
-
-      // Handle the matched tag
-      final matchedText = match.group(0)!.toLowerCase();
-      if (matchedText.startsWith('<br')) {
-        // Add a newline
-        spans.add(const TextSpan(text: '\n'));
-      } else if (matchedText.contains('text-warning')) {
-        // Add warning text (group 1 contains the content)
-        final warningText = match.group(1);
-        if (warningText != null) {
-          spans.add(
-            TextSpan(
-              text: warningText,
-              style: const TextStyle(color: Colors.orange),
-            ),
-          );
-        }
-      }
-
-      lastEnd = match.end;
-    }
-
-    // Add any remaining text after the last match
-    if (lastEnd < processedDescription.length) {
-      spans.add(TextSpan(text: processedDescription.substring(lastEnd)));
-    }
-
-    // If no spans were created, return a simple TextSpan
-    if (spans.isEmpty) {
-      return TextSpan(text: processedDescription);
-    }
-
-    // If only one span and it's plain text, return it directly
-    if (spans.length == 1 && spans[0] is TextSpan) {
-      return spans[0];
-    }
-
-    return TextSpan(children: spans);
-  }
-
   InlineSpan? _buildDescriptionSpan(
     ShopPurchase purchase,
     ShopViewModel viewModel,
@@ -323,7 +247,8 @@ class _ShopPageState extends State<ShopPage> {
 
     // Custom descriptions may contain HTML markup (e.g., <br>, <span>).
     if (purchase.description != null) {
-      return _parseDescription(text);
+      // ${qty} is per unit bought.
+      return descriptionSpan(text.replaceAll(r'${qty}', '1'));
     }
     return TextSpan(text: text);
   }

@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
@@ -2279,15 +2280,60 @@ class _BuildingCard extends StatelessWidget {
       );
     }
 
-    // Only show label, no benefits
-    if (benefitWidgets.length == 1) return const SizedBox.shrink();
+    if (biomeData.worship > 0) {
+      benefitWidgets.add(
+        _BenefitChip(
+          assetPath: TownshipStat.worship.assetPath,
+          value: '+${fractionalNumberString(biomeData.worship)}',
+        ),
+      );
+    }
 
-    return Wrap(
-      spacing: 4,
-      runSpacing: 2,
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: benefitWidgets,
+    // Some buildings (the Market, the Town Hall) only give modifiers.
+    final state = viewModel.state;
+    List<String> describe(ModifierDataSet modifiers) =>
+        state.registries.modifierMetadata.describeModifiers(
+          modifiers,
+          numberMultiplier: state.numberMultiplier,
+          actionName: (id) =>
+              registry.resources.firstWhereOrNull((r) => r.id == id)?.name,
+        );
+    final effects = [
+      ...describe(building.modifiers),
+      for (final conditional in building.conditionalModifiers)
+        if (conditional.modifiers case final modifiers?)
+          for (final line in describe(modifiers))
+            switch (conditional.condition) {
+              DamageTypeCondition(:final damageType) =>
+                '$line (with ${damageType.name} damage)',
+              _ => line,
+            },
+    ];
+    if (benefitWidgets.length == 1 && effects.isEmpty) {
+      // Prats Hats, Malcs Cats and the like.
+      return const Text(
+        'Decoration: no effect',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 11, color: Style.textColorSecondary),
+      );
+    }
+
+    return Column(
+      children: [
+        Wrap(
+          spacing: 4,
+          runSpacing: 2,
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: benefitWidgets,
+        ),
+        for (final effect in effects)
+          Text(
+            effect,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 11, color: Style.successColor),
+          ),
+      ],
     );
   }
 

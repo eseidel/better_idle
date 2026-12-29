@@ -4,6 +4,7 @@ import 'package:logic/src/combat_effects/effects_state.dart';
 import 'package:logic/src/data/combat_effects/combat_effect.dart';
 import 'package:logic/src/data/combat_effects/combat_effect_registry.dart';
 import 'package:logic/src/data/combat_effects/expression.dart';
+import 'package:logic/src/data/combat_effects/special_attack.dart';
 import 'package:logic/src/types/modifier_metadata.dart';
 import 'package:meta/meta.dart';
 
@@ -52,6 +53,117 @@ List<String> describePassive(
     for (final applicator in passive.applicators)
       _describeApplicator(applicator, effects),
   ];
+}
+
+/// What the player's [attack] does, on one line: its hits, their damage and
+/// what it applies. Written from the attack's own numbers, as its
+/// description is a template only Melvor fills in.
+String describeSpecialAttack(
+  SpecialAttack attack, {
+  required CombatEffectRegistry effects,
+  required ModifierMetadataRegistry modifierMetadata,
+  required int numberMultiplier,
+}) {
+  final hits = attack.attackCount;
+  // A hit deals the sum of its terms. Hits that differ are listed in order.
+  final each = {
+    for (var hit = 0; hit < hits; hit++)
+      [
+        for (final roll in attack.damageForHit(hit))
+          _describeDamage(roll, numberMultiplier),
+      ].join(' plus '),
+  }.where((text) => text.isNotEmpty).toList();
+  Set<String> describe(List<EffectApplicator> applicators) => {
+    for (final applicator in applicators)
+      _describeAttackEffect(
+        applicator,
+        attack,
+        effects: effects,
+        modifierMetadata: modifierMetadata,
+        numberMultiplier: numberMultiplier,
+      ),
+  };
+  final prehit = describe(attack.prehitEffects);
+  final onhit = describe(attack.onhitEffects);
+  final sentences = [
+    if (each.length > 1)
+      '$hits hits: ${each.join(', then ')}'
+    else if (each.isNotEmpty)
+      hits > 1 ? '$hits hits of ${each.single}' : 'Hits for ${each.single}'
+    else
+      'Deals no damage',
+    if (attack.cantMiss) "Can't miss",
+    if (attack.lifesteal > 0) 'Heals ${attack.lifesteal}% of the damage',
+    if (prehit.isNotEmpty) prehit.join(', '),
+    if (onhit.isNotEmpty) 'On a hit: ${onhit.join(', ')}',
+  ];
+  return [
+    for (final sentence in sentences)
+      '${sentence[0].toUpperCase()}${sentence.substring(1)}.',
+  ].join(' ');
+}
+
+/// What [applicator] does to a fighter. An effect named after its attack
+/// says nothing by name, so its modifiers are listed instead.
+String _describeAttackEffect(
+  EffectApplicator applicator,
+  SpecialAttack attack, {
+  required CombatEffectRegistry effects,
+  required ModifierMetadataRegistry modifierMetadata,
+  required int numberMultiplier,
+}) {
+  final byName = _describeApplicator(applicator, effects);
+  final selection = applicator.selection;
+  if (selection is! SingleEffect) return byName;
+  final effect = effects.effect(selection.effectId);
+  if (effect.name != attack.name) return byName;
+  final modifiers = [
+    for (final group in effect.statGroups.values)
+      ...modifierMetadata.describeModifiers(
+        group.modifiers,
+        numberMultiplier: numberMultiplier,
+      ),
+  ];
+  if (modifiers.isEmpty) return byName;
+  num? parameter(String name) =>
+      selection.initialParams[name] ?? effect.parameters[name];
+  final target = applicator.targetOverride ?? effect.target;
+  final chance = applicator.chance;
+  final turns = parameter('turns');
+  final stacks = parameter('maxStacks');
+  return [
+    if (chance < 100) '$chance% chance: ',
+    if (target == EffectTarget.target) 'the enemy gets ' else 'you get ',
+    modifiers.join(', '),
+    if (turns != null) ' for $turns turn${turns == 1 ? '' : 's'}',
+    if (stacks != null && stacks > 1) ', up to $stacks times',
+  ].join();
+}
+
+/// The most [roll] deals.
+String _describeDamage(DamageRoll roll, int numberMultiplier) {
+  final percent = '${roll.maxPercent}%';
+  final fixed = roll.maxPercent * numberMultiplier;
+  final isTarget = roll.character == DamageRollCharacter.target;
+  final whose = isTarget ? "the enemy's" : 'your';
+  return switch (roll.maxRoll) {
+    // A `Normal` damage entry: a share of a whole min to max roll.
+    DamageRollType.maxHit
+        when roll.roll &&
+            roll.minRoll == DamageRollType.minHit &&
+            roll.minPercent == roll.maxPercent =>
+      '$percent of ${isTarget ? "the enemy's normal" : 'normal'} damage',
+    DamageRollType.maxHit when roll.roll => 'up to $percent of $whose max hit',
+    DamageRollType.maxHit => '$percent of $whose max hit',
+    DamageRollType.maxHP => '$percent of $whose max HP',
+    DamageRollType.currentHP when roll.roll =>
+      'up to $percent of $whose current HP',
+    DamageRollType.currentHP => '$percent of $whose current HP',
+    DamageRollType.fixed =>
+      '${fixed == fixed.roundToDouble() ? fixed.toInt() : fixed} damage',
+    // Formulas of a single attack each, too long to spell out here.
+    _ => 'special damage',
+  };
 }
 
 String _describeApplicator(

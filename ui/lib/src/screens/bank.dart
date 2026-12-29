@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:collection/collection.dart';
 import 'package:flutter/services.dart';
 import 'package:logic/logic.dart';
@@ -10,9 +12,11 @@ import 'package:ui/src/widgets/bank_filter.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/count_badge_cell.dart';
 import 'package:ui/src/widgets/currency_display.dart';
-import 'package:ui/src/widgets/equipment_stats_dialog.dart';
+import 'package:ui/src/widgets/equip_section.dart';
+import 'package:ui/src/widgets/equipment_stats.dart';
 import 'package:ui/src/widgets/game_app_bar.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/item_effects.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/item_sources_section.dart';
 import 'package:ui/src/widgets/navigation_drawer.dart';
@@ -21,7 +25,6 @@ import 'package:ui/src/widgets/open_result_dialog.dart';
 import 'package:ui/src/widgets/openable_contents_dialog.dart';
 import 'package:ui/src/widgets/readable_dialog.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
-import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
 
 class BankPage extends StatefulWidget {
@@ -946,21 +949,8 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
                 ),
               ],
             ),
-            // Show item modifiers if any
-            if (itemData.modifiers.modifiers.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              _ItemModifiersDisplay(item: itemData),
-            ],
-            if (itemData.isEquippable) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: () => showEquipmentStatsDialog(context, itemData),
-                  child: const Text('Show Item Stats'),
-                ),
-              ),
-            ],
+            ItemEffects(item: itemData),
+            if (itemData.isEquippable) EquipmentStatsSection(item: itemData),
             const SizedBox(height: 24),
             Text('Sale Value:', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
@@ -1054,23 +1044,11 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
                 onClose: widget.onClose,
               ),
             ],
-            // Show Equip button for summoning tablets
-            if (itemData.isSummonTablet) ...[
+            if (itemData.isEquippable) ...[
               const SizedBox(height: 32),
               const Divider(),
               const SizedBox(height: 16),
-              _EquipSummonSection(
-                item: itemData,
-                maxCount: maxCount,
-                onClose: widget.onClose,
-              ),
-            ]
-            // Show Equip button for other gear items
-            else if (itemData.isEquippable) ...[
-              const SizedBox(height: 32),
-              const Divider(),
-              const SizedBox(height: 16),
-              _EquipGearSection(item: itemData, onClose: widget.onClose),
+              EquipSection(item: itemData, onClose: widget.onClose),
             ],
             // Show Upgrade button if upgrades available
             if (context.state.registries.itemUpgrades
@@ -1289,7 +1267,7 @@ class _ClaimTokenSection extends StatelessWidget {
         Text('Claim Token', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(
-          '${item.description ?? 'Claimed tokens keep their bonus.'} '
+          'Claimed tokens keep their bonus. '
           'Claimed so far: ${preciseNumberString(claimed)}.',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
@@ -1323,13 +1301,6 @@ class _ReadItemSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Read Item', style: Theme.of(context).textTheme.titleMedium),
-        if (item.description != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            item.description!,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ],
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -1584,315 +1555,6 @@ class _OpenItemSectionState extends State<_OpenItemSection> {
               );
             },
             child: const Text('Open'),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _EquipGearSection extends StatelessWidget {
-  const _EquipGearSection({required this.item, required this.onClose});
-
-  final Item item;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = context.state;
-    final equipment = state.equipment;
-
-    // Get valid slots from the item, excluding locked slots.
-    final validSlots = item.validSlots.where(state.isSlotUnlocked).toList();
-
-    // Find which slot this item is currently equipped in (if any)
-    EquipmentSlot? currentlyEquippedSlot;
-    for (final slot in validSlots) {
-      if (equipment.gearInSlot(slot) == item) {
-        currentlyEquippedSlot = slot;
-        break;
-      }
-    }
-
-    // Get unmet equipment requirements
-    final unmetRequirements = state.unmetEquipRequirements(item);
-    final canEquip = unmetRequirements.isEmpty;
-
-    final slots = state.registries.equipmentSlots;
-    String slotName(EquipmentSlot s) => slots[s]?.emptyName ?? s.jsonName;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Equip Gear', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Text(
-          'Valid slots: ${validSlots.map(slotName).join(', ')}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        if (currentlyEquippedSlot != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              'Currently equipped in: ${slotName(currentlyEquippedSlot)}',
-              style: TextStyle(color: Style.textColorInfo),
-            ),
-          ),
-        // Show unmet requirements if any
-        if (unmetRequirements.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          _EquipRequirementsDisplay(requirements: unmetRequirements),
-        ],
-        const SizedBox(height: 16),
-        // Show an equip button for each valid slot
-        for (final slot in validSlots) ...[
-          _EquipSlotButton(
-            item: item,
-            slot: slot,
-            equipment: equipment,
-            canEquip: canEquip,
-            onClose: onClose,
-          ),
-          const SizedBox(height: 8),
-        ],
-      ],
-    );
-  }
-}
-
-class _EquipSlotButton extends StatelessWidget {
-  const _EquipSlotButton({
-    required this.item,
-    required this.slot,
-    required this.equipment,
-    required this.canEquip,
-    required this.onClose,
-  });
-
-  final Item item;
-  final EquipmentSlot slot;
-  final Equipment equipment;
-  final bool canEquip;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final slotDef = context.state.registries.equipmentSlots[slot];
-    final slotName = slotDef?.emptyName ?? slot.jsonName;
-    final currentItem = equipment.gearInSlot(slot);
-    final isAlreadyEquipped = currentItem == item;
-
-    String buttonText;
-    if (isAlreadyEquipped) {
-      buttonText = '$slotName (Already equipped)';
-    } else if (currentItem != null) {
-      buttonText = '$slotName (Swap with ${currentItem.name})';
-    } else {
-      buttonText = 'Equip in $slotName';
-    }
-
-    // Disable if already equipped OR requirements not met
-    final isDisabled = isAlreadyEquipped || !canEquip;
-
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton(
-        onPressed: isDisabled
-            ? null
-            : () {
-                context.dispatch(EquipGearAction(item: item, slot: slot));
-                onClose();
-              },
-        child: Text(buttonText),
-      ),
-    );
-  }
-}
-
-class _EquipSummonSection extends StatelessWidget {
-  const _EquipSummonSection({
-    required this.item,
-    required this.maxCount,
-    required this.onClose,
-  });
-
-  final Item item;
-  final int maxCount;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = context.state;
-    final equipment = state.equipment;
-
-    // Get unmet equipment requirements
-    final unmetRequirements = state.unmetEquipRequirements(item);
-    final canEquip = unmetRequirements.isEmpty;
-
-    // Check what's in each summon slot
-    final summon1Item = equipment.gearInSlot(EquipmentSlot.summon1);
-    final summon1Count = equipment.summonCountInSlot(EquipmentSlot.summon1);
-    final summon2Item = equipment.gearInSlot(EquipmentSlot.summon2);
-    final summon2Count = equipment.summonCountInSlot(EquipmentSlot.summon2);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Equip Summon', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Text(
-          'In inventory: ${formatCount(maxCount)}',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        // Show unmet requirements if any
-        if (unmetRequirements.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          _EquipRequirementsDisplay(requirements: unmetRequirements),
-        ],
-        const SizedBox(height: 16),
-        // Show current summon slots
-        Text('Summon Slots:', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        _SummonSlotRow(
-          slotName: 'Slot 1',
-          slot: EquipmentSlot.summon1,
-          equippedItem: summon1Item,
-          equippedCount: summon1Count,
-          itemToEquip: item,
-          canEquip: canEquip,
-          onClose: onClose,
-        ),
-        const SizedBox(height: 8),
-        _SummonSlotRow(
-          slotName: 'Slot 2',
-          slot: EquipmentSlot.summon2,
-          equippedItem: summon2Item,
-          equippedCount: summon2Count,
-          itemToEquip: item,
-          canEquip: canEquip,
-          onClose: onClose,
-        ),
-      ],
-    );
-  }
-}
-
-class _SummonSlotRow extends StatelessWidget {
-  const _SummonSlotRow({
-    required this.slotName,
-    required this.slot,
-    required this.equippedItem,
-    required this.equippedCount,
-    required this.itemToEquip,
-    required this.canEquip,
-    required this.onClose,
-  });
-
-  final String slotName;
-  final EquipmentSlot slot;
-  final Item? equippedItem;
-  final int equippedCount;
-  final Item itemToEquip;
-  final bool canEquip;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final isEmpty = equippedItem == null;
-    final isSameItem = equippedItem == itemToEquip;
-
-    String buttonText;
-    VoidCallback? onPressed;
-
-    if (isEmpty) {
-      buttonText = 'Equip';
-    } else if (isSameItem) {
-      buttonText = 'Add More';
-    } else {
-      buttonText = 'Replace';
-    }
-
-    onPressed = canEquip
-        ? () {
-            context.dispatch(EquipGearAction(item: itemToEquip, slot: slot));
-            onClose();
-          }
-        : null;
-
-    return Row(
-      children: [
-        // Slot icon/status
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: Style.cellBackgroundColor,
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: Style.cellBorderColor),
-          ),
-          child: isEmpty
-              ? const Center(
-                  child: Icon(Icons.add, color: Colors.grey, size: 24),
-                )
-              : Center(child: ItemImage(item: equippedItem!, size: 36)),
-        ),
-        const SizedBox(width: 12),
-        // Slot info
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                slotName,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              if (isEmpty)
-                Text(
-                  'Empty',
-                  style: TextStyle(color: Style.textColorMuted, fontSize: 12),
-                )
-              else
-                Text(
-                  '${equippedItem!.name} x$equippedCount',
-                  style: TextStyle(color: Style.textColorInfo, fontSize: 12),
-                  overflow: TextOverflow.ellipsis,
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        // Action button
-        ElevatedButton(onPressed: onPressed, child: Text(buttonText)),
-      ],
-    );
-  }
-}
-
-/// Displays unmet equipment requirements with a similar style to shop
-/// requirements.
-class _EquipRequirementsDisplay extends StatelessWidget {
-  const _EquipRequirementsDisplay({required this.requirements});
-
-  final List<ShopRequirement> requirements;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Style.unmetRequirementColor;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Requirements not met:',
-          style: TextStyle(color: color, fontSize: 12),
-        ),
-        const SizedBox(height: 4),
-        Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: UnmetRequirements(
-            requirements: requirements,
-            registries: context.state.registries,
           ),
         ),
       ],
@@ -2201,7 +1863,8 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
         ),
         const SizedBox(height: 8),
         // Show costs
-        _buildCostDisplay(context, upgrade, upgradeCountInt),
+        // When none is affordable, what one would cost.
+        _buildCostDisplay(context, upgrade, max(1, upgradeCountInt)),
         if (state.unmetUpgradeMasteryLevel(upgrade) case final level?) ...[
           const SizedBox(height: 8),
           Text(
@@ -2324,10 +1987,12 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
           children: [
             ItemImage(item: item, size: 24),
             const SizedBox(width: 8),
-            Text(
-              '${formatCount(required)} ${item.name}',
-              style: TextStyle(
-                color: canAfford ? null : Theme.of(context).colorScheme.error,
+            Flexible(
+              child: Text(
+                '${formatCount(required)} ${item.name}',
+                style: TextStyle(
+                  color: canAfford ? null : Theme.of(context).colorScheme.error,
+                ),
               ),
             ),
             const SizedBox(width: 4),
@@ -2373,40 +2038,6 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
         Text('Cost:', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
         ...costs,
-      ],
-    );
-  }
-}
-
-/// Displays an item's modifiers as formatted text.
-class _ItemModifiersDisplay extends StatelessWidget {
-  const _ItemModifiersDisplay({required this.item});
-
-  final Item item;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = context.state;
-    final descriptions = state.registries.modifierMetadata.describeModifiers(
-      item.modifiers,
-      numberMultiplier: state.numberMultiplier,
-    );
-
-    if (descriptions.isEmpty) return const SizedBox.shrink();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final desc in descriptions)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Text(
-              desc,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: Style.textColorSuccess),
-            ),
-          ),
       ],
     );
   }
