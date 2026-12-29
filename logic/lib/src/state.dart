@@ -7571,12 +7571,17 @@ class GlobalState {
 
   /// The unlocked stacks in [tab]; what "sell all unlocked" would sell.
   /// Melvor `sellUnlockedItemsOnClick`.
-  List<ItemStack> unlockedStacksInTab(int tab) => stacksInTab(
-    tab,
-  ).where((stack) => !bankTabs.isLocked(stack.item.id)).toList();
+  /// Only those of [type] (Item.type, e.g. "Logs") when given.
+  List<ItemStack> unlockedStacksInTab(int tab, {String? type}) => [
+    for (final stack in stacksInTab(tab))
+      if (!bankTabs.isLocked(stack.item.id) &&
+          (type == null || stack.item.type == type))
+        stack,
+  ];
 
-  /// Sells every unlocked item in bank tab [tab].
-  GlobalState sellUnlockedInTab(int tab) => sellItems(unlockedStacksInTab(tab));
+  /// Sells every unlocked item in bank tab [tab], or only those of [type].
+  GlobalState sellUnlockedInTab(int tab, {String? type}) =>
+      sellItems(unlockedStacksInTab(tab, type: type));
 
   /// Remembers which bank tab is being viewed.
   GlobalState selectBankTab(int tab) =>

@@ -2499,6 +2499,11 @@ class _TabActionsMenu extends StatelessWidget {
           child: Text('Sell all unlocked (${sellable.length})'),
         ),
         PopupMenuItem(
+          enabled: sellable.any((stack) => stack.item.type != null),
+          value: () => _sellByType(context, tab),
+          child: const Text('Sell by type'),
+        ),
+        PopupMenuItem(
           enabled: stacks.isNotEmpty,
           value: () => context.dispatch(
             SetBankTabLockedAction(tab: tab, locked: !allLocked),
@@ -2553,16 +2558,62 @@ class _TabActionsMenu extends StatelessWidget {
   Future<void> _confirmSellUnlocked(
     BuildContext context,
     List<ItemStack> stacks,
-    int tab,
-  ) async {
+    int tab, {
+    String? type,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => _SellConfirmationDialog(stacks: stacks),
     );
     if (!context.mounted) return;
     if (confirmed ?? false) {
-      context.dispatch(SellUnlockedInTabAction(tab));
+      context.dispatch(SellUnlockedInTabAction(tab, type: type));
     }
+  }
+
+  Future<void> _sellByType(BuildContext context, int tab) async {
+    final type = await showModalBottomSheet<String>(
+      context: context,
+      builder: (_) =>
+          _ItemTypeSheet(stacks: context.state.unlockedStacksInTab(tab)),
+    );
+    if (type == null || !context.mounted) return;
+    final stacks = context.state.unlockedStacksInTab(tab, type: type);
+    if (stacks.isEmpty) return;
+    await _confirmSellUnlocked(context, stacks, tab, type: type);
+  }
+}
+
+/// Picks one of the item types among [stacks], to sell all of it.
+class _ItemTypeSheet extends StatelessWidget {
+  const _ItemTypeSheet({required this.stacks});
+
+  final List<ItemStack> stacks;
+
+  @override
+  Widget build(BuildContext context) {
+    final byType = <String, List<ItemStack>>{};
+    for (final stack in stacks) {
+      if (stack.item.type case final type?) {
+        byType.putIfAbsent(type, () => []).add(stack);
+      }
+    }
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          for (final type in byType.keys.sorted((a, b) => a.compareTo(b)))
+            ListTile(
+              leading: ItemImage(item: byType[type]!.first.item, size: 24),
+              title: Text('$type (${byType[type]!.length})'),
+              trailing: _SaleValueDisplay(
+                context.state.saleValueOf(byType[type]!),
+              ),
+              onTap: () => Navigator.of(context).pop(type),
+            ),
+        ],
+      ),
+    );
   }
 }
 

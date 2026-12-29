@@ -885,11 +885,14 @@ class SetBankTabLockedAction extends ReduxAction<GlobalState> {
 
 /// Sells every unlocked item in a bank tab.
 class SellUnlockedInTabAction extends ReduxAction<GlobalState> {
-  SellUnlockedInTabAction(this.tab);
+  SellUnlockedInTabAction(this.tab, {this.type});
   final int tab;
 
+  /// Sells only items of this type (Item.type), when given.
+  final String? type;
+
   @override
-  GlobalState reduce() => state.sellUnlockedInTab(tab);
+  GlobalState reduce() => state.sellUnlockedInTab(tab, type: type);
 }
 
 /// Equips gear from inventory to an equipment slot.

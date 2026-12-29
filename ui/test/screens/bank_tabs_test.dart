@@ -65,6 +65,32 @@ void main() {
     expect(store.state.inventory.countOfItem(lobsterOf(t)), 4);
   });
 
+  testScreen('sell by type sells that type only, skipping locked items', (
+    t,
+  ) async {
+    final items = t.registries.items;
+    final logs = logsOf(t);
+    final oak = items.byName('Oak Logs');
+    final willow = items.byName('Willow Logs');
+    final ore = items.byName('Copper Ore');
+    final state = t
+        .state(
+          inventory: Inventory.fromItems(items, [
+            for (final item in [logs, oak, willow, ore])
+              ItemStack(item, count: 5),
+          ]),
+        )
+        .setItemsLocked([willow], locked: true);
+    final store = await t.pump(const BankPage(), state);
+    await t.tap(find.byTooltip('Tab actions'));
+    await t.tap(find.text('Sell by type'));
+    expect(find.text('Ore (1)'), findsOneWidget);
+    await t.tap(find.text('Logs (2)'));
+    await t.tap(find.text('Confirm Sell'));
+    final inventory = store.state.inventory;
+    expect([logs, oak, willow, ore].map(inventory.countOfItem), [0, 0, 5, 5]);
+  });
+
   testScreen('long press selects, then items can move to another tab', (
     t,
   ) async {
