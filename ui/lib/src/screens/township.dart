@@ -2309,7 +2309,7 @@ class _BuildingCard extends StatelessWidget {
           },
     ];
     if (benefitWidgets.length == 1 && effects.isEmpty) {
-      // Prats Hats, Malcs Cats and the like.
+      // Prats Hats and the like.
       return const Text(
         'Decoration: no effect',
         textAlign: TextAlign.center,
