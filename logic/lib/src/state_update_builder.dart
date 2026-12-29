@@ -1627,7 +1627,7 @@ class StateUpdateBuilder {
       equipment = equipment.consumeSummonCharges(slot, spent);
       _stats.addGeneral(GeneralStat.summoningTabletsUsed, spent);
     }
-    _state = _state.copyWith(equipment: equipment);
+    _state = _state.withChargesSpent(equipment);
     // Each charge used fires SummonTabletUsed, which spends the Dark Summon
     // Consumables (Player.removeSummonCharge).
     if (modifiers != null) {
@@ -1921,7 +1921,7 @@ class StateUpdateBuilder {
       EquipmentSlot.quiver,
       1,
     );
-    _state = _state.copyWith(equipment: equipment);
+    _state = _state.withChargesSpent(equipment);
   }
 
   /// Spends a charge of the potion selected for [action]'s skill if its
