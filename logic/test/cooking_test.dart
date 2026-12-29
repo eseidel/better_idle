@@ -57,6 +57,61 @@ void main() {
     });
   });
 
+  group('assignCookingRecipe', () {
+    CookingAction recipe(String name) => testRegistries
+        .actionsForSkill(Skill.cooking)
+        .whereType<CookingAction>()
+        .firstWhere((a) => a.name == name);
+
+    /// Cooks shrimp on the fire, with a pot recipe beside it.
+    (GlobalState, List<CookingAction>) cooking() {
+      final potRecipes = testRegistries
+          .actionsForSkill(Skill.cooking)
+          .whereType<CookingAction>()
+          .where((a) => a.categoryId == CookingArea.pot.categoryId)
+          .toList();
+      final state =
+          GlobalState.test(
+                testRegistries,
+                inventory: Inventory.fromItems(testItems, [
+                  ItemStack(rawShrimp, count: 10),
+                ]),
+              )
+              .assignCookingRecipe(CookingArea.pot, potRecipes.first)
+              .startAction(shrimpRecipe, random: Random(0));
+      return (state, potRecipes);
+    }
+
+    test('starting a recipe selects it for its area', () {
+      final (state, _) = cooking();
+      expect(state.cooking.fireArea.recipeId, shrimpRecipe.id);
+    });
+
+    test('a new recipe in the active area stops cooking', () {
+      final (state, _) = cooking();
+      final sardine = recipe('Sardine');
+      final next = state.assignCookingRecipe(CookingArea.fire, sardine);
+      expect(next.activeActivity, isNull);
+      expect(next.cooking.fireArea.recipeId, sardine.id);
+    });
+
+    test('the same recipe keeps cooking', () {
+      final (state, _) = cooking();
+      final next = state.assignCookingRecipe(CookingArea.fire, shrimpRecipe);
+      expect(next.activeActivity, same(state.activeActivity));
+    });
+
+    test('a new recipe in a passive area cooks there instead', () {
+      final (state, potRecipes) = cooking();
+      final next = state.assignCookingRecipe(CookingArea.pot, potRecipes[1]);
+      final activity = next.activeActivity! as CookingActivity;
+      expect(activity.activeRecipeId, shrimpRecipe.id);
+      final pot = activity.progressForArea(CookingArea.pot)!;
+      expect(pot.recipeId, potRecipes[1].id);
+      expect(pot.ticksRemaining, next.passiveCookingTicks(potRecipes[1]));
+    });
+  });
+
   group('CookingArea', () {
     test('fromCategoryId parses Fire category', () {
       final area = CookingArea.fromCategoryId(const MelvorId('melvorD:Fire'));

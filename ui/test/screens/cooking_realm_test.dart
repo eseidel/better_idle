@@ -44,7 +44,7 @@ void main() {
     );
     // The Fire recipe list offers the abyssal recipes, the first open to a
     // level 99 cook and the rest locked by abyssal level.
-    await t.tap(find.text('Select Recipe to Cook').first);
+    await t.tap(find.byTooltip('Change recipe').first);
     expect(find.text('1 x Crimson Biter'), findsOneWidget);
     expect(
       find.textContaining(RegExp(r'^[\d,.]+ Abyssal XP$')),
