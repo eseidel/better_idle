@@ -111,7 +111,7 @@ void main() {
       expect(newState.stacks[1].item.id, rawChicken.id);
     });
 
-    test('addItem removes oldest item when full (FIFO)', () {
+    test('addItem removes an old item when full', () {
       // Create a full loot state with maxLootStacks items
       final stacks = <ItemStack>[];
       for (var i = 0; i < maxLootStacks; i++) {
@@ -122,7 +122,7 @@ void main() {
       expect(state.isFull, true);
       expect(state.stackCount, maxLootStacks);
 
-      // Add a new item - should remove the oldest (first) item
+      // Add a new item - should remove the oldest item after the first
       final (newState, lost) = state.addItem(
         ItemStack(feathers, count: 5),
         merge: false,
@@ -158,6 +158,26 @@ void main() {
       expect(newState.stackCount, maxLootStacks);
       expect(newState.stacks[0].item.id, bones.id);
       expect(newState.stacks[0].count, 4); // 1 + 3
+    });
+
+    // CombatLoot.makeDropRoom keeps the first stack, usually the bones.
+    test('a full container drops the oldest stack after the first', () {
+      final state = LootState(
+        stacks: [
+          ItemStack(bones, count: 50),
+          ItemStack(feathers, count: 7),
+          for (var i = 2; i < maxLootStacks; i++)
+            ItemStack(rawChicken, count: 1),
+        ],
+      );
+      final (newState, lost) = state.addItem(
+        ItemStack(rawChicken, count: 1),
+        merge: false,
+      );
+      expect(lost.single.item, feathers);
+      expect(newState.stacks.first.item, bones);
+      expect(newState.stacks.first.count, 50);
+      expect(newState.stackCount, maxLootStacks);
     });
 
     test('new bones type when full evicts oldest item', () {
@@ -373,10 +393,11 @@ void main() {
         ..addToLoot(ItemStack(feathers, count: 10), merge: false)
         ..addToLoot(ItemStack(bones, count: 5), merge: false);
 
-      // First eviction: rawChicken count 1
-      // Second eviction: rawChicken count 2
-      // Total lost: 3 rawChicken
-      expect(builder.changes.lostFromLoot.counts[rawChicken.id], 3);
+      // The first stack stays.
+      // First eviction: rawChicken count 2
+      // Second eviction: rawChicken count 3
+      // Total lost: 5 rawChicken
+      expect(builder.changes.lostFromLoot.counts[rawChicken.id], 5);
     });
   });
 

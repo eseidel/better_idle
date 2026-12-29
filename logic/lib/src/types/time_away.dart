@@ -28,6 +28,9 @@ enum ActionStopReason {
   /// Ran out of runes for the combat attack spell.
   outOfRunes,
 
+  /// The quiver holds no ammo the equipped ranged weapon fires.
+  outOfAmmo,
+
   /// A thieving stun ended with [GameplaySetting.continueThievingOnStun]
   /// off.
   stunned,

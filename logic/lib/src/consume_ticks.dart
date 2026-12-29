@@ -1462,7 +1462,13 @@ bool rollAndCollectDrops(
   }
 
   // Items that modifiers add on top of the action's own drops.
-  if (!rollModifierRewards(builder, action, modifiers, random)) {
+  if (!rollModifierRewards(
+    builder,
+    action,
+    modifiers,
+    random,
+    primaryQuantity: totalPrimary,
+  )) {
     allItemsAdded = false;
   }
   if (!rollItemsBasedOnPrimaryQuantity(
@@ -1994,6 +2000,9 @@ bool completeAction(
       preserved: true,
     );
   } else {
+    if (action is AltMagicAction) {
+      builder.runesUsed(modifierProvider, random);
+    }
     // Rune preservation keeps an Alt. Magic spell's runes, never the items
     // it converts (AltMagic.action).
     final inputs = switch (action) {
@@ -2638,14 +2647,14 @@ void _completeSecondaryWoodcutting(
     );
   }
 
-  // XP for [multiplier] cuts; mastery XP for the action's interval
-  // (Woodcutting.addMasteryXPReward, masteryModifiedInterval).
+  // XP for [multiplier] cuts; mastery XP for the slowest tree's modified
+  // interval (Woodcutting.addMasteryXPReward, masteryModifiedInterval).
   final xpPercent = skillXpModifierPercent(modifiers, tree.skill);
   final xp = tree.xp > 0 ? _modifiedXp(tree.xp * multiplier, xpPercent) : 0.0;
   final masteryXp = state.masteryXpPerAction(
     tree,
     modifiers: modifiers,
-    actionTime: tree.masteryActionTime * multiplier,
+    actionTime: state.masteryIntervalSeconds(primaryAction),
   );
   builder
     ..addActionXp(
@@ -3571,6 +3580,19 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
       return (ForegroundResult.stopped, ticksConsumed);
     }
 
+    // A ranged weapon without the ammo it fires can't attack (Player.attack,
+    // onRangedAttackFailure); as with runes, the fight ends.
+    final equipment = builder.state.equipment;
+    if (firstHit &&
+        playerCombatType == CombatType.ranged &&
+        !(equipment
+                .gearInSlot(EquipmentSlot.weapon)
+                ?.canFire(equipment.gearInSlot(EquipmentSlot.quiver)) ??
+            true)) {
+      builder.stopAction(ActionStopReason.outOfAmmo);
+      return (ForegroundResult.stopped, ticksConsumed);
+    }
+
     // Consume consumable and potion charges with a PlayerAttack trigger,
     // once per attack.
     if (firstHit) {
@@ -4282,7 +4304,12 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           damageTaken: reducedDamage,
           triangle: round.triangle,
           damageDealtPercent: defenceModifiers.damageDealt,
-          damageModifierPercent: round.playerDamageModifier(defender),
+          damageModifierPercent:
+              round.playerDamageModifier(defender) +
+              round.situationalDamageModifier(
+                CombatSide.player,
+                monsterHp: monsterHp,
+              ),
           resistance: pStats.damageReductionAgainst(round.monster.attackType),
           enemyHp: monsterHp,
           random: random,

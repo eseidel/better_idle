@@ -258,6 +258,11 @@ class StateUpdateBuilder {
   void stopAction(ActionStopReason reason) {
     _stopReason = reason;
     _stoppedAtTick = _ticksElapsed;
+    // Banked here rather than by clearAction, to record what was gained.
+    if (reason != ActionStopReason.playerDied &&
+        _state.activeActivity is CombatActivity) {
+      collectAllLoot();
+    }
     final label = _state.activityLabel;
     // Dying is not running away (CombatManager.stop(false)).
     _state = _state.clearAction(fled: reason != ActionStopReason.playerDied);
@@ -1758,38 +1763,19 @@ class StateUpdateBuilder {
     consumePotionCharge(event, crop, random, modifiers: modifiers);
   }
 
-  /// Spends one of the equipped consumable for each of [events] that is not
-  /// saved by `consumablePreservationChance`, capped at 80%
-  /// (Player.consumeItemQuantities, getConsumablePreservationChance). Many
-  /// events at once draw the uses saved as a binomial.
+  /// Spends the equipped consumable for [events] that fired it (see
+  /// [GlobalState.spendConsumable]).
   void _spendConsumable(
     ModifierAccessors modifiers,
     Random random, {
     int events = 1,
   }) {
-    final keep = modifiers.consumablePreservationChance.clamp(0, 80) / 100;
-    final int spent;
-    if (events == 1) {
-      spent = keep > 0 && random.nextDouble() < keep ? 0 : 1;
-    } else {
-      spent = Sampler(random).binomial(events, 1 - keep);
-    }
-    if (spent == 0) return;
-    final equipment = _state.equipment.consumeStackSlotCharges(
-      EquipmentSlot.consumable,
-      spent,
-    );
-    _state = _state.copyWith(equipment: equipment);
+    _state = _state.spendConsumable(modifiers, random, events: events);
   }
 
   /// Whether the equipped consumable is spent by [triggerType].
-  bool consumableFires(ConsumesOnType triggerType, {CombatType? attackType}) {
-    final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
-    return consumable != null &&
-        consumable.consumesOn.any(
-          (c) => c.matches(triggerType, attackType: attackType),
-        );
-  }
+  bool consumableFires(ConsumesOnType triggerType, {CombatType? attackType}) =>
+      _state.consumableFires(triggerType, attackType: attackType);
 
   /// Uses up one charge of each equipped item that spends charges on
   /// [trigger] (`consumesChargesOn`, as in Melvor's player.js
@@ -1901,12 +1887,22 @@ class StateUpdateBuilder {
     return true;
   }
 
+  /// A spell was cast with runes, preserved or not, which spends an equipped
+  /// Wizard's Scroll (Player.consumeRunes and AltMagic.action raise runesUsed).
+  void runesUsed(ModifierAccessors modifiers, Random random) =>
+      consumeConsumable(
+        ConsumesOnType.runeConsumption,
+        modifiers: modifiers,
+        random: random,
+      );
+
   /// Removes [cost] from the inventory unless rune preservation saves it.
   void _consumeRunes(
     RuneCost cost,
     ModifierAccessors modifiers,
     Random random,
   ) {
+    runesUsed(modifiers, random);
     if (rollRunePreservation(modifiers, random)) return;
     for (final MapEntry(key: rune, value: count) in cost.entries) {
       removeInventory(ItemStack(registries.items.byId(rune), count: count));

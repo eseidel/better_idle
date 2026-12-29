@@ -69,8 +69,9 @@ class LootState {
 
     // Not merging, or no stack of this item yet - add as new stack
     if (newStacks.length >= maxLootStacks) {
-      // FIFO: remove oldest (first) item
-      lostItems.add(newStacks.removeAt(0));
+      // Drop the oldest stack but the first, which is usually the bones
+      // every kill adds to (CombatLoot.makeDropRoom keeps it too).
+      lostItems.add(newStacks.removeAt(1));
     }
     newStacks.add(stack);
     return (LootState(stacks: newStacks), lostItems);

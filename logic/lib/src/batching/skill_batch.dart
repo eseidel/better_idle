@@ -1568,6 +1568,13 @@ class _BatchPlan {
       final count = state.equipment.summonCounts[EquipmentSlot.consumable] ?? 0;
       limit = min(limit, max(0, count - 1));
     }
+    // An Alchemist's Bag: each completion spends at most one for the charge
+    // and one for a bottle drunk.
+    if (potion != null &&
+        builder.consumableFires(ConsumesOnType.potionChargeUsed)) {
+      final count = state.equipment.summonCounts[EquipmentSlot.consumable] ?? 0;
+      limit = min(limit, max(0, count ~/ 2 - 1));
+    }
     return limit;
   }
 
@@ -1755,10 +1762,22 @@ class _BatchPlan {
       );
       for (var i = 0; i < perRune.length; i++) {
         if (perRune[i] == 0) continue;
+        // A random potion comes in the brew's quantity, rolled as the brew's
+        // own is; the others are never doubled.
+        final count = action is HerbloreAction
+            ? primaryQuantity.draw(
+                sampler,
+                perRune[i],
+                primaries.single.count,
+                doubling,
+                primaryDoublingAgain,
+                multiplier: itemMultiplier,
+              )
+            : perRune[i];
         builder.addInventory(
           ItemStack(
             builder.registries.items.byId(roll.items[i]),
-            count: perRune[i] * roll.count,
+            count: count * roll.count,
           ),
         );
       }

@@ -67,7 +67,7 @@ void main() {
   // Melvor (`Herblore.actionRewards`): a chance for another potion of a random
   // tier of the recipe.
   group('randomHerblorePotionChance', () {
-    int potionsAfter(Equipment equipment) {
+    int potionsAfter(Equipment equipment, {int brewed = 1}) {
       final recipe = testRegistries.herbloreAction('Melee Strength Potion');
       final state = GlobalState.test(testRegistries, equipment: equipment);
       final builder = StateUpdateBuilder(state);
@@ -80,6 +80,7 @@ void main() {
           consumesOnType: null,
         ),
         FixedRandom(0),
+        primaryQuantity: brewed,
       );
       return [
         for (final id in recipe.potionIds)
@@ -97,6 +98,16 @@ void main() {
           ),
         ),
         1,
+      );
+    });
+
+    test('gives as many as the brew did', () {
+      expect(
+        potionsAfter(
+          ringWithModifier('randomHerblorePotionChance', 100),
+          brewed: 4,
+        ),
+        4,
       );
     });
 
