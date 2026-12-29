@@ -84,6 +84,7 @@ String stopReasonLabel(ActionStopReason reason) => switch (reason) {
   ActionStopReason.playerDied => 'died',
   ActionStopReason.slayerTaskComplete => 'slayer task done',
   ActionStopReason.outOfRunes => 'out of runes',
+  ActionStopReason.outOfAmmo => 'out of ammo',
   ActionStopReason.stunned => 'stunned',
   ActionStopReason.sequenceComplete => 'cleared',
   ActionStopReason.combatEventAreaComplete => 'area cleared',

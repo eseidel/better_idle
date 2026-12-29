@@ -307,7 +307,10 @@ void main() {
     });
 
     /// One Maple (8s) + Normal (3s) action with [equipment] worn.
-    GlobalState cutOnce({Equipment equipment = const Equipment.empty()}) {
+    GlobalState cutOnce({
+      Equipment equipment = const Equipment.empty(),
+      int ticks = 80,
+    }) {
       final random = Random(0);
       final state = GlobalState.test(
         testRegistries,
@@ -323,7 +326,7 @@ void main() {
         equipment: equipment,
       ).startMultiTreeWoodcutting(normalTree, maple, random: random);
       final builder = StateUpdateBuilder(state);
-      consumeTicks(builder, 80, random: random);
+      consumeTicks(builder, ticks, random: random);
       return builder.build();
     }
 
@@ -366,6 +369,26 @@ void main() {
       expect(
         after.actionState(normalTree.id).masteryXp,
         closeTo(fresh.masteryXpPerAction(normalTree, actionTime: 8), 1e-9),
+      );
+    });
+
+    // Woodcutting.addMasteryXPReward gives every tree masteryModifiedInterval,
+    // the slowest tree's interval after modifiers.
+    test("mastery XP is for the slow tree's modified interval", () {
+      final equipment = ringWithModifier('skillInterval', -50);
+      final after = cutOnce(equipment: equipment, ticks: 40);
+      final fresh = GlobalState.test(
+        testRegistries,
+        skillStates: {
+          Skill.woodcutting: SkillState(
+            xp: startXpForLevel(45),
+            masteryPoolXp: 0,
+          ),
+        },
+      );
+      expect(
+        after.actionState(normalTree.id).masteryXp,
+        closeTo(fresh.masteryXpPerAction(normalTree, actionTime: 4), 1e-9),
       );
     });
 

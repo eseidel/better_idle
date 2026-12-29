@@ -16,13 +16,16 @@ import 'package:logic/src/types/modifier_names.dart';
 /// Each roll only consumes randomness when its chance is positive, so a run
 /// without the modifier keeps its random sequence.
 ///
+/// [primaryQuantity] is how many of its product the action gave.
+///
 /// Returns false if any item was lost to a full inventory.
 bool rollModifierRewards(
   StateUpdateBuilder builder,
   SkillAction action,
   ModifierAccessors modifiers,
-  Random random,
-) {
+  Random random, {
+  int primaryQuantity = 1,
+}) {
   var allAdded = true;
 
   void give(ItemStack? stack) {
@@ -98,7 +101,10 @@ bool rollModifierRewards(
   );
 
   if (action is HerbloreAction) {
-    give(_pick(registries, herblorePotionRoll(action, modifiers), random));
+    if (_pick(registries, herblorePotionRoll(action, modifiers), random)
+        case final potion?) {
+      give(ItemStack(potion.item, count: primaryQuantity));
+    }
   }
 
   if (action is RunecraftingAction) {
@@ -204,8 +210,9 @@ ItemStack? _pick(Registries registries, PickRoll roll, Random random) {
   return ItemStack(registries.items.byId(itemId), count: roll.count);
 }
 
-/// randomHerblorePotionChance: a chance for one more potion of a random
-/// tier of the recipe (Melvor: `Herblore.actionRewards`).
+/// randomHerblorePotionChance: a chance for a random tier of the recipe's
+/// potion, as many as the brew gave (Melvor: `Herblore.actionRewards` adds
+/// the main brew's `potionQuantity`). The count here is per potion brewed.
 PickRoll herblorePotionRoll(
   HerbloreAction action,
   ModifierAccessors modifiers,

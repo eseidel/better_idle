@@ -118,6 +118,7 @@ void printTimeAway(TimeAway timeAway) {
       ActionStopReason.slayerTaskComplete => 'Slayer task complete',
       ActionStopReason.combatEventAreaComplete => 'Event area cleared',
       ActionStopReason.outOfRunes => 'Ran out of runes',
+      ActionStopReason.outOfAmmo => 'out of ammo',
       ActionStopReason.stunned => 'Stunned while thieving',
       ActionStopReason.sequenceComplete => 'Dungeon complete',
       ActionStopReason.wrongDamageType => 'Wrong damage type for the NPC',
