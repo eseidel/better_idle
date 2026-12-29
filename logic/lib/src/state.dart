@@ -1909,6 +1909,14 @@ class GlobalState {
     return copyWith(health: health.withLostHp(maxHp - hp));
   }
 
+  /// [keepingHpOf] after changing activity, which changes [maxPlayerHp] only
+  /// through the monster fought. The tick loop restarts skill actions on
+  /// every completion, so they skip working it out.
+  GlobalState _keepingHpAcrossActivity(GlobalState before) =>
+      _fightingMonster?.damageType == before._fightingMonster?.damageType
+      ? this
+      : keepingHpOf(before);
+
   /// This state wearing [equipment], its own with charges spent. An item
   /// whose last charge went may have changed [maxPlayerHp]; otherwise this
   /// skips [keepingHpOf], as fights spend charges on every attack.
@@ -3314,7 +3322,7 @@ class GlobalState {
       action,
       skillDuration: (a) =>
           rollDurationWithModifiers(a, random, registries.shop),
-    ).keepingHpOf(this);
+    )._keepingHpAcrossActivity(this);
   }
 
   /// Starts multi-tree woodcutting, cutting two trees simultaneously.
@@ -3383,7 +3391,7 @@ class GlobalState {
     return _startActionImpl(
       action,
       skillDuration: meanDurationWithModifiers,
-    ).keepingHpOf(this);
+    )._keepingHpAcrossActivity(this);
   }
 
   /// Throws if the player cannot start an action in [skill] right now.
@@ -4082,7 +4090,7 @@ class GlobalState {
 
     return _prepareForActivitySwitch(
       stayingInCooking: false,
-    )._withCombatStarted(monster, area: area).keepingHpOf(this);
+    )._withCombatStarted(monster, area: area)._keepingHpAcrossActivity(this);
   }
 
   /// This state with a fight against [monster] begun in [area], waiting for
@@ -4315,7 +4323,9 @@ class GlobalState {
       fled: fled,
     );
 
-    return prepared.copyWith(clearActiveActivity: true).keepingHpOf(this);
+    return prepared
+        .copyWith(clearActiveActivity: true)
+        ._keepingHpAcrossActivity(this);
   }
 
   GlobalState clearTimeAway() {
