@@ -1,11 +1,11 @@
 import 'dart:math';
 
-import 'package:async_redux/async_redux.dart';
 import 'package:logic/logic.dart';
+import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/action_random.dart';
 
 /// Golbin Raid's actions. Each applies one [GolbinRaid] operation.
-abstract class _RaidAction extends ReduxAction<GlobalState> {
+abstract class _RaidAction extends PlayerAction {
   _RaidAction({Random? random}) : random = random ?? actionRandom;
 
   final Random random;
