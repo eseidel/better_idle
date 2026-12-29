@@ -1,5 +1,6 @@
 import 'package:async_redux/async_redux.dart';
 import 'package:logic/logic.dart';
+import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/toast_service.dart';
 
 /// Creates the app's store.
@@ -191,11 +192,12 @@ class LogActivityChanges extends WrapReduce<GlobalState> {
 /// Stamps the wall-clock time on states changed by the player.
 ///
 /// [GlobalState.updatedAt] is simulation time: the tick loop advances it by
-/// exactly the ticks it ran, and copying a state leaves it alone. An action
-/// that changes the state without running ticks (equipping an item, starting
-/// an action) leaves it unchanged, so it is stamped here with the current
-/// time, as the game has always done; otherwise the next game-loop tick would
-/// replay the time before the change against the changed state.
+/// exactly the ticks it ran, and copying a state leaves it alone. A
+/// [PlayerAction] runs the ticks up to now before its change, so what is left
+/// is less than a tick and is kept for the next one. When nothing was
+/// ticking the clock is still where the game last stopped; it is moved to
+/// now here, or the next game-loop tick would replay the idle time against
+/// the changed state.
 class StampUserActions extends WrapReduce<GlobalState> {
   StampUserActions({DateTime Function()? clock})
     : _clock = clock ?? DateTime.timestamp;
@@ -208,6 +210,9 @@ class StampUserActions extends WrapReduce<GlobalState> {
     required GlobalState newState,
   }) {
     if (newState.updatedAt != oldState.updatedAt) return newState;
-    return newState.copyWith(updatedAt: _clock());
+    final now = _clock();
+    final behind = now.difference(newState.updatedAt);
+    if (!behind.isNegative && ticksFromDuration(behind) == 0) return newState;
+    return newState.copyWith(updatedAt: now);
   }
 }
