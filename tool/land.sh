@@ -17,9 +17,12 @@ cd "$main" || exit 1
 quiet() { "$@" 2>/dev/null; }
 field() { quiet gh pr view "$1" --json "$2" -q ".$2"; }
 
+# GitHub sometimes refuses this (say, while it works out whether the PR
+# conflicts), so wait_for_merge asks again until it holds.
+auto_merge() { quiet gh pr merge "$1" --auto --squash >/dev/null; }
+
 wait_for_merge() {
   local pr=$1 failed
-  quiet gh pr merge "$pr" --auto --squash >/dev/null
   for _ in $(seq 120); do
     case "$(field "$pr" state)" in
       MERGED) echo "#$pr merged"; return ;;
@@ -36,6 +39,7 @@ wait_for_merge() {
     if [ -n "$failed" ]; then
       echo "#$pr failed checks:"; echo "$failed"; return 1
     fi
+    [ -n "$(field "$pr" autoMergeRequest)" ] || auto_merge "$pr"
     sleep 30
   done
   echo "#$pr did not merge within an hour"; return 1
@@ -78,6 +82,7 @@ clean_up() {
   git branch -q -D "$branch" && echo "removed $branch"
 }
 
+for pr in "$@"; do auto_merge "$pr"; done
 for pr in "$@"; do wait_for_merge "$pr" || exit 1; done
 wait_for_deploy; deployed=$?
 if [ "$(git branch --show-current)" = main ]; then
