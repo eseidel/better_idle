@@ -150,7 +150,6 @@ class UnlockedActionCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isStunned = context.state.isStunned;
     final isRunning = context.state.isActionActive(action);
 
     return GestureDetector(
@@ -158,15 +157,11 @@ class UnlockedActionCell extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: isStunned
-              ? Style.cellBackgroundColorStunned
-              : isDepleted
+          color: isDepleted
               ? Style.cellBackgroundColorDepleted
               : Style.cellBackgroundColor,
           // A running action is outlined in green, whatever [hasBorder].
-          border: isStunned && hasBorder
-              ? Border.all(color: Style.activeColor)
-              : isRunning
+          border: isRunning
               ? Border.all(color: Style.successColor, width: 2)
               : hasBorder
               ? Border.all(color: Style.textColorSecondary)
@@ -175,29 +170,6 @@ class UnlockedActionCell extends StatelessWidget {
         ),
         child: child,
       ),
-    );
-  }
-}
-
-/// Stunned indicator text shown at top of action cells.
-class StunnedIndicator extends StatelessWidget {
-  const StunnedIndicator({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    if (!context.state.isStunned) return const SizedBox.shrink();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Stunned',
-          style: TextStyle(
-            color: Style.textColorWarning,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 4),
-      ],
     );
   }
 }
@@ -276,7 +248,6 @@ class WoodcuttingActionCell extends StatelessWidget {
           : null,
       child: Column(
         children: [
-          const StunnedIndicator(),
           const Text('Cut'),
           Text(action.name, style: labelStyle),
           const SizedBox(height: 4),
@@ -357,7 +328,6 @@ class MiningActionCell extends StatelessWidget {
           : null,
       child: Column(
         children: [
-          const StunnedIndicator(),
           const Text('Mine'),
           Text(action.name, style: labelStyle),
           const SizedBox(height: 4),
@@ -462,7 +432,6 @@ class AstrologyActionCell extends StatelessWidget {
           : null,
       child: Column(
         children: [
-          const StunnedIndicator(),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -593,7 +562,6 @@ class ActionCell extends StatelessWidget {
           : null,
       child: Column(
         children: [
-          const StunnedIndicator(),
           Text(action.name, style: labelStyle),
           Text('${action.minDuration.inSeconds} seconds'),
           const SizedBox(height: 4),

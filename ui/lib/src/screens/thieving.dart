@@ -177,15 +177,9 @@ class _SelectedActionDisplay extends StatelessWidget {
       decoration: BoxDecoration(
         color: isActive
             ? Style.activeColorLight
-            : isStunned
-            ? Style.errorColorLight
             : Style.containerBackgroundLight,
         border: Border.all(
-          color: isActive
-              ? Style.activeColor
-              : isStunned
-              ? Style.errorColor
-              : Style.iconColorDefault,
+          color: isActive ? Style.activeColor : Style.iconColorDefault,
           width: isActive ? 2 : 1,
         ),
         borderRadius: BorderRadius.circular(8),
@@ -193,17 +187,6 @@ class _SelectedActionDisplay extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (isStunned) ...[
-            Text(
-              'Stunned',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Style.stunnedTextColor,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 4),
-          ],
           // Header: NPC Image + Pickpocket + NPC Name
           if (action.media != null) ...[
             Center(

@@ -3,6 +3,7 @@ import 'package:ui/src/widgets/equipment_slots.dart';
 import 'package:ui/src/widgets/potion_button.dart';
 import 'package:ui/src/widgets/recent_skills.dart';
 import 'package:ui/src/widgets/resume_button.dart';
+import 'package:ui/src/widgets/stun_indicator.dart';
 
 /// An AppBar that includes global game actions (equipment, etc.) in trailing.
 ///
@@ -44,6 +45,7 @@ class GameAppBar extends AppBar {
          title: title,
          actions: [
            ...?actions,
+           const StunIndicator(),
            const ResumeButton(),
            const PreviousSkillButton(),
            const PotionButton(),
