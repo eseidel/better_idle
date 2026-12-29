@@ -159,6 +159,35 @@ void main() {
     });
   });
 
+  // AltMagic.action skips addCommonRewards, which rolls for relics.
+  test('Alt. Magic never finds a relic', () {
+    final spell = aod.altMagic.byId(const MelvorId('melvorF:JustLearning'))!;
+    final base = stateWith().copyWith(
+      skillStates: {
+        Skill.magic: SkillState(xp: startXpForLevel(10), masteryPoolXp: 0),
+      },
+      levelCaps: const LevelCapState(standard: {Skill.magic: 99}),
+    );
+    final state = base
+        .copyWith(
+          inventory: Inventory.fromItems(aod.items, [
+            for (final MapEntry(:key, :value)
+                in base.effectiveInputs(spell).entries)
+              ItemStack(aod.items.byId(key), count: value * 10),
+          ]),
+        )
+        .startAction(spell, random: Random(0));
+    final builder = StateUpdateBuilder(state);
+    consumeTicks(
+      builder,
+      ticksFromDuration(spell.maxDuration),
+      random: FixedRandom(0),
+    );
+    final after = builder.build();
+    expect(after.skillState(Skill.magic).xp, greaterThan(startXpForLevel(10)));
+    expect(after.foundRelics, isEmpty);
+  });
+
   test('relicsFound merges, counts as a change and survives JSON', () {
     final relics = woodcuttingRelics([1, 2]);
     final first = const Changes.empty().recordingRelicsFound({relics.first});

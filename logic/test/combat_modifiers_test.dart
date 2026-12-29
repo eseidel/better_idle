@@ -267,7 +267,7 @@ void main() {
         minHit: 1,
         maxHit: 10,
         damageReduction: 0.10,
-        attackSpeed: 3.0,
+        attackSpeed: 3,
         accuracy: 100,
         meleeEvasion: 100,
         rangedEvasion: 100,

@@ -6,22 +6,6 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// A Random whose nextDouble always returns [_value]; nextInt returns 0.
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
-
 /// A Random whose rolls all come out highest: nextDouble 0.99, and nextInt
 /// its largest value.
 class _MaxRandom implements Random {
@@ -72,7 +56,7 @@ void main() {
     final builder = StateUpdateBuilder(
       state.startAction(action, random: Random(0)),
     );
-    completeThievingAction(builder, action, _FixedRandom(roll));
+    completeThievingAction(builder, action, FixedRandom(roll));
     return builder;
   }
 
@@ -83,7 +67,7 @@ void main() {
       final gp = man.currencyDrops.single;
       int roll({int minPercent = 0}) => ThievingAction.rollCurrency(
         gp,
-        _FixedRandom(0),
+        FixedRandom(0),
         minPercent: minPercent,
       );
       expect(roll(), 1);
@@ -266,9 +250,9 @@ void main() {
       // Hitpoints 99, so the hit can't kill.
       final state = GlobalState.test(
         testRegistries,
-        skillStates: {
+        skillStates: const {
           ...thieving99,
-          Skill.hitpoints: const SkillState(xp: 13034431, masteryPoolXp: 0),
+          Skill.hitpoints: SkillState(xp: 13034431, masteryPoolXp: 0),
         },
         equipment: ringWithModifier('flatResistance', 50),
       );
@@ -336,7 +320,7 @@ void main() {
         builder,
         golbin,
         StubModifierProvider(modifiers),
-        _FixedRandom(roll),
+        FixedRandom(roll),
         const NoSelectedRecipe(),
       );
       return builder.state.inventory.countById(crate);
@@ -368,7 +352,7 @@ void main() {
         builder,
         action,
         StubModifierProvider(mods),
-        _FixedRandom(0),
+        FixedRandom(0),
         const NoSelectedRecipe(),
       );
       return builder;
@@ -377,7 +361,7 @@ void main() {
     // The first loot table entry, which a roll of 0 selects.
     ItemStack firstLoot(ThievingAction action) {
       final loot = action.dropTable! as ThievingLootDrop;
-      return loot.roll(testItems, _FixedRandom(0))!;
+      return loot.roll(testItems, FixedRandom(0))!;
     }
 
     test('thievingAutoSellPrice sells the drop instead of giving it', () {
@@ -510,7 +494,7 @@ void main() {
       // nothing from the Miner's loot table.
       final loot = (miner.dropTable! as ThievingLootDrop).roll(
         testItems,
-        _FixedRandom(0),
+        FixedRandom(0),
       )!;
       final plain = StateUpdateBuilder(
         stateWith({

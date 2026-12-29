@@ -1,25 +1,7 @@
-import 'dart:math';
-
 import 'package:logic/logic.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
-
-/// A Random whose nextDouble always returns [_value].
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
 
 void main() {
   late SmithingAction steelBar;
@@ -138,13 +120,13 @@ void main() {
       completeCookingAction(
         builder,
         shrimp,
-        _FixedRandom(roll),
+        FixedRandom(roll),
         isPassive: false,
       );
       return builder;
     }
 
-    final cooked = () => testItems.byName('Shrimp');
+    Item cooked() => testItems.byName('Shrimp');
 
     test('a roll of 0.8 fails at the base 70%', () {
       final builder = cook(cookState(), 0.8);
@@ -216,7 +198,7 @@ void main() {
       completeCookingAction(
         builder,
         shrimp,
-        _FixedRandom(roll),
+        FixedRandom(roll),
         isPassive: false,
       );
       return builder;

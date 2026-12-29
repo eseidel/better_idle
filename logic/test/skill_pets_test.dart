@@ -7,22 +7,6 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// A Random whose nextDouble is always [value].
-class _FixedRandom implements Random {
-  _FixedRandom(this.value);
-
-  final double value;
-
-  @override
-  double nextDouble() => value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
-
 const _beavis = MelvorId('melvorD:Beavis');
 const _ty = MelvorId('melvorD:Ty');
 const _larry = MelvorId('melvorD:LarryTheLonelyLizard');
@@ -122,7 +106,7 @@ void main() {
       final found = state.rollSkillPets(
         Skill.woodcutting,
         intervalSeconds: 3,
-        random: _FixedRandom(0),
+        random: FixedRandom(0),
       );
       expect(found, [_beavis, _ty]);
     });
@@ -137,7 +121,7 @@ void main() {
       final base = beavis.skillChance(intervalSeconds: 3, level: 99);
       // A roll half again above the base chance finds nothing without the
       // modifier and Beavis with it doubled.
-      final roll = _FixedRandom(base * 1.5);
+      final roll = FixedRandom(base * 1.5);
       final plain = GlobalState.test(testRegistries, skillStates: skills);
       expect(
         plain.rollSkillPets(
@@ -168,7 +152,7 @@ void main() {
         state.rollSkillPets(
           Skill.woodcutting,
           intervalSeconds: 3,
-          random: _FixedRandom(0.999999),
+          random: FixedRandom(0.999999),
         ),
         isEmpty,
       );
@@ -183,7 +167,7 @@ void main() {
         state.rollSkillPets(
           Skill.woodcutting,
           intervalSeconds: 3,
-          random: _FixedRandom(0),
+          random: FixedRandom(0),
         ),
         isEmpty,
       );
@@ -217,7 +201,7 @@ void main() {
       // pets.js scaleChanceWithMasteryPool: interval *= 1 + progress / 100,
       // so a full pool doubles the chance.
       final base = ty.skillChance(intervalSeconds: 3, level: 99);
-      final between = _FixedRandom(base * 1.5);
+      final between = FixedRandom(base * 1.5);
       expect(
         empty.rollSkillPets(
           Skill.woodcutting,
@@ -241,7 +225,7 @@ void main() {
     test('woodcutting a tree can unlock the woodcutting pet', () {
       final normalTree = testRegistries.woodcuttingAction('Normal Tree');
       var state = GlobalState.empty(testRegistries);
-      final random = _FixedRandom(0);
+      final random = FixedRandom(0);
       state = state.startAction(normalTree, random: random);
       final builder = StateUpdateBuilder(state);
       consumeTicks(builder, 30, random: random);
@@ -282,7 +266,7 @@ void main() {
 
     test('a stab attack can find the Attack and Hitpoints pets', () {
       // A fixed random of 0 hits every attack and wins every roll.
-      final pets = petsAfterFight(_FixedRandom(0));
+      final pets = petsAfterFight(FixedRandom(0));
       expect(pets, containsAll([bruce, finn]));
       // Not trained by stab, no prayer active, no slayer task.
       expect(pets, isNot(contains(lilRon)));
@@ -307,10 +291,10 @@ void main() {
       );
       state = state.plantCrop(plotId, crop, Random(0));
       final builder = StateUpdateBuilder(state);
-      consumeTicks(builder, crop.growthTicks + 10, random: _FixedRandom(0));
+      consumeTicks(builder, crop.growthTicks + 10, random: FixedRandom(0));
       final (harvested, changes) = builder.state.harvestCrop(
         plotId,
-        _FixedRandom(0),
+        FixedRandom(0),
       );
       expect(harvested.unlockedPets, containsAll([_larry, _ty]));
       expect(changes.petsUnlocked, containsAll([_larry, _ty]));
@@ -320,8 +304,8 @@ void main() {
   group('township', () {
     test('rolls 1 in 120 per hourly update', () {
       final state = GlobalState.empty(testRegistries);
-      expect(state.rollTownshipPets(_FixedRandom(0.0083)), [_townshipPet]);
-      expect(state.rollTownshipPets(_FixedRandom(0.0084)), isEmpty);
+      expect(state.rollTownshipPets(FixedRandom(0.0083)), [_townshipPet]);
+      expect(state.rollTownshipPets(FixedRandom(0.0084)), isEmpty);
     });
   });
 

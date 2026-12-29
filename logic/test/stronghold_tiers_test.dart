@@ -6,22 +6,6 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// Always rolls [value] for nextDouble and 0 for nextInt.
-class _FixedRandom implements Random {
-  _FixedRandom(this.value);
-
-  final double value;
-
-  @override
-  double nextDouble() => value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
-
 void main() {
   late Stronghold undead;
   late List<Item> augmentedItems;
@@ -178,14 +162,14 @@ void main() {
       final miss = StateUpdateBuilder(GlobalState.test(testRegistries))
         ..completeSequence(
           finishedRun(StrongholdTier.superior),
-          _FixedRandom(0.5),
+          FixedRandom(0.5),
         );
       expect(miss.state.inventory.countOfItem(superior), 0);
 
       final hit = StateUpdateBuilder(GlobalState.test(testRegistries))
         ..completeSequence(
           finishedRun(StrongholdTier.superior),
-          _FixedRandom(0.001),
+          FixedRandom(0.001),
         );
       expect(hit.state.inventory.countOfItem(superior), 1);
     });
@@ -195,7 +179,7 @@ void main() {
       final builder = StateUpdateBuilder(GlobalState.test(testRegistries))
         ..completeSequence(
           finishedRun(StrongholdTier.superior),
-          _FixedRandom(0.5),
+          FixedRandom(0.5),
         );
       expect(builder.state.unlockedPets, contains(undead.pet!.petId));
     });

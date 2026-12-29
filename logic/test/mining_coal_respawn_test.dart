@@ -1,25 +1,8 @@
-import 'dart:math';
-
 import 'package:logic/logic.dart';
 import 'package:logic/src/modifier_rewards.dart';
 import 'package:test/test.dart';
 
 import 'test_helper.dart';
-
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
 
 void main() {
   late MiningAction copper;
@@ -42,7 +25,7 @@ void main() {
         builder,
         action,
         StubModifierProvider(modifiers),
-        _FixedRandom(0.5),
+        FixedRandom(0.5),
         const NoSelectedRecipe(),
       );
       return builder.state.inventory.countById(coal);
@@ -115,7 +98,7 @@ void main() {
           rockStates: {copper.id.localId: const MiningState(totalHpLost: 99)},
         ),
       );
-      final random = _FixedRandom(0.99);
+      final random = FixedRandom(0.99);
       final builder = StateUpdateBuilder(
         state.startAction(copper, random: random),
       );
@@ -134,7 +117,7 @@ void main() {
       rollDungeonCoal(
         builder,
         StubModifierProvider(modifiers),
-        _FixedRandom(roll),
+        FixedRandom(roll),
       );
       return builder.state.inventory.countById(coal);
     }

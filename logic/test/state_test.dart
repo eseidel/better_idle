@@ -2406,6 +2406,33 @@ void main() {
       expect(newState.inventory.countOfItem(potionII), 2);
     });
 
+    test('needs bank room for the upgraded item', () {
+      final potionI = testItems.byName('Melee Accuracy Potion I');
+      final upgrade = testRegistries.itemUpgrades
+          .upgradesForItem(potionI.id)
+          .first;
+      final base = GlobalState.test(
+        testRegistries,
+        actionStates: herbloreMastery(20),
+      );
+      // [potions] and enough other items to fill the bank.
+      GlobalState full(int potions) => base.copyWith(
+        inventory: Inventory.fromItems(testItems, [
+          ItemStack(potionI, count: potions),
+          for (final item
+              in testItems.all
+                  .where((i) => i != potionI && i.id != upgrade.upgradedItemId)
+                  .take(base.inventoryCapacity - 1))
+            ItemStack(item, count: 1),
+        ]),
+      );
+      expect(full(9).isInventoryFull, isTrue);
+      expect(full(9).upgradeItem(upgrade, 1), isNull);
+      // Using up the last potions frees their slot.
+      expect(full(9).upgradeItem(upgrade, 3), isNotNull);
+      expect(full(3).upgradeItem(upgrade, 1), isNotNull);
+    });
+
     test('returns null when not enough input items', () {
       final potionI = testItems.byName('Melee Accuracy Potion I');
       final upgrades = testRegistries.itemUpgrades.upgradesForItem(potionI.id);

@@ -2183,6 +2183,8 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
       maxAffordable,
     );
     final outputItem = state.registries.items.byId(upgrade.upgradedItemId);
+    final fits =
+        maxAffordable == 0 || state.upgradeFitsInBank(upgrade, upgradeCountInt);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2204,6 +2206,13 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
           const SizedBox(height: 8),
           Text(
             'Needs Herblore mastery $level',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
+        if (!fits) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Your bank is full',
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         ],
@@ -2229,7 +2238,7 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: maxAffordable > 0
+            onPressed: maxAffordable > 0 && fits
                 ? () {
                     context.dispatch(
                       UpgradeItemAction(

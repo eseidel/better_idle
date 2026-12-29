@@ -6,17 +6,6 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-class _FixedRandom implements Random {
-  @override
-  double nextDouble() => 0;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
-
 void main() {
   setUpAll(loadTestRegistries);
 
@@ -90,7 +79,7 @@ void main() {
           conditionContext: ConditionContext.empty,
           consumesOnType: null,
         ),
-        _FixedRandom(),
+        FixedRandom(0),
       );
       return [
         for (final id in recipe.potionIds)

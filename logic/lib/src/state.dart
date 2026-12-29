@@ -7632,6 +7632,7 @@ class GlobalState {
     // Check we have currency
     final gpCost = upgrade.currencyCosts.gpCost * count;
     if (gp < gpCost) return null;
+    if (!upgradeFitsInBank(upgrade, count)) return null;
 
     // Remove input items
     var newInventory = inventory;
@@ -7653,6 +7654,17 @@ class GlobalState {
     return newState.copyWith(
       inventory: newState.inventory.adding(ItemStack(outputItem, count: count)),
     );
+  }
+
+  /// Whether the bank has room for the item [count] of [upgrade] give,
+  /// counting any slot their costs empty. (Melvor adds the item first, so a
+  /// full bank always blocks it.)
+  bool upgradeFitsInBank(ItemUpgrade upgrade, int count) {
+    final output = registries.items.byId(upgrade.upgradedItemId);
+    return inventory.canAdd(output, capacity: inventoryCapacity) ||
+        upgrade.itemCosts.any(
+          (cost) => inventory.countById(cost.itemId) == cost.quantity * count,
+        );
   }
 
   /// Calculates max upgrades affordable for a given upgrade: none while

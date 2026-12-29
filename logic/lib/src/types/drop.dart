@@ -206,12 +206,14 @@ sealed class DropChanceCalculator {
     };
   }
 
-  /// Calculates the effective drop chance given player context.
-  double calculate({int skillLevel = 1, int totalMastery = 0});
+  /// Calculates the effective drop chance: [actionLevel] is the level of the
+  /// action that rolls it, [totalMastery] the player's total mastery level
+  /// over every skill (Skill.getRareDropChance).
+  double calculate({int actionLevel = 1, int totalMastery = 0});
 
   /// Returns a representative chance for estimation purposes.
   /// Uses mid-game defaults (level 50, 5000 mastery).
-  double get estimatedChance => calculate(skillLevel: 50, totalMastery: 5000);
+  double get estimatedChance => calculate(actionLevel: 50, totalMastery: 5000);
 }
 
 /// Fixed drop chance that doesn't scale with player progress.
@@ -222,13 +224,13 @@ class FixedChance extends DropChanceCalculator {
   final double chance;
 
   @override
-  double calculate({int skillLevel = 1, int totalMastery = 0}) => chance;
+  double calculate({int actionLevel = 1, int totalMastery = 0}) => chance;
 
   @override
   double get estimatedChance => chance;
 }
 
-/// Drop chance that scales with skill level.
+/// Drop chance that scales with the action's level.
 @immutable
 class LevelScalingChance extends DropChanceCalculator {
   const LevelScalingChance({
@@ -242,13 +244,13 @@ class LevelScalingChance extends DropChanceCalculator {
   final double scalingFactor;
 
   @override
-  double calculate({int skillLevel = 1, int totalMastery = 0}) {
-    final scaled = baseChance + (skillLevel * scalingFactor);
+  double calculate({int actionLevel = 1, int totalMastery = 0}) {
+    final scaled = baseChance + (actionLevel * scalingFactor);
     return scaled.clamp(0.0, maxChance);
   }
 }
 
-/// Drop chance that scales with total mastery in the skill.
+/// Drop chance that scales with total mastery over every skill.
 @immutable
 class MasteryScalingChance extends DropChanceCalculator {
   const MasteryScalingChance({
@@ -262,17 +264,17 @@ class MasteryScalingChance extends DropChanceCalculator {
   final double scalingFactor;
 
   @override
-  double calculate({int skillLevel = 1, int totalMastery = 0}) {
+  double calculate({int actionLevel = 1, int totalMastery = 0}) {
     final scaled = baseChance + (totalMastery * scalingFactor);
     return scaled.clamp(0.0, maxChance);
   }
 }
 
-/// A rare drop with dynamic chance based on skill level or mastery.
+/// A rare drop with dynamic chance based on the action's level or mastery.
 ///
 /// Rare drops have complex chance calculations that depend on the player's
 /// progress. The chance is calculated at roll time based on the provided
-/// skill level and total mastery.
+/// action level and total mastery.
 ///
 /// This is separate from [Drop] because they correspond to different JSON
 /// structures in the Melvor data: rare drops have a complex `chance` object
@@ -329,20 +331,20 @@ class RareDrop extends Droppable {
 
   @override
   ItemStack? roll(ItemRegistry items, Random random) {
-    // RareDrop requires context (skill level, mastery) for correct drop rates.
+    // RareDrop requires context (action level, mastery) for correct drop rates.
     // Use rollWithContext() or handle RareDrop specially at call sites.
     throw UnimplementedError(
       'RareDrop.roll() requires context. Use rollWithContext() instead.',
     );
   }
 
-  /// Rolls the drop with skill level and mastery context.
+  /// Rolls the drop with action level and mastery context.
   ///
   /// Returns null if the roll fails or if requirements aren't met.
   ItemStack? rollWithContext(
     ItemRegistry items,
     Random random, {
-    required int skillLevel,
+    required int actionLevel,
     required int totalMastery,
     required bool hasRequiredItem,
     double chanceMultiplier = 1,
@@ -354,7 +356,7 @@ class RareDrop extends Droppable {
     }
 
     final rate =
-        chance.calculate(skillLevel: skillLevel, totalMastery: totalMastery) *
+        chance.calculate(actionLevel: actionLevel, totalMastery: totalMastery) *
         chanceMultiplier;
     if (random.nextDouble() >= rate) {
       return null;

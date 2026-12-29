@@ -105,8 +105,8 @@ GlobalState _withEffect(GlobalState state, String effectId, CombatSide to) {
         registry: testRegistries.combatEffects,
         random: Random(0),
         state: CombatEffectsState.none,
-        player: _NullView(),
-        monster: _NullView(),
+        player: const NullCombatantView(),
+        monster: const NullCombatantView(),
         playerHp: 1000,
         monsterHp: 1000,
         numberMultiplier: 10,
@@ -339,8 +339,8 @@ void main() {
         registry: testRegistries.combatEffects,
         random: Random(0),
         state: CombatEffectsState.none,
-        player: _NullView(),
-        monster: _NullView(),
+        player: const NullCombatantView(),
+        monster: const NullCombatantView(),
         playerHp: 1000,
         monsterHp: 1000,
         onDamage: (event) => damage.add((event.holder, event.amount)),
@@ -356,25 +356,4 @@ void main() {
     // Burn: 15% of 1000 over ten procs.
     expect(damage, [(CombatSide.player, 15), (CombatSide.player, 15)]);
   });
-}
-
-class _NullView implements CombatantView {
-  @override
-  int get maxHitpoints => 1000;
-  @override
-  bool get isBoss => false;
-  @override
-  bool get isImmuneToOpponent => false;
-  @override
-  num modifier(String name, {Set<MelvorId> effectGroups = const {}}) => 0;
-  @override
-  num stat(String name) => 0;
-  @override
-  num level(String skill) => 1;
-  @override
-  num abyssalLevel(String skill) => 0;
-  @override
-  num get resistance => 0;
-  @override
-  num applyDamageModifiers(num damage) => damage;
 }

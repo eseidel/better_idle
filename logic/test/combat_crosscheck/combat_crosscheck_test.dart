@@ -145,7 +145,7 @@ GlobalState _fightState(Map<String, dynamic> setup) {
               .entries)
         MelvorId(key): value as int,
     },
-    attackStyle: _attackStyles[setup['attackStyle']]!,
+    attackStyle: _attackStyles[setup['attackStyle']],
     spellSelection: SpellSelection(
       attackSpellId: spell == null ? null : MelvorId(spell),
       auraId: aurora == null ? null : MelvorId(aurora),

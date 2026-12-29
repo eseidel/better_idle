@@ -223,7 +223,7 @@ void main() {
       final result = rareDrop.rollWithContext(
         testItems,
         Random(42),
-        skillLevel: 1,
+        actionLevel: 1,
         totalMastery: 0,
         hasRequiredItem: false, // Shouldn't matter since no requirement
       );
@@ -244,7 +244,7 @@ void main() {
       final result = rareDrop.rollWithContext(
         testItems,
         Random(42),
-        skillLevel: 1,
+        actionLevel: 1,
         totalMastery: 0,
         hasRequiredItem: false, // Required item not found
       );
@@ -264,7 +264,7 @@ void main() {
       final result = rareDrop.rollWithContext(
         testItems,
         Random(42),
-        skillLevel: 1,
+        actionLevel: 1,
         totalMastery: 0,
         hasRequiredItem: true, // Required item has been found
       );

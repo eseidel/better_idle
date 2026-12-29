@@ -276,8 +276,8 @@ CombatantEffects _stun() {
         registry: testRegistries.combatEffects,
         random: Random(0),
         state: CombatEffectsState.none,
-        player: _NullView(),
-        monster: _NullView(),
+        player: const NullCombatantView(),
+        monster: const NullCombatantView(),
         playerHp: 1000,
         monsterHp: 1000,
         numberMultiplier: 10,
@@ -287,25 +287,4 @@ CombatantEffects _stun() {
         by: CombatSide.player,
       );
   return battle.state.monster;
-}
-
-class _NullView implements CombatantView {
-  @override
-  int get maxHitpoints => 1000;
-  @override
-  bool get isBoss => false;
-  @override
-  bool get isImmuneToOpponent => false;
-  @override
-  num get resistance => 0;
-  @override
-  num modifier(String name, {Set<MelvorId> effectGroups = const {}}) => 0;
-  @override
-  num stat(String name) => 0;
-  @override
-  num level(String skill) => 1;
-  @override
-  num abyssalLevel(String skill) => 0;
-  @override
-  num applyDamageModifiers(num damage) => damage;
 }

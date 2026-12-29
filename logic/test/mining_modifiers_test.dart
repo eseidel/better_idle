@@ -5,22 +5,6 @@ import 'package:test/test.dart';
 
 import 'test_helper.dart';
 
-/// A Random whose nextDouble always returns [_value].
-class _FixedRandom implements Random {
-  _FixedRandom(this._value);
-
-  final double _value;
-
-  @override
-  double nextDouble() => _value;
-
-  @override
-  int nextInt(int max) => 0;
-
-  @override
-  bool nextBool() => false;
-}
-
 void main() {
   late MiningAction copper;
   late AgilityObstacle obstacle;
@@ -100,17 +84,17 @@ void main() {
     }
 
     test('without the modifier every swing damages the node', () {
-      expect(hpLostAfterOneSwing(stateWith(), _FixedRandom(0)), 1);
+      expect(hpLostAfterOneSwing(stateWith(), FixedRandom(0)), 1);
     });
 
     test('a successful roll spares the node', () {
       final state = stateWith(obstacleBuilt: true);
-      expect(hpLostAfterOneSwing(state, _FixedRandom(0)), 0);
+      expect(hpLostAfterOneSwing(state, FixedRandom(0)), 0);
     });
 
     test('a failed roll still damages the node', () {
       final state = stateWith(obstacleBuilt: true);
-      expect(hpLostAfterOneSwing(state, _FixedRandom(0.99)), 1);
+      expect(hpLostAfterOneSwing(state, FixedRandom(0.99)), 1);
     });
   });
 }

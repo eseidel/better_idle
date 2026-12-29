@@ -995,8 +995,8 @@ class _BatchPlan {
           }
           final rate =
               drop.chance.calculate(
-                skillLevel: state.skillState(action.skill).skillLevel,
-                totalMastery: builder.totalMasteryLevelForSkill(action.skill),
+                actionLevel: action.unlockLevel,
+                totalMastery: builder.totalMasteryFor(drop),
               ) *
               offItem;
           drops.add(

@@ -1291,8 +1291,6 @@ bool rollAndCollectDrops(
       );
     } else if (drop is RareDrop) {
       // Use rollWithContext for RareDrops to check requiredItemId
-      final skillLevel = builder.state.skillState(action.skill).skillLevel;
-      final totalMastery = builder.totalMasteryLevelForSkill(action.skill);
       final hasRequiredItem =
           drop.requiredItemId == null ||
           builder.state.inventory.hasEverAcquired(drop.requiredItemId!);
@@ -1300,8 +1298,8 @@ bool rollAndCollectDrops(
       itemStack = drop.rollWithContext(
         registries.items,
         random,
-        skillLevel: skillLevel,
-        totalMastery: totalMastery,
+        actionLevel: action.unlockLevel,
+        totalMastery: builder.totalMasteryFor(drop),
         hasRequiredItem: hasRequiredItem,
         chanceMultiplier: offItem,
         useAltItem: modifiers.allowSignetDrops > 0,
@@ -1803,8 +1801,9 @@ void _rollAncientRelic(
 }) {
   final state = builder.state;
   if (!state.findsAncientRelics) return;
-  // Alt. Magic trains Magic, which holds the relics.
-  final skill = action.skill.leveledSkill;
+  // Alt. Magic never finds relics (AltMagic.action skips addCommonRewards).
+  if (action is AltMagicAction) return;
+  final skill = action.skill;
   builder.rollAncientRelic(
     skill,
     action.placement.realm,
@@ -1825,12 +1824,15 @@ void _rollMarkDiscovery(
     return;
   }
   // Melvor rolls marks with the skill's masteryModifiedInterval, the same
-  // interval the mastery XP formula charges (skill.js addCommonRewards).
+  // interval the mastery XP formula charges (skill.js addCommonRewards), but
+  // Alt. Magic with the cast's own (`currentActionInterval`).
   _rollMarksForSkill(
     builder,
     action.skill,
     realm: action.placement.realm,
-    intervalSeconds: builder.state.masteryIntervalSeconds(action, modifiers),
+    intervalSeconds: action is AltMagicAction
+        ? builder.state.displayDurationSeconds(action)
+        : builder.state.masteryIntervalSeconds(action, modifiers),
     random: random,
   );
 }
@@ -3029,8 +3031,9 @@ void _playerLifesteal(
 void _grantCombatXp(
   StateUpdateBuilder builder,
   int damage,
-  ModifierAccessors modifiers,
-) {
+  ModifierAccessors modifiers, {
+  required bool firstHit,
+}) {
   final state = builder.state;
   final damageType = state.playerDamageType;
   final grants = CombatXpGrant.fromDamage(
@@ -3048,6 +3051,9 @@ void _grantCombatXp(
         break;
     }
   }
+  // Prayer XP comes from an attack's first hit only
+  // (Player.rewardXPAndPetsForDamage).
+  if (!firstHit) return;
   final prayers = builder.registries.prayers;
   if (damageType == DamageType.abyssal) {
     builder.addModifiedSkillAbyssalXp(
@@ -3751,7 +3757,7 @@ void resumeDungeon(StateUpdateBuilder builder, Random random) {
           onSlayerTask: combatContext.isFightingSlayerTask,
         );
 
-        _grantCombatXp(builder, damage, combatModifiers);
+        _grantCombatXp(builder, damage, combatModifiers, firstHit: firstHit);
       } else if (!hit) {
         // Miss: no damage dealt, no XP granted
         builder.stats.recordPlayerMiss(action.id.localId);

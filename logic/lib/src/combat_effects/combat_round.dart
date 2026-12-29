@@ -209,6 +209,7 @@ class CombatRound extends EffectRound {
       monsterHp: combat.monsterHp,
       monsterBarrier: combat.monsterBarrier,
       random: random,
+      rolledAttackType: combat.rolledAttackType,
     );
     final worn = {for (final item in state.equipment.gearSlots.values) item.id};
     final monsterHp = round.gearChanged(combat.monsterHp, worn.contains);
