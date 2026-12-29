@@ -3249,7 +3249,12 @@ class GlobalState {
         !activity.progress.isSpawning &&
         activity.progress.monsterHp > 0;
     if (restarting && !ranAway) return this;
-    return copyWith(
+    // Leaving a fight banks its loot (CombatManager.stop), unless the player
+    // died.
+    final looted = fled && !restarting && activity is CombatActivity
+        ? _collectingLoot()
+        : this;
+    return looted.copyWith(
       lastActivity: restarting ? null : activity,
       statistics: ranAway
           ? statistics.adding(
@@ -3259,6 +3264,25 @@ class GlobalState {
               ),
             )
           : null,
+    );
+  }
+
+  /// This state with the loot container moved into the bank. Stacks that
+  /// don't fit stay in the container.
+  GlobalState _collectingLoot() {
+    if (loot.isEmpty) return this;
+    var bank = inventory;
+    final remaining = <ItemStack>[];
+    for (final stack in loot.stacks) {
+      if (bank.canAdd(stack.item, capacity: inventoryCapacity)) {
+        bank = bank.adding(stack);
+      } else {
+        remaining.add(stack);
+      }
+    }
+    return copyWith(
+      inventory: bank,
+      loot: LootState(stacks: remaining),
     );
   }
 
@@ -8904,7 +8928,13 @@ class GlobalState {
   /// Drinks a [potionId] from the bank for [skillId]: one bottle leaves the
   /// bank and the potion starts with all its charges, replacing any potion
   /// in use, whose charges are lost (Melvor: `PotionManager.usePotion`).
-  GlobalState selectPotion(MelvorId skillId, MelvorId potionId) {
+  /// Spends an equipped Alchemist's Bag that counts bottles; [random] rolls
+  /// whether that is preserved.
+  GlobalState selectPotion(
+    MelvorId skillId,
+    MelvorId potionId, {
+    Random? random,
+  }) {
     final potion = registries.items.byId(potionId);
     if (inventory.countOfItem(potion) == 0) {
       throw StateError('No ${potion.name} in the bank to drink');
@@ -8916,6 +8946,10 @@ class GlobalState {
         ...potionChargesLeft,
         skillId: potionDisplayCharges(potion),
       },
+    ).spendingConsumable(
+      ConsumesOnType.potionUsed,
+      createGlobalModifierProvider(conditionContext: ConditionContext.empty),
+      random ?? Random(),
     );
   }
 
@@ -9029,6 +9063,26 @@ class GlobalState {
     final modifiers =
         provider ??
         createGlobalModifierProvider(conditionContext: ConditionContext.empty);
+    // Each use of a charge, preserved or not, spends an equipped Alchemist's
+    // Bag (PotionManager.consumeChargeForAction raises chargeUsed), and so
+    // does each bottle drunk, for the bags that count those
+    // (PotionManager.usePotion raises potionUsed).
+    (GlobalState, int) spendingBag((GlobalState, int) spent) => (
+      spent.$1
+          .spendingConsumable(
+            ConsumesOnType.potionChargeUsed,
+            modifiers,
+            random,
+            events: completions,
+          )
+          .spendingConsumable(
+            ConsumesOnType.potionUsed,
+            modifiers,
+            random,
+            events: spent.$2,
+          ),
+      spent.$2,
+    );
     final preserveChance = min(80, modifiers.potionChargePreservationChance);
     final int spent;
     if (completions == 1) {
@@ -9038,16 +9092,16 @@ class GlobalState {
     } else {
       spent = Sampler(random).binomial(completions, 1 - preserveChance / 100);
     }
-    if (spent == 0) return (this, 0);
+    if (spent == 0) return spendingBag((this, 0));
 
     // A potion that runs out is drunk again from the bank if auto-reuse is
     // on and a bottle is left, else it stops (consumeChargeForAction).
     var left = potionChargesLeftForSkill(skillId) - spent;
     if (left > 0) {
-      return (
+      return spendingBag((
         copyWith(potionChargesLeft: {...potionChargesLeft, skillId: left}),
         0,
-      );
+      ));
     }
     final inBank = inventory.countOfItem(potion);
     final maxCharges = potionMaxCharges(potion, modifiers);
@@ -9055,21 +9109,66 @@ class GlobalState {
     final bottles = min(wanted, inBank);
     left += bottles * maxCharges;
     if (left <= 0) {
-      return (
+      return spendingBag((
         copyWith(
           inventory: inventory.removing(ItemStack(potion, count: bottles)),
           selectedPotions: {...selectedPotions}..remove(skillId),
           potionChargesLeft: {...potionChargesLeft}..remove(skillId),
         ),
         bottles,
-      );
+      ));
     }
-    return (
+    return spendingBag((
       copyWith(
         inventory: inventory.removing(ItemStack(potion, count: bottles)),
         potionChargesLeft: {...potionChargesLeft, skillId: left},
       ),
       bottles,
+    ));
+  }
+
+  /// Whether the equipped consumable is spent by [trigger].
+  bool consumableFires(ConsumesOnType trigger, {CombatType? attackType}) {
+    final consumable = equipment.gearInSlot(EquipmentSlot.consumable);
+    return consumable != null &&
+        consumable.consumesOn.any(
+          (c) => c.matches(trigger, attackType: attackType),
+        );
+  }
+
+  /// This state after [events] of [trigger], each of which spends one of the
+  /// equipped consumable if it fires on them (see [spendConsumable]).
+  GlobalState spendingConsumable(
+    ConsumesOnType trigger,
+    ModifierAccessors modifiers,
+    Random random, {
+    int events = 1,
+  }) => events > 0 && consumableFires(trigger)
+      ? spendConsumable(modifiers, random, events: events)
+      : this;
+
+  /// Spends one of the equipped consumable for each of [events] that is not
+  /// saved by `consumablePreservationChance`, capped at 80%
+  /// (Player.consumeItemQuantities, getConsumablePreservationChance). Many
+  /// events at once draw the uses saved as a binomial.
+  GlobalState spendConsumable(
+    ModifierAccessors modifiers,
+    Random random, {
+    int events = 1,
+  }) {
+    final keep = modifiers.consumablePreservationChance.clamp(0, 80) / 100;
+    final int spent;
+    if (events == 1) {
+      spent = keep > 0 && random.nextDouble() < keep ? 0 : 1;
+    } else {
+      spent = Sampler(random).binomial(events, 1 - keep);
+    }
+    if (spent == 0) return this;
+    return copyWith(
+      equipment: equipment.consumeStackSlotCharges(
+        EquipmentSlot.consumable,
+        spent,
+      ),
     );
   }
 
