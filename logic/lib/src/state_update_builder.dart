@@ -1529,13 +1529,8 @@ class StateUpdateBuilder {
     if (event == null) return;
     _consumeSummonCharges(
       (consumesOn) => consumesOn.any(
-        (entry) => entry.firesFor(
-          event,
-          wasSuccessful: successful,
-          actionId: action.id.localId,
-          categoryId: action.categoryId,
-          realm: action.placement.realm.id,
-        ),
+        (entry) =>
+            entry.firesForAction(event, action, wasSuccessful: successful),
       ),
       // The action's interval, modifiers applied (Skill.currentActionInterval).
       () => _state.displayDurationSeconds(action),
@@ -1655,13 +1650,6 @@ class StateUpdateBuilder {
     }
   }
 
-  /// Maps an action to its corresponding [ConsumesOnType].
-  ConsumesOnType? _consumesOnTypeForAction(Action action) {
-    if (action is SkillAction) return consumesOnTypeForAction(action);
-    if (action is CombatAction) return ConsumesOnType.playerSummonAttack;
-    return null;
-  }
-
   /// Consumes one item from the consumable slot if it has a matching
   /// [ConsumesOnType].
   ///
@@ -1740,12 +1728,10 @@ class StateUpdateBuilder {
     final consumable = _state.equipment.gearInSlot(EquipmentSlot.consumable);
     if (consumable == null || consumable.consumesOn.isEmpty) return false;
     return consumable.consumesOn.any(
-      (entry) => entry.firesFor(
+      (entry) => entry.firesForAction(
         event,
+        action,
         wasSuccessful: successful,
-        actionId: action.id.localId,
-        categoryId: action.categoryId,
-        realm: action.placement.realm.id,
         foundArtefact: foundArtefact,
       ),
     );
@@ -1778,30 +1764,30 @@ class StateUpdateBuilder {
       _state.consumableFires(triggerType, attackType: attackType);
 
   /// Uses up one charge of each equipped item that spends charges on
-  /// [trigger] (`consumesChargesOn`, as in Melvor's player.js
-  /// consumeItemCharges). An item whose last charge goes loses its entry, so
-  /// its charge-conditional modifiers stop applying.
-  void consumeItemCharges(
-    ConsumesOnType trigger, {
-    CombatType? attackType,
+  /// completing skill action [action] (`consumesChargesOn`, as in Melvor's
+  /// player.js consumeItemCharges). An item whose last charge goes loses its
+  /// entry, so its charge-conditional modifiers stop applying, and is
+  /// recorded as out of charges.
+  void consumeItemChargesForAction(
+    SkillAction action, {
     bool successful = true,
   }) {
+    final event = consumesOnTypeForAction(action);
+    if (event == null) return;
     Map<MelvorId, int>? updated;
     for (final item in _state.equipment.gearSlots.values) {
       if (item.consumesChargesOn.isEmpty) continue;
       final remaining = (updated ?? _state.itemCharges)[item.id] ?? 0;
       if (remaining <= 0) continue;
       final spends = item.consumesChargesOn.any(
-        (c) => c.matches(
-          trigger,
-          attackType: attackType,
-          wasSuccessful: successful,
-        ),
+        (entry) =>
+            entry.firesForAction(event, action, wasSuccessful: successful),
       );
       if (!spends) continue;
       updated ??= Map.of(_state.itemCharges);
       if (remaining == 1) {
         updated.remove(item.id);
+        _changes.recordingOutOfCharges(item.id);
       } else {
         updated[item.id] = remaining - 1;
       }
@@ -1821,13 +1807,6 @@ class StateUpdateBuilder {
       if (random.nextDouble() * 100 >= consumption.chance) continue;
       removeInventory(ItemStack(bankItem, count: 1));
     }
-  }
-
-  /// Spends charges for the completion of skill action [action].
-  void consumeItemChargesForAction(Action action, {bool successful = true}) {
-    final trigger = _consumesOnTypeForAction(action);
-    if (trigger == null) return;
-    consumeItemCharges(trigger, successful: successful);
   }
 
   /// Pays the runes for one player attack (Player.attack): the attack spell

@@ -9069,13 +9069,7 @@ class GlobalState {
     if (potionId == null) return (this, 0);
     final potion = registries.items.byId(potionId);
     final triggered = potion.consumesOn.any(
-      (entry) => entry.firesFor(
-        event,
-        wasSuccessful: successful,
-        actionId: action.id.localId,
-        categoryId: action.categoryId,
-        realm: action.placement.realm.id,
-      ),
+      (entry) => entry.firesForAction(event, action, wasSuccessful: successful),
     );
     if (!triggered) return (this, 0);
     return _spendPotionCharges(skillId, potion, random, modifiers, completions);

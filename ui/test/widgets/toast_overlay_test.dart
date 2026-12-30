@@ -22,6 +22,17 @@ void main() {
     expect(find.text('Vein located: Onyx (+25 HP)'), findsOneWidget);
   }, expansions: {Expansion.throneOfTheHerald});
 
+  testScreen('gear out of charges is announced', (t) async {
+    await t.pumpRoute('/mining', t.state());
+    toastService.showToast(
+      const Changes.empty().copyWith(
+        outOfCharges: {t.registries.items.byName('Mining Gloves').id},
+      ),
+    );
+    await t.tester.pump();
+    expect(find.text('Mining Gloves ran out of charges'), findsOneWidget);
+  });
+
   // Skill.rollForAncientRelics and unlockAncientRelicsOnLevelUp notify.
   testScreen('a found Ancient Relic is announced', (t) async {
     await t.pumpRoute('/woodcutting', t.state());

@@ -25,6 +25,21 @@ import 'package:logic/src/types/global_mastery_bonuses.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:meta/meta.dart';
 
+/// Summing a data set's entries for a query.
+extension ModifierDataSetSum on ModifierDataSet {
+  /// The entries for modifier [name] that apply to [query], added up.
+  num sum(String name, ModifierQuery query) {
+    num total = 0;
+    for (final modifier in modifiers) {
+      if (modifier.name != name) continue;
+      for (final entry in modifier.entries) {
+        if (query.matches(entry.scope)) total += entry.value;
+      }
+    }
+    return total;
+  }
+}
+
 /// The scope a modifier is asked for: which skill, action, item, category
 /// and currency the caller is acting on. A modifier entry applies when
 /// every field its scope names matches.

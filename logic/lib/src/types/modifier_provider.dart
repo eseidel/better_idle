@@ -547,7 +547,7 @@ class ModifierProvider with ModifierAccessors {
     // Conditions are evaluated on each lookup: HP% and the like change
     // during combat.
     for (final conditional in resolved.conditionals) {
-      final sum = _sumOf(conditional.modifiers, name, scope);
+      final sum = conditional.modifiers.sum(name, scope);
       if (sum != 0 && conditionContext.evaluate(conditional.condition)) {
         total += sum;
       }
@@ -640,7 +640,7 @@ class ModifierProvider with ModifierAccessors {
     // Shop, pets, astrology and non-tablet gear.
     var total = table.sum(name, scope);
 
-    num sumOf(ModifierDataSet modifiers) => _sumOf(modifiers, name, scope);
+    num sumOf(ModifierDataSet modifiers) => modifiers.sum(name, scope);
 
     // --- Summoning tablets ---
     // Every equipped familiar's, and an active synergy's on top
@@ -751,22 +751,6 @@ class ModifierProvider with ModifierAccessors {
       for (final prayer in activePrayers)
         ...prayer.conditionalModifiersFor(unholyPrayerMultiplier).where(gives),
     ];
-  }
-
-  /// The entries of [modifiers] for [name] that apply to [scope].
-  static num _sumOf(
-    ModifierDataSet modifiers,
-    String name,
-    ModifierQuery scope,
-  ) {
-    num sum = 0;
-    for (final mod in modifiers.modifiers) {
-      if (mod.name != name) continue;
-      for (final entry in mod.entries) {
-        if (scope.matches(entry.scope)) sum += entry.value;
-      }
-    }
-    return sum;
   }
 
   // Sources resolved once per provider for the skill or action last asked

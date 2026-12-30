@@ -138,16 +138,16 @@ void main() {
     expect(gloves.consumesChargesOn.single.type, ConsumesOnType.thievingAction);
   });
 
-  group('consumeItemCharges', () {
+  group('consumeItemChargesForAction', () {
     test('spends one charge of an equipped item on a matching event', () {
       final builder = StateUpdateBuilder(equipped())
-        ..consumeItemCharges(ConsumesOnType.thievingAction);
+        ..consumeItemChargesForAction(man);
       expect(builder.build().itemCharges[_glovesId], 4);
     });
 
     test('ignores other events', () {
       final builder = StateUpdateBuilder(equipped())
-        ..consumeItemCharges(ConsumesOnType.miningAction);
+        ..consumeItemChargesForAction(testRegistries.miningAction('Copper'));
       expect(builder.build().itemCharges[_glovesId], 5);
     });
 
@@ -157,14 +157,41 @@ void main() {
         itemCharges: {_glovesId: 5},
       );
       final builder = StateUpdateBuilder(state)
-        ..consumeItemCharges(ConsumesOnType.thievingAction);
+        ..consumeItemChargesForAction(man);
       expect(builder.build().itemCharges[_glovesId], 5);
     });
 
     test('the last charge removes the entry', () {
       final builder = StateUpdateBuilder(equipped(charges: 1))
-        ..consumeItemCharges(ConsumesOnType.thievingAction);
+        ..consumeItemChargesForAction(man);
       expect(builder.build().itemCharges, isNot(contains(_glovesId)));
+      expect(builder.changes.outOfCharges, {_glovesId});
+    });
+
+    test("an action outside the item's scope spends nothing", () {
+      int chargesAfter(String itemName, MiningAction rock) {
+        final item = testItems.byName(itemName);
+        final state = GlobalState.test(
+          testRegistries,
+          equipment: Equipment(
+            foodSlots: const [null, null, null],
+            selectedFoodSlot: 0,
+            gearSlots: {EquipmentSlot.gloves: item},
+          ),
+          itemCharges: {item.id: 5},
+        );
+        final builder = StateUpdateBuilder(state)
+          ..consumeItemChargesForAction(rock);
+        return builder.build().itemCharges[item.id]!;
+      }
+
+      final copper = testRegistries.miningAction('Copper');
+      final essence = testRegistries.miningAction('Rune Essence');
+      expect(essence.giveGems, isFalse);
+      expect(chargesAfter('Mining Gloves', copper), 4);
+      expect(chargesAfter('Mining Gloves', essence), 5);
+      expect(chargesAfter('Gem Gloves', copper), 4);
+      expect(chargesAfter('Gem Gloves', essence), 5);
     });
   });
 

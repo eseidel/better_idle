@@ -127,12 +127,13 @@ class RaidRound extends EffectRound {
 /// the start of an event: both sides' combat types and HP, the effects
 /// active, and whether the golbin is a boss. Raid fighters all deal normal
 /// damage, and the raid player has no bank, potions or slayer task.
+/// Conditions on the player's hit points fail when they aren't given.
 ConditionContext raidConditionContext(
   GlobalState state,
   RaidRun raid,
   Golbin golbin, {
-  required int playerHp,
-  required int playerMaxHp,
+  required int? playerHp,
+  required int? playerMaxHp,
   required int golbinHp,
   required int golbinMaxHp,
 }) {
@@ -142,7 +143,9 @@ ConditionContext raidConditionContext(
     enemyAttackType: golbin.attackType.combatType,
     playerDamageType: DamageType.normal,
     enemyDamageType: DamageType.normal,
-    playerHpPercent: percent(playerHp, playerMaxHp),
+    playerHpPercent: playerHp == null || playerMaxHp == null
+        ? null
+        : percent(playerHp, playerMaxHp),
     enemyHpPercent: percent(golbinHp, golbinMaxHp),
     isFightingBoss: golbin.isBoss,
     activeEffectGroups: state.activeEffectGroupKeys(raid.effects),

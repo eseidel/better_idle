@@ -41,6 +41,7 @@ import 'package:logic/src/types/equipment_slot.dart';
 import 'package:logic/src/types/inventory.dart';
 import 'package:logic/src/types/modifier.dart';
 import 'package:logic/src/types/modifier_names.dart';
+import 'package:logic/src/types/modifier_provider.dart';
 import 'package:logic/src/types/modifier_table.dart';
 import 'package:logic/src/types/statistics.dart';
 
@@ -48,11 +49,15 @@ import 'package:logic/src/types/statistics.dart';
 /// auto-eat modifiers, the run's picks, the gear worn, the prayers on
 /// and the combat effects active (RaidPlayer.computeModifiers).
 class RaidPlayerModifiers with ModifierAccessors {
-  RaidPlayerModifiers._(this._table, this.effects);
+  RaidPlayerModifiers._(this._table, this.effects, [this._readContext]);
 
   /// The modifiers for [player] attacking with [style] in a raid with
   /// [picks]; outside a raid, pass none of them for the shop's upgrades
   /// alone.
+  ///
+  /// [context] reads the fight, for the gear's conditional modifiers; none
+  /// of them count without it. It is called only if a modifier asked for
+  /// has one.
   factory RaidPlayerModifiers.of(
     Registries registries,
     ShopState shop, {
@@ -60,6 +65,31 @@ class RaidPlayerModifiers with ModifierAccessors {
     AttackStyle? style,
     List<RaidModifier> picks = const [],
     EffectContributions effects = EffectContributions.none,
+    ConditionContext Function()? context,
+  }) {
+    final built = RaidPlayerModifiers._unconditional(
+      registries,
+      shop,
+      player: player,
+      style: style,
+      picks: picks,
+      effects: effects,
+    );
+    if (context == null || built._table.gearConditionalModifiers.isEmpty) {
+      return built;
+    }
+    return RaidPlayerModifiers._(built._table, effects, context);
+  }
+
+  /// The modifiers with no fight to read, from the cache when nothing
+  /// they are made of changed.
+  factory RaidPlayerModifiers._unconditional(
+    Registries registries,
+    ShopState shop, {
+    required RaidPlayer? player,
+    required AttackStyle? style,
+    required List<RaidModifier> picks,
+    required EffectContributions effects,
   }) {
     final gear = player?.gear ?? const <EquipmentSlot, Item>{};
     final prayers = player?.prayer.active ?? const <MelvorId>{};
@@ -124,6 +154,9 @@ class RaidPlayerModifiers with ModifierAccessors {
 
   final ModifierTable _table;
 
+  final ConditionContext Function()? _readContext;
+  late final ConditionContext? _context = _readContext?.call();
+
   /// What the player's active combat effects add.
   final EffectContributions effects;
 
@@ -139,26 +172,35 @@ class RaidPlayerModifiers with ModifierAccessors {
     MelvorId? categoryId,
     MelvorId? currencyId,
     Set<MelvorId>? subcategoryIds,
-  }) =>
-      _table.sum(
-        name,
-        ModifierQuery(
-          skillId: skillId,
-          actionId: actionId,
-          itemId: itemId,
-          categoryId: categoryId,
-          currencyId: currencyId,
-          subcategoryIds: subcategoryIds ?? const {},
-          effectGroups: effects.groups,
-        ),
-      ) +
-      effects.modifier(name, effectGroups: effects.groups);
+  }) => _sum(
+    name,
+    ModifierQuery(
+      skillId: skillId,
+      actionId: actionId,
+      itemId: itemId,
+      categoryId: categoryId,
+      currencyId: currencyId,
+      subcategoryIds: subcategoryIds ?? const {},
+      effectGroups: effects.groups,
+    ),
+  );
 
   /// Modifier [name] counting entries scoped to [effectGroups], for
   /// `effectImmunity` and `effectIgnoreChance`.
   num effectGroupModifier(String name, Set<MelvorId> effectGroups) =>
-      _table.sum(name, ModifierQuery(effectGroups: effectGroups)) +
-      effects.modifier(name, effectGroups: effectGroups);
+      _sum(name, ModifierQuery(effectGroups: effectGroups));
+
+  num _sum(String name, ModifierQuery query) {
+    var total =
+        _table.sum(name, query) +
+        effects.modifier(name, effectGroups: query.effectGroups);
+    for (final conditional in _table.conditionalModifiersGiving(name)) {
+      if (_context?.evaluate(conditional.condition) ?? false) {
+        total += conditional.modifiers.sum(name, query);
+      }
+    }
+    return total;
+  }
 }
 
 ModifierData _modifierData(RaidModifier modifier) => ModifierData(
@@ -211,8 +253,16 @@ extension GolbinRaid on GlobalState {
   RaidPlayerModifiers get raidModifiers => raidModifiersFor(golbinRaid.run);
 
   /// The raid player's modifiers in [run], or the shop's raid upgrades
-  /// alone with no run.
-  RaidPlayerModifiers raidModifiersFor(RaidRun? run) {
+  /// alone with no run. During a fight, the gear's conditional modifiers
+  /// that hold count.
+  RaidPlayerModifiers raidModifiersFor(RaidRun? run) =>
+      _raidModifiers(run, playerHp: true);
+
+  /// [raidModifiersFor], with the player's hit points left out of what
+  /// conditions read unless [playerHp]: max hit points are read from these,
+  /// so they can't depend on them.
+  RaidPlayerModifiers _raidModifiers(RaidRun? run, {required bool playerHp}) {
+    final phase = run?.phase;
     return RaidPlayerModifiers.of(
       registries,
       shop,
@@ -225,6 +275,17 @@ extension GolbinRaid on GlobalState {
               run.effects.player,
               registries.combatEffects,
             ),
+      context: run != null && phase is RaidFighting
+          ? () => raidConditionContext(
+              this,
+              run,
+              phase.golbin,
+              playerHp: playerHp ? raidPlayerHp(run) : null,
+              playerMaxHp: playerHp ? raidPlayerMaxHp(run) : null,
+              golbinHp: phase.golbinHp,
+              golbinMaxHp: golbinStats(run, phase.golbin).maxHitpoints,
+            )
+          : null,
     );
   }
 
@@ -453,7 +514,7 @@ extension GolbinRaid on GlobalState {
   /// The raid player's maximum hit points.
   int raidPlayerMaxHp(RaidRun run) => applyMaxHpModifiers(
     numberMultiplier * RaidRules.playerHitpointsLevel(run.wave),
-    raidModifiersFor(run),
+    _raidModifiers(run, playerHp: false),
     numberMultiplier: numberMultiplier,
   );
 
