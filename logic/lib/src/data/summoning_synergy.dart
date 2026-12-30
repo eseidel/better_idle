@@ -1,4 +1,5 @@
-import 'package:logic/src/data/actions.dart' show Skill, SkillAction;
+import 'package:logic/src/data/actions.dart'
+    show Masterable, Skill, SkillAction;
 import 'package:logic/src/data/cartography.dart'
     show MapUpgradeAction, PaperRecipe, SurveyAction;
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
@@ -6,6 +7,7 @@ import 'package:logic/src/data/combat_effects/combat_effect.dart'
 import 'package:logic/src/data/items.dart' show ConsumesOn, ConsumesOnType;
 import 'package:logic/src/data/melvor_data.dart' show SkillDataEntry;
 import 'package:logic/src/data/melvor_id.dart';
+import 'package:logic/src/data/mining.dart';
 import 'package:logic/src/json.dart';
 import 'package:logic/src/types/conditional_modifier.dart';
 import 'package:logic/src/types/modifier.dart';
@@ -143,15 +145,7 @@ class SummoningSynergy {
   bool appliesToAction(SkillAction action) {
     final type = consumesOnTypeForAction(action);
     if (type == null) return false;
-    return consumesOn.any(
-      (e) =>
-          e.type == type &&
-          e.admits(
-            actionId: action.id.localId,
-            categoryId: action.categoryId,
-            realm: action.placement.realm.id,
-          ),
-    );
+    return consumesOn.any((e) => e.type == type && e.admitsAction(action));
   }
 
   /// Returns true if the given pair of summon IDs matches this synergy.
@@ -207,4 +201,39 @@ SummoningSynergyRegistry parseSummoningSynergies(
     }
   }
   return SummoningSynergyRegistry(synergies);
+}
+
+/// Matching a [ConsumesOn] entry against the action that raised the event.
+extension ConsumesOnAction on ConsumesOn {
+  /// [ConsumesOn.admits] for [action].
+  bool admitsAction(Masterable action) =>
+      _admitsGems(action) &&
+      admits(
+        actionId: action.id.localId,
+        categoryId: action.categoryId,
+        realm: action.placement.realm.id,
+      );
+
+  /// [ConsumesOn.firesFor] for [action].
+  bool firesForAction(
+    ConsumesOnType trigger,
+    Masterable action, {
+    required bool wasSuccessful,
+    bool foundArtefact = false,
+  }) =>
+      _admitsGems(action) &&
+      firesFor(
+        trigger,
+        wasSuccessful: wasSuccessful,
+        actionId: action.id.localId,
+        categoryId: action.categoryId,
+        realm: action.placement.realm.id,
+        foundArtefact: foundArtefact,
+      );
+
+  /// Whether [actionGivesGems] admits [action]: Gem Gloves are spent only on
+  /// rocks that can give gems.
+  bool _admitsGems(Masterable action) =>
+      actionGivesGems == null ||
+      actionGivesGems == (action is MiningAction && action.giveGems);
 }

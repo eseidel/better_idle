@@ -28,6 +28,23 @@ void main() {
     expect(find.text('Found Ancient Relic: ${relic.name}'), findsOneWidget);
   }, expansions: {Expansion.atlasOfDiscovery});
 
+  testScreen('lists gear that ran out of charges while away', (t) async {
+    final tree = t.registries
+        .actionsForSkill(Skill.woodcutting)
+        .firstWhere((a) => a.name == 'Normal Tree');
+    final start = t.state().startAction(tree, random: Random(0));
+    final (cut, _) = consumeManyTicks(start, 100, random: Random(0));
+    final dialogState = WelcomeBackState();
+    addTearDown(dialogState.dispose);
+    dialogState.result.value = cut.mergeChanges(
+      const Changes.empty().copyWith(
+        outOfCharges: {t.registries.items.byName('Mining Gloves').id},
+      ),
+    );
+    await t.pump(WelcomeBackDialog(state: dialogState), start);
+    expect(find.text('Mining Gloves ran out of charges'), findsOneWidget);
+  });
+
   testScreen('says what the game is doing now', (t) async {
     final tree = t.registries
         .actionsForSkill(Skill.woodcutting)

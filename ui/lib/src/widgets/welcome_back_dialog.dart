@@ -324,6 +324,19 @@ class WelcomeBackDialog extends StatelessWidget {
                   ),
               ],
 
+              // Gear that used its last charge.
+              if (changes.outOfCharges.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                for (final id in changes.outOfCharges)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 16, bottom: 4),
+                    child: Text(
+                      '${registries.items.byId(id).name} ran out of charges',
+                      style: const TextStyle(color: Style.warningColor),
+                    ),
+                  ),
+              ],
+
               // Places discovered while exploring.
               if (changes.placesFound.isNotEmpty) ...[
                 const SizedBox(height: 8),

@@ -179,6 +179,29 @@ void main() {
     expect(round.battle.state.player.isEmpty, isTrue);
   });
 
+  test("a raid item's conditional modifiers count while they hold", () {
+    final state = advanceUntil(
+      newRaid(0),
+      Random(0),
+      (state) => runOf(state).phase is RaidFighting,
+    );
+    // -20% damage below full hitpoints.
+    final sword = testRegistries.items.byName('Ancient Sword');
+    final full = runOf(state);
+    final run = full.copyWith(
+      player: full.player.equip(sword).withHealth(const HealthState.full()),
+    );
+    num damage(RaidRun run) =>
+        state.raidModifiersFor(run).damageDealtToAllMonsters;
+    final hurt = run.copyWith(
+      player: run.player.withHealth(const HealthState.full().takeDamage(1)),
+    );
+    expect(damage(hurt), damage(run) - 20);
+    expect(state.raidPlayerMaxHp(hurt), state.raidPlayerMaxHp(run));
+    // Between fights there is nothing for a condition to read.
+    expect(damage(hurt.copyWith(phase: const RaidSpawning(5))), damage(run));
+  });
+
   test('raidConditionContext reads both sides of the fight', () {
     final state = advanceUntil(
       newRaid(0),

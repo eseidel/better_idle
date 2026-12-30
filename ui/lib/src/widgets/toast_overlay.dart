@@ -187,6 +187,10 @@ class _ToastOverlayState extends State<ToastOverlay>
       final poi = registries.cartography.poiById(id);
       if (poi != null) _showMessage('Discovered ${poi.name}');
     }
+    // Gear that used its last charge (ItemCharges.removeCharges).
+    for (final id in changes.outOfCharges) {
+      _showMessage('${registries.items.byId(id).name} ran out of charges');
+    }
   }
 
   void _showAchievement(Achievement achievement) {
