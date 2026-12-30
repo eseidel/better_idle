@@ -91,7 +91,7 @@ class AstrologyModifier {
       costs: costs,
       unlockMasteryLevel: unlockMasteryLevel,
       targetsEnemy: playerModifiers == null && enemyModifiers != null,
-      otherRequirements: ShopRequirement.parseEntryRequirements(
+      otherRequirements: ShopRequirement.parseRequirements(
         otherRequirements,
         namespace: namespace,
       ),

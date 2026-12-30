@@ -233,7 +233,7 @@ ReadableRegistry parseReadables(
             paragraphs: paragraphs,
           ),
           media: book['media'] as String?,
-          unlockRequirements: ShopRequirement.parseEntryRequirements(
+          unlockRequirements: ShopRequirement.parseRequirements(
             book['unlockRequirements'] as List<dynamic>?,
             namespace: namespace,
           ),

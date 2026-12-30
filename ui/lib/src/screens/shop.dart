@@ -102,7 +102,9 @@ class _ShopPageState extends State<ShopPage> {
             controller: _scrollController,
             // Build every row when opened at a purchase, so the list can
             // scroll to it; the shop is a few hundred rows at most.
-            cacheExtent: widget.focus == null ? null : 1e6,
+            scrollCacheExtent: widget.focus == null
+                ? null
+                : const ScrollCacheExtent.pixels(1000000),
             children: _buildCategoryRows(context, viewModel),
           );
         },

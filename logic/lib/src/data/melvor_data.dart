@@ -1617,7 +1617,7 @@ Iterable<_ItemConversion> _parseItemConversions(
           defaultNamespace: entry.namespace,
         ),
         baseCost: itemMap['baseCost'] as int? ?? 0,
-        requirements: ShopRequirement.parseEntryRequirements(
+        requirements: ShopRequirement.parseRequirements(
           itemMap['unlockRequirements'] as List<dynamic>?,
           namespace: entry.namespace,
         ),

@@ -132,6 +132,28 @@ void main() {
     // 312.5, kept fractional (Skill.addAbyssalXP doesn't round).
     expect(summoning.abyssalXp, startXpForAbyssalLevel(5) + 312.5);
     expect(summoning.xp, startXpForLevel(99), reason: 'no base XP');
+
+    // Player.removeSummonCharge: the charge is spent, but gives no XP, while
+    // the player deals Eternal damage.
+    final eternal = StateUpdateBuilder(
+      state.copyWith(
+        equipment: equipment.copyWith(
+          gearSlots: {
+            ...equipment.gearSlots,
+            EquipmentSlot.weapon: Item.test(
+              'Eternal Sword',
+              gp: 0,
+              damageType: DamageType.eternal,
+            ),
+          },
+        ),
+      ),
+    )..consumeSummonChargesForSkill(tree, Random(0));
+    expect(eternal.state.equipment.summonCountInSlot(EquipmentSlot.summon1), 9);
+    expect(
+      eternal.state.skillState(Skill.summoning).abyssalXp,
+      startXpForAbyssalLevel(5),
+    );
   });
 
   // Player.removeSummonCharge fires SummonTabletUsed for each tablet charge

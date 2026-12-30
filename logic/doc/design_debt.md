@@ -57,7 +57,7 @@ apart. Behavior-preserving refactors come next, cheapest first.
    `skill_batch.dart` (the woodcutting to firemaking XP is #1140).
 6. **Reflect damage skips the situational modifiers** (#1127), a drift
    bug found while doing #966.
-7. **Rename `parseEntryRequirements`** (#1037) once #936 has landed.
+7. **Rename `parseRequirements`** (#1037) once #936 has landed.
 
 ## Patterns behind the debt
 

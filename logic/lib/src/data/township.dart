@@ -212,7 +212,7 @@ class TownshipBuilding {
       ],
       realm: Realm.fromJsonField(json['realm'], namespace: namespace),
       abyssalTier: json['abyssalTier'] as int? ?? 0,
-      requirements: ShopRequirement.parseEntryRequirements(
+      requirements: ShopRequirement.parseRequirements(
         json['requirements'] as List<dynamic>?,
         namespace: namespace,
       ),
@@ -315,7 +315,7 @@ class TownshipBiome {
       tier: json['tier'] as int? ?? 1,
       realm: Realm.fromJsonField(json['realm'], namespace: namespace),
       abyssalTier: json['abyssalTier'] as int? ?? 0,
-      requirements: ShopRequirement.parseEntryRequirements(
+      requirements: ShopRequirement.parseRequirements(
         json['requirements'] as List<dynamic>?,
         namespace: namespace,
       ),
@@ -637,7 +637,7 @@ class TownshipDeity {
           ): (entry['multiplier'] as num)
               .toDouble(),
       },
-      unlockRequirements: ShopRequirement.parseEntryRequirements(
+      unlockRequirements: ShopRequirement.parseRequirements(
         json['unlockRequirements'] as List<dynamic>?,
         namespace: namespace,
       ),
@@ -1332,7 +1332,7 @@ class TownshipTask {
     Map<String, dynamic> json, {
     required String namespace,
   }) {
-    final requirements = ShopRequirement.parseEntryRequirements(
+    final requirements = ShopRequirement.parseRequirements(
       json['requirements'] as List<dynamic>?,
       namespace: namespace,
     );

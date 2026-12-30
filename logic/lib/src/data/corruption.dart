@@ -76,7 +76,7 @@ class CorruptionData {
         );
       }
       requirements.addAll(
-        ShopRequirement.parseEntryRequirements(
+        ShopRequirement.parseRequirements(
           data['unlockRequirements'] as List<dynamic>?,
           namespace: namespace,
         ),

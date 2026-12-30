@@ -162,4 +162,29 @@ void main() {
     await t.tap(find.text('Combat Area'));
     expect(positionIn(t, dialogScroll()).pixels, offset);
   }, size: const Size(800, 500));
+
+  for (final (route, expansion) in [
+    ('/corruption', Expansion.intoTheAbyss),
+    ('/ancient_relics', Expansion.atlasOfDiscovery),
+  ]) {
+    testScreen(
+      '$route remembers its scroll',
+      (t) async {
+        await t.pumpRoute(
+          route,
+          GlobalState.test(
+            t.registries,
+            // Unlocks Corruption.
+            dungeonCompletions: {const MelvorId('melvorItA:Into_The_Abyss'): 1},
+          ),
+        );
+        final offset = await scrollDown(t, find.byType(ListView));
+        await t.goTo('/bank');
+        await t.goTo(route);
+        expect(positionIn(t, find.byType(ListView)).pixels, offset);
+      },
+      size: const Size(800, 500),
+      expansions: {expansion},
+    );
+  }
 }

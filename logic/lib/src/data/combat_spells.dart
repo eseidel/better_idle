@@ -213,7 +213,7 @@ _commonFromJson(Map<String, dynamic> json, {required String namespace}) {
             requiredItem,
             defaultNamespace: namespace,
           ),
-    requirements: ShopRequirement.parseEntryRequirements(
+    requirements: ShopRequirement.parseRequirements(
       requirementsJson,
       namespace: namespace,
     ),

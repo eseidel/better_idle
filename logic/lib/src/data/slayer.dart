@@ -268,7 +268,7 @@ class SlayerArea implements CombatZone {
     final difficultyRaw = json['difficulty'] as List<dynamic>? ?? [];
     final difficulty = difficultyRaw.map((e) => e as int).toList();
 
-    final requirements = ShopRequirement.parseEntryRequirements(
+    final requirements = ShopRequirement.parseRequirements(
       json['entryRequirements'] as List<dynamic>?,
       namespace: namespace,
     );

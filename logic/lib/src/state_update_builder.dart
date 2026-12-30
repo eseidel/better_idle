@@ -1562,8 +1562,8 @@ class StateUpdateBuilder {
   /// one of both when the active synergy's does. Each charge grants Summoning
   /// XP for the [intervalSeconds] it covered, an abyssal tablet's charge
   /// grants abyssal Summoning XP, and each is kept on a preservation roll
-  /// (Player.removeSummonCharge, Summoning.addXPForTabletConsumption).
-  /// [completions] events at once draw the charges kept as a binomial.
+  /// (Player.removeSummonCharge, Summoning.addXPForTabletConsumption). A
+  /// player who deals Eternal damage gets no XP for them. [completions] events at once draw the charges kept as a binomial.
   void _consumeSummonCharges(
     bool Function(List<ConsumesOn> consumesOn) fires,
     double Function() intervalSeconds,
@@ -1634,6 +1634,7 @@ class StateUpdateBuilder {
           random: random,
         );
       }
+      if (_state.playerDamageType == DamageType.eternal) return;
       // Summoning's XP and abyssal XP modifiers apply to each event
       // (Skill.addXP, Skill.addAbyssalXP).
       final percent = skillXpModifierPercent(modifiers, Skill.summoning);

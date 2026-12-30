@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/level_cap_choice.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -21,19 +22,23 @@ class AncientRelicsPage extends StatelessWidget {
     final relics = state.registries.ancientRelics;
     return GameScaffold(
       title: const Text('Ancient Relics'),
-      body: ListView(
-        padding: const EdgeInsets.all(8),
-        children: [
-          const LevelCapChoiceCard(),
-          for (final skill in relics.skills)
-            if (state.registries.hasSkill(skill))
-              for (final progress in state.relicProgress(skill))
-                RelicSetCard(
-                  set: progress.set,
-                  found: progress.found,
-                  complete: progress.complete,
-                ),
-        ],
+      body: RememberedScroll(
+        preferenceKey: 'ancientRelicsScroll',
+        builder: (context, controller) => ListView(
+          controller: controller,
+          padding: const EdgeInsets.all(8),
+          children: [
+            const LevelCapChoiceCard(),
+            for (final skill in relics.skills)
+              if (state.registries.hasSkill(skill))
+                for (final progress in state.relicProgress(skill))
+                  RelicSetCard(
+                    set: progress.set,
+                    found: progress.found,
+                    complete: progress.complete,
+                  ),
+          ],
+        ),
       ),
     );
   }
