@@ -26,14 +26,38 @@ void main() {
     statistics: opened(t, 'Pile of Logs'),
   );
 
+  /// Opens the lists of sources and uses, which start as one line each.
+  Future<void> openLists(UiTester t) async {
+    for (final title in ['Comes from', 'Used in']) {
+      final line = find.textContaining(RegExp('^$title '));
+      if (line.evaluate().isNotEmpty) await t.tap(line);
+    }
+  }
+
+  testScreen('the lists start closed, and stay open once opened', (t) async {
+    await t.pumpRoute('/bank', withOakLogs(t));
+    await t.tap(find.byTooltip('Oak Logs'));
+    expect(find.textContaining('Comes from'), findsOneWidget);
+    expect(find.text('Oak Tree'), findsNothing);
+
+    await openLists(t);
+    expect(find.text('Oak Tree'), findsOneWidget);
+
+    await t.goTo('/woodcutting');
+    await t.goTo('/bank');
+    await t.tap(find.byTooltip('Oak Logs'));
+    expect(find.text('Oak Tree'), findsOneWidget);
+  });
+
   testScreen('lists sources and uses of an item', (t) async {
     await t.pumpRoute('/bank', withOakLogs(t));
     await t.tap(find.byTooltip('Oak Logs'));
+    await openLists(t);
 
-    expect(find.text('Comes from'), findsOneWidget);
+    expect(find.textContaining('Comes from'), findsOneWidget);
     expect(find.text('Oak Tree'), findsOneWidget);
     expect(find.text('Pile of Logs'), findsOneWidget);
-    expect(find.text('Used in'), findsOneWidget);
+    expect(find.textContaining('Used in'), findsOneWidget);
   });
 
   testScreen('undiscovered sources are only counted until found', (t) async {
@@ -45,6 +69,7 @@ void main() {
       GlobalState.test(t.registries, inventory: found(t, 'Oak Logs')),
     );
     await t.tap(find.byTooltip('Oak Logs'));
+    await openLists(t);
 
     final hidden = ItemSources.of(
       t.registries,
@@ -70,6 +95,7 @@ void main() {
   ) async {
     await t.pumpRoute('/bank', withOakLogs(t));
     await t.tap(find.byTooltip('Oak Logs'));
+    await openLists(t);
     await t.tap(find.text('Oak Tree'));
 
     expect(router.state.uri.path, '/woodcutting');
@@ -95,6 +121,7 @@ void main() {
       ),
     );
     await t.tap(find.byTooltip('Ash'));
+    await openLists(t);
 
     expect(find.text('Firemaking'), findsOneWidget);
     expect(find.text('Every action'), findsOneWidget);
@@ -108,6 +135,7 @@ void main() {
   testScreen('long lists start at four and expand in one tap', (t) async {
     await t.pumpRoute('/bank', withOakLogs(t));
     await t.tap(find.byTooltip('Oak Logs'));
+    await openLists(t);
 
     final oakLogs = t.registries.items.byName('Oak Logs').id;
     final uses = ItemSources.of(t.registries).consumersOf(oakLogs);
@@ -135,6 +163,7 @@ void main() {
   Future<void> openFeathers(UiTester t) async {
     await t.pumpRoute('/bank', withFeathers(t));
     await t.tap(find.byTooltip('Feathers'));
+    await openLists(t);
     final more = find.textContaining(RegExp(r'^Show \d+ more$'));
     if (more.evaluate().isNotEmpty) await t.tap(more.first);
   }

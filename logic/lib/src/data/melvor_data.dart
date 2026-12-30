@@ -317,8 +317,8 @@ class MelvorData {
       metadata: _modifierMetadata,
     );
 
-    // Parse item upgrades (including generated potion upgrades)
-    _itemUpgrades = parseItemUpgrades(dataFiles, _items);
+    // Parse item upgrades (including those generated for potions and food)
+    _itemUpgrades = parseItemUpgrades(dataFiles, _items, _cooking);
 
     // Parse pets (at data root, not skill-based)
     _pets = parsePets(dataFiles);
