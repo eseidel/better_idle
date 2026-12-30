@@ -788,7 +788,7 @@ class Item {
 
     // Parse equipment requirements (same format as shop requirements).
     final equipReqsJson = json['equipRequirements'] as List<dynamic>? ?? [];
-    final equipRequirements = ShopRequirement.parseEntryRequirements(
+    final equipRequirements = ShopRequirement.parseRequirements(
       equipReqsJson,
       namespace: namespace,
     );

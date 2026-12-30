@@ -103,7 +103,7 @@ class AgilityObstacle extends SkillAction {
       itemCosts: itemCosts,
       currencyRewards: currencyRewards,
       modifiers: modifiers,
-      requirements: ShopRequirement.parseEntryRequirements(
+      requirements: ShopRequirement.parseRequirements(
         json['skillRequirements'] as List<dynamic>?,
         namespace: namespace,
       ),

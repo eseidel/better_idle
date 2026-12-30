@@ -45,7 +45,7 @@ class SkillTreeNode {
             defaultNamespace: namespace,
           ),
       ],
-      requirements: ShopRequirement.parseEntryRequirements(
+      requirements: ShopRequirement.parseRequirements(
         json['requirements'] as List<dynamic>?,
         namespace: namespace,
       ),
@@ -122,7 +122,7 @@ class SkillTree {
       skill: skill,
       name: json['name'] as String,
       media: json['media'] as String?,
-      unlockRequirements: ShopRequirement.parseEntryRequirements(
+      unlockRequirements: ShopRequirement.parseRequirements(
         json['unlockRequirements'] as List<dynamic>?,
         namespace: namespace,
       ),

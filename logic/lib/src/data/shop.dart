@@ -267,7 +267,7 @@ sealed class ShopRequirement extends Equatable {
   /// Parses one requirement. A type this game does not implement becomes an
   /// [UnsupportedRequirement], which is never met, so whatever it gates
   /// stays locked rather than becoming free. Lists of requirements go
-  /// through [parseEntryRequirements].
+  /// through [parseRequirements].
   static ShopRequirement fromJson(
     Map<String, dynamic> json, {
     required String namespace,
@@ -321,7 +321,7 @@ sealed class ShopRequirement extends Equatable {
   /// A `SlayerItem` requirement learns the Slayer level the list asks for,
   /// which decides whether `bypassSlayerItems` waives it (Melvor:
   /// `Game.postDataRegistration` sets `SlayerArea.slayerLevelRequired`).
-  static List<ShopRequirement> parseEntryRequirements(
+  static List<ShopRequirement> parseRequirements(
     List<dynamic>? json, {
     required String namespace,
   }) {
@@ -861,11 +861,11 @@ class ShopPurchase extends Equatable {
         json['cost'] as Map<String, dynamic>,
         namespace: namespace,
       ),
-      unlockRequirements: ShopRequirement.parseEntryRequirements(
+      unlockRequirements: ShopRequirement.parseRequirements(
         unlockReqsJson,
         namespace: namespace,
       ),
-      purchaseRequirements: ShopRequirement.parseEntryRequirements(
+      purchaseRequirements: ShopRequirement.parseRequirements(
         purchaseReqsJson,
         namespace: namespace,
       ),
@@ -898,7 +898,7 @@ class ShopPurchase extends Equatable {
                 .cast<Map<String, dynamic>>())
           MelvorId(
             o['gamemodeID'] as String,
-          ): ShopRequirement.parseEntryRequirements(
+          ): ShopRequirement.parseRequirements(
             o['newRequirements'] as List<dynamic>,
             namespace: namespace,
           ),

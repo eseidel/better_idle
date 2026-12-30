@@ -43,7 +43,7 @@ void main() {
             jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
         final namespace = json['namespace'] as String;
         for (final list in requirementLists(json['data'])) {
-          final parsed = ShopRequirement.parseEntryRequirements(
+          final parsed = ShopRequirement.parseRequirements(
             list,
             namespace: namespace,
           );
@@ -87,7 +87,7 @@ void main() {
   });
 
   test('an unknown requirement type parses as never met', () {
-    final requirements = ShopRequirement.parseEntryRequirements(const [
+    final requirements = ShopRequirement.parseRequirements(const [
       {'type': 'SomethingNew', 'foo': 1},
     ], namespace: 'melvorD');
     expect(requirements, const [UnsupportedRequirement('SomethingNew')]);

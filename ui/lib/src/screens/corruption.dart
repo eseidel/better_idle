@@ -2,6 +2,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
 
@@ -20,28 +21,32 @@ class CorruptionPage extends StatelessWidget {
     final unlocked = state.unlockedCorruptions;
     return GameScaffold(
       title: const Text('Corruption'),
-      body: ListView(
-        children: [
-          SkillProgress(
-            skillState: state.skillState(Skill.corruption),
-            realm: Realm.abyssal,
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'Monsters with a Corruption level grow corrupted as they hit '
-              'you; you do as you hit them. Kill a corrupted monster to '
-              'train Corruption, and to unlock any new corruption it '
-              'carried.',
-              style: TextStyle(color: Style.textColorSecondary),
+      body: RememberedScroll(
+        preferenceKey: 'corruptionScroll',
+        builder: (context, controller) => ListView(
+          controller: controller,
+          children: [
+            SkillProgress(
+              skillState: state.skillState(Skill.corruption),
+              realm: Realm.abyssal,
             ),
-          ),
-          for (final row in corruption.rows)
-            _CorruptionTile(
-              row: row,
-              isUnlocked: corruption.isUnlocked(row, unlocked),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'Monsters with a Corruption level grow corrupted as they hit '
+                'you; you do as you hit them. Kill a corrupted monster to '
+                'train Corruption, and to unlock any new corruption it '
+                'carried.',
+                style: TextStyle(color: Style.textColorSecondary),
+              ),
             ),
-        ],
+            for (final row in corruption.rows)
+              _CorruptionTile(
+                row: row,
+                isUnlocked: corruption.isUnlocked(row, unlocked),
+              ),
+          ],
+        ),
       ),
     );
   }

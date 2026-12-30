@@ -73,7 +73,7 @@ class RealmDefinition {
       realm: realm,
       name: json['name'] as String,
       media: json['media'] as String?,
-      unlockRequirements: ShopRequirement.parseEntryRequirements(
+      unlockRequirements: ShopRequirement.parseRequirements(
         requirements,
         namespace: namespace,
       ),

@@ -89,7 +89,7 @@ class MapHex {
     required int index,
     required String namespace,
   }) {
-    final requirements = ShopRequirement.parseEntryRequirements(
+    final requirements = ShopRequirement.parseRequirements(
       json['requirements'] as List<dynamic>?,
       namespace: namespace,
     );
@@ -168,7 +168,7 @@ class HiddenPoi {
     Map<String, dynamic> json, {
     required String namespace,
   }) => HiddenPoi(
-    requirements: ShopRequirement.parseEntryRequirements(
+    requirements: ShopRequirement.parseRequirements(
       json['requirements'] as List<dynamic>?,
       namespace: namespace,
     ),

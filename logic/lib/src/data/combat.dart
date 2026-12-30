@@ -535,7 +535,7 @@ Map<MelvorId, List<ShopRequirement>> parseGameModeEntryRequirements(
       defaultNamespace: namespace,
     ): {
       ...alwaysRequired,
-      ...ShopRequirement.parseEntryRequirements(
+      ...ShopRequirement.parseRequirements(
         entry['requirements'] as List<dynamic>,
         namespace: namespace,
       ),
@@ -581,7 +581,7 @@ class CombatArea implements CombatZone {
       monsterIds: monsterIds,
       difficulty: difficulty,
       media: json['media'] as String?,
-      entryRequirements: ShopRequirement.parseEntryRequirements(
+      entryRequirements: ShopRequirement.parseRequirements(
         json['entryRequirements'] as List<dynamic>?,
         namespace: namespace,
       ),
@@ -768,7 +768,7 @@ class Dungeon implements CombatZone {
 
     final pet = DungeonPetDrop.maybeFromJson(json['pet'], namespace: namespace);
     final oneTimeRewardId = json['oneTimeRewardID'] as String?;
-    final unlockRequirements = ShopRequirement.parseEntryRequirements(
+    final unlockRequirements = ShopRequirement.parseRequirements(
       json['unlockRequirement'] as List<dynamic>?,
       namespace: namespace,
     );
@@ -802,7 +802,7 @@ class Dungeon implements CombatZone {
       // fought, so both gate entry here.
       entryRequirements: {
         ...unlockRequirements,
-        ...ShopRequirement.parseEntryRequirements(
+        ...ShopRequirement.parseRequirements(
           json['entryRequirements'] as List<dynamic>?,
           namespace: namespace,
         ),
@@ -1161,7 +1161,7 @@ class Stronghold implements CombatZone {
       monsterIds: monsterIds,
       difficulty: difficulty,
       media: json['media'] as String?,
-      entryRequirements: ShopRequirement.parseEntryRequirements(
+      entryRequirements: ShopRequirement.parseRequirements(
         json['entryRequirements'] as List<dynamic>?,
         namespace: namespace,
       ),

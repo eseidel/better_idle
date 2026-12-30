@@ -346,7 +346,7 @@ Achievement parseAchievement(
   required AchievementNames names,
 }) {
   final localId = json['id'] as String;
-  final requirements = ShopRequirement.parseEntryRequirements(
+  final requirements = ShopRequirement.parseRequirements(
     json['requirements'] as List<dynamic>,
     namespace: namespace,
   );

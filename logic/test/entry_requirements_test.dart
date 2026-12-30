@@ -306,7 +306,7 @@ void main() {
   });
 
   test('unknown requirement types keep the place locked', () {
-    final reqs = ShopRequirement.parseEntryRequirements(const [
+    final reqs = ShopRequirement.parseRequirements(const [
       {'type': 'NotARealRequirement'},
     ], namespace: 'melvorItA');
     expect(reqs.single, isA<UnsupportedRequirement>());
