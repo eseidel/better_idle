@@ -1,0 +1,54 @@
+name: iPhone app
+
+# Ships main to the iPhone app: a Shorebird patch when Dart changed, a new
+# TestFlight build when native code did (tool/ship_ios.sh).
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ios.yml"
+      - "tool/ship_ios.sh"
+      - "logic/lib/**"
+      - "logic/pubspec.yaml"
+      - "ui/lib/**"
+      - "ui/ios/**"
+      - "ui/pubspec.yaml"
+      - "ui/pubspec.lock"
+      - "ui/shorebird.yaml"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Make a TestFlight build even if a patch would do"
+        type: boolean
+        default: false
+
+# One at a time. A newer push replaces a waiting one, and ships its changes.
+concurrency:
+  group: ios
+
+permissions:
+  contents: write # For the tag on each TestFlight build.
+
+jobs:
+  ship:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      SHOREBIRD_TOKEN: ${{ secrets.SHOREBIRD_TOKEN }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The build number is the commit count, and the last TestFlight
+          # build is found by its tag.
+          fetch-depth: 0
+
+      - uses: shorebirdtech/setup-shorebird@v1
+        with:
+          cache: true
+
+      - name: Ship
+        run: tool/ship_ios.sh ${{ inputs.release && '--release' || '' }}

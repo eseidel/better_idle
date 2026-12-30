@@ -27,8 +27,9 @@ Inspired by Melvor Idle, built with Flutter for mobile. Two packages:
   main, in `.claude/worktrees/`
 - `tool/land.sh <pr>...` - merge PRs when CI passes, wait for the web deploy,
   and remove their worktrees and branches
-- `tool/testflight.sh` - build the iOS app and upload it to TestFlight (Mac with
-  Xcode signed in to the team's Apple account)
+- `gh workflow run ios.yml -f release=true` - make a new TestFlight build. Merges
+  to main ship to the iPhone app by themselves: a Shorebird patch, or a
+  TestFlight build when native code changed (`tool/ship_ios.sh`)
 - `node tool/screenshot/screenshot.mjs --save save.json /farming "tap:Spend XP"
   shot` - drive the web build with a save, take screenshots, and time how long
   each step freezes the page (from ui/; setup is in the file's header).
