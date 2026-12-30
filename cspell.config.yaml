@@ -186,6 +186,7 @@ words:
   - subgoal
   - subgoals
   - Syllia
+  - testflight
   - tweened
   - unequip
   - unequips
@@ -195,6 +196,7 @@ words:
   - unshifts
   - webglcontextlost
   - webglcontextrestored
+  - xcarchive
   - xcassets
   - xcconfig
   - xcodeproj
