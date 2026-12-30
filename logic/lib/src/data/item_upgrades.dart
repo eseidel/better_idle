@@ -1,4 +1,5 @@
 import 'package:logic/src/data/actions.dart';
+import 'package:logic/src/data/cooking.dart';
 import 'package:logic/src/data/currency.dart';
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/shop.dart';
@@ -69,6 +70,21 @@ class ItemUpgrade {
     );
   }
 
+  /// Turns perfect food back into the plain food it is a better
+  /// version of, for recipes and tasks that want the plain one.
+  factory ItemUpgrade.perfectFoodDowngrade({
+    required MelvorId perfectItemId,
+    required MelvorId plainItemId,
+  }) {
+    return ItemUpgrade(
+      upgradedItemId: plainItemId,
+      itemCosts: [ItemCost(itemId: perfectItemId, quantity: 1)],
+      currencyCosts: CurrencyCosts.empty,
+      rootItemIds: [perfectItemId],
+      isDowngrade: true,
+    );
+  }
+
   /// The item produced by this upgrade.
   final MelvorId upgradedItemId;
 
@@ -110,6 +126,7 @@ class ItemUpgradeRegistry {
 ItemUpgradeRegistry parseItemUpgrades(
   List<Map<String, dynamic>> dataFiles,
   ItemRegistry items,
+  CookingRegistry cooking,
 ) {
   final upgrades = <ItemUpgrade>[];
 
@@ -132,6 +149,23 @@ ItemUpgradeRegistry parseItemUpgrades(
 
   // Generate potion upgrades from item tiers
   upgrades.addAll(_generatePotionUpgrades(items));
+
+  // Perfect food downgrades to its plain version, one for one
+  // (`Cooking.postDataRegistration`).
+  final plainByPerfect = {
+    for (final action in cooking.actions)
+      if (action.perfectCookId case final perfect?
+          when perfect != action.productId)
+        perfect: action.productId,
+  };
+  for (final MapEntry(key: perfect, value: plain) in plainByPerfect.entries) {
+    upgrades.add(
+      ItemUpgrade.perfectFoodDowngrade(
+        perfectItemId: perfect,
+        plainItemId: plain,
+      ),
+    );
+  }
 
   return ItemUpgradeRegistry(upgrades);
 }

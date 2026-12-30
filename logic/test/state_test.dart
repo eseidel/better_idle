@@ -2379,6 +2379,19 @@ void main() {
         action.id: ActionState(masteryXp: startXpForLevel(level)),
     };
 
+    test('every perfect food downgrades one for one to its plain version', () {
+      final upgrades = testRegistries.itemUpgrades;
+      for (final action in testRegistries.cooking.actions) {
+        final perfect = action.perfectCookId;
+        if (perfect == null || perfect == action.productId) continue;
+        final downgrade = upgrades
+            .upgradesForItem(perfect)
+            .singleWhere((u) => u.isDowngrade);
+        expect(downgrade.upgradedItemId, action.productId);
+        expect(downgrade.itemCosts.single.quantity, 1);
+      }
+    });
+
     test('upgrades potion from tier I to tier II', () {
       // Find a potion upgrade (3x tier I -> 1x tier II)
       final potionI = testItems.byName('Melee Accuracy Potion I');

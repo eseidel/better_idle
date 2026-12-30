@@ -7,6 +7,7 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/monster_drops_dialog.dart';
 import 'package:ui/src/widgets/openable_contents_dialog.dart';
+import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skills.dart';
 import 'package:ui/src/widgets/style.dart';
@@ -18,7 +19,10 @@ import 'package:ui/src/widgets/style.dart';
 /// monster becomes the combat page's one-tap fight, a chest shows what else
 /// it holds, and a shop purchase opens the shop at that row. So "how do I
 /// get more of this?" and "what is this for?" never leave the game.
-class ItemSourcesSection extends StatelessWidget {
+///
+/// Both lists are looked up now and then, so each is one line until opened.
+/// Opened ones stay open for the next item.
+class ItemSourcesSection extends StatefulWidget {
   const ItemSourcesSection({
     required this.item,
     required this.onClose,
@@ -29,6 +33,56 @@ class ItemSourcesSection extends StatelessWidget {
 
   /// Closes the sheet before going to another page.
   final VoidCallback onClose;
+
+  @override
+  State<ItemSourcesSection> createState() => _ItemSourcesSectionState();
+}
+
+class _ItemSourcesSectionState extends State<ItemSourcesSection> {
+  final _sections = CollapsedSections(
+    preferenceKey: 'itemSourcesOpened',
+    startCollapsed: true,
+  );
+
+  Item get item => widget.item;
+  VoidCallback get onClose => widget.onClose;
+
+  @override
+  void dispose() {
+    _sections.dispose();
+    super.dispose();
+  }
+
+  /// A line saying [title] and how many, which opens [children].
+  Widget _section(String title, int count, List<Widget> children) {
+    final isCollapsed = _sections.isCollapsed(title);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _sections.toggle(title)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$title ($count)',
+                    style: const TextStyle(color: Style.textColorSecondary),
+                  ),
+                ),
+                Icon(
+                  isCollapsed ? Icons.expand_more : Icons.expand_less,
+                  color: Style.textColorSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (!isCollapsed) ...children,
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,28 +114,25 @@ class ItemSourcesSection extends StatelessWidget {
         _actionLink(context, action),
     ];
     if (known.isEmpty && usedIn.isEmpty) return const SizedBox.shrink();
-    final heading = Theme.of(context).textTheme.titleMedium;
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!known.isEmpty) ...[
-            Text('Comes from', style: heading),
-            _LinkList(links: comesFrom),
-            // Undiscovered sources (rare drops, unopened chests) are only
-            // counted, so the sheet spoils nothing.
-            if (hidden > 0)
-              Text(
-                hidden == 1 ? '1 other source' : '$hidden other sources',
-                style: const TextStyle(color: Style.textColorSecondary),
-              ),
-            const SizedBox(height: 12),
-          ],
-          if (usedIn.isNotEmpty) ...[
-            Text('Used in', style: heading),
-            _LinkList(links: usedIn),
-          ],
+          const Divider(),
+          if (!known.isEmpty)
+            _section('Comes from', comesFrom.length + hidden, [
+              _LinkList(links: comesFrom),
+              // Undiscovered sources (rare drops, unopened chests) are only
+              // counted, so the sheet spoils nothing.
+              if (hidden > 0)
+                Text(
+                  hidden == 1 ? '1 other source' : '$hidden other sources',
+                  style: const TextStyle(color: Style.textColorSecondary),
+                ),
+            ]),
+          if (usedIn.isNotEmpty)
+            _section('Used in', usedIn.length, [_LinkList(links: usedIn)]),
         ],
       ),
     );

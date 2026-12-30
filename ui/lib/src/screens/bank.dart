@@ -925,9 +925,21 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Item Details',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                const Expanded(
+                  child: Text(
+                    'Item Details',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton(
+                  tooltip: isLocked
+                      ? 'Unlock, so it can be sold'
+                      : "Lock, so it can't be sold",
+                  icon: Icon(isLocked ? Icons.lock : Icons.lock_open),
+                  color: isLocked ? null : Style.textColorSecondary,
+                  onPressed: () => context.dispatch(
+                    SetItemsLockedAction(items: [itemData], locked: !isLocked),
+                  ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.close),
@@ -959,7 +971,6 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               amount: context.state.salePrice(ItemStack(itemData, count: 1)),
             ),
             ItemHistory(itemId: itemData.id),
-            ItemSourcesSection(item: itemData, onClose: widget.onClose),
             // Show Claim button for mastery tokens
             if (itemData.masteryTokenSkillId != null) ...[
               const SizedBox(height: 32),
@@ -1059,18 +1070,8 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
               const SizedBox(height: 16),
               _UpgradeSection(item: itemData, onClose: widget.onClose),
             ],
-            // Sell is always last
+            // Sell is the last thing to do; what follows is reference.
             const SizedBox(height: 16),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: Icon(isLocked ? Icons.lock : Icons.lock_open),
-              title: const Text('Lock'),
-              subtitle: const Text('Locked items cannot be sold'),
-              value: isLocked,
-              onChanged: (value) => context.dispatch(
-                SetItemsLockedAction(items: [itemData], locked: value),
-              ),
-            ),
             const Divider(),
             const SizedBox(height: 16),
             Text('Sell Item', style: Theme.of(context).textTheme.titleMedium),
@@ -1129,6 +1130,7 @@ class _ItemDetailsContentState extends State<_ItemDetailsContent> {
                 ),
               ],
             ),
+            ItemSourcesSection(item: itemData, onClose: widget.onClose),
           ],
         ),
       ),
@@ -1845,13 +1847,14 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
       maxAffordable,
     );
     final outputItem = state.registries.items.byId(upgrade.upgradedItemId);
+    final verb = upgrade.isDowngrade ? 'Downgrade' : 'Upgrade';
     final fits =
         maxAffordable == 0 || state.upgradeFitsInBank(upgrade, upgradeCountInt);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Upgrade Item', style: Theme.of(context).textTheme.titleMedium),
+        Text('$verb Item', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         // Show what we're upgrading to
         Row(
@@ -1914,8 +1917,8 @@ class _UpgradeSectionState extends State<_UpgradeSection> {
                 : null,
             child: Text(
               upgradeCountInt > 1
-                  ? 'Upgrade x${formatCount(upgradeCountInt)}'
-                  : 'Upgrade',
+                  ? '$verb x${formatCount(upgradeCountInt)}'
+                  : verb,
             ),
           ),
         ),
