@@ -77,4 +77,14 @@ void main() {
     expect(store.state.actionState(tree.id).masteryLevel, 2);
     expect(store.state.inventory.countOfItem(token), 0);
   });
+
+  testScreen('fits a phone without running under the button', (t) async {
+    await t.pump(
+      const SpendMasteryDialog(skill: Skill.woodcutting),
+      withPool(t, startXpForLevel(90)),
+    );
+    final cost = t.tester.getRect(find.textContaining(' XP (+').first);
+    final button = t.tester.getRect(find.text('+1').last);
+    expect(cost.right, lessThan(button.left));
+  }, strictLayout: true);
 }
