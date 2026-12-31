@@ -28,4 +28,41 @@ void main() {
     expect(find.text('20%'), findsOneWidget);
     expect(find.text(preciseNumberString(stats.gpPerUpdate)), findsOneWidget);
   });
+
+  testScreen('tapping a town statistic explains it', (t) async {
+    final township = t.registries.township;
+    await t.pumpRoute(
+      '/township',
+      GlobalState.test(
+        t.registries,
+        township: TownshipState(
+          registry: township,
+          worshipId: township.deities.first.id,
+          seasonId: const MelvorId('melvorF:Winter'),
+          health: 80,
+        ),
+      ),
+    );
+    final stats = t.store.state.townshipStats;
+    await t.tap(find.text('Health'));
+    expect(
+      find.textContaining(
+        '${stats.effectivePopulation} of ${stats.population} work now',
+      ),
+      findsOneWidget,
+    );
+    for (final (label, says) in [
+      ('Population', "doesn't grow by itself"),
+      ('Happiness', 'Raises your population'),
+      ('Education', 'Raises the resources your buildings make'),
+      ('Worship', "deity's bonuses"),
+      ('Tax Rate', 'each working citizen pays'),
+    ]) {
+      await t.tap(find.text(label).first);
+      expect(find.textContaining(says), findsOneWidget, reason: label);
+    }
+    // Winter takes 50 off both.
+    await t.tap(find.text('Education').first);
+    expect(find.textContaining('-50 of it comes from the season'), findsOne);
+  });
 }

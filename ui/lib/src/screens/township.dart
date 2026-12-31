@@ -21,21 +21,55 @@ import 'package:ui/src/widgets/style.dart';
 
 /// Township statistics that can be displayed with icons.
 enum TownshipStat {
-  population('Population', 'population'),
-  health('Health', 'health'),
-  happiness('Happiness', 'happiness'),
-  education('Education', 'education'),
-  worship('Worship', 'worship'),
-  storage('Storage', 'storage'),
-  soulStorage('Soul storage', 'soul_storage'),
-  fortification('Fortification', 'protected');
+  population(
+    'Population',
+    'population',
+    'Citizens pay taxes and give Township XP every update, and some '
+        'buildings need a big enough town.',
+  ),
+  health(
+    'Health',
+    'health',
+    'The share of your citizens who work: only they pay taxes and give '
+        'Township XP.',
+  ),
+  happiness(
+    'Happiness',
+    'happiness',
+    'Raises your population by this percentage.',
+  ),
+  education(
+    'Education',
+    'education',
+    'Raises the resources your buildings make by this percentage.',
+  ),
+  worship('Worship', 'worship', "Unlocks more of your deity's bonuses."),
+  storage(
+    'Storage',
+    'storage',
+    'How much your town can hold, all resources together.',
+  ),
+  soulStorage(
+    'Soul storage',
+    'soul_storage',
+    'How much your town can hold of abyssal resources, all together.',
+  ),
+  fortification(
+    'Fortification',
+    'protected',
+    'Needed for abyssal buildings, and raises the Abyssal XP for winning '
+        'waves.',
+  );
 
-  const TownshipStat(this.label, this._icon);
+  const TownshipStat(this.label, this._icon, this.effect);
 
   /// The display label for this stat.
   final String label;
 
   final String _icon;
+
+  /// What the stat does for the town.
+  final String effect;
 
   /// Returns the asset path for this stat's icon (township.js
   /// `townshipIcons`).
@@ -1148,6 +1182,41 @@ class _TownshipStatsCard extends StatelessWidget {
 
   final TownshipViewModel viewModel;
 
+  /// What [stat] does, with what it comes to now and how to raise it.
+  String _explain(TownshipStat stat) {
+    final stats = viewModel.stats;
+    final modifiers = viewModel.townshipModifiers;
+    String bonusNote(int bonus) => bonus == 0
+        ? ''
+        : '\n${signedCountString(bonus)} of it comes from the season and your '
+              'own bonuses.';
+    final healthDecay = modifiers.disableHealthDegradation
+        ? 'Yours never falls.'
+        : 'From Township level 15 it falls by about 1% every 4 updates, down '
+              'to ${percentValueToString(TownshipStats.minHealth)}.';
+    final more = switch (stat) {
+      TownshipStat.population =>
+        "It doesn't grow by itself: build more housing or raise Happiness.",
+      TownshipStat.health =>
+        '${preciseNumberString(stats.effectivePopulation)} of '
+            '${preciseNumberString(stats.population)} work now. '
+            '$healthDecay Herbs and Potions restore it.',
+      TownshipStat.happiness =>
+        'Below zero it lowers it.${bonusNote(modifiers.flatHappiness)}',
+      TownshipStat.education =>
+        'Below zero it lowers them.${bonusNote(modifiers.flatEducation)}',
+      TownshipStat.worship =>
+        'Statues and Chapels raise it, up to '
+            '${preciseNumberString(TownshipState.maxWorship)}.',
+      TownshipStat.fortification =>
+        'Low Health lowers it: '
+            '${compactPercentString(stats.currentFortification)} of '
+            '${compactPercentString(stats.fortification)} counts now.',
+      TownshipStat.storage || TownshipStat.soulStorage => '',
+    };
+    return '${stat.effect}\n$more'.trim();
+  }
+
   @override
   Widget build(BuildContext context) {
     final township = viewModel.township;
@@ -1174,6 +1243,7 @@ class _TownshipStatsCard extends StatelessWidget {
                 Expanded(
                   child: _StatItem(
                     stat: TownshipStat.population,
+                    explanation: _explain(TownshipStat.population),
                     value:
                         '${stats.population} '
                         '(eff: ${stats.effectivePopulation})',
@@ -1182,6 +1252,7 @@ class _TownshipStatsCard extends StatelessWidget {
                 Expanded(
                   child: _StatItem(
                     stat: TownshipStat.health,
+                    explanation: _explain(TownshipStat.health),
                     value: percentValueToString(stats.health),
                   ),
                 ),
@@ -1193,6 +1264,7 @@ class _TownshipStatsCard extends StatelessWidget {
                 Expanded(
                   child: _StatItem(
                     stat: TownshipStat.happiness,
+                    explanation: _explain(TownshipStat.happiness),
                     value:
                         '${_oneDecimalPercent(stats.happiness)}'
                         '$happinessIndicator',
@@ -1201,6 +1273,7 @@ class _TownshipStatsCard extends StatelessWidget {
                 Expanded(
                   child: _StatItem(
                     stat: TownshipStat.education,
+                    explanation: _explain(TownshipStat.education),
                     value:
                         '${percentValueToString(stats.education)}'
                         '$educationIndicator',
@@ -1214,6 +1287,7 @@ class _TownshipStatsCard extends StatelessWidget {
                 Expanded(
                   child: _StatItem(
                     stat: TownshipStat.worship,
+                    explanation: _explain(TownshipStat.worship),
                     value:
                         '${stats.worship} / 2000'
                         '${deityName == null ? '' : ' ($deityName)'}',
@@ -1232,6 +1306,7 @@ class _TownshipStatsCard extends StatelessWidget {
               const SizedBox(height: 4),
               _StatItem(
                 stat: TownshipStat.fortification,
+                explanation: _explain(TownshipStat.fortification),
                 value:
                     '${compactPercentString(stats.currentFortification)} '
                     '(of ${compactPercentString(stats.fortification)})',
@@ -1243,6 +1318,10 @@ class _TownshipStatsCard extends StatelessWidget {
                 Expanded(
                   child: _StatItem(
                     label: 'Tax Rate',
+                    explanation:
+                        'The share of ${TownshipStats.gpPerCitizen} GP each '
+                        'working citizen pays every update. The Town Hall '
+                        'raises it, up to ${TownshipStats.maxTaxRate}%.',
                     value: percentValueToString(stats.taxRate),
                   ),
                 ),
@@ -1332,12 +1411,16 @@ class _StatItem extends StatelessWidget {
     this.stat,
     this.label,
     this.valueIconPath,
+    this.explanation,
   }) : assert(stat != null || label != null, 'Either stat or label required');
 
   final TownshipStat? stat;
   final String? label;
   final String value;
   final String? valueIconPath;
+
+  /// Shown when hovering or tapping the stat.
+  final String? explanation;
 
   @override
   Widget build(BuildContext context) {
@@ -1348,7 +1431,7 @@ class _StatItem extends StatelessWidget {
       context,
     ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold);
 
-    return Column(
+    final item = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -1372,6 +1455,19 @@ class _StatItem extends StatelessWidget {
           ],
         ),
       ],
+    );
+    final explanation = this.explanation;
+    if (explanation == null) return item;
+    // As wide as the text, so the tooltip points at what it explains.
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Tooltip(
+        message: explanation,
+        triggerMode: TooltipTriggerMode.tap,
+        showDuration: const Duration(seconds: 10),
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: item,
+      ),
     );
   }
 }
@@ -2214,8 +2310,8 @@ class _BuildingCard extends StatelessWidget {
     // Population bonus
     if (biomeData.population > 0) {
       benefitWidgets.add(
-        _BenefitChip(
-          assetPath: TownshipStat.population.assetPath,
+        _BenefitChip.stat(
+          TownshipStat.population,
           value: '+${biomeData.population}',
         ),
       );
@@ -2224,8 +2320,8 @@ class _BuildingCard extends StatelessWidget {
     // Storage bonus
     if (biomeData.storage > 0) {
       benefitWidgets.add(
-        _BenefitChip(
-          assetPath: TownshipStat.storage.assetPath,
+        _BenefitChip.stat(
+          TownshipStat.storage,
           value: '+${formatCredits(biomeData.storage)}',
         ),
       );
@@ -2233,8 +2329,8 @@ class _BuildingCard extends StatelessWidget {
 
     if (biomeData.soulStorage > 0) {
       benefitWidgets.add(
-        _BenefitChip(
-          assetPath: TownshipStat.soulStorage.assetPath,
+        _BenefitChip.stat(
+          TownshipStat.soulStorage,
           value: '+${formatCredits(biomeData.soulStorage)}',
         ),
       );
@@ -2242,8 +2338,8 @@ class _BuildingCard extends StatelessWidget {
 
     if (biomeData.fortification > 0) {
       benefitWidgets.add(
-        _BenefitChip(
-          assetPath: TownshipStat.fortification.assetPath,
+        _BenefitChip.stat(
+          TownshipStat.fortification,
           value: '+${compactPercentString(biomeData.fortification)}',
         ),
       );
@@ -2254,7 +2350,11 @@ class _BuildingCard extends StatelessWidget {
       final resource = registry.resourceById(entry.key);
       final perHour = fractionalNumberString(entry.value);
       benefitWidgets.add(
-        _BenefitChip(assetPath: resource.media, value: '+$perHour/h'),
+        _BenefitChip(
+          assetPath: resource.media,
+          value: '+$perHour/h',
+          tooltip: '${resource.name} per hour',
+        ),
       );
     }
 
@@ -2262,8 +2362,8 @@ class _BuildingCard extends StatelessWidget {
     if (biomeData.happiness != 0) {
       final sign = biomeData.happiness > 0 ? '+' : '';
       benefitWidgets.add(
-        _BenefitChip(
-          assetPath: TownshipStat.happiness.assetPath,
+        _BenefitChip.stat(
+          TownshipStat.happiness,
           value: '$sign${compactPercentString(biomeData.happiness)}',
         ),
       );
@@ -2273,8 +2373,8 @@ class _BuildingCard extends StatelessWidget {
     if (biomeData.education != 0) {
       final sign = biomeData.education > 0 ? '+' : '';
       benefitWidgets.add(
-        _BenefitChip(
-          assetPath: TownshipStat.education.assetPath,
+        _BenefitChip.stat(
+          TownshipStat.education,
           value: '$sign${compactPercentString(biomeData.education)}',
         ),
       );
@@ -2282,8 +2382,8 @@ class _BuildingCard extends StatelessWidget {
 
     if (biomeData.worship > 0) {
       benefitWidgets.add(
-        _BenefitChip(
-          assetPath: TownshipStat.worship.assetPath,
+        _BenefitChip.stat(
+          TownshipStat.worship,
           value: '+${fractionalNumberString(biomeData.worship)}',
         ),
       );
@@ -2460,17 +2560,31 @@ class _BuildCountBar extends StatelessWidget {
 
 /// A compact chip showing a benefit with an image (always green).
 class _BenefitChip extends StatelessWidget {
-  const _BenefitChip({required this.assetPath, required this.value});
+  const _BenefitChip({
+    required this.assetPath,
+    required this.value,
+    required this.tooltip,
+  });
+
+  /// [stat]'s benefit, explained when hovered or held.
+  _BenefitChip.stat(TownshipStat stat, {required this.value})
+    : assetPath = stat.assetPath,
+      tooltip = '${stat.label}: ${stat.effect}';
 
   final String? assetPath;
+  final String tooltip;
   final String value;
 
   @override
   Widget build(BuildContext context) {
-    return _IconValueChip(
-      assetPath: assetPath,
-      value: value,
-      color: Style.successColor,
+    return Tooltip(
+      message: tooltip,
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: _IconValueChip(
+        assetPath: assetPath,
+        value: value,
+        color: Style.successColor,
+      ),
     );
   }
 }
