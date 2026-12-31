@@ -226,8 +226,8 @@ void main() {
       expect(state.nextSurveyHex(progress), hexAt(14, 10));
     });
 
-    test('a finished hex leaves the queue, and surveying stops when '
-        'nothing in range is left', () {
+    test('a finished hex leaves the queue, and surveying goes on past '
+        'the survey range', () {
       final random = Random(0);
       final last = hexAt(14, 9);
       var mapState = WorldMapState.empty;
@@ -249,12 +249,45 @@ void main() {
       final builder = StateUpdateBuilder(state);
       consumeTicks(builder, 50, random: random);
       expect(builder.state.cartography.surveyQueue, isEmpty);
-      // Only the Cartography 10 hex is left nearby.
-      expect(builder.state.activeActivity, isNull);
-      expect(
-        builder.state.cannotStartReason(survey),
-        'Nothing in range to survey; travel somewhere new',
+      // Only the Cartography 10 hex is left nearby, so auto-survey goes
+      // farther out than the player could pick by hand.
+      final after = builder.state;
+      expect(after.isActionActive(survey), isTrue);
+      final progress = after.worldMapProgress(melvor());
+      final next = after.nextSurveyHex(progress)!;
+      expect(next.coord.distanceTo(progress.position), 2);
+      expect(after.cannotSurveyReason(progress, next), 'Out of survey range');
+      expect(progress.hasSurveyedNeighbor(next), isTrue);
+    });
+
+    test('auto-survey stops once the level allows nothing more', () {
+      var mapState = WorldMapState.empty;
+      for (final hex in melvor().hexes) {
+        if (hex.cartographyLevel > 1) continue;
+        mapState = mapState.withSurveyXp(
+          hex.index,
+          surveyXpForLevel[hex.maxSurveyLevel],
+        );
+      }
+      final state = GlobalState.test(
+        aod,
+        cartography: CartographyState(maps: {melvor().id: mapState}),
       );
+      expect(
+        state.cannotStartReason(survey),
+        'Nothing left to survey at your level',
+      );
+    });
+
+    test('a day of auto-survey spreads across the map', () {
+      final random = Random(0);
+      final builder = StateUpdateBuilder(
+        GlobalState.test(aod).startAction(survey, random: random),
+      );
+      consumeTicks(builder, 24 * 60 * 60 * 10, random: random);
+      final progress = builder.state.worldMapProgress(melvor());
+      expect(progress.fullySurveyedCount, greaterThan(19));
+      expect(builder.state.isActionActive(survey), isTrue);
     });
 
     test('saves compactly and loads back', () {

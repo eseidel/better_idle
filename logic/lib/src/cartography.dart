@@ -199,15 +199,20 @@ extension CartographyActions on GlobalState {
         sightRange,
       );
 
-  /// Why [hex] can't be surveyed now, or null when it can.
-  String? cannotSurveyReason(WorldMapProgress progress, MapHex hex) {
+  /// Why [hex] can't be surveyed now, or null when it can. Auto-survey has
+  /// no [limitRange]: it reaches any hex next to a surveyed one.
+  String? cannotSurveyReason(
+    WorldMapProgress progress,
+    MapHex hex, {
+    bool limitRange = true,
+  }) {
     if (progress.isMaxLevel(hex)) {
       return progress.isMapSurveyed ? 'Mastered' : 'Fully surveyed';
     }
     for (final requirement in hex.requirements) {
       if (!requirement.isMet(this)) return 'Requirements not met';
     }
-    if (hex.coord.distanceTo(progress.position) > surveyRange) {
+    if (limitRange && hex.coord.distanceTo(progress.position) > surveyRange) {
       return 'Out of survey range';
     }
     if (!progress.hasSurveyedNeighbor(hex)) {
@@ -220,8 +225,10 @@ extension CartographyActions on GlobalState {
   ///
   /// The first queued hex that can still improve is the target: surveyed
   /// itself when it can be, otherwise the surveyable hex nearest it, so a
-  /// far hex is surveyed toward. With nothing queued, the surveyable hex
-  /// nearest the player.
+  /// far hex is surveyed toward. With nothing queued, or nothing in range,
+  /// the surveyable hex nearest the player however far away it is, so
+  /// surveying spreads outward until the map is done
+  /// (`Cartography.getNextAutoSurveyHex`).
   ///
   /// Exploring overrides both with the next hex on the way.
   MapHex? nextSurveyHex(WorldMapProgress progress) {
@@ -232,18 +239,28 @@ extension CartographyActions on GlobalState {
         .map((index) => map.hexes[index])
         .where((hex) => !progress.isMaxLevel(hex))
         .firstOrNull;
+    if (target == null) return _nextAutoSurveyHex(progress);
     final candidates = [
       for (final hex in hexesWithin(progress.position, surveyRange, map))
         if (cannotSurveyReason(progress, hex) == null) hex,
     ];
-    if (candidates.isEmpty) return null;
-    if (target == null) return candidates.first;
+    if (candidates.isEmpty) return _nextAutoSurveyHex(progress);
     return candidates.reduce(
       (best, hex) =>
           hex.coord.distanceTo(target.coord) <
               best.coord.distanceTo(target.coord)
           ? hex
           : best,
+    );
+  }
+
+  /// The surveyable hex nearest the player at any distance, or null when
+  /// the player can survey nothing more.
+  MapHex? _nextAutoSurveyHex(WorldMapProgress progress) {
+    return _hexesByDistance(progress.map, progress.position).firstWhereOrNull(
+      (hex) =>
+          !progress.isMaxLevel(hex) &&
+          cannotSurveyReason(progress, hex, limitRange: false) == null,
     );
   }
 
@@ -268,7 +285,7 @@ extension CartographyActions on GlobalState {
     final map = activeWorldMap;
     if (map == null) return 'No world map';
     if (nextSurveyHex(worldMapProgress(map)) == null) {
-      return 'Nothing in range to survey; travel somewhere new';
+      return 'Nothing left to survey at your level';
     }
     return null;
   }
@@ -292,6 +309,19 @@ Iterable<MapHex> hexesWithin(HexCoord center, int range, WorldMap map) sync* {
     }
   }
 }
+
+/// Every hex of [map] from [center] outward, kept for the last center asked
+/// about: auto-survey asks after each action, and the player rarely moves.
+List<MapHex> _hexesByDistance(WorldMap map, HexCoord center) {
+  final kept = _lastHexesByDistance[map];
+  if (kept != null && kept.center == center) return kept.hexes;
+  final farthest = map.hexes.map((hex) => hex.coord.distanceTo(center)).max;
+  final hexes = hexesWithin(center, farthest, map).toList();
+  _lastHexesByDistance[map] = (center: center, hexes: hexes);
+  return hexes;
+}
+
+final _lastHexesByDistance = Expando<({HexCoord center, List<MapHex> hexes})>();
 
 /// The Cartography XP for a survey action that left [hex] at its new
 /// level: more once it is fully surveyed

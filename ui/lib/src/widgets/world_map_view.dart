@@ -74,9 +74,11 @@ class WorldMapPicture {
 
   WorldMap get map => progress.map;
 
-  /// Whether the player knows what [hex] is: surveyed at all, or in sight.
+  /// Whether the player knows what [hex] is: surveyed at all, being
+  /// surveyed, or in sight.
   bool isKnown(MapHex hex) =>
       progress.xp(hex) > 0 ||
+      hex == surveying ||
       hex.coord.distanceTo(progress.position) <= sightRange;
 
   /// Whether [hex] can't be surveyed until Cartography reaches its level.

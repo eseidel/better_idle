@@ -2239,8 +2239,8 @@ void completeMapUpgrade(
   );
 }
 
-/// Handles a Cartography survey of one hex, stopping when nothing in range
-/// is left to survey.
+/// Handles a Cartography survey of one hex, stopping when nothing is
+/// left that the player can survey.
 ForegroundResult _completeSurveyForeground(
   StateUpdateBuilder builder,
   SurveyAction action,
@@ -2286,7 +2286,8 @@ bool completeSurvey(
   }
   // Cartography.onMapFullSurvey and checkForHexPetUnlock.
   if (map.id == melvorWorldMapId &&
-      !progress.isMapSurveyed &&
+      !progress.isFullySurveyed(hex) &&
+      after.isFullySurveyed(hex) &&
       after.isMapSurveyed) {
     builder.unlockPet(hexPetId);
   }
