@@ -208,6 +208,16 @@ class _AreaStatusCard extends StatelessWidget {
     return state.registries.cooking.categoryById(area.categoryId);
   }
 
+  /// The best fire, furnace or pot the player has bought, if any.
+  ShopPurchase? _bestUpgrade(GlobalState state) {
+    final id = switch (area) {
+      CookingArea.fire => state.highestCookingFireId,
+      CookingArea.furnace => state.highestCookingFurnaceId,
+      CookingArea.pot => state.highestCookingPotId,
+    };
+    return id == null ? null : state.registries.shop.byId(id);
+  }
+
   /// Returns true if this cooking area is available to use.
   /// Fire is always available, but furnace/pot require purchasing upgrades.
   bool _isAreaAvailable(GlobalState state) {
@@ -215,24 +225,14 @@ class _AreaStatusCard extends StatelessWidget {
     if (category == null) return false;
     // If no upgrade required, area is always available (fire)
     if (!category.upgradeRequired) return true;
-    // Otherwise, check if player has purchased an upgrade
-    final id = switch (area) {
-      CookingArea.fire => state.highestCookingFireId,
-      CookingArea.furnace => state.highestCookingFurnaceId,
-      CookingArea.pot => state.highestCookingPotId,
-    };
-    return id != null;
+    return _bestUpgrade(state) != null;
   }
 
   /// Returns the display name for the cooking area equipment level.
   String _getCookingAreaName(GlobalState state) {
     final category = _getCategory(state);
-    final id = switch (area) {
-      CookingArea.fire => state.highestCookingFireId,
-      CookingArea.furnace => state.highestCookingFurnaceId,
-      CookingArea.pot => state.highestCookingPotId,
-    };
-    if (id == null) {
+    final upgrade = _bestUpgrade(state);
+    if (upgrade == null) {
       // Use category name for base level (e.g., "Basic" for fire)
       // If upgradeRequired, show "No {displayName}" instead
       if (category != null && !category.upgradeRequired) {
@@ -240,23 +240,13 @@ class _AreaStatusCard extends StatelessWidget {
       }
       return 'No ${area.displayName}';
     }
-    return state.registries.shop.byId(id)?.name ?? area.displayName;
+    return upgrade.name;
   }
 
-  /// Returns the asset path for the cooking area icon.
-  String _getCookingAreaIconPath(GlobalState state) {
-    final category = _getCategory(state);
-    final id = switch (area) {
-      CookingArea.fire => state.highestCookingFireId,
-      CookingArea.furnace => state.highestCookingFurnaceId,
-      CookingArea.pot => state.highestCookingPotId,
-    };
-    // Use category media for base level, otherwise use default cooking icon
-    if (id == null && category != null) {
-      return category.media;
-    }
-    return 'assets/media/skills/cooking/cooking.png';
-  }
+  /// The picture of the area's best upgrade, or of the area without one
+  /// (Melvor: `CookingCategory.media`).
+  String? _getCookingAreaIconPath(GlobalState state) =>
+      _bestUpgrade(state)?.media ?? _getCategory(state)?.media;
 
   @override
   Widget build(BuildContext context) {
