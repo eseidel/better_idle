@@ -11,6 +11,7 @@
 //   /route       goes to a screen
 //   tap:<text>   taps the first thing labelled <text>, exactly or in part
 //   tap:<x>,<y>  taps a point
+//   hover:...    points at a text or point as tap does, without tapping
 //   wait:<ms>    waits
 //   shot[:name]  saves <out>/<name>.png (numbered when not named)
 //
@@ -103,9 +104,10 @@ const longestFreeze = (page) =>
     return Math.round(longest);
   });
 
-async function tap(page, target) {
+/** Where on the page [target] is: a point, or something's label. */
+async function locate(page, target) {
   const point = target.match(/^(\d+),(\d+)$/);
-  if (point) return page.mouse.click(Number(point[1]), Number(point[2]));
+  if (point) return [Number(point[1]), Number(point[2])];
   // Flutter draws to a canvas; its accessibility tree says where text is.
   const labelled = (exact) =>
     page.getByText(target, { exact }).or(page.getByLabel(target, { exact }));
@@ -113,7 +115,7 @@ async function tap(page, target) {
   const found = (await exact.count()) > 0 ? exact : labelled(false);
   const box = await found.first().boundingBox({ timeout: 5000 });
   if (!box) throw new Error(`"${target}" is not on screen`);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  return [box.x + box.width / 2, box.y + box.height / 2];
 }
 
 if (!fs.existsSync(path.join(webRoot, 'index.html'))) {
@@ -153,10 +155,12 @@ try {
   fs.mkdirSync(options.out, { recursive: true });
   let shots = 0;
   for (const step of steps) {
-    const [, kind, value] = step.match(/^(tap|wait|shot)(?::(.*))?$/) ?? [];
-    if (step.startsWith('/') || kind === 'tap') {
+    const [, kind, value] = step.match(/^(tap|hover|wait|shot)(?::(.*))?$/) ?? [];
+    if (step.startsWith('/') || kind === 'tap' || kind === 'hover') {
       if (kind === 'tap') {
-        await tap(page, value);
+        await page.mouse.click(...(await locate(page, value)));
+      } else if (kind === 'hover') {
+        await page.mouse.move(...(await locate(page, value)));
       } else {
         await page.evaluate((route) => { location.hash = route; }, step);
       }
