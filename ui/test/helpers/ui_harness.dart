@@ -15,6 +15,7 @@ import 'package:ui/src/services/image_cache_service.dart';
 import 'package:ui/src/services/logger.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/services/ui_preferences.dart';
+import 'package:ui/src/widgets/game_theme.dart';
 import 'package:ui/src/widgets/onboarding.dart';
 import 'package:ui/src/widgets/router.dart';
 import 'package:ui/src/widgets/toast_overlay.dart';
@@ -153,7 +154,7 @@ class UiTester {
       MaterialApp.router(
         routerConfig: router,
         themeMode: ThemeMode.dark,
-        darkTheme: _darkTheme,
+        darkTheme: gameTheme,
         builder: (context, child) => ToastOverlay(
           service: toastService,
           child: child ?? const SizedBox.shrink(),
@@ -166,7 +167,7 @@ class UiTester {
   /// Screens that navigate need [pumpRoute] instead.
   Future<Store<GlobalState>> pump(Widget child, GlobalState initial) => _pump(
     initial,
-    MaterialApp(themeMode: ThemeMode.dark, darkTheme: _darkTheme, home: child),
+    MaterialApp(themeMode: ThemeMode.dark, darkTheme: gameTheme, home: child),
   );
 
   Future<Store<GlobalState>> _pump(GlobalState initial, Widget app) async {
@@ -232,12 +233,6 @@ class UiTester {
     await settle();
   }
 }
-
-final ThemeData _darkTheme = ThemeData.dark().copyWith(
-  dialogTheme: const DialogThemeData(
-    constraints: BoxConstraints(maxWidth: 560),
-  ),
-);
 
 /// Serves no images, so icons show their fallback without touching the
 /// network or the asset cache.
