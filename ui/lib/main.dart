@@ -19,6 +19,7 @@ import 'package:ui/src/services/save_slot_service.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/game_mode_widgets.dart' show NewGameChoice;
+import 'package:ui/src/widgets/game_theme.dart';
 import 'package:ui/src/widgets/router.dart';
 import 'package:ui/src/widgets/toast_overlay.dart';
 import 'package:ui/src/widgets/welcome_back_dialog.dart';
@@ -511,11 +512,7 @@ class _MyAppState extends State<MyApp> {
     if (!_isDataLoaded) {
       return MaterialApp(
         themeMode: ThemeMode.dark,
-        darkTheme: ThemeData.dark().copyWith(
-          dialogTheme: const DialogThemeData(
-            constraints: BoxConstraints(maxWidth: 560),
-          ),
-        ),
+        darkTheme: gameTheme,
         home: const Scaffold(body: Center(child: CircularProgressIndicator())),
       );
     }
@@ -733,11 +730,7 @@ class GameView extends StatelessWidget {
         child: MaterialApp.router(
           routerConfig: router,
           themeMode: ThemeMode.dark,
-          darkTheme: ThemeData.dark().copyWith(
-            dialogTheme: const DialogThemeData(
-              constraints: BoxConstraints(maxWidth: 560),
-            ),
-          ),
+          darkTheme: gameTheme,
           builder: (context, child) {
             return ToastOverlay(
               service: toastService,
