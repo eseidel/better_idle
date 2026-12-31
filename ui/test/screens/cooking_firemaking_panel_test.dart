@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/widgets/action_display_parts.dart';
+import 'package:ui/src/widgets/cached_image.dart';
 
 import '../helpers/ui_harness.dart';
 
@@ -55,6 +56,32 @@ void main() {
     expect(t.store.state.activeActivity, isNotNull);
     expect(find.widgetWithText(ElevatedButton, 'Stop'), findsOneWidget);
   });
+
+  testScreen('each cooking area shows its best upgrade', (t) async {
+    final shop = t.registries.shop;
+    final best = [
+      shop.cookingFireChain[1],
+      shop.cookingFurnaceChain.first,
+      shop.cookingPotChain.first,
+    ];
+    await t.pumpRoute(
+      '/cooking',
+      t.state().copyWith(
+        shop: ShopState(
+          purchaseCounts: {
+            // Better fires are bought one after another.
+            for (final id in [shop.cookingFireChain.first, ...best]) id: 1,
+          },
+        ),
+      ),
+    );
+    final shown = t.tester
+        .widgetList<CachedImage>(find.byType(CachedImage, skipOffstage: false))
+        .map((image) => image.assetPath);
+    for (final id in best) {
+      expect(shown, contains(shop.byId(id)!.media), reason: '$id');
+    }
+  }, size: UiTester.wide);
 
   testScreen('selecting another recipe stops the cook', (t) async {
     final shrimp = t.registries.items.byName('Raw Shrimp');
