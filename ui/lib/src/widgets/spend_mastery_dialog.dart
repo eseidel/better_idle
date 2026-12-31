@@ -40,10 +40,14 @@ class _SpendMasteryDialogState extends State<SpendMasteryDialog> {
     return StoreConnector<GlobalState, GlobalState>(
       converter: (store) => store.state,
       builder: (context, state) {
-        final actions = state.registries
+        final unmastered = state.registries
             .masteryActionsForSkill(widget.skill, realm: widget.realm)
-            .where((a) => state.actionState(a.id).masteryLevel < 99)
-            .toList();
+            .where((a) => state.actionState(a.id).masteryLevel < 99);
+        // In the order of the skill's own screen. Mining's doesn't set
+        // essence apart from ore.
+        final actions = widget.skill == Skill.mining
+            ? unmastered.inUnlockOrder()
+            : unmastered.byCategoryInUnlockOrder();
         final maxPoolXp = state.masteryPoolCap(
           widget.skill,
           realm: widget.realm,

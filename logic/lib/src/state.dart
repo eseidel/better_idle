@@ -7523,19 +7523,14 @@ class GlobalState {
   List<FarmingCrop> plantableCrops(
     MelvorId categoryId, {
     Realm realm = Realm.melvor,
-  }) =>
-      [
-        for (final crop in registries.farming.cropsForCategory(categoryId))
-          if (crop.placement.realm == realm &&
-              unmetLevelRequirement(crop) == null &&
-              inventory.countOfItem(registries.items.byId(crop.seedId)) >=
-                  cropSeedCost(crop))
-            crop,
-      ]..sort(
-        (a, b) => a.placement.abyssalLevel != b.placement.abyssalLevel
-            ? a.placement.abyssalLevel.compareTo(b.placement.abyssalLevel)
-            : a.unlockLevel.compareTo(b.unlockLevel),
-      );
+  }) => [
+    for (final crop in registries.farming.cropsForCategory(categoryId))
+      if (crop.placement.realm == realm &&
+          unmetLevelRequirement(crop) == null &&
+          inventory.countOfItem(registries.items.byId(crop.seedId)) >=
+              cropSeedCost(crop))
+        crop,
+  ].inUnlockOrder();
 
   /// Why [plot] can't be unlocked now, or null if it can: its levels
   /// ([unmetPlotRequirement]), then its currency costs.

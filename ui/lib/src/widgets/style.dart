@@ -92,6 +92,9 @@ class Style {
   static Color rockTypeEssenceColor = Colors.green.shade200;
   static Color rockTypeOreColor = Colors.orange.shade200;
 
+  /// Text on either, which are both light.
+  static const Color rockTypeTextColor = Colors.black87;
+
   // Combat/food slot colors
   static Color foodSlotFilledColor = Colors.green.shade500;
   static Color foodSlotEmptyColor = Colors.grey.shade600;

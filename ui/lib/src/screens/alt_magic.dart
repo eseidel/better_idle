@@ -23,7 +23,7 @@ class AltMagicPage extends StatelessWidget {
   Widget build(BuildContext context) {
     const skill = Skill.altMagic;
     final state = context.state;
-    final actions = state.registries.altMagic.actions;
+    final actions = state.registries.altMagic.actions.inUnlockOrder();
     final skillState = state.skillState(skill);
     final skillLevel = skillState.skillLevel;
 

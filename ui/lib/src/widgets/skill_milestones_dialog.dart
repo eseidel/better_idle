@@ -19,8 +19,7 @@ class SkillMilestonesDialog extends StatelessWidget {
     final currentLevel = skillState.skillLevel;
 
     // Get all skill actions for this skill, sorted by unlock level.
-    final actions = state.registries.actionsForSkill(skill).toList()
-      ..sort((a, b) => a.unlockLevel.compareTo(b.unlockLevel));
+    final actions = state.registries.actionsForSkill(skill).inUnlockOrder();
 
     return AlertDialog(
       title: Row(
