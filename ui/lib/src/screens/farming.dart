@@ -179,27 +179,36 @@ class _CategorySection extends StatelessWidget {
     ];
     final emptyCount = emptyPlotIds.length;
 
-    final canAffordHarvest = state.gp >= GlobalState.harvestAllGpCost;
-    final canAffordReplant = state.canAffordCosts(state.harvestAndReplantCost);
     final canAffordPlant = state.canAffordCosts(state.plantAllCost(null));
 
-    const replantGp = GlobalState.harvestAllGpCost + GlobalState.plantAllGpCost;
-
     Widget harvestButton({required bool replant}) {
-      final canAfford = replant ? canAffordReplant : canAffordHarvest;
-      final enabled = readyCount > 0 && canAfford;
+      final costs = replant
+          ? state.harvestAndReplantCost(category.id)
+          : const CurrencyCosts([
+              CurrencyStack(Currency.gp, GlobalState.harvestAllGpCost),
+            ]);
+      final compost = replant
+          ? state.replantCompost(category.id)
+          : const <Item, int>{};
+      final shortOf = [
+        for (final cost in costs.costs)
+          if (state.currency(cost.currency) < cost.amount)
+            cost.currency.abbreviation,
+        for (final MapEntry(key: item, value: count) in compost.entries)
+          if (state.inventory.countOfItem(item) < count) item.name,
+      ];
+      final enabled = readyCount > 0 && shortOf.isEmpty;
       return DisabledButtonTooltip(
         message: readyCount == 0
             ? 'No crops ready to harvest'
-            : !canAfford
-            ? 'Not enough GP'
+            : shortOf.isNotEmpty
+            ? 'Not enough ${shortOf.join(' or ')}'
             : null,
         child: Tooltip(
           message: replant
               ? 'Harvest ready crops, then plant the same seed in each plot '
-                    'again (${preciseNumberString(replantGp)} GP)'
-              : 'Harvest ready crops '
-                    '(${preciseNumberString(GlobalState.harvestAllGpCost)} GP)',
+                    'again, with the same compost'
+              : 'Harvest ready crops',
           child: FilledButton.tonal(
             onPressed: enabled
                 ? () => context.dispatch(
@@ -213,8 +222,8 @@ class _CategorySection extends StatelessWidget {
               replant
                   ? 'Harvest & Replant Same ($readyCount)'
                   : 'Harvest All ($readyCount)',
-              fee: replant ? replantGp : GlobalState.harvestAllGpCost,
-              canAfford: canAfford,
+              fees: costs,
+              items: compost,
             ),
           ),
         ),
@@ -258,8 +267,7 @@ class _CategorySection extends StatelessWidget {
                       : null,
                   child: _FeeLabel(
                     'Plant All ($emptyCount)',
-                    fee: GlobalState.plantAllGpCost,
-                    canAfford: canAffordPlant,
+                    fees: state.plantAllCost(null),
                   ),
                 ),
               ),
@@ -280,28 +288,46 @@ class _CategorySection extends StatelessWidget {
   }
 }
 
-/// A button label with the GP it costs beside it, red when the player is
+/// A button label with what it costs beside it, red where the player is
 /// short.
 class _FeeLabel extends StatelessWidget {
-  const _FeeLabel(this.label, {required this.fee, required this.canAfford});
+  const _FeeLabel(this.label, {required this.fees, this.items = const {}});
 
   final String label;
-  final int fee;
-  final bool canAfford;
+  final CurrencyCosts fees;
+  final Map<Item, int> items;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Flexible(child: Text(label)),
-      const SizedBox(width: 8),
-      CurrencyDisplay.fromStack(
-        CurrencyStack(Currency.gp, fee),
-        // Green would read as a gain here, so only a shortfall is colored.
-        canAfford: canAfford ? null : false,
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final state = context.state;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: Text(label)),
+        for (final fee in fees.costs) ...[
+          const SizedBox(width: 8),
+          CurrencyDisplay.fromStack(
+            fee,
+            // Green would read as a gain here, so only a shortfall is colored.
+            canAfford: state.currency(fee.currency) >= fee.amount
+                ? null
+                : false,
+          ),
+        ],
+        for (final MapEntry(key: item, value: count) in items.entries) ...[
+          const SizedBox(width: 8),
+          ItemImage(item: item, size: 16),
+          const SizedBox(width: 4),
+          Text(
+            formatCount(count),
+            style: state.inventory.countOfItem(item) >= count
+                ? null
+                : const TextStyle(color: Style.errorColor),
+          ),
+        ],
+      ],
+    );
+  }
 }
 
 class _PlotCard extends StatelessWidget {
