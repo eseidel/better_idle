@@ -183,7 +183,10 @@ void main() {
       ),
     );
     // The world map comes first.
-    expect(find.text('Survey the hexes around you.'), findsOneWidget);
+    expect(
+      find.text('Survey hex after hex, outward from you.'),
+      findsOneWidget,
+    );
     await t.tap(find.text('Paper'));
     await t.tap(find.text('Make'));
     expect(
@@ -284,7 +287,10 @@ void main() {
     );
     await t.tester.ensureVisible(find.text('17 more to discover'));
     await t.tap(find.text('17 more to discover'));
-    expect(find.text('Survey the hexes around you.'), findsOneWidget);
+    expect(
+      find.text('Survey hex after hex, outward from you.'),
+      findsOneWidget,
+    );
   });
 
   testScreen('a map refinement says what it does to the odds', (t) async {

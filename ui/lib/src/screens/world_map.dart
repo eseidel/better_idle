@@ -294,7 +294,7 @@ String _surveyTime(GlobalState state, ExplorationRoute route) =>
           state.meanDurationWithModifiers(state.registries.cartography.survey!),
     );
 
-/// Starts or stops surveying nearby, saying why it can't when it can't.
+/// Starts or stops auto-survey, saying why it can't when it can't.
 /// While exploring it says where to and how long is left.
 class _SurveyControl extends StatelessWidget {
   const _SurveyControl({
@@ -358,7 +358,11 @@ class _SurveyControl extends StatelessWidget {
         Expanded(
           child: Text(
             reason ??
-                (surveying ? 'Surveying…' : 'Survey the hexes around you.'),
+                (surveying
+                    ? state.cartography.surveyQueue.isEmpty
+                          ? 'Surveying outward from you…'
+                          : 'Surveying the hexes you chose, then outward…'
+                    : 'Survey hex after hex, outward from you.'),
             style: TextStyle(
               color: reason == null ? null : Style.textColorMuted,
             ),
@@ -369,7 +373,7 @@ class _SurveyControl extends StatelessWidget {
           onPressed: surveying || reason == null
               ? () => context.dispatch(ToggleActionAction(action: survey))
               : null,
-          child: Text(surveying ? 'Stop' : 'Survey'),
+          child: Text(surveying ? 'Stop' : 'Auto-survey'),
         ),
       ],
     );

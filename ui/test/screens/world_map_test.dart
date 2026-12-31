@@ -62,7 +62,10 @@ void main() {
   ) async {
     final registries = await aod(t);
     final store = await t.pump(tab, player(registries));
-    expect(find.text('Survey the hexes around you.'), findsOneWidget);
+    expect(
+      find.text('Survey hex after hex, outward from you.'),
+      findsOneWidget,
+    );
     // Only the starting hex is surveyed.
     expect(find.textContaining('Surveyed 1 / 944 hexes.'), findsOneWidget);
 
@@ -104,7 +107,10 @@ void main() {
     );
     await t.tap(find.byTooltip('Stop exploring'));
     expect(store.state.cartography.exploration, isNull);
-    expect(find.text('Survey the hexes around you.'), findsOneWidget);
+    expect(
+      find.text('Survey hex after hex, outward from you.'),
+      findsOneWidget,
+    );
   });
 
   testScreen('Explore says when the way costs more than the player has', (
