@@ -787,6 +787,41 @@ void main() {
         expect(changes.isEmpty, isFalse);
       });
 
+      test('puts back the compost each plot held, for its fee', () {
+        final compost = testRegistries.items.byName('Compost');
+        final [first, second, ...] = allotmentPlots;
+        GlobalState composted({required int held}) {
+          final state = readyWithSeeds(seedPlantings: 2, gp: 9000);
+          return state.copyWith(
+            inventory: state.inventory.adding(ItemStack(compost, count: held)),
+            plotStates: {
+              ...state.plotStates,
+              first.id: state.plotStates[first.id]!.copyWith(
+                compostItems: List.filled(3, compost),
+              ),
+            },
+          );
+        }
+
+        expect(composted(held: 3).replantCompost(allotmentCategory.id), {
+          compost: 3,
+        });
+        final (state, _) = composted(
+          held: 4,
+        ).harvestAndReplantCrops(allotmentCategory.id, Random(42))!;
+        expect(state.gp, 0);
+        expect(state.inventory.countOfItem(compost), 1);
+        expect(state.plotStates[first.id]!.compostItems, hasLength(3));
+        expect(state.plotStates[second.id]!.compostItems, isEmpty);
+
+        expect(
+          composted(
+            held: 2,
+          ).harvestAndReplantCrops(allotmentCategory.id, Random(42)),
+          isNull,
+        );
+      });
+
       test('leaves plots empty when seeds run out', () {
         final (state, _) = readyWithSeeds(
           seedPlantings: 1,

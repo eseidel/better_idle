@@ -225,6 +225,18 @@ class CurrencyCosts extends Equatable {
     return 0;
   }
 
+  /// Both costs together, one amount per currency.
+  CurrencyCosts plus(CurrencyCosts other) {
+    final amounts = <Currency, int>{};
+    for (final cost in [...costs, ...other.costs]) {
+      amounts[cost.currency] = (amounts[cost.currency] ?? 0) + cost.amount;
+    }
+    return CurrencyCosts([
+      for (final MapEntry(:key, :value) in amounts.entries)
+        CurrencyStack(key, value),
+    ]);
+  }
+
   /// Whether there are no costs.
   bool get isEmpty => costs.isEmpty;
 
