@@ -85,10 +85,9 @@ class _CategorizedSkillPageState<C, A extends SkillAction>
     final skill = widget.skill;
     final state = context.state;
     final realm = _realm ??= initialRealm(state, skill);
-    final actions = [
-      for (final action in widget.actions)
-        if (action.placement.realm == realm) action,
-    ];
+    final actions = widget.actions
+        .where((action) => action.placement.realm == realm)
+        .byCategoryInUnlockOrder();
 
     final actionsByCategory = <C, List<A>>{};
     for (final action in actions) {

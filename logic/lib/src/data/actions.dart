@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/data/action_id.dart';
 import 'package:logic/src/data/astrology.dart';
@@ -267,6 +268,33 @@ abstract interface class Masterable implements Action {
   /// Lemon Cake) earns no mastery XP and is left out of the skill's mastery
   /// totals (`Cooking.computeTotalMasteryActions`).
   bool get hasMastery;
+}
+
+/// Orders actions by what unlocks them: abyssal level, then level.
+int compareByUnlockLevel(Masterable a, Masterable b) {
+  final abyssal = a.placement.abyssalLevel.compareTo(b.placement.abyssalLevel);
+  return abyssal != 0 ? abyssal : a.unlockLevel.compareTo(b.unlockLevel);
+}
+
+/// Lists of actions for the player to choose from.
+///
+/// The data lists each expansion's actions after the base game's, whatever
+/// their level, so a list shown as it comes puts them out of place.
+extension InUnlockOrder<T extends Masterable> on Iterable<T> {
+  /// These by [compareByUnlockLevel]; those unlocked together keep the
+  /// data's order.
+  List<T> inUnlockOrder() {
+    final sorted = toList();
+    mergeSort(sorted, compare: compareByUnlockLevel);
+    return sorted;
+  }
+
+  /// These grouped by category, in the order the categories first appear,
+  /// each [inUnlockOrder] (Melvor: `sortRecipesByCategoryAndLevel`).
+  List<T> byCategoryInUnlockOrder() => [
+    for (final group in groupListsBy((action) => action.categoryId).values)
+      ...group.inUnlockOrder(),
+  ];
 }
 
 /// Artisan skills charge a flat mastery action time regardless of how long

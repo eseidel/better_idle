@@ -109,16 +109,9 @@ class _CookingAreaCardState extends State<_CookingAreaCard> {
 
     // This area's recipes in every realm, sorted by level, then those of
     // the realm shown (Cooking.onRecipeSelectionOpenClick).
-    final areaRecipes =
-        state.registries.cooking.actions
-            .where((a) => a.categoryId?.localId == area.name.capitalize())
-            .toList()
-          ..sort(
-            (CookingAction a, CookingAction b) =>
-                a.placement.abyssalLevel != b.placement.abyssalLevel
-                ? a.placement.abyssalLevel.compareTo(b.placement.abyssalLevel)
-                : a.unlockLevel.compareTo(b.unlockLevel),
-          );
+    final areaRecipes = state.registries.cooking.actions
+        .where((a) => a.categoryId?.localId == area.name.capitalize())
+        .inUnlockOrder();
     final recipes = areaRecipes
         .where((r) => r.placement.realm == widget.realm)
         .toList();

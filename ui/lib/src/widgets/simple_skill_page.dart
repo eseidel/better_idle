@@ -43,7 +43,7 @@ class _SimpleSkillPageState extends State<SimpleSkillPage> {
     final actions = state.registries
         .actionsForSkill(skill)
         .where((a) => a.placement.realm == realm)
-        .toList();
+        .inUnlockOrder();
     final skillState = state.skillState(skill);
 
     return GameScaffold(

@@ -44,10 +44,9 @@ class _FiremakingPageState extends State<FiremakingPage> {
     final skillState = state.skillState(skill);
 
     // The realm's logs, by abyssal level, then level.
-    final sortedActions = [
-      for (final action in state.registries.firemaking.actions)
-        if (action.placement.realm == realm) action,
-    ]..sort(_byRequirement);
+    final sortedActions = state.registries.firemaking.actions
+        .where((action) => action.placement.realm == realm)
+        .inUnlockOrder();
 
     // The log last picked here, else the one burning, else the first the
     // player can burn.
@@ -142,12 +141,6 @@ class _FiremakingPageState extends State<FiremakingPage> {
       }
     }
   }
-}
-
-/// Orders logs by what unlocks them: abyssal level, then level.
-int _byRequirement(FiremakingAction a, FiremakingAction b) {
-  final abyssal = a.placement.abyssalLevel.compareTo(b.placement.abyssalLevel);
-  return abyssal != 0 ? abyssal : a.unlockLevel.compareTo(b.unlockLevel);
 }
 
 class _FiremakingDisplay extends StatelessWidget {

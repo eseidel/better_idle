@@ -61,6 +61,36 @@ void main() {
     });
   });
 
+  group('InUnlockOrder', () {
+    test('goes by level, keeping the order of equals', () {
+      final rocks = testRegistries
+          .actionsForSkill(Skill.mining)
+          .where((a) => ['Copper', 'Tin', 'Iron', 'Coal'].contains(a.name));
+      final names = rocks.toList().reversed.inUnlockOrder().map((a) => a.name);
+      expect(names, ['Tin', 'Copper', 'Iron', 'Coal']);
+    });
+
+    test('keeps categories together', () {
+      final recipes = testRegistries
+          .actionsForSkill(Skill.smithing)
+          .byCategoryInUnlockOrder();
+      expect(
+        recipes.length,
+        testRegistries.actionsForSkill(Skill.smithing).length,
+      );
+      final done = <MelvorId?>{};
+      for (var i = 1; i < recipes.length; i++) {
+        final (before, after) = (recipes[i - 1], recipes[i]);
+        if (before.categoryId == after.categoryId) {
+          expect(compareByUnlockLevel(before, after), lessThanOrEqualTo(0));
+        } else {
+          done.add(before.categoryId);
+          expect(done, isNot(contains(after.categoryId)));
+        }
+      }
+    });
+  });
+
   group('CombatRegistry', () {
     test('monsterById returns CombatAction for valid monster ID', () {
       final chicken = testRegistries.combatAction('Chicken');

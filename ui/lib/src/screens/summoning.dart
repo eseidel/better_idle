@@ -1010,10 +1010,5 @@ class _MarkProgressRow extends StatelessWidget {
 /// Orders familiars by tier, then by the level that unlocks them.
 int _byTierThenLevel(SummoningAction a, SummoningAction b) {
   final byTier = a.tier.compareTo(b.tier);
-  if (byTier != 0) return byTier;
-  final byAbyssal = a.placement.abyssalLevel.compareTo(
-    b.placement.abyssalLevel,
-  );
-  if (byAbyssal != 0) return byAbyssal;
-  return a.unlockLevel.compareTo(b.unlockLevel);
+  return byTier != 0 ? byTier : compareByUnlockLevel(a, b);
 }

@@ -65,10 +65,9 @@ class _RunecraftingPageState extends State<RunecraftingPage>
       for (final category in runecrafting.categories)
         if (category.realm == realm) category,
     ];
-    final actions = [
-      for (final action in runecrafting.actions)
-        if (action.placement.realm == realm) action,
-    ];
+    final actions = runecrafting.actions
+        .where((action) => action.placement.realm == realm)
+        .byCategoryInUnlockOrder();
 
     final actionsByCategory =
         <RunecraftingCategory, List<RunecraftingAction>>{};
