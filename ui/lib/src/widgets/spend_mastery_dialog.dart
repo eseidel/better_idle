@@ -296,35 +296,38 @@ class _ActionMasteryRow extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  // Level display and XP to next level
-                  Row(
-                    children: [
-                      const CachedImage(
-                        assetPath: 'assets/media/main/mastery_header.png',
-                        size: 14,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Level $currentLevel',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const Spacer(),
-                      if (!isMaxLevel)
+                  // The cost goes under the level when they don't fit on one
+                  // line. The button says how many levels it buys.
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: 8,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CachedImage(
+                              assetPath: 'assets/media/main/mastery_header.png',
+                              size: 14,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Level $currentLevel',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
                         Text(
-                          '${preciseNumberString(costShown)}'
-                          ' XP for +$actualLevels'
-                          ' level${actualLevels == 1 ? '' : 's'}'
-                          ' (+$globalPctIncrease%)',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: Style.textColorSecondary),
-                        )
-                      else
-                        Text(
-                          'MAX',
+                          isMaxLevel
+                              ? 'MAX'
+                              : '${preciseNumberString(costShown)} XP'
+                                    ' (+$globalPctIncrease%)',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: Style.textColorSecondary),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
