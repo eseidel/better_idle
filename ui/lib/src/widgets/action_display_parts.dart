@@ -143,23 +143,27 @@ class RecipeSelector extends StatelessWidget {
     final recipes = action.recipe.alternatives!;
     return LabeledSection(
       label: 'Recipe',
-      child: DropdownButton<int>(
-        value: selectedIndex,
-        isExpanded: true,
-        items: [
-          for (var index = 0; index < recipes.length; index++)
-            DropdownMenuItem(
-              value: index,
-              child: _RecipeOption(action: action, index: index),
-            ),
-        ],
-        onChanged: (newIndex) {
-          if (newIndex != null && newIndex != selectedIndex) {
-            context.dispatch(
-              SetRecipeAction(actionId: action.id, recipeIndex: newIndex),
-            );
-          }
-        },
+      // The menu is as wide as the button: fit both to the widest recipe
+      // rather than the page.
+      child: IntrinsicWidth(
+        child: DropdownButton<int>(
+          value: selectedIndex,
+          isExpanded: true,
+          items: [
+            for (var index = 0; index < recipes.length; index++)
+              DropdownMenuItem(
+                value: index,
+                child: _RecipeOption(action: action, index: index),
+              ),
+          ],
+          onChanged: (newIndex) {
+            if (newIndex != null && newIndex != selectedIndex) {
+              context.dispatch(
+                SetRecipeAction(actionId: action.id, recipeIndex: newIndex),
+              );
+            }
+          },
+        ),
       ),
     );
   }
@@ -194,7 +198,8 @@ class _RecipeOption extends StatelessWidget {
               },
             ),
           ),
-        if (canMake != null)
+        if (canMake != null) ...[
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               'Makes ${formatCount(canMake)}',
@@ -205,6 +210,7 @@ class _RecipeOption extends StatelessWidget {
               ),
             ),
           ),
+        ],
       ],
     );
   }
