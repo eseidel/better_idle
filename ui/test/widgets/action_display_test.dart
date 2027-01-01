@@ -87,6 +87,25 @@ void main() {
     expect(find.text('Makes 0'), findsWidgets);
   });
 
+  testScreen('the recipe menu is as wide as its recipes, not the page', (
+    t,
+  ) async {
+    final thief = t.registries.summoning.actions.firstWhere(
+      (a) => a.summonId.localId == 'GolbinThief',
+    );
+    final state = maxLevel(t, Skill.summoning)
+        .copyWith(summoning: SummoningState(marks: {thief.productId: 1}))
+        .setSelectedSkillAction(Skill.summoning, thief.id.localId);
+    await t.pumpRoute('/summoning', state);
+    await t.tap(find.text('Tablets'));
+    await t.tap(find.byType(DropdownButton<int>));
+    final recipes = find.byType(DropdownMenuItem<int>);
+    expect(recipes, findsWidgets);
+    for (final element in recipes.evaluate()) {
+      expect(element.size!.width, lessThan(500));
+    }
+  }, size: UiTester.wide);
+
   testScreen('a familiar with one recipe offers no recipe picker', (t) async {
     for (final (name, picker) in [
       ('Occultist', findsNothing),
