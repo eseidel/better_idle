@@ -257,6 +257,32 @@ void main() {
     expect(find.textContaining('While here: '), findsOneWidget);
   });
 
+  testScreen("markup in a place's description is not shown", (t) async {
+    final registries = await aod(t);
+    final poi = registries.cartography
+        .worldMapById(melvorId)!
+        .pointsOfInterest
+        .firstWhere((poi) => poi.description.contains('<br>'));
+    await t.pump(
+      tab,
+      GlobalState.test(
+        registries,
+        cartography: CartographyState(
+          maps: {
+            melvorId: WorldMapState(
+              position: poi.coord,
+              discoveredPoints: {poi.id},
+            ),
+          },
+        ),
+      ),
+    );
+    // The view centers on the player.
+    await t.tester.tapAt(t.tester.getCenter(find.byType(WorldMapView)));
+    await t.settle();
+    expect(find.text(poi.description.replaceAll('<br>', '\n')), findsOneWidget);
+  });
+
   testScreen('a discovered portal takes the player to Lemvor', (t) async {
     final registries = await aod(t);
     final map = registries.cartography.worldMapById(melvorId)!;

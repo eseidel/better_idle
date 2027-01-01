@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/description_text.dart';
 import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
@@ -260,8 +261,8 @@ class _StageClearedNotice extends StatelessWidget {
                     style: const TextStyle(color: Style.successColor),
                   ),
                   if (description != null)
-                    Text(
-                      description,
+                    Text.rich(
+                      descriptionSpan(description),
                       style: const TextStyle(color: Style.textColorSecondary),
                     ),
                 ],

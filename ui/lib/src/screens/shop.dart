@@ -247,12 +247,9 @@ class _ShopPageState extends State<ShopPage> {
     );
     if (text == null) return null;
 
-    // Custom descriptions may contain HTML markup (e.g., <br>, <span>).
-    if (purchase.description != null) {
-      // ${qty} is per unit bought.
-      return descriptionSpan(text.replaceAll(r'${qty}', '1'));
-    }
-    return TextSpan(text: text);
+    // The text can come from the purchase or from the item it sells, and both
+    // may contain markup. ${qty} is per unit bought.
+    return descriptionSpan(text.replaceAll(r'${qty}', '1'));
   }
 
   void _showBulkPurchaseDialog(
