@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
 import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/equipment_slots.dart';
 
 /// A skill's level and XP toward the next one.
 ///
@@ -21,7 +22,8 @@ class SkillProgress extends StatelessWidget {
   final SkillState skillState;
   final Realm realm;
 
-  /// The skill shown, for raising its abyssal level cap.
+  /// The skill shown, for raising its abyssal level cap and showing the
+  /// charges left on gear it uses up.
   final Skill? skill;
 
   @override
@@ -50,27 +52,36 @@ class SkillProgress extends StatelessWidget {
         children: [
           LinearProgressIndicator(value: xpProgress.progress),
           const SizedBox(height: 8),
-          if (nextLevelXpNeeded != null)
-            Row(
-              children: [
-                Text(levelLabel, style: labelStyle),
-                const SizedBox(width: 8),
-                Text('${xpProgress.level} / $levelCap', style: valueStyle),
-                const SizedBox(width: 8),
-                Text(xpLabel, style: labelStyle),
-                const SizedBox(width: 8),
-                Text(
-                  '${preciseNumberString(currentXp.floor())} / ${preciseNumberString(nextLevelXpNeeded)}',
-                  style: valueStyle,
-                ),
-              ],
-            )
-          else
-            Text(
-              '${abyssal ? 'Abyssal ' : ''}Level ${xpProgress.level} (Max)'
-              '${_virtualSuffix(abyssal: abyssal)}',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: nextLevelXpNeeded != null
+                    ? Wrap(
+                        spacing: 8,
+                        children: [
+                          Text(levelLabel, style: labelStyle),
+                          Text(
+                            '${xpProgress.level} / $levelCap',
+                            style: valueStyle,
+                          ),
+                          Text(xpLabel, style: labelStyle),
+                          Text(
+                            '${preciseNumberString(currentXp.floor())} / ${preciseNumberString(nextLevelXpNeeded)}',
+                            style: valueStyle,
+                          ),
+                        ],
+                      )
+                    : Text(
+                        '${abyssal ? 'Abyssal ' : ''}'
+                        'Level ${xpProgress.level} (Max)'
+                        '${_virtualSuffix(abyssal: abyssal)}',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+              ),
+              if (skill case final skill?) SkillGearCharges(skill: skill),
+            ],
+          ),
           if (abyssal && skill != null) _AbyssalCapPurchase(skill: skill!),
         ],
       ),

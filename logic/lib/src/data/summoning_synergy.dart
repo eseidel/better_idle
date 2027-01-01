@@ -4,7 +4,8 @@ import 'package:logic/src/data/cartography.dart'
     show MapUpgradeAction, PaperRecipe, SurveyAction;
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
-import 'package:logic/src/data/items.dart' show ConsumesOn, ConsumesOnType;
+import 'package:logic/src/data/items.dart' 
+    show ConsumesOn, ConsumesOnType, Item;
 import 'package:logic/src/data/melvor_data.dart' show SkillDataEntry;
 import 'package:logic/src/data/melvor_id.dart';
 import 'package:logic/src/data/mining.dart';
@@ -36,6 +37,14 @@ ConsumesOnType? consumesOnTypeForSkill(Skill skill) => switch (skill) {
   Skill.archaeology => ConsumesOnType.archaeologyAction,
   _ => null,
 };
+
+/// Whether [item] has charges that [skill]'s actions spend, as Thieving
+/// Gloves' are by pickpocketing.
+bool spendsChargesIn(Item item, Skill skill) {
+  final event = consumesOnTypeForSkill(skill);
+  return event != null &&
+      item.consumesChargesOn.any((entry) => entry.type == event);
+}
 
 /// The event raised when [action] completes: Cartography's actions each
 /// raise their own, other skills [consumesOnTypeForSkill].

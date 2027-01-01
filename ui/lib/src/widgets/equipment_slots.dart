@@ -32,6 +32,72 @@ String chargesLabel(int charges) => charges <= 0
   return (count: charges, label: chargesLabel(charges));
 }
 
+/// The worn gear whose charges [skill] spends (Thieving Gloves, say) and how
+/// many are left, for the skill's page. Tapping it opens the equipment.
+class SkillGearCharges extends StatelessWidget {
+  const SkillGearCharges({required this.skill, super.key});
+
+  final Skill skill;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.state;
+    final items = state.equipment.gearSlots.values.where(
+      (item) => spendsChargesIn(item, skill),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final item in items)
+          _GearCharges(item: item, charges: state.itemChargeCount(item.id)),
+      ],
+    );
+  }
+}
+
+class _GearCharges extends StatelessWidget {
+  const _GearCharges({required this.item, required this.charges});
+
+  final Item item;
+  final int charges;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: '${item.name}\n${chargesLabel(charges)}',
+      child: InkWell(
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (_) => const EquipmentGridDialog(),
+        ),
+        borderRadius: BorderRadius.circular(4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: Style.equippedItemBackgroundColor,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: ItemImage(item: item, size: 20),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              preciseNumberString(charges),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: charges > 0 ? null : Style.errorColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Displays the player's equipped gear in a simple list format.
 class EquipmentSlotsList extends StatelessWidget {
   const EquipmentSlotsList({super.key});
@@ -112,7 +178,13 @@ class _EquipmentSlotTile extends StatelessWidget {
                 ),
               )
             : item != null
-            ? ItemImage(item: item!)
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Style.equippedItemBackgroundColor,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: ItemImage(item: item!),
+              )
             : Container(
                 decoration: BoxDecoration(
                   color: Style.containerBackgroundEmpty,
@@ -196,7 +268,9 @@ class _CompactSlotCell extends StatelessWidget {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: Style.containerBackgroundEmpty,
+          color: item == null
+              ? Style.containerBackgroundEmpty
+              : Style.equippedItemBackgroundColor,
           border: Border.all(color: Style.cellBorderColor),
           borderRadius: BorderRadius.circular(4),
         ),
@@ -337,7 +411,9 @@ class _GridSlotCell extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: Style.containerBackgroundEmpty,
+            color: item == null || isLocked
+                ? Style.containerBackgroundEmpty
+                : Style.equippedItemBackgroundColor,
             border: Border.all(
               color: isLocked
                   ? Style.textColorSecondary
@@ -360,16 +436,24 @@ class _GridSlotCell extends StatelessWidget {
                     ),
                     if (remaining != null)
                       Positioned(
-                        right: 2,
-                        bottom: 0,
-                        child: Text(
-                          formatCount(remaining.count),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: remaining.count > 0
-                                ? Style.textColorPrimary
-                                : Style.errorColor,
+                        right: 1,
+                        bottom: 1,
+                        // Dark behind it, as the art can be any color.
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            formatCount(remaining.count),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: remaining.count > 0
+                                  ? Style.textColorPrimary
+                                  : Style.errorColor,
+                            ),
                           ),
                         ),
                       ),

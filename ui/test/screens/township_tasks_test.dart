@@ -38,6 +38,14 @@ void main() {
     expect(find.text('Next task in 2h'), findsOneWidget);
     expect(find.text('Casual Task'), findsNWidgets(2));
     expect(find.text('Skip'), findsNWidgets(2));
+    // Each Skip says what it costs.
+    expect(
+      find.descendant(
+        of: find.widgetWithText(OutlinedButton, 'Skip').first,
+        matching: find.text('83'),
+      ),
+      findsOneWidget,
+    );
   }, size: _tall);
 
   testScreen('skipping a casual task asks first, then removes it', (t) async {

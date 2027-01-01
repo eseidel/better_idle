@@ -644,7 +644,19 @@ class _SkipCasualTaskButton extends StatelessWidget {
       onPressed: viewModel.canAffordGp(cost)
           ? () => _confirmSkip(context, cost)
           : null,
-      child: const Text('Skip'),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Skip'),
+          const SizedBox(width: 8),
+          CurrencyDisplay(
+            currency: Currency.gp,
+            amount: cost,
+            // Green would read as a gain here, so only a shortfall is colored.
+            canAfford: viewModel.canAffordGp(cost) ? null : false,
+          ),
+        ],
+      ),
     );
   }
 
