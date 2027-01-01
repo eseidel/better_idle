@@ -115,6 +115,9 @@ class Style {
   static Color containerBackgroundFilled = Colors.green.shade600;
   static Color containerBackgroundEmpty = Colors.grey.shade800;
 
+  /// Behind worn items: blue, so that gray ones (Thieving Gloves) show.
+  static Color equippedItemBackgroundColor = Colors.blueGrey.shade600;
+
   // Level text color
   static Color levelTextColor = Colors.grey.shade600;
 

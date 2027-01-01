@@ -26,6 +26,20 @@ void main() {
     expect(find.byTooltip('Thieving Gloves\n485 charges left'), findsOneWidget);
   });
 
+  testScreen('a skill page shows the charges left on the gloves it uses', (
+    t,
+  ) async {
+    await t.pumpRoute('/thieving', _withGloves(t, 485));
+    expect(find.text('485'), findsOneWidget);
+    await t.tap(find.byTooltip('Thieving Gloves\n485 charges left'));
+    expect(find.byType(EquipmentGridDialog), findsOneWidget);
+  });
+
+  testScreen('a skill page leaves out gloves it does not use', (t) async {
+    await t.pumpRoute('/mining', _withGloves(t, 485));
+    expect(find.text('485'), findsNothing);
+  });
+
   testScreen(
     'equipment views show how much ammo and how many tablets are left',
     (t) async {
