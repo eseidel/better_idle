@@ -25,6 +25,7 @@ import 'package:ui/src/widgets/open_result_dialog.dart';
 import 'package:ui/src/widgets/openable_contents_dialog.dart';
 import 'package:ui/src/widgets/readable_dialog.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
+import 'package:ui/src/widgets/shuffle_slide.dart';
 import 'package:ui/src/widgets/style.dart';
 
 class BankPage extends StatefulWidget {
@@ -556,41 +557,63 @@ class ItemGrid extends StatelessWidget {
   // Cell dimensions: 64px square + 8px badge overlap = 64x72
   static const double _cellWidth = 64;
   static const double _cellHeight = 72;
+  static const double _spacing = 4;
+  static const double _padding = 12;
 
   // A one-line snack bar's height plus its margin.
   static const double _snackBarClearance = 64;
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
-      controller: controller,
-      // Room below the last row so it can scroll clear of a snack bar
-      // (a sale's Undo), which would otherwise cover it.
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12 + _snackBarClearance),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: _cellWidth,
-        crossAxisSpacing: 4,
-        mainAxisSpacing: 4,
-        childAspectRatio: _cellWidth / _cellHeight,
-      ),
-      itemCount: stacks.length,
-      itemBuilder: (context, index) {
-        final stack = stacks[index];
-        final isSelected = selectedItems?.contains(stack.item) ?? false;
-        final cell = StackCell(
-          stack: stack,
-          onTap: () => onItemTap(stack),
-          onLongPress: onItemLongPress != null && onReorder == null
-              ? () => onItemLongPress!(stack)
-              : null,
-          isSelected: isSelected,
-          isLocked: lockedItems.contains(stack.item.id),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth - 2 * _padding;
+        final columns = max(1, (width / (_cellWidth + _spacing)).ceil());
+        final strideX = (width + _spacing) / columns;
+        final height = (strideX - _spacing) * _cellHeight / _cellWidth;
+        return ShuffleSlide(
+          order: [for (final stack in stacks) stack.item.id],
+          columns: columns,
+          stride: Offset(strideX, height + _spacing),
+          builder: (context, slide) => GridView.builder(
+            controller: controller,
+            // Room below the last row so it can scroll clear of a snack bar
+            // (a sale's Undo), which would otherwise cover it.
+            padding: const EdgeInsets.fromLTRB(
+              _padding,
+              _padding,
+              _padding,
+              _padding + _snackBarClearance,
+            ),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: _spacing,
+              mainAxisSpacing: _spacing,
+              mainAxisExtent: height,
+            ),
+            itemCount: stacks.length,
+            itemBuilder: (context, index) =>
+                slide(index, _buildCell(stacks[index])),
+          ),
         );
-        final reorder = onReorder;
-        if (reorder == null) return cell;
-        return _ReorderableCell(stack: stack, onReorder: reorder, child: cell);
       },
     );
+  }
+
+  Widget _buildCell(ItemStack stack) {
+    final isSelected = selectedItems?.contains(stack.item) ?? false;
+    final cell = StackCell(
+      stack: stack,
+      onTap: () => onItemTap(stack),
+      onLongPress: onItemLongPress != null && onReorder == null
+          ? () => onItemLongPress!(stack)
+          : null,
+      isSelected: isSelected,
+      isLocked: lockedItems.contains(stack.item.id),
+    );
+    final reorder = onReorder;
+    if (reorder == null) return cell;
+    return _ReorderableCell(stack: stack, onReorder: reorder, child: cell);
   }
 }
 

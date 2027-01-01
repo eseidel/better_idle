@@ -100,6 +100,14 @@ Every remembered choice gets a harness test: change it, `t.goTo` another
 route and back, assert it is still set (see `remembered_view_test.dart`,
 `remembered_selection_test.dart`, `remembered_layout_test.dart`).
 
+## Playful animations
+
+`ui/lib/src/widgets/flourishes.dart` holds the animations that are only for
+fun: items flying to the bank (`FlightLayer`, from a `FlightAnchor`) and
+`Confetti`. `ShuffleSlide` slides a grid's cells when their order changes. Each
+must check `flourishesOn` (the player's setting and the device's reduced
+motion), take no taps and end by itself.
+
 ## Testing
 
 - `GlobalState.test()` factory for test fixtures with custom registries

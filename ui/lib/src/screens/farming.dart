@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
 import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/disabled_button_tooltip.dart';
+import 'package:ui/src/widgets/flourishes.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_count_badge_cell.dart';
 import 'package:ui/src/widgets/item_image.dart';
@@ -211,7 +212,9 @@ class _CategorySection extends StatelessWidget {
               : 'Harvest ready crops',
           child: FilledButton.tonal(
             onPressed: enabled
-                ? () => context.dispatch(
+                ? () => _harvest(
+                    context,
+                    unlockedPlots,
                     HarvestAllCropsAction(
                       categoryId: category.id,
                       replant: replant,
@@ -279,7 +282,10 @@ class _CategorySection extends StatelessWidget {
           runSpacing: 8,
           children: [
             for (final plot in visiblePlots)
-              _PlotCard(plot: plot, category: category, realm: realm),
+              FlightAnchor(
+                tag: plot.id,
+                child: _PlotCard(plot: plot, category: category, realm: realm),
+              ),
           ],
         ),
         const SizedBox(height: 24),
@@ -330,6 +336,26 @@ class _FeeLabel extends StatelessWidget {
   }
 }
 
+/// Runs [harvest], and sends the crops it took from [plots] to the bank.
+void _harvest(
+  BuildContext context,
+  List<FarmingPlot> plots,
+  ReduxAction<GlobalState> harvest,
+) {
+  final before = context.read();
+  context.dispatch(harvest);
+  final after = context.read();
+  FlightLayer.maybeOf(context)?.flyToBank([
+    for (final plot in plots)
+      if (before.plotStates[plot.id] case final grown?
+          when grown.isReadyToHarvest &&
+              !grown.isDead &&
+              !identical(grown, after.plotStates[plot.id]))
+        if (before.registries.farming.cropById(grown.cropId!) case final crop?)
+          (plot.id, before.registries.items.byId(crop.productId)),
+  ]);
+}
+
 class _PlotCard extends StatelessWidget {
   const _PlotCard({
     required this.plot,
@@ -352,7 +378,7 @@ class _PlotCard extends StatelessWidget {
     } else if (plotState == null || plotState.isEmpty) {
       _showCropSelectionDialog(context, state);
     } else if (plotState.isReadyToHarvest) {
-      context.dispatch(HarvestCropAction(plotId: plot.id));
+      _harvest(context, [plot], HarvestCropAction(plotId: plot.id));
     }
     // If growing, do nothing for now (could show details in the future)
   }

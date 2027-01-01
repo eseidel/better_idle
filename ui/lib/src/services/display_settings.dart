@@ -44,6 +44,13 @@ enum DisplaySetting {
     label: 'Currency notifications',
     description: 'A pop-up for GP, slayer coins and other currencies.',
     defaultValue: true,
+  ),
+
+  /// Animations that are only for fun (see `flourishesOn`).
+  flourishes(
+    label: 'Playful animations',
+    description: 'Items fly to your bank, sorting shuffles, and confetti.',
+    defaultValue: true,
   );
 
   const DisplaySetting({

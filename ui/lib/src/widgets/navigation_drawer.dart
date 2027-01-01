@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/services/display_settings.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/flourishes.dart';
 import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/page_image.dart';
 import 'package:ui/src/widgets/recent_skills.dart';
@@ -313,9 +314,9 @@ class NavigationContent extends StatelessWidget {
           ),
           _NavTile(
             routeName: 'bank',
-            leading: const PageImage(
-              pageId: 'bank',
-              fallbackIcon: Icons.inventory_2,
+            leading: const FlightAnchor(
+              tag: FlightAnchor.bank,
+              child: PageImage(pageId: 'bank', fallbackIcon: Icons.inventory_2),
             ),
             title: const Text('Bank'),
             trailing: Text('$inventoryUsed / $inventoryCapacity'),

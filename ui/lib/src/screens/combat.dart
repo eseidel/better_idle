@@ -11,6 +11,7 @@ import 'package:ui/src/widgets/compact_food_selector.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/currency_display.dart';
 import 'package:ui/src/widgets/equipment_set_selector.dart';
+import 'package:ui/src/widgets/flourishes.dart';
 import 'package:ui/src/widgets/game_mode_widgets.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/gameplay_settings.dart';
@@ -341,6 +342,16 @@ class _LootContainerCard extends StatelessWidget {
 
   final LootState loot;
 
+  void _collectAll(BuildContext context) {
+    context.dispatch(CollectAllLootAction());
+    // What the bank had no room for stays.
+    final left = context.read().loot.stacks.toSet();
+    FlightLayer.maybeOf(context)?.flyToBank([
+      for (final stack in loot.stacks)
+        if (!left.contains(stack)) (stack, stack.item),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Card(
@@ -362,7 +373,7 @@ class _LootContainerCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 ElevatedButton.icon(
-                  onPressed: () => context.dispatch(CollectAllLootAction()),
+                  onPressed: () => _collectAll(context),
                   icon: const Icon(Icons.download, size: 18),
                   label: const Text('Loot All'),
                 ),
@@ -374,7 +385,11 @@ class _LootContainerCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final stack in loot.stacks) _LootItemTile(stack: stack),
+                for (final stack in loot.stacks)
+                  FlightAnchor(
+                    tag: stack,
+                    child: _LootItemTile(stack: stack),
+                  ),
               ],
             ),
           ],
