@@ -5,6 +5,7 @@ import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/cost_row.dart';
+import 'package:ui/src/widgets/description_text.dart';
 import 'package:ui/src/widgets/quick_equip_dialog.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
@@ -457,7 +458,7 @@ class _HexDetails extends StatelessWidget {
                 children: [
                   Text(title, style: Theme.of(context).textTheme.titleMedium),
                   if (poi != null && discovered && poi.description.isNotEmpty)
-                    Text(poi.description, style: muted),
+                    Text.rich(descriptionSpan(poi.description), style: muted),
                 ],
               ),
             ),
