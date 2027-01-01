@@ -4,7 +4,7 @@ import 'package:logic/src/data/cartography.dart'
     show MapUpgradeAction, PaperRecipe, SurveyAction;
 import 'package:logic/src/data/combat_effects/combat_effect.dart'
     show EffectApplicator;
-import 'package:logic/src/data/items.dart' 
+import 'package:logic/src/data/items.dart'
     show ConsumesOn, ConsumesOnType, Item;
 import 'package:logic/src/data/melvor_data.dart' show SkillDataEntry;
 import 'package:logic/src/data/melvor_id.dart';
