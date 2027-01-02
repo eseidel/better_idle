@@ -6,6 +6,7 @@ import 'package:ui/src/services/ui_preferences.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 /// [UiPreferences] key the achievements filter is remembered under.
 const achievementsFilterKey = 'achievementsFilter';
@@ -58,18 +59,27 @@ class _AchievementsPageState extends State<AchievementsPage> {
                   filter: _filter,
                   onFilterChanged: _setFilter,
                 ),
-                for (final achievement in available.where(shows))
-                  _AchievementTile(
-                    achievement: achievement,
-                    earned: viewModel.isEarned(achievement),
-                  ),
+                TileColumns(
+                  children: [
+                    for (final achievement in available.where(shows))
+                      _AchievementTile(
+                        achievement: achievement,
+                        earned: viewModel.isEarned(achievement),
+                      ),
+                  ],
+                ),
+
                 if (others.any(shows)) ...[
                   const _SectionHeader(title: 'Other game modes'),
-                  for (final achievement in others.where(shows))
-                    _AchievementTile(
-                      achievement: achievement,
-                      earned: viewModel.isEarned(achievement),
-                    ),
+                  TileColumns(
+                    children: [
+                      for (final achievement in others.where(shows))
+                        _AchievementTile(
+                          achievement: achievement,
+                          earned: viewModel.isEarned(achievement),
+                        ),
+                    ],
+                  ),
                 ],
               ],
             ),

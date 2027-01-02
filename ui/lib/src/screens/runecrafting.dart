@@ -18,6 +18,7 @@ import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 class RunecraftingPage extends StatefulWidget {
   const RunecraftingPage({super.key});
@@ -159,13 +160,11 @@ class _CategoryTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return RememberedScroll(
       preferenceKey: scrollPreferenceKey,
-      builder: (context, controller) => SingleChildScrollView(
+      builder: (context, controller) => DetailAndList(
         controller: controller,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            if (selectedAction != null)
-              ProductionActionDisplay(
+        detail: selectedAction == null
+            ? null
+            : ProductionActionDisplay(
                 action: selectedAction!,
                 productId: selectedAction!.productId,
                 skill: Skill.runecrafting,
@@ -176,13 +175,10 @@ class _CategoryTab extends StatelessWidget {
                   context.dispatch(ToggleActionAction(action: selectedAction!));
                 },
               ),
-            const SizedBox(height: 24),
-            _RecipeList(
-              actions: actions,
-              selectedAction: selectedAction,
-              onSelect: onSelectAction,
-            ),
-          ],
+        list: _RecipeList(
+          actions: actions,
+          selectedAction: selectedAction,
+          onSelect: onSelectAction,
         ),
       ),
     );
@@ -205,8 +201,7 @@ class _RecipeList extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = context.state;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return TileColumns(
       children: actions.map((action) {
         final isSelected = action.id == selectedAction?.id;
         final isUnlocked = state.meetsLevelRequirements(action);

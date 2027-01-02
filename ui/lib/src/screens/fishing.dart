@@ -16,6 +16,7 @@ import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 class FishingPage extends StatefulWidget {
   const FishingPage({super.key});
@@ -115,13 +116,10 @@ class _FishingPageState extends State<FishingPage> {
           SkillProgress(skillState: skillState, realm: realm, skill: skill),
           MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
-            child: SingleChildScrollView(
+            child: DetailAndList(
               controller: _scrollController,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  if (selectedAction != null)
-                    SkillActionDisplay(
+              detail: selectedAction != null
+                  ? SkillActionDisplay(
                       action: selectedAction,
                       skill: skill,
                       skillLevel: skillLevel,
@@ -150,34 +148,30 @@ class _FishingPageState extends State<FishingPage> {
                         );
                       },
                     )
-                  else
-                    _NoUnlockedActionsDisplay(skillLevel: skillLevel),
-                  const SizedBox(height: 24),
-                  _ActionList(
-                    actionsByArea: actionsByArea,
-                    selectedAction: selectedAction,
-                    skillLevel: skillLevel,
-                    collapsed: _collapsed,
-                    onSelect: (action) {
-                      context.dispatch(
-                        SetSelectedSkillAction(
-                          skill: skill,
-                          actionId: action.id.localId,
-                        ),
-                      );
-                    },
-                    onStart: (action) {
-                      context
-                        ..dispatch(
-                          SetSelectedSkillAction(
-                            skill: skill,
-                            actionId: action.id.localId,
-                          ),
-                        )
-                        ..dispatch(ToggleActionAction(action: action));
-                    },
-                  ),
-                ],
+                  : _NoUnlockedActionsDisplay(skillLevel: skillLevel),
+              list: _ActionList(
+                actionsByArea: actionsByArea,
+                selectedAction: selectedAction,
+                skillLevel: skillLevel,
+                collapsed: _collapsed,
+                onSelect: (action) {
+                  context.dispatch(
+                    SetSelectedSkillAction(
+                      skill: skill,
+                      actionId: action.id.localId,
+                    ),
+                  );
+                },
+                onStart: (action) {
+                  context
+                    ..dispatch(
+                      SetSelectedSkillAction(
+                        skill: skill,
+                        actionId: action.id.localId,
+                      ),
+                    )
+                    ..dispatch(ToggleActionAction(action: action));
+                },
               ),
             ),
           ),
@@ -250,6 +244,7 @@ class _ActionList extends StatelessWidget {
   );
 
   Widget _buildList(BuildContext context) {
+    final state = context.state;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -311,70 +306,78 @@ class _ActionList extends StatelessWidget {
               ),
               // Actions list (if not collapsed)
               if (!isCollapsed)
-                ...actions.map((action) {
-                  final isSelected = action.id == selectedAction?.id;
-                  final isUnlocked = context.state.meetsLevelRequirements(
-                    action,
-                  );
-                  final durationText = action.isFixedDuration
-                      ? _formatDuration(action.minDuration)
-                      : '${_formatDuration(action.minDuration)} - '
-                            '${_formatDuration(action.maxDuration)}';
+                TileColumns(
+                  children: actions.map((action) {
+                    final isSelected = action.id == selectedAction?.id;
+                    final isUnlocked = context.state.meetsLevelRequirements(
+                      action,
+                    );
+                    final durationText = action.isFixedDuration
+                        ? _formatDuration(action.minDuration)
+                        : '${_formatDuration(action.minDuration)} - '
+                              '${_formatDuration(action.maxDuration)}';
 
-                  if (!isUnlocked) {
+                    if (!isUnlocked) {
+                      return Card(
+                        margin: const EdgeInsets.only(
+                          left: 16,
+                          top: 4,
+                          bottom: 4,
+                        ),
+                        color: Style.cellBackgroundColorLocked,
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.lock,
+                            color: Style.textColorSecondary,
+                          ),
+                          title: Row(
+                            children: [
+                              const Text(
+                                'Unlocked at ',
+                                style: TextStyle(
+                                  color: Style.textColorSecondary,
+                                ),
+                              ),
+                              const SkillImage(skill: Skill.fishing, size: 14),
+                              Text(
+                                ' ${levelRequirementText(state, action)}',
+                                style: const TextStyle(
+                                  color: Style.textColorSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          onTap: () => onSelect(action),
+                        ),
+                      );
+                    }
+
+                    final productItem = context.state.registries.items.byId(
+                      action.productId,
+                    );
                     return Card(
                       margin: const EdgeInsets.only(
                         left: 16,
                         top: 4,
                         bottom: 4,
                       ),
-                      color: Style.cellBackgroundColorLocked,
+                      color: isSelected ? Style.selectedColorLight : null,
                       child: ListTile(
-                        leading: const Icon(
-                          Icons.lock,
-                          color: Style.textColorSecondary,
+                        leading: ItemImage(item: productItem),
+                        title: Text(action.name),
+                        subtitle: Text(
+                          'Lvl ${action.unlockLevel} • $durationText',
                         ),
-                        title: Row(
-                          children: [
-                            const Text(
-                              'Unlocked at ',
-                              style: TextStyle(color: Style.textColorSecondary),
-                            ),
-                            const SkillImage(skill: Skill.fishing, size: 14),
-                            Text(
-                              ' ${levelRequirementText(context.state, action)}',
-                              style: const TextStyle(
-                                color: Style.textColorSecondary,
-                              ),
-                            ),
-                          ],
+                        trailing: ActionRowTrailing(
+                          action: action,
+                          isSelected: isSelected,
+                          onStart: () => onStart(action),
                         ),
                         onTap: () => onSelect(action),
                       ),
                     );
-                  }
-
-                  final productItem = context.state.registries.items.byId(
-                    action.productId,
-                  );
-                  return Card(
-                    margin: const EdgeInsets.only(left: 16, top: 4, bottom: 4),
-                    color: isSelected ? Style.selectedColorLight : null,
-                    child: ListTile(
-                      leading: ItemImage(item: productItem),
-                      title: Text(action.name),
-                      subtitle: Text(
-                        'Lvl ${action.unlockLevel} • $durationText',
-                      ),
-                      trailing: ActionRowTrailing(
-                        action: action,
-                        isSelected: isSelected,
-                        onStart: () => onStart(action),
-                      ),
-                      onTap: () => onSelect(action),
-                    ),
-                  );
-                }),
+                  }).toList(),
+                ),
               const SizedBox(height: 8),
             ],
           );

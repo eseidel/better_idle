@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 /// A statistics page that is not a skill.
 ///
@@ -309,8 +310,12 @@ class _StatisticsPageState extends State<StatisticsPage> {
                   controller: controller,
                   children: [
                     _SectionHeader(title: _categoryLabel(_selected)),
-                    for (final line in viewModel.lines)
-                      _StatRow(label: line.label, value: line.value),
+                    TileColumns(
+                      children: [
+                        for (final line in viewModel.lines)
+                          _StatRow(label: line.label, value: line.value),
+                      ],
+                    ),
                   ],
                 ),
               ),

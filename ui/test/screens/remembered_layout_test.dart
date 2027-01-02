@@ -122,7 +122,7 @@ void main() {
     await t.goTo('/bank');
     await t.goTo('/statistics');
     expect(positionIn(t, find.byType(ListView).last).pixels, offset);
-  }, size: const Size(800, 500));
+  }, size: const Size(500, 400));
 
   testScreen('woodcutting remembers its scroll position', (t) async {
     await t.pumpRoute('/woodcutting', maxLevel(t, Skill.woodcutting));

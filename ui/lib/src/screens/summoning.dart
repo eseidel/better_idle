@@ -19,6 +19,7 @@ import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 class SummoningPage extends StatefulWidget {
   const SummoningPage({super.key});
@@ -550,24 +551,18 @@ class _TabletsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return RememberedScroll(
       preferenceKey: 'summoningTabletsScroll',
-      builder: (context, controller) => SingleChildScrollView(
+      builder: (context, controller) => DetailAndList(
         controller: controller,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            _SummoningActionDisplay(
-              action: selectedAction,
-              onStart: () {
-                context.dispatch(ToggleActionAction(action: selectedAction));
-              },
-            ),
-            const SizedBox(height: 24),
-            _ActionList(
-              actions: actions,
-              selectedAction: selectedAction,
-              onSelect: onSelectAction,
-            ),
-          ],
+        detail: _SummoningActionDisplay(
+          action: selectedAction,
+          onStart: () {
+            context.dispatch(ToggleActionAction(action: selectedAction));
+          },
+        ),
+        list: _ActionList(
+          actions: actions,
+          selectedAction: selectedAction,
+          onSelect: onSelectAction,
         ),
       ),
     );
@@ -736,17 +731,17 @@ class _ActionList extends StatelessWidget {
       children: [
         if (tier1.isNotEmpty) ...[
           const _TierHeader(tier: 1),
-          ..._buildActionCards(context, tier1),
+          TileColumns(children: _buildActionCards(context, tier1)),
         ],
         if (tier2.isNotEmpty) ...[
           const SizedBox(height: 16),
           const _TierHeader(tier: 2),
-          ..._buildActionCards(context, tier2),
+          TileColumns(children: _buildActionCards(context, tier2)),
         ],
         if (tier3.isNotEmpty) ...[
           const SizedBox(height: 16),
           const _TierHeader(tier: 3),
-          ..._buildActionCards(context, tier3),
+          TileColumns(children: _buildActionCards(context, tier3)),
         ],
       ],
     );

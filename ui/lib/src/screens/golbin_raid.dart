@@ -13,6 +13,7 @@ import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/prayer_selector.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 /// Golbin Raid: a wave-based mini-game with its own player.
 ///
@@ -191,7 +192,12 @@ class _RaidShop extends StatelessWidget {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
           ),
-          for (final purchase in purchases) _RaidShopRow(purchase: purchase),
+          TileColumns(
+            children: [
+              for (final purchase in purchases)
+                _RaidShopRow(purchase: purchase),
+            ],
+          ),
         ],
       ),
     );

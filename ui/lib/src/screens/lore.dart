@@ -8,6 +8,7 @@ import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 /// The Lore page: every lore book, grouped by where it comes from. Unlocked
 /// books open in one tap; locked ones say what unlocks them; books not yet
@@ -38,11 +39,19 @@ class LorePage extends StatelessWidget {
                 children: [
                   if (base.isNotEmpty) ...[
                     const _SectionHeader(title: 'Melvor Idle'),
-                    for (final book in base) _LoreBookTile(book: book),
+                    TileColumns(
+                      children: [
+                        for (final book in base) _LoreBookTile(book: book),
+                      ],
+                    ),
                   ],
                   if (throne.isNotEmpty) ...[
                     const _SectionHeader(title: 'Throne of the Herald'),
-                    for (final book in throne) _LoreBookTile(book: book),
+                    TileColumns(
+                      children: [
+                        for (final book in throne) _LoreBookTile(book: book),
+                      ],
+                    ),
                   ],
                 ],
               ),

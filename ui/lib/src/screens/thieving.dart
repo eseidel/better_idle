@@ -20,6 +20,7 @@ import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
 import 'package:ui/src/widgets/thieving_drops_dialog.dart';
 import 'package:ui/src/widgets/tweened_progress_indicator.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 import 'package:ui/src/widgets/xp_badges_row.dart';
 
 class ThievingPage extends StatefulWidget {
@@ -109,34 +110,26 @@ class _ThievingPageState extends State<ThievingPage> {
             ),
           ),
           Expanded(
-            child: SingleChildScrollView(
+            child: DetailAndList(
               controller: _scrollController,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  _SelectedActionDisplay(
-                    action: selectedAction,
-                    onStart: () {
-                      context.dispatch(
-                        ToggleActionAction(action: selectedAction),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                  _ActionList(
-                    actionsByArea: actionsByArea,
-                    selectedAction: selectedAction,
-                    collapsed: _collapsed,
-                    onSelect: (action) {
-                      context.dispatch(
-                        SetSelectedSkillAction(
-                          skill: skill,
-                          actionId: action.id.localId,
-                        ),
-                      );
-                    },
-                  ),
-                ],
+              detail: _SelectedActionDisplay(
+                action: selectedAction,
+                onStart: () {
+                  context.dispatch(ToggleActionAction(action: selectedAction));
+                },
+              ),
+              list: _ActionList(
+                actionsByArea: actionsByArea,
+                selectedAction: selectedAction,
+                collapsed: _collapsed,
+                onSelect: (action) {
+                  context.dispatch(
+                    SetSelectedSkillAction(
+                      skill: skill,
+                      actionId: action.id.localId,
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -488,95 +481,105 @@ class _ActionList extends StatelessWidget {
               ),
               // Actions list (if not collapsed)
               if (!isCollapsed)
-                ...actions.map((action) {
-                  final isSelected = action.name == selectedAction.name;
-                  final isUnlocked = state.meetsLevelRequirements(action);
+                TileColumns(
+                  children: actions.map((action) {
+                    final isSelected = action.name == selectedAction.name;
+                    final isUnlocked = state.meetsLevelRequirements(action);
 
-                  if (!isUnlocked) {
+                    if (!isUnlocked) {
+                      return Card(
+                        margin: const EdgeInsets.only(
+                          left: 16,
+                          top: 4,
+                          bottom: 4,
+                        ),
+                        color: Style.cellBackgroundColorLocked,
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.lock,
+                            color: Style.textColorSecondary,
+                          ),
+                          title: Row(
+                            children: [
+                              const Text(
+                                'Unlocked at ',
+                                style: TextStyle(
+                                  color: Style.textColorSecondary,
+                                ),
+                              ),
+                              const SkillImage(skill: Skill.thieving, size: 14),
+                              Text(
+                                ' ${levelRequirementText(state, action)}',
+                                style: const TextStyle(
+                                  color: Style.textColorSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+
+                    // Calculate success chance for this action
+                    final stealth = state.thievingStealth(action);
+                    final successChance = thievingSuccessChance(
+                      stealth,
+                      action.perception,
+                    );
+
                     return Card(
                       margin: const EdgeInsets.only(
                         left: 16,
                         top: 4,
                         bottom: 4,
                       ),
-                      color: Style.cellBackgroundColorLocked,
+                      color: isSelected ? Style.selectedColorLight : null,
                       child: ListTile(
-                        leading: const Icon(
-                          Icons.lock,
-                          color: Style.textColorSecondary,
-                        ),
+                        leading: action.media != null
+                            ? CachedImage(assetPath: action.media)
+                            : null,
                         title: Row(
                           children: [
-                            const Text(
-                              'Unlocked at ',
-                              style: TextStyle(color: Style.textColorSecondary),
-                            ),
-                            const SkillImage(skill: Skill.thieving, size: 14),
+                            Flexible(child: Text(action.name)),
+                            if (isSelected) ...[
+                              const SizedBox(width: 8),
+                              const Icon(
+                                Icons.check_circle,
+                                color: Style.selectedColor,
+                                size: 20,
+                              ),
+                            ],
+                          ],
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              ' ${levelRequirementText(state, action)}',
-                              style: const TextStyle(
-                                color: Style.textColorSecondary,
+                              'Perception ${action.perception} • '
+                              '${progressPercentString(successChance)} '
+                              'Success • Max Hit '
+                              '${action.maxHit(state.numberMultiplier)}',
+                            ),
+                            const SizedBox(height: 4),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 320),
+                              child: MasteryProgressCell(
+                                masteryXp: state
+                                    .actionState(action.id)
+                                    .masteryXp,
                               ),
                             ),
                           ],
                         ),
+                        trailing: OutlinedButton(
+                          onPressed: () => _showDrops(context, action),
+                          child: const Text('Drops'),
+                        ),
+                        onTap: () => onSelect(action),
                       ),
                     );
-                  }
-
-                  // Calculate success chance for this action
-                  final stealth = state.thievingStealth(action);
-                  final successChance = thievingSuccessChance(
-                    stealth,
-                    action.perception,
-                  );
-
-                  return Card(
-                    margin: const EdgeInsets.only(left: 16, top: 4, bottom: 4),
-                    color: isSelected ? Style.selectedColorLight : null,
-                    child: ListTile(
-                      leading: action.media != null
-                          ? CachedImage(assetPath: action.media)
-                          : null,
-                      title: Row(
-                        children: [
-                          Flexible(child: Text(action.name)),
-                          if (isSelected) ...[
-                            const SizedBox(width: 8),
-                            const Icon(
-                              Icons.check_circle,
-                              color: Style.selectedColor,
-                              size: 20,
-                            ),
-                          ],
-                        ],
-                      ),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Perception ${action.perception} • '
-                            '${progressPercentString(successChance)} Success • '
-                            'Max Hit '
-                            '${action.maxHit(context.state.numberMultiplier)}',
-                          ),
-                          const SizedBox(height: 4),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 320),
-                            child: MasteryProgressCell(
-                              masteryXp: state.actionState(action.id).masteryXp,
-                            ),
-                          ),
-                        ],
-                      ),
-                      trailing: OutlinedButton(
-                        onPressed: () => _showDrops(context, action),
-                        child: const Text('Drops'),
-                      ),
-                      onTap: () => onSelect(action),
-                    ),
-                  );
-                }),
+                  }).toList(),
+                ),
               const SizedBox(height: 8),
             ],
           );
