@@ -217,29 +217,27 @@ class _SelectedActionDisplay extends StatelessWidget {
           const SizedBox(height: 16),
 
           // Stats
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _Stat(label: 'Your stealth', value: '$stealth'),
-              _Stat(label: 'Their perception', value: '${action.perception}'),
-              _Stat(
-                label: 'Success',
-                value: progressPercentString(successChance),
-              ),
-              for (final drop in action.currencyDrops)
+          Tooltip(
+            message: _successExplanation(stealth, action.perception),
+            triggerMode: TooltipTriggerMode.tap,
+            showDuration: const Duration(seconds: 10),
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _Stat(label: 'Your stealth', value: '$stealth'),
+                _Stat(label: 'Their perception', value: '${action.perception}'),
                 _Stat(
-                  label: 'Max ${drop.currency.abbreviation}',
-                  value: '${drop.amount}',
+                  label: 'Success',
+                  explained: true,
+                  value: progressPercentString(successChance),
                 ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _successExplanation(stealth, action.perception),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Style.textColorSecondary,
+                for (final drop in action.currencyDrops)
+                  _Stat(
+                    label: 'Max ${drop.currency.abbreviation}',
+                    value: '${drop.amount}',
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -298,17 +296,40 @@ String _successExplanation(int stealth, int perception) {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value});
+  const _Stat({
+    required this.label,
+    required this.value,
+    this.explained = false,
+  });
 
   final String label;
   final String value;
 
+  /// Whether to show an info icon, as a hint that a tooltip explains this.
+  final bool explained;
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Text(
-        label,
-        style: const TextStyle(fontSize: 12, color: Style.textColorSecondary),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Style.textColorSecondary,
+            ),
+          ),
+          if (explained) ...[
+            const SizedBox(width: 2),
+            const Icon(
+              Icons.info_outline,
+              size: 12,
+              color: Style.textColorSecondary,
+            ),
+          ],
+        ],
       ),
       Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
     ],

@@ -83,6 +83,9 @@ void main() {
     expect(t.store.state.thievingStealth(miner), 100);
     expect(find.text('Your stealth'), findsOneWidget);
     expect(find.text('Their perception'), findsOneWidget);
+    // The sum is only in the tooltip.
+    expect(find.textContaining('÷'), findsNothing);
+    await t.tap(find.text('Success'));
     expect(
       find.textContaining('(100 + 100) ÷ (100 + 600) = 28%'),
       findsOneWidget,
