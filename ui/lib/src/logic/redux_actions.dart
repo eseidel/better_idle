@@ -12,12 +12,49 @@ export 'package:async_redux/async_redux.dart';
 /// [state] with [message] added to its activity log now. Starting and
 /// stopping activities are logged for every action by `LogActivityChanges`
 /// (game_store.dart); this is for the other choices worth remembering.
-GlobalState _logged(GlobalState state, String message) =>
-    state.logActivity(message, at: DateTime.timestamp());
+GlobalState _logged(
+  GlobalState state,
+  String message, {
+  ActivityLogKind? kind,
+  Skill? skill,
+  String? media,
+  List<ActivityLogAmount> amounts = const [],
+}) => state.logActivity(
+  message,
+  at: DateTime.timestamp(),
+  kind: kind,
+  skill: skill,
+  media: media,
+  amounts: amounts,
+);
 
-/// "Oak Logs", or "10 Oak Logs" for more than one.
-String _countedName(ItemStack stack) =>
-    stack.count == 1 ? stack.item.name : '${stack.count} ${stack.item.name}';
+/// [after] with [count] of [item] equipped or unequipped logged.
+GlobalState _loggedGear(
+  GlobalState after,
+  ActivityLogKind kind,
+  Item item,
+  int count,
+) => _logged(
+  after,
+  '${kind.prefix} ${_counted(count, item.name)}',
+  kind: kind,
+  media: item.media,
+);
+
+/// "Oak Logs", or "1,000 Oak Logs" for more than one.
+String _counted(int count, String name) =>
+    count == 1 ? name : '${preciseNumberString(count)} $name';
+
+/// What [after] holds more or less of in currencies than [before].
+List<ActivityLogAmount> _currencyChange(
+  GlobalState after,
+  GlobalState before,
+) => [
+  for (final currency in Currency.values)
+    if (after.currency(currency) - before.currency(currency) case final change
+        when change != 0)
+      ActivityLogAmount(change, media: currency.assetPath),
+];
 
 class UpdateActivityProgressAction extends ReduxAction<GlobalState> {
   UpdateActivityProgressAction({required this.now, Random? random})
@@ -289,7 +326,13 @@ class SellItemAction extends PlayerAction {
     );
     if (sale == null) return newState;
     onSold?.call(sale);
-    return _logged(newState, 'Sold ${_countedName(sale.stack)}');
+    return _logged(
+      newState,
+      'Sold ${_counted(sale.stack.count, item.name)}',
+      kind: ActivityLogKind.sold,
+      media: item.media,
+      amounts: _currencyChange(newState, state),
+    );
   }
 }
 
@@ -321,8 +364,11 @@ class SellMultipleItemsAction extends PlayerAction {
     return _logged(
       sold,
       stacks.length == 1
-          ? 'Sold ${_countedName(stacks.single)}'
+          ? 'Sold ${_counted(stacks.single.count, stacks.single.item.name)}'
           : 'Sold ${stacks.length} items',
+      kind: ActivityLogKind.sold,
+      media: stacks.length == 1 ? stacks.single.item.media : null,
+      amounts: _currencyChange(sold, state),
     );
   }
 }
@@ -393,10 +439,28 @@ class PurchaseShopItemAction extends PlayerAction {
     for (var i = 0; i < count; i++) {
       newState = newState.purchaseShopItem(purchaseId);
     }
-    final name = state.registries.shop.byId(purchaseId)?.name ?? '$purchaseId';
+    final purchase = state.registries.shop.byId(purchaseId);
+    final granted = purchase?.contains.items ?? const [];
+    // One kind of item is named by how many of it were bought, which can
+    // be several per purchase.
+    final item = granted.length == 1
+        ? state.registries.items.byId(granted.single.itemId)
+        : null;
+    final bought = item == null
+        ? 0
+        : newState.inventory.countOfItem(item) -
+              state.inventory.countOfItem(item);
     return _logged(
       newState,
-      count == 1 ? 'Bought $name' : 'Bought $count $name',
+      item != null && bought > 0
+          ? 'Bought ${_counted(bought, item.name)}'
+          : 'Bought ${_counted(count, purchase?.name ?? '$purchaseId')}',
+      kind: ActivityLogKind.bought,
+      media: item?.media ?? purchase?.media,
+      amounts: [
+        for (final amount in newState.amountsSince(state))
+          if (amount.count < 0) amount,
+      ],
     );
   }
 }
@@ -568,7 +632,16 @@ class StartSlayerTaskAction extends PlayerAction {
     final monster = task.registries.combat.monsterById(
       task.slayerTask!.monsterId,
     );
-    final rolled = _logged(task, 'Slayer task: ${monster.name}');
+    final slayerTask = task.slayerTask!;
+    final rolled = _logged(
+      task,
+      'Slayer task: '
+      '${preciseNumberString(slayerTask.killsRequired)} ${monster.name}',
+      kind: ActivityLogKind.slayerTask,
+      skill: Skill.slayer,
+      media: monster.media,
+      amounts: _currencyChange(task, state),
+    );
     if (!fight) return rolled;
     return _startFight(rolled, monster, random) ?? rolled;
   }
@@ -661,8 +734,12 @@ class EquipFoodAction extends PlayerAction {
   @override
   GlobalState? reduce() {
     if (_equipmentLocked(state)) return null;
-    final stack = ItemStack(item, count: count);
-    return _logged(state.equipFood(stack), 'Equipped ${_countedName(stack)}');
+    return _loggedGear(
+      state.equipFood(ItemStack(item, count: count)),
+      ActivityLogKind.equipped,
+      item,
+      count,
+    );
   }
 }
 
@@ -711,9 +788,11 @@ class UnequipFoodAction extends PlayerAction {
     if (!state.inventory.canAdd(food.item, capacity: state.inventoryCapacity)) {
       return null;
     }
-    return _logged(
+    return _loggedGear(
       state.unequipFood(slotIndex),
-      'Unequipped ${food.item.name}',
+      ActivityLogKind.unequipped,
+      food.item,
+      food.count,
     );
   }
 }
@@ -913,6 +992,18 @@ class SellUnlockedInTabAction extends PlayerAction {
   GlobalState reduce() => state.sellUnlockedInTab(tab, type: type);
 }
 
+/// [state] with [item] equipped in [slot], logged with how many: a stack of
+/// tablets or ammo goes on whole.
+GlobalState _equippedGear(GlobalState state, Item item, EquipmentSlot slot) {
+  final equipped = state.equipGear(item, slot);
+  return _loggedGear(
+    equipped,
+    ActivityLogKind.equipped,
+    item,
+    state.inventory.countOfItem(item) - equipped.inventory.countOfItem(item),
+  );
+}
+
 /// Equips gear from inventory to an equipment slot.
 class EquipGearAction extends PlayerAction {
   EquipGearAction({required this.item, required this.slot});
@@ -925,7 +1016,7 @@ class EquipGearAction extends PlayerAction {
         _rejected(state.equipConflictError(item, slot))) {
       return null;
     }
-    return _logged(state.equipGear(item, slot), 'Equipped ${item.name}');
+    return _equippedGear(state, item, slot);
   }
 }
 
@@ -946,7 +1037,12 @@ class QuickEquipAction extends PlayerAction {
         toastService.showError('All food slots are full');
         return null;
       }
-      return _logged(state.equipFood(stack), 'Equipped ${_countedName(stack)}');
+      return _loggedGear(
+        state.equipFood(stack),
+        ActivityLogKind.equipped,
+        item,
+        stack.count,
+      );
     }
 
     if (item.isEquippable) {
@@ -959,7 +1055,7 @@ class QuickEquipAction extends PlayerAction {
           _rejected(state.equipConflictError(item, slot))) {
         return null;
       }
-      return _logged(state.equipGear(item, slot), 'Equipped ${item.name}');
+      return _equippedGear(state, item, slot);
     }
 
     return null;
@@ -978,7 +1074,13 @@ class UnequipGearAction extends PlayerAction {
     if (_rejected(state.gearSlotChangeError(slot))) return null;
     final unequipped = state.unequipGear(slot);
     if (unequipped == null) return null;
-    return _logged(unequipped, 'Unequipped ${gear.name}');
+    return _loggedGear(
+      unequipped,
+      ActivityLogKind.unequipped,
+      gear,
+      unequipped.inventory.countOfItem(gear) -
+          state.inventory.countOfItem(gear),
+    );
   }
 }
 
@@ -993,6 +1095,7 @@ class SwitchEquipmentSetAction extends PlayerAction {
     return _logged(
       state.switchEquipmentSet(index),
       'Equipment set ${index + 1}',
+      kind: ActivityLogKind.equipmentSet,
     );
   }
 }
@@ -1699,9 +1802,13 @@ class SelectPotionAction extends PlayerAction {
 
   @override
   GlobalState reduce() {
+    final potion = state.registries.items.byId(potionId);
     return _logged(
       state.selectPotion(skillId, potionId),
-      'Potion: ${state.registries.items.byId(potionId).name}',
+      'Potion: ${potion.name}',
+      kind: ActivityLogKind.potion,
+      skill: Skill.maybeFromId(skillId),
+      media: potion.media,
     );
   }
 }
@@ -2027,7 +2134,12 @@ class ExploreAction extends PlayerAction {
       random: random,
     );
     if (onJourney case final tell?) journeys.forEach(tell);
-    final logged = _logged(next, 'Exploring to $name');
+    final logged = _logged(
+      next,
+      'Exploring to $name',
+      kind: ActivityLogKind.exploring,
+      skill: Skill.cartography,
+    );
     final survey = state.registries.cartography.survey!;
     return logged.isActionActive(survey) || !logged.canStartAction(survey)
         ? logged

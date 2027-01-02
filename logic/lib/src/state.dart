@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:logic/src/action_lock.dart';
+import 'package:logic/src/action_media.dart';
 import 'package:logic/src/action_state.dart';
 import 'package:logic/src/activity/active_activity.dart';
 import 'package:logic/src/activity/combat_context.dart';
@@ -1523,12 +1524,81 @@ class GlobalState {
   /// The last things the player chose to do and why actions stopped.
   final ActivityLog activityLog;
 
-  /// This state with [message] added to [activityLog] at [at].
-  GlobalState logActivity(String message, {required DateTime at}) => copyWith(
+  /// This state with [message] added to [activityLog] at [at]. See
+  /// [ActivityLogEntry] for the rest.
+  GlobalState logActivity(
+    String message, {
+    required DateTime at,
+    ActivityLogKind? kind,
+    Skill? skill,
+    String? media,
+    List<ActivityLogAmount> amounts = const [],
+    ActionStopReason? reason,
+  }) => copyWith(
     activityLog: activityLog.adding(
-      ActivityLogEntry(time: at, message: message),
+      ActivityLogEntry(
+        time: at,
+        message: message,
+        kind: kind,
+        skill: skill,
+        media: media,
+        amounts: amounts,
+        reason: reason,
+      ),
     ),
   );
+
+  /// What changed in the bank and the purse since [before], for an
+  /// [ActivityLogEntry]: what was gained first, then what was spent.
+  List<ActivityLogAmount> amountsSince(GlobalState before) {
+    final items = {
+      for (final stack in before.inventory.items) stack.item,
+      for (final stack in inventory.items) stack.item,
+    };
+    return [
+      for (final item in items)
+        ActivityLogAmount(
+          inventory.countOfItem(item) - before.inventory.countOfItem(item),
+          media: item.media,
+        ),
+      for (final currency in Currency.values)
+        ActivityLogAmount(
+          this.currency(currency) - before.currency(currency),
+          media: currency.assetPath,
+        ),
+    ].where((amount) => amount.count != 0).sortedBy<num>((a) => -a.count.sign);
+  }
+
+  /// The skill to show for the current activity: [Skill.combat] for any
+  /// fight. Null when idle.
+  Skill? get activityIconSkill => potionSkill();
+
+  /// The image of what the current activity works on, such as the tree cut
+  /// or the monster or dungeon fought, or null.
+  String? get activityMedia {
+    final activity = activeActivity;
+    final combat = registries.combat;
+    return switch (activity) {
+      null || AgilityActivity() => null,
+      SkillActivity() || CookingActivity() => switch (registries.actionById(
+        currentActionId!,
+      )) {
+        final Masterable action => imageForAction(action, registries.items),
+        _ => null,
+      },
+      CombatActivity(:final context) => switch (context) {
+        MonsterCombatContext(:final monsterId) ||
+        SlayerAreaCombatContext(
+          :final monsterId,
+        ) => combat.monsterById(monsterId).media,
+        SequenceCombatContext(sequenceType: SequenceType.dungeon) =>
+          combat.dungeons.byId(context.sequenceId).media,
+        SequenceCombatContext(sequenceType: SequenceType.stronghold) =>
+          combat.strongholds.byId(context.sequenceId).media,
+        SequenceCombatContext(sequenceType: SequenceType.event) => null,
+      },
+    };
+  }
 
   /// What the player is doing now, e.g. "Runecrafting – Air Rune" or
   /// "Dungeon – Chicken Coop", or null when idle.
@@ -1582,9 +1652,25 @@ class GlobalState {
     final was = before.activityLabel;
     final now = activityLabel;
     if (was == now) return this;
-    if (now != null) return logActivity('Started $now', at: at);
-    final verb = before.activeActivity is CombatActivity ? 'Fled' : 'Stopped';
-    return logActivity('$verb $was', at: at);
+    if (now != null) {
+      return logActivity(
+        'Started $now',
+        at: at,
+        kind: ActivityLogKind.started,
+        skill: activityIconSkill,
+        media: activityMedia,
+      );
+    }
+    final kind = before.activeActivity is CombatActivity
+        ? ActivityLogKind.fled
+        : ActivityLogKind.stopped;
+    return logActivity(
+      '${kind.prefix} $was',
+      at: at,
+      kind: kind,
+      skill: before.activityIconSkill,
+      media: before.activityMedia,
+    );
   }
 
   /// Whether [skill] can be trained. In modes with skill locks only the

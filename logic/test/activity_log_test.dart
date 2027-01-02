@@ -11,7 +11,11 @@ void main() {
   final t0 = DateTime.utc(2026, 12, 22, 9);
 
   List<String> messages(GlobalState state) => [
-    for (final entry in state.activityLog.entries) entry.message,
+    for (final entry in state.activityLog.entries)
+      switch (entry.reason) {
+        null => entry.message,
+        final reason => '${entry.message}: ${stopReasonLabel(reason)}',
+      },
   ];
 
   group('ActivityLog', () {
@@ -47,11 +51,44 @@ void main() {
     });
 
     test('round-trips through the save', () {
-      final state = GlobalState.test(
-        testRegistries,
-      ).logActivity('Started Woodcutting – Normal Tree', at: t0);
+      final state = GlobalState.test(testRegistries).logActivity(
+        'Started Woodcutting – Normal Tree',
+        at: t0,
+        kind: ActivityLogKind.started,
+      );
       final loaded = GlobalState.fromJson(testRegistries, state.toJson());
       expect(loaded.activityLog.entries, state.activityLog.entries);
+    });
+
+    test('images, amounts and reasons round-trip through the save', () {
+      final state = GlobalState.test(testRegistries).logActivity(
+        'Stopped Summoning – Ent',
+        at: t0,
+        kind: ActivityLogKind.stopped,
+        skill: Skill.summoning,
+        media: 'ent.png',
+        amounts: const [ActivityLogAmount(-5, media: 'coins.png')],
+        reason: ActionStopReason.outOfInputs,
+      );
+      final entry = state.activityLog.entries.single;
+      final loaded = GlobalState.fromJson(
+        testRegistries,
+        state.toJson(),
+      ).activityLog.entries.single;
+      expect(loaded, entry);
+      expect(loaded.hashCode, entry.hashCode);
+      expect('$entry', contains('out of inputs'));
+      expect(loaded.amounts.single.hashCode, entry.amounts.single.hashCode);
+    });
+
+    test('an entry saved before kinds were gets its kind from its words', () {
+      ActivityLogKind? kindOf(String message) => ActivityLogEntry.fromJson({
+        'time': t0.toIso8601String(),
+        'message': message,
+      }).kind;
+      expect(kindOf('Bought 2 Ruby'), ActivityLogKind.bought);
+      expect(kindOf('Potion: Bird Nest Potion I'), ActivityLogKind.potion);
+      expect(kindOf('Something else'), isNull);
     });
 
     test('an empty log is left out of the save', () {
@@ -183,6 +220,21 @@ void main() {
     });
   });
 
+  test('amountsSince lists what was gained, then what was spent', () {
+    final ruby = testItems.byName('Ruby');
+    final before = GlobalState.test(testRegistries, gp: 100);
+    final after = before
+        .addCurrency(Currency.gp, -40)
+        .copyWith(
+          inventory: before.inventory.adding(ItemStack(ruby, count: 3)),
+        );
+    expect(after.amountsSince(before), [
+      ActivityLogAmount(3, media: ruby.media),
+      ActivityLogAmount(-40, media: Currency.gp.assetPath),
+    ]);
+    expect(before.amountsSince(before), isEmpty);
+  });
+
   group('loggingActivityChange', () {
     late GlobalState idle;
     setUp(() => idle = GlobalState.test(testRegistries));
@@ -194,7 +246,11 @@ void main() {
       );
       final started = tree.loggingActivityChange(idle, at: t0);
       expect(messages(started), ['Started Woodcutting – Normal Tree']);
-      expect(started.activityLog.entries.single.time, t0);
+      final entry = started.activityLog.entries.single;
+      expect(entry.time, t0);
+      expect(entry.kind, ActivityLogKind.started);
+      expect(entry.skill, Skill.woodcutting);
+      expect(entry.media, contains('normal'));
 
       final fish = started.startAction(
         testRegistries.fishingAction('Raw Shrimp'),
