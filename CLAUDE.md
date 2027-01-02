@@ -100,6 +100,14 @@ Every remembered choice gets a harness test: change it, `t.goTo` another
 route and back, assert it is still set (see `remembered_view_test.dart`,
 `remembered_selection_test.dart`, `remembered_layout_test.dart`).
 
+## Desktop layouts
+
+Pages should use a wide window, not stretch one column across it. Lists go in
+`TileColumns`, and a page that picks from a list uses `DetailAndList`, which
+puts what is picked beside the list (both in
+`ui/lib/src/widgets/wide_layout.dart`). Check both sizes with the screenshot
+tool.
+
 ## Playful animations
 
 `ui/lib/src/widgets/flourishes.dart` holds the animations that are only for

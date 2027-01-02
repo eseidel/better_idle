@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/screens/save_slots.dart';
@@ -18,21 +20,27 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return GameScaffold(
       title: const Text('Settings'),
-      body: ListView(
-        children: [
-          // Only what applies everywhere; the rest sit on the screen they
-          // affect (combat, cooking, thieving).
-          const GameplaySettingSwitch(
-            setting: GameplaySetting.continueIfBankFull,
+      body: LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          // Keeps each switch near its label on a wide screen.
+          padding: EdgeInsets.symmetric(
+            horizontal: math.max(0, (constraints.maxWidth - 800) / 2),
           ),
-          const Divider(),
-          const _ExpansionsSection(),
-          const Divider(),
-          for (final setting in DisplaySetting.values)
-            DisplaySettingSwitch(setting: setting),
-          const _CountStylePicker(),
-          const _TipsSwitch(),
-        ],
+          children: [
+            // Only what applies everywhere; the rest sit on the screen
+            // they affect (combat, cooking, thieving).
+            const GameplaySettingSwitch(
+              setting: GameplaySetting.continueIfBankFull,
+            ),
+            const Divider(),
+            const _ExpansionsSection(),
+            const Divider(),
+            for (final setting in DisplaySetting.values)
+              DisplaySettingSwitch(setting: setting),
+            const _CountStylePicker(),
+            const _TipsSwitch(),
+          ],
+        ),
       ),
     );
   }

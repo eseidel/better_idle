@@ -15,6 +15,7 @@ import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 class AltMagicPage extends StatelessWidget {
   const AltMagicPage({super.key});
@@ -60,10 +61,9 @@ class AltMagicPage extends StatelessWidget {
           Expanded(
             child: RememberedScroll(
               preferenceKey: 'altMagicScroll',
-              builder: (context, controller) => SingleChildScrollView(
+              builder: (context, controller) => DetailAndList(
                 controller: controller,
-                padding: const EdgeInsets.all(16),
-                child: Column(
+                detail: Column(
                   children: [
                     SkillActionDisplay(
                       action: selectedAction,
@@ -83,20 +83,19 @@ class AltMagicPage extends StatelessWidget {
                       const SizedBox(height: 12),
                       AltMagicItemSelector(spell: selectedAction),
                     ],
-                    const SizedBox(height: 24),
-                    _SpellList(
-                      actions: actions,
-                      selectedAction: selectedAction,
-                      onSelect: (action) {
-                        context.dispatch(
-                          SetSelectedSkillAction(
-                            skill: skill,
-                            actionId: action.id.localId,
-                          ),
-                        );
-                      },
-                    ),
                   ],
+                ),
+                list: _SpellList(
+                  actions: actions,
+                  selectedAction: selectedAction,
+                  onSelect: (action) {
+                    context.dispatch(
+                      SetSelectedSkillAction(
+                        skill: skill,
+                        actionId: action.id.localId,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -129,50 +128,53 @@ class _SpellList extends StatelessWidget {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
-        ...actions.map((action) {
-          final isSelected = action.id == selectedAction.id;
-          final isUnlocked = state.actionLock(action) == null;
+        TileColumns(
+          children: actions.map((action) {
+            final isSelected = action.id == selectedAction.id;
 
-          if (!isUnlocked) {
+            final isUnlocked = state.actionLock(action) == null;
+
+            if (!isUnlocked) {
+              return Card(
+                color: Style.cellBackgroundColorLocked,
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.lock,
+                    color: Style.textColorSecondary,
+                  ),
+                  title: Row(
+                    children: [
+                      const Text(
+                        'Unlocked at ',
+                        style: TextStyle(color: Style.textColorSecondary),
+                      ),
+                      const SkillImage(skill: Skill.altMagic, size: 14),
+                      Text(
+                        ' ${levelRequirementText(state, action)}',
+                        style: const TextStyle(color: Style.textColorSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
             return Card(
-              color: Style.cellBackgroundColorLocked,
+              color: isSelected ? Style.selectedColorLight : null,
               child: ListTile(
-                leading: const Icon(
-                  Icons.lock,
-                  color: Style.textColorSecondary,
+                leading: CachedImage(assetPath: action.media, size: 40),
+                title: Text(action.name),
+                subtitle: InputItemsRow(
+                  items: context.state.effectiveInputs(action),
                 ),
-                title: Row(
-                  children: [
-                    const Text(
-                      'Unlocked at ',
-                      style: TextStyle(color: Style.textColorSecondary),
-                    ),
-                    const SkillImage(skill: Skill.altMagic, size: 14),
-                    Text(
-                      ' ${levelRequirementText(state, action)}',
-                      style: const TextStyle(color: Style.textColorSecondary),
-                    ),
-                  ],
-                ),
+                trailing: isSelected
+                    ? const Icon(Icons.check_circle, color: Style.selectedColor)
+                    : null,
+                onTap: () => onSelect(action),
               ),
             );
-          }
-
-          return Card(
-            color: isSelected ? Style.selectedColorLight : null,
-            child: ListTile(
-              leading: CachedImage(assetPath: action.media, size: 40),
-              title: Text(action.name),
-              subtitle: InputItemsRow(
-                items: context.state.effectiveInputs(action),
-              ),
-              trailing: isSelected
-                  ? const Icon(Icons.check_circle, color: Style.selectedColor)
-                  : null,
-              onTap: () => onSelect(action),
-            ),
-          );
-        }),
+          }).toList(),
+        ),
       ],
     );
   }

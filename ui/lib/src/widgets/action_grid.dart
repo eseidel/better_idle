@@ -31,46 +31,42 @@ class ActionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1200),
-        child: RememberedScroll(
-          preferenceKey: scrollPreferenceKey,
-          builder: (context, controller) => SingleChildScrollView(
-            controller: controller,
-            padding: const EdgeInsets.all(8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: actions.map((action) {
-                final progressTicks = context.state.activeProgress(action);
-                final actionState = context.state.actionState(action.id);
-                return SizedBox(
-                  width: cellSize.width,
-                  height: cellSize.height,
-                  child: switch (action) {
-                    WoodcuttingTree() => WoodcuttingActionCell(
-                      action: action,
-                      actionState: actionState,
-                    ),
-                    MiningAction() => MiningActionCell(
-                      action: action,
-                      actionState: actionState,
-                    ),
-                    AstrologyAction() => AstrologyActionCell(
-                      action: action,
-                      actionState: actionState,
-                    ),
-                    _ => ActionCell(
-                      action: action,
-                      actionState: actionState,
-                      progressTicks: progressTicks,
-                    ),
-                  },
-                );
-              }).toList(),
-            ),
+    return RememberedScroll(
+      preferenceKey: scrollPreferenceKey,
+      builder: (context, controller) => SingleChildScrollView(
+        controller: controller,
+        padding: const EdgeInsets.all(8),
+        child: Center(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: actions.map((action) {
+              final progressTicks = context.state.activeProgress(action);
+              final actionState = context.state.actionState(action.id);
+              return SizedBox(
+                width: cellSize.width,
+                height: cellSize.height,
+                child: switch (action) {
+                  WoodcuttingTree() => WoodcuttingActionCell(
+                    action: action,
+                    actionState: actionState,
+                  ),
+                  MiningAction() => MiningActionCell(
+                    action: action,
+                    actionState: actionState,
+                  ),
+                  AstrologyAction() => AstrologyActionCell(
+                    action: action,
+                    actionState: actionState,
+                  ),
+                  _ => ActionCell(
+                    action: action,
+                    actionState: actionState,
+                    progressTicks: progressTicks,
+                  ),
+                },
+              );
+            }).toList(),
           ),
         ),
       ),

@@ -12,6 +12,7 @@ import 'package:ui/src/widgets/selected_action.dart';
 import 'package:ui/src/widgets/skill_fab.dart';
 import 'package:ui/src/widgets/skill_overflow_menu.dart';
 import 'package:ui/src/widgets/skill_progress.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 /// The page of an artisan skill whose recipes are grouped by category
 /// (Smithing, Fletching, Crafting, Herblore): the selected recipe on top,
@@ -117,13 +118,11 @@ class _CategorizedSkillPageState<C, A extends SkillAction>
           ),
           MasteryPoolProgress(skill: skill, realm: realm),
           Expanded(
-            child: SingleChildScrollView(
+            child: DetailAndList(
               controller: _scrollController,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  if (selectedAction != null) ...[
-                    ProductionActionDisplay(
+              detail: selectedAction == null
+                  ? null
+                  : ProductionActionDisplay(
                       action: selectedAction,
                       productId: widget.productId(state, selectedAction),
                       skill: skill,
@@ -136,46 +135,44 @@ class _CategorizedSkillPageState<C, A extends SkillAction>
                         );
                       },
                     ),
-                    const SizedBox(height: 24),
-                  ],
-                  CategorizedActionList<C, A>(
-                    actionsByCategory: actionsByCategory,
-                    selectedAction: selectedAction,
-                    collapsed: _collapsed,
-                    skill: skill,
-                    title: widget.listTitle,
-                    onSelect: (action) {
-                      context.dispatch(
-                        SetSelectedSkillAction(
-                          skill: skill,
-                          actionId: action.id.localId,
-                        ),
-                      );
-                      _scrollController.animateTo(
-                        0,
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeOut,
-                      );
-                    },
-                    // Remembered as the selection, like a row tap, so the
-                    // page reopens on it.
-                    onStart: (action) {
-                      context
-                        ..dispatch(
-                          SetSelectedSkillAction(
-                            skill: skill,
-                            actionId: action.id.localId,
-                          ),
-                        )
-                        ..dispatch(ToggleActionAction(action: action));
-                    },
-                    categoryId: widget.categoryId,
-                    categoryName: widget.categoryName,
-                    categoryMedia: widget.categoryMedia,
-                    actionProductId: (action) =>
-                        widget.productId(state, action),
-                  ),
-                ],
+              list: CategorizedActionList<C, A>(
+                actionsByCategory: actionsByCategory,
+                selectedAction: selectedAction,
+                collapsed: _collapsed,
+                skill: skill,
+                title: widget.listTitle,
+                onSelect: (action) {
+                  context.dispatch(
+                    SetSelectedSkillAction(
+                      skill: skill,
+                      actionId: action.id.localId,
+                    ),
+                  );
+                  if (!DetailAndList.isBeside(context)) {
+                    _scrollController.animateTo(
+                      0,
+
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeOut,
+                    );
+                  }
+                },
+                // Remembered as the selection, like a row tap, so the
+                // page reopens on it.
+                onStart: (action) {
+                  context
+                    ..dispatch(
+                      SetSelectedSkillAction(
+                        skill: skill,
+                        actionId: action.id.localId,
+                      ),
+                    )
+                    ..dispatch(ToggleActionAction(action: action));
+                },
+                categoryId: widget.categoryId,
+                categoryName: widget.categoryName,
+                categoryMedia: widget.categoryMedia,
+                actionProductId: (action) => widget.productId(state, action),
               ),
             ),
           ),

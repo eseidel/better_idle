@@ -18,6 +18,7 @@ import 'package:ui/src/widgets/requirements.dart' show describeRequirement;
 import 'package:ui/src/widgets/skill_progress.dart';
 import 'package:ui/src/widgets/skill_tree_dialog.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 /// Township statistics that can be displayed with icons.
 enum TownshipStat {
@@ -367,10 +368,15 @@ class _TasksViewState extends State<_TasksView> {
       children: [
         SkillProgress(skillState: viewModel.townshipState),
         _CasualTasksHeader(viewModel: viewModel),
-        for (final task in viewModel.claimableFirst(
-          viewModel.activeCasualTasks,
-        ))
-          _TaskCard(viewModel: viewModel, task: task),
+        TileColumns(
+          children: [
+            for (final task in viewModel.claimableFirst(
+              viewModel.activeCasualTasks,
+            ))
+              _TaskCard(viewModel: viewModel, task: task),
+          ],
+        ),
+
         const Divider(),
         _TaskSortHeader(
           sortMode: _sortMode,
@@ -378,8 +384,12 @@ class _TasksViewState extends State<_TasksView> {
           completedCount: completedCount,
           totalCount: totalCount,
         ),
-        for (final task in viewModel.claimableFirst(incompleteTasks))
-          _TaskCard(viewModel: viewModel, task: task),
+        TileColumns(
+          children: [
+            for (final task in viewModel.claimableFirst(incompleteTasks))
+              _TaskCard(viewModel: viewModel, task: task),
+          ],
+        ),
       ],
     );
   }
@@ -1026,13 +1036,17 @@ class _DeitySelectionView extends StatelessWidget {
             ),
           )
         else
-          ...deities.map(
-            (TownshipDeity deity) => _DeityCard(
-              deity: deity,
-              registry: viewModel.township.registry,
-              modifierMetadata: viewModel.registries.modifierMetadata,
-              lockReason: viewModel.cannotSelectWorshipReason(deity.id),
-            ),
+          TileColumns(
+            spacing: 12,
+            children: [
+              for (final deity in deities)
+                _DeityCard(
+                  deity: deity,
+                  registry: viewModel.township.registry,
+                  modifierMetadata: viewModel.registries.modifierMetadata,
+                  lockReason: viewModel.cannotSelectWorshipReason(deity.id),
+                ),
+            ],
           ),
       ],
     );

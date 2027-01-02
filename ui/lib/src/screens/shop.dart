@@ -14,6 +14,7 @@ import 'package:ui/src/widgets/labeled_section.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/requirements.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 class ShopPage extends StatefulWidget {
   const ShopPage({this.focus, super.key});
@@ -98,14 +99,21 @@ class _ShopPageState extends State<ShopPage> {
       body: StoreConnector<GlobalState, ShopViewModel>(
         converter: (store) => ShopViewModel(store.state),
         builder: (context, viewModel) {
-          return ListView(
-            controller: _scrollController,
-            // Build every row when opened at a purchase, so the list can
-            // scroll to it; the shop is a few hundred rows at most.
-            scrollCacheExtent: widget.focus == null
-                ? null
-                : const ScrollCacheExtent.pixels(1000000),
-            children: _buildCategoryRows(context, viewModel),
+          return LayoutBuilder(
+            builder: (context, constraints) => ListView(
+              controller: _scrollController,
+
+              // Build every row when opened at a purchase, so the list can
+              // scroll to it; the shop is a few hundred rows at most.
+              scrollCacheExtent: widget.focus == null
+                  ? null
+                  : const ScrollCacheExtent.pixels(1000000),
+              children: _buildCategoryRows(
+                context,
+                viewModel,
+                columns: tileColumnsIn(constraints.maxWidth, minTileWidth: 400),
+              ),
+            ),
           );
         },
       ),
@@ -114,8 +122,9 @@ class _ShopPageState extends State<ShopPage> {
 
   List<Widget> _buildCategoryRows(
     BuildContext context,
-    ShopViewModel viewModel,
-  ) {
+    ShopViewModel viewModel, {
+    required int columns,
+  }) {
     final rows = <Widget>[];
     final purchasesByCategory = viewModel.purchasesByCategory;
 
@@ -175,7 +184,10 @@ class _ShopPageState extends State<ShopPage> {
       // Items in category (if not collapsed)
       if (!isCollapsed) {
         rows.addAll(
-          _buildPurchaseRowsForCategory(context, viewModel, purchases),
+          tileRows(
+            _buildPurchaseRowsForCategory(context, viewModel, purchases),
+            columns,
+          ),
         );
       }
     }

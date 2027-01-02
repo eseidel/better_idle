@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/pet_found_dialog.dart';
 import 'package:ui/src/widgets/remembered_tab_controller.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 /// A tab of the Completion Log.
 enum CompletionLogTab {
@@ -380,27 +381,33 @@ class _ProgressList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (rows.isEmpty) return const _EmptyFilter();
-    return ListView.builder(
+    return ListView(
       controller: controller,
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final (skill, progress) = rows[index];
-        return ListTile(
-          dense: true,
-          leading: CachedImage(assetPath: skill.assetPath, size: 28),
-          title: Text(skill.name),
-          subtitle: LinearProgressIndicator(value: progress.percent / 100),
-          trailing: Text(
-            '${detail(progress)}\n${formatCompletionPercent(progress.percent)}',
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              color: progress.isComplete
-                  ? Style.successColor
-                  : Style.textColorSecondary,
-            ),
-          ),
-        );
-      },
+      children: [
+        TileColumns(
+          children: [
+            for (final (skill, progress) in rows)
+              ListTile(
+                dense: true,
+                leading: CachedImage(assetPath: skill.assetPath, size: 28),
+                title: Text(skill.name),
+                subtitle: LinearProgressIndicator(
+                  value: progress.percent / 100,
+                ),
+                trailing: Text(
+                  '${detail(progress)}\n'
+                  '${formatCompletionPercent(progress.percent)}',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    color: progress.isComplete
+                        ? Style.successColor
+                        : Style.textColorSecondary,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

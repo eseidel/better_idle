@@ -9,6 +9,7 @@ import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/remembered_view.dart';
 import 'package:ui/src/widgets/skill_image.dart';
 import 'package:ui/src/widgets/style.dart';
+import 'package:ui/src/widgets/wide_layout.dart';
 
 /// A generic widget for displaying skill actions grouped by category.
 ///
@@ -177,61 +178,69 @@ class CategorizedActionList<C, A extends SkillAction> extends StatelessWidget {
               ),
               // Actions list (if not collapsed and not fully locked)
               if (!isCollapsed && !isFullyLocked)
-                ...visibleActions.map((action) {
-                  final isSelected = action.id == selectedAction?.id;
-                  if (!isUnlocked(action)) {
+                TileColumns(
+                  children: visibleActions.map((action) {
+                    final isSelected = action.id == selectedAction?.id;
+                    if (!isUnlocked(action)) {
+                      return Card(
+                        margin: const EdgeInsets.only(
+                          left: 16,
+                          top: 4,
+                          bottom: 4,
+                        ),
+                        color: Style.cellBackgroundColorLocked,
+                        child: ListTile(
+                          leading: const Icon(
+                            Icons.lock,
+                            color: Style.textColorSecondary,
+                          ),
+                          title: Row(
+                            children: [
+                              const Text(
+                                'Unlocked at ',
+                                style: TextStyle(
+                                  color: Style.textColorSecondary,
+                                ),
+                              ),
+                              SkillImage(skill: skill!, size: 14),
+                              Text(
+                                ' ${levelRequirementText(state, action)}',
+                                style: const TextStyle(
+                                  color: Style.textColorSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+
+                    final productItem = state.registries.items.byId(
+                      actionProductId(action),
+                    );
                     return Card(
                       margin: const EdgeInsets.only(
                         left: 16,
                         top: 4,
                         bottom: 4,
                       ),
-                      color: Style.cellBackgroundColorLocked,
+                      color: isSelected ? Style.selectedColorLight : null,
                       child: ListTile(
-                        leading: const Icon(
-                          Icons.lock,
-                          color: Style.textColorSecondary,
+                        leading: ItemImage(item: productItem),
+                        title: Text(action.name),
+                        subtitle: ActionInputsRow(action: action),
+                        trailing: ActionRowTrailing(
+                          action: action,
+                          isSelected: isSelected,
+                          onStart: onStart == null
+                              ? null
+                              : () => onStart!(action),
                         ),
-                        title: Row(
-                          children: [
-                            const Text(
-                              'Unlocked at ',
-                              style: TextStyle(color: Style.textColorSecondary),
-                            ),
-                            SkillImage(skill: skill!, size: 14),
-                            Text(
-                              ' ${levelRequirementText(state, action)}',
-                              style: const TextStyle(
-                                color: Style.textColorSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
+                        onTap: () => onSelect(action),
                       ),
                     );
-                  }
-
-                  final productItem = state.registries.items.byId(
-                    actionProductId(action),
-                  );
-                  return Card(
-                    margin: const EdgeInsets.only(left: 16, top: 4, bottom: 4),
-                    color: isSelected ? Style.selectedColorLight : null,
-                    child: ListTile(
-                      leading: ItemImage(item: productItem),
-                      title: Text(action.name),
-                      subtitle: ActionInputsRow(action: action),
-                      trailing: ActionRowTrailing(
-                        action: action,
-                        isSelected: isSelected,
-                        onStart: onStart == null
-                            ? null
-                            : () => onStart!(action),
-                      ),
-                      onTap: () => onSelect(action),
-                    ),
-                  );
-                }),
+                  }).toList(),
+                ),
               const SizedBox(height: 8),
             ],
           );
