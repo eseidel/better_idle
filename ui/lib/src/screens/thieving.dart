@@ -220,53 +220,27 @@ class _SelectedActionDisplay extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              Column(
-                children: [
-                  const Text(
-                    'Success',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Style.textColorSecondary,
-                    ),
-                  ),
-                  Text(
-                    percentToString(successChance),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ],
+              _Stat(label: 'Your stealth', value: '$stealth'),
+              _Stat(label: 'Their perception', value: '${action.perception}'),
+              _Stat(
+                label: 'Success',
+                value: progressPercentString(successChance),
               ),
               for (final drop in action.currencyDrops)
-                Column(
-                  children: [
-                    Text(
-                      'Max ${drop.currency.abbreviation}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Style.textColorSecondary,
-                      ),
-                    ),
-                    Text(
-                      '${drop.amount}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
+                _Stat(
+                  label: 'Max ${drop.currency.abbreviation}',
+                  value: '${drop.amount}',
                 ),
-              Column(
-                children: [
-                  const Text(
-                    'Stealth',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Style.textColorSecondary,
-                    ),
-                  ),
-                  Text(
-                    '$stealth',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _successExplanation(stealth, action.perception),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Style.textColorSecondary,
+            ),
           ),
           const SizedBox(height: 16),
 
@@ -307,6 +281,38 @@ class _SelectedActionDisplay extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How the player's [stealth] and an NPC's [perception] make the success
+/// chance (see [thievingSuccessChance]).
+String _successExplanation(int stealth, int perception) {
+  if (stealth >= perception) {
+    return 'Your stealth matches or beats their perception, so you never fail.';
+  }
+  final chance = progressPercentString(
+    thievingSuccessChance(stealth, perception),
+  );
+  return 'Success: (100 + $stealth) ÷ (100 + $perception) = $chance. '
+      'At $perception stealth you never fail. '
+      'Thieving levels, mastery and some gear raise stealth.';
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(
+        label,
+        style: const TextStyle(fontSize: 12, color: Style.textColorSecondary),
+      ),
+      Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
+    ],
+  );
 }
 
 class _ThievingProgressBar extends StatelessWidget {
@@ -529,7 +535,7 @@ class _ActionList extends StatelessWidget {
                         children: [
                           Text(
                             'Perception ${action.perception} • '
-                            '${percentToString(successChance)} Success • '
+                            '${progressPercentString(successChance)} Success • '
                             'Max Hit '
                             '${action.maxHit(context.state.numberMultiplier)}',
                           ),
