@@ -10,20 +10,22 @@ void main() {
   TabBar tabBar(UiTester t) => t.tester.widget<TabBar>(find.byType(TabBar));
 
   testScreen('shop remembers the affordable-only filter', (t) async {
+    final chip = find.widgetWithText(FilterChip, 'Affordable');
+    bool selected() => t.tester.widget<FilterChip>(chip).selected;
     await t.pumpRoute('/shop', t.state());
-    expect(find.byIcon(Icons.filter_alt), findsNothing);
+    expect(selected(), isFalse);
 
-    await t.tap(find.byTooltip('Show affordable only'));
-    expect(find.byIcon(Icons.filter_alt), findsOneWidget);
+    await t.tap(chip);
+    expect(selected(), isTrue);
 
     await t.goTo('/bank');
     await t.goTo('/shop');
-    expect(find.byIcon(Icons.filter_alt), findsOneWidget);
+    expect(selected(), isTrue);
 
-    await t.tap(find.byTooltip('Show affordable only'));
+    await t.tap(chip);
     await t.goTo('/bank');
     await t.goTo('/shop');
-    expect(find.byIcon(Icons.filter_alt), findsNothing);
+    expect(selected(), isFalse);
   });
 
   testScreen('township remembers its tab and building filter', (t) async {
@@ -35,8 +37,8 @@ void main() {
     await t.pumpRoute('/township', state);
     expect(tabBar(t).controller!.index, 0);
 
-    await t.tap(find.text('All'));
-    await t.tap(find.text('Affordable').last);
+    await t.tap(find.widgetWithText(FilterChip, 'Affordable'));
+    await t.tap(find.byTooltip('Buildings that give population'));
     await t.tap(find.text('Trade'));
     expect(tabBar(t).controller!.index, 2);
 
@@ -45,7 +47,11 @@ void main() {
     expect(tabBar(t).controller!.index, 2);
 
     await t.tap(find.text('Town'));
-    expect(find.text('Affordable'), findsOneWidget);
+    bool selected(String label) => t.tester
+        .widget<FilterChip>(find.widgetWithText(FilterChip, label))
+        .selected;
+    expect(selected('Affordable'), isTrue);
+    expect(selected('Population'), isTrue);
   });
 
   testScreen('summoning remembers its tab', (t) async {

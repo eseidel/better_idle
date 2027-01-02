@@ -79,41 +79,51 @@ class _ShopPageState extends State<ShopPage> {
   Widget build(BuildContext context) {
     return GameScaffold(
       title: const Text('Shop'),
-      actions: [
-        IconButton(
-          icon: Icon(
-            _showAffordableOnly ? Icons.filter_alt : Icons.filter_alt_outlined,
-          ),
-          tooltip: 'Show affordable only',
-          onPressed: () {
-            setState(() {
-              _showAffordableOnly = !_showAffordableOnly;
-              uiPreferences.setBool(
-                _affordableOnlyKey,
-                value: _showAffordableOnly,
-              );
-            });
-          },
-        ),
-      ],
       body: StoreConnector<GlobalState, ShopViewModel>(
         converter: (store) => ShopViewModel(store.state),
         builder: (context, viewModel) {
-          return LayoutBuilder(
-            builder: (context, constraints) => ListView(
-              controller: _scrollController,
-
-              // Build every row when opened at a purchase, so the list can
-              // scroll to it; the shop is a few hundred rows at most.
-              scrollCacheExtent: widget.focus == null
-                  ? null
-                  : const ScrollCacheExtent.pixels(1000000),
-              children: _buildCategoryRows(
-                context,
-                viewModel,
-                columns: tileColumnsIn(constraints.maxWidth, minTileWidth: 400),
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Above the list, not in it, to stay in reach while scrolling.
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: FilterChip(
+                  label: const Text('Affordable'),
+                  selected: _showAffordableOnly,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (on) {
+                    uiPreferences.setBool(_affordableOnlyKey, value: on);
+                    setState(() => _showAffordableOnly = on);
+                  },
+                ),
               ),
-            ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => ListView(
+                    controller: _scrollController,
+
+                    // Build every row when opened at a purchase, so the
+                    // list can scroll to it; the shop is a few hundred
+                    // rows at most.
+                    scrollCacheExtent: widget.focus == null
+                        ? null
+                        : const ScrollCacheExtent.pixels(1000000),
+                    children: _buildCategoryRows(
+                      context,
+                      viewModel,
+                      columns: tileColumnsIn(
+                        constraints.maxWidth,
+                        minTileWidth: 400,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -172,8 +182,10 @@ class _ShopPageState extends State<ShopPage> {
                   ),
                 ),
                 Text(
-                  '${purchases.length} items',
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                  purchases.length == 1
+                      ? '1 item'
+                      : '${purchases.length} items',
+                  style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
                 ),
               ],
             ),
@@ -192,6 +204,14 @@ class _ShopPageState extends State<ShopPage> {
       }
     }
 
+    if (rows.isEmpty) {
+      rows.add(
+        const Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: Text('Nothing you can afford yet')),
+        ),
+      );
+    }
     return rows;
   }
 
