@@ -59,4 +59,34 @@ void main() {
     expect(level(selected, '1'), findsOneWidget);
     expect(level(other, '42'), findsOneWidget);
   });
+
+  testScreen('the selected NPC explains its success chance', (t) async {
+    final npcs = t.registries.thieving.actions;
+    Future<void> show(ThievingAction npc) => t.pumpRoute(
+      '/thieving',
+      t
+          .state(
+            skillStates: {
+              Skill.thieving: SkillState(
+                xp: startXpForLevel(99),
+                masteryPoolXp: 0,
+              ),
+            },
+          )
+          .setSelectedSkillAction(Skill.thieving, npc.id.localId),
+    );
+
+    // Level 99 and mastery 1 make 100 stealth.
+    final miner = npcs.firstWhere((npc) => npc.name == 'Miner');
+    expect(miner.perception, 600);
+    await show(miner);
+    expect(t.store.state.thievingStealth(miner), 100);
+    expect(find.text('Your stealth'), findsOneWidget);
+    expect(find.text('Their perception'), findsOneWidget);
+    expect(
+      find.textContaining('(100 + 100) ÷ (100 + 600) = 28%'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('At 600 stealth'), findsOneWidget);
+  });
 }
