@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ui/src/widgets/item_image.dart';
 import 'package:ui/src/widgets/item_purchase_dialog.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
 
@@ -74,6 +75,30 @@ void main() {
         .firstWhere((item) => t.store.state.canBuyInShop(item.id));
     await buyOne(t, shard);
     expect(t.store.state.inventory.countOfItem(shard), greaterThan(0));
+
+    // In the list, a tap on a shard picks its row instead.
+    final other = t.registries.summoning.actions.firstWhere(
+      (a) => a.id != shown.id && a.recipe.inputs.containsKey(shard.id),
+    );
+    final inRow = find.descendant(
+      of: find.widgetWithText(
+        ListTile,
+        t.registries.items.byId(other.productId).name,
+      ),
+      matching: find.byWidgetPredicate(
+        (w) => w is ItemImage && w.item.id == shard.id,
+      ),
+    );
+    await t.tester.ensureVisible(inRow);
+    await t.tap(inRow);
+    expect(find.byType(ItemPurchaseDialog), findsNothing);
+    expect(
+      t.tester
+          .widget<ProductionActionDisplay>(find.byType(ProductionActionDisplay))
+          .action
+          .id,
+      other.id,
+    );
   });
 
   testScreen('farming buys Compost from the compost indicators', (t) async {

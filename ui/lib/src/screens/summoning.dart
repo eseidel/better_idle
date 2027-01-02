@@ -8,7 +8,6 @@ import 'package:ui/src/widgets/cached_image.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/item_image.dart';
-import 'package:ui/src/widgets/item_purchase_dialog.dart';
 import 'package:ui/src/widgets/mastery_pool.dart';
 import 'package:ui/src/widgets/production_action_display.dart';
 import 'package:ui/src/widgets/realm_selector.dart';
@@ -875,7 +874,6 @@ class _RecipesDisplay extends StatelessWidget {
               for (final (index, entry) in inputs.entries.indexed) ...[
                 if (index > 0) const SizedBox(width: 6),
                 _buildItemCell(
-                  context,
                   state.registries.items.byId(entry.key),
                   entry.value,
                 ),
@@ -922,21 +920,14 @@ class _RecipesDisplay extends StatelessWidget {
     );
   }
 
-  Widget _buildItemCell(BuildContext context, Item item, int count) {
-    final content = Row(
+  Widget _buildItemCell(Item item, int count) {
+    return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         ItemImage(item: item, size: 16),
         const SizedBox(width: 2),
         Text('$count', style: const TextStyle(fontSize: 12)),
       ],
-    );
-
-    // Shards are the usual shortfall, so they can be bought from the list.
-    if (!context.state.canBuyInShop(item.id)) return content;
-    return GestureDetector(
-      onTap: () => showItemPurchaseDialog(context, item),
-      child: content,
     );
   }
 }
