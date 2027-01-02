@@ -38,4 +38,25 @@ void main() {
       selected.id.localId,
     );
   });
+
+  testScreen("each NPC in the list shows the player's mastery of it", (
+    t,
+  ) async {
+    final [selected, other, ...] = t.registries.thieving.actions;
+    final state = GlobalState.test(
+      t.registries,
+      skillStates: {
+        Skill.thieving: SkillState(xp: startXpForLevel(99), masteryPoolXp: 0),
+      },
+      actionStates: {other.id: ActionState(masteryXp: startXpForLevel(42))},
+    ).setSelectedSkillAction(Skill.thieving, selected.id.localId);
+    await t.pumpRoute('/thieving', state);
+
+    Finder level(ThievingAction action, String text) => find.descendant(
+      of: find.widgetWithText(ListTile, action.name),
+      matching: find.text(text),
+    );
+    expect(level(selected, '1'), findsOneWidget);
+    expect(level(other, '42'), findsOneWidget);
+  });
 }
