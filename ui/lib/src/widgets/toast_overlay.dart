@@ -4,6 +4,7 @@ import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/services/toast_service.dart';
 import 'package:ui/src/widgets/context_extensions.dart';
+import 'package:ui/src/widgets/flourishes.dart';
 import 'package:ui/src/widgets/gain_popup.dart';
 import 'package:ui/src/widgets/game_scaffold.dart';
 import 'package:ui/src/widgets/pet_found_dialog.dart';
@@ -233,7 +234,7 @@ class _ToastOverlayState extends State<ToastOverlay>
     final isWide = media.size.width >= sidebarBreakpoint;
     return Stack(
       children: [
-        widget.child,
+        FlightLayer(child: widget.child),
         Positioned(
           left: 0,
           right: 0,

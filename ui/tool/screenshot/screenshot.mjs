@@ -12,6 +12,8 @@
 //   tap:<text>   taps the first thing labelled <text>, exactly or in part
 //   tap:<x>,<y>  taps a point
 //   hover:...    points at a text or point as tap does, without tapping
+//   film:...     taps as tap does, then saves 12 shots in a row, to see an
+//                animation: <out>/film-<shot>.png
 //   wait:<ms>    waits
 //   shot[:name]  saves <out>/<name>.png (numbered when not named)
 //
@@ -155,7 +157,7 @@ try {
   fs.mkdirSync(options.out, { recursive: true });
   let shots = 0;
   for (const step of steps) {
-    const [, kind, value] = step.match(/^(tap|hover|wait|shot)(?::(.*))?$/) ?? [];
+    const [, kind, value] = step.match(/^(tap|hover|film|wait|shot)(?::(.*))?$/) ?? [];
     if (step.startsWith('/') || kind === 'tap' || kind === 'hover') {
       if (kind === 'tap') {
         await page.mouse.click(...(await locate(page, value)));
@@ -166,6 +168,15 @@ try {
       }
       await page.waitForTimeout(1500);
       console.log(`${step}: longest freeze ${await longestFreeze(page)} ms`);
+    } else if (kind === 'film') {
+      await page.mouse.click(...(await locate(page, value)));
+      const started = Date.now();
+      for (let frame = 0; frame < 12; frame++) {
+        const at = Date.now() - started;
+        const file = path.join(options.out, `film-${shots++}.png`);
+        await page.screenshot({ path: file });
+        console.log(`${file} at ${at} ms`);
+      }
     } else if (kind === 'wait') {
       await page.waitForTimeout(Number(value));
     } else if (kind === 'shot') {
