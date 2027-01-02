@@ -263,18 +263,35 @@ class StateUpdateBuilder {
         _state.activeActivity is CombatActivity) {
       collectAllLoot();
     }
-    final label = _state.activityLabel;
+    final before = _state;
+    final label = before.activityLabel;
     // Dying is not running away (CombatManager.stop(false)).
     _state = _state.clearAction(fled: reason != ActionStopReason.playerDied);
     if (label != null) {
-      _log('Stopped $label: ${stopReasonLabel(reason)}');
+      _log(
+        'Stopped $label',
+        kind: ActivityLogKind.stopped,
+        skill: before.activityIconSkill,
+        media: before.activityMedia,
+        reason: reason,
+      );
     }
   }
 
   /// Logs [message] at the simulated time the run has reached, which is not
   /// yet on the clock.
-  void _log(String message) => _state = _state.logActivity(
+  void _log(
+    String message, {
+    ActivityLogKind? kind,
+    Skill? skill,
+    String? media,
+    ActionStopReason? reason,
+  }) => _state = _state.logActivity(
     message,
+    kind: kind,
+    skill: skill,
+    media: media,
+    reason: reason,
     at: _state.updatedAt.add(
       durationFromTicks(_ticksElapsed - _elapsedAtClock),
     ),
@@ -807,10 +824,15 @@ class StateUpdateBuilder {
     for (final journey in journeys) {
       if (journey.discovered case final poi?) {
         _changes.recordingPlaceFound(poi.id);
-        _log('Discovered ${poi.name}');
+        _log(
+          'Discovered ${poi.name}',
+          kind: ActivityLogKind.discovered,
+          skill: Skill.cartography,
+          media: poi.media,
+        );
       }
     }
-    if (ended != null) _log(ended);
+    if (ended != null) _log(ended, skill: Skill.cartography);
   }
 
   /// Relights the bonfire of [bonfireAction]'s logs once it burns out.
