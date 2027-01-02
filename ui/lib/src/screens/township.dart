@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:logic/logic.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ui/src/logic/redux_actions.dart';
+import 'package:ui/src/screens/township_building_filter.dart';
 import 'package:ui/src/screens/township_resources.dart';
 import 'package:ui/src/screens/township_summary.dart';
 import 'package:ui/src/screens/township_trade.dart';
@@ -90,12 +91,7 @@ class _TownshipPageState extends State<TownshipPage>
   // it, and creating it first in dispose reads preferences too late.
   late final TabController _tabController;
   final _collapsed = CollapsedSections(preferenceKey: 'townshipCollapsed');
-  _BuildingFilter _buildingFilter =
-      uiPreferences.getEnum(
-        _BuildingFilter.preferenceKey,
-        _BuildingFilter.values,
-      ) ??
-      _BuildingFilter.all;
+  BuildingFilter _buildingFilter = BuildingFilter.saved();
   BuildQuantity _buildQuantity =
       uiPreferences.getEnum(
         BuildQuantity.preferenceKey,
@@ -179,7 +175,7 @@ class _TownshipPageState extends State<TownshipPage>
                     setState(() => _collapsed.toggle(biomeId)),
                 buildingFilter: _buildingFilter,
                 onFilterChanged: (filter) {
-                  uiPreferences.setEnum(_BuildingFilter.preferenceKey, filter);
+                  filter.save();
                   setState(() => _buildingFilter = filter);
                 },
                 buildQuantity: _buildQuantity,
@@ -214,8 +210,8 @@ class _TownView extends StatelessWidget {
   final TownshipViewModel viewModel;
   final CollapsedSections collapsed;
   final void Function(String biomeId) onToggleBiome;
-  final _BuildingFilter buildingFilter;
-  final void Function(_BuildingFilter) onFilterChanged;
+  final BuildingFilter buildingFilter;
+  final void Function(BuildingFilter) onFilterChanged;
   final BuildQuantity buildQuantity;
   final void Function(BuildQuantity) onBuildQuantityChanged;
 
@@ -228,6 +224,30 @@ class _TownView extends StatelessWidget {
   }
 
   Widget _buildList(BuildContext context, ScrollController controller) {
+    final registry = viewModel.township.registry;
+    final benefits = BuildingBenefit.allIn(registry);
+    // Null if the saved one isn't in this game, such as an expansion's.
+    final benefit = benefits.firstWhereOrNull(
+      (b) => b.id == buildingFilter.benefitId,
+    );
+    final isFiltered = benefit != null || buildingFilter.affordableOnly;
+    final sections = [
+      for (final biome in registry.biomes)
+        if (viewModel.buildingsForBiome(
+              biome.id,
+              benefit: benefit,
+              affordableOnly: buildingFilter.affordableOnly,
+            )
+            case final buildings when buildings.isNotEmpty || !isFiltered)
+          _BiomeSection(
+            viewModel: viewModel,
+            biome: biome,
+            buildings: buildings,
+            buildQuantity: buildQuantity,
+            isCollapsed: collapsed.isCollapsed(biome.id.toJson()),
+            onToggleCollapse: () => onToggleBiome(biome.id.toJson()),
+          ),
+    ];
     return ListView(
       controller: controller,
       children: [
@@ -237,27 +257,20 @@ class _TownView extends StatelessWidget {
         if (viewModel.state.canFightAbyssalWaves)
           AbyssalWaveCard(state: viewModel.state),
         _BuildingFilterHeader(
+          benefits: benefits,
           filter: buildingFilter,
           onFilterChanged: onFilterChanged,
           buildQuantity: buildQuantity,
           onBuildQuantityChanged: onBuildQuantityChanged,
         ),
         const Divider(),
-        if (buildingFilter == _BuildingFilter.affordable)
-          _AffordableBuildingsGrid(
-            viewModel: viewModel,
-            buildQuantity: buildQuantity,
+        if (sections.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: Text('No buildings match')),
           )
         else
-          ...viewModel.township.registry.biomes.map(
-            (TownshipBiome biome) => _BiomeSection(
-              viewModel: viewModel,
-              biome: biome,
-              buildQuantity: buildQuantity,
-              isCollapsed: collapsed.isCollapsed(biome.id.toJson()),
-              onToggleCollapse: () => onToggleBiome(biome.id.toJson()),
-            ),
-          ),
+          ...sections,
       ],
     );
   }
@@ -287,20 +300,6 @@ enum BuildQuantity {
     final limit = buildable < 1 ? 1 : buildable;
     return count == null || count > limit ? limit : count;
   }
-}
-
-/// Filter modes for buildings.
-enum _BuildingFilter {
-  all,
-  affordable;
-
-  /// [UiPreferences] key the chosen filter is remembered under.
-  static const preferenceKey = 'townshipBuildingFilter';
-
-  String get label => switch (this) {
-    all => 'All',
-    affordable => 'Affordable',
-  };
 }
 
 /// Sort modes for main tasks.
@@ -497,17 +496,19 @@ class _TaskSortHeader extends StatelessWidget {
   }
 }
 
-/// Header with filter toggle for buildings.
+/// How many to build at once, and which buildings to show.
 class _BuildingFilterHeader extends StatelessWidget {
   const _BuildingFilterHeader({
+    required this.benefits,
     required this.filter,
     required this.onFilterChanged,
     required this.buildQuantity,
     required this.onBuildQuantityChanged,
   });
 
-  final _BuildingFilter filter;
-  final void Function(_BuildingFilter) onFilterChanged;
+  final List<BuildingBenefit> benefits;
+  final BuildingFilter filter;
+  final void Function(BuildingFilter) onFilterChanged;
   final BuildQuantity buildQuantity;
   final void Function(BuildQuantity) onBuildQuantityChanged;
 
@@ -515,7 +516,9 @@ class _BuildingFilterHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
         children: [
           SegmentedButton<BuildQuantity>(
             segments: [
@@ -528,26 +531,10 @@ class _BuildingFilterHeader extends StatelessWidget {
             onSelectionChanged: (selected) =>
                 onBuildQuantityChanged(selected.single),
           ),
-          const Spacer(),
-          PopupMenuButton<_BuildingFilter>(
-            initialValue: filter,
-            onSelected: onFilterChanged,
-            itemBuilder: (context) => [
-              for (final f in _BuildingFilter.values)
-                PopupMenuItem(value: f, child: Text(f.label)),
-            ],
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.filter_list, size: 18),
-                const SizedBox(width: 4),
-                Text(
-                  filter.label,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const Icon(Icons.arrow_drop_down, size: 18),
-              ],
-            ),
+          BuildingFilterChips(
+            benefits: benefits,
+            filter: filter,
+            onChanged: onFilterChanged,
           ),
         ],
       ),
@@ -889,8 +876,34 @@ class TownshipViewModel {
   String get nextUpdateTime =>
       compactDurationFromTicks(township.ticksUntilUpdate);
 
-  List<TownshipBuilding> buildingsForBiome(MelvorId biomeId) =>
-      township.activeBuildingsForBiome(biomeId);
+  /// The buildings to show in [biomeId]: with [benefit], only those that
+  /// give it; with [affordableOnly], only those that can be built or
+  /// repaired now.
+  List<TownshipBuilding> buildingsForBiome(
+    MelvorId biomeId, {
+    BuildingBenefit? benefit,
+    bool affordableOnly = false,
+  }) {
+    if (affordableOnly &&
+        biomeLocks(township.registry.biomeById(biomeId)!).isNotEmpty) {
+      return const [];
+    }
+    return [
+      for (final building in township.activeBuildingsForBiome(biomeId))
+        if ((benefit == null || benefit.isGivenBy(building, biomeId)) &&
+            (!affordableOnly || _isAffordable(biomeId, building)))
+          building,
+    ];
+  }
+
+  bool _isAffordable(MelvorId biomeId, TownshipBuilding building) {
+    if (township.buildingNeedsRepair(biomeId, building.id)) {
+      return canAffordRepair(biomeId, building.id);
+    }
+    return !township.isBuildingMaxed(biomeId, building.id) &&
+        canAffordBuildingCosts(biomeId, building.id) &&
+        buildingLocks(building).isEmpty;
+  }
 
   /// What the town still lacks to build in [biome], in words.
   List<String> biomeLocks(TownshipBiome biome) => [
@@ -1914,60 +1927,11 @@ class _ResourceChip extends StatelessWidget {
   }
 }
 
-class _AffordableBuildingsGrid extends StatelessWidget {
-  const _AffordableBuildingsGrid({
-    required this.viewModel,
-    required this.buildQuantity,
-  });
-
-  final TownshipViewModel viewModel;
-  final BuildQuantity buildQuantity;
-
-  bool _isAffordable(MelvorId biomeId, TownshipBuilding building) {
-    final township = viewModel.township;
-    if (township.isBuildingMaxed(biomeId, building.id)) return false;
-    final needsRepair = township.buildingNeedsRepair(biomeId, building.id);
-    return needsRepair
-        ? viewModel.canAffordRepair(biomeId, building.id)
-        : viewModel.canAffordBuildingCosts(biomeId, building.id) &&
-              viewModel.buildingLocks(building).isEmpty;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cards = <Widget>[];
-    for (final biome in viewModel.township.registry.biomes) {
-      if (viewModel.biomeLocks(biome).isNotEmpty) continue;
-      for (final building in viewModel.buildingsForBiome(biome.id)) {
-        if (_isAffordable(biome.id, building)) {
-          cards.add(
-            _BuildingCard(
-              viewModel: viewModel,
-              biomeId: biome.id,
-              building: building,
-              buildQuantity: buildQuantity,
-            ),
-          );
-        }
-      }
-    }
-    if (cards.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: Center(child: Text('No affordable buildings')),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Wrap(spacing: 8, runSpacing: 8, children: cards),
-    );
-  }
-}
-
 class _BiomeSection extends StatelessWidget {
   const _BiomeSection({
     required this.viewModel,
     required this.biome,
+    required this.buildings,
     required this.buildQuantity,
     required this.isCollapsed,
     required this.onToggleCollapse,
@@ -1975,6 +1939,9 @@ class _BiomeSection extends StatelessWidget {
 
   final TownshipViewModel viewModel;
   final TownshipBiome biome;
+
+  /// The ones to show, after any filter.
+  final List<TownshipBuilding> buildings;
   final BuildQuantity buildQuantity;
   final bool isCollapsed;
   final VoidCallback onToggleCollapse;
@@ -1983,7 +1950,6 @@ class _BiomeSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final locks = viewModel.biomeLocks(biome);
     final isUnlocked = locks.isEmpty;
-    final buildings = viewModel.buildingsForBiome(biome.id);
 
     return Column(
       children: [
@@ -2033,7 +1999,9 @@ class _BiomeSection extends StatelessWidget {
                   )
                 else
                   Text(
-                    '${buildings.length} buildings',
+                    buildings.length == 1
+                        ? '1 building'
+                        : '${buildings.length} buildings',
                     style: TextStyle(color: Colors.grey.shade400, fontSize: 12),
                   ),
               ],

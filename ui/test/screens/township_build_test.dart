@@ -157,11 +157,34 @@ void main() {
 
   testScreen('Affordable leaves out locked buildings', (t) async {
     await t.pumpRoute('/township', rich(t, minesMaxed: true));
-    await t.tap(find.text('All'));
     await t.tap(find.text('Affordable'));
     await show(t, find.text('School').first);
     expect(find.text('Miners Quarry', skipOffstage: false), findsNothing);
     expect(find.text('Locked', skipOffstage: false), findsNothing);
+  });
+
+  testScreen('buildings can be filtered by what they give', (t) async {
+    await t.pumpRoute('/township', rich(t));
+    Finder named(String name) => find.text(name, skipOffstage: false);
+    final population = find.byTooltip('Buildings that give population');
+    await t.tap(population);
+    expect(named('Basic Shelter'), findsWidgets);
+    expect(named('School'), findsNothing);
+    expect(named('Farmland'), findsNothing);
+
+    await t.tap(find.byTooltip('Buildings that give stone'));
+    expect(named('Basic Shelter'), findsNothing);
+    expect(named('Miners Pit'), findsWidgets);
+
+    // Buildings that only change the town's rates.
+    await t.tap(find.byTooltip('Buildings with other effects'));
+    expect(named('Town Hall'), findsWidgets);
+    expect(named('Miners Pit'), findsNothing);
+
+    // A second tap shows everything again.
+    await t.tap(find.byTooltip('Buildings with other effects'));
+    expect(named('Grasslands'), findsOneWidget);
+    expect(named('Basic Shelter'), findsWidgets);
   });
 
   testScreen('small bonuses are not rounded away', (t) async {
