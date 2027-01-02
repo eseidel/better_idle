@@ -511,27 +511,40 @@ class _ActionList extends StatelessWidget {
                       leading: action.media != null
                           ? CachedImage(assetPath: action.media)
                           : null,
-                      title: Text(action.name),
-                      subtitle: Text(
-                        'Perception ${action.perception} • '
-                        '${percentToString(successChance)} Success • '
-                        'Max Hit '
-                        '${action.maxHit(context.state.numberMultiplier)}',
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      title: Row(
                         children: [
-                          if (isSelected)
+                          Flexible(child: Text(action.name)),
+                          if (isSelected) ...[
+                            const SizedBox(width: 8),
                             const Icon(
                               Icons.check_circle,
                               color: Style.selectedColor,
+                              size: 20,
                             ),
-                          const SizedBox(width: 8),
-                          OutlinedButton(
-                            onPressed: () => _showDrops(context, action),
-                            child: const Text('Drops'),
+                          ],
+                        ],
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Perception ${action.perception} • '
+                            '${percentToString(successChance)} Success • '
+                            'Max Hit '
+                            '${action.maxHit(context.state.numberMultiplier)}',
+                          ),
+                          const SizedBox(height: 4),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 320),
+                            child: MasteryProgressCell(
+                              masteryXp: state.actionState(action.id).masteryXp,
+                            ),
                           ),
                         ],
+                      ),
+                      trailing: OutlinedButton(
+                        onPressed: () => _showDrops(context, action),
+                        child: const Text('Drops'),
                       ),
                       onTap: () => onSelect(action),
                     ),
